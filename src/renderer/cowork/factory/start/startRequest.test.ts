@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged, startRefusal, startRequestBody,
+  createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged, startRefusal, startRequestBody,
   StartRequestError, StartSignInRequired,
 } from './startRequest';
 import { sharedTranslator } from '../../../lib/i18n';
@@ -118,12 +118,12 @@ it("hands the answer's started rows to the window's stores and keeps them out of
 
 it('propagates the sidecar refusal and never converts an incomplete receipt to a launch', async () => {
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'window_proof_required' }, { status: 403 }));
-  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Reopen Start work in the Cowork window and try again.');
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Open New work item again in the Cowork window and try again.');
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id }));
-  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t create this work item. Try again.');
   /* A receipt without the create's last seq can't set the new work item's read point. */
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id, proposal_ask_id: receipt.proposal_ask_id }));
-  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t create this work item. Try again.');
 });
 
 /* Desktop main says whether Factory is signed out (useFactoryAccount), and
@@ -134,7 +134,7 @@ it.each(['factory_assertion_required', 'signed_in_account_required'])('reads a 4
   const error = await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause);
   expect(error).toBeInstanceOf(StartRequestError);
   expect(error).not.toBeInstanceOf(StartSignInRequired);
-  expect(error.message).toBe('Couldn’t start this work item. Try again.');
+  expect(error.message).toBe('Couldn’t create this work item. Try again.');
 });
 
 it.each([
@@ -148,9 +148,9 @@ it.each([
 });
 
 it.each([
-  ['update_page_not_found', 'This page is no longer in the Library. Remove its address to start without it.'],
-  ['update_page_not_in_text', 'The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Start.'],
-] as const)('names the refusal of the page a Start would update (%s)', async (detail, message) => {
+  ['update_page_not_found', 'This page is no longer in the Library. Remove its address to create the work item without it.'],
+  ['update_page_not_in_text', 'The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Create.'],
+] as const)('names the refusal of the page a Create would update (%s)', async (detail, message) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail }, { status: 422 }));
   const error = await createStartWorkItem({ ...request, update_page_id: 'pg_0123456789abcdef0123456789abcdef' }, signal, 'Alpha')
     .catch(cause => cause);
@@ -186,23 +186,6 @@ it.each([
   expect(authFetch).toHaveBeenCalledOnce();
 });
 
-/* The sidecar refuses a Start that asks for no go on a project with no
-   coordinator session, and makes nothing, so the refusal is definite: the
-   Start box sends the Start again without the wait. Another status with the
-   same reason stays an ambiguous failure. */
-it('reads a 409 no_coordinator as a definite refusal that made nothing', async () => {
-  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 409 }));
-  const error = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
-  expect(error).toBeInstanceOf(NoCoordinatorRefused);
-  expect(error).toBeInstanceOf(StartCreateRefused);
-  expect(error.message).toBe('Alpha’s coordinator didn’t start.');
-  expect(startRefusal(409, JSON.stringify({ reason: 'no_coordinator' }))).toBe('no_coordinator');
-  expect(startRefusal(500, JSON.stringify({ reason: 'no_coordinator' }))).toBeNull();
-  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 500 }));
-  const other = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
-  expect(other).not.toBeInstanceOf(StartCreateRefused);
-});
-
 /* The sidecar refuses a Start whose shown mode isn't the mode its work item
    would start in, and makes nothing, so the refusal is definite. Another
    status with the same reason stays an ambiguous failure. */
@@ -214,7 +197,7 @@ it('reads a 409 mode_changed as a definite refusal that made nothing', async () 
   expect(error).toBeInstanceOf(StartCreateRefused);
   expect(error.refusal).toBeNull();
   expect(error.message).toBe(sharedTranslator('factory')('startBox.errors.modeChanged'));
-  expect(error.message).toBe('The project’s Mode changed after this box showed it, so nothing started. Check the Mode, then click Start.');
+  expect(error.message).toBe('The project’s Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create.');
   expect(startRefusal(409, JSON.stringify(body))).toBe('mode_changed');
   expect(startRefusal(500, JSON.stringify(body))).toBeNull();
   vi.mocked(authFetch).mockResolvedValue(Response.json(body, { status: 500 }));
@@ -226,10 +209,10 @@ it('reads a PR refusal only from a 409', async () => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'pr_not_yours' }, { status: 400 }));
   const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
   expect(error).not.toBeInstanceOf(PrFixRefused);
-  expect(error.message).toBe('Couldn’t start this work item. Try again.');
+  expect(error.message).toBe('Couldn’t create this work item. Try again.');
 });
 
-/* A Start box draft's body: a to-do's Start carries the to-do, and a page's
+/* A Create's body, which starts no agent: a to-do's Start carries the to-do, and a page's
    "Update it with an agent" carries the page, each only when its draft does. */
 it('sends work_item_id only for a to-do’s draft, and update_page_id only for a page’s', () => {
   const draft = {
@@ -239,13 +222,11 @@ it('sends work_item_id only for a to-do’s draft, and update_page_id only for a
   const plain = startRequestBody(draft);
   expect(plain).toEqual({
     request_id: expect.stringMatching(/^[0-9a-f-]{36}$/), project_id: request.project_id, text: 'Fix the flaky login test',
-    work_kind: 'small_fix', pick: draft.pick, opening: null, memory_level: 'warning',
+    work_kind: 'small_fix', pick: draft.pick, opening: null, memory_level: 'warning', coordinator_prepares: true,
   });
-  expect(startRequestBody({ ...draft, coordinatorPrepares: true })).toMatchObject({ coordinator_prepares: true });
-  /* The sidecar refuses `own_picks` on a Start that waits on no card. */
   const ownPicks = { harness: true, model: false, effort: false };
-  expect(startRequestBody({ ...draft, coordinatorPrepares: true, ownPicks })).toMatchObject({ coordinator_prepares: true, own_picks: ownPicks });
-  expect(startRequestBody({ ...draft, ownPicks })).not.toHaveProperty('own_picks');
+  expect(startRequestBody({ ...draft, ownPicks })).toMatchObject({ own_picks: ownPicks });
+  expect(plain).not.toHaveProperty('own_picks');
   expect(plain).not.toHaveProperty('work_item_id');
   expect(plain).not.toHaveProperty('update_page_id');
   const todo = startRequestBody({ ...draft, workItemId: receipt.id, noteBaseVersion: 3 });
@@ -277,7 +258,7 @@ it('says a to-do the sidecar no longer finds is gone, and only for a Start that 
   expect(error.message).toBe('This to-do is gone.');
   const plain = await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause);
   expect(plain.refusal).toBeUndefined();
-  expect(plain.message).toBe('Couldn’t start this work item. Try again.');
+  expect(plain.message).toBe('Couldn’t create this work item. Try again.');
 });
 
 it.each([

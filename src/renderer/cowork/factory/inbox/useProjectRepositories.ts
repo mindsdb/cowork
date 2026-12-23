@@ -38,6 +38,13 @@ function forget(projectId: string) {
   answered.delete(projectId);
 }
 
+/* The Project's repositories as the sidecar has them now, past any read a
+   card already made. */
+export function readProjectRepositoriesAgain(projectId: string): Promise<readonly RepositoryResource[]> {
+  forget(projectId);
+  return readProjectRepositories(projectId);
+}
+
 /* Drops every read, so each test reads its own Project. */
 export function forgetProjectRepositoriesForTests() {
   reads.clear();

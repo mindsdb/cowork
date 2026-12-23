@@ -43,7 +43,7 @@ function List({ tab = 'open', showItem = vi.fn(), initial = [], data = inboxData
   const inbox: FactoryInbox = {
     chips, setChips, openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(),
-    showItem, showList: vi.fn(), showTab: vi.fn(), pendingMoves: { moves: new Map(), stopping: new Set() }, moveItems: vi.fn(), clearMoves: vi.fn(),
+    showItem, showAdded: vi.fn(), showList: vi.fn(), showTab: vi.fn(), pendingMoves: { moves: new Map(), stopping: new Set() }, moveItems: vi.fn(), clearMoves: vi.fn(),
     windowAsks: { asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), error: false, snapshot: data, subscribeStoreMoved: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}) },
     load: { snapshot: data, stale: false, failed: false, live: true, loading: false, syncedAt: null, retry: vi.fn() }, listSnapshot: data, listRestored: false,
     view: { kind: 'list', tab }, releaseList: vi.fn(),
@@ -81,7 +81,7 @@ describe('the Work items list', () => {
       parts.getByText('2 min'),
     ]) {
       await userEvent.click(target);
-      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
+      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
       showItem.mockClear();
     }
   });
@@ -124,10 +124,10 @@ describe('the Work items list', () => {
       expect(selection.toString()).toBe('A asks');
       expect(showItem).not.toHaveBeenCalled();
       fireEvent.click(title, { detail: 0 });
-      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
+      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
       showItem.mockClear();
       fireEvent.click(row('B runs'), { detail: 1 });
-      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2), 'work_item');
+      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2));
     } finally {
       selection.removeAllRanges();
     }
@@ -207,7 +207,7 @@ describe('the Work items list', () => {
     expect(b.getByText('2 PRs')).toBeVisible();
     expect(b.getByText('PRs #806, #811')).toHaveClass('sr-only');
     await userEvent.click(b.getByRole('button', { name: '1 rule to review' }));
-    expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2), 'work_item');
+    expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2));
     expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
   });
 

@@ -5,7 +5,6 @@ import type { ProjectResource } from '../../code/resourceModels';
 import { sharedTranslator } from '../../../lib/i18n';
 import { onFactoryProjectPicked, readFactoryProject } from '../factoryProject';
 import { FactoryStartBox } from './FactoryStartBox';
-import { readFirstStart } from './firstStart';
 import { setUpSampleProject } from './sampleProject';
 import { createStartWorkItem, readStartPrefill } from './startRequest';
 import { expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
@@ -38,8 +37,6 @@ vi.mock('../../../../shared/diagnostics', async importActual => ({
   ...await importActual<typeof import('../../../../shared/diagnostics')>(), diagnostic: vi.fn(),
 }));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
-vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
-vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 /* The picker's name and a plain select that switches the project, as a pick in the real menu does. */
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
@@ -87,7 +84,6 @@ beforeEach(() => {
   // An account's saved fields name no base URL, so it is on github.com.
   api.fetchSavedConnection.mockResolvedValue({ fields: {} });
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
-  vi.mocked(readFirstStart).mockResolvedValue(null as never);
 });
 
 /* The sidecar's project list, with the repository each project holds. */
@@ -138,7 +134,7 @@ describe('Try it', () => {
     noCard();
   });
 
-  it('clones the sample into the home folder, makes its project, and fills the box with a small fix; Start stays the user\'s click', async () => {
+  it('clones the sample into the home folder, makes its project, and fills the box with a small fix; Create stays the user\'s click', async () => {
     api.cloneResource.mockResolvedValue(clonedRow);
     api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
     const view = render(<FactoryStartBox {...props} projects={[general]} />);
@@ -157,9 +153,8 @@ describe('Try it', () => {
     // The Ready card offers no second try, and the examples follow it.
     expect(within(await card()).queryByRole('button')).toBeNull();
     expect(await examples()).toBeVisible();
-    await waitFor(() => expectTurnedOn(screen.getByRole('button', { name: /^Start/ })));
+    await waitFor(() => expectTurnedOn(screen.getByRole('button', { name: /^Create/ })));
     expect(createStartWorkItem).not.toHaveBeenCalled();
-    expect(host.launch).not.toHaveBeenCalled();
   });
 
   it('makes no project when the clone fails, says why, and leaves the box as it was', async () => {
@@ -234,11 +229,7 @@ describe('Try it', () => {
     expect(api.createProject).not.toHaveBeenCalled();
   });
 
-  it('shows on the Start tab too, and not in a box that is not embedded in a page', async () => {
-    const view = render(<FactoryStartBox {...props} standalone projects={[general]} />);
-    expect(await card()).toBeVisible();
-    view.unmount();
-    api.projects.mockClear();
+  it('is left out of a box that is not embedded in a page', () => {
     render(<FactoryStartBox {...props} embedded={false} projects={[general]} />);
     noCard();
     expect(api.projects).not.toHaveBeenCalled();
@@ -254,9 +245,9 @@ describe('Try it', () => {
     await userEvent.type(description(), 'My own work');
     await userEvent.click(kind());
     await userEvent.click(screen.getByRole('option', { name: /^Docs/i }));
-    const start = screen.getByRole('button', { name: /^Start/ });
-    await waitFor(() => expectTurnedOn(start));
-    await userEvent.click(start);
+    const create = screen.getByRole('button', { name: /^Create/ });
+    await waitFor(() => expectTurnedOn(create));
+    await userEvent.click(create);
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
     noCard();
     finish(clonedRow);
@@ -470,9 +461,9 @@ describe('the starter examples on another project', () => {
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
     await pickExample('Fix a small bug');
     await onTheSample();
-    const start = screen.getByRole('button', { name: /^Start/ });
-    await waitFor(() => expectTurnedOn(start));
-    await userEvent.click(start);
+    const create = screen.getByRole('button', { name: /^Create/ });
+    await waitFor(() => expectTurnedOn(create));
+    await userEvent.click(create);
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ text: SMALL_FIX, project_id: sample.id });
   });
@@ -597,7 +588,6 @@ describe('the starter examples', () => {
     expect(kind()).toHaveTextContent(kindLabel);
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
     expect(createStartWorkItem).not.toHaveBeenCalled();
-    expect(host.launch).not.toHaveBeenCalled();
   });
 
   it('lists the five alone once the sample is picked, with no card and no line naming the project', async () => {

@@ -1,4 +1,4 @@
-import i18n, { currentLocale } from '../../lib/i18n';
+import i18n from '../../lib/i18n';
 import type { CodingEvent, CodingSession, CodingStatus, DiffFile, SkillLibraryItem, TaskRunStatus } from './api';
 
 
@@ -60,20 +60,6 @@ export function compactPath(path: string): string {
   if (parts.length <= 3) return path;
   const separator = path.includes('\\') ? '\\' : '/';
   return `…${separator}${parts.slice(-3).join(separator)}`;
-}
-
-
-export function relativeTime(raw: string, now = Date.now()): string {
-  const timestamp = Date.parse(raw);
-  if (!Number.isFinite(timestamp)) return '';
-  const seconds = Math.max(0, Math.round((now - timestamp) / 1_000));
-  if (seconds < 45) return t('presentation.relative.now');
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return t('presentation.relative.minutes', { count: minutes });
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return t('presentation.relative.hours', { count: hours });
-  const days = Math.round(hours / 24);
-  return days < 7 ? t('presentation.relative.days', { count: days }) : new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(timestamp);
 }
 
 

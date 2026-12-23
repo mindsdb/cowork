@@ -2,7 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { savedWorkspace } from './factory-workspace';
 
 const layout = (route: Record<string, unknown>) => ({
-  tabs: [{ key: 'home', history: [{ kind: 'welcome' }, route], index: 1 }], activeTab: 'home',
+  tabs: [{ key: 'home', history: [{ kind: 'start' }, route], index: 1 }], activeTab: 'home',
+});
+
+describe("a saved layout's first tab", () => {
+  it('opens a saved welcome step as New work item, on its project', () => {
+    expect(savedWorkspace(layout({ kind: 'welcome' })).tabs[0].history[1]).toEqual({ kind: 'start' });
+    expect(savedWorkspace(layout({ kind: 'welcome', projectId: 'p1' })).tabs[0].history[1]).toEqual({ kind: 'start', projectId: 'p1' });
+  });
+
+  it.each(['projects', 'connectors'])('keeps a %s step', kind => {
+    expect(savedWorkspace(layout({ kind })).tabs[0].history[1]).toEqual({ kind });
+  });
+
+  it('refuses a step of a kind it does not know', () => {
+    expect(() => savedWorkspace(layout({ kind: 'schedules' }))).toThrow('Invalid Factory workspace layout');
+  });
 });
 
 describe("a saved layout's coordinator page", () => {
@@ -22,7 +37,7 @@ describe("a saved layout's work item tab", () => {
     if (route.kind !== 'workItem') return savedWorkspace(layout(route)).tabs[0].history[1];
     return savedWorkspace({
       tabs: [
-        { key: 'home', history: [{ kind: 'welcome' }], index: 0 },
+        { key: 'home', history: [{ kind: 'start' }], index: 0 },
         { key: 'workItem:w1', history: [route], index: 0 },
       ],
       activeTab: 'workItem:w1',

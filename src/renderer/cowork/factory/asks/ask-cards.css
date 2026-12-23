@@ -18,7 +18,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   padding: 8px 12px;
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
 
 .factory-ask__toggle, .factory-ask__link {
@@ -264,11 +264,16 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__choices:has(.factory-ask__option small) .btn { justify-content: flex-start; }
 /* A permission's lasting choices read as a list, one per row from the card's
    left edge, each with its warning under it, as the agent's own prompt lists
-   them. */
+   them. A one-line choice is as tall as the card's small buttons, and a
+   choice that wraps grows with 3px above and below its text. */
 .factory-ask__permission-choices .factory-ask__choices { flex-direction: column; align-items: stretch; }
 .factory-ask__permission-choice { display: grid; gap: 2px; min-width: 0; }
-.factory-ask__permission-choice .btn { justify-content: flex-start; text-align: start; }
-.factory-ask__permission-choice .btn code,
+.factory-ask__permission-choice .btn { min-height: 28px; padding-block: 3px; justify-content: flex-start; text-align: start; }
+.factory-ask__permission-choice .btn code { font-family: var(--font-mono); font-size: 11.5px; }
+/* How long the choices last. --ink-3 falls below WCAG AA on the amber tint in
+   the light theme, so the line takes --ink-2 there. */
+.factory-ask .factory-ask__permission-scope { color: var(--ink-3); }
+body:not([data-theme="dark"]) .factory-ask .factory-ask__permission-scope { color: var(--ink-2); }
 .factory-ask__arguments dt { font-family: var(--font-mono); }
 .factory-ask .factory-ask__permission-warning { margin: 0; color: var(--warning-text); font-size: 12px; line-height: 1.35; }
 /* A tool's arguments by name, a patch, and why a request is hidden. */
@@ -376,6 +381,12 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
 .factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
 .factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
 .factory-ask--expired .btn { flex-shrink: 0; }
+/* A permission card, with the box, gaps and command text that
+   R7-Permission-Choices draws, so its lines break where the board's do. */
+.factory-ask--permission > .code-decision-tray { padding: 10px 12px; }
+.factory-ask--permission :is(.factory-ask__body, .factory-ask__rest) { gap: 8px; }
+.factory-ask--permission .code-decision-tray__question code { font-size: 12.5px; }
+.factory-ask--permission .factory-ask__permission-choices legend { margin-bottom: 8px; }
 /* When it expired, then a longer question's Details, which wraps under it. */
 .factory-ask__expired-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 /* An answered page question, folded into one line beside Open the finding. */
@@ -397,7 +408,7 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
 .factory-ask__refusal {
   padding: 6px 8px;
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--warning) 8%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
 }
 /* A refused answer under its ask's row or one-line plan, as
    C-Refusals-Line draws it. The red fill and border are the board's, as a
@@ -457,7 +468,7 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
   resize: vertical;
   border: 1px solid var(--border-01);
   border-radius: var(--r-md);
-  background: var(--surface-0);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
 }
@@ -509,7 +520,7 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
   bottom: 0;
   z-index: 1;
   flex-grow: 1;
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
 .factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
 .factory-ask--draft-pr .factory-ask__body,
@@ -649,7 +660,7 @@ body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__p
   padding: 8px 10px;
   border-color: var(--line);
   border-radius: 8px;
-  background: var(--surface-0);
+  background: var(--surface);
   font: 400 12.5px/1.45 var(--font-sans);
   resize: none;
 }

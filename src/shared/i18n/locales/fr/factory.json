@@ -208,9 +208,7 @@
     },
     "approvedPickUnavailable": "Les choix approuvés ne sont pas disponibles avec le modèle ou l’environnement d’exécution actuel.",
     "prefillUnavailable": "Impossible de charger les choix de départ.",
-    "newDraft": "Démarrer un autre élément de travail",
-    "proposalChanged": "La demande de démarrage a changé. Vérifiez les options, puis cliquez de nouveau sur Démarrer.",
-    "title": "Démarrer le travail",
+    "title": "Nouvel élément de travail",
     "description": "Décrivez le travail ou collez le lien d’un ticket Linear ou GitHub",
     "placeholder": "Corriger le test de connexion instable",
     "kind": "Type de travail",
@@ -218,9 +216,10 @@
     "noKind": "Décidé par « Planification »",
     "noKindName": "Type : décidé par « Planification »",
     "noKindLead": "Sans type choisi, « Planification » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
+    "noKindShort": "« Planification » en propose un",
     "offReasons": {
-      "project": "Choisissez un projet pour démarrer.",
-      "text": "Décrivez le travail pour démarrer."
+      "project": "Choisissez un projet pour créer l’élément de travail.",
+      "text": "Décrivez le travail pour le créer."
     },
     "model": "Modèle",
     "effort": "Effort",
@@ -236,11 +235,14 @@
     "projectReadFailedBody": "Démarrer reste désactivé tant que Cowork ne peut pas les lire.",
     "preparing": "Préparation",
     "start": "Démarrer",
+    "create": "Créer",
     "runsOn": "S’exécute avec",
     "retry": "Réessayer",
-    "createFailed": "Impossible de démarrer cette tâche. Réessayez.",
-    "signedOut": "Connectez-vous à Cowork pour démarrer le travail.",
+    "newDraft": "Écrire un autre élément de travail",
+    "createFailed": "Impossible de créer cet élément de travail. Réessayez.",
+    "signedOut": "Connectez-vous à Cowork pour créer un élément de travail.",
     "answerFailed": "Impossible de démarrer cet agent. Réessayez.",
+    "proposalChanged": "La demande de démarrage a changé. Vérifiez les options, puis cliquez de nouveau sur Démarrer.",
     "kindLabels": {
       "feature": "Fonctionnalité",
       "small_fix": "Petite correction",
@@ -259,14 +261,14 @@
     "errors": {
       "projectUnavailable": "Choisissez un projet disponible et réessayez.",
       "signIn": "Connectez-vous à Cowork et réessayez.",
-      "reopen": "Rouvrez le formulaire de démarrage dans la fenêtre Cowork et réessayez.",
+      "reopen": "Rouvrez « Nouvel élément de travail » dans la fenêtre Cowork et réessayez.",
       "invalidInput": "Vérifiez la description et les paramètres des dépôts du projet, puis réessayez.",
       "existingItem": "Cette demande correspond déjà à un élément de travail. Ouvrez-le depuis la boîte de réception.",
-      "updatePageNotFound": "Cette page n’est plus dans la bibliothèque. Retirez son adresse pour démarrer sans elle.",
-      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Rajoutez-la, puis cliquez sur Démarrer.",
+      "updatePageNotFound": "Cette page n’est plus dans la bibliothèque. Retirez son adresse pour créer l’élément de travail sans elle.",
+      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Rajoutez-la, puis cliquez sur Créer.",
       "notADraftTodo": "Cet élément à faire a déjà démarré ou est fermé.",
       "todoGone": "Cet élément à faire n’existe plus.",
-      "modeChanged": "Le mode du projet a changé après que cette zone l’a affiché, donc rien n’a démarré. Vérifiez le mode, puis cliquez sur Démarrer."
+      "modeChanged": "Le mode du projet a changé après que cette zone l’a affiché, donc rien n’a été créé. Vérifiez le mode, puis cliquez sur Créer."
     },
     "prFixRefusals": {
       "pr_link_missing": "Collez un lien vers votre PR pour utiliser Corriger ma PR.",
@@ -284,23 +286,11 @@
       "invalid_argument": "La note de cet élément à faire ne peut pas être enregistrée : la bibliothèque a refusé le texte."
     },
     "todo": {
-      "starts": "Démarre l’élément à faire : {title}",
-      "drop": "Démarrer sans cet élément à faire",
-      "open": "L’ouvrir",
-      "noteUnreadable": "Impossible de lire la note de cet élément à faire. Réessayez."
+      "noteUnreadable": "Impossible de lire la note de cet élément à faire. Réessayez.",
+      "modeChanged": "Le mode de cet élément à faire a changé après que la page l’a affiché, donc rien n’a démarré. Vérifiez le mode, puis cliquez sur Démarrer."
     },
     "editInSkills": "Modifier dans Compétences",
     "forThisProject": "pour ce projet",
-    "coordinator": {
-      "starts": "Démarrer lance aussi le coordinateur de {project}.",
-      "resumes": "Démarrer reprend aussi le coordinateur de {project}.",
-      "missed": "Le coordinateur de {project} n’a pas démarré.",
-      "openPage": "Ouvrez sa page pour le démarrer.",
-      "changed": "Le coordinateur de {project} a changé. Vérifiez l’info-bulle de Démarrer, puis cliquez sur Démarrer.",
-      "unprepared": "Le coordinateur de {project} n’a pas reçu le nouveau travail. Vous pouvez toujours démarrer « Planification ».",
-      "prepares": "Le coordinateur de {project} prépare le nouveau travail avant que « Planification » ne démarre.",
-      "suggests": "Le coordinateur de {project} suggère ces choix."
-    },
     "mode": {
       "menu": "Mode de cet élément de travail",
       "pill": "Mode : {mode}",
@@ -309,13 +299,14 @@
         "manual": "Vous attend à chaque demande.",
         "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push vous attendent toujours."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} travaille dans une copie locale, et ce Mac n’en a pas encore pour : {repositories}. Démarrer reste désactivé tant qu’elle manque."
   },
   "trySample": {
     "title": "Essayer sur un exemple",
-    "body": "Clone le dépôt public mindsdb/factory-sample dans {folder}, crée un projet d’exemple dessus et remplit la zone Start avec une petite correction. Si vous n’avez qu’un seul compte GitHub sur github.com, le projet d’exemple le reçoit aussi. Rien ne démarre avant que vous cliquiez sur Start.",
+    "body": "Clone le dépôt public mindsdb/factory-sample dans {folder}, crée un projet d’exemple dessus et remplit cette zone avec une petite correction. Si vous n’avez qu’un seul compte GitHub sur github.com, le projet d’exemple le reçoit aussi. Rien n’est créé avant que vous cliquiez sur Créer.",
     "cloning": "Clonage de mindsdb/factory-sample dans {folder}…",
-    "ready": "L’exemple se trouve dans {folder}, et la zone Start contient une petite correction sur son projet. Cliquez sur Start quand vous êtes prêt.",
+    "ready": "L’exemple se trouve dans {folder}, et cette zone contient une petite correction sur son projet. Cliquez sur Créer quand vous êtes prêt.",
     "account": "Cowork a ajouté votre compte GitHub {account} au projet d’exemple : ses agents et ses tâches accèdent à GitHub avec ce compte. Vous pouvez changer de compte dans les paramètres du projet.",
     "failed": "Impossible de préparer l’exemple. Aucun projet n’a été créé.",
     "button": "Essayer",
@@ -1413,7 +1404,7 @@
     "layoutUnavailable": "Impossible de lire ou d’enregistrer la disposition de l’espace de travail.",
     "shortcuts": "Boîte de réception {inbox} · Agents {agents} · Bibliothèque {library} · Masquer la barre latérale {sidebar}",
     "label": "Factory",
-    "startWork": "Démarrer le travail",
+    "new": "Nouveau",
     "agents": "Agents",
     "coordinator": "Coordination",
     "rowNotOnBuild": "{label} : pas encore dans cette version",
@@ -1426,8 +1417,6 @@
     "backTo": "Revenir à",
     "history": "Historique",
     "whereYouAre": "Où vous êtes",
-    "welcome": "Bienvenue",
-    "welcomeTitle": "Commencez votre premier élément de travail",
     "tabs": "Onglets",
     "closeTab": "Fermer {title}",
     "moreTabs": "{count} de plus",
@@ -1967,7 +1956,7 @@
     "for": "Pour",
     "allProjects": "tous vos projets",
     "editSkills": "Modifier dans Compétences",
-    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que la zone de démarrage, ainsi que le mode initial des nouveaux éléments de travail, sauf si la zone de démarrage du projet a conservé un choix de mode.",
+    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que « Nouvel élément de travail », ainsi que le mode initial des nouveaux éléments de travail, sauf si « Nouvel élément de travail » a conservé un choix de mode pour le projet.",
     "projectPriority": "La ligne propre à ce projet a priorité sur votre ligne commune à tous les projets.",
     "enginePriority": "Une ligne de ce tableau a priorité sur les réglages par défaut du mode Code du projet.",
     "kind": "Type",
@@ -2167,7 +2156,7 @@
     "titleField": "Titre de l’élément à faire",
     "placeholder": "Que faut-il faire ?",
     "escHint": "Échap conserve votre saisie pour la prochaine fois",
-    "startWork": "Démarrer le travail",
+    "addAndOpen": "Ajouter et ouvrir",
     "add": "Ajouter",
     "priority": "Priorité",
     "due": "Échéance",

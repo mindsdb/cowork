@@ -31,6 +31,7 @@ import { absoluteDraftUrl, inlineArtifactFrameDocument } from './workspace/inlin
 import { draftLinksWithdrawal, draftLinkUrl } from '../../lib/draftLinkRules';
 import { setDraftLinks } from '../../../lib/draftLinks';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
+import { artifactFrameName } from './useArtifactFrameName';
 import { withOnlineImages } from './onlineImageProxy';
 import { BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { getAccessToken, host } from '../../../platform/host';
@@ -155,9 +156,15 @@ function withFlags(url, cacheVersion, withCommentLayer) {
  *   doc: string,
  *   port: number | null,
  *   expiresAt: string | number | null,
- * }>}
+ *   frameName: string | undefined,
+ * }>} `frameName`: the name to mount the frame with (useArtifactFrameName)
  */
-export async function loadHtmlPreview({
+export async function loadHtmlPreview(options) {
+  const source = await loadHtmlPreviewSource(options);
+  return { ...source, frameName: await artifactFrameName(source.url) };
+}
+
+async function loadHtmlPreviewSource({
   artifact,
   actionPath,
   hasActionPath,
@@ -305,12 +312,15 @@ export async function loadHtmlPreview({
  * inlines them. The files are the revision's own (ENG-5509), so an earlier
  * version shows the images it had; a server without the revision files
  * route, or a revision saved before revisions kept their files, falls back
- * to the current draft's, as before. Resolves to `{ doc }`; it never
- * navigates.
+ * to the current draft's, as before. Resolves to `{ doc, frameName }`; it
+ * never navigates.
  *
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
 export async function loadHtmlRevision({ artifact, revisionId, signal }) {
+  // The frame is a srcdoc: only what wasn't inlined loads from the server,
+  // against the draft's folder or the revision's files.
+  const frameName = artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''));
   let revision;
   try {
     revision = await loadArtifactRevision(artifact, revisionId);
@@ -323,5 +333,5 @@ export async function loadHtmlRevision({ artifact, revisionId, signal }) {
     signal,
     revisionId: revision?.id || revisionId,
   });
-  return { doc: limitArtifactFrames(html) };
+  return { doc: limitArtifactFrames(html), frameName: await frameName };
 }

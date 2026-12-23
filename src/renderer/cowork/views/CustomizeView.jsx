@@ -59,6 +59,7 @@ import CustomMcpDetailSection from '../components/connector/CustomMcpDetailSecti
 import { disconnectCustomMcp, isCustomMcp } from '../lib/customMcp';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { useTranslation } from '../../lib/i18n';
+import { localDate } from '../lib/formatTime';
 import { productName } from '../../lib/deploymentBrand';
 
 // ─── Header ──────────────────────────────────────────────────────────────
@@ -99,20 +100,13 @@ function ConnectionsCounts({ search, total, filtered }) {
    pick up, that each turn reads it live from its creator's vault
    (skillModal.ownSharedChangeNote). */
 
-function fmtDate(iso) {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: 'numeric', month: 'short', day: 'numeric',
-    });
-  } catch { return iso; }
-}
+const fmtDate = (iso) => localDate(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
 function MetaRow({ label, value }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className="w-[100px] shrink-0 font-[family-name:var(--font-body)] text-[12px] text-ink-4">{label}</span>
-      <span className="truncate text-[12px] text-ink">{value || '—'}</span>
+      <span className="w-[100px] shrink-0 font-[family-name:var(--font-body)] text-sm text-ink-4">{label}</span>
+      <span className="truncate text-sm text-ink">{value || '—'}</span>
     </div>
   );
 }
@@ -314,16 +308,16 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
             </div>
           )}
           {managed && (
-            <p className="m-0 mb-4 text-[12px] text-ink-3" role="note">
+            <p className="m-0 mb-4 text-sm text-ink-3" role="note">
               {shared ? t('connections.sharedNote') : t('connections.operatorNote')}
             </p>
           )}
           {loading ? (
-            <div className="text-[13px] text-ink-4">{t('recipients.loading')}</div>
+            <div className="text-13 text-ink-4">{t('recipients.loading')}</div>
           ) : (
             <>
               {/* Meta */}
-              <div className="mb-5 flex flex-col gap-2 rounded-lg border border-solid border-line bg-surface-2 py-3 px-[14px]">
+              <div className="mb-5 flex flex-col gap-2 rounded-lg border border-solid border-line bg-surface-2 py-3 px-3.5">
                 <MetaRow label={t('connections.sortEngine')} value={connection.engine} />
                 {saved?.updatedAt && <MetaRow label={t('connections.lastUpdated')} value={fmtDate(saved.updatedAt)} />}
                 {saved?.createdAt && <MetaRow label={t('connections.connected')} value={fmtDate(saved.createdAt)} />}
@@ -340,16 +334,16 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                       <div
                         key={f.key}
                         className={cn(
-                          'flex items-center gap-2.5 bg-surface py-2.5 px-[14px]',
+                          'flex items-center gap-2.5 bg-surface py-2.5 px-3.5',
                           i < displayFields.length - 1 ? 'border-b border-x-0 border-t-0 border-solid border-line' : 'border-0',
                         )}
                       >
-                        <span className="w-[120px] shrink-0 font-[family-name:var(--font-body)] text-[12px] font-medium text-ink-3">
+                        <span className="w-[120px] shrink-0 font-[family-name:var(--font-body)] text-sm font-medium text-ink-3">
                           {f.label}
                         </span>
                         <span
                           className={cn(
-                            'flex-1 truncate font-[family-name:var(--font-mono)] text-[12px]',
+                            'flex-1 truncate font-[family-name:var(--font-mono)] text-sm',
                             (f.isSecret || !f.value) ? 'text-ink-4' : 'text-ink',
                             (!f.isSecret && !f.value) && 'italic',
                           )}
@@ -370,14 +364,14 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   <div className="section-label mb-2">
                     {t('connections.drive.title')}
                   </div>
-                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-[14px]">
-                    <div className="text-[12px] leading-normal text-ink-3">
+                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
+                    <div className="text-sm leading-normal text-ink-3">
                       {t('connections.drive.intro')}
                     </div>
                     {pickerState.status === 'waiting' ? (
                       <div className="flex flex-wrap items-center gap-2.5">
                         <Spinner className="text-ink-3" />
-                        <span className="text-[12px] text-ink-3">
+                        <span className="text-sm text-ink-3">
                           {t('connections.drive.waiting')}
                         </span>
                         <Button variant="subtle" size="sm" onClick={handleCancelPicker}>
@@ -394,12 +388,12 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                       </Button>
                     )}
                     {pickerState.status === 'error' && (
-                      <div className="text-[12px] text-danger">{pickerState.reason}</div>
+                      <div className="text-sm text-danger">{pickerState.reason}</div>
                     )}
                     {pickerState.status === 'done' && pickerState.failed?.length > 0 && (
                       <Alert variant="danger">
                         {t('connections.drive.failed', { count: pickerState.failed.length })}
-                        <ul className="mt-1 mx-0 mb-0 pl-[18px]">
+                        <ul className="mt-1 mx-0 mb-0 pl-5">
                           {pickerState.failed.map((f) => (
                             <li key={f.id}>{f.name} ({f.reason})</li>
                           ))}
@@ -407,11 +401,11 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                       </Alert>
                     )}
                     {pickerState.status === 'done' && pickerState.files.length === 0 && (
-                      <div className="text-[12px] italic text-ink-4">{t('connections.drive.noFiles')}</div>
+                      <div className="text-sm italic text-ink-4">{t('connections.drive.noFiles')}</div>
                     )}
                     {pickerState.status === 'done' && pickerState.files.length > 0 && (
                       <div className="flex flex-col gap-1.5">
-                        <div className="text-[12px] text-ink-3">
+                        <div className="text-sm text-ink-3">
                           {t('connections.drive.granted', { count: pickerState.files.length })}
                         </div>
                         {pickerState.files.map((f) => (
@@ -420,7 +414,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                             href={f.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="flex items-center gap-2 overflow-hidden rounded-md bg-surface-2 py-1 px-1.5 text-[12px] text-ink no-underline"
+                            className="flex items-center gap-2 overflow-hidden rounded-md bg-surface-2 py-1 px-1.5 text-sm text-ink no-underline"
                           >
                             {f.iconUrl && <img src={f.iconUrl} alt="" className="h-3.5 w-3.5 shrink-0" />}
                             <span className="truncate">{f.name}</span>
@@ -439,8 +433,8 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   <div className="section-label mb-2">
                     {t('connections.sharepoint.title')}
                   </div>
-                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-[14px]">
-                    <div className="text-[12px] leading-normal text-ink-3">
+                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
+                    <div className="text-sm leading-normal text-ink-3">
                       {t('connections.sharepoint.intro', { product: productName('Cowork') })}
                     </div>
                     <Button size="sm" onClick={() => onEditSharePoint?.(connection)} className="self-start">
@@ -479,12 +473,12 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   <div className="section-label mb-2">
                     {t('connections.toolAccess.title')}
                   </div>
-                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-[14px]">
-                    <div className="text-[12px] leading-normal text-ink-3">
+                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
+                    <div className="text-sm leading-normal text-ink-3">
                       {t('connections.toolAccess.intro')}
                     </div>
                     {shared && (
-                      <p className="m-0 text-[12px] text-ink-3" role="note">{t('skillModal.ownSharedChangeNote')}</p>
+                      <p className="m-0 text-sm text-ink-3" role="note">{t('skillModal.ownSharedChangeNote')}</p>
                     )}
                     <Select
                       value={vaultFields._access_mode || 'read'}
@@ -497,7 +491,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                       ]}
                     />
                     {accessModeState.status === 'error' && (
-                      <div className="text-[12px] text-danger">{accessModeState.reason}</div>
+                      <div className="text-sm text-danger">{accessModeState.reason}</div>
                     )}
                   </div>
                 </>
@@ -905,7 +899,7 @@ export default function CustomizeView({
   return (
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through.
-    <div className="scroll-clean flex flex-1 flex-col overflow-y-auto">
+    <div className="scroll-clean titlebar-fade titlebar-fade--page flex flex-1 flex-col overflow-y-auto">
       <PageHeader
         title={t('connections.title')}
         subtitle={t('connections.subtitle', { agent: agentLabel })}
@@ -949,7 +943,7 @@ export default function CustomizeView({
             <div className="flex flex-col gap-6 px-8 max-sm:px-3.5 pb-[60px]">
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
+                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
                     <SharingSectionTitle section={section} />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.connections.length}</span>
                   </div>

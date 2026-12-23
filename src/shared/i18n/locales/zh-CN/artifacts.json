@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "添加评论…",
       "ariaLabel": "添加评论",
-      "send": "发送"
+      "send": "发送",
+      "anchoredTo": "针对：{label}",
+      "clearAnchor": "评论整个产物",
+      "pickIgnored": "请先发送或清空评论，再选择元素。"
     },
     "panel": {
       "title": "评论",
@@ -124,6 +127,8 @@
       "reportIssue": "报告问题…",
       "deleteTitle": "删除此评论串？",
       "deleteMessage": "整个评论串将被永久删除。",
+      "deleteReplyTitle": "删除此回复？",
+      "deleteReplyMessage": "此回复将被永久删除。",
       "viewOnly": "你可以阅读这些评论，但不能添加。"
     },
     "card": {

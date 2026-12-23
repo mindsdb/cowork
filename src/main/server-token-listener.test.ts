@@ -12,8 +12,10 @@ import {
   RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
-import { guardDocumentPreviewFrames, type DocumentPreviewGuard, type GuardedFrame } from './document-preview-guard';
+import { unreadableFrame } from './__fixtures__/guarded-frames';
+import { guardDocumentPreviewFrames, type GuardedFrame } from './document-preview-guard';
 import { libraryDocumentScope } from './factory/library-document';
+import { createServerFrameAccess, type ServerFrameAccess } from './server-frame-access';
 import type { FactoryEditScope } from './server-process';
 import {
   gatesInOrder,
@@ -40,6 +42,9 @@ const PROOF = 'b2'.repeat(32);
 const FORGED = 'c3'.repeat(32);
 const MAIN_CONTENTS_ID = 7;
 const OTHER_CONTENTS_ID = 8;
+const WIDGET_CONTENTS_ID = 9;
+const ARTIFACT_DRAFT_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/artifacts/drafts/local/a1/index.html`;
+const ARTIFACT_DATA_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/artifacts/drafts/local/a1/data.json`;
 
 type ResourceType = OnBeforeSendHeadersListenerDetails['resourceType'];
 const RESOURCE_TYPES: ReadonlySet<string> = new Set<ResourceType>([
@@ -50,16 +55,18 @@ const RESOURCE_TYPES: ReadonlySet<string> = new Set<ResourceType>([
 interface RequestCase {
   name: string;
   url: string;
-  frame: 'main' | 'subframe' | 'preview' | 'unreadable' | 'none';
+  frame: 'main' | 'subframe' | 'preview' | 'artifact' | 'artifactChild' | 'unreadable' | 'none';
+  method?: string;
   resourceType?: ResourceType;
-  webContents?: 'main' | 'other' | 'none';
+  webContents?: 'main' | 'widget' | 'other' | 'none';
   window?: 'open' | 'gone' | 'unreadable';
   bringsProof?: string;
   viteDevPort?: string;
   viteProxyPort?: number;
   serverToken?: boolean;
-  authorized: boolean;
-  proved: boolean;
+  canceled?: boolean;
+  authorized?: boolean;
+  proved?: boolean;
   keepsForged?: boolean;
 }
 
@@ -73,16 +80,19 @@ function isRequestCase(value: unknown): value is RequestCase {
   const entry = value as Record<string, unknown>;
   return typeof entry.name === 'string'
     && typeof entry.url === 'string'
-    && oneOf('main', 'subframe', 'preview', 'unreadable', 'none')(entry.frame)
+    && oneOf('main', 'subframe', 'preview', 'artifact', 'artifactChild', 'unreadable', 'none')(entry.frame)
+    && optional(entry.method, oneOf('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'))
     && optional(entry.resourceType, (v) => typeof v === 'string' && RESOURCE_TYPES.has(v))
-    && optional(entry.webContents, oneOf('main', 'other', 'none'))
+    && optional(entry.webContents, oneOf('main', 'widget', 'other', 'none'))
     && optional(entry.window, oneOf('open', 'gone', 'unreadable'))
     && optional(entry.bringsProof, isString)
     && optional(entry.viteDevPort, isString)
     && optional(entry.viteProxyPort, (v) => Number.isInteger(v))
     && optional(entry.serverToken, isBoolean)
-    && isBoolean(entry.authorized)
-    && isBoolean(entry.proved)
+    && optional(entry.canceled, isBoolean)
+    && (entry.canceled === true
+      ? entry.authorized === undefined && entry.proved === undefined
+      : isBoolean(entry.authorized) && isBoolean(entry.proved))
     && optional(entry.keepsForged, isBoolean);
 }
 
@@ -98,35 +108,47 @@ function loadRequestCases(): RequestCase[] {
   return requests;
 }
 
-/* A frame whose every property throws, the way Electron answers once the
-   frame's render frame is gone. */
-function unreadableFrame(): GuardedFrame {
-  const gone = (): never => { throw new Error('Render frame was disposed before WebFrameMain could be accessed'); };
-  return {
-    get frameTreeNodeId() { return gone(); },
-    get name() { return gone(); },
-    get url() { return gone(); },
-    get parent() { return gone(); },
-  };
-}
 
 interface Frames {
-  guard: DocumentPreviewGuard;
+  access: ServerFrameAccess;
   main: GuardedFrame;
   subframe: GuardedFrame;
   preview: GuardedFrame;
+  artifact: GuardedFrame;
+  artifactChild: GuardedFrame;
 }
 
-/* The real guard, with the main window's top-level frame, a frame inside it
-   and the preview frame inside it, created where the guard sees them. */
-function guardedFrames(): Frames {
-  const contents = new EventEmitter();
+/* Contents the guard and the frame access both listen to, as app.ts attaches
+   the main window. */
+function shellContents(id: number) {
+  return Object.assign(new EventEmitter(), { id });
+}
+
+/* The main window wired as app.ts wires it: the real guard and frame access,
+   both listening to its contents. */
+function mainWindowAccess() {
+  const contents = shellContents(MAIN_CONTENTS_ID);
   const guard = guardDocumentPreviewFrames(contents);
+  const access = createServerFrameAccess({ inProjectHtmlPreview: (frame) => guard.mayReadPreviewAssets(frame) });
+  access.attachShellWindow(contents);
+  return { contents, access };
+}
+
+/* The real guard and frame access, with the main window's top-level frame, a
+   frame inside it, the preview frame inside it, and an artifact frame the
+   shell registered for ARTIFACT_DRAFT_URL with a frame inside that, created
+   where both see them. The widget window is attached too. */
+function guardedFrames(): Frames {
+  const { contents, access } = mainWindowAccess();
+  access.attachShellWindow(shellContents(WIDGET_CONTENTS_ID));
   const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
   const preview: GuardedFrame = { frameTreeNodeId: 2, name: PREVIEW_FRAME_NAME, url: 'about:srcdoc', parent: main };
   const subframe: GuardedFrame = { frameTreeNodeId: 3, name: '', url: 'http://127.0.0.1:26866/api/v1/files/raw/page.html', parent: main };
-  for (const frame of [main, preview, subframe]) contents.emit('frame-created', {}, { frame });
-  return { guard, main, subframe, preview };
+  const name = access.registerFrame(MAIN_CONTENTS_ID, main, ARTIFACT_DRAFT_URL) ?? '';
+  const artifact: GuardedFrame = { frameTreeNodeId: 4, name, url: ARTIFACT_DRAFT_URL, parent: main };
+  const artifactChild: GuardedFrame = { frameTreeNodeId: 5, name: '', url: 'about:blank', parent: artifact };
+  for (const frame of [main, preview, subframe, artifact, artifactChild]) contents.emit('frame-created', {}, { frame });
+  return { access, main, subframe, preview, artifact, artifactChild };
 }
 
 /* The main window's contents, whose top-level frame is `main` (frameTreeNodeId 1). */
@@ -140,7 +162,7 @@ const UNREADABLE_WINDOW: MainWindowContents = {
 
 /* The packaged app's listener: the server on SERVER_PORT with TOKEN and PROOF,
    the main window open, no Vite, and a gate that holds nothing. */
-function listenerWith(overrides: Partial<ServerTokenListenerDeps> & Pick<ServerTokenListenerDeps, 'guard'>): ServerTokenListener {
+function listenerWith(overrides: Partial<ServerTokenListenerDeps> & Pick<ServerTokenListenerDeps, 'access'>): ServerTokenListener {
   return serverTokenListener({
     serverPort: () => SERVER_PORT,
     token: () => TOKEN,
@@ -174,6 +196,7 @@ const withToken = (token: string, proof?: string): BeforeSendResponse => ({
   requestHeaders: { Authorization: `Bearer ${token}`, ...(proof ? { [WINDOW_PROOF_HEADER]: proof } : {}) },
 });
 const withoutToken: BeforeSendResponse = { requestHeaders: {} };
+const canceled: BeforeSendResponse = { cancel: true };
 
 /* A server start that has not settled yet, and the call that settles it. */
 function pendingStart() {
@@ -231,7 +254,7 @@ describe('the server token listener', () => {
     const gate = vi.fn<RequestGate>(() => true);
     const mayEdit = vi.fn(() => true);
     const listener = listenerWith({
-      guard: frames.guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+      access: frames.access, gate, viteDevPort, viteProxyPort: SERVER_PORT,
       factoryEditScope: () => ({ owner: 'owner', orgId: 'org-a', storeRoot: '/org-a' }), canEditFactoryStore: mayEdit,
     });
     const patch = () => send(listener, mainWindowFetch(frames.main, {
@@ -250,9 +273,9 @@ describe('the server token listener', () => {
   /* The window holds the user's Enter in the tab while it attests the
      submitted line, so main tells a tray send to wait for it. */
   it("tells main of the main window's attest of a submitted line, by the session its GET names", () => {
-    const { guard, main, subframe } = guardedFrames();
+    const { access, main, subframe } = guardedFrames();
     const submitAttesting = vi.fn();
-    const listener = listenerWith({ guard, submitAttesting });
+    const listener = listenerWith({ access, submitAttesting });
     const request = (frame: GuardedFrame, method: string, path: string) => send(listener, mainWindowFetch(frame, {
       method, url: `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/sessions/${path}`,
     }));
@@ -269,7 +292,7 @@ describe('the server token listener', () => {
   it.each(['pages', 'pages/attachment'])('attests a Library %s create', (path) => {
     const frames = guardedFrames();
     const listener = listenerWith({
-      guard: frames.guard,
+      access: frames.access,
       factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
       libraryDocumentScope: () => () => true,
     });
@@ -284,7 +307,7 @@ describe('the server token listener', () => {
   it("attests a Library folder's Save, its plan and its Look for new files, and nothing else on the folder's routes", () => {
     const frames = guardedFrames();
     const listener = listenerWith({
-      guard: frames.guard,
+      access: frames.access,
       factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
     });
     const folder = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'p%201')}`;
@@ -299,14 +322,14 @@ describe('the server token listener', () => {
     expect(request('POST', plan)).toEqual(attested);
     expect(request('GET', plan)).toEqual([withToken(TOKEN, PROOF)]);
     expect(request('POST', plan + '/extra')).toEqual([withToken(TOKEN, PROOF)]);
-    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: plan }))).toEqual([withToken(TOKEN)]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: plan }))).toEqual([canceled]);
     expect(request('GET', folder)).toEqual([withToken(TOKEN, PROOF)]);
     expect(request('POST', folder)).toEqual([withToken(TOKEN, PROOF)]);
     expect(request('GET', listing)).toEqual([withToken(TOKEN, PROOF)]);
     expect(request('POST', listing + '/extra')).toEqual([withToken(TOKEN, PROOF)]);
     expect(request('POST', `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/projects/a/b/library-folder/listing`))
       .toEqual([withToken(TOKEN, PROOF)]);
-    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: listing }))).toEqual([withToken(TOKEN)]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: listing }))).toEqual([canceled]);
   });
 
   /* The sidecar checks the proof and the assertion on a Shared context
@@ -314,7 +337,7 @@ describe('the server token listener', () => {
   it("attests the main window's Shared context change and nothing else's", () => {
     const frames = guardedFrames();
     const listener = listenerWith({
-      guard: frames.guard,
+      access: frames.access,
       factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
     });
     const shared = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_SHARED_CONTEXT_PATH.replace('{project_id}', 'p1')}`;
@@ -323,7 +346,7 @@ describe('the server token listener', () => {
     }];
     expect(send(listener, mainWindowFetch(frames.main, { method: 'PATCH', url: shared }))).toEqual(attested);
     expect(send(listener, mainWindowFetch(frames.main, { method: 'GET', url: shared }))).toEqual([withToken(TOKEN, PROOF)]);
-    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'PATCH', url: shared }))).toEqual([withToken(TOKEN)]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'PATCH', url: shared }))).toEqual([canceled]);
   });
 
   /* The Start box saves the model menu it read on every launch
@@ -333,12 +356,12 @@ describe('the server token listener', () => {
     const frames = guardedFrames();
     const mayEdit = vi.fn(() => true);
     const listener = listenerWith({
-      guard: frames.guard,
+      access: frames.access,
       factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: mayEdit,
     });
     const menu = `http://127.0.0.1:${SERVER_PORT}${FACTORY_MODEL_MENU_PATH}`;
     expect(send(listener, mainWindowFetch(frames.main, { method: 'PUT', url: menu }))).toEqual([ATTESTED]);
-    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'PUT', url: menu }))).toEqual([withToken(TOKEN)]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'PUT', url: menu }))).toEqual([canceled]);
     expect(send(listener, mainWindowFetch(frames.main, { method: 'POST', url: menu }))).toEqual([withToken(TOKEN, PROOF)]);
     expect(send(listener, mainWindowFetch(frames.main, { method: 'PUT', url: menu + '/extra' }))).toEqual([withToken(TOKEN, PROOF)]);
     mayEdit.mockReturnValue(false);
@@ -360,7 +383,7 @@ describe('the server token listener', () => {
   ])('reads a POST to %s as a Look for new files: %s', (path, listing) => {
     const frames = guardedFrames();
     const listener = listenerWith({
-      guard: frames.guard,
+      access: frames.access,
       factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
     });
     const [sent] = send(listener, mainWindowFetch(frames.main, { method: 'POST', url: `http://127.0.0.1:${SERVER_PORT}${path}` }));
@@ -395,13 +418,13 @@ describe('the server token listener', () => {
       ['PUT', 'work-items/00000001-0000-4000-8000-000000000001/snooze'], ['PUT', 'inbox/in-view'],
       ['PUT', 'sessions/s1/picks'], ['POST', 'sessions/s1/continue'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
-      const { guard, main, subframe } = guardedFrames();
+      const { access, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
       const sameDocument = vi.fn(() => true);
       const mayEdit = vi.fn(() => true);
       const capture = vi.fn(() => sameDocument);
       const listener = listenerWith({
-        guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+        access, gate, viteDevPort, viteProxyPort: SERVER_PORT,
         factoryLaunchDocumentScope: capture,
         factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
         canEditFactoryStore: mayEdit,
@@ -424,7 +447,7 @@ describe('the server token listener', () => {
       sameDocument.mockReturnValue(false);
       expect(beforeReload()).toEqual([withToken(TOKEN, PROOF)]);
       sameDocument.mockReturnValue(true);
-      expect(request(subframe)()).toEqual([withToken(TOKEN)]);
+      expect(request(subframe)()).toEqual([canceled]);
       expect(request(main, 'asks/not-an-answer')()).toEqual([withToken(TOKEN, PROOF)]);
       expect(capture).toHaveBeenCalledTimes(3);
     });
@@ -449,9 +472,9 @@ describe('the server token listener', () => {
       ['GET', 'sessions/s1/picks'], ['POST', 'sessions/s1/picks'], ['PUT', 'sessions/s1/picks/more'], ['PUT', 'sessions/picks'],
       ['GET', 'sessions/s1/continue'], ['PUT', 'sessions/s1/continue'], ['POST', 'sessions/s1/continue/more'], ['POST', 'sessions/continue'],
     ])('does not attest %s %s', (method, path) => {
-      const { guard, main } = guardedFrames();
+      const { access, main } = guardedFrames();
       const listener = listenerWith({
-        guard, viteDevPort, viteProxyPort: SERVER_PORT,
+        access, viteDevPort, viteProxyPort: SERVER_PORT,
         libraryDocumentScope: () => () => true,
         factoryLaunchDocumentScope: () => () => true,
         factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
@@ -469,9 +492,9 @@ describe('the server token listener', () => {
        request and never gets it from the window. */
     it.each(FACTORY_SIGNED_IN_ROUTES.map((route) => [route.method, route.path, route.mainOnly === true] as const))(
       'attests %s %s at a sample path unless main alone sends it (main only: %s)', (method, template, mainOnly) => {
-        const { guard, main } = guardedFrames();
+        const { access, main } = guardedFrames();
         const listener = listenerWith({
-          guard, viteDevPort, viteProxyPort: SERVER_PORT,
+          access, viteDevPort, viteProxyPort: SERVER_PORT,
           libraryDocumentScope: () => () => true,
           factoryLaunchDocumentScope: () => () => true,
           factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
@@ -482,10 +505,10 @@ describe('the server token listener', () => {
       });
 
     it("leaves the assertion off the coordinator's read", () => {
-      const { guard, main } = guardedFrames();
+      const { access, main } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
       const listener = listenerWith({
-        guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+        access, gate, viteDevPort, viteProxyPort: SERVER_PORT,
         factoryLaunchDocumentScope: () => () => true,
         factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
         canEditFactoryStore: () => true,
@@ -501,26 +524,40 @@ describe('the server token listener', () => {
   it.each(loadRequestCases())('$name', (request) => {
     const frames = guardedFrames();
     const listener = listenerWith({
-      guard: frames.guard,
+      access: frames.access,
       viteDevPort: request.viteDevPort ?? null,
       viteProxyPort: request.viteProxyPort ?? (request.viteDevPort ? SERVER_PORT : null),
       token: () => (request.serverToken === false ? null : TOKEN),
       windowProof: () => (request.serverToken === false ? null : PROOF),
       mainWindow: () => ({ open: MAIN_WINDOW, gone: null, unreadable: UNREADABLE_WINDOW }[request.window ?? 'open']),
     });
-    const frame = { main: frames.main, subframe: frames.subframe, preview: frames.preview, unreadable: unreadableFrame(), none: null }[request.frame];
-    const webContentsId = { main: MAIN_CONTENTS_ID, other: OTHER_CONTENTS_ID, none: undefined }[request.webContents ?? 'main'];
+    const frame = {
+      main: frames.main,
+      subframe: frames.subframe,
+      preview: frames.preview,
+      artifact: frames.artifact,
+      artifactChild: frames.artifactChild,
+      unreadable: unreadableFrame(),
+      none: null,
+    }[request.frame];
+    const webContentsId = {
+      main: MAIN_CONTENTS_ID, widget: WIDGET_CONTENTS_ID, other: OTHER_CONTENTS_ID, none: undefined,
+    }[request.webContents ?? 'main'];
     const brought = request.bringsProof ? { [request.bringsProof]: FORGED } : {};
 
     const responses = send(listener, {
       url: request.url,
-      method: 'GET',
+      method: request.method ?? 'GET',
       frame,
       resourceType: request.resourceType ?? 'xhr',
       webContentsId,
       requestHeaders: { ...brought },
     });
 
+    if (request.canceled) {
+      expect(responses).toEqual([canceled]);
+      return;
+    }
     expect(responses).toEqual([{
       requestHeaders: {
         ...(request.keepsForged ? brought : {}),
@@ -554,14 +591,14 @@ describe('the server token listener', () => {
       ['POST', 'pages/attachment'],
       ['GET', 'pages/attachment/availability?project_id=p1&name=report.pdf'],
     ])('keeps a held or queued %s %s with the document that loaded the Library', (method, path) => {
-      const { guard, main } = guardedFrames();
+      const { access, main } = guardedFrames();
       const contents = new EventEmitter();
       const initial = { owner: 'user', orgId: 'org-a', storeRoot: '/org-a' };
       const next = { owner: 'user', orgId: 'org-b', storeRoot: '/org-b' };
       let current = initial;
       const gate = vi.fn<RequestGate>(() => false);
       const listener = listenerWith({
-        guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+        access, gate, viteDevPort, viteProxyPort: SERVER_PORT,
         factoryEditScope: () => current,
         libraryDocumentScope: libraryDocumentScope(contents, () => current, (scope) => scope === current),
         canEditFactoryStore: (scope) => scope === current,
@@ -586,13 +623,13 @@ describe('the server token listener', () => {
   });
 
   it('allows a preference update with a bearer when the window proof is unavailable, but drops a write begun signed out', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const contents = new EventEmitter();
     const scope = { owner: 'user', orgId: null, storeRoot: '/user' };
     let signedIn = false;
     const gate = vi.fn<RequestGate>(() => false).mockReturnValueOnce(true);
     const listener = listenerWith({
-      guard, gate, windowProof: () => null,
+      access, gate, windowProof: () => null,
       libraryDocumentScope: libraryDocumentScope(contents, () => signedIn ? scope : null, (captured) => signedIn && captured === scope),
       canEditFactoryStore: (captured) => signedIn && captured === scope,
     });
@@ -608,10 +645,10 @@ describe('the server token listener', () => {
 
   it.each(['library/pages', 'kind-of-work', 'default-picks/', 'kind-of-work/prefill', 'standards', 'memory-folder?project_id=alpha'])(
     'forwards a read of %s only for its bound document store', (path) => {
-      const { guard, main } = guardedFrames();
+      const { access, main } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
       const capture = vi.fn<ServerTokenListenerDeps['libraryDocumentScope']>(() => null);
-      const listener = listenerWith({ guard, gate, libraryDocumentScope: capture });
+      const listener = listenerWith({ access, gate, libraryDocumentScope: capture });
       const request = () => send(listener, mainWindowFetch(main, {
         method: 'GET', url: `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/${path}`,
       }));
@@ -629,10 +666,10 @@ describe('the server token listener', () => {
   );
 
   it('leaves the headers alone when the URL does not parse', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const request = mainWindowFetch(main, { url: 'not a url', requestHeaders: { [WINDOW_PROOF_HEADER]: FORGED } });
 
-    expect(send(listenerWith({ guard }), request)).toEqual([{ requestHeaders: { [WINDOW_PROOF_HEADER]: FORGED } }]);
+    expect(send(listenerWith({ access }), request)).toEqual([{ requestHeaders: { [WINDOW_PROOF_HEADER]: FORGED } }]);
   });
 });
 
@@ -644,13 +681,12 @@ describe('a request from the project HTML preview frame', () => {
      preview frame loaded from the preview-asset route, and a frame the
      previewed page opened inside it. */
   function projectPreviewFrames() {
-    const contents = new EventEmitter();
-    const guard = guardDocumentPreviewFrames(contents);
+    const { contents, access } = mainWindowAccess();
     const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
     const projectPreview: GuardedFrame = { frameTreeNodeId: 4, name: PROJECT_HTML_PREVIEW_FRAME_NAME, url: ASSET_URL, parent: main };
     const inside: GuardedFrame = { frameTreeNodeId: 5, name: '', url: 'about:blank', parent: projectPreview };
     for (const frame of [main, projectPreview, inside]) contents.emit('frame-created', {}, { frame });
-    return { guard, main, projectPreview, inside };
+    return { access, main, projectPreview, inside };
   }
 
   function request(frame: GuardedFrame, method: string, url: string, resourceType: ResourceType = 'xhr'): TokenRequestDetails {
@@ -663,9 +699,9 @@ describe('a request from the project HTML preview frame', () => {
     ['a POST to the preview-asset route', 'projectPreview', 'POST', ASSET_URL],
     ['a dot-segment path that leaves the preview-asset route', 'projectPreview', 'GET', `http://127.0.0.1:${SERVER_PORT}/api/v1/projects/preview-asset/../acme/files-raw/secret.txt`],
     ['an upload POST from a frame inside the preview', 'inside', 'POST', UPLOAD_URL],
-  ] as const)('goes without the token: %s', (_label, which, method, url) => {
+  ] as const)('is canceled: %s', (_label, which, method, url) => {
     const frames = projectPreviewFrames();
-    expect(send(listenerWith({ guard: frames.guard }), request(frames[which], method, url))).toEqual([withoutToken]);
+    expect(send(listenerWith({ access: frames.access }), request(frames[which], method, url))).toEqual([canceled]);
   });
 
   it.each([
@@ -674,12 +710,12 @@ describe('a request from the project HTML preview frame', () => {
     ['an asset loaded by a frame inside the preview', 'inside', 'script'],
   ] as const)('gets the token, without the proof, to read the preview-asset route: %s', (_label, which, resourceType) => {
     const frames = projectPreviewFrames();
-    expect(send(listenerWith({ guard: frames.guard }), request(frames[which], 'GET', ASSET_URL, resourceType))).toEqual([withToken(TOKEN)]);
+    expect(send(listenerWith({ access: frames.access }), request(frames[which], 'GET', ASSET_URL, resourceType))).toEqual([withToken(TOKEN)]);
   });
 
   it('leaves an ordinary main-window fetch its token and proof', () => {
     const frames = projectPreviewFrames();
-    expect(send(listenerWith({ guard: frames.guard }), request(frames.main, 'POST', UPLOAD_URL))).toEqual([withToken(TOKEN, PROOF)]);
+    expect(send(listenerWith({ access: frames.access }), request(frames.main, 'POST', UPLOAD_URL))).toEqual([withToken(TOKEN, PROOF)]);
   });
 
   it('leaves the preview frame free to navigate within the preview-asset route', () => {
@@ -709,11 +745,11 @@ describe('a request the gate holds', () => {
   /* A response-creation fetch from the main window whose frame reads null once
      `gone` is set, the way Electron answers after the frame has navigated or
      been destroyed. */
-  function vanishingFrameRequest(frame: GuardedFrame) {
+  function vanishingFrameRequest(frame: GuardedFrame, url: string, method: string) {
     const state = { gone: false };
     const request: TokenRequestDetails = {
-      url: RESPONSES_URL,
-      method: 'POST',
+      url,
+      method,
       resourceType: 'xhr',
       webContentsId: MAIN_CONTENTS_ID,
       requestHeaders: {},
@@ -723,14 +759,15 @@ describe('a request the gate holds', () => {
   }
 
   it.each([
-    ['a main-window fetch keeps the token and the proof', 'main', withToken(TOKEN, PROOF)],
-    ['a subframe fetch keeps the token and still goes without the proof', 'subframe', withToken(TOKEN)],
-    ['a preview-frame request still goes without either', 'preview', withoutToken],
-  ] as const)('asks about the frame before the wait, so %s after its frame is gone', (_label, which, expected) => {
+    ['a main-window fetch keeps the token and the proof', 'main', RESPONSES_URL, 'POST', withToken(TOKEN, PROOF)],
+    ['a registered artifact frame keeps the token on its own route and still goes without the proof', 'artifact', ARTIFACT_DATA_URL, 'GET', withToken(TOKEN)],
+    ['an unregistered subframe is still canceled', 'subframe', RESPONSES_URL, 'POST', canceled],
+    ['a preview-frame request is still canceled', 'preview', RESPONSES_URL, 'POST', canceled],
+  ] as const)('asks about the frame before the wait, so %s after its frame is gone', (_label, which, url, method, expected) => {
     const frames = guardedFrames();
     const { gate, held } = holdingGate();
-    const { request, state } = vanishingFrameRequest(frames[which]);
-    const responses = send(listenerWith({ guard: frames.guard, gate }), request);
+    const { request, state } = vanishingFrameRequest(frames[which], url, method);
+    const responses = send(listenerWith({ access: frames.access, gate }), request);
     expect(responses).toEqual([]);
 
     state.gone = true;
@@ -740,10 +777,10 @@ describe('a request the gate holds', () => {
   });
 
   it('reads the token and the proof when the request goes out, so the ones a restart made during the wait are sent', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const { gate, held } = holdingGate();
     let launch = { token: 'd4'.repeat(32), proof: 'e5'.repeat(32) };
-    const listener = listenerWith({ guard, gate, token: () => launch.token, windowProof: () => launch.proof });
+    const listener = listenerWith({ access, gate, token: () => launch.token, windowProof: () => launch.proof });
     const responses = send(listener, mainWindowFetch(main));
 
     launch = { token: 'f6'.repeat(32), proof: '07'.repeat(32) };
@@ -753,12 +790,12 @@ describe('a request the gate holds', () => {
   });
 
   it('hands the gate the request and cancels it when the gate settles it as not ready', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const { gate, held } = holdingGate();
     const token = vi.fn(() => TOKEN);
     const windowProof = vi.fn(() => PROOF);
     const request = mainWindowFetch(main);
-    const responses = send(listenerWith({ guard, gate, token, windowProof }), request);
+    const responses = send(listenerWith({ access, gate, token, windowProof }), request);
     expect(held).toHaveLength(1);
     expect(held[0].details).toBe(request);
 
@@ -772,7 +809,7 @@ describe('a request the gate holds', () => {
 
 describe('a request a pending server start holds', () => {
   it('sends a Library write held across a same-store restart with the new launch credentials', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const contents = new EventEmitter();
     const scope = { owner: 'user', orgId: 'org', storeRoot: '/org' };
     const start = pendingStart();
@@ -780,7 +817,7 @@ describe('a request a pending server start holds', () => {
     let running = true;
     let launch = { token: TOKEN, proof: PROOF };
     const listener = listenerWith({
-      guard, token: () => launch.token, windowProof: () => launch.proof,
+      access, token: () => launch.token, windowProof: () => launch.proof,
       libraryDocumentScope: libraryDocumentScope(contents, () => scope, (bound) => running && bound === scope),
       gate: holdWhileServerStarts(() => SERVER_PORT, () => restarting ? start.settled : null),
     });
@@ -799,13 +836,13 @@ describe('a request a pending server start holds', () => {
   });
 
   it('lets a document load its original store after its first Library request was refused during an org switch', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const contents = new EventEmitter();
     const original = { owner: 'user', orgId: 'a', storeRoot: '/a' };
     const target = { owner: 'user', orgId: 'b', storeRoot: '/b' };
     let intended = target;
     const listener = listenerWith({
-      guard,
+      access,
       libraryDocumentScope: libraryDocumentScope(contents, () => intended, (scope) => scope === intended && scope === original),
     });
     const preferences = () => send(listener, mainWindowFetch(main, {
@@ -817,11 +854,11 @@ describe('a request a pending server start holds', () => {
   });
 
   it('waits for the start, then goes out with the values the start published', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const start = pendingStart();
     let launch: { token: string | null; proof: string | null } = { token: null, proof: null };
     const listener = listenerWith({
-      guard,
+      access,
       token: () => launch.token,
       windowProof: () => launch.proof,
       gate: holdWhileServerStarts(() => SERVER_PORT, () => start.settled),
@@ -837,10 +874,10 @@ describe('a request a pending server start holds', () => {
   });
 
   it('goes out with neither header, and is not canceled, when the start ends without trust', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const start = pendingStart();
     const listener = listenerWith({
-      guard,
+      access,
       token: () => null,
       windowProof: () => null,
       gate: holdWhileServerStarts(() => SERVER_PORT, () => start.settled),
@@ -859,9 +896,9 @@ describe('a request a pending server start holds', () => {
     ['another loopback port', 'http://127.0.0.1:9999/api/v1/conversations'],
     ['a URL that does not parse', 'not a url'],
   ])('lets %s go at once', (_label, url) => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const listener = listenerWith({
-      guard,
+      access,
       viteDevPort: '5173',
       viteProxyPort: SERVER_PORT,
       gate: holdWhileServerStarts(() => SERVER_PORT, () => pendingStart().settled),
@@ -871,8 +908,8 @@ describe('a request a pending server start holds', () => {
   });
 
   it('lets a request to the server go at once when no start is pending', () => {
-    const { guard, main } = guardedFrames();
-    const listener = listenerWith({ guard, gate: holdWhileServerStarts(() => SERVER_PORT, () => null) });
+    const { access, main } = guardedFrames();
+    const listener = listenerWith({ access, gate: holdWhileServerStarts(() => SERVER_PORT, () => null) });
 
     expect(send(listener, mainWindowFetch(main))).toEqual([withToken(TOKEN, PROOF)]);
   });
@@ -883,11 +920,11 @@ describe('a request a pending server start holds', () => {
      restores the signed-in owner, and known by the time the start lets the
      write go. The assertion follows the account that can edit as it goes. */
   it('attests a write a pending start held with the account that can edit the store as it goes out', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const start = pendingStart();
     let scope: FactoryEditScope | null = null;
     const listener = listenerWith({
-      guard,
+      access,
       factoryEditScope: () => scope,
       canEditFactoryStore: (current) => scope !== null && current.owner === scope.owner && current.storeRoot === scope.storeRoot,
       gate: holdWhileServerStarts(() => SERVER_PORT, () => start.settled),
@@ -905,12 +942,12 @@ describe('a request a pending server start holds', () => {
   /* A write begun for one organization's store never goes out signed in for
      another's, even when the account can edit that other store. */
   it('leaves the assertion off a write a pending start held across a switch to another organization', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const start = pendingStart();
     let scope: FactoryEditScope = { owner: 'owner', orgId: 'org-a', storeRoot: '/org-a' };
     let starting = true;
     const listener = listenerWith({
-      guard,
+      access,
       factoryEditScope: () => scope,
       canEditFactoryStore: (current) => current.orgId === scope.orgId && current.storeRoot === scope.storeRoot,
       gate: holdWhileServerStarts(() => SERVER_PORT, () => (starting ? start.settled : null)),
@@ -928,10 +965,10 @@ describe('a request a pending server start holds', () => {
 
   it('logs a request a start held for over two seconds once, at its release, by its method and route alone', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const start = pendingStart();
     let clock = 0;
-    const listener = listenerWith({ guard, gate: holdWhileServerStarts(() => SERVER_PORT, () => start.settled, () => clock) });
+    const listener = listenerWith({ access, gate: holdWhileServerStarts(() => SERVER_PORT, () => start.settled, () => clock) });
     send(listener, mainWindowFetch(main, {
       method: 'PUT', url: `http://127.0.0.1:${SERVER_PORT}${FACTORY_MODEL_MENU_PATH}?private-query=1`,
       requestHeaders: { 'x-private-header': 'private-value' },
@@ -969,20 +1006,20 @@ describe('a request the route check holds', () => {
     ['another loopback port', 'http://127.0.0.1:9999/api/v1/conversations'],
     ['a URL that does not parse', 'not a url'],
   ])('lets %s go at once, without asking how it is routed', (_label, url) => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const lookup = pendingLookup();
-    const listener = listenerWith({ guard, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, () => {}) });
+    const listener = listenerWith({ access, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, () => {}) });
 
     expect(send(listener, mainWindowFetch(main, { url }))).toHaveLength(1);
     expect(lookup.asked).toEqual([]);
   });
 
   it('holds a request to the server until the session answers, and sends it with both headers on DIRECT', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const lookup = pendingLookup();
     const onFirstRefusal = vi.fn();
     const responses = send(
-      listenerWith({ guard, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, onFirstRefusal) }),
+      listenerWith({ access, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, onFirstRefusal) }),
       mainWindowFetch(main),
     );
     expect(lookup.asked).toEqual([RESPONSES_URL]);
@@ -996,13 +1033,13 @@ describe('a request the route check holds', () => {
   });
 
   it.each(['PROXY x:1', 'PROXY a:1;DIRECT'])("cancels a request to the server routed '%s', and adds no header to it", async (resolved) => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const lookup = pendingLookup();
     const token = vi.fn(() => TOKEN);
     const windowProof = vi.fn(() => PROOF);
     const onFirstRefusal = vi.fn();
     const responses = send(
-      listenerWith({ guard, token, windowProof, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, onFirstRefusal) }),
+      listenerWith({ access, token, windowProof, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, onFirstRefusal) }),
       mainWindowFetch(main),
     );
 
@@ -1016,11 +1053,11 @@ describe('a request the route check holds', () => {
   });
 
   it('cancels a request to the server whose lookup fails, whether it rejects or throws', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const lookup = pendingLookup();
     const throwing = (): Promise<string> => { throw new Error('session gone'); };
-    const rejected = send(listenerWith({ guard, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, () => {}) }), mainWindowFetch(main));
-    const thrown = send(listenerWith({ guard, gate: requireDirectRoute(() => SERVER_PORT, throwing, () => {}) }), mainWindowFetch(main));
+    const rejected = send(listenerWith({ access, gate: requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, () => {}) }), mainWindowFetch(main));
+    const thrown = send(listenerWith({ access, gate: requireDirectRoute(() => SERVER_PORT, throwing, () => {}) }), mainWindowFetch(main));
 
     lookup.fail(new Error('session gone'));
     await afterPendingCallbacks();
@@ -1030,11 +1067,11 @@ describe('a request the route check holds', () => {
   });
 
   it('asks again for every request, so a proxy set while the app runs is refused, and reports the first refusal only', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const answers = ['DIRECT', 'PROXY x:1', 'PROXY x:1', 'DIRECT', 'PROXY a:1;DIRECT'];
     const resolveProxy = vi.fn(async () => answers.shift() ?? 'DIRECT');
     const onFirstRefusal = vi.fn();
-    const listener = listenerWith({ guard, gate: requireDirectRoute(() => SERVER_PORT, resolveProxy, onFirstRefusal) });
+    const listener = listenerWith({ access, gate: requireDirectRoute(() => SERVER_PORT, resolveProxy, onFirstRefusal) });
 
     const sent = [0, 1, 2, 3, 4].map(() => send(listener, mainWindowFetch(main)));
     await afterPendingCallbacks();
@@ -1051,11 +1088,11 @@ describe('a request the route check holds', () => {
   });
 
   it('runs after the gates before it, and is not asked about a request one of them cancels', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const lookup = pendingLookup();
     const before: SettleHeldRequest[] = [];
     const holding: RequestGate = (_details, settle) => { before.push(settle); return true; };
-    const listener = listenerWith({ guard, gate: gatesInOrder(holding, requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, () => {})) });
+    const listener = listenerWith({ access, gate: gatesInOrder(holding, requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, () => {})) });
 
     const canceled = send(listener, mainWindowFetch(main));
     before[0](false);
@@ -1070,7 +1107,7 @@ describe('a request the route check holds', () => {
   });
 
   it('asks how a request is routed only once a pending server start lets it go, and cancels it when a proxy was set during the wait', async () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const start = pendingStart();
     let proxySetting = 'DIRECT';
     const resolveProxy = vi.fn(async () => proxySetting);
@@ -1078,7 +1115,7 @@ describe('a request the route check holds', () => {
     const windowProof = vi.fn(() => PROOF);
     const onFirstRefusal = vi.fn();
     const listener = listenerWith({
-      guard,
+      access,
       token,
       windowProof,
       gate: gatesInOrder(
@@ -1115,10 +1152,10 @@ describe('two gates in order', () => {
   const passing: RequestGate = () => false;
 
   it('runs the second only after the first lets the request go', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const first = heldGate();
     const second = heldGate();
-    const responses = send(listenerWith({ guard, gate: gatesInOrder(first.gate, second.gate) }), mainWindowFetch(main));
+    const responses = send(listenerWith({ access, gate: gatesInOrder(first.gate, second.gate) }), mainWindowFetch(main));
     expect(second.held).toHaveLength(0);
 
     first.held[0](true);
@@ -1130,21 +1167,21 @@ describe('two gates in order', () => {
   });
 
   it('leaves the request to the second when the first does not hold it, and sends it when neither does', () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const second = heldGate();
-    const heldBySecond = send(listenerWith({ guard, gate: gatesInOrder(passing, second.gate) }), mainWindowFetch(main));
+    const heldBySecond = send(listenerWith({ access, gate: gatesInOrder(passing, second.gate) }), mainWindowFetch(main));
     expect(heldBySecond).toEqual([]);
     second.held[0](false);
     expect(heldBySecond).toEqual([{ cancel: true }]);
 
-    expect(send(listenerWith({ guard, gate: gatesInOrder(passing, passing) }), mainWindowFetch(main))).toEqual([withToken(TOKEN, PROOF)]);
+    expect(send(listenerWith({ access, gate: gatesInOrder(passing, passing) }), mainWindowFetch(main))).toEqual([withToken(TOKEN, PROOF)]);
   });
 
   it("cancels the request on the first gate's cancel without asking the second", () => {
-    const { guard, main } = guardedFrames();
+    const { access, main } = guardedFrames();
     const first = heldGate();
     const second = vi.fn<RequestGate>(() => false);
-    const responses = send(listenerWith({ guard, gate: gatesInOrder(first.gate, second) }), mainWindowFetch(main));
+    const responses = send(listenerWith({ access, gate: gatesInOrder(first.gate, second) }), mainWindowFetch(main));
 
     first.held[0](false);
 

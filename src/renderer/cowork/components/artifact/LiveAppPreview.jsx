@@ -152,7 +152,7 @@ export function LiveAppPreview({ origin, launchId, reloadKey, onOpen }) {
   const failed = Boolean(failure) || view.phase === 'failed';
   const connected = !failed && view.phase === 'connected';
   return (
-    <div style={{ position: 'absolute', inset: 0 }}>
+    <div className="absolute inset-0">
       {lease && connection && !failed && <iframe
         key={connection.nonce}
         ref={frame}
@@ -163,8 +163,8 @@ export function LiveAppPreview({ origin, launchId, reloadKey, onOpen }) {
         referrerPolicy="no-referrer"
         style={{ width: '100%', height: '100%', border: 0, visibility: connected ? 'visible' : 'hidden' }}
       />}
-      {!connected && <div role="status" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 }}>
-        <div style={{ display: 'grid', justifyItems: 'center', gap: 12, maxWidth: 460, textAlign: 'center', fontSize: 13, color: 'var(--ink-2)' }}>
+      {!connected && <div role="status" className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
+        <div className="grid gap-3 text-center text-13 text-ink-2" style={{ justifyItems: 'center', maxWidth: 460 }}>
           {!failed && view.phase === 'loading' && <><Spinner /><span>{t('liveAppPreview.connecting')}</span></>}
           {!failed && view.phase === 'sign-in' && <><span>{t('liveAppPreview.signInBody')}</span><Button onClick={signIn}>{t('liveAppPreview.showHere')}</Button></>}
           {failed && <span>{failure || view.message}</span>}

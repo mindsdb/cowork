@@ -34,7 +34,11 @@
 //     ]}
 //   />
 //
-// Option shape: { value, label, disabled?, title?, icon? }. `icon` is an
+// Option shape: { value, label, disabled?, title?, icon?, meta?, textClassName?,
+// metaClassName?, pinned? }. `meta` sits at the row's right, before the check;
+// `textClassName` and `metaClassName` restyle the label's and the meta's boxes.
+// `pinned` on the last entries (a separator and an option) keeps them at the
+// list's foot while the rest scrolls, still options the arrow keys reach. `icon` is an
 // optional leading glyph shown in the open list only (not echoed into the
 // closed trigger, which renders just the label via `<Select.Value>`) — use it
 // to set a mode entry like "All projects" apart from the real options beneath
@@ -64,7 +68,7 @@ import Spinner from './Spinner';
 // must look identical to a Select trigger (same tokens, same variants).
 export const triggerVariants = cva(
   [
-    'inline-flex items-center justify-between gap-[10px]',
+    'inline-flex items-center justify-between gap-2.5',
     // `border-solid` is load-bearing, not redundant: preflight is disabled
     // (tailwind.config.js), so nothing resets the trigger `<button>`'s UA
     // default `border-style: outset`. Tailwind's `border` sets only width,
@@ -81,10 +85,10 @@ export const triggerVariants = cva(
   {
     variants: {
       variant: {
-        field: 'w-full px-[10px] py-[7px] text-[13px]',
-        pill: 'rounded-[7px] px-[11px] py-[7px] bg-surface-2 text-ink-2 text-[12.5px]',
+        field: 'w-full px-2.5 py-2 text-13',
+        pill: 'rounded-[7px] px-3 py-2 bg-surface-2 text-ink-2 text-sm',
         // Borderless until hover: for display controls (sort) beside filter pills.
-        quiet: 'gap-[6px] rounded-[7px] px-[9px] py-[7px] bg-transparent border-transparent text-ink-3 text-[12.5px] hover:border-transparent hover:bg-surface-2',
+        quiet: 'gap-1.5 rounded-[7px] px-2 py-2 bg-transparent border-transparent text-ink-3 text-sm hover:border-transparent hover:bg-surface-2',
       },
       size: {
         md: '',
@@ -95,7 +99,7 @@ export const triggerVariants = cva(
       // Only the field variant has a distinct "sm" size — a pill's size
       // is fixed regardless of `size` (matches the original hand-rolled
       // SelectPill, which never took a size prop).
-      { variant: 'field', size: 'sm', class: 'px-[8px] py-[5px] text-[12px]' },
+      { variant: 'field', size: 'sm', class: 'px-2 py-1 text-sm' },
     ],
     defaultVariants: { variant: 'field', size: 'md' },
   },
@@ -104,7 +108,7 @@ export const triggerVariants = cva(
 export function PickerMenuHeading({ children }: { children?: ReactNode }) {
   if (!children) return null;
   return (
-    <div className="px-[14px] pt-[9px] pb-[5px] text-[10.5px] font-semibold leading-[16px] text-ink-4 select-none">
+    <div className="px-3.5 pt-2 pb-1 text-xs font-semibold leading-[16px] text-ink-4 select-none">
       {children}
     </div>
   );
@@ -131,6 +135,12 @@ export interface SelectOption {
   separator?: boolean;
   group?: string;
   options?: SelectOption[];
+  /** Classes for the box that holds the label, merged over its own. */
+  textClassName?: string;
+  /** Classes for the meta's box, merged over its own. */
+  metaClassName?: string;
+  /** On the last entries: kept at the list's foot while the rest scrolls. */
+  pinned?: boolean;
 }
 
 /** Why the popup opened or closed: Base UI's reason, or 'frame-focus'. */
@@ -152,19 +162,29 @@ function flattenForLabels(options: readonly (SelectOption | null | undefined | f
   return out;
 }
 
-function renderOptions(options: readonly (SelectOption | null | undefined | false)[]): ReactNode[] {
+type MaybeOption = SelectOption | null | undefined | false;
+
+// The options with the trailing `pinned` entries split off, for the list's foot.
+function splitPinned(options: readonly MaybeOption[]): [SelectOption[], SelectOption[]] {
+  const shown = options.filter((opt): opt is SelectOption => !!opt);
+  let start = shown.length;
+  while (start > 0 && shown[start - 1].pinned) start -= 1;
+  return [shown.slice(0, start), shown.slice(start)];
+}
+
+function renderOptions(options: readonly MaybeOption[], itemClassName?: string): ReactNode[] {
   return options.filter((opt): opt is SelectOption => !!opt).map((opt, i) => {
     if (opt.separator) {
-      return <BaseSelect.Separator key={`sep-${i}`} className="h-px bg-line my-[4px]" />;
+      return <BaseSelect.Separator key={`sep-${i}`} className="h-px bg-line my-1" />;
     }
 
     if (Array.isArray(opt.options)) {
       return (
         <BaseSelect.Group key={opt.group ?? i}>
-          <BaseSelect.GroupLabel className="section-label pt-[6px] px-[14px] pb-[2px]">
+          <BaseSelect.GroupLabel className="section-label pt-1.5 px-3.5 pb-0.5">
             {opt.group}
           </BaseSelect.GroupLabel>
-          {renderOptions(opt.options)}
+          {renderOptions(opt.options, itemClassName)}
         </BaseSelect.Group>
       );
     }
@@ -176,26 +196,27 @@ function renderOptions(options: readonly (SelectOption | null | undefined | fals
         disabled={opt.disabled}
         title={opt.title}
         className={cn(
-          'group flex items-center gap-[8px]',
-          'w-[calc(100%-8px)] mx-[4px] px-[10px] py-[8px] rounded-[5px]',
-          'text-[13px] text-ink-2 cursor-pointer select-none outline-none box-border',
+          'group flex items-center gap-2',
+          'w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px]',
+          'text-13 text-ink-2 cursor-pointer select-none outline-none box-border',
           'data-[highlighted]:bg-surface-2',
           'data-[disabled]:opacity-55 data-[disabled]:cursor-not-allowed',
+          itemClassName,
         )}
       >
         {opt.icon && (
           <span className="inline-flex shrink-0 text-ink-3">{opt.icon}</span>
         )}
-        <BaseSelect.ItemText className="flex-1 min-w-0">
+        <BaseSelect.ItemText className={cn('flex-1 min-w-0', opt.textClassName)}>
           <span className="block truncate">{opt.label}</span>
           {opt.description && (
-            <span className="block mt-[2px] truncate text-[11px] leading-[14px] font-normal text-ink-4">
+            <span className="block mt-0.5 truncate text-xs leading-[14px] font-normal text-ink-4">
               {opt.description}
             </span>
           )}
         </BaseSelect.ItemText>
         {opt.meta && (
-          <span className="inline-flex shrink-0 text-[10.5px] text-ink-4">{opt.meta}</span>
+          <span className={cn('inline-flex shrink-0 text-xs text-ink-4', opt.metaClassName)}>{opt.meta}</span>
         )}
         <span className="inline-flex shrink-0 text-accent invisible group-data-[selected]:visible">
           <BaseSelect.ItemIndicator>{CHECK}</BaseSelect.ItemIndicator>
@@ -240,9 +261,14 @@ export interface SelectProps extends TriggerRest {
   /** An element under the options, such as a note on what a pick does, which
    *  takes the id the list's aria-describedby names; renders nothing when unset. */
   menuFooter?: ReactElement<{ id?: string }>;
-  /** The popup moves within the window, over its trigger if it must, so a long
-   *  list takes the window's height before it scrolls. */
-  menuFitsWindow?: boolean;
+  /** A fixed width for the popup. */
+  menuWidth?: number | string;
+  /** A cap on the popup's height in px; a short window makes it shorter still. */
+  menuMaxHeight?: number;
+  /** The popup stays on its side of the trigger and never covers it. */
+  menuKeepSide?: boolean;
+  /** Classes every option row adds over the defaults. */
+  menuItemClassName?: string;
   /** Where the popup lines up along its trigger; unset keeps it centered. */
   menuAlign?: 'start' | 'center' | 'end';
 }
@@ -298,11 +324,17 @@ export function Select({
   // Floor for the popup's width, for a compact trigger whose menu carries
   // descriptions or metas. The popup otherwise matches the trigger's width.
   menuMinWidth,
-  // For a list taller than the room on either side of its trigger. The popup
-  // keeps its side and moves within the window, over its trigger if it must,
-  // so it takes the window's height before it scrolls. Off, the popup flips
-  // to the side with more room and scrolls there.
-  menuFitsWindow = false,
+  // A fixed width for the popup, which then neither grows with its options
+  // nor shrinks below it.
+  menuWidth,
+  // A cap on the popup's height in px. The room the window leaves can only
+  // make it shorter.
+  menuMaxHeight,
+  // The popup stays on its side of the trigger and never covers it; a short
+  // window makes it shorter. Off, the popup flips to the side with more room.
+  menuKeepSide = false,
+  // Classes every option row adds over the defaults, e.g. a denser padding.
+  menuItemClassName,
   // Where the popup lines up along its trigger: 'start' hangs it from the
   // trigger's left edge. Unset keeps Base UI's default, centered.
   menuAlign,
@@ -326,6 +358,12 @@ export function Select({
   const footerId = useId();
   const footer = menuFooter ? cloneElement(menuFooter, { id: footerId }) : null;
   const shownOpen = controlled ? open : popupOpen;
+  const [scrolled, pinned] = useMemo(() => splitPinned(options), [options]);
+  const popupStyle: CSSProperties = {
+    ...(menuWidth !== undefined && { width: menuWidth, minWidth: menuWidth }),
+    ...(menuMinWidth !== undefined && { minWidth: menuMinWidth }),
+    ...(menuMaxHeight !== undefined && { maxHeight: `min(${menuMaxHeight}px, var(--available-height, ${menuMaxHeight}px))` }),
+  };
   // A click into the artifact preview (an iframe) is outside the popup too.
   useCloseOnFrameFocus(shownOpen, () => {
     onOpenChange?.(false, { reason: 'frame-focus' });
@@ -372,7 +410,7 @@ export function Select({
       >
         {variant === 'quiet' && leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
         {variant === 'pill' && showLabel && (label || ariaLabel) && (
-          <span className="text-ink-4 text-[11.5px]">{label || ariaLabel}:</span>
+          <span className="text-ink-4 text-sm">{label || ariaLabel}:</span>
         )}
         {/* Base UI stamps `data-placeholder` on this span when nothing is
             selected — mute it to `text-ink-4` so an unselected control reads as
@@ -394,13 +432,15 @@ export function Select({
           sideOffset={6}
           alignItemWithTrigger={false}
           {...(menuAlign && { align: menuAlign })}
-          {...(menuFitsWindow && { collisionAvoidance: { side: 'shift', fallbackAxisSide: 'none' } })}
+          {...(menuKeepSide && { collisionAvoidance: { side: 'none', fallbackAxisSide: 'none' } })}
           style={{ zIndex }}
         >
           <BaseSelect.Popup
-            style={menuMinWidth === undefined ? undefined : { minWidth: menuMinWidth }}
+            style={popupStyle}
             className={cn(
               'min-w-[var(--anchor-width,_160px)] max-h-[var(--available-height,_320px)] overflow-y-auto',
+              // With a pinned foot the heading and the foot stay put and only the rows between them scroll.
+              pinned.length > 0 && 'flex flex-col overflow-y-hidden',
               // Bordered popup matching Menu's look (same var(--surface) bg,
               // 1px var(--line) border, 10px radius). `border-solid` is
               // load-bearing, not redundant: preflight is disabled, so a bare
@@ -412,15 +452,26 @@ export function Select({
               // its top edge all but vanishes. (When ENG-790 lands it drops
               // borders from every popup — Menu and Select together — so
               // matching Menu today keeps the two in lockstep either way.)
-              'bg-surface border border-solid border-line rounded-[10px] shadow-sh-popup py-[4px] outline-none font-body',
+              'bg-surface border border-solid border-line rounded-[10px] shadow-sh-popup py-1 outline-none font-body',
               '[transform-origin:var(--transform-origin)]',
               'data-[open]:animate-scale-in data-[closed]:animate-scale-out',
             )}
           >
             <PickerMenuHeading>{menuLabel}</PickerMenuHeading>
             {/* ariaLabel names the list as it names the trigger, and the footer describes the list. */}
-            <BaseSelect.List aria-label={ariaLabel} aria-describedby={footer ? footerId : undefined}>
-              {renderOptions(options)}
+            <BaseSelect.List aria-label={ariaLabel} aria-describedby={footer ? footerId : undefined}
+              className={pinned.length > 0 ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+              {pinned.length > 0 ? (
+                <>
+                  {/* The keys scroll the active row into view inside this box, which ends where the foot starts. */}
+                  <div role="presentation" className="scroll-clean scroll-thin min-h-0 flex-1 overflow-y-auto">
+                    {renderOptions(scrolled, menuItemClassName)}
+                  </div>
+                  <div role="presentation" className="flex-none">
+                    {renderOptions(pinned, menuItemClassName)}
+                  </div>
+                </>
+              ) : renderOptions(scrolled, menuItemClassName)}
             </BaseSelect.List>
             {footer}
           </BaseSelect.Popup>

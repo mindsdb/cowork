@@ -16,9 +16,8 @@ const RETIRED: readonly RegExp[] = [
   /\bRerun\b/,
   /\bStart again\b/i,
   /\bYour sign-off\b/,
-  /\bStart work picks\b/,
-  /\bStart work[’']s\b/,
-  /\bpicked by Start work\b/,
+  /\bstart(s|ed|ing)? (new )?work\b(?! item)/i,
+  /\bStart box\b/i,
   /\b(your|the) go\b/i,
   /\bRight panel\b/i,
   /\bSide panel\b/i,
@@ -27,22 +26,26 @@ const RETIRED: readonly RegExp[] = [
 ];
 
 /* What the retired names read in each locale before the rename: the step and
-   ask kind "Your sign-off", the trust step's "Start again", the first agent
-   named by the Start work action ("Start work picks", "picked by Start work",
-   "Start work’s") and "your go". Only words no current string uses for
-   another meaning are here, which leaves out each locale's plain verb for
-   starting again. */
+   ask kind "Your sign-off", the trust step's "Start again", the action
+   "Start work", in the forms a button and a sentence give it, the "Start
+   box", its name left in English included, and "your go". Only words no
+   current string uses for another meaning are here, which leaves out each
+   locale's plain verb for starting again. */
 const RETIRED_TRANSLATIONS: Readonly<Record<SupportedLocale, readonly RegExp[]>> = {
   en: [],
-  es: [/^Tu aprobación$/, /Volver a iniciar/, /[Ii]nicia de nuevo/, /[Ll]o elige Iniciar trabajo/, /(por|de) Iniciar trabajo/, /autorización/],
-  'pt-BR': [/^Sua aprovação$/, /[Ii]nicie (de novo|novamente)/, /Iniciar trabalho escolhe/, /(por|de) Iniciar trabalho/, /autorização/],
-  de: [/^Ihre Freigabe$/, /Erneut starten/, /[Ss]tarten Sie (dann )?erneut/, /„Arbeit starten“ wählt/, /(von|für) „Arbeit starten“/,
-    /Freigabe (des|für den|für seinen) Plan/],
-  fr: [/^(Votre|Ta) validation$/, /[Dd]émarrez de nouveau/, /(par|de|pour) («\s)?Démarrer le travail/, /votre accord/, /accord sur (le|son) plan/],
-  it: [/^La tua approvazione$/, /[Aa]vvia di nuovo/, /[Ll]o sceglie Avvia lavoro/, /(da|di|per) «?Avvia lavoro/, /via libera/, /tua conferma/],
-  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業開始(が選択|時の|の下書き)/, /あなたの許可/],
-  ko: [/^(사용자|내) 승인$/, /작업 시작(이 선택|에 사용할|의 초안)/],
-  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /由开始工作选择/, /“开始工作”的/, /你同意/],
+  es: [/^Tu aprobación$/, /Volver a iniciar/, /[Ii]nicia de nuevo/, /\b(inici|empez|empiez|comenz|comienz)\w* (a |el |un )?trabaj/i,
+    /cuadro (de inicio|Start)/i, /autorización/],
+  'pt-BR': [/^Sua aprovação$/, /[Ii]nicie (de novo|novamente)/, /\b(inici|começ|comec)\w* (a |o |um )?(novo )?trabalh/i,
+    /caixa (de início|Start)/i, /autorização/],
+  de: [/^Ihre Freigabe$/, /Erneut starten/, /[Ss]tarten Sie (dann )?erneut/, /(?<!\p{L})Arbeit (zu )?(starten|beginnen)/u, /mit der Arbeit (zu )?beginnen/,
+    /Start-?(dialog|feld|box)/i, /Freigabe (des|für den|für seinen) Plan/],
+  fr: [/^(Votre|Ta) validation$/, /[Dd]émarrez de nouveau/, /\b(démarr|commenc|lanc)\w* (à |le |un )?travail(?!ler)/i,
+    /zone (de démarrage|Start)/i, /votre accord/, /accord sur (le|son) plan/],
+  it: [/^La tua approvazione$/, /[Aa]vvia di nuovo/, /\b(avvi|inizi|cominci)\w* (a |il |un )?(nuovo )?lavor/i,
+    /(finestra|riquadro) (di avvio|Start)/i, /via libera/, /tua conferma/],
+  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業(を)?(開始|始め)/, /(開始|スタート|Start) ?ボックス/, /あなたの許可/],
+  ko: [/^(사용자|내) 승인$/, /작업(을)? 시작/, /(시작|Start) ?상자/],
+  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /开始(新)?工作(?!项)/, /开始处理/, /(启动|“开始”|Start) ?框/, /你同意/],
 };
 
 type Catalog = { [key: string]: string | Catalog };
@@ -66,6 +69,18 @@ function value(node: Catalog, path: string): string {
 }
 
 describe('Factory names', () => {
+  it('names the way from a new work item to its first agent as the boards do', () => {
+    const factory = catalog('en', 'factory');
+    const inbox = catalog('en', 'factoryInbox');
+    expect(value(factory, 'startBox.title')).toBe('New work item');
+    expect(value(factory, 'startBox.create')).toBe('Create');
+    expect(value(factory, 'startBox.start')).toBe('Start');
+    expect(value(factory, 'capture.addAndOpen')).toBe('Add and open');
+    expect(value(inbox, 'agents.start_work')).toBe('Plan');
+    // The to-do has no key of its own for Start.
+    expect(inbox.keys).not.toHaveProperty('startTodo');
+  });
+
   it.each(SUPPORTED_LOCALES)('%s: no Factory string uses a retired word', locale => {
     const settings = catalog(locale, 'settings').factoryWork;
     if (typeof settings !== 'object') throw new Error('no settings:factoryWork');
@@ -83,8 +98,7 @@ describe('Factory names', () => {
   it.each(SUPPORTED_LOCALES)('%s: each name differs from the name it could be taken for', locale => {
     const factory = catalog(locale, 'factory');
     const inbox = catalog(locale, 'factoryInbox');
-    // The first agent's name, apart from the action that starts a work item.
-    expect(value(inbox, 'agents.start_work')).not.toBe(value(factory, 'workspace.startWork'));
+    // The first agent's name, apart from the page that creates a work item.
     expect(value(inbox, 'agents.start_work')).not.toBe(value(factory, 'startBox.title'));
     // Build's step, apart from the first agent, and no plan step spelled with the agent's word.
     expect(value(inbox, 'steps.plan')).not.toBe(value(inbox, 'agents.start_work'));
@@ -101,9 +115,11 @@ describe('Factory names', () => {
   it.each(SUPPORTED_LOCALES)('%s: one thing reads one name wherever it shows', locale => {
     const factory = catalog(locale, 'factory');
     const inbox = catalog(locale, 'factoryInbox');
-    // The Start work action: the side bar, the keys sheet and the tray.
-    expect(value(inbox, 'keys.startWork')).toBe(value(factory, 'workspace.startWork'));
-    expect(value(catalog(locale, 'factoryLibrary'), 'trayDelivery.start')).toBe(value(factory, 'workspace.startWork'));
+    // The page for a new work item, on its tab, on the keys sheet and on the tray's button, which opens it.
+    expect(value(inbox, 'keys.newWorkItem')).toBe(value(factory, 'startBox.title'));
+    expect(value(catalog(locale, 'factoryLibrary'), 'trayDelivery.start')).toBe(value(factory, 'startBox.title'));
+    // The first agent, on its card and page and as a writer in the Library.
+    expect(value(catalog(locale, 'factoryLibrary'), 'writers.start_work')).toBe(value(inbox, 'agents.start_work'));
     // An ended agent, on its page and in its row.
     expect(value(factory, 'agent.ended')).toBe(value(catalog(locale, 'factoryAgents'), 'state.ended'));
     // Review's and Debug's plan step.

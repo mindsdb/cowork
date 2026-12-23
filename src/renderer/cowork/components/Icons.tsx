@@ -17,6 +17,8 @@ import {
   AppWindow,
   ArrowDown,
   ArrowLeftRight,
+  Bell,
+  SquarePen,
   ArrowUp,
   ArrowUpLeft,
   ArrowUpRight,
@@ -62,7 +64,6 @@ import {
   Maximize2,
   Mail,
   Menu,
-  Bell,
   MessagesSquare,
   Mic,
   Minimize2,
@@ -73,6 +74,7 @@ import {
   Moon,
   Palette,
   PanelLeft,
+  PanelRight,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -123,8 +125,9 @@ const ico = (Cmp: ComponentType<LucideProps>, d: IconSize = 16) => (s: IconSize 
 
 const Ico = {
   search:   ico(Search),
-  chats:    ico(MessagesSquare),
   bell:     ico(Bell),
+  newTask:  ico(SquarePen),
+  chats:    ico(MessagesSquare),
   list:     ico(List),
   // A plan: the page builder's brief card in a chat.
   listChecks: ico(ListChecks),
@@ -132,6 +135,7 @@ const Ico = {
   grid:     ico(LayoutGrid),
   image:    ico(Image),
   sidebar:  ico(PanelLeft),
+  panel:    ico(PanelRight),
   sidebarCollapseLeft: ico(PanelLeftClose),
   sidebarExpandRight:  ico(PanelLeftOpen),
   panelCollapseRight:  ico(PanelRightClose),

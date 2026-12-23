@@ -170,12 +170,12 @@ export function ProjectResourcesEditor({
   const repositoryTrigger = useRef<HTMLButtonElement>(null);
   // The trigger swaps from the empty-state choice to "Add repository" once a
   // source exists, so focus returns after render to whichever one is mounted.
-  const [focusTrigger, setFocusTrigger] = useState(false);
+  const focusTrigger = useRef(false);
   useEffect(() => {
-    if (!focusTrigger) return;
+    if (repositoryOpen || !focusTrigger.current) return;
     repositoryTrigger.current?.focus();
-    setFocusTrigger(false);
-  }, [focusTrigger]);
+    focusTrigger.current = false;
+  }, [repositoryOpen]);
   const [adding, setAdding] = useState(false);
   /* A clone holds the editor from the click that starts it, through the
      folder pick, to its answer. The ref turns away a second click that lands
@@ -234,6 +234,11 @@ export function ProjectResourcesEditor({
     } finally {
       setAdding(false);
     }
+  };
+
+  const closeRepositoryPicker = () => {
+    focusTrigger.current = true;
+    setRepositoryOpen(false);
   };
 
   const holdForClone = (held: boolean) => {
@@ -332,8 +337,7 @@ export function ProjectResourcesEditor({
     }
     if (repository) onRepositoryConnection?.(repository.connection_name);
     if (!resources.length) onFirstResource?.(name);
-    setRepositoryOpen(false);
-    setFocusTrigger(true);
+    closeRepositoryPicker();
     onError('');
   };
 
@@ -349,7 +353,6 @@ export function ProjectResourcesEditor({
     return next;
   });
 
-  const closeRepositoryPicker = () => { setRepositoryOpen(false); setFocusTrigger(true); };
   const importTrigger = useRef<HTMLButtonElement>(null);
   const restoreImportFocus = useRef(false);
   useEffect(() => {

@@ -25,8 +25,8 @@ function Row({ label, value }) {
   if (!value && value !== 0) return null;
   return (
     <div className="flex items-baseline gap-3 py-1">
-      <div className="w-[130px] shrink-0 text-[12px] text-ink-4">{label}</div>
-      <div className="min-w-0 flex-1 text-[13px] text-ink break-words">{value}</div>
+      <div className="w-[130px] shrink-0 text-sm text-ink-4">{label}</div>
+      <div className="min-w-0 flex-1 text-13 text-ink break-words">{value}</div>
     </div>
   );
 }
@@ -119,7 +119,7 @@ export default function DatasourceDetailPanel({ connection, onClose, onRetry, on
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <div className="min-w-0">
             <div className="s-h3 truncate">{connection.name}</div>
-            <div className="text-[12px] text-ink-4">{connection.engine}</div>
+            <div className="text-sm text-ink-4">{connection.engine}</div>
           </div>
           <Button variant="subtle" onClick={onClose} aria-label={t('connections.close')}>{Ico.close(14)}</Button>
         </div>
@@ -149,7 +149,7 @@ export default function DatasourceDetailPanel({ connection, onClose, onRetry, on
             <Row label={t('datasource.certificateTrust')} value={(TRUST_MODES.has(connection.tlsMode) ? t(`datasource.trust.${connection.tlsMode}.label`) : null) || connection.tlsMode || '—'} />
           </div>
 
-          <p className="mt-4 text-[12px] text-ink-4 leading-[1.6]">
+          <p className="mt-4 text-sm text-ink-4 leading-relaxed">
             {t('datasource.passwordNote')}
             {' '}{t(`datasource.trust.${TRUST_MODES.has(connection.tlsMode) ? connection.tlsMode : 'prefer'}.note`)}
           </p>

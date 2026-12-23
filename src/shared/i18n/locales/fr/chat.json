@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Avis",
-    "question": "Question"
+    "question": "Question",
+    "answered": "Répondu",
+    "declined": "Refusé",
+    "noLongerActive": "N’est plus actif",
+    "connection": "Connexion"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Cliquez pour rouvrir le formulaire",
-      "fillOutForm": "Remplissez le formulaire dans le panneau latéral",
+      "fillOutForm": "Remplissez le formulaire pour vous connecter",
       "cancel": "Annuler",
       "disconnect": "Déconnecter"
     },
@@ -97,7 +101,8 @@
       "attachment": "Pièce jointe",
       "conversation": "Conversation",
       "agent": "Agent",
-      "server": "Serveur"
+      "server": "Serveur",
+      "error": "Erreur"
     },
     "cards": {
       "taskStopped": "Tâche arrêtée",
@@ -210,8 +215,6 @@
       "title": "{who} rencontre un problème temporaire"
     },
     "header": {
-      "expandPanel": "Développer le panneau",
-      "collapsePanel": "Réduire le panneau",
       "apps": "Apps",
       "connectAppsAndData": "Connecter des apps et des données",
       "projects": "Projets",
@@ -259,7 +262,8 @@
       "stalledTitle": "La réponse est bloquée",
       "stalledBody": "{product} ne reçoit plus de nouvelles de l’agent. La réponse est peut-être toujours en cours. Attendez qu’elle se termine avant de renvoyer votre message.",
       "serverBusyTitle": "Le serveur est occupé",
-      "coworkUnavailableTitle": "Le serveur ne répond pas"
+      "coworkUnavailableTitle": "Le serveur ne répond pas",
+      "genericTitle": "Une erreur s’est produite"
     },
     "addon": {
       "sending": "Envoi…",
@@ -484,9 +488,12 @@
     "timedOutTitle": "{count, plural, one {# cellule a expiré : l’agent a réessayé avec des étapes plus petites. Développez pour voir laquelle.} other {# cellules ont expiré : l’agent a réessayé avec des étapes plus petites. Développez pour voir lesquelles.}}",
     "timedOutBadge": "{count} expirée(s)",
     "cellTimedOutTitle": "Cette cellule a été arrêtée : elle a expiré ou ne répondait plus. La cellule suivante doit être plus petite, ou le travail doit être réparti sur plusieurs cellules.",
-    "cellTimedOut": "expirée",
+    "cellTimedOut": "Expirée",
     "cellErrorTitle": "Cette cellule s’est terminée par une erreur.",
-    "artifactBadge": "artefact"
+    "artifactBadge": "artefact",
+    "skillBadge": "compétence",
+    "stepFailed": "Échec",
+    "stepRecovered": "Terminé par une erreur"
   },
   "phaseProgress": {
     "thinking": {
@@ -577,11 +584,9 @@
       "askRetry": "Demander à l’agent de réessayer",
       "dismiss": "Ignorer",
       "preparing": "Préparation du formulaire…",
-      "specDidNotParse": "La spécification du formulaire n’a pas pu être analysée.",
-      "useSidePanel": "Utilisez le panneau latéral pour demander à l’agent de réessayer.",
-      "openInSidePanel": "Ouvrir dans le panneau latéral",
-      "form": "Formulaire",
-      "fillItOut": " — remplissez-le dans le panneau latéral →"
+      "askToResend": "Demandez à l’agent de renvoyer le formulaire.",
+      "open": "Ouvrir le formulaire",
+      "enterDetails": "Saisissez les informations de connexion dans le formulaire."
     },
     "chart": {
       "invalidSpec": "Spécification de graphique non valide",

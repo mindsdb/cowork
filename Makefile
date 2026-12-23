@@ -6,7 +6,7 @@
 #                production MindsHub, with the sidecar from SERVER_CHECKOUT.
 #                FACTORY-DEV.md has the recipe.
 #   make test    test Comments, Factory Projects, health, the Factory window, the
-#                Library, Start work and skills here and in SERVER_CHECKOUT.
+#                Library, New work item and skills here and in SERVER_CHECKOUT.
 #                Install the frontend with npm ci, then run
 #                ./node_modules/.bin/playwright install chromium.
 #
@@ -43,7 +43,7 @@ help: ## list the targets
 	@grep -E '^[a-z]+:.*## ' "$(MAKEFILE)" | sed -E 's/:.*## /|/' | awk -F'|' '{printf "  make %-8s %s\n", $$1, $$2}'
 	@printf '\nSERVER_CHECKOUT: %s\nANTON_CHECKOUT: %s\n' "$(SERVER_CHECKOUT)" "$(ANTON_CHECKOUT)"
 
-test: ## test Comments, Factory Projects, health, the Factory window, the Library, Start work, the Terminal, Factory skills and the skill reader
+test: ## test Comments, Factory Projects, health, the Factory window, the Library, New work item, the Terminal, Factory skills and the skill reader
 	@cd "$(CHECKOUT)" || exit $$?; \
 	scan_status=0; \
 	LC_ALL=C grep -FriInH -- inbox \

@@ -11,6 +11,7 @@ import { stateLabel } from './inboxLabels';
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { firstAgentFor } from '../../../../shared/factory-contract';
 import { factoryNotifications } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
 import { useTranslation } from '../../../lib/i18n';
@@ -19,7 +20,7 @@ import Ico from '../../components/Icons';
 import { askAgentRow, askCardHeading, nodeText } from '../asks/askHeading';
 import { stateLine } from '../agents/agentsLabels';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
-import { sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
+import { isDraftTodo, openingKind, sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTimePart, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
@@ -101,7 +102,10 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, keys }: {
         </span>
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
           {newLine ? <NewLineText text={newLine} />
-            : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
+            : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span>
+              /* A Draft to-do runs no agent yet, so its line names the one its Start starts. */
+              : isDraftTodo(entry.item) ? <span className="factory-progress-label">{t('agents.' + firstAgentFor(openingKind(entry.item)))}</span>
+                : <ProgressLine entry={entry} wait={wait} />}
           {time && <span className="ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap">
             {addedByCoordinator(entry.item) && <CoordinatorTimeMark />}
             {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time" title={time.title}>{time.words}</span>}
@@ -120,7 +124,7 @@ interface InboxSidebarSectionProps {
   envLines: IgnoredEnvLine[];
   keysActive?: boolean;
   notificationsUnavailable?: boolean;
-  /* Start work's shortcut, once the Start box is on the build: the empty line then says how to start one. */
+  /* New work item's shortcut, once the page is on the build: the empty line then says how to open it. */
   startShortcut?: string;
   /* Where the active view is. Its work item is marked. */
   selection?: SideBarSelection;
@@ -218,7 +222,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
         {open && rows.length > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
           {rows.map(entry => <Row key={entry.item.id} entry={entry} now={now} keys={keysActive ? keys : undefined}
             selection={openItem === entry.item.id ? selection ?? { workItemId: openItem } : null}
-            tabOpen={openWorkItemIds?.has(entry.item.id) ?? false} onOpenItem={() => inbox.showItem(entry.item.id, entry.item.item_type)} />)}
+            tabOpen={openWorkItemIds?.has(entry.item.id) ?? false} onOpenItem={() => inbox.showItem(entry.item.id)} />)}
         </ul>}
       </div>;
     })}

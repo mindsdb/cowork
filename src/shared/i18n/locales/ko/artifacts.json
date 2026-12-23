@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "댓글 추가…",
       "ariaLabel": "댓글 추가",
-      "send": "보내기"
+      "send": "보내기",
+      "anchoredTo": "대상: {label}",
+      "clearAnchor": "아티팩트 전체에 댓글 달기",
+      "pickIgnored": "먼저 댓글을 보내거나 지운 다음 요소를 선택하세요."
     },
     "panel": {
       "title": "댓글",
@@ -124,6 +127,8 @@
       "reportIssue": "문제 신고…",
       "deleteTitle": "이 댓글 스레드를 삭제할까요?",
       "deleteMessage": "댓글 스레드 전체가 영구적으로 삭제됩니다.",
+      "deleteReplyTitle": "이 답글을 삭제할까요?",
+      "deleteReplyMessage": "답글이 영구적으로 삭제됩니다.",
       "viewOnly": "이 댓글을 읽을 수 있지만 추가할 수는 없습니다."
     },
     "card": {
