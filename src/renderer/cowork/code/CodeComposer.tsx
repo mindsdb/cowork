@@ -9,7 +9,7 @@ import { useTranslation } from '../../lib/i18n';
 import { codingApi, type CodingSession, type EngineCommand, type InputReference, type PermissionMode, type SkillLibraryItem, type TaskMode } from './api';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import { planModeCommand } from './planModeCommand';
-import { CodeCommandPalette, useCodePaletteItems, type CodePaletteItem } from './CodeCommandPalette';
+import { CodeCommandPalette, type CodePaletteItem } from './CodeCommandPalette';
 import { MentionMenu } from './ComposerMenus';
 import { readComposerDraft, writeComposerDraft } from './composerDrafts';
 import { taskNeverStarted } from './composerNotices';
@@ -18,6 +18,8 @@ import { PermissionSelect } from './PermissionSelect';
 import { isActiveStatus } from './presentation';
 import { mergeReferences, PromptReferenceChips, referencesFromFiles } from './PromptReferences';
 import { SkillDetailModal } from './SkillDetailModal';
+import { handleListKey } from './listKeys';
+import { useComposerInput } from './useComposerInput';
 import './task-control.css';
 
 
@@ -85,17 +87,14 @@ export const CodeComposer = memo(function CodeComposer({
 }: CodeComposerProps) {
   const { t } = useTranslation('code');
   const [prompt, setPrompt] = useState(() => readComposerDraft(session.id)?.prompt ?? '');
-  const [commandIndex, setCommandIndex] = useState(0);
   const [attachments, setAttachments] = useState<InputReference[]>(() => readComposerDraft(session.id)?.attachments ?? []);
   const [mentionResults, setMentionResults] = useState<InputReference[]>([]);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [referenceError, setReferenceError] = useState('');
-  const [draggingFiles, setDraggingFiles] = useState(false);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const [detailItem, setDetailItem] = useState<SkillLibraryItem | null>(null);
   const [delivery, setDelivery] = useState<'queue' | 'steer'>('queue');
   const [draftMode, setDraftMode] = useState<TaskMode | undefined>(() => readComposerDraft(session.id)?.taskMode);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useFitTextarea(textareaRef, prompt);
   const historyDraftRef = useRef('');
@@ -127,27 +126,13 @@ export const CodeComposer = memo(function CodeComposer({
   useEffect(() => { if (waiting) setDelivery('queue'); }, [waiting]);
   const recoverable = ['failed', 'interrupted', 'recovering'].includes(session.run_status || '');
   const hasDraft = !!prompt.trim();
-  const commandQuery = /^\/([^\s]*)$/.exec(prompt)?.[1]?.toLowerCase() ?? null;
   const mentionMatch = /(?:^|\s)@([^\s@]*)$/.exec(prompt);
   const mentionQuery = mentionMatch?.[1] ?? null;
-  const paletteItems = useCodePaletteItems({ commands: [
-    ...(canPlan && !active ? [planModeCommand(mode === 'plan')] : []),
-    ...commands.filter(command => command.name !== 'plan'),
-  ], query: commandQuery, projectId: session.project_id });
   useEffect(() => writeComposerDraft(session.id, { prompt, attachments, taskMode: draftMode }), [session.id, prompt, attachments, draftMode]);
   useEffect(() => {
     if (!referenceRequest) return;
     setAttachments((current) => mergeReferences(current, [referenceRequest.item]));
   }, [referenceRequest]);
-  useEffect(() => setCommandIndex(0), [commandQuery]);
-  // The "+" menu hands focus back to its own button when it closes, so after
-  // the file dialog Enter would reopen the menu. Cancel is a native-only event.
-  useEffect(() => {
-    const input = fileInputRef.current;
-    const refocus = () => textareaRef.current?.focus();
-    input?.addEventListener('cancel', refocus);
-    return () => input?.removeEventListener('cancel', refocus);
-  }, []);
   useEffect(() => {
     setMentionIndex(0);
     if (mentionQuery == null) {
@@ -171,10 +156,12 @@ export const CodeComposer = memo(function CodeComposer({
     if (command.name === 'plan' && canPlan && !active) {
       setDraftMode(mode === 'plan' ? 'build' : 'plan');
       setPrompt('');
+      input.focusText();
       return;
     }
     if (command.argument_hint) {
       setPrompt(`/${command.name} `);
+      input.focusText();
       return;
     }
     if (command.action === 'client') {
@@ -185,6 +172,7 @@ export const CodeComposer = memo(function CodeComposer({
     if (sendBlocked) return;
     const commandPrompt = `/${command.name}`;
     setPrompt('');
+    input.focusText();
     try {
       await onSend(commandPrompt, active ? 'queue' : 'turn', []);
     } catch {
@@ -194,6 +182,7 @@ export const CodeComposer = memo(function CodeComposer({
   const choosePaletteItem = (item: CodePaletteItem) => {
     if (item.kind === 'skill') {
       setPrompt(`${item.invocation} `);
+      input.focusText();
       return;
     }
     void chooseCommand(item.command);
@@ -234,44 +223,29 @@ export const CodeComposer = memo(function CodeComposer({
       setAttachments((current) => mergeReferences(submittedAttachments, current));
     }
   };
+  const input = useComposerInput({
+    prompt, setPrompt, textareaRef, attachFiles, projectId: session.project_id, onChoose: choosePaletteItem,
+    commands: [
+      ...(canPlan && !active ? [planModeCommand(mode === 'plan')] : []),
+      ...commands.filter(command => command.name !== 'plan'),
+    ],
+  });
   return (
     <div className="code-composer">
       <ComposerFrame
         className="code-composer__shell"
-        dragging={draggingFiles}
-        onDragEnter={(event) => {
-          if (event.dataTransfer.types.includes('Files')) {
-            event.preventDefault();
-            setDraggingFiles(true);
-          }
-        }}
-        onDragOver={(event) => {
-          if (event.dataTransfer.types.includes('Files')) event.preventDefault();
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFiles(false);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDraggingFiles(false);
-          attachFiles(event.dataTransfer.files);
-        }}
+        dragging={input.dragging}
+        {...input.dropProps}
       >
-        {draggingFiles && <div className="code-drop-hint">{t('composer.dropHint')}</div>}
-        {commandQuery != null && (
+        {input.dragging && <div className="code-drop-hint">{t('composer.dropHint')}</div>}
+        {input.palette && (
           <CodeCommandPalette
-            items={paletteItems}
-            query={commandQuery}
-            selectedIndex={commandIndex}
+            {...input.palette}
             agentLabel={session.engine_id === 'codex' ? 'Codex' : session.engine_id}
-            onQueryChange={(query) => setPrompt(`/${query}`)}
-            onSelectedIndexChange={setCommandIndex}
-            onChoose={choosePaletteItem}
             onViewSkill={setDetailItem}
-            onDismiss={() => setPrompt('')}
           />
         )}
-        {commandQuery == null && mentionQuery != null && (
+        {!input.palette && mentionQuery != null && (
           <MentionMenu items={mentionResults} selectedIndex={mentionIndex} onChoose={chooseMention} />
         )}
         <PromptReferenceChips
@@ -289,44 +263,18 @@ export const CodeComposer = memo(function CodeComposer({
           // Not disabled while a send is in flight: a disabled field drops
           // focus, so whatever the reader types next would be lost.
           disabled={notStarted}
-          onPaste={(event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-            if (!event.clipboardData.files.length) return;
-            event.preventDefault();
-            attachFiles(event.clipboardData.files);
-          }}
+          onPaste={input.onPaste}
           onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
             if (event.nativeEvent.isComposing) return;
-            if (mentionResults.length > 0 && mentionQuery != null && event.key === 'ArrowDown') {
-              event.preventDefault();
-              setMentionIndex((value) => (value + 1) % mentionResults.length);
-              return;
-            }
-            if (mentionResults.length > 0 && mentionQuery != null && event.key === 'ArrowUp') {
-              event.preventDefault();
-              setMentionIndex((value) => (value - 1 + mentionResults.length) % mentionResults.length);
-              return;
-            }
-            if (mentionResults.length > 0 && mentionQuery != null && event.key === 'Escape') {
-              event.preventDefault();
-              setMentionResults([]);
-              return;
-            }
-            if (paletteItems.length > 0 && event.key === 'ArrowDown') {
-              event.preventDefault();
-              setCommandIndex((value) => (value + 1) % paletteItems.length);
-              return;
-            }
-            if (paletteItems.length > 0 && event.key === 'ArrowUp') {
-              event.preventDefault();
-              setCommandIndex((value) => (value - 1 + paletteItems.length) % paletteItems.length);
-              return;
-            }
-            if (commandQuery != null && event.key === 'Escape') {
-              event.preventDefault();
-              setPrompt('');
-              return;
-            }
-            if (commandQuery == null && mentionQuery == null && history.length > 0 && event.key === 'ArrowUp') {
+            if (input.onPaletteKey(event)) return;
+            if (mentionQuery != null && mentionResults.length > 0 && handleListKey(event, {
+              count: mentionResults.length,
+              index: mentionIndex,
+              onIndexChange: setMentionIndex,
+              onChoose: (index) => chooseMention(mentionResults[index]),
+              onDismiss: () => setMentionResults([]),
+            })) return;
+            if (!input.palette && mentionQuery == null && history.length > 0 && event.key === 'ArrowUp') {
               event.preventDefault();
               const next = historyIndex == null ? 0 : Math.min(history.length - 1, historyIndex + 1);
               if (historyIndex == null) historyDraftRef.current = prompt;
@@ -334,7 +282,7 @@ export const CodeComposer = memo(function CodeComposer({
               setPrompt(history[next]);
               return;
             }
-            if (commandQuery == null && mentionQuery == null && historyIndex != null && event.key === 'ArrowDown') {
+            if (!input.palette && mentionQuery == null && historyIndex != null && event.key === 'ArrowDown') {
               event.preventDefault();
               const next = historyIndex - 1;
               if (next < 0) {
@@ -348,14 +296,6 @@ export const CodeComposer = memo(function CodeComposer({
             }
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();
-              if (mentionQuery != null && mentionResults[mentionIndex]) {
-                chooseMention(mentionResults[mentionIndex]);
-                return;
-              }
-              if (paletteItems[commandIndex]) {
-                choosePaletteItem(paletteItems[commandIndex]);
-                return;
-              }
               void submit();
             }
           }}
@@ -371,19 +311,8 @@ export const CodeComposer = memo(function CodeComposer({
           </div>
         )}
         <div className="code-composer__actions">
-          <input
-            ref={fileInputRef}
-            className="code-file-input"
-            type="file"
-            multiple
-            tabIndex={-1}
-            onChange={(event) => {
-              attachFiles(event.target.files);
-              event.target.value = '';
-              textareaRef.current?.focus();
-            }}
-          />
-          <ComposerAddMenu disabled={busy} onAttach={() => fileInputRef.current?.click()}
+          {input.fileInput}
+          <ComposerAddMenu disabled={busy} onAttach={input.pickFiles}
             planMode={mode === 'plan'} planDisabled={active}
             onPlanChange={canPlan || draftMode !== undefined ? enabled => setDraftMode(enabled ? 'plan' : 'build') : undefined} />
           {mode === 'plan' && <span className="code-composer__permission-label">{t('composer.whenBuilding')}</span>}

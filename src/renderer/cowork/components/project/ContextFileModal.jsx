@@ -159,7 +159,7 @@ function FileAccessButton({ projectPath, projectName, filePath, rawUrl, showOpen
         onClick={() => {
           downloadAuthenticatedResource(saveUrl, downloadFilename(filePath)).catch(() => {});
         }}
-        className="no-underline cursor-pointer bg-transparent border border-solid border-line text-ink-2 py-[6px] px-3 rounded-[6px] font-[family-name:var(--font-body)] text-sm font-medium inline-flex items-center gap-[6px]"
+        className="no-underline cursor-pointer bg-transparent border border-solid border-line text-ink-2 py-1.5 px-3 rounded-md font-[family-name:var(--font-body)] text-sm font-medium inline-flex items-center gap-1.5"
       >{Ico.download(14)} {t('contextFileModal.download')}</button>
     );
   }
@@ -221,11 +221,11 @@ function BinaryFilePanel({
     else message = downloaded ? downloadedNote : downloadFailedNote();
   }
   return (
-    <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-[14px] text-center py-8 px-5 rounded-card-row bg-surface-2 border border-solid border-transparent">
+    <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3.5 text-center py-8 px-5 rounded-card-row bg-surface-2 border border-solid border-transparent">
       <div className="inline-grid place-items-center w-[56px] h-[56px] rounded-card bg-[color-mix(in_srgb,var(--ink-4)_14%,transparent)] text-ink-3">{Ico.doc ? Ico.doc(32) : '📄'}</div>
       <div className="flex flex-col gap-1">
         <span className="font-[family-name:var(--font-display)] text-[14.5px] font-semibold text-ink">{fileName}</span>
-        <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 max-w-[380px] leading-[1.5]" role="status">
+        <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 max-w-[380px] leading-normal" role="status">
           {message}
         </span>
       </div>
@@ -701,7 +701,7 @@ export default function ContextFileModal({
             pre or the iframe, not the body. */}
         <ModalBody style={{ overflowY: 'hidden', display: 'flex', flexDirection: 'column', gap: 10 }}>
           {loading && (
-            <div className="text-ink-3 text-[13px]">{t('contextFileModal.loading')}</div>
+            <div className="text-ink-3 text-13">{t('contextFileModal.loading')}</div>
           )}
           {loadError && (
             <Alert variant="danger" className="shrink-0">{loadError}</Alert>
@@ -710,14 +710,14 @@ export default function ContextFileModal({
             <Alert variant="danger" className="shrink-0">{error}</Alert>
           )}
           {note && !loadError && (
-            <div className="shrink-0 text-[12px] text-ink-3" role="note">{note}</div>
+            <div className="shrink-0 text-sm text-ink-3" role="note">{note}</div>
           )}
           <SharedResourceAttribution
             resource={attributionResource}
             className="shrink-0"
           />
           {!editable && (
-            <div className="shrink-0 text-[12px] text-ink-3" role="note">
+            <div className="shrink-0 text-sm text-ink-3" role="note">
               {t('contextFileModal.readOnly')}
             </div>
           )}
@@ -796,26 +796,26 @@ export default function ContextFileModal({
               // than removed) so the panel keeps its layout footprint identical
               // to the markdown viewer below; both must size identically for the
               // view↔edit swap to feel seamless.
-              className="flex-1 min-h-0 w-full py-3 px-[14px] rounded-card-row bg-surface-2 border border-solid border-transparent text-ink font-[family-name:var(--font-mono)] text-[13px] leading-[1.55] [outline:none] resize-none box-border"
+              className="flex-1 min-h-0 w-full py-3 px-3.5 rounded-card-row bg-surface-2 border border-solid border-transparent text-ink font-[family-name:var(--font-mono)] text-13 leading-[1.55] [outline:none] resize-none box-border"
             />
           ) : isMarkdown ? (
             // Beautiful markdown render for `.md` files (anton.md,
             // memory entries, anything else markdown-shaped). The
             // outer container handles the panel chrome + scroll; the
             // MarkdownContent component just lays out the body.
-            <div className="flex-1 min-h-0 py-[14px] px-[18px] bg-surface-2 border border-solid border-transparent rounded-card-row overflow-y-auto">
+            <div className="flex-1 min-h-0 py-3.5 px-5 bg-surface-2 border border-solid border-transparent rounded-card-row overflow-y-auto">
               {content
                 ? <MarkdownContent text={content} id={`ctx-${referencePath || 'doc'}`} complete dense={dense} />
-                : <span className="text-ink-3 text-[13px]">{emptyText}</span>}
+                : <span className="text-ink-3 text-13">{emptyText}</span>}
             </div>
           ) : (
-            <pre className="flex-1 min-h-0 m-0 py-[14px] px-4 bg-surface-2 border border-solid border-transparent rounded-card-row font-[family-name:var(--font-mono)] text-[13px] leading-[1.55] text-ink-2 whitespace-pre-wrap break-words overflow-y-auto">{content || emptyText}</pre>
+            <pre className="flex-1 min-h-0 m-0 py-3.5 px-4 bg-surface-2 border border-solid border-transparent rounded-card-row font-[family-name:var(--font-mono)] text-13 leading-[1.55] text-ink-2 whitespace-pre-wrap break-words overflow-y-auto">{content || emptyText}</pre>
           ))}
           {/* Delete lives on the file's own row where it has one; callers
               without one (memory) get it here, behind its own confirm. */}
           {deleteApplicable && !editingText && !loading && (
             <div className="shrink-0 flex items-center justify-between gap-3 pt-3 border-t border-x-0 border-b-0 border-solid border-line">
-              <span className="text-[12px] text-ink-3">{t('contextFileModal.deletePermanently')}</span>
+              <span className="text-sm text-ink-3">{t('contextFileModal.deletePermanently')}</span>
               <Button
                 variant="danger"
                 size="sm"

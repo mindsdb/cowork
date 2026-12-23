@@ -291,6 +291,13 @@ describe('InboxCard replies', () => {
     expect(screen.getAllByRole('button', { name: 'More' })).toHaveLength(1);
   });
 
+  it('keeps a gap between Edit and More on a reply', () => {
+    openCard();
+    const controls = screen.getByRole('button', { name: 'Edit' }).closest('.ml-auto');
+    expect(controls).toContainElement(screen.getByRole('button', { name: 'More' }));
+    expect(controls).toHaveClass('gap-1.5');
+  });
+
   it('offers nothing to a viewer who cannot comment', () => {
     openCard({ canComment: false });
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();

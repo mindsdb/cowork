@@ -106,7 +106,8 @@
       "ariaLabel": "Add a comment",
       "send": "Send",
       "anchoredTo": "On: {label}",
-      "clearAnchor": "Comment on the whole artifact"
+      "clearAnchor": "Comment on the whole artifact",
+      "pickIgnored": "Send or clear your comment first, then pick an element."
     },
     "panel": {
       "title": "Comments",

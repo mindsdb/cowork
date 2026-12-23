@@ -25,11 +25,13 @@ vi.mock('@react-keycloak/web', async () => {
       onTokens?: (tokens: { token?: string; refreshToken?: string; idToken?: string }) => void;
     }) => {
       providerState.initOptions = initOptions;
+      // Keycloak emits initialization events once, even if the parent replaces its callbacks.
+      const initial = React.useRef({ onEvent, onTokens });
       React.useEffect(() => {
+        const { onEvent, onTokens } = initial.current;
         if (providerState.phase === 'error') onEvent?.('onInitError');
         for (const event of providerState.events) onEvent?.(event);
         if (providerState.tokens) onTokens?.(providerState.tokens);
-        // Once, as keycloak-js would on init.
       }, []);
       if (providerState.phase !== 'ready') return LoadingComponent;
       return React.createElement(Ctx.Provider, { value: { keycloak: authClient } }, children);

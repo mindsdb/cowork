@@ -521,7 +521,7 @@
     "network": {
       "title": "Network access",
       "includedWithFullAccess": "Included with full access.",
-      "description": "Allow commands to reach external services."
+      "description": "Allow commands to reach any website without asking."
     },
     "webSearch": {
       "title": "Web search",
@@ -867,9 +867,6 @@
     "sort": "Sort",
     "priority": "Priority",
     "lastUpdated": "Last updated",
-    "searchPlaceholder": "Find a task",
-    "searchAriaLabel": "Find a coding task",
-    "noMatch": "No coding tasks match your search.",
     "empty": "Start a coding task to keep its conversation and changes here.",
     "pinned": "Pinned",
     "archived": "Archived"
@@ -967,6 +964,15 @@
       "needsYou": "{count, plural, one {# task needs you →} other {# tasks need you →}}",
       "on": "Notifications on",
       "off": "Notify when away"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# task needs you} other {# tasks need you}}",
+      "triggerNeedsYou": "Code: {count, plural, one {# task needs you} other {# tasks need you}}",
+      "menuLabel": "Code attention",
+      "trigger": "Code notifications",
+      "none": "No Code tasks need you",
+      "untitled": "Untitled task",
+      "onHint": "On"
     }
   },
   "catalog": {
@@ -1150,9 +1156,6 @@
     "apply": "Apply to task"
   },
   "workItemPicker": {
-    "justNow": "Just now",
-    "hours": "{count}h",
-    "days": "{count}d",
     "ariaLabel": "Start from existing work",
     "title": "Start from work",
     "searchSubtitle": "Search issues and pull requests",
@@ -1194,7 +1197,10 @@
       "tool": "used {count, plural, one {# tool} other {# tools}}",
       "plan": "updated the plan",
       "compact": "compacted context",
-      "retry": "{count, plural, one {retried once} other {retried # times}}"
+      "retry": "{count, plural, one {retried once} other {retried # times}}",
+      "error": "{count, plural, one {hit an error} other {hit # errors}}",
+      "web": "{count, plural, one {searched the web} other {searched the web # times}}",
+      "denied": "had {count, plural, one {# action} other {# actions}} denied"
     },
     "askedForApproval": "Asked for approval",
     "thoughtItThrough": "Thought it through",
@@ -1215,7 +1221,9 @@
       "listing": "Listing files",
       "running": "Running {command}",
       "reconnecting": "Reconnecting…",
-      "thinking": "Thinking…"
+      "thinking": "Thinking…",
+      "searchingWebFor": "Searching the web for {query}",
+      "searchingWeb": "Searching the web"
     },
     "step": {
       "edited": "Edited",
@@ -1239,7 +1247,17 @@
       "filesWord": "files",
       "ran": "Ran",
       "created": "Created",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "somethingWentWrong": "Something went wrong",
+      "searchedWebFor": "Searched the web for",
+      "searchedWeb": "Searched the web",
+      "searchedPageFor": "Searched {page} for",
+      "searchedThePageFor": "Searched the page for",
+      "opened": "Opened",
+      "aPage": "a page",
+      "denied": "Denied",
+      "deniedChange": "Denied change to",
+      "failedChange": "Couldn't change"
     }
   },
   "presentation": {
@@ -1260,12 +1278,6 @@
       "reviewPlan": "Review plan",
       "planning": "Planning"
     },
-    "relative": {
-      "now": "now",
-      "minutes": "{count}m",
-      "hours": "{count}h",
-      "days": "{count}d"
-    },
     "replaces": "replaces {skills}"
   },
   "reasoning": {
@@ -1285,7 +1297,6 @@
     "defaultEffort": "Default effort"
   },
   "timeline": {
-    "failed": "Failed",
     "exitCode": "Exit code {code}",
     "failedCount": "{count, plural, one {# failed} other {# failed}}",
     "workedFor": "Worked for {duration}",
@@ -1303,7 +1314,6 @@
       "preparing": "The agent is preparing a plan…"
     },
     "childWork": {
-      "ariaLabel": "Parallel Codex work",
       "label": "Parallel work",
       "worker": "Codex worker",
       "working": "Working",
@@ -1533,10 +1543,7 @@
     "openIsolatedCopy": "Open isolated copy",
     "forkTask": "Fork task",
     "taskSettings": "Task settings",
-    "detailsMenuAriaLabel": "Working copy and task details",
-    "showDetailsAriaLabel": "Show task details for {label}",
     "details": {
-      "title": "Task setup",
       "files": "Files",
       "branch": "Branch",
       "computer": "Computer",
@@ -1558,8 +1565,11 @@
     "files": "Files",
     "terminal": "Terminal",
     "reviewChanges": "Review changes",
-    "review": "Review",
-    "taskActionsAriaLabel": "Coding task actions"
+    "taskActionsAriaLabel": "Coding task actions",
+    "allTasksIn": "All tasks in {name}",
+    "allTasks": "All tasks",
+    "detailsMenuShortAriaLabel": "Task details",
+    "showDetailsShortAriaLabel": "Show task details"
   },
   "terminal": {
     "status": {
@@ -1639,11 +1649,20 @@
       "elevated": {
         "label": "Elevated access",
         "question": "Approve elevated action?"
+      },
+      "site": {
+        "label": "Website",
+        "question": "Connect to this site?"
       }
     },
     "deny": "Deny",
     "alwaysAllow": "Always allow",
     "alwaysAllowTooltip": "Allow this now, and the commands named below for the rest of this task",
+    "site": {
+      "allowForTask": "Allow for this task",
+      "allowForTaskTooltip": "Allow this site for the rest of this task",
+      "note": "Commands can send data to this site, including files they can read. Allow once lasts until this turn ends."
+    },
     "label": "Approval required",
     "kind": "Approval",
     "allowOnce": "Allow once",
@@ -1662,6 +1681,7 @@
         "delete": "Delete"
       },
       "writeRoot": "Codex also asks to write anywhere in this folder for the rest of the task:",
+      "command": "This command requests the following access:",
       "paths": "Allow gives the agent this access for this turn:",
       "access": {
         "read": "Read",
@@ -1705,7 +1725,8 @@
       "inPlaceUnsupportedPlatform": "Working in the original folder isn’t available on this platform yet. Choose Worktree.",
       "inPlaceOtherComputer": "Tasks on another computer run in an isolated worktree. Choose Worktree.",
       "sharedRepository": "Two project folders are in the same repository, so they can’t both work in place. Choose Worktree.",
-      "gitUnavailable": "Git is required for Code tasks on Windows. Install Git for Windows, then check again. If you used a custom install location, add Git to PATH and restart the app."
+      "gitUnavailable": "Git is required for Code tasks on Windows. Install Git for Windows, then check again. If you used a custom install location, add Git to PATH and restart the app.",
+      "windowsSandboxSetup": "Code needs a one-time administrator approval to set up its sandbox on Windows."
     },
     "setupLocal": "Set up Local",
     "setupNotice": "Work in this folder without Git. Windows may ask for admin approval.",
@@ -1716,6 +1737,7 @@
     "sandboxOnly": "Choose a sandboxed permission level for Local.",
     "installGitWindows": "Install Git for Windows",
     "checkAgain": "Check again",
-    "checkFailed": "Could not check for Git. Try again."
+    "checkFailed": "Could not check for Git. Try again.",
+    "setupSandbox": "Set up sandbox"
   }
 }
