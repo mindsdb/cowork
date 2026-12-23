@@ -1,11 +1,12 @@
 /*
  * The one way the window tells the project's coordinator about new work: a
  * fixed line desktop main types into the coordinator's hosted tab, as the
- * user's own input, under the send queue's delivery rules. The Start box's
- * Start sends `coordinator_prepare` for its new work item, and Capture's Add
- * and Start work send `coordinator_suggest` for the new to-do. The window
- * names the box and the id alone; desktop main builds the line from the id
- * (coordinatorLine), so a title, a note or a selection never reaches it.
+ * user's own input, under the send queue's delivery rules. New work item's
+ * Create sends `coordinator_prepare` for a work item that starts with Plan
+ * (prepareWithCoordinator), and Capture's Add and Add and open send
+ * `coordinator_suggest` for the new to-do. The window names the box and the
+ * id alone; desktop main builds the line from the id (coordinatorLine), so a
+ * title, a note or a selection never reaches it.
  *
  * Capture shows its line only while the coordinator runs, isn't Stopped and
  * "Suggest each agent's picks" is on. A Codex tab Cowork watches at
@@ -18,8 +19,9 @@ import type { CoordinatorLineBox, SendTypeOutcome } from '../../../../shared/fac
 import { askFactoryCoordinator, factoryLaunch } from '../../../platform/host';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { readWorkSettings } from '../work/workSettings';
+import type { StartCatalog } from '../start/StartPicks';
 import { readCoordinator } from './coordinatorApi';
-import { coordinatorTakesLine } from './coordinatorOnStart';
+import { bringCoordinatorForSend, coordinatorTakesLine, readCoordinatorOnStart } from './coordinatorOnStart';
 
 const LOGGER = 'renderer.factory';
 
@@ -48,7 +50,40 @@ export async function askCoordinator({ sessionId, box, workItemId }: Coordinator
   return outcome;
 }
 
-/* What Capture's Add and Start work do for the project's coordinator: ask it
+/* Has the project's coordinator prepare a new work item for Plan, in the
+   background after its Create: it starts or resumes the coordinator, then
+   types the prepare line into it once. A shell that runs no Claude Code tabs
+   brings nothing. A coordinator that can't come or takes no line
+   (coordinatorTakesLine) gets none and only logs why, since Plan's card
+   already waits for the user's Start. `watchLevel` reads a session's level
+   from the Inbox snapshot. */
+export async function prepareWithCoordinator({ projectId, workItemId, catalog, watchLevel }: {
+  readonly projectId: string;
+  readonly workItemId: string;
+  readonly catalog: StartCatalog;
+  readonly watchLevel: (sessionId: string) => string | null;
+}): Promise<void> {
+  if (!factoryLaunch.supportsHostedClaude()) return;
+  /* No view owns this, so nothing aborts it. */
+  const { signal } = new AbortController();
+  try {
+    /* The step the bring takes: a resumed coordinator still reads as Stopped
+       until its tab takes input, and it takes the line then. */
+    const { step } = await readCoordinatorOnStart(projectId, signal);
+    const bring = await bringCoordinatorForSend(projectId, catalog, signal);
+    if (bring !== 'ready') {
+      diagnostic(LOGGER, 'WARNING', `factory_coordinator_prepare_${bring}`);
+      return;
+    }
+    const { coordinator } = await readCoordinator(projectId, signal);
+    if (coordinator === null || !coordinatorTakesLine({ step, coordinator }, watchLevel(coordinator.session_id))) return;
+    await askCoordinator({ sessionId: coordinator.session_id, box: 'coordinator_prepare', workItemId });
+  } catch (error) {
+    diagnostic(LOGGER, 'WARNING', 'factory_coordinator_prepare_failed', error);
+  }
+}
+
+/* What Capture's two buttons do for the project's coordinator: ask it
    to suggest picks (`asks`), or queue that ask for a Codex tab that takes no
    typed text yet (`queues`). Null: no line, and nothing typed. */
 export interface CaptureCoordinatorLine {
@@ -82,7 +117,7 @@ export function sameCaptureLine(a: CaptureCoordinatorLine | null, b: CaptureCoor
 
 /* Capture's line for `projectId`, read as the box opens and when its project
    changes, with the coordinator's watch level from the Inbox snapshot. Null
-   until the read answers. `confirm` reads it again as Add or Start work
+   until the read answers. `confirm` reads it again as either button
    goes: the click types the line only while it still says what the box
    showed. */
 export function useCaptureCoordinatorLine(projectId: string | null): {

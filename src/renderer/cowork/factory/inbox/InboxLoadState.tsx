@@ -26,8 +26,8 @@ export function staleLine(t: (key: string, vars?: Record<string, unknown>) => st
 }
 
 /* The side bar's line: loading, the error with Retry, empty, or stale. With
-   startShortcut, which Factory passes once Start work is on the build, the
-   empty line also says how to start one. showStale={false} leaves the stale
+   startShortcut, which Factory passes once New work item is on the build, the
+   empty line also says how to open it. showStale={false} leaves the stale
    bar to another view, as the side bar does while the Work items list shows
    its own. `staleKeys` words the stale bar, the side bar's own by default. */
 export function InboxLoadLine({ load, hasEntries, startShortcut, showStale = true, staleKeys = INBOX_STALE }: {

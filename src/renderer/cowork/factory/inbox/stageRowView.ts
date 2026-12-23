@@ -35,7 +35,7 @@
  */
 import type { WorkItemEvent } from '../../../../shared/factory-contract';
 import { agentStep } from '../../../../shared/factory-worktree';
-import { shownStep, stepsFor } from '../agentSteps';
+import { answeredSkillStops, declaredLabel, shownStep, stepsFor } from '../agentSteps';
 import { isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import { signedOffAt } from './workItemControlView';
@@ -49,6 +49,7 @@ export type StepMark = 'done' | 'signed_off' | 'waiting' | 'needs_you' | 'stoppe
 export interface StageStep {
   /* The step's key in the `factoryInbox` catalog's `steps`, such as `code`. */
   readonly name: string;
+  readonly label?: string;
   readonly mark: StepMark;
   /* When the step finished, on a `done` step whose time the history holds,
      or when the user signed the agent off, on a `signed_off` step; else null. */
@@ -62,7 +63,7 @@ interface StageBase {
 }
 
 export type StageRowView =
-  | StageBase & { readonly mode: 'working' }
+  | StageBase & { readonly mode: 'working'; readonly expandedSteps?: readonly StageStep[] }
   | StageBase & {
     readonly mode: 'asks'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[];
     /* How many open cut-off requests the line reads, when `ask` is one of
@@ -74,7 +75,7 @@ export type StageRowView =
 
 /* The asks the row's "asks" line reads, after a question: each waits on the
    user's answer to the agent itself, not on a hand-off. */
-const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people']);
+const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people', 'skill_stop']);
 
 /* The agent's oldest open question that is no hand-off, else its oldest open
    permission, plan or reach-people ask, else its oldest open cut-off request.
@@ -206,31 +207,54 @@ export function doneRun(steps: readonly StageStep[]): number {
     (currentAgent), or null with none. `events` are the work item's history
     events, oldest first, empty until they load. */
 export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, agent: InboxAgent | undefined,
-  events: readonly WorkItemEvent[]): StageRowView | null {
+  events: readonly WorkItemEvent[], windowSkillStops: readonly FactoryAsk[] = []): StageRowView | null {
   if (!agent) return null;
   const { item } = entry;
   const step = shownStep(agent.flow_agent, item.work_kind, agentStep(item, entry.agents, agent));
-  const steps = stepsFor(agent.flow_agent, item.work_kind);
+  const steps = stepsFor(agent.flow_agent, item.work_kind, agent.stage_steps);
+  const approvedStops = answeredSkillStops(events, agent.session_id, [...entry.asks, ...windowSkillStops]);
+  function chips(facts: StepFacts): StageStep[] {
+    return stageSteps(steps, facts).map(chip => {
+      const label = declaredLabel(agent?.stage_steps, chip.name);
+      if (!label) return chip;
+      return approvedStops.has(chip.name) ? { ...chip, label, mark: 'done', at: approvedStops.get(chip.name) ?? null } : { ...chip, label };
+    });
+  }
   const signedAt = steps.includes('sign_off') ? signedOffAt(events, agent.session_id) : null;
   const doneAt = stepDoneTimes(events, agent, steps);
   const signOff = steps.includes('sign_off') ? signOffAsk(entry.asks, agent) : undefined;
   if (signOff) {
     return { mode: 'handoff', agent, step, ask: signOff,
-      steps: handOffSteps(stageSteps(steps, { current: step, currentMark: 'current', waiting: true, doneAt }), doneAt) };
+      steps: handOffSteps(chips({ current: step, currentMark: 'current', waiting: true, doneAt }), doneAt) };
   }
   const ended = endedAsk(entry.asks, agent);
-  if (ended) return { mode: 'ended', agent, step, ask: ended, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.ended, signedAt, doneAt }) };
-  const ask = agentAsk(entry.asks, agent);
+  if (ended) return { mode: 'ended', agent, step, ask: ended, steps: chips({ current: step, currentMark: CURRENT_MARKS.ended, signedAt, doneAt }) };
+  const unanswered = entry.asks.filter(ask => ask.kind !== 'skill_stop' || !approvedStops.has(ask.skill_step_id ?? ''));
+  const ask = agentAsk(unanswered, agent);
   if (ask) {
     const cutOff = ask.kind === 'kept_ask' ? cutOffAsks(entry.asks, agent).length : 0;
-    return { mode: 'asks', agent, step, ask, cutOff, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.asks, signedAt, doneAt }) };
+    return { mode: 'asks', agent, step, ask, cutOff, steps: chips({ current: step, currentMark: CURRENT_MARKS.asks, signedAt, doneAt }) };
   }
   const redo = sentBackAsk(entry.asks, agent);
   if (redo && agent.group !== 'working') {
-    return { mode: 'sent_back', agent, step, ask: redo, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.sent_back, signedAt, doneAt }) };
+    return { mode: 'sent_back', agent, step, ask: redo, steps: chips({ current: step, currentMark: CURRENT_MARKS.sent_back, signedAt, doneAt }) };
   }
-  if (agent.group === 'working') return { mode: 'working', agent, step };
+  // The user's receipt can arrive while the previous snapshot still lists
+  // this very stop as the agent's reason for waiting.
+  const settledWait = agent.state === 'needs_you' && !!step && approvedStops.has(step) && entry.asks.some(open =>
+    ownAsk(open, agent) && open.kind === 'skill_stop' && open.skill_step_id === step && open.state === 'open');
+  // A reported custom stop enters with its ask in the same transaction.
+  // Once that ask leaves, only a later report identifies new active work.
+  const lastWasStop = agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
+  if (agent.group === 'working' || settledWait) {
+    const custom = agent.stage_steps?.some(definition => definition.label !== null);
+    if (!custom) return { mode: 'working', agent, step };
+    const expandedSteps = chips({ current: step, currentMark: lastWasStop ? 'todo' : 'current', signedAt, doneAt });
+    return { mode: 'working', agent, step: lastWasStop ? null : step, expandedSteps };
+  }
   const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';
   const endedAt = agent.state === 'done' ? agent.state_since : null;
-  return { mode, agent, step, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS[mode], signedAt, doneAt, endedAt }) };
+  const hideStop = lastWasStop && (agent.group === 'idle' || (step !== null && approvedStops.has(step)));
+  return { mode, agent, step: hideStop ? null : step,
+    steps: chips({ current: step, currentMark: hideStop ? 'todo' : CURRENT_MARKS[mode], signedAt, doneAt, endedAt }) };
 }

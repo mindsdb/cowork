@@ -1,37 +1,38 @@
 /*
- * A to-do's Start outside React: Capture's Start work, the to-do's page and S
- * ask for the Start box, and the window's hook opens Factory's Start tab on
- * the to-do's project with its note typed in, carrying the to-do, which the
- * Start turns into a work item in place. The sidecar keeps the to-do's title
- * and saves the Start text as its note. Nothing is sent until the user clicks
- * Start.
+ * A to-do's Start. A to-do has no ask until its Start, so the Start on its
+ * page's card makes two calls: a Create that turns the to-do into a work item
+ * in place, which opens the first agent's ask with no go, and then the answer
+ * to that ask, through the path every other Start uses. Repositories the user
+ * changed on the card save to the to-do first, since the work item keeps the
+ * to-do's own. A coordinator's pick of repositories can land around the
+ * click, so the work item takes the ones the card showed back before the
+ * answer, and an answer the sidecar refuses as `ask_reopened` goes once more,
+ * to the new opening.
+ *
+ * A started run belongs to the window, not to the card, so a page change
+ * between the two calls neither stops it nor starts another: a second Start
+ * of the same to-do joins the run under way. When the first call went through
+ * and a later one didn't, the to-do is a work item whose card holds its ask,
+ * and that card's Start answers it. A first call whose reply was lost ends
+ * the same way: the next Start finds the ask the to-do already has.
  */
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { useTranslation } from '../../../lib/i18n';
-import { useToastManager } from '../../components/ui/Toast';
+import { useSyncExternalStore } from 'react';
+import { diagnostic } from '../../../../shared/diagnostics';
+import type { FactoryFirstStart, FactoryStartPick, FactoryStartRequest, MemoryLevel, StartOwnPicks, WorkItemMode, WorkKind } from '../../../../shared/factory-contract';
+import type { LaunchResult } from '../../../../shared/factory-launch';
+import { sharedTranslator } from '../../../lib/i18n';
+import { getAskSnapshot, isAskReopened } from '../asks/useFactoryAsks';
+import { holdsRepositories } from '../inbox/startCardReopen';
 import { saveOpenPageEdit } from '../library/PageEditor';
 import { readPage } from '../library/pages';
-import type { WorkItemWithoutRepositories } from '../workItems';
-import { forgetTodoDraft, seedTodoDraft, type PageUpdateOpening, type TodoStartSeed } from './FactoryStartBox';
+import { markWorkItemRead, patchWorkItem, type WorkItemPatch } from '../workItems';
+import { readFirstStart } from './firstStart';
+import { createStartWorkItem, StartCreateRefused, StartModeChanged, startRequestBody, StartRequestError } from './startRequest';
 
-type TodoStartListener = (item: WorkItemWithoutRepositories) => void;
+const LOGGER = 'renderer.factory';
 
-const listeners = new Set<TodoStartListener>();
-
-export function requestTodoStart(item: WorkItemWithoutRepositories): void {
-  for (const listener of listeners) listener(item);
-}
-
-/** Clears the store's Start tab draft that would start the to-do, after
-    Undo removed it. */
-export function forgetTodoStart(storeKey: string, workItemId: string): void {
-  forgetTodoDraft(storeKey, workItemId);
-}
-
-function onTodoStartRequest(listener: TodoStartListener): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
+const t = sharedTranslator('factory');
+const inbox = sharedTranslator('factoryInbox');
 
 /** A to-do's note: the body of its Library page and that page's head version. */
 export interface TodoNote {
@@ -39,62 +40,156 @@ export interface TodoNote {
   version: number;
 }
 
+/** What the card showed at the Start click. */
+export interface TodoStart {
+  readonly item: { readonly id: string; readonly project_id: string; readonly title: string; readonly notes_page_id: string | null; readonly mode: WorkItemMode };
+  readonly kind: WorkKind | null;
+  readonly pick: FactoryStartPick;
+  readonly ownPicks: StartOwnPicks | undefined;
+  readonly memoryLevel: MemoryLevel | null;
+  /** The card's repositories where they differ from the to-do's, else null. */
+  readonly repositories: NonNullable<WorkItemPatch['repositories']> | null;
+  /** The card's repositories. None starts on the Project's. */
+  readonly shownRepositories: NonNullable<WorkItemPatch['repositories']>;
+  /** Sends the go to the opened ask. */
+  readonly answer: (askId: string, openedSeq: number) => Promise<void | LaunchResult>;
+}
+
+/** The ask the Start answered, and its launch's result. */
+export interface TodoStarted {
+  readonly askId: string;
+  readonly result: void | LaunchResult;
+}
+
 /* The to-do's note page, or null when the sidecar couldn't read it or no
    longer has it. A Description open in Edit on the note saves first, once
    each image pasted or dropped into it has its link in the draft, so the
-   Start box opens on the note the user sees. */
-async function readTodoNote(pageId: string, projectId: string): Promise<TodoNote | null> {
+   work item takes the note the user sees. */
+async function readTodoNote(pageId: string, projectId: string, signal: AbortSignal): Promise<TodoNote | null> {
   await saveOpenPageEdit(pageId);
   try {
-    const page = await readPage(pageId, new AbortController().signal, projectId);
+    const page = await readPage(pageId, signal, projectId);
     return page ? { body: page.body_markdown, version: page.version } : null;
   } catch {
     return null;
   }
 }
 
-/** What a to-do's Start puts in the Start box: the note as it reads, so an
-    unchanged Start writes no note version, with the version it was read
-    from. A to-do with no note page, or an emptied note, opens on its title,
-    as the sidecar starts a note with the title when nothing else fills it. */
-export function todoStartSeed(item: WorkItemWithoutRepositories, note: TodoNote | null): TodoStartSeed {
-  const seed = { projectId: item.project_id, workItemId: item.id, todoTitle: item.title };
-  return note?.body.trim() ? { ...seed, text: note.body, noteBaseVersion: note.version } : { ...seed, text: item.title };
+/** The Create that turns a to-do into a work item: the note as it reads, so an
+    unchanged one writes no note version, with the version it was read from. A
+    to-do with no note page, or an emptied note, sends its title, as the
+    sidecar starts a note with the title when nothing else fills it. The
+    sidecar refuses it when the to-do's mode is no longer the one its page
+    showed (`shown_mode`). */
+export function todoStartRequest(start: Omit<TodoStart, 'repositories' | 'shownRepositories' | 'answer'>, note: TodoNote | null): FactoryStartRequest {
+  const { item } = start;
+  return {
+    ...startRequestBody({
+      projectId: item.project_id, kind: start.kind, pick: start.pick, opening: null, memoryLevel: start.memoryLevel, workItemId: item.id,
+      ownPicks: start.ownPicks,
+      ...(note?.body.trim() ? { text: note.body, noteBaseVersion: note.version } : { text: item.title }),
+    }),
+    shown_mode: item.mode,
+  };
 }
 
-/**
- * The window calls this once, beside usePageUpdateStart. On each request it
- * reads the to-do's note, puts it, the to-do's project and the to-do in
- * `storeKey`'s Start tab draft, and then calls `openStart` with the to-do's
- * project and the opening for the Start tab's box. A draft whose first agent
- * holds a setup stays as it is, and the opening is null. A note the sidecar
- * can't read opens no box and says so, since a Start on the title alone
- * would save the title over the note. Only the newest request opens, and only
- * while its store is the window's.
- */
-export function useTodoStart(
-  storeKey: string,
-  openStart: (projectId: string, opening: PageUpdateOpening | null) => void,
-): void {
-  const { t } = useTranslation('factory');
-  const toast = useToastManager();
-  const latest = useRef({ storeKey, openStart, t, toast });
-  useLayoutEffect(() => { latest.current = { storeKey, openStart, t, toast }; });
-  useEffect(() => {
-    let requests = 0;
-    return onTodoStartRequest(async item => {
-      const request = ++requests;
-      const store = latest.current.storeKey;
-      const note = item.notes_page_id ? await readTodoNote(item.notes_page_id, item.project_id) : null;
-      if (request !== requests || latest.current.storeKey !== store) return;
-      if (item.notes_page_id && !note) {
-        latest.current.toast.add({ type: 'danger', title: latest.current.t('startBox.todo.noteUnreadable') });
-        return;
-      }
-      const opening = await seedTodoDraft(store, todoStartSeed(item, note));
-      const { storeKey: shown, openStart: open } = latest.current;
-      if (request !== requests || shown !== store) return;
-      open(item.project_id, opening);
-    });
-  }, []);
+/* Each to-do whose Start is under way. */
+interface TodoRun {
+  /** `creating` until the to-do is a work item whose ask can take the answer, then `answering`. */
+  phase: 'creating' | 'answering';
+  done: Promise<TodoStarted>;
+}
+const runs = new Map<string, TodoRun>();
+const listeners = new Set<() => void>();
+const changed = () => { for (const listener of listeners) listener(); };
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/** Where the to-do's Start stands while one is under way, whichever card began it. */
+export function useTodoStartPhase(workItemId: string | undefined): TodoRun['phase'] | null {
+  return useSyncExternalStore(subscribe, () => (workItemId !== undefined && runs.get(workItemId)?.phase) || null);
+}
+
+/** Starts the to-do, or joins the Start of it already under way. */
+export function startTodo(start: TodoStart): Promise<TodoStarted> {
+  const { id } = start.item;
+  const running = runs.get(id);
+  if (running) return running.done;
+  const done = run(start, () => {
+    runs.set(id, { phase: 'answering', done });
+    changed();
+  }).finally(() => {
+    runs.delete(id);
+    changed();
+  });
+  runs.set(id, { phase: 'creating', done });
+  changed();
+  return done;
+}
+
+async function saveRepositories(id: string, repositories: NonNullable<WorkItemPatch['repositories']>): Promise<void> {
+  try {
+    await patchWorkItem(id, { repositories });
+  } catch {
+    throw new StartRequestError(inbox('workItemPage.startCard.repositories.failed'));
+  }
+}
+
+/* The first agent's open ask, on the kind the card showed. `already` is why
+   the Create was refused, which says it best when no ask waits. */
+async function readShownKindOpening(start: TodoStart, signal: AbortSignal, already: StartCreateRefused | null): Promise<FactoryFirstStart> {
+  const opening = await readFirstStart(start.item.id, signal);
+  /* A to-do that closed has no ask, and one another Start took further isn't this click's to answer. */
+  if (!opening || opening.state !== 'open') throw already ?? new StartRequestError(t('startBox.proposalChanged'));
+  /* An earlier Start opened the ask on another kind than this card showed. */
+  if (opening.work_kind !== start.kind) throw new StartRequestError(t('startBox.proposalChanged'));
+  return opening;
+}
+
+/* That ask, on the repositories the card showed, which reopen it where the
+   work item took others. The snapshot is read after the opening, so an ask
+   that reopens in between refuses the answer to this opening. */
+async function readShownOpening(start: TodoStart, signal: AbortSignal, already: StartCreateRefused | null): Promise<FactoryFirstStart> {
+  const opening = await readShownKindOpening(start, signal, already);
+  if (start.shownRepositories.length === 0) return opening;
+  const ask = (await getAskSnapshot(signal)).open_asks.find(row => row.ask_id === opening.ask_id);
+  if (!ask || holdsRepositories(ask, start.shownRepositories.map(repository => repository.resource_id))) return opening;
+  await saveRepositories(start.item.id, start.shownRepositories);
+  return readShownKindOpening(start, signal, already);
+}
+
+async function run(start: TodoStart, created: () => void): Promise<TodoStarted> {
+  const { item } = start;
+  const { signal } = new AbortController();
+  if (start.repositories) await saveRepositories(item.id, start.repositories);
+  /* A note the sidecar can't read starts nothing, since the title alone would replace it. */
+  const note = item.notes_page_id ? await readTodoNote(item.notes_page_id, item.project_id, signal) : null;
+  if (item.notes_page_id && !note) throw new StartRequestError(t('startBox.todo.noteUnreadable'));
+  let already: StartCreateRefused | null = null;
+  try {
+    const receipt = await createStartWorkItem(todoStartRequest(start, note), signal, '');
+    markWorkItemRead(receipt.id, receipt.last_seq)
+      .catch(cause => diagnostic(LOGGER, 'WARNING', 'factory_start_mark_read_failed', cause));
+  } catch (cause) {
+    if (cause instanceof StartModeChanged) throw new StartRequestError(t('startBox.todo.modeChanged'));
+    if (!(cause instanceof StartCreateRefused) || cause.refusal !== 'not_a_draft_todo') throw cause;
+    already = cause;
+  }
+  const send = async ({ ask_id, opened_seq }: FactoryFirstStart): Promise<TodoStarted> => (
+    { askId: ask_id, result: await start.answer(ask_id, opened_seq) });
+  const opening = await readShownOpening(start, signal, already);
+  created();
+  try {
+    return await send(opening);
+  } catch (cause) {
+    if (!isAskReopened(cause)) throw cause;
+  }
+  const reopened = await readShownOpening(start, signal, null);
+  try {
+    return await send(reopened);
+  } catch (cause) {
+    throw isAskReopened(cause) ? new StartRequestError(t('startBox.proposalChanged')) : cause;
+  }
 }

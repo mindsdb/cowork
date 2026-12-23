@@ -17,8 +17,8 @@
  * up to HISTORY_RETRY_MAX_MS, since a reader such as the agent's page
  * offers no Retry, and no frame may come. A failed comments read says so
  * apart from the others (commentsFailure), with whether a later try can fix
- * it, as the to-do page's comments do; it also reads again on its own after
- * the same wait unless the sidecar refused it for good (retryable).
+ * it; it also reads again on its own after the same wait unless the sidecar
+ * refused it for good (retryable).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {

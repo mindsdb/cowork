@@ -47,7 +47,7 @@ import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus, stopUpdatePolling } from './updater';
-import { awaitBootSettled } from './boot-gate';
+import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { installQuitSignalHandlers, quitSignalled } from './quit-signals';
@@ -844,20 +844,23 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    // 640 is the floor of the tablet popout band (see lib/breakpoints.ts):
-    // it lets the window shrink far enough to reveal the off-canvas sidebar
-    // popout, but never into the phone layout (< 640), whose MobileShell top
-    // bar would collide with the embedded traffic lights. The web build has
-    // no minimum and no traffic lights, so it keeps the phone layout safely.
-    minWidth: 640,
+    // The sidebar stays docked at every desktop width (it only becomes a
+    // drawer on web) and holds at its 268px floor, so narrowing the window
+    // only narrows the main content; 720 leaves that ~450px. It also keeps
+    // the window out of the phone layout (< 640), whose MobileShell top bar
+    // would collide with the embedded traffic lights.
+    minWidth: 720,
     minHeight: 440,
     icon,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    // Embed the macOS traffic lights inside the sidebar header. Coordinates
-    // are window-relative; the sidebar floats with ~9px outer padding so
-    // x:18 / y:22 places the lights inside the chrome row with a small gap
-    // from the sidebar's top-left.
-    trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
+    // Embed the macOS traffic lights in the renderer's titlebar row
+    // (--titlebar-h, 64px). Coordinates are window-relative and set the
+    // buttons' frame, which sits taller than the 12px lights: y:24 puts their
+    // centre on the row's centre line (32px), level with the sidebar's toggle
+    // and switch. x:26 is the sidebar's content line, so the lights head its
+    // column. The sidebar's head row starts past them (titlebarLightsInset in
+    // App.jsx).
+    trafficLightPosition: process.platform === 'darwin' ? { x: 26, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
     webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
@@ -2658,7 +2661,28 @@ app.whenReady().then(async () => {
   let resolveBootUpdate: () => void = () => {};
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
-  checkInstallStatus().then(async ({ antonInstalled }) => {
+  const startUpdates = () => {
+    setUpdateNotifier((payload) => {
+      feedServerUpdateStatus(payload);
+      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
+    });
+    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
+    // chooseMainRendererSource does, so a packaged build that ignores it
+    // loads the release renderer and runs the updater for it. The updater
+    // reads the window through a getter, so it does not need one yet.
+    const devMode = getDevMode();
+    if (app.isPackaged && !devMode) {
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+    } else if (!app.isPackaged) {
+      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
+      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
+    } else {
+      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
+      bootUpdateDone();
+    }
+  };
+  const bootServer = async () => {
+    const { antonInstalled } = await checkInstallStatus();
     const next = await runBootAuth({
       antonInstalled,
       getRefreshToken,
@@ -2667,7 +2691,7 @@ app.whenReady().then(async () => {
       resolveBootServer,
       bootUpdateDone,
     });
-    if (next === 'not-installed') return;
+    if (next === 'not-installed') return next;
 
     let result = await startServer();
     if (!result.ok) {
@@ -2778,39 +2802,9 @@ app.whenReady().then(async () => {
     // and, if compatible, swapped in by the updater's boot check after the
     // server-update pass — see settleConstrainedCache in updater.ts.
 
-    // Wire the update checker regardless of whether the server booted. A
-    // server that can't start is the case that MOST needs an update — a newer
-    // build may be exactly what fixes the crash — so the boot check must not be
-    // gated behind a successful start. When the server is down, the poll
-    // applies an available server update even in manual mode (recovery, not a
-    // routine update); a healthy server still honors the auto/manual env hatch.
-    // maybeUpdateServer rolls back automatically if the new version also fails
-    // its health probe, so this can't strand a previously-working install.
-    setUpdateNotifier((payload) => {
-      feedServerUpdateStatus(payload);
-      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
-    });
-
-    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
-    // chooseMainRendererSource does, so a packaged build that ignores it
-    // loads the release renderer and runs the updater for it.
-    const devMode = getDevMode();
-    if (app.isPackaged && !devMode && mainWindow) {
-      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
-    } else if (!app.isPackaged) {
-      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
-      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
-    } else if (devMode) {
-      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
-      bootUpdateDone();
-    } else {
-      bootUpdateDone();  // no window to update against
-    }
-  }).catch((err) => {
-    diagnostic("main.app", "ERROR", "server_check_and_start_failed", '[server] check-and-start failed:', err);
-    resolveBootServer();  // never leave checkConfigured() awaiting a stuck boot
-    bootUpdateDone();     // ...or the loading gate awaiting a boot that never ran
-  });
+    return 'installed' as const;
+  };
+  void startUpdatesAfterBoot({ bootServer, resolveBootServer, startUpdates, bootUpdateDone });
 
   // Clicking the Dock icon brings back the window that closing hid, or
   // creates one if it is gone.

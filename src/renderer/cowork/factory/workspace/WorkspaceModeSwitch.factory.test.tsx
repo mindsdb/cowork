@@ -4,25 +4,24 @@ import { describe, expect, it, vi } from 'vitest';
 
 import WorkspaceModeSwitch from '../../components/WorkspaceModeSwitch';
 
-const labels = () => screen.getAllByRole('button').map((b) => b.textContent?.trim());
 const names = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
 
 describe('the workspace switch with Factory', () => {
-  it('reads Cowork, Code, Factory in the full switch', () => {
+  it('puts Factory last, after Code', () => {
     render(<WorkspaceModeSwitch withFactory value="cowork" onChange={vi.fn()} />);
-    expect(labels()).toEqual(['Cowork', 'Code', 'Factory']);
+    expect(names()).toEqual(['Cowork', 'Code', 'Factory']);
   });
 
-  it('puts Factory after Compare in the icon-only switch', () => {
-    render(<WorkspaceModeSwitch iconOnly withCompare withFactory value="cowork" onChange={vi.fn()} />);
+  it('puts Factory after Compare and Code', () => {
+    render(<WorkspaceModeSwitch withCompare withFactory value="cowork" onChange={vi.fn()} />);
     expect(names()).toEqual(['Cowork', 'Compare Models', 'Code', 'Factory']);
   });
 
-  it('has no Factory without withFactory, in either variant', () => {
+  it('has no Factory without withFactory', () => {
     const { unmount } = render(<WorkspaceModeSwitch value="cowork" onChange={vi.fn()} />);
-    expect(labels()).toEqual(['Cowork', 'Code']);
+    expect(names()).toEqual(['Cowork', 'Code']);
     unmount();
-    render(<WorkspaceModeSwitch iconOnly withCompare value="cowork" onChange={vi.fn()} />);
+    render(<WorkspaceModeSwitch withCompare value="cowork" onChange={vi.fn()} />);
     expect(names()).toEqual(['Cowork', 'Compare Models', 'Code']);
   });
 
@@ -42,29 +41,15 @@ describe('the workspace switch with Factory', () => {
     expect(onChange).not.toHaveBeenCalledWith('factory');
   });
 
-  it('shows the amber dot in the full switch when something waits', () => {
-    render(<WorkspaceModeSwitch withFactory factoryDot value="cowork" onChange={vi.fn()} />);
-    expect(screen.getAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
-  });
-
-  it('names the waiting in the icon-only Factory button, where its dot draws silently', () => {
-    const { container } = render(<WorkspaceModeSwitch iconOnly withFactory factoryDot value="cowork" onChange={vi.fn()} />);
+  it('names the waiting in the Factory button, where its dot draws silently', () => {
+    const { container } = render(<WorkspaceModeSwitch withFactory factoryDot value="cowork" onChange={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Factory, something waits on you' })).toBeInTheDocument();
     expect(container.querySelectorAll('.workspace-mode-switch__dot')).toHaveLength(1);
     expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
   });
 
-  it("names the waiting in the full switch's Factory button too", () => {
-    render(<WorkspaceModeSwitch withFactory factoryDot value="cowork" onChange={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /Factory.*Something waits on you/ })).toBeInTheDocument();
-  });
-
   it('shows no dot when nothing waits', () => {
-    const { unmount } = render(<WorkspaceModeSwitch withFactory value="cowork" onChange={vi.fn()} />);
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
-    unmount();
-    const { container } = render(<WorkspaceModeSwitch iconOnly withFactory value="cowork" onChange={vi.fn()} />);
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
+    const { container } = render(<WorkspaceModeSwitch withFactory value="cowork" onChange={vi.fn()} />);
     expect(container.querySelector('.workspace-mode-switch__dot')).toBeNull();
     expect(screen.getByRole('button', { name: 'Factory' })).toBeInTheDocument();
   });

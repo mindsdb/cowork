@@ -71,7 +71,7 @@
     "ask": "In una richiesta",
     "destinations": "Posta in arrivo, agenti e libreria",
     "searchAll": "Cerca ovunque",
-    "startWork": "Avvia lavoro",
+    "newWorkItem": "Nuovo elemento di lavoro",
     "capture": "Registra un elemento da fare",
     "captureText": "Registra il testo selezionato",
     "highlight": "Evidenzia il testo selezionato",
@@ -90,7 +90,6 @@
     "drop": "Scarta",
     "remind": "Ricordamelo più tardi",
     "rename": "Rinomina",
-    "startTodo": "Inizia a lavorare su un elemento da fare",
     "approve": "Approva o continua",
     "nextButton": "Passa al pulsante successivo",
     "dismissAsk": "Chiudi senza rispondere",
@@ -200,7 +199,7 @@
     "retry": "Riprova",
     "empty": "Ancora nessun elemento di lavoro.",
     "emptyStart": "Iniziane uno con {shortcut}.",
-    "emptyDescription": "Un elemento di lavoro compare qui quando avvii un lavoro dal riquadro di avvio.",
+    "emptyDescription": "Un elemento di lavoro compare qui quando ne crei uno in «Nuovo elemento di lavoro».",
     "noneInTab": "Nessun elemento di lavoro nella scheda «{tab}».",
     "stale": "Riconnessione… Viene mostrata la posta in arrivo come caricata l’ultima volta",
     "staleAsOf": "Riconnessione… Viene mostrata la posta in arrivo aggiornata alle {time}",
@@ -613,10 +612,9 @@
     },
     "startCard": {
       "kind": "Tipo",
-      "start": "Avvia lavoro",
-      "failed": "Impossibile avviare Pianificazione. Riprova.",
-      "kindChanged": "Il tipo di lavoro è cambiato in {kind}, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
-      "kindCleared": "Il tipo di lavoro è stato rimosso, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
+      "failed": "Impossibile avviare {agent}. Riprova.",
+      "kindChanged": "Il tipo di lavoro è cambiato in {kind}, quindi non è partito nulla. Controlla le scelte, poi fai clic su Avvia.",
+      "kindCleared": "Il tipo di lavoro è stato rimosso, quindi non è partito nulla. Controlla le scelte, poi fai clic su Avvia.",
       "noReopen": "La scheda non si è riaperta sul nuovo tipo di lavoro, quindi non è partito nulla. Riprova.",
       "repositories": {
         "label": "Repository",
@@ -627,11 +625,15 @@
         "search": "Cerca repository…",
         "more": "{count, plural, one {+ # altro repository} other {+ # altri repository}}",
         "count": "{count} di {total}",
-        "picked": "{count} di {total} · scelti dal coordinamento {from, select, ticket {in base al ticket} start_text {in base al tuo testo di avvio} other {in base al contesto del progetto}}",
-        "mixed": "{count} di {total} · {picked} scelti dal coordinamento {from, select, ticket {in base al ticket} start_text {in base al tuo testo di avvio} other {in base al contesto del progetto}}, {yours} da te",
         "fixed": "{agent} sta già preparando le cartelle di questi repository, quindi ora non possono cambiare.",
         "failed": "Cowork non è riuscito a salvare i repository. Riprova.",
-        "noReopen": "La scheda non si è riaperta con i nuovi repository, quindi non è stato avviato nulla. Riprova."
+        "noReopen": "La scheda non si è riaperta con i nuovi repository, quindi non è stato avviato nulla. Riprova.",
+        "addToProject": "Aggiungi repository…"
+      },
+      "does": {
+        "start_work": "Pianificazione legge l’elemento di lavoro e prepara un piano per il tuo benestare.",
+        "pr_review": "Revisione PR legge la pull request e prepara una revisione per il tuo benestare.",
+        "review": "Revisione legge la tua pull request e prepara un piano di correzioni per il tuo benestare."
       }
     },
     "planLine": {
@@ -645,23 +647,12 @@
       "none": "Ancora nessuna sessione, quindi nessun messaggio."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Segna come completato",
     "markDoneWaits": "Potrai segnare come completato quando Cowork si riconnette.",
-    "meta": "Da fare · {project} · aggiunto {day}",
-    "startWork": "Avvia lavoro",
-    "more": "Altre azioni",
-    "note": "Nota",
-    "comments": "Commenti",
-    "commentsCount": "Commenti {count}",
     "addComment": "Aggiungi un commento",
     "commentFailed": "Impossibile aggiungere il commento. Il tuo testo è ancora qui.",
     "commentsFailed": "Impossibile caricare i commenti.",
-    "hint": "Un elemento da fare non avvia agenti. Avvia lavoro apre il riquadro di avvio con questa nota già compilata, e lì scegli il tipo di lavoro.",
-    "loadError": "Impossibile caricare questo elemento da fare.",
-    "missing": "Questo elemento da fare non è nella posta in arrivo.",
-    "stale": "Riconnessione… Viene mostrato l’elemento da fare come caricato l’ultima volta",
-    "staleAsOf": "Riconnessione… aggiornato alle {time}",
     "source": {
       "key": "Acquisito con C, {day}",
       "from": "Acquisito da {source}, {day}",
@@ -669,15 +660,7 @@
       "chat": "Acquisito dalla chat di {source}, {day}",
       "aPage": "una pagina della libreria",
       "anAgent": "un agente"
-    },
-    "suggestion": {
-      "by": "Suggerito da {coordinator}:",
-      "depths": {
-        "lean": "Leggero",
-        "thorough": "Approfondito"
-      }
-    },
-    "hintSuggested": "Un elemento da fare non avvia agenti. Avvia lavoro apre il riquadro di avvio con questa nota già compilata e le scelte suggerite da {coordinator}."
+    }
   },
   "filters": {
     "kind": {
@@ -788,6 +771,7 @@
       "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
       "next_agent_sent_back": "{agent} sta rivedendo",
       "sign_off": "{agent} chiede il tuo benestare",
+      "skill_stop": "{agent} attende la tua approvazione per continuare questo passaggio",
       "reaches_people": "{agent} chiede di: {target}",
       "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}",
       "linear_ticket": "{agent} chiede di creare il ticket Linear di questo elemento di lavoro",

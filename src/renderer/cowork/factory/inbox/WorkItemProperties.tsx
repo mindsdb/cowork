@@ -10,10 +10,10 @@
  * asks for the editor (`request`).
  *
  * The two editors (usePropertyEditor, PriorityEditor and DueEditor) and a
- * failed write's line (PropertyEditorFailure) also draw a to-do page's
- * Priority and Due pills.
+ * failed write's line (PropertyEditorFailure) also draw the Priority and Due
+ * chips under a to-do's title.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -117,15 +117,14 @@ export function usePropertyEditor(item: WorkItemWithoutRepositories): PropertyEd
 }
 
 /* The Priority menu on its button, which shows the level's mark and name. */
-/* `trailing`, such as a pill's chevron, follows each editor's words. */
-export function PriorityEditor({ editor, className, trailing }: { editor: PropertyEditor; className: string; trailing?: ReactNode }) {
+export function PriorityEditor({ editor, className }: { editor: PropertyEditor; className: string }) {
   const { t } = useTranslation('factoryInbox');
   const { item, busy, menuOpen, setMenuOpen, apply } = editor;
   const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
   return <Menu ariaLabel={t('selection.priority')} align="start" open={menuOpen} onOpenChange={setMenuOpen}
     trigger={<button type="button" className={className} disabled={busy}
       title={t('selection.setPriority') + ' (P)'} aria-keyshortcuts="P" aria-label={t('fields.priority') + ': ' + priority}>
-      <PriorityMark priority={item.priority} />{priority}{trailing}
+      <PriorityMark priority={item.priority} />{priority}
     </button>}
     items={PRIORITIES.map(level => ({
       id: String(level),
@@ -142,9 +141,9 @@ export function PriorityEditor({ editor, className, trailing }: { editor: Proper
    menu opens. A pick saves at once. The layer under it takes a press
    anywhere else, which Electron's drag region would swallow. `label` is the
    button's words, such as "Fri" or "Set due date"; `ariaLabel` names it
-   where the words alone don't say it is the due date. */
-export function DueEditor({ editor, className, label, ariaLabel, trailing }: {
-  editor: PropertyEditor; className: string; label: string; ariaLabel?: string; trailing?: ReactNode;
+   where the words alone don't say it is the due date. A chip draws no icon. */
+export function DueEditor({ editor, className, label, ariaLabel, icon = true }: {
+  editor: PropertyEditor; className: string; label: string; ariaLabel?: string; icon?: boolean;
 }) {
   const { t } = useTranslation('factoryInbox');
   const now = useNow();
@@ -157,7 +156,7 @@ export function DueEditor({ editor, className, label, ariaLabel, trailing }: {
       <Popover.Trigger disabled={busy} className="data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink"
         render={<button type="button" className={className} title={t('selection.setDue') + ' (D)'}
           aria-keyshortcuts="D" aria-label={ariaLabel}>
-          <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{label}{trailing}
+          {icon && <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />}{label}
         </button>} />
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>

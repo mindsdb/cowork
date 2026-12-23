@@ -389,7 +389,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
     wasBringing.current = othersBringing;
   }, [othersBringing, reload]);
 
-  /* A go the Start box recorded and couldn't launch is this panel's held go:
+  /* A go a bring recorded and couldn't launch is this panel's held go:
      the start card's Start launches it again with its checks. */
   useEffect(() => {
     function adopt() {
@@ -415,7 +415,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
         launched.current = result.agent;
         setStartedOn({ sessionId: result.agent.sessionId, pick: startPick });
       }
-      /* A go the Start box held is used, or refused for good. */
+      /* A go a bring held is used, or refused for good. */
       if (!stillHeld) releaseCoordinatorStart(projectId, askId);
       return result;
     } finally {
@@ -479,7 +479,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   /* A running coordinator whose row names no Claude path, or hasn't loaded,
      shows "Claude": the panel's own pick may not be the path it runs on. */
   const pathUnknown = Boolean(session) && sessionRow?.pick?.launch_mode == null;
-  /* A warning lets the user start anyway, as on the Start box. */
+  /* A warning lets the user start anyway, as on a next-agent card. */
   const startLabel = launcher.busy || bringing ? t('startBox.preparing')
     : launcher.gate === 'warned' ? t('launch.startAnyway') : t('coordinator.start');
   /* Before a start the box needs no text: it starts the coordinator, as the

@@ -177,7 +177,7 @@
   padding: 12px 14px;
   border: 1px solid var(--warning-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--warning) 5%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 5%, var(--surface));
 }
 .library-reader [data-needs-word-section] > :first-child { margin-top: 0; }
 .library-reader [data-needs-word-section] > :last-child { margin-bottom: 0; }

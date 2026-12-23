@@ -105,6 +105,14 @@ it('holds an Anton go when a dependency disappears before Start and skips native
   expect(projectChecks).not.toHaveBeenCalled();
 });
 
+it('shows an invalid step declaration and lets the user start with Factory steps', async () => {
+  serve(() => ({ ...base, warnings: [{ code: 'skill_step_invalid', name: 'build-lite', parent: null }] }));
+  const onStart = composer();
+  expect(await screen.findByText('build-lite has an invalid step declaration.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+});
+
 it('leaves Start on for an off-project skill and asks for a separate click on a newly over-budget listing', async () => {
   let preview: FactorySkillPreview = { ...base, warnings: [{ code: 'skill_disabled', name: 'other-notes', parent: 'commit-style' }] };
   serve(() => preview);

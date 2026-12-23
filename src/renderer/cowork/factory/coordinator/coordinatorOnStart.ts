@@ -2,23 +2,18 @@
  * What brings the Cowork project's coordinator. Every Cowork project has a
  * coordinator, so a bring starts it when the project has none, or resumes a
  * Stopped one whose process ended, or one whose process failed, on its own
- * conversation. The user's go on it is the Start box's Start, whose tooltip
- * names it first and which brings it before Plan, the coordinator page's
- * start card, a Library page's send to it (bringCoordinatorForSend), whose
- * button says it starts the coordinator first, or entering Factory or picking a project
+ * conversation. The user's go on it is New work item's Create, which brings
+ * it in the background so it prepares the new work item
+ * (prepareWithCoordinator), the coordinator page's start card, a Library
+ * page's send to it (bringCoordinatorForSend), whose button says it starts
+ * the coordinator first, or entering Factory or picking a project
  * (useCoordinatorOnEntry), where a start runs only on a MindsHub pick. A
- * launch warning still waits for the user's Start anyway: a bring
- * acknowledges only the warnings the Start box showed, and any other leaves
- * its go held (heldStart) for the page's start card.
+ * launch warning still waits for the user's Start anyway: it leaves the
+ * bring's go held (heldStart) for the page's start card.
  *
  * A Stopped coordinator whose process still runs in this app, as right after
  * the user's Stop, which only wraps its turn up, is there to take the user's
- * words, so a bring leaves it alone. A coordinator that couldn't start never
- * holds Plan back.
- *
- * Then the coordinator prepares the new work item when it takes typed text
- * (coordinatorTakesLine): Start opens Plan's card with no go, and the
- * window types the prepare line into it. Otherwise Plan starts at once.
+ * words, so a bring leaves it alone.
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -26,7 +21,6 @@ import {
   type SessionState,
 } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type LaunchOptions, type LaunchResult } from '../../../../shared/factory-launch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
 import { readStartPrefill } from '../start/startRequest';
 import type { StartCatalog } from '../start/StartPicks';
@@ -38,12 +32,12 @@ export type CoordinatorStep =
   | { readonly kind: 'start' }
   | { readonly kind: 'resume'; readonly session: FactoryCoordinatorSession };
 
-/* The coordinator states Start resumes: a Stopped one, and one whose process
+/* The coordinator states a bring resumes: a Stopped one, and one whose process
    failed, which the sidecar keeps as the project's coordinator until a resume
    or End agent. */
 const RESUMED_STATES: ReadonlySet<FactoryCoordinatorSession['state']> = new Set(['stopped', 'failed']);
 
-/* What Start does for the coordinator: start one when the project has none,
+/* What a bring does for the coordinator: start one when the project has none,
    resume a Stopped or failed one whose process isn't running here, else
    nothing. */
 export function coordinatorStep(coordinator: FactoryCoordinatorSession | null, runningHere: boolean): CoordinatorStep | null {
@@ -52,21 +46,13 @@ export function coordinatorStep(coordinator: FactoryCoordinatorSession | null, r
   return null;
 }
 
-/* True when both steps name the same thing for the line to say: no step,
-   a start, or a resume of the same launch. */
-export function sameCoordinatorStep(a: CoordinatorStep | null, b: CoordinatorStep | null): boolean {
-  if (a === null || b === null) return a === b;
-  if (a.kind === 'start' || b.kind === 'start') return a.kind === b.kind;
-  return a.session.session_id === b.session.session_id && a.session.launch_seq === b.session.launch_seq;
-}
-
-/* The project's coordinator as Start reads it: what Start does for it, and
-   the coordinator itself, or null when the project has none. */
+/* The project's coordinator as a bring reads it: what the bring does for it,
+   and the coordinator itself, or null when the project has none. */
 export interface CoordinatorRead {
   readonly step: CoordinatorStep | null;
   readonly coordinator: FactoryCoordinatorSession | null;
   /* The coordinator's open Restart or Replace card, or null when none is
-     open. Absent where no read answered, as for a failed read at a click. */
+     open. Absent where no read answered. */
   readonly lifecycle?: CoordinatorLifecycle | null;
 }
 
@@ -80,7 +66,7 @@ export function failedLaunchKey(session: FactoryCoordinatorSession): string {
 export type NoClickSkip = 'read_failed' | 'replace_open' | 'left_stopped' | 'running' | 'failed_already_resumed';
 
 /* What entering Factory or picking a project brings with no click: the
-   read's step, as Start would bring it, or why it brings none. A read that
+   read's step, or why it brings none. A read that
    failed brings nothing, rather than a start that may duplicate a coordinator
    the read missed. An open Replace card, at any stage, holds the coordinator for
    the user's answer there. A coordinator the user chose Leave it stopped for
@@ -109,12 +95,13 @@ const NOT_RUNNING_STATES: ReadonlySet<SessionState> = new Set(['stopped', 'stopp
    its telemetry, so the send queue holds every line for it. */
 const NO_TYPED_TEXT_WATCH = 'telemetry';
 
-/* Whether the coordinator takes a typed line once Start's step ran: it runs,
-   or the step starts or resumes it, and it isn't a Codex tab Cowork watches at
-   `telemetry`. `watchLevel` is the coordinator's row's level in the Inbox
-   snapshot, or null when the snapshot doesn't list it. A coordinator Start
-   starts runs on Claude Code, on the picks its start card opens on. A Stopped coordinator
-   whose process still runs takes no line, since Start leaves it alone. */
+/* Whether the coordinator takes a typed line once the bring's step ran: it
+   runs, or the step starts or resumes it, and it isn't a Codex tab Cowork
+   watches at `telemetry`. `watchLevel` is the coordinator's row's level in the
+   Inbox snapshot, or null when the snapshot doesn't list it. A coordinator a
+   bring starts runs on Claude Code, on the picks its start card opens on. A
+   Stopped coordinator whose process still runs takes no line, since a bring
+   leaves it alone. */
 export function coordinatorTakesLine(read: CoordinatorRead, watchLevel: string | null): boolean {
   const { step, coordinator } = read;
   if (step?.kind === 'start') return true;
@@ -162,9 +149,10 @@ export function dropUnansweredCoordinatorStart(projectId: string): void {
    its caller left the project (`dropped`), or it failed. */
 type BringOutcome = 'running' | 'held' | 'dropped' | 'failed';
 
-/* The bring that runs for each project: the Start box's, the coordinator
-   page's own start, or one with no click, from its read on. Another bring
-   for the project waits for it rather than sending a second start. */
+/* The bring that runs for each project: a Create's or a Library send's, the
+   coordinator page's own start, or one with no click, from its read on.
+   Another bring for the project waits for it rather than sending a second
+   start. */
 const bringing = new Map<string, Promise<BringOutcome>>();
 const bringChanges = new EventTarget();
 
@@ -212,7 +200,7 @@ export function onCoordinatorBringing(listener: () => void): () => void {
 /* How long a start waits for the picks its start card opens on. */
 const OPENING_WAIT_MS = 5_000;
 
-/* The pick an untouched start card opens on for Claude Code, which Start's
+/* The pick an untouched start card opens on for Claude Code, which a bring's
    coordinator takes: the sidecar's opening for the project, as the card
    shows it (shownComposerPick). A read that fails or takes too long leaves
    the harness's own default, so it never holds the start back. `kept` is
@@ -253,12 +241,9 @@ function launchOutcome(result: LaunchResult): BringOutcome {
    start or its resume. A start whose go the sidecar recorded after `signal`
    aborted launches nothing: its go waits held for the project's page. A new
    start goes on `freshPick` when given. */
-async function bringOnce(projectId: string, step: CoordinatorStep, seenWarnings: readonly LaunchCheck[], catalog: StartCatalog,
+async function bringOnce(projectId: string, step: CoordinatorStep, catalog: StartCatalog,
   signal: AbortSignal | undefined, freshPick?: FactoryStartPick): Promise<BringOutcome> {
-  const options: LaunchOptions = {
-    ...(seenWarnings.length > 0 && { acknowledgedWarnings: seenWarnings }),
-    checkContext: { projectId, flowAgent: 'coordinator' },
-  };
+  const options: LaunchOptions = { checkContext: { projectId, flowAgent: 'coordinator' } };
   try {
     if (step.kind === 'resume') {
       if (signal?.aborted) return 'dropped';
@@ -295,21 +280,17 @@ async function bringOnce(projectId: string, step: CoordinatorStep, seenWarnings:
 /* Starts or resumes the coordinator. True when it runs after this, as when
    another start beat this one to it. The start takes the picks the start
    card opens on, which `catalog`'s menus offer, and runs the checks the
-   panel's start card runs. `seenWarnings` are the
-   warnings the Start box showed for a Claude Code start, whose Start is the
-   user's go on them, as on the panel's. Any other warning refuses the start
-   and leaves its go held: the panel's Start, or the next Start here,
-   launches that go again rather than recording another.
+   panel's start card runs. A warning refuses the start and leaves its go
+   held: the panel's Start, or the next bring, launches that go again rather
+   than recording another.
 
-   A bring for a project whose bring runs waits for that one. It brings
-   again on its own only when the one it joined launched nothing, or held a
-   go on a warning this bring's Start acknowledged. An aborted `signal`, as
-   when the user picked another project, drops the bring before it sends
-   anything. */
-export async function bringCoordinator(projectId: string, step: CoordinatorStep, seenWarnings: readonly LaunchCheck[] = [],
-  catalog: StartCatalog = {}, signal?: AbortSignal): Promise<boolean> {
-  const outcome = await oneBring(projectId, () => bringOnce(projectId, step, seenWarnings, catalog, signal), done => done,
-    joined => joined === 'dropped' || (joined === 'held' && seenWarnings.length > 0), joined => joined);
+   A bring for a project whose bring runs waits for that one, and brings
+   again on its own only when the one it joined launched nothing. An aborted
+   `signal`, as when the user picked another project, drops the bring before
+   it sends anything. */
+export async function bringCoordinator(projectId: string, step: CoordinatorStep, catalog: StartCatalog = {}, signal?: AbortSignal): Promise<boolean> {
+  const outcome = await oneBring(projectId, () => bringOnce(projectId, step, catalog, signal), done => done,
+    joined => joined === 'dropped', joined => joined);
   return outcome === 'running';
 }
 
@@ -334,8 +315,8 @@ export function replaceHoldsSends(lifecycle: CoordinatorLifecycle | null | undef
 export type SendBring = 'ready' | 'replacing' | 'starting' | 'failed';
 
 /* Brings the project's coordinator for a send to it, as a Library page's
-   Send, a thread's Reply or a Sent row's Send to the coordinator does while
-   the coordinator isn't running. The click is the user's go on the start or
+   Send, a thread's Reply, a Sent row's Send to the coordinator or a Create's
+   prepare line does while the coordinator isn't running. The click is the user's go on the start or
    resume, whichever the read finds now. `ready` once the coordinator runs
    or is on its way: desktop main's send queue then holds the send until the
    coordinator's tab takes input, so the notes arrive with no second send.
@@ -348,7 +329,7 @@ export async function bringCoordinatorForSend(projectId: string, catalog: StartC
   if (read === null || signal.aborted) return 'failed';
   if (replaceHoldsSends(read.lifecycle)) return 'replacing';
   if (read.step === null) return 'ready';
-  if (!await bringCoordinator(projectId, read.step, [], catalog, signal)) return 'failed';
+  if (!await bringCoordinator(projectId, read.step, catalog, signal)) return 'failed';
   if (read.step.kind === 'resume') return 'ready';
   /* A start can answer before the sidecar records its launch, and a send
      before then finds no coordinator. */
@@ -406,7 +387,7 @@ async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog
     if ((held?.pick ?? waiting?.pick ?? freshPick)?.launch_mode !== 'mindshub') return { did: 'own_sign_in', outcome: 'dropped' };
   }
   const heldBefore = heldCoordinatorStart(projectId)?.askId;
-  const outcome = await bringOnce(projectId, step, [], catalog, signal, freshPick);
+  const outcome = await bringOnce(projectId, step, catalog, signal, freshPick);
   if (outcome === 'dropped') {
     const heldAfter = heldCoordinatorStart(projectId)?.askId;
     return heldAfter !== undefined && heldAfter !== heldBefore ? { did: 'held', outcome } : DROPPED;
@@ -416,8 +397,8 @@ async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog
 }
 
 /* Entering Factory's or a pick's bring, with no click. It claims the project
-   as bringing before its read, so a start of the page's own, or of the Start
-   box, waits for it, and it waits for one of theirs rather than bringing
+   as bringing before its read, so a start of the page's own, or a Create's
+   bring, waits for it, and it waits for one of theirs rather than bringing
    beside it. It brings what noClickStep answers. A start runs only on a
    MindsHub pick: on the user's own sign-in it waits for the user's click on
    the page's start card. A resume runs on either. A launch acknowledges no
@@ -434,17 +415,8 @@ export interface CoordinatorOnStart {
      runs no Claude Code tab, and with no project. A read that fails reads as
      no step and no coordinator. */
   readonly read: CoordinatorRead | null;
-  /* Reads the coordinator again, as after a Start. */
+  /* Reads the coordinator again, as after a send brought it. */
   readonly reload: () => void;
-  /* Reads the coordinator again as a click goes. The click is the user's go
-     only on the step the tooltip shows, so when the step changed since, the
-     tooltip shows the new one and the answer is null. A read that fails
-     answers the tooltip's step with no coordinator, so the click brings what
-     the tooltip named, and the coordinator prepares the work item only when
-     that step starts one (coordinatorTakesLine): a resume, or no step,
-     prepares nothing. With no project, or in a shell that runs no Claude Code
-     tab, it answers no step at once, so such a Start waits on no read. */
-  readonly confirm: (shown: CoordinatorStep | null, signal: AbortSignal) => Promise<CoordinatorRead | null>;
 }
 
 const NO_COORDINATOR: CoordinatorRead = { step: null, coordinator: null };
@@ -453,16 +425,15 @@ interface OnStartRead extends CoordinatorRead {
   readonly key: string;
 }
 
-/* The coordinator for `projectId`, read when the Start box opens on a
+/* The coordinator for `projectId`, read when a Library page shows its
    project, again on `reload`, when the window takes focus, and when one of
    this app's agent tabs opens or relaunches, as the panel's start does. A
    tab's exit reaches the window before its receipt reaches the sidecar, so an
-   exit reads again at the next focus or click (`confirm`), or when the
+   exit reads again at the next focus, or when the
    caller's `restRevision` changes: a value from the sidecar's own snapshot,
    which moves only once the sidecar recorded the exit. Only a shell
    that runs Claude Code tabs starts one, since the coordinator starts on
-   Claude Code. A failed read reads as no coordinator:
-   Start then starts Start work at once. */
+   Claude Code. A failed read reads as no coordinator. */
 export function useCoordinatorOnStart(projectId: string | null, restRevision?: string | null): CoordinatorOnStart {
   const [attempt, setAttempt] = useState(0);
   /* A read again that keeps the last answer until its own comes, as on focus. */
@@ -483,18 +454,6 @@ export function useCoordinatorOnStart(projectId: string | null, restRevision?: s
   }, [projectId, hosted, key, refresh, restRevision]);
 
   const reload = useCallback(() => setAttempt(value => value + 1), []);
-  const confirm = useCallback(async (shown: CoordinatorStep | null, signal: AbortSignal): Promise<CoordinatorRead | null> => {
-    if (projectId === null || !hosted) return NO_COORDINATOR;
-    let answer: CoordinatorRead;
-    try {
-      answer = await readCoordinatorOnStart(projectId, signal);
-    } catch {
-      return { step: shown, coordinator: null };
-    }
-    if (sameCoordinatorStep(answer.step, shown)) return answer;
-    if (!signal.aborted) setRead({ key, ...answer });
-    return null;
-  }, [projectId, hosted, key]);
   useEffect(() => {
     const focused = () => setRefresh(value => value + 1);
     const stops = [
@@ -507,5 +466,5 @@ export function useCoordinatorOnStart(projectId: string | null, restRevision?: s
       window.removeEventListener('focus', focused);
     };
   }, []);
-  return { read: projectId !== null && hosted && read?.key === key ? read : null, reload, confirm };
+  return { read: projectId !== null && hosted && read?.key === key ? read : null, reload };
 }

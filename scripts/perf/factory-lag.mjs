@@ -11,9 +11,9 @@
 //   - long tasks over 50 ms in that span, and the JavaScript functions with
 //     the most self time in a CPU profile of the first run;
 //   - landed, for an action that goes on after its first answer, such as
-//     Start opening the new agent's page: click to that page, in ms.
-// With STANDIN_DIR set, each Start's cleanup also stops the stand-in agents
-// (standin-claude.mjs) that the Start launched, so later runs keep the load.
+//     Create opening the new work item's page: click to that page, in ms.
+// With STANDIN_DIR set, each Create's cleanup also stops the stand-in agents
+// (standin-claude.mjs) of its work item, so later runs keep the load.
 // The window must show Factory on the project to measure.
 /* global document, requestAnimationFrame, window -- page.evaluate runs these in the window. */
 import { execFileSync } from 'node:child_process';
@@ -24,7 +24,7 @@ import { topFunctions } from './profile.mjs';
 const [port, label, runsText = '5', onlyText = ''] = process.argv.slice(2);
 const runs = Number(runsText);
 const only = new Set(onlyText.split(',').filter(Boolean));
-/* Actions to leave out, such as Start on a project whose Start stops at its checks. */
+/* Actions to leave out, such as Create on a project that takes no test work items. */
 const skip = new Set((process.env.LAG_SKIP ?? '').split(',').filter(Boolean));
 const { browser, page } = await connect(port);
 page.setDefaultTimeout(5000);
@@ -160,11 +160,10 @@ const ACTIONS = [
   },
   {
     // Each run makes a draft work item; the after step drops it again.
-    name: 'press Start',
+    name: 'press Create',
     setup: async () => { const box = page.locator('textarea:visible').first(); await box.click(); await box.fill(`Perf start ${Date.now()}`); },
-    target: () => page.locator('button:visible').filter({ hasText: /^Start\s*⌘/ }).first(),
-    /* Start answers once the new work item's row shows; it then prepares the
-       first agent's folders and opens its page. */
+    target: () => page.locator('button:visible').filter({ hasText: /^Create\s*⌘/ }).first(),
+    /* Create answers once the new work item's row shows; it then opens the work item's page. */
     done: () => page.locator('.factory-sidebar__item-title:visible').filter({ hasText: /^Perf start/ }).first().waitFor(),
     then: () => page.waitForFunction(() => [...document.querySelectorAll('.factory-workspace__crumb')]
       .some(crumb => crumb.checkVisibility() && crumb.textContent.includes('Perf start')), null, { timeout: 60_000 }),
@@ -187,7 +186,7 @@ const ACTIONS = [
           if (first.needs_confirm) await drop({ operation_id, confirm: true, confirmation_token: first.confirmation_token, keep_branches: false });
         }
       }, SIDECAR);
-      await nav('Start work');
+      await nav('New');
       await pill('Kind:').waitFor();
     },
   },
@@ -217,10 +216,10 @@ const ACTIONS = [
     done: () => shows('Plan', '.xterm'),
   },
   { name: 'forward to the work item', setup: async () => { if (await page.locator('.factory-workspace__crumb-here:visible').filter({ hasText: LONG_ITEM }).count()) await page.getByRole('button', { name: 'Back', exact: true }).click(); await shows('Plan', '.xterm'); }, target: () => page.getByRole('button', { name: 'Forward', exact: true }), done: () => shows(LONG_ITEM, '.markdown-content', 2000) },
-  { name: 'back to Start work', target: () => navItem('Start work'), done: () => pill('Kind:').waitFor() },
+  { name: 'back to New work item', target: () => navItem('New'), done: () => pill('Kind:').waitFor() },
 ];
 
-await nav('Start work');
+await nav('New');
 await pill('Kind:').waitFor();
 const results = {};
 for (const action of ACTIONS) {

@@ -165,9 +165,9 @@ describe('TaskList — select several', () => {
 
   it('acts on what the search shows, and Done leaves select mode', async () => {
     const { user, props } = setup();
+    await user.type(screen.getByLabelText('Search tasks'), 'beta');
     await user.click(screen.getByRole('button', { name: 'Select' }));
     await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
-    await user.type(screen.getByLabelText('Search tasks'), 'beta');
     expect(screen.getByText('1 selected')).toBeInTheDocument();
     await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
     expect(props.onDeleteTask).toHaveBeenCalledWith(['t2']);
@@ -175,6 +175,14 @@ describe('TaskList — select several', () => {
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('toolbar', { name: 'Selection' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('swaps the toolbar for the selection bar, rather than adding a box under it', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    expect(screen.getByRole('toolbar', { name: 'Selection' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Search tasks')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
   });
 
   it('offers no Select without a bulk action to take', () => {

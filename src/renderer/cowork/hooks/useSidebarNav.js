@@ -25,8 +25,10 @@ function writeCollapsed(collapsed) {
 // rail, whether the off-canvas popout is open, and the derived "use the popout
 // instead of the docked sidebar" flag.
 //
-// Narrow band (640–900): the docked sidebar becomes an off-canvas popout
-// opened by the floating hamburger. Docked ≥900; MobileShell owns <640.
+// The desktop app always docks the sidebar: its window has a minimum width
+// (720) that leaves the sidebar under 40% of it. A browser has no minimum,
+// so on web the narrow band (640–900) uses an off-canvas popout;
+// MobileShell owns <640.
 //
 // The docked sidebar collapses on every route (ENG-4923): collapsed, it is a
 // slim rail of icons rather than nothing, so navigation stays one click away
@@ -37,7 +39,7 @@ function writeCollapsed(collapsed) {
 // Case Gallery get the room. That start is saved as their choice, so the
 // sidebar does not spring open by itself once their first task exists; their
 // own click opens it.
-export function useSidebarNav({ isNarrow, firstRun = false }) {
+export function useSidebarNav({ isNarrow, firstRun = false, alwaysDocked = false }) {
   const [choice, setChoice] = useState(readCollapsed);
   const [navPopoutOpen, setNavPopoutOpen] = useState(false);
   const sidebarCollapsed = choice ?? firstRun;
@@ -60,7 +62,7 @@ export function useSidebarNav({ isNarrow, firstRun = false }) {
 
   // Only the genuine narrow/tablet band uses an overlay drawer. Code uses the
   // same docked, collapsible sidebar as Cowork.
-  const sidebarPopout = isNarrow;
+  const sidebarPopout = isNarrow && !alwaysDocked;
 
   return {
     sidebarCollapsed,

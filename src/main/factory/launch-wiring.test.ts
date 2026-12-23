@@ -1566,7 +1566,7 @@ describe('the launch IPC', () => {
       }
       Object.assign(server, { owner: 'a1', orgId: 'org1', storeRoot: '/org1' });
       const first = store.read();
-      const layout = { tabs: [{ key: 'home', history: [{ kind: 'welcome' }], index: 0 }], activeTab: 'home' };
+      const layout = { tabs: [{ key: 'home', history: [{ kind: 'start' }], index: 0 }], activeTab: 'home' };
       store.save(first.scope, layout);
       expect(accountRoot).toHaveBeenCalledWith({ kind: 'signed-in', accountId: 'a1' });
       contents.emit('did-navigate');

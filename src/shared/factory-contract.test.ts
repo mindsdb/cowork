@@ -1,6 +1,6 @@
 import {
   COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, coordinatorLine, FACTORY_MAIL_DELIVERY_TEXT, KEEP_PLANNING_LINE, PLAN_APPROVED_LINE,
-  SIGN_OFF_LINE,
+  SIGN_OFF_LINE, SKILL_STEP_LINE,
 } from './factory-send-queue';
 import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
@@ -37,7 +37,7 @@ import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, AUTO_DECISIONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder,
-  parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten, type DraftPrAnswer, type FactoryAsk,
+  parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten, type DraftPrAnswer, type FactoryAnswerBody, type FactoryAsk,
   type HandoffDecision, type ProposalSuggestion, NEXT_STAGE_PICK_FIELDS, SIGN_OFF_GOES_ON, SIGN_OFF_THEN_FIELDS, type NextStagePick, type SignOffThen,
 } from '../renderer/cowork/factory/asks/types';
 import type { BranchCreateBody } from '../main/factory/branch';
@@ -135,7 +135,7 @@ import {
   type FirstAgent,
   type SessionState,
   COORDINATOR_RUNNING,
-  NO_COORDINATOR,
+  REPOSITORY_NOT_CLONED,
   START_MODE_CHANGED,
   FIRST_AGENTS,
   firstAgentFor,
@@ -505,7 +505,7 @@ describe('the factory contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, refusal codes, forms, states and fields", () => {
     const adaptationFields = ['adaptedFrom', 'current', 'form', 'state'] as const satisfies readonly (keyof SkillAdaptation)[];
     const updateFields = ['current', 'diff'] as const satisfies readonly (keyof SkillUpdate)[];
-    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
+    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'factorySteps', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<(typeof adaptationFields)[number]>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<(typeof updateFields)[number]>();
     expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<(typeof requestFields)[number]>();
@@ -751,7 +751,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
-    expect(NO_COORDINATOR).toBe('no_coordinator');
+    expect(REPOSITORY_NOT_CLONED).toBe('repository_not_cloned');
     expect(FACTORY_MODEL_MENU_PATH).toBe('/api/v1/factory/model-menu');
     expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
     expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
@@ -1061,6 +1061,41 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(handoff.proposal?.suggestion).toEqual({
       by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
     } satisfies ProposalSuggestion);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('reads the resolved steps and stop ask as the paired sidecar serves them', () => {
+    const answer = { decision: 'continue_step', opened_seq: 9 } satisfies FactoryAnswerBody;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_records import OpenAsk',
+      'from cowork.factory.handoff_answers import SkillStopAnswer',
+      'from cowork.factory.schemas import FactoryState, SnapshotSessionRow, TodayTotals',
+      'from cowork.factory.stage_steps import resolve_steps',
+      'at = "2026-12-01T12:00:00Z"',
+      'common = dict(project_id="p1", work_item_id="w1", harness="claude_code")',
+      'def attempt(session_id, declaration):',
+      '    steps, _ = resolve_steps(flow_agent="start_work", work_kind="feature", declaration=declaration)',
+      '    return SnapshotSessionRow(**common, session_id=session_id, name="Plan", flow_agent="start_work",',
+      '        pick={"harness": "claude_code", "mode": "manual"}, stage_steps=steps, state="needs_you",',
+      '        state_since=at, last_signal_at=at, watch_level="full", line_code="needs_you", owes_start_line=False, latest_page=None)',
+      'card = OpenAsk(**common, ask_id="stop-1", session_id="plan-1", kind="skill_stop", skill_step_id="ux",',
+      '    agent_name="Plan", summary="Approve the proposed parser change?", source="sidecar", answerable_in=["inbox"],',
+      '    opened_at=at, opened_seq=9, repeatedly_asking=False, repeatedly_asking_until=None, queue_blocked=False)',
+      'sessions = [attempt("plan-1", "ux: Design (stop)"), attempt("plan-2", "ux: Experience"), attempt("previous", "")]',
+      'state = FactoryState(as_of_seq=9, epoch=1, sessions=sessions, open_asks=[card], today=TodayTotals(since=at))',
+      'print(json.dumps([state.model_dump(mode="json"), SkillStopAnswer.model_validate_json(sys.stdin.read()).model_dump()]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000, input: JSON.stringify(answer) });
+    const [state, accepted] = JSON.parse(output);
+    const parsed = parseInboxSnapshot(state);
+    expect(parsed.sessions[0].stage_steps).toEqual([
+      { id: 'draft', label: null, kind: 'work' }, { id: 'ticket_draft', label: null, kind: 'work' },
+      { id: 'ux', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' },
+      { id: 'create_ticket', label: null, kind: 'stop' },
+    ]);
+    expect(parsed.sessions[1].stage_steps?.[2]).toEqual({ id: 'ux', label: 'Experience', kind: 'work' });
+    expect(parsed.sessions[2].stage_steps).toBeUndefined();
+    expect(parsed.open_asks[0]).toMatchObject({ kind: 'skill_stop', skill_step_id: 'ux', opened_seq: 9 });
+    expect(accepted).toEqual(answer);
   }, 30_000);
 
   /* A queued ask names the open ask that holds it, which its card links to
@@ -2984,13 +3019,13 @@ describe('the factory launch contract with the sidecar', () => {
       '    except ValidationError:',
       '        continue',
       '    raise AssertionError(("took a wrong pairing", model.__name__, body))',
-      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.NO_COORDINATOR]))',
+      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.REPOSITORY_NOT_CLONED]))',
     ].join('\n')], { input: JSON.stringify([request, receipt, go, prepare, retry, writer]), encoding: 'utf8', timeout: 25_000 });
-    const [firstAgents, states, running, noCoordinator] = JSON.parse(output);
+    const [firstAgents, states, running, notCloned] = JSON.parse(output);
     expect(firstAgents).toEqual([...FIRST_AGENTS].sort());
     expect(states).toEqual([...SESSION_STATES]);
     expect(running).toBe(COORDINATOR_RUNNING);
-    expect(noCoordinator).toBe(NO_COORDINATOR);
+    expect(notCloned).toBe(REPOSITORY_NOT_CLONED);
   }, 30_000);
 
   /* The coordinator read's session, validated by the sidecar model that
@@ -4570,6 +4605,7 @@ describe('the send record contract with the sidecar', () => {
     /* The Sign off line's own writes, which the sidecar must take. */
     const accepted = [
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
+      { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'step-1', text: SKILL_STEP_LINE },
       { ...writtenWrite, box: 'sign_off_delivery' },
       { ...removedWrite, box: 'sign_off_delivery', reason: 'removed_by_user' },
       { ...queuedWrite, box: 'plan_delivery', ask_id: 'ask-1', text: PLAN_APPROVED_LINE },
@@ -4614,6 +4650,7 @@ describe('the send record contract with the sidecar', () => {
       '  "boxes": list(get_args(records.SendBox)),',
       '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
       '  "sign_off_line": records.SIGN_OFF_LINE,',
+      '  "skill_step_line": records.SKILL_STEP_LINE,',
       '  "plan_lines": records.PLAN_LINES,',
       '  "coordinator_lines": [records.COORDINATOR_PREPARE_LINE, records.COORDINATOR_SUGGEST_LINE],',
       '  "mail_badges": list(get_args(events.MailWakeReason)),',
@@ -4642,6 +4679,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.boxes).toEqual([...SEND_BOXES]);
     expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
     expect(contract.sign_off_line).toBe(SIGN_OFF_LINE);
+    expect(contract.skill_step_line).toBe(SKILL_STEP_LINE);
     expect(contract.plan_lines).toEqual({ approve_review_edits: PLAN_APPROVED_LINE, send_back: KEEP_PLANNING_LINE });
     expect(contract.coordinator_lines).toEqual([COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE]);
     expect(contract.mail_badges.sort()).toEqual([...MAIL_BADGES].sort());
@@ -5771,13 +5809,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 });
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
-   the team skill folders marker, the Undo time marker, the Claude Code
-   folder trust and trust wait markers, and the message sessions marker say
-   the same on each side, byte for byte, so a change to their text on one
-   side shows here. */
+   the team skill folders marker, the Undo time marker, the Create waits for
+   Start marker, the Claude Code folder trust and trust wait markers, and the
+   message sessions marker say the same on each side, byte for byte, so a
+   change to their text on one side shows here. */
 it.skipIf(!markerSidecar).each([
-  'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', `${CLAUDE_TRUST_MARKER}.md`,
-  `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`,
+  'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
+  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`,
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

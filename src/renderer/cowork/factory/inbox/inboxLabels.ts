@@ -176,7 +176,7 @@ export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { state, work_kind: kind } = entry.item;
   const signedOff = state === 'done' && agent !== null && kind !== null && flowFor(kind).at(-1) === agent;
   const stepText = signedOff ? t('progress.signedOff')
-    : step && step !== agent ? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
+    : step && step !== agent ? entry.progress.label ?? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
   const shown = [agent && t('agents.' + agent), stepText].filter((part): part is string => Boolean(part));
   return shown.length ? shown.join(' · ') : null;
 }

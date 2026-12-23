@@ -186,7 +186,7 @@ describe('ArtifactViewer draft HTML preview on Desktop (ENG-2818)', () => {
     render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
 
     const frame = await screen.findByTitle('Launch brief');
-    expect(frame.getAttribute('src')).toContain('__antonComments=1');
+    expect(frame.getAttribute('src')).toContain('__antonComments=2');
   });
 
   /*

@@ -580,6 +580,7 @@ describe("a Send back's redo, through the same sender", () => {
     expect(senderAnswer(redo('starts'))).toEqual({ decision: 'send_back_start' });
     expect([senderAnswer(redo('waits')), senderAnswer(redo(null)), senderAnswer({ ...redo('starts'), state: 'answered' })]).toEqual([null, null, null]);
     expect(senderAnswer(nextAgent())).toEqual({ decision: 'start' });
+    expect(senderAnswer(ask('design', { kind: 'skill_stop', auto: { decision: 'sign_off' } }))).toBeNull();
   });
 
   it('leaves the redo to the user once the sidecar refuses its go, and keeps nothing', async () => {
@@ -1146,8 +1147,8 @@ describe('the hand-off from the click through the sender', () => {
   function Window({ first, after, start }: { first: FactoryAsk; after: (body: unknown) => FactoryAsk[]; start: AnswerPath }) {
     const [asks, setAsks] = useState<FactoryAsk[]>([first]);
     useAutoAnswers(asks, start, true);
-    const onAnswer: FactoryAskCardsProps['onAnswer'] = async (askId, body, ...rest) => {
-      if (askId !== first.ask_id) return 'more_time' in body ? undefined : start(askId, body, ...rest);
+    const onAnswer: FactoryAskCardsProps['onAnswer'] = async (askId, body, checks, branch, worktree, checkouts) => {
+      if (askId !== first.ask_id) return 'more_time' in body ? undefined : start(askId, body, checks, branch, worktree, checkouts);
       setAsks(after(body));
     };
     return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;

@@ -26,6 +26,8 @@
     "cycleBody": "{chain}. Fix one of them in the Skills library, then try again.",
     "openLibrary": "Open the Skills library",
     "checkFailed": "Couldn’t check the skills for this launch",
+    "skill_step_invalid": "{name} has an invalid step declaration.",
+    "skill_step_reserved": "{name} keeps the Factory step {parent}.",
     "skill_disabled": "{parent}: {name} is off in this project.",
     "skill_depth": "{parent}: {name} is more than four steps away and won’t load.",
     "skill_entry_budget": "The catalog entry for {name} exceeds 1,536 characters. The harness may shorten its description.",

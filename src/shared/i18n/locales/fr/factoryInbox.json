@@ -71,7 +71,7 @@
     "ask": "Sur une demande",
     "destinations": "Boîte de réception, agents, bibliothèque",
     "searchAll": "Rechercher partout",
-    "startWork": "Démarrer le travail",
+    "newWorkItem": "Nouvel élément de travail",
     "capture": "Capturer un élément à faire",
     "captureText": "Capturer le texte sélectionné",
     "highlight": "Surligner le texte sélectionné",
@@ -90,7 +90,6 @@
     "drop": "Abandonner",
     "remind": "Me le rappeler plus tard",
     "rename": "Renommer",
-    "startTodo": "Démarrer le travail sur un élément à faire",
     "approve": "Approuver ou continuer",
     "nextButton": "Passer au bouton suivant",
     "dismissAsk": "Fermer sans répondre",
@@ -200,7 +199,7 @@
     "retry": "Réessayer",
     "empty": "Aucun élément de travail pour le moment.",
     "emptyStart": "Commencez-en un avec {shortcut}.",
-    "emptyDescription": "Un élément de travail apparaît ici lorsque vous lancez un travail depuis la zone de démarrage.",
+    "emptyDescription": "Un élément de travail apparaît ici lorsque vous en créez un dans « Nouvel élément de travail ».",
     "noneInTab": "Aucun élément de travail dans l’onglet « {tab} ».",
     "stale": "Reconnexion… Affichage de la boîte de réception dans son dernier état chargé",
     "staleAsOf": "Reconnexion… Affichage de la boîte de réception telle qu’elle était à {time}",
@@ -613,10 +612,9 @@
     },
     "startCard": {
       "kind": "Type",
-      "start": "Démarrer le travail",
-      "failed": "Impossible de lancer « Planification ». Réessayez.",
-      "kindChanged": "Le type de travail est passé à {kind}, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
-      "kindCleared": "Le type de travail a été retiré, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
+      "failed": "Impossible de lancer « {agent} ». Réessayez.",
+      "kindChanged": "Le type de travail est passé à {kind}, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur Démarrer.",
+      "kindCleared": "Le type de travail a été retiré, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur Démarrer.",
       "noReopen": "La carte ne s’est pas rouverte sur le nouveau type de travail, donc rien n’a démarré. Réessayez.",
       "repositories": {
         "label": "Dépôts",
@@ -627,11 +625,15 @@
         "search": "Rechercher des dépôts…",
         "more": "{count, plural, one {+ # autre dépôt} other {+ # autres dépôts}}",
         "count": "{count} sur {total}",
-        "picked": "{count} sur {total} · choisis par la coordination {from, select, ticket {d’après le ticket} start_text {d’après votre texte de départ} other {d’après le contexte du projet}}",
-        "mixed": "{count} sur {total} · {picked} choisis par la coordination {from, select, ticket {d’après le ticket} start_text {d’après votre texte de départ} other {d’après le contexte du projet}}, {yours} par vous",
         "fixed": "{agent} prépare déjà les dossiers de ces dépôts, ils ne peuvent donc plus changer.",
         "failed": "Cowork n’a pas pu enregistrer les dépôts. Réessayez.",
-        "noReopen": "La carte ne s’est pas rouverte avec les nouveaux dépôts, rien n’a donc démarré. Réessayez."
+        "noReopen": "La carte ne s’est pas rouverte avec les nouveaux dépôts, rien n’a donc démarré. Réessayez.",
+        "addToProject": "Ajouter un dépôt…"
+      },
+      "does": {
+        "start_work": "« Planification » lit l’élément de travail et rédige un plan pour votre validation.",
+        "pr_review": "« Revue de PR » lit la pull request et rédige une revue pour votre validation.",
+        "review": "« Révision » lit votre pull request et rédige un plan de corrections pour votre validation."
       }
     },
     "planLine": {
@@ -645,23 +647,12 @@
       "none": "Pas encore de session, donc aucun message."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Marquer comme terminé",
     "markDoneWaits": "Le marquage comme terminé attend que Cowork se reconnecte.",
-    "meta": "À faire · {project} · ajouté {day}",
-    "startWork": "Démarrer le travail",
-    "more": "Plus d’actions",
-    "note": "Note",
-    "comments": "Commentaires",
-    "commentsCount": "Commentaires {count}",
     "addComment": "Ajouter un commentaire",
     "commentFailed": "Impossible d’ajouter le commentaire. Votre texte est toujours là.",
     "commentsFailed": "Impossible de charger les commentaires.",
-    "hint": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie, et vous y choisissez le type de travail.",
-    "loadError": "Impossible de charger cet élément à faire.",
-    "missing": "Cet élément à faire n’est pas dans la boîte de réception.",
-    "stale": "Reconnexion… Affichage de l’élément à faire tel qu’il a été chargé en dernier",
-    "staleAsOf": "Reconnexion… état à {time}",
     "source": {
       "key": "Capturé avec C, {day}",
       "from": "Capturé depuis {source}, {day}",
@@ -669,15 +660,7 @@
       "chat": "Capturé depuis le chat de {source}, {day}",
       "aPage": "une page de la bibliothèque",
       "anAgent": "un agent"
-    },
-    "suggestion": {
-      "by": "Suggéré par {coordinator} :",
-      "depths": {
-        "lean": "Léger",
-        "thorough": "Approfondi"
-      }
-    },
-    "hintSuggested": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie et les choix suggérés par {coordinator}."
+    }
   },
   "filters": {
     "kind": {
@@ -788,6 +771,7 @@
       "next_agent_ended": "{agent} a terminé sans passer le relais",
       "next_agent_sent_back": "{agent} révise",
       "sign_off": "{agent} demande votre validation",
+      "skill_stop": "{agent} attend votre approbation pour poursuivre cette étape",
       "reaches_people": "{agent} demande à : {target}",
       "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}",
       "linear_ticket": "{agent} demande à créer le ticket Linear de cet élément de travail",

@@ -199,6 +199,7 @@ export const FACTORY_MAIL_DELIVERY_TEXT = 'Read your new messages with mail_read
    goes on after it. Mirrored as SIGN_OFF_LINE in cowork-server's
    cowork/factory/send_record_contracts.py. */
 export const SIGN_OFF_LINE = 'Sign off is recorded. Read sign_off with work_item_get and go on.';
+export const SKILL_STEP_LINE = 'The person approved this skill step. Read skill_stop with work_item_get and continue the same stage.';
 /* Desktop main supplies these words for the answer to a Codex tab writer's
    plan, which the tab never shows: its approval, and Keep planning, whose
    note the agent reads in plan_review, so no word the user typed is ever
@@ -211,7 +212,7 @@ export const PLAN_LINES: Readonly<Record<PlanLineKind, string>> = {
   keep_planning: KEEP_PLANNING_LINE,
 };
 /* The lines desktop main types into the project's coordinator: the Start
-   box's Start on a new work item, and Capture's Add or Start work on a new
+   box's Create on a new work item, and Capture's Add or Add and open on a new
    to-do. `{short_id}` stands for the id's first eight characters. Mirrored
    as COORDINATOR_PREPARE_LINE and COORDINATOR_SUGGEST_LINE in
    cowork-server's cowork/factory/send_record_contracts.py. */
@@ -316,7 +317,7 @@ export type SendQueueActionOutcome =
    desktop main pushes to the listener, and returns its unsubscribe. */
 export interface FactorySendQueueBridge {
   deliverMail?(sessionId: string, mailBatchId: string): Promise<SendTypeOutcome>;
-  deliverSignOff?(sessionId: string, askId: string): Promise<SendTypeOutcome>;
+  deliverSignOff?(sessionId: string, askId: string, line?: 'skill_stop'): Promise<SendTypeOutcome>;
   /* Types the line of the answer `line` to the Codex tab writer's plan
      `askId` into its hosted tab of `sessionId`. */
   deliverPlanLine?(sessionId: string, askId: string, line: PlanLineKind): Promise<SendTypeOutcome>;
@@ -395,7 +396,9 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
   }
   if (value.box === 'sign_off_delivery') {
     if (value.text !== undefined || !askId(value.askId)) return null;
-    return { sessionId: value.sessionId, box: value.box, text: SIGN_OFF_LINE, askId: value.askId };
+    if (value.line !== undefined && value.line !== 'skill_stop') return null;
+    const text = value.line === 'skill_stop' ? SKILL_STEP_LINE : SIGN_OFF_LINE;
+    return { sessionId: value.sessionId, box: value.box, text, askId: value.askId };
   }
   if (value.box === 'plan_delivery') {
     if (value.text !== undefined || !askId(value.askId) || !isOneOf(PLAN_LINE_KINDS, value.line)) return null;

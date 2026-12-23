@@ -136,17 +136,17 @@ describe("the coordinator's page and its project", () => {
   });
 });
 
-describe("a work item's or a to-do's page with no item to show", () => {
+describe("a work item's page with no item to show", () => {
   beforeEach(() => { inboxDraws.current = true; });
   afterEach(() => { inboxDraws.current = false; });
   const ID = workItemUuid(1);
-  function show(load: object, itemType?: 'todo') {
+  function show(load: object) {
     const back = vi.fn();
     const onOutcome = vi.fn();
     const route = { kind: 'workItem', id: ID };
     const props = {
       route, context: { viewKey: 'item', visible: true, active: true, back, open: vi.fn() },
-      inbox: { latest: [], entries: [], asks: [], view: { kind: 'item', id: ID, ...(itemType && { itemType }) },
+      inbox: { latest: [], entries: [], asks: [], view: { kind: 'item', id: ID },
         load: { snapshot: null, loading: false, failed: false, stale: false, retry: vi.fn(), ...load } },
       keysActive: true, storeKey: 'one', serverOnline: true, projectName: () => undefined, startProps: {}, onOutcome,
     } as unknown as ComponentProps<typeof FactoryViewContent>;
@@ -155,12 +155,10 @@ describe("a work item's or a to-do's page with no item to show", () => {
   }
   const actions = () => screen.getAllByRole('button').map(button => button.textContent);
 
-  it.each([
-    ['work item', undefined, 'Couldn’t load this work item.'],
-    ['to-do', 'todo', 'Couldn’t load this to-do.'],
-  ] as const)("says a %s's failed load once, with one Retry and one Back beside it", async (_kind, itemType, line) => {
+  it('says a failed load once, with one Retry and one Back beside it', async () => {
+    const line = 'Couldn’t load this work item.';
     const retry = vi.fn();
-    const { back, onOutcome, route, container } = show({ failed: true, retry }, itemType);
+    const { back, onOutcome, route, container } = show({ failed: true, retry });
     expect(screen.getAllByText(line)).toHaveLength(1);
     expect(actions()).toEqual(['Retry', 'Back']);
     /* The page itself holds both, so they keep its side margin. */

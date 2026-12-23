@@ -26,7 +26,7 @@ export function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) 
   const box = { width: size, height: size };
   if (custom) {
     return (
-      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-[13px] font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
+      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-13 font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
         {connectorInitials(label)}
       </span>
     );
@@ -51,7 +51,7 @@ export function ConnectionLabel({ connection, title, subtitle }) {
     <span className="flex min-w-0 items-center gap-2">
       <ConnectionLogo engine={connection.engine || 'unknown'} label={title} custom={connection.custom} logoColor={connection.logo_color} size={18} />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[13px] font-medium text-ink">{title}</span>
+        <span className="truncate text-13 font-medium text-ink">{title}</span>
         {subtitle && <span className="truncate text-xs text-ink-3">{subtitle}</span>}
       </span>
     </span>

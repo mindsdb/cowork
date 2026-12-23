@@ -15,7 +15,7 @@
 import { useId, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
-import { Alert, Button, Field, Select, Input, Textarea } from './ui';
+import { Alert, Button, Checkbox, Field, Select, Input, Textarea } from './ui';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import { SkillAudienceEditor } from './share/SkillShareDialog';
 import { FactorySkillReferences, skillReferenceFields } from './FactorySkillReferences';
@@ -65,7 +65,7 @@ export const skillFieldStyle = {
   padding: 8,
   fontSize: 13,
   outline: 'none',
-  background: 'var(--surface-0)',
+  background: 'var(--surface)',
   color: 'var(--ink)',
   fontFamily: 'var(--font-body)',
   resize: 'vertical',
@@ -81,7 +81,7 @@ const SKILL_MODAL_HEIGHT = 'min(680px, 88vh)';
    the built-in in `initial`. `adaptTeamItemId` is the team library item the
    adapt is of, or null for a built-in. `finalFocus` is where focus goes when
    the dialog closes (Modal's finalFocus). */
-export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, adaptTeamItemId = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus, factoryReferences = false }) {
+export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, adaptTeamItemId = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus, factoryReferences = false, supportsStageSteps = false }) {
   const { t } = useTranslation('library');
   const isEdit = initial !== null;
   const isAdapt = isEdit && adapt !== null;
@@ -96,6 +96,13 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
   const [busy, setBusy] = useState(false);
   const [referenceEdits, setReferenceEdits] = useState({});
   const [referenceErrors, setReferenceErrors] = useState({});
+  const [stepsEdit, setStepsEdit] = useState(undefined);
+  const [stepsError, setStepsError] = useState(false);
+  const canEditSteps = supportsStageSteps && (isAdapt || !isEdit || canUseSharedResource(initial, 'canEdit'));
+  const storedSteps = isAdapt && isThin ? null : initial?.factorySteps ?? null;
+  const steps = stepsEdit === undefined ? storedSteps : stepsEdit;
+  const stepsChange = canEditSteps && stepsEdit !== undefined && stepsEdit !== storedSteps
+    ? { factorySteps: stepsEdit } : {};
   const references = factoryReferences && !isAdapt && (!isEdit || canUseSharedResource(initial, 'canEdit'))
     ? skillReferenceFields(initial, draft.label, referenceEdits) : null;
   const invalidReferences = references && (references.requiresInvalid || references.rows.some(row => row.invalid)
@@ -138,6 +145,8 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
       setRetrySlug(null);
       setInlineError('');
       setReferenceEdits({});
+      setStepsEdit(undefined);
+      setStepsError(false);
       setReferenceErrors({});
     }
   }
@@ -150,8 +159,11 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     onClose();
   };
 
+  const isStepsError = err => canEditSteps && err?.status === 422 && Array.isArray(err.body?.detail)
+    && err.body.detail.some(issue => issue.loc?.[1] === 'factorySteps');
+
   /* The user's own version of the built-in or the team's skill, under its
-     name; the adapt route takes only the form, the instructions and the
+     name; the adapt route takes the form, instructions, step declaration and
      team item. Each refusal of a team skill's adaptation
      (ADAPT_REFUSAL_STATUSES) reads as its own sentence. A built-in's
      refusal keeps the sidecar's sentence: its name-taken 409 shares the
@@ -161,11 +173,15 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     setBusy(true);
     try {
       const saved = await adaptSkillAndSync(initial.label, {
-        form: adapt, declarative: draft.declarative, ...(adaptTeamItemId ? { teamItemId: adaptTeamItemId } : {}),
+        form: adapt, declarative: draft.declarative, ...stepsChange, ...(adaptTeamItemId ? { teamItemId: adaptTeamItemId } : {}),
       });
       handleClose();
       await onSaved(saved, { adapted: true });
     } catch (err) {
+      if (isStepsError(err)) {
+        setStepsError(true);
+        return;
+      }
       const refusal = adaptTeamItemId ? adaptRefusalKey(err?.code ?? err?.header_code, err?.status) : null;
       onError?.(refusal ? t(refusal, { name: draft.label }) : err?.message || t('skillCard.saveFailed'));
     } finally {
@@ -174,7 +190,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
   };
 
   const submit = async () => {
-    if (thinProblem || invalidReferences) return;
+    if (thinProblem || invalidReferences || stepsError) return;
     if (isAdapt) {
       await submitAdapt();
       return;
@@ -218,7 +234,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
     try {
       const scopedProject = draft.project && draft.project !== ALL_PROJECTS ? [draft.project] : [];
-      const payload = { label, description: draft.description, declarative: draft.declarative, ...references?.changes };
+      const payload = { label, description: draft.description, declarative: draft.declarative, ...references?.changes, ...stepsChange };
       if (!isEdit || draft.project !== (initial.projects?.[0] || ALL_PROJECTS)) payload.projects = scopedProject;
       const sharedChoice = sharedFromValue(draft.sharing);
       /* A create sends the sharing choice inline. The edit PUT never carries
@@ -247,13 +263,14 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
         }
       }
       if (Object.keys(errors).length) setReferenceErrors(errors);
-      else onError?.(err?.message || t('skillCard.saveFailed'));
+      if (isStepsError(err)) setStepsError(true);
+      else if (!Object.keys(errors).length) onError?.(err?.message || t('skillCard.saveFailed'));
     } finally {
       setBusy(false);
     }
   };
 
-  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !thinProblem && !invalidReferences;
+  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !thinProblem && !invalidReferences && !stepsError;
   const describedBy = [(isThin || isAdapt) && editorHintId, thinProblem && thinProblemId].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -283,7 +300,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
             className="flex min-w-0 flex-col gap-3 p-5 min-[720px]:min-h-0 min-[720px]:flex-1 min-[720px]:overflow-y-auto"
           >
             {isEdit && !isAdapt && isOwnSharedSkill(initial) && (
-              <p className="m-0 text-[12px] text-ink-3" role="note">{t('skillModal.ownSharedChangeNote')}</p>
+              <p className="m-0 text-sm text-ink-3" role="note">{t('skillModal.ownSharedChangeNote')}</p>
             )}
             <Field label={t('skillModal.label')}>
               <Input
@@ -325,6 +342,21 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                 style={{ ...skillFieldStyle, minHeight: 198, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
               />
             </Field>
+            {canEditSteps && <div className="flex flex-col gap-1.5">
+              <Field label={t('skillModal.factory.steps')} help={t('skillModal.factory.stepsHelp')}
+                error={stepsError ? t('skillModal.factory.invalidSteps') : undefined}>
+                <Input value={steps ?? ''} disabled={steps === null} placeholder="design: Design (stop)"
+                  onChange={value => { setStepsEdit(value); setStepsError(false); }}
+                  style={{ ...skillFieldStyle, height: 34, fontFamily: 'var(--font-mono)' }} />
+              </Field>
+              <label className="flex items-center gap-2 text-xs text-ink-3">
+                <Checkbox checked={steps === null} onCheckedChange={inherit => {
+                  setStepsEdit(inherit ? null : storedSteps ?? '');
+                  setStepsError(false);
+                }} />
+                {t('skillModal.factory.inheritSteps')}
+              </label>
+            </div>}
             {thinProblem && (
               <p id={thinProblemId} className="m-0 text-[12px] text-danger-text">
                 {t(thinProblem !== 'missing_header' ? 'skills.adapt.thinNothingAfterHeader'
@@ -380,7 +412,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                         label={skillSharingLabel()}
                       />
                       {savedAccess.alwaysOn && (
-                        <span className="font-body text-[12px] text-ink-3">{alwaysOnBadgeHint()}</span>
+                        <span className="font-body text-sm text-ink-3">{alwaysOnBadgeHint()}</span>
                       )}
                     </div>
                   )}

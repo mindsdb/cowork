@@ -65,6 +65,17 @@ describe('factoryHealthBridge', () => {
     expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_CLI_VERSIONS], [IPC.FACTORY_CLI_VERSIONS]]);
   });
 
+  it('keeps a status read separate from an explicit sign-in', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryHealthBridge(ipc as never);
+    await bridge.personalSignInStatus?.('claudeOwn');
+    await bridge.openPersonalSignIn?.('codexOwn');
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_PERSONAL_SIGN_IN_STATUS, 'claudeOwn'],
+      [IPC.FACTORY_PERSONAL_SIGN_IN_OPEN, 'codexOwn'],
+    ]);
+  });
+
   it('invokes the Codex models channel on each read, with no arguments, and hands back its answer', async () => {
     const ipc = fakeIpc();
     const bridge = factoryHealthBridge(ipc as never);
