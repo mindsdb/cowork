@@ -1,6 +1,6 @@
 # `components/ui` — shared UI primitives
 
-Cowork's low-level UI building blocks. Import from the barrel — `index.js` is the
+Cowork's low-level UI building blocks. Import from the barrel — `index.ts` is the
 canonical list of what's exported:
 
 ```js
@@ -17,6 +17,30 @@ markup and look match the hand-rolled originals it replaced (the ENG-639 migrati
 **Convention: prefer these primitives over raw `<button className="btn-*">` /
 `<input className="field-input">` markup.** One implementation means accessibility,
 theming, and behaviour get fixed in one place instead of per call-site.
+
+## One component per part
+
+Cowork and Factory draw each of these parts from one component, so a change to its look lands in both:
+
+| Part | Use | Don't |
+|---|---|---|
+| A row of views, one open at a time | `Tabs` with `TabList`, `Tab` and `TabPanel`. `<TabList variant="pill">` draws the 26px view pills, and a `Tab`'s `count` shows after its label. Factory's screens take `PillsRow` and `ViewPill` from `factory/parts`, which draw these. | import `@base-ui/react/tabs`, write `role="tablist"` |
+| A menu of actions | `Menu` | import `@base-ui/react/menu`, write `role="menu"` |
+| One choice from a few values | `ToggleGroup` | write `role="tablist"` |
+| A chip: a 22px bordered label for a value in a row, such as a priority or a PR number | `<Badge shape="chip">`. Factory's screens take the kinds of chip in `factory/parts`, which draw it. | style an `.x-chip` or `.x-pill` class |
+| A status, a count or a tag | `Badge` | style an `.x-badge` or `.x-tag` class |
+| A terminal | `TerminalView` from `terminal/` | import `@xterm/xterm`, except for its types |
+
+`npm run lint` holds this with two checks:
+
+- The ESLint rule `shared-parts/one-copy` ([eslint.config.mjs](../../../../../eslint.config.mjs)) refuses any `@base-ui/react/*` import and a literal `role="tablist"` or `role="menu"` outside this folder, and an import of `@xterm/xterm` or its files, except its stylesheet, outside `terminal/`.
+- [scripts/check-shared-parts.mjs](../../../../../scripts/check-shared-parts.mjs) refuses a CSS rule that gives a border, radius, background, height, padding or font size to a class whose last name part is `pill`, `chip`, `badge` or `tag`.
+
+**To keep a part of your own**, add an entry with the copy, the files and a one-line reason: to `SHARED_PART_EXCEPTIONS` in `eslint.config.mjs` for an import or a role, or to `EXCEPTIONS` in the script for a CSS class. An entry covers only the copy and the files it names, so a popover exception doesn't allow tabs. Remove the entry with the copy, because an exception that no longer holds fails too. Don't use a disable comment or a suppressions file.
+
+**The checks can't see** a pill drawn with Tailwind classes in a `className` or in a `<style>` string, tabs or a menu built with another role or none, a role set by a spread, `setAttribute` or an expression, a class whose last name part isn't the part itself (`.x-state`, `.x-chips`, `.xChip`, `.x-chip-sm`), a box drawn only with an outline, a shadow or `@apply`, or a second copy inside this folder. Look for those in review.
+
+## The primitives
 
 - `<Button variant="primary|subtle|tinted|solid|danger" size icon block>` — forwards its ref,
   so it can also back a `<Menu trigger={<Button/>}>` or render polymorphically via `render`.

@@ -79,8 +79,8 @@ test('every kind chip draws its icon in the muted ink, with no dot and no fill',
 
 test('Codex’s Ultra fills the meter in cyan with a plain border, apart from the tinted Ultracode chip', async ({ page }) => {
   await open(page);
-  const ultra = page.locator('.factory-chip--ultra');
-  const ultracode = page.getByTestId('chips').locator('.factory-chip--ultracode');
+  const ultra = page.getByTestId('effort').locator('.factory-chip').last();
+  const ultracode = page.getByTestId('chips').getByText('Ultracode');
   const high = page.getByTestId('effort').locator('.factory-chip').nth(2);
   expect(await style(ultra, 'background-color')).toBe('rgba(0, 0, 0, 0)');
   expect(await style(ultra, 'border-color')).toBe(await style(high, 'border-color'));
@@ -98,8 +98,8 @@ test('Codex’s Ultra fills the meter in cyan with a plain border, apart from th
    surfaces reach the parts in Dark as they do in Light. */
 test('a custom look in Dark gives the Ultracode text, the Ultra meter and the group bar its own accent', async ({ page }) => {
   await open(page, '?skin=custom&accent=%2322c55e');
-  const ultracode = page.getByTestId('chips').locator('.factory-chip--ultracode');
-  const ultra = page.locator('.factory-chip--ultra');
+  const ultracode = page.getByTestId('chips').getByText('Ultracode');
+  const ultra = page.getByTestId('effort').locator('.factory-chip').last();
   expect(await style(ultracode, 'color')).not.toBe('rgb(103, 232, 249)');
   expect(await style(ultra, 'color')).toBe(await style(ultracode, 'color'));
   expect(await style(ultra.locator('.factory-meter__step--filled').first(), 'background-color')).toBe('rgb(34, 197, 94)');
@@ -1150,4 +1150,171 @@ test.describe("links in an agent's Terminal", () => {
     expect(await opened()).toHaveLength(2);
     expect(dialogs).toEqual([]);
   });
+});
+
+/* The parts Cowork and Factory share look the same whichever side of the app's
+   CSS Tailwind loads on: the web build and this suite's / load a part's CSS
+   after Tailwind, and the desktop app loads it before. The expected values are
+   the design's, written out here rather than read from the components. */
+test.describe('the shared parts in both CSS orders', () => {
+  type Look = Record<string, string>;
+
+  /* A value may name a token or inherit, such as var(--line-2). A probe beside
+     the part, at the font size the part should have, resolves it as the part
+     would. */
+  async function expectLook(part: Locator, look: Look) {
+    await expect.poll(() => part.evaluate((element, expected) => {
+      const probe = document.createElement('div');
+      element.parentElement!.append(probe);
+      const wrong: string[] = [];
+      for (const [property, value] of Object.entries(expected)) {
+        probe.style.cssText = `border-style: solid; outline-style: solid; font-size: ${expected['font-size'] ?? 'inherit'}; ${property}: ${value}`;
+        if (!probe.style.getPropertyValue(property)) wrong.push(`${property}: ${value} is not CSS`);
+        const want = getComputedStyle(probe).getPropertyValue(property);
+        const got = getComputedStyle(element).getPropertyValue(property);
+        if (got !== want) wrong.push(`${property}: ${got}, not ${want}`);
+      }
+      probe.remove();
+      return wrong;
+    }, look)).toEqual([]);
+  }
+
+  const sides = (property: (side: string) => string, value: string): Look =>
+    Object.fromEntries(['top', 'right', 'bottom', 'left'].map(side => [property(side), value]));
+  const border = (color: string): Look => ({
+    ...sides(side => `border-${side}-width`, '1px'),
+    ...sides(side => `border-${side}-style`, 'solid'),
+    ...sides(side => `border-${side}-color`, color),
+  });
+  const padding = (block: string, inline: string): Look => ({
+    'padding-top': block, 'padding-bottom': block, 'padding-left': inline, 'padding-right': inline,
+  });
+  const radius = (value: string): Look => Object.fromEntries(
+    ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(corner => [`border-${corner}-radius`, value]));
+  const RING: Look = {
+    'outline-width': '2px', 'outline-style': 'solid', 'outline-color': 'var(--accent)', 'outline-offset': '2px',
+  };
+  const INHERITED_FONT: Look = { 'font-family': 'inherit', 'font-weight': 'inherit', 'line-height': 'inherit' };
+
+  const PILL: Look = {
+    display: 'flex', 'align-items': 'center', 'column-gap': '6px', 'flex-grow': '0', 'flex-shrink': '0',
+    height: '26px', ...sides(side => `margin-${side}`, '0px'), ...padding('0px', '10px'),
+    ...border('var(--line-2)'), ...radius('7px'), 'background-color': 'transparent', color: 'var(--ink-2)',
+    ...INHERITED_FONT, 'font-weight': '400', 'font-size': '12.5px', 'white-space': 'nowrap', cursor: 'pointer', opacity: '1',
+  };
+  const PILL_SELECTED: Look = { ...PILL, 'background-color': 'var(--surface-3)', color: 'var(--ink)' };
+  const COUNT: Look = { 'font-weight': '500', color: 'var(--ink-3)', 'font-size': '12.5px' };
+  const COUNT_SELECTED: Look = { ...COUNT, color: 'var(--ink-2)' };
+
+  const CHIP: Look = {
+    display: 'flex', 'align-items': 'center', 'column-gap': '5px', 'flex-grow': '0', 'flex-shrink': '0',
+    height: '22px', ...padding('0px', '8px'), ...border('var(--line-2)'), ...radius('6px'),
+    'background-color': 'transparent', color: 'var(--ink-2)', ...INHERITED_FONT, 'font-size': '12px', 'white-space': 'nowrap',
+  };
+  const mix = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+
+  const ORDERS = [
+    { name: 'Tailwind first', page: '', tailwindLast: false },
+    { name: 'Tailwind last', page: 'tailwind-last.html', tailwindLast: true },
+  ];
+  for (const order of ORDERS) for (const theme of ['dark', 'light']) {
+    test.describe(`${order.name}, ${theme}`, () => {
+      test.beforeEach(async ({ page }) => {
+        await open(page, `${order.page}?view=shared&theme=${theme}`);
+        /* Vite names each style element after its file, in load order. */
+        const files = await page.locator('style[data-vite-dev-id]').evaluateAll(styles =>
+          styles.map(element => element.getAttribute('data-vite-dev-id')!.split('/').pop()));
+        for (const file of ['globals.css', 'parts.css', 'work-item-page.css']) {
+          expect(files).toContain(file);
+          expect(files.indexOf('tailwind.css') > files.indexOf(file)).toBe(order.tailwindLast);
+        }
+      });
+
+      test('the view pills and their row', async ({ page }) => {
+        const row = page.getByTestId('shared-pills').locator('.factory-pills-row');
+        await expectLook(row, {
+          display: 'flex', 'align-items': 'center', 'column-gap': '6px', height: '46px', 'padding-left': '22px', 'padding-right': '12px',
+        });
+        const list = row.getByRole('tablist');
+        await expectLook(list, {
+          display: 'flex', 'align-items': 'center', 'column-gap': '6px', 'min-width': '0px', 'border-bottom-width': '0px',
+        });
+        const [open8, done14, all, closed] = ['Open 8', 'Done 14', 'All', 'Closed'].map(name => row.getByRole('tab', { name, exact: true }));
+        await expectLook(open8, PILL_SELECTED);
+        await expectLook(open8.locator('span'), COUNT_SELECTED);
+        await expectLook(done14, PILL);
+        await expectLook(done14.locator('span'), COUNT);
+        await expectLook(all, PILL);
+        await expectLook(closed, { ...PILL, cursor: 'default', opacity: '0.5' });
+        expect((await box(open8)).height).toBe(26);
+        expect((await box(open8)).x - (await box(row)).x).toBe(EDGE);
+        expect((await box(done14)).x - (await box(open8)).x - (await box(open8)).width).toBeCloseTo(6, 1);
+        await page.keyboard.press('Tab');
+        await expect(open8).toBeFocused();
+        await expectLook(open8, { ...PILL_SELECTED, ...RING });
+      });
+
+      test('the plain, attention, Ultracode and tip chips', async ({ page }) => {
+        const [plain, attention, ultracode, tip] = await page.getByTestId('shared-chips').locator('.factory-chip').all();
+        await expectLook(plain, CHIP);
+        await expectLook(attention, {
+          ...CHIP, ...border(mix('var(--warning)', 35)), 'background-color': mix('var(--warning)', 8), color: 'var(--warning-text)',
+        });
+        await expectLook(ultracode, {
+          ...CHIP, ...border(mix('var(--accent)', 30)), 'background-color': mix('var(--accent)', 10), color: 'var(--factory-ultracode-ink)',
+        });
+        await expectLook(tip, { ...CHIP, cursor: 'default' });
+        /* The selected pill is the page's first tab stop, and the tip chip its second. */
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(tip).toBeFocused();
+        await expectLook(tip, {
+          ...CHIP, ...border('var(--factory-line-hover)'), 'background-color': mix('var(--ink)', 4), cursor: 'default', ...RING,
+        });
+        for (const chip of [plain, attention, ultracode, tip]) expect((await box(chip)).height).toBe(22);
+      });
+
+      test("Activity's filters, which are chips on a button", async ({ page }) => {
+        const filter: Look = { ...CHIP, height: '24px', ...padding('0px', '10px'), color: 'var(--ink-3)', cursor: 'pointer' };
+        const [all, asks] = await page.getByTestId('shared-filters').getByRole('button').all();
+        await expectLook(all, { ...filter, 'background-color': 'var(--surface-3)', color: 'var(--ink)' });
+        await expectLook(asks, filter);
+        await asks.press('Shift');
+        await expectLook(asks, { ...filter, ...RING });
+      });
+
+      test('the underline tabs and a default badge', async ({ page }) => {
+        const tab: Look = {
+          ...sides(side => `border-${side}-width`, '0px'), 'border-bottom-width': '2px', 'border-bottom-color': 'transparent',
+          ...padding('6px', '12px'), 'margin-bottom': '-1px', ...radius('0px'), 'background-color': 'transparent', color: 'var(--ink-3)',
+          ...INHERITED_FONT, 'font-size': '12px', cursor: 'pointer',
+        };
+        const tabs = page.getByTestId('shared-tabs');
+        await expectLook(tabs.getByRole('tab', { name: 'Overview' }), { ...tab, 'border-bottom-color': 'var(--accent)', color: 'var(--ink)' });
+        await expectLook(tabs.getByRole('tab', { name: 'Activity' }), tab);
+        /* A badge shows no line: its classes set a border's width and color but
+           no style, and this app loads no reset that sets one. */
+        await expectLook(page.getByTestId('shared-badge').getByText('Beta'), {
+          display: 'inline-flex', 'align-items': 'center', 'column-gap': '4px', height: '22px', ...padding('0px', '8px'),
+          ...sides(side => `border-${side}-width`, '0px'), ...radius('9999px'), 'background-color': 'var(--surface-2)', color: 'var(--ink-2)',
+          'font-family': 'var(--font-body)', 'font-size': '11px', 'font-weight': '500', 'white-space': 'nowrap',
+        });
+      });
+
+      test("Cowork's gallery pills are the same box", async ({ page }) => {
+        const pills = page.getByTestId('shared-gallery').getByRole('tab');
+        await expect(pills.first()).toBeVisible();
+        const count = await pills.count();
+        expect(count).toBeGreaterThan(2);
+        for (const pill of await pills.all()) {
+          const selected = await pill.getAttribute('aria-selected') === 'true';
+          /* The gallery dims a category that has nothing in it. */
+          const empty = await pill.locator('span').textContent() === '0';
+          await expectLook(pill, { ...(selected ? PILL_SELECTED : PILL), opacity: empty ? '0.6' : '1' });
+          await expectLook(pill.locator('span'), selected ? COUNT_SELECTED : COUNT);
+        }
+        await expect(pills.and(page.locator('[aria-selected="true"]'))).toHaveCount(1);
+      });
+    });
+  }
 });

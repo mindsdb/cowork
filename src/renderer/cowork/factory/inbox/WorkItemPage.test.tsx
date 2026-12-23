@@ -234,7 +234,8 @@ describe("the work item page in Linear's layout", () => {
     expect(row).not.toHaveTextContent(/agents?\b/);
     expect(within(row).getAllByText('Needs you')).toHaveLength(1);
     expect(row.querySelectorAll('.factory-dot')).toHaveLength(1);
-    expect(row.querySelector('.factory-meter, .factory-chip--ultracode')).toBeNull();
+    expect(row.querySelector('.factory-meter')).toBeNull();
+    expect(within(row).queryByText('Ultracode')).toBeNull();
   });
 
   it('shows the priority, the kind and the branch in one row of chips under the title row', () => {

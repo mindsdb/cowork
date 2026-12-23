@@ -24,7 +24,8 @@ describe('EffortChip', () => {
     expect(filledSteps(container)).toBe(steps);
     expect(screen.getByText(name)).toHaveAttribute('aria-hidden', 'true');
     expect(container.querySelector('.factory-meter')).toHaveAttribute('aria-hidden', 'true');
-    expect(container.querySelector('.factory-chip')).not.toHaveClass('factory-chip--ultra');
+    expect(container.querySelector('.factory-chip')).toHaveClass('text-ink-2');
+    expect(container.querySelector('.factory-meter')).not.toHaveClass('factory-meter--ultra');
   });
 
   it('reads High as 3 of 5', () => {
@@ -32,10 +33,13 @@ describe('EffortChip', () => {
     expect(screen.getByText('Effort: High, 3 of 5')).toHaveClass('sr-only');
   });
 
-  it("fills Codex's Ultra in its own class and names Codex", () => {
+  it("fills Codex's Ultra in the accent on the plain box and names Codex", () => {
     const { container } = render(<EffortChip harness="codex_engine" level="ultra" />);
     expect(filledSteps(container)).toBe(5);
-    expect(container.querySelector('.factory-chip')).toHaveClass('factory-chip--ultra');
+    const chip = container.querySelector('.factory-chip');
+    expect(chip).toHaveClass('text-[color:var(--factory-ultracode-ink)]', 'border-line-2', 'bg-transparent');
+    expect(chip).not.toHaveClass('text-ink-2');
+    expect(container.querySelector('.factory-meter')).toHaveClass('factory-meter--ultra');
     expect(screen.getByText('Ultra')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText('Effort: Ultra, 5 of 5, Codex')).toHaveClass('sr-only');
   });

@@ -37,10 +37,6 @@ import { trackGalleryExampleOpened, trackGallerySearched, trackGalleryUseCaseOpe
 // one event rather than one per keystroke.
 const SEARCH_SETTLE_MS = 1000;
 
-// The same pill tabs as the own-work panel on Home, wrapping rather than
-// scrolling sideways.
-const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]';
-
 function Meta({ entry }) {
   const { t } = useTranslation('shell');
   const english = useEnglish();
@@ -480,12 +476,12 @@ export default function GalleryColumn({
                 wrapperClassName="w-full"
               />
               <Tabs value={category} onValueChange={setCategory}>
-                <TabList className="flex-wrap gap-1.5 border-b-0" aria-label={t('gallery.tabsLabel')}>
+                <TabList variant="pill" className="flex-wrap" aria-label={t('gallery.tabsLabel')}>
                   {tabs.map((tab) => {
                     const count = view.counts[tab.category] ?? 0;
                     return (
-                      <Tab key={tab.category} value={tab.category} className={`${pillTab} ${count ? '' : 'opacity-60'}`}>
-                        {tab.label} <span className="opacity-70">{count}</span>
+                      <Tab key={tab.category} value={tab.category} count={count} className={count ? undefined : 'opacity-60'}>
+                        {tab.label}
                       </Tab>
                     );
                   })}

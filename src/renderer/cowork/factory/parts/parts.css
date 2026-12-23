@@ -1,4 +1,4 @@
-/* Factory's shared parts: the view pill and its row, the chips, the effort
+/* Factory's shared parts: the view pills' row, the chips, the effort
    meter, the times, the state dots, the group bar, the dense row, the
    filter button, bar and menu, the right panel's toggle and its cards, and
    the Due calendar. Every color is a Cowork theme token, or one of the five
@@ -37,45 +37,6 @@ body[data-skin="normal"][data-theme="dark"] {
   --factory-line-hover: #3A4A66;
 }
 
-/* The view pill: a bordered 26px pill, filled while selected. */
-.factory-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  margin: 0;
-  padding: 0 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  background: none;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 12.5px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.factory-pill__count {
-  font-weight: 500;
-  color: var(--ink-3);
-}
-.factory-pill[aria-selected="true"] {
-  background: var(--surface-3);
-  color: var(--ink);
-}
-.factory-pill[aria-selected="true"] .factory-pill__count {
-  color: var(--ink-2);
-}
-.factory-pill:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* Base UI marks a disabled tab with data-disabled and keeps it focusable. */
-.factory-pill[data-disabled] {
-  cursor: default;
-  opacity: 0.5;
-}
-
 /* The pills row: the first pill on the main column's 22px edge, and the
    row's icon buttons at its right end, outside the tablist. */
 .factory-pills-row {
@@ -85,12 +46,6 @@ body[data-skin="normal"][data-theme="dark"] {
   height: 46px;
   min-width: 0;
   padding: 0 12px 0 22px;
-}
-.factory-pills-row__list {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
 }
 .factory-pills-row__actions {
   display: flex;
@@ -125,23 +80,7 @@ body[data-skin="normal"][data-theme="dark"] {
   outline-offset: 2px;
 }
 
-/* The chip: 22px, bordered, with no fill. Its lead, a 12px icon, a 6px dot
-   or the effort meter, sits 5px before the value. Chips sit 6px apart, which
-   is the gap of the container that holds them. */
-.factory-chip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-  background: none;
-  color: var(--ink-2);
-  font-size: 12px;
-  white-space: nowrap;
-}
+/* Badge's chip shape draws a chip's box. These are the marks inside it. */
 .factory-chip__icon {
   flex: none;
   color: var(--ink-3);
@@ -152,29 +91,6 @@ body[data-skin="normal"][data-theme="dark"] {
   flex: none;
   border-radius: 50%;
   background: var(--warning);
-}
-.factory-chip--attention {
-  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-  color: var(--warning-text);
-}
-.factory-chip--ultracode {
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--factory-ultracode-ink);
-}
-/* A chip with a tip: it takes the hover border and a faint ink fill while
-   hovered or focused, and the accent ring on keyboard focus. */
-.factory-chip--tip {
-  cursor: default;
-}
-.factory-chip--tip:is(:hover, :focus-visible) {
-  border-color: var(--factory-line-hover);
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-}
-.factory-chip--tip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 /* The effort meter: five 3 by 9px steps, filled by level. */
@@ -195,10 +111,7 @@ body[data-skin="normal"][data-theme="dark"] {
 }
 /* Codex's Ultra fills the meter in the accent, with the plain chip's border
    and no tint, so it never reads as the Ultracode chip. */
-.factory-chip--ultra {
-  color: var(--factory-ultracode-ink);
-}
-.factory-chip--ultra .factory-meter__step--filled {
+.factory-meter--ultra .factory-meter__step--filled {
   background: var(--accent);
 }
 

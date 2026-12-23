@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { Tabs, TabList, Tab, TabPanel } from './Tabs';
+import userEvent from '@testing-library/user-event';
+import { Tabs, TabList, Tab, TabPanel, type TabListProps } from './Tabs';
 
 function Fixture(props: React.ComponentProps<typeof Tabs>) {
   return (
@@ -84,5 +85,101 @@ describe('Tabs', () => {
     const panel = screen.getByRole('tabpanel');
     expect(panel.className).toContain('pl-6');
     expect(panel.className).toContain('pt-3'); // base retained
+  });
+
+  it('gives a bare panel only its caller\'s classes', () => {
+    render(
+      <Tabs defaultValue="overview">
+        <TabList><Tab value="overview">Overview</Tab></TabList>
+        <TabPanel bare value="overview" className="host-panel">overview panel</TabPanel>
+      </Tabs>,
+    );
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('class', 'host-panel');
+  });
+
+  it('points a tab at its panel only when it has one', () => {
+    render(
+      <Tabs defaultValue="overview">
+        <TabList>
+          <Tab value="overview">Overview</Tab>
+          <Tab value="activity">Activity</Tab>
+        </TabList>
+        <TabPanel value="overview">overview panel</TabPanel>
+      </Tabs>,
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id);
+    expect(screen.getByRole('tab', { name: 'Activity' })).not.toHaveAttribute('aria-controls');
+  });
+});
+
+function Pills(props: TabListProps) {
+  return (
+    <Tabs defaultValue="open">
+      <TabList {...props}>
+        <Tab value="open" count={8}>Open</Tab>
+        <Tab value="done" count="12+">Done</Tab>
+        <Tab value="all">All</Tab>
+        <Tab value="dropped" count={0} disabled>Dropped</Tab>
+      </TabList>
+    </Tabs>
+  );
+}
+
+describe('TabList variant', () => {
+  it('underlines its tabs by default', () => {
+    render(<Pills />);
+    expect(screen.getByRole('tablist')).toHaveClass('border-b');
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveClass('border-b-2');
+    expect(screen.getByRole('tab', { name: 'All' })).not.toHaveClass('h-[26px]');
+  });
+
+  it('draws every tab as a pill, stated once on the list', () => {
+    render(<Pills variant="pill" />);
+    expect(screen.getByRole('tablist')).not.toHaveClass('border-b');
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).toHaveClass('h-[26px]', 'rounded-[7px]', 'border-solid', 'border-line-2', 'text-[12.5px]', 'text-ink-2');
+      expect(tab).not.toHaveClass('border-b-2');
+    }
+  });
+
+  it('dims a disabled pill, which a press does not open', async () => {
+    render(<Pills variant="pill" />);
+    const dropped = screen.getByRole('tab', { name: 'Dropped 0' });
+    expect(dropped).toHaveAttribute('data-disabled');
+    expect(dropped).toHaveClass('data-[disabled]:opacity-50', 'data-[disabled]:cursor-default');
+    await userEvent.click(dropped);
+    expect(dropped).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Open 8' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('Tab count', () => {
+  it('shows a number, zero or "12+" after the label, muted, and nothing without one', () => {
+    render(<Pills variant="pill" />);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Open 8', 'Done 12+', 'All', 'Dropped 0']);
+    expect(screen.getByText('12+')).toHaveClass('font-medium', 'text-ink-3');
+    expect(screen.getByRole('tab', { name: 'All' }).children).toHaveLength(0);
+  });
+});
+
+describe('arrow keys', () => {
+  it('move focus and wait for a press to select', async () => {
+    render(<Pills variant="pill" />);
+    await userEvent.tab();
+    await userEvent.keyboard('{ArrowRight}');
+    const done = screen.getByRole('tab', { name: 'Done 12+' });
+    expect(done).toHaveFocus();
+    expect(done).toHaveAttribute('aria-selected', 'false');
+    await userEvent.keyboard('{Enter}');
+    expect(done).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('select as they move with activateOnFocus', async () => {
+    render(<Pills variant="pill" activateOnFocus />);
+    await userEvent.tab();
+    await userEvent.keyboard('{ArrowRight}');
+    const done = screen.getByRole('tab', { name: 'Done 12+' });
+    expect(done).toHaveFocus();
+    expect(done).toHaveAttribute('aria-selected', 'true');
   });
 });

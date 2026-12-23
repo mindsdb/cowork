@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
 
@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn';
 // Badge/Pill/channel/artifact call sites onto one shape and variant palette;
 // specialized interactive pills and remaining feature-local annotations stay
 // outside this primitive until they can be migrated without changing behavior.
-const badgeVariants = cva(
+const pillVariants = cva(
   'inline-flex items-center gap-1 rounded-full border font-body leading-none font-medium whitespace-nowrap',
   {
     // Note: these deliberately use the config's dedicated -bg/-border
@@ -64,18 +64,36 @@ const badgeVariants = cva(
   }
 );
 
-export interface BadgeProps
-  extends React.HTMLAttributes<HTMLSpanElement>,
-    VariantProps<typeof badgeVariants> {
+// The chip: a 22px box with a line and no fill, for a value in a row, such as
+// a priority or a PR number. It inherits its font, weight and line height, so
+// it reads as the text around it. The sizes are literal, because a skin that
+// rescales the type and radius tokens leaves the box alone. A caller tints it
+// through className, whose classes replace these in cn().
+const CHIP =
+  'inline-flex flex-none items-center gap-[5px] h-[22px] px-[8px] py-0 rounded-[6px] border border-solid border-line-2 bg-transparent text-ink-2 text-[12px] whitespace-nowrap';
+
+type PillStyle = VariantProps<typeof pillVariants>;
+
+// The chip has one size and no color variants, so it takes neither.
+type BadgeStyle =
+  | ({ shape?: 'pill' } & PillStyle)
+  | { shape: 'chip'; variant?: never; size?: never };
+
+const badgeVariants = ({ shape, ...pill }: BadgeStyle = {}) => (shape === 'chip' ? CHIP : pillVariants(pill));
+
+// The span's own props and ref pass through, so a Tooltip can make a badge
+// its trigger.
+export type BadgeProps = ComponentPropsWithRef<'span'> & BadgeStyle & {
   // Leading colored dot (currentColor, so it always matches the variant).
   dot?: boolean;
   // Leading icon slot, rendered before the label.
   icon?: ReactNode;
-}
+};
 
-export function Badge({ className, variant, size, dot, icon, children, ...props }: BadgeProps) {
+export function Badge({ className, shape, variant, size, dot, icon, children, ...props }: BadgeProps) {
+  const look = shape === 'chip' ? badgeVariants({ shape }) : badgeVariants({ variant, size });
   return (
-    <span className={cn(badgeVariants({ variant, size }), className)} {...props}>
+    <span className={cn(look, className)} {...props}>
       {dot && <span className="w-[5px] h-[5px] rounded-full bg-current shrink-0" />}
       {icon && <span className="inline-flex shrink-0">{icon}</span>}
       {children}

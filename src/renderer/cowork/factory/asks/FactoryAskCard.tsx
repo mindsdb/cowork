@@ -13,6 +13,7 @@ import { DecisionTray } from '../../code/DecisionTray';
 import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
+import { Tab, TabList, Tabs } from '../../components/ui/Tabs';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { Input, Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -1981,22 +1982,17 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         content={detailsContent} initialFocus={focusPrimary ? detailsPrimary : noteInDetails ? detailsNote : undefined}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
-            {tabs.length > 1 && <div role="tablist" className="factory-ask-details__tabs" aria-label={headings.next ?? label}>
-              {tabs.map(name => <button key={name} type="button" role="tab" aria-selected={tab === name} tabIndex={tab === name ? 0 : -1}
-                className="factory-ask-details__tab" onClick={() => setDetailsTab(name)}
-                onKeyDown={event => {
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                  event.preventDefault();
-                  const nextTab = tabs[(tabs.indexOf(name) + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-                  setDetailsTab(nextTab);
-                  (event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-tab="${nextTab}"]`))?.focus();
-                }} data-tab={name}>
+            {/* Both tabs share the content below, which stays mounted, so there is no TabPanel.
+                The strip mounts as Details opens: Base UI gives a tab stop only to tabs that
+                mount inside the document, and the kept content first renders outside it. */}
+            {detailsOpen && tabs.length > 1 && <Tabs className="factory-ask-details__tabs" value={tab} onValueChange={value => setDetailsTab(value as DetailsTab)}>
+              <TabList variant="pill" activateOnFocus className="flex-wrap" aria-label={headings.next ?? label}>{tabs.map(name => <Tab key={name} value={name}>
                 {name === 'text' ? t(planShown ? 'asks.details.plan' : handoff ? 'asks.details.handoff' : 'asks.details.proposal')
                   : t('launch.before', { agent: proposal ? t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) : kind })}
                 {name === 'checks' && startState !== null && startState.refused > 0
                   && <span className="factory-ask-details__refused">{t('asks.details.refused', { count: startState.refused })}</span>}
-              </button>)}
-            </div>}
+              </Tab>)}</TabList>
+            </Tabs>}
             <div className="factory-ask-details__notes">{keptNote}{detailsOpen && autoHold}</div>
             {proposalShown ? <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined} workItemMode={workItemMode}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}

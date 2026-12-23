@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { WORK_KINDS, type WorkKind } from '../../../../shared/factory-contract';
 import { groups, type LibraryGroup } from '../library/pages';
+import { Chip } from './Chip';
 import { LibraryKindChip, WorkKindChip } from './KindChip';
 import { LIBRARY_KIND_ICONS, WORK_KIND_ICONS } from './kindIcons';
 
@@ -17,7 +18,8 @@ const LIBRARY_GROUP_NAMES: Record<LibraryGroup, string> = {
 /* The chip is the plain chip, with its icon in the muted ink and no color class. */
 function expectPlainChipWithIcon(container: HTMLElement) {
   const chip = container.querySelector('.factory-chip');
-  expect(chip?.className).toBe('factory-chip factory-kind-chip');
+  const plain = render(<Chip className="factory-kind-chip" />).container.firstElementChild;
+  expect(chip?.className).toBe(plain?.className);
   const icon = chip?.querySelector('svg');
   expect(icon).not.toBeNull();
   expect(icon).toHaveClass('factory-chip__icon');

@@ -1,5 +1,7 @@
-/* Test-only entry: Factory's shared parts and the workspace's pane bar, so
-   Playwright can measure them (happy-dom has no layout). The default draws
+/* Test-only page: Factory's shared parts and the workspace's pane bar, so
+   Playwright can measure them (happy-dom has no layout). Two entries load it:
+   tailwind-first.tsx for / and tailwind-last.tsx for /tailwind-last.html, so a
+   part can be measured with Tailwind on either side of the app's CSS. The default draws
    every part. `?view=bar` draws the real workspace in a pane `width` px wide
    (590 by default), open on an agent of a work item, with `secondItem=1` for two work items and `switch=1` for the mode switch
    a collapsed side bar puts in the bar, and `route=inbox` to open on the
@@ -9,18 +11,19 @@
    green accent, as Settings does, and `accent` sets another. `?view=sidebar`
    draws the Inbox's side bar groups `width` px wide (300 by default), and
    `?view=send-queue` a hosted tab's send queue at two widths (queue.tsx).
+   `?view=shared` draws the parts Cowork and Factory share (shared.tsx).
    body[data-ready] is set once the parts show. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 /* The global CSS loads before the parts' own, as CoworkApp loads it, so a
    part's rule wins over a shared one of the same weight (the workspace's
    26px Back over .icon-btn's 28px). */
-import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
 import { applyCustomTheme, DEFAULT_CUSTOM_THEME } from '../../src/renderer/lib/customTheme';
 import { Bar } from './bar';
 import { Gallery } from './gallery';
 import { SendQueue } from './queue';
+import { SharedParts } from './shared';
 import { SideBar } from './sidebar';
 
 const params = new URLSearchParams(location.search);
@@ -36,7 +39,8 @@ const page = view === 'bar'
   ? <Bar width={Number(params.get('width') ?? 590)} secondItem={params.get('secondItem') === '1'}
     modeSwitch={params.get('switch') === '1'} inbox={params.get('route') === 'inbox'} />
   : view === 'sidebar' ? <SideBar width={Number(params.get('width') ?? 300)} />
-    : view === 'send-queue' ? <SendQueue /> : <Gallery />;
+    : view === 'send-queue' ? <SendQueue />
+      : view === 'shared' ? <SharedParts /> : <Gallery />;
 
 createRoot(document.getElementById('root')!).render(page);
 if (view !== 'bar' && view !== 'sidebar') requestAnimationFrame(() => document.body.setAttribute('data-ready', '1'));

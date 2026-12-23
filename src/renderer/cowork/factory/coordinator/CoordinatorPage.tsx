@@ -11,11 +11,11 @@
  * when it fills. The right panel holds the Load card and Properties.
  */
 import { useState, type ComponentProps } from 'react';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
 import Button from '../../components/ui/Button';
+import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
@@ -191,7 +191,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
       {trustWait && <CoordinatorTrustWait coordinator={trustWait}
         onAnswer={() => setAnswering({ projectId: trustWait.project_id, sessionId: trustWait.session_id })}
         onOpenTerminal={hasTerminal && section !== 'terminal' ? () => setPicked('terminal') : null} />}
-      <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
+      <Tabs value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
         <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
           aria-pressed={details} aria-label={t('coordinatorPage.details')} title={t('coordinatorPage.details')}
           onClick={() => setDetails(open => !open)}>
@@ -201,24 +201,24 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
           {(hasTerminal || terminalWaits) && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}
         </PillsRow>
-        <BaseTabs.Panel value="chat" keepMounted className="factory-coordinator-page__panel">
+        <TabPanel bare value="chat" keepMounted className="factory-coordinator-page__panel">
           <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} windowAsks={inbox.windowAsks} projectId={projectId}
             projectName={project} {...chat} active={active && section === 'chat'} openedFor={openedFor} />
-        </BaseTabs.Panel>
-        {hasTerminal && coordinator && <BaseTabs.Panel value="terminal" keepMounted className="factory-coordinator-page__panel">
+        </TabPanel>
+        {hasTerminal && coordinator && <TabPanel bare value="terminal" keepMounted className="factory-coordinator-page__panel">
           <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}
             notification={route.notification} active={active && section === 'terminal'} focused={focused && section === 'terminal'}
             inbox={inbox} models={chat.models} modelMeta={chat.modelMeta} onOpenPage={chat.onOpenPage} onBack={onBack} onOutcome={onOutcome} />
-        </BaseTabs.Panel>}
-        {terminalWaits && <BaseTabs.Panel value="terminal" className="factory-coordinator-page__panel">
+        </TabPanel>}
+        {terminalWaits && <TabPanel bare value="terminal" className="factory-coordinator-page__panel">
           <p role="status" className="factory-coordinator-page__empty">{t('coordinator.terminalWaits')}</p>
-        </BaseTabs.Panel>}
-        {coordinator && <BaseTabs.Panel value="messages" className="factory-coordinator-page__panel factory-mail-panel">
+        </TabPanel>}
+        {coordinator && <TabPanel bare value="messages" className="factory-coordinator-page__panel factory-mail-panel">
           <AgentMessages key={JSON.stringify([chat.storeKey, projectId, inbox.load.snapshot?.epoch, coordinator.session_id])}
             sessionId={coordinator.session_id} name={agentTitle(t, coordinator)} agent={coordinator}
             active={active && section === 'messages'} openConversation={() => setPicked('chat')} />
-        </BaseTabs.Panel>}
-      </BaseTabs.Root>
+        </TabPanel>}
+      </Tabs>
     </div>
     {details && <aside className="factory-coordinator-page__details" aria-label={t('coordinatorPage.details')}>
       <LoadCard rows={rows} memory={memory} onOpenHarness={onOpenHarness} />

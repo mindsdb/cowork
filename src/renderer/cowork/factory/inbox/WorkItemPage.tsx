@@ -66,7 +66,6 @@
  */
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { WorkItemTab } from '../../../../shared/factory-workspace';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Bell } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
@@ -77,10 +76,13 @@ import type { StartCatalog } from '../start/StartPicks';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { PageHeader } from '../../components/collection';
 import Alert from '../../components/ui/Alert';
+import { badgeVariants } from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import { Collapsible } from '../../components/ui/Collapsible';
 import { Icon } from '../../components/ui/Icon';
+import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { copyText } from '../../lib/clipboard';
+import { cn } from '../../lib/cn';
 import { accountInitials } from '../../lib/accountUser';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
@@ -232,6 +234,9 @@ function WorkItemChips({ item }: { item: InboxWorkItem }) {
   </div>;
 }
 
+/* Badge's chip on a button. */
+const EDIT_CHIP_CLASS = cn(badgeVariants({ shape: 'chip' }), 'factory-wi-chips__edit');
+
 /* A to-do's row: its priority and due date, which edit it with the
    Properties card's editors, "Set due date" while it has none. */
 function TodoChips({ item }: { item: InboxWorkItem }) {
@@ -241,8 +246,8 @@ function TodoChips({ item }: { item: InboxWorkItem }) {
   const due = item.due ? t('row.due', { date: dueDayLabel(t, item.due, now, i18n.language) }) : t('selection.setDue');
   return <>
     <div className="factory-wi-chips">
-      <PriorityEditor editor={editor} className="factory-chip factory-wi-chips__edit" />
-      <DueEditor editor={editor} className="factory-chip factory-wi-chips__edit" label={due} icon={false} />
+      <PriorityEditor editor={editor} className={EDIT_CHIP_CLASS} />
+      <DueEditor editor={editor} className={EDIT_CHIP_CLASS} label={due} icon={false} />
     </div>
     <PropertyEditorFailure editor={editor} />
   </>;
@@ -556,7 +561,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const startNode = start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
     onStart={() => calls.startNext(start)} />;
   return <article ref={root} className="factory-wi" data-tab={tab} aria-label={item.title}>
-    <BaseTabs.Root className="factory-wi__col" value={tab} onValueChange={value => setTab(value as PageTab)}>
+    <Tabs className="factory-wi__col" value={tab} onValueChange={value => setTab(value as PageTab)}>
       <WorkItemTitle ref={title} item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta}
         actions={<>
           <WorkItemModeSwitch control={mode} />
@@ -597,14 +602,14 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} approvedStops={approvedStops} />
             </div>
             <div className="factory-wi__main">
-              <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
+              <TabPanel bare value="details" className="factory-wi__panel select-text">
                 {descriptionProps
                   ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
                   : <div className="factory-wi-description">
                     <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
                   </div>}
-              </BaseTabs.Panel>
-              <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
+              </TabPanel>
+              <TabPanel bare value="activity" className="factory-wi__panel select-text">
                 <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
                   windowAsks={inbox?.asks ?? entry.asks} epoch={snapshot?.epoch} fileRead={load?.fileRead}
                   visible={visible} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} />
@@ -615,21 +620,21 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 {todo && <TodoCommentField comment={comment} />}
                 <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
                   onOpenFinding={openFinding} userInitials={userInitials} />
-              </BaseTabs.Panel>
-              <BaseTabs.Panel value="messages" className="factory-wi__panel select-text">
+              </TabPanel>
+              <TabPanel bare value="messages" className="factory-wi__panel select-text">
                 {agent
                   ? <AgentMessages key={JSON.stringify([item.project_id, snapshot?.epoch, agent.session_id])} sessionId={agent.session_id}
                     name={agentTitle(t, agent)} agent={agent} active={visible && tab === 'messages'} openConversation={() => setTab('chat')} />
                   : <p className="factory-wi-empty">{t('workItemPage.messages.none')}</p>}
-              </BaseTabs.Panel>
+              </TabPanel>
             </div>
           </div>
           <div className="factory-wi__side">
             {/* The document stays mounted on every tab, so an edit in it
                 survives a switch. */}
-            <BaseTabs.Panel value="overview" keepMounted className="factory-wi__doc select-text">
+            <TabPanel bare value="overview" keepMounted className="factory-wi__doc select-text">
               {descriptionProps ? <LabeledDescription {...descriptionProps} inPlace /> : noDescription}
-            </BaseTabs.Panel>
+            </TabPanel>
             <div className="factory-wi__rest">
               <section className="factory-wi__waits select-text" aria-label={t('workItemPage.waits')}>
                 {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
@@ -678,6 +683,6 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
           </div>
         </div>
       </SavedStartFrameContext.Provider>
-    </BaseTabs.Root>
+    </Tabs>
   </article>;
 }
