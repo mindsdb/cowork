@@ -9,7 +9,7 @@
  * Pure: the tool catalog, argument checks against a map, the safety guard (sends, deletes, quits and a terminal's
  * Return are asked first, with what they act on), the diff between two maps and each tool's verify rule.
  */
-import { findRef, type ComputerMap, type MapElement, type MapStructure, type MapWindow } from './computer-map';
+import { findRef, sameStableTitle, type ComputerMap, type MapElement, type MapStructure, type MapWindow } from './computer-map';
 
 export const COMPUTER_API_VERSION = 'computer-api.1';
 
@@ -365,7 +365,9 @@ export function diffMaps(a: ComputerMap, b: ComputerMap): MapChanges {
   if (fa !== fb) c.front_app = [fa, fb];
   const ta = a.window?.title ?? '';
   const tb = b.window?.title ?? '';
-  if (ta !== tb || (a.focus.window ?? '') !== (b.focus.window ?? '')) c.title = [ta, tb];
+  // A title that only moved its unread badge ("5 new items", "(3)") shows the same thing: no change (the owner's
+  // simple-mode call).
+  if (!sameStableTitle(ta, tb) || (a.focus.window ?? '') !== (b.focus.window ?? '')) c.title = [ta, tb];
   const foc = (m: ComputerMap) => m.window?.elements.find((e) => e.focused)?.ref ?? '';
   if (foc(a) !== foc(b) && foc(b)) c.focus = foc(b);
   const before = new Map((a.window?.elements ?? []).map((e) => [e.ref, e]));
@@ -449,7 +451,7 @@ export function verifyCall(call: ApiCall, before: ComputerMap, after: ComputerMa
       // A browser's tab shows as the window's title (its tab strip may not mark the selected one): either counts.
       const t = structureOf(after, args.tab) ?? structureOf(before, args.tab);
       const label = foldTitle(t?.label ?? '');
-      const titled = Boolean(label && foldTitle(after.window?.title ?? '').startsWith(label) && foldTitle(before.window?.title ?? '') !== foldTitle(after.window?.title ?? ''));
+      const titled = Boolean(label && foldTitle(after.window?.title ?? '').startsWith(label) && !sameStableTitle(before.window?.title, after.window?.title));
       return say(Boolean(structureOf(after, args.tab)?.selected) || titled, `The ${t?.label} tab is showing.`, "That tab isn't showing.");
     }
     case 'pane.focus': { const p = String(args.pane); const f = after.window?.elements.find((e) => e.focused); const v = Boolean(f && (f.in === p || after.window?.structure.find((s) => s.ref === f.in)?.parent === p)); return say(v, 'The focus is in that pane.', 'The focus is elsewhere.'); }
@@ -463,7 +465,7 @@ export function verifyCall(call: ApiCall, before: ComputerMap, after: ComputerMa
       const want = foldWords(e?.label ?? '');
       // A title that really changed (not only the focused window's ref), another app, or the main pane now showing
       // the one asked for; said by what shows it.
-      const retitled = Boolean(c.title && c.title[0] !== c.title[1]);
+      const retitled = Boolean(c.title && !sameStableTitle(c.title[0], c.title[1]));
       const byPane = Boolean(want && now !== was && foldWords(now).includes(want));
       const v = retitled || Boolean(c.front_app) || byPane;
       return say(v, `Now in ${byPane && !retitled ? clip(now, 80) : after.window?.title || fb?.name}.`, `I selected ${e?.label ?? 'it'}, but it didn't open: the window still shows ${after.window?.title || 'the same'}.`);
@@ -501,8 +503,11 @@ function verifyDo(call: ApiCall, before: ComputerMap, after: ComputerMap, c: Map
   const text = String(args.text ?? '');
   // A press says only what the map shows changed: never the goal reached (the per-tool live run's "Pressed New
   // slide." with no slide added). Nothing that can be named changed: it says it can't see the result yet.
+  // The pressed element only highlighted (selected itself) shows nothing done (the owner's simple-mode call: a Slack
+  // row "pressed" with the same channel showing).
   const pressed = (what: string) => {
-    const seen = changeWords(c, after);
+    const { selected, ...rest } = c;
+    const seen = changeWords(selected && selected.ref === target ? rest : c, after);
     return say(Boolean(seen), `Pressed ${what}: ${seen}.`, `I pressed ${what}, but I can't see the result yet.`);
   };
   switch (call.tool) {

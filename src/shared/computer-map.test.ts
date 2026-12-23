@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMap, sameWindowTitle, buildSession, buildWindow, dividerDate, findRef, mapCoverage, RefTable, structureKind, type RawNode, type RawSession, type RawWindowRead } from './computer-map';
+import { buildMap, sameStableTitle, sameWindowTitle, stableTitle, buildSession, buildWindow, dividerDate, findRef, mapCoverage, RefTable, structureKind, type RawNode, type RawSession, type RawWindowRead } from './computer-map';
 
 const displays = [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, main: true }];
 const session: RawSession = {
@@ -211,5 +211,25 @@ describe('a web pane with no scroll bar', () => {
     const w = buildWindow({ nodes, window_title: 'Chat' }, new RefTable(), { windowRef: 'W1', today: '2026-12-23', appKey: 'chat' });
     const side = w.structure.find((x) => x.name === 'sidebar')!;
     expect(side.scroll).toMatchObject({ first: '#general', last: '#general', can_up: false, can_down: true });
+  });
+});
+
+describe('stableTitle (the owner\'s simple-mode call: an unread badge moved, and the window read as another)', () => {
+  it('sets aside unread counts and "N new items", as the server\'s stable_title', () => {
+    expect(stableTitle('acmehub_daily_stats (Channel) - Northwind - 5 new items - Slack')).toBe('acmehub_daily_stats (Channel) - Northwind - Slack');
+    expect(stableTitle('Inbox (3) - Example Mail')).toBe('Inbox - Example Mail');
+    expect(stableTitle('(12) Example Co')).toBe('Example Co');
+    expect(stableTitle('• Example Co')).toBe('Example Co');
+    expect(stableTitle('Q3 plan - Google Chrome')).toBe('Q3 plan - Google Chrome');
+    expect(stableTitle('Notes: 2024 plan')).toBe('Notes: 2024 plan');
+    for (const t of ['acmehub - 5 new items - Slack', 'Inbox (3) - Example Mail', '3 • Inbox']) expect(stableTitle(stableTitle(t))).toBe(stableTitle(t));
+  });
+  it('compares titles by what they name', () => {
+    expect(sameStableTitle('acmehub - 4 new items - Slack', 'acmehub - 5 new items - Slack')).toBe(true);
+    expect(sameStableTitle('acmehub - Slack', 'dana-example - Slack')).toBe(false);
+  });
+  it('matches the window server\'s title to Accessibility\'s across a badge change', () => {
+    expect(sameWindowTitle('acmehub - 4 new items - Slack', 'acmehub - 5 new items - Slack', 'Slack')).toBe(true);
+    expect(sameWindowTitle('acmehub - Slack', 'dana-example - Slack', 'Slack')).toBe(false);
   });
 });

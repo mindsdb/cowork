@@ -7,7 +7,7 @@
  * is read before and after each call, and the result says only what the read after it shows.
  */
 import { checkCall, dragShare, frontApp, guardQuestion, verifyCall, type ApiCall, type CallResult } from '../shared/computer-api';
-import { findRef, type ComputerMap, type Frame, type MapElement, type RawSession } from '../shared/computer-map';
+import { findRef, sameStableTitle, type ComputerMap, type Frame, type MapElement, type RawSession } from '../shared/computer-map';
 import type { MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 
@@ -35,6 +35,9 @@ export interface ApiNav {
   sleep: (ms: number) => Promise<void>;
   /** The volume and a screenshot (voice-system.ts, as main's own system steps), when this build has them. */
   system?: MainKindNav['system'];
+  /** Whether a press on an element of `role` in `app` opens it as a section does (a Chromium or Electron app's
+   *  navigation row: its Accessibility press does nothing, its middle may only highlight it). */
+  opensBySection?: (app: string, role: string) => boolean;
   os: 'mac' | 'win';
 }
 
@@ -234,7 +237,7 @@ export function createComputerApi(nav: ApiNav) {
       if (ran.ask) return { ran, after: null };
       const read = await nav.readMap();
       after = 'error' in read ? null : read;
-      if (after && ((after.window?.title ?? '') !== (m.window?.title ?? '') || frontApp(after)?.ref !== frontApp(m)?.ref)) break;
+      if (after && (!sameStableTitle(after.window?.title, m.window?.title) || frontApp(after)?.ref !== frontApp(m)?.ref)) break;
     }
     return { ran, after };
   }
@@ -368,7 +371,14 @@ export function createComputerApi(nav: ApiNav) {
       if (question) return { ok: false, verified: false, changed: false, error: 'asked first', line: question, digest: before.digest, ask: question };
       let ran: Ran | null;
       let after: ComputerMap | null = null;
-      if (call.tool === 'section.open') ({ ran, after } = await openSection(before, String(call.args?.section)));
+      // A press or plain click on a Chromium app's navigation row opens it as section.open does, and is checked as one:
+      // the text inside first, then the row, until the window shows it (the owner's simple-mode call: Slack's row was
+      // pressed, only highlighted, and was said as done).
+      const how = String(call.args?.how ?? 'click');
+      const row = (call.tool === 'press' || (call.tool === 'click' && how === 'click')) && typeof call.args?.element === 'string' ? findRef(before, call.args.element)?.element : null;
+      const asSection = !!row && !!nav.opensBySection?.(frontApp(before)?.name ?? '', row.role);
+      const checked: ApiCall = asSection ? { tool: 'section.open', args: { section: String(call.args?.element) } } : call;
+      if (checked.tool === 'section.open') ({ ran, after } = await openSection(before, String(checked.args?.section)));
       else ran = (await goTo(call, before)) ?? (await doCall(call, before)) ?? (await systemCall(call));
       if (!ran || ran.error === 'unsupported') return { ok: false, verified: false, changed: false, error: 'unsupported', line: `I can't do ${call.tool} here yet.`, digest: before.digest };
       if (ran.ask) return { ok: false, verified: false, changed: false, error: 'held for a yes', line: ran.ask, digest: before.digest, ask: ran.ask };
@@ -377,7 +387,7 @@ export function createComputerApi(nav: ApiNav) {
         lastField = typeof call.args?.element === 'string' ? call.args.element : before.window?.elements.find((e) => e.focused)?.ref ?? '';
       }
       if (!after) { const again = await nav.readMap(); after = 'error' in again ? before : again; }
-      let result = verifyCall(call, before, after, ran);
+      let result = verifyCall(checked, before, after, ran);
       // The screen settles after a step (a window's minimize animation, a page's new title, a scroll's last frame):
       // an unverified result is read again a few times, a moment apart, before it is said so. How many reads that
       // took, and how long, goes with the result (so a lagging map read shows).
@@ -387,7 +397,7 @@ export function createComputerApi(nav: ApiNav) {
         await nav.sleep(SETTLE_MS);
         const again = await nav.readMap();
         if ('error' in again) break;
-        result = verifyCall(call, before, again, ran);
+        result = verifyCall(checked, before, again, ran);
       }
       const settle = reads ? { settle: { reads, ms: Date.now() - settleFrom } } : {};
       // A step checked by its own read-back (the clipboard, the volume, a file saved) says that, not the map.

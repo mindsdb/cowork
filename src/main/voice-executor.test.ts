@@ -33,6 +33,10 @@ describe('actionFits', () => {
     expect(actionFits(press, p, world({ front: { ...p.front!, app: 'Terminal', window_id: 12 } }))).toMatch(/Terminal/);
     expect(actionFits(press, p, world({ front: { ...p.front!, window_id: 99 } }))).toMatch(/another window/);
     expect(actionFits(press, p, world({ front: { ...p.front!, window_title: 'News' } }))).toMatch(/something else/);
+    // The owner's simple-mode call: Slack's unread badge moved while the step waited; the same page still shows.
+    const slack = world({ front: { ...p.front!, window_title: 'acmehub (Channel) - Northwind - 5 new items - Slack' } });
+    expect(actionFits(press, slack, world({ front: { ...p.front!, window_title: 'acmehub (Channel) - Northwind - 6 new items - Slack' } }))).toBeNull();
+    expect(actionFits(press, slack, world({ front: { ...p.front!, window_title: 'dana-example (DM) - Northwind - 6 new items - Slack' } }))).toMatch(/something else/);
     expect(actionFits(press, p, world({ windows: [{ ...p.windows[0], id: 50 }] }))).toMatch(/closed/);
     expect(actionFits(act('key.press', { target: { app: 'TextEdit' } }), p, p)).toMatch(/not TextEdit/);
     // Main's kinds bring their app up themselves.

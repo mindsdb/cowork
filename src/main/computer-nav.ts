@@ -52,6 +52,7 @@ import { cardsFromStore, createCanvasModel } from './voice-canvas';
 import { createMapReader, type MapLevel } from './computer-map-read';
 import { createComputerApi } from './computer-api-run';
 import { dragShare, type ApiCall } from '../shared/computer-api';
+import { sameStableTitle } from '../shared/computer-map';
 import { desktopLabel, desktopTarget, desktopsSummary, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -1118,6 +1119,27 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
+  /* The window in front as the person sees it, for the simple decider's planning model (the owner's simple-mode call:
+     "send a screenshot of the window along so it sees what we see"): that app's window alone, its longest side at most
+     1024, as JPEG. Only with Screen Recording already on (never a prompt for it), never this app's own window, and
+     held while a password field shows. Never logged or kept. */
+  async function windowShot(app = ''): Promise<{ image?: string; width?: number; height?: number; error?: string }> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!computer.permissions().screen) return { error: needsScreen(deps.appName) };
+    if (app && isOwnApp(app, (await layoutOf(computer))?.raw)) return { error: 'not this app' };
+    try {
+      const answer = await computer.ops.observe({ window: true, elements: false, keep_stop: true, max_edge: 1024, ...(app ? { target_app: app } : { skip_own: true }) });
+      if (answer.frames_held) return { error: heldMessage(answer.frames_held) };
+      const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
+      if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
+      return { image: frame.jpeg_b64, width: frame.width, height: frame.height };
+    } catch {
+      return { error: "I couldn't capture the window." };
+    }
+  }
+
   /** The installed apps' names, for the operator to pick from (no Computer control needed).
       With `running`, the apps with a window come first (the one in front first), by the
       names open_app uses, then the installed ones; this app never, `most` at most:
@@ -1826,6 +1848,7 @@ export function createComputerNav(deps: NavDeps) {
       clipboard: (input) => clipboard(input),
       sleep: (ms) => new Promise((done) => { setTimeout(done, ms); }),
       ...(deps.system ? { system: deps.system } : {}),
+      opensBySection: (app, role) => pointerFirst(app, role),
       os: onPc() ? 'win' : 'mac',
     });
     return computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>;
@@ -2035,13 +2058,15 @@ export function createComputerNav(deps: NavDeps) {
     const started = deps.now();
     let after: PressState | null = null;
     let reads = 0;
+    // Which part changed (app, title, count, focus, value, layers), for the log: never its words.
+    let why = '';
     // What the log needs to tell a click that missed from a check that missed (the owner's 05:24 call): the target's
     // box in the read (frame pixels, centre), the helper's route (hid-events: a hit-tested click; ax-press), the app
     // and title in front before and after, how many reads and how long.
     const about = () => ({
       role: item.role, route: route || null, box: [item.x, item.y, item.w ?? null, item.h ?? null], frame_seq: last?.source === 'app' ? last.frame_seq : null,
       front_before: clip(before.app, 40), title_before: clip(before.title, 80), front_after: after ? clip(after.app, 40) : null, title_after: after ? clip(after.title, 80) : null,
-      count_before: before.count, count_after: after?.count ?? null, reads, ms: deps.now() - started,
+      count_before: before.count, count_after: after?.count ?? null, reads, ms: deps.now() - started, why: why || null,
     });
     // true: it changed; false: nothing changed in time; null: the window couldn't be read (or a stop came), unknown.
     const changedWithin = async (): Promise<boolean | null> => {
@@ -2053,7 +2078,8 @@ export function createComputerNav(deps: NavDeps) {
         if ('error' in read) return null;
         const now = last?.source === 'app' ? last : null;
         after = now ? pressStateOf([...now.items.values()], item, await frontNow()) : after;
-        if (now && after && pressChanged(before, after)) return true;
+        why = now && after ? pressChange(before, after, { opens: pointerUsed && NAV_ROLES.test(item.role) }) : '';
+        if (why) return true;
       } while (deps.now() < until && stops === began0);
       return stops === began0 ? false : null;
     };
@@ -2246,7 +2272,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2299,23 +2325,38 @@ const TEXT_ROLES = /^(?:textfield|textarea|searchfield|combobox|securetextfield)
 export function pointerFirst(app: string, role: string): boolean {
   return CHROMIUM_APPS.test(String(app || '').trim()) && NAV_ROLES.test(String(role || ''));
 }
-export interface PressState { app: string; title: string; focused: string; value: string; layers: string; count: number }
+export interface PressState { app: string; title: string; focused: string; value: string; layers: string; count: number; target?: string }
 /** What a press can change, from a read of the window and the window in front. */
 export function pressStateOf(items: HelperItem[], target: { role: string; name?: string | null }, front: { app?: string; title?: string } | null): PressState {
   const same = items.filter((i) => i.role === target.role && clip(i.name, MAX_LABEL_CHARS) === clip(target.name, MAX_LABEL_CHARS));
   const focused = items.find((i) => i.focused);
   return {
-    app: String(front?.app ?? ''), title: String(front?.title ?? ''),
+    app: String(front?.app ?? ''), title: String(front?.title ?? ''), target: `${target.role}|${clip(target.name, MAX_LABEL_CHARS)}`,
     focused: focused ? `${focused.role}|${clip(focused.name, MAX_LABEL_CHARS)}` : '',
     value: same.length === 1 ? String(same[0].secure ? '' : same[0].value ?? '') : '',
     layers: [...new Set(items.map((i) => `${i.layer ?? ''}|${i.dialog ?? ''}`).filter((l) => l !== '|'))].sort().join(','),
     count: items.length,
   };
 }
-/** Whether the screen changed between two press states (a couple of rows that came or went counts). */
-export function pressChanged(a: PressState, b: PressState): boolean {
-  return a.app !== b.app || a.title !== b.title || a.focused !== b.focused || a.value !== b.value || a.layers !== b.layers || Math.abs(a.count - b.count) >= 2;
+/**
+ * What changed between two press states, or '' (a couple of rows that came or went counts). The focus moving onto the
+ * pressed element itself is no change: a click focuses what it hits, opened or not. A title whose unread badge moved
+ * is the same title. `opens` (a Chromium or Electron app's navigation row, pressed with the pointer): only another
+ * app, another title or rows that came or went show it opened; its own highlight, value or a hover layer never do
+ * (the owner's simple-mode call: a Slack row "verified" with the title and the read unchanged).
+ */
+export function pressChange(a: PressState, b: PressState, { opens = false }: { opens?: boolean } = {}): string {
+  if (a.app !== b.app) return 'app';
+  if (!sameStableTitle(a.title, b.title)) return 'title';
+  if (Math.abs(a.count - b.count) >= 2) return 'count';
+  if (opens) return '';
+  if (a.focused !== b.focused && !(b.focused && b.focused === b.target)) return 'focus';
+  if (a.value !== b.value) return 'value';
+  if (a.layers !== b.layers) return 'layers';
+  return '';
 }
+/** Whether the screen changed between two press states (pressChange). */
+export const pressChanged = (a: PressState, b: PressState, opts: { opens?: boolean } = {}): boolean => Boolean(pressChange(a, b, opts));
 
 /* The pane a scroll means when none is named (the owner's 04:35 call: "scroll up a little" scrolled Slack's sidebar):
    the window's main content, never a sidebar. The sidebar is the leftmost column of five rows or more; the content is
@@ -2434,6 +2475,7 @@ export function registerComputerNav(
       return nav.selectOption(given.n, typeof given.option === 'string' ? given.option.slice(0, 200) : '');
     }
     // computer-map.1: L0, plus the focused window's structure (1) and elements (2); `structure_only` for a census.
+    if (op === 'window_shot') return nav.windowShot(typeof given.app === 'string' ? given.app.trim().slice(0, 120) : '');
     if (op === 'map') return nav.map(given.level === 0 || given.level === 1 ? given.level : 2, given.structure_only === true);
     // computer-api.1: one tool call over the map's refs ({call: {tool, args}, confirmed}); the call is checked there.
     if (op === 'api_call') {

@@ -3,7 +3,7 @@
  * a go-to that picked an untitled window and then said "already in front", and a scroll that went to the sidebar.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChanged, pressStateOf, scrollSized, SCROLL_PAGE, type HelperItem, type NavDeps } from './computer-nav';
+import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChange, pressChanged, pressStateOf, scrollSized, SCROLL_PAGE, type HelperItem, type NavDeps } from './computer-nav';
 import type { RuntimeAction } from './voice-runtime';
 import { isStandardWindow, pickWindow, type HelperAnyWindow } from './computer-screen';
 import type { ComputerOps } from './computer-bridge';
@@ -72,6 +72,19 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
     expect(pointerFirst('Notes Lab', 'row')).toBe(false);
   });
 
+  it("the owner's simple-mode call: a Slack row the pointer only highlighted, while its unread badge moved, is failed as unchanged", async () => {
+    const rows = ROWS.map((i) => ({ ...i }));
+    const w = world('Slack', rows, (c) => {
+      if (c.op === 'el_press') { rows[1].focused = true; rows[1].value = '1'; w.state.title = 'alerts-build - Example Co - 6 new items - Slack'; }
+      return false;
+    });
+    w.state.title = 'alerts-build - Example Co - 5 new items - Slack';
+    await w.nav.planGiven('Slack');
+    const out = await w.nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
+    expect(w.state.clicks.map((c) => c.op)).toEqual(['el_press']);
+    expect(out.results).toMatchObject([{ id: 'p', status: 'failed', code: 'unchanged', verified: false, via: 'pointer' }]);
+  });
+
   it('a control that sends is never pressed a second time, even when nothing seemed to change', async () => {
     const send: HelperItem[] = [{ n: 1, role: 'button', name: 'Archive all', x: 300, y: 300, w: 80, h: 24 }, { n: 2, role: 'button', name: 'Send', x: 400, y: 300, w: 60, h: 24 }];
     const { nav, state } = world('Notes Lab', send, () => false, { askBefore: () => ({ send: false, delete: false, buy: false }) as never });
@@ -101,6 +114,23 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
     expect(pressChanged(base, pressStateOf(ROWS.map((i) => (i.n === 2 ? { ...i, value: '1' } : i)), t, { app: 'Slack', title: 'a' }))).toBe(true);
     expect(pressChanged(base, pressStateOf([...ROWS, { n: 9, role: 'menuitem', name: 'Mute', layer: 'menu', x: 1, y: 1 }], t, { app: 'Slack', title: 'a' }))).toBe(true);
     expect(pressChanged(base, pressStateOf([...ROWS, { n: 9, role: 'row', name: 'x', x: 1, y: 1 }, { n: 10, role: 'row', name: 'y', x: 1, y: 1 }], t, { app: 'Slack', title: 'a' }))).toBe(true);
+  });
+
+  it('the owner\'s simple-mode call: a Slack row pressed by the pointer that only highlighted, or a badge that moved, is no change', () => {
+    const t = { role: 'row', name: 'acme-stats' };
+    const front = (title: string) => ({ app: 'Slack', title });
+    const base = pressStateOf(ROWS, t, front('alerts-build (Channel) - Northwind - 5 new items - Slack'));
+    const self = ROWS.map((i) => (i.n === 2 ? { ...i, focused: true, value: '1' } : i));
+    // Its own focus never counts; for a navigation row by the pointer, its value (highlight) doesn't either.
+    expect(pressChange(base, pressStateOf(ROWS.map((i) => (i.n === 2 ? { ...i, focused: true } : i)), t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')))).toBe('');
+    expect(pressChange(base, pressStateOf(self, t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('');
+    expect(pressChange(base, pressStateOf([...ROWS, { n: 9, role: 'statictext', name: 'tip', layer: 'tooltip', x: 1, y: 1 }], t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('');
+    // The unread badge moving is the same window.
+    expect(pressChange(base, pressStateOf(ROWS, t, front('alerts-build (Channel) - Northwind - 6 new items - Slack')), { opens: true })).toBe('');
+    // The channel opened: its title changed.
+    expect(pressChange(base, pressStateOf(self, t, front('acme-stats (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('title');
+    // Elsewhere the focus moving to something else still counts.
+    expect(pressChange(base, pressStateOf(ROWS.map((i) => (i.n === 3 ? { ...i, focused: true } : i)), t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')))).toBe('focus');
   });
 });
 
@@ -184,5 +214,17 @@ describe('a scroll sized from its pane (the owner: "you scrolled in the right pl
   it('no pane under the point, or a step already in pixels: as it was', () => {
     expect(scrollSized(scroll({ direction: 'down', amount: 1 }), items, { x: 5, y: 5 }).args).toEqual({ direction: 'down', amount: 1 });
     expect(scrollSized(scroll({ direction: 'down', dy: 120 }), items, { x: 600, y: 400 }).args).toEqual({ direction: 'down', dy: 120 });
+  });
+});
+
+describe("the window as the person sees it, for the simple decider (the owner's simple-mode call)", () => {
+  it('the app\'s window alone, at most 1024, only with Screen Recording already on; never a prompt for it', async () => {
+    const w = world('Slack', ROWS, () => false);
+    w.ops.observe.mockImplementationOnce(async () => ({ ok: true, frame: { seq: 1, jpeg_b64: 'QUJD', width: 1024, height: 600 }, elements: null, stopped: null, frames_held: null }) as never);
+    expect(await w.nav.windowShot('Slack')).toEqual({ image: 'QUJD', width: 1024, height: 600 });
+    expect(w.ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ window: true, elements: false, max_edge: 1024, target_app: 'Slack' }));
+    const off = world('Slack', ROWS, () => false, { computer: () => ({ ops: off.ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: false }), dismissConfirm: vi.fn() }) });
+    expect((await off.nav.windowShot('Slack')).image).toBeUndefined();
+    expect(off.ops.observe).not.toHaveBeenCalled();
   });
 });

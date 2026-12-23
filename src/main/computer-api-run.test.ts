@@ -165,6 +165,28 @@ describe('computer-api.1 GO-TO over the map', () => {
     expect(nav.runActions).toHaveBeenCalledTimes(2);
   });
 
+  it("the owner's simple-mode call: a press or click on a Chromium app's navigation row opens it as section.open, checked by the title", async () => {
+    for (const tool of ['press', 'click']) {
+      const { nav, read, sent } = world();
+      const api = createComputerApi({ ...nav, opensBySection: (app, role) => app === 'Chat Example' && role === 'row' });
+      const row = read().window!.elements.find((e) => e.role === 'row' && e.label === 'acmehub_daily_stats')!.ref;
+      const r = await api.run({ tool, args: { element: row } });
+      expect(r).toMatchObject({ ok: true, verified: true, line: 'Now in acmehub_daily_stats – Northwind.' });
+      // The text inside, the one that opens it, first.
+      expect(sent.map((a) => a.kind)).toEqual(['element.press']);
+    }
+  });
+
+  it('a press on a row that only highlighted it, while its unread badge moved, is never said as done', async () => {
+    const { w, nav, read } = world();
+    w.chatTitle = 'general – Northwind – 5 new items';
+    const api = createComputerApi(nav);
+    const base = nav.runActions;
+    nav.runActions = vi.fn(async (actions, goal) => { w.chatTitle = 'general – Northwind – 6 new items'; return base(actions, goal); });
+    const row = read().window!.elements.find((e) => e.role === 'row' && e.label === 'acmehub_daily_stats')!.ref;
+    expect(await api.run({ tool: 'press', args: { element: row } })).toMatchObject({ ok: true, verified: false });
+  });
+
   it('menu.select by ref; dialog.dismiss with a safe button, Escape without one, and a risky button asked first', async () => {
     const { nav, read } = world();
     const api = createComputerApi(nav);

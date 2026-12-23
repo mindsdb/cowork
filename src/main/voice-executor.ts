@@ -12,6 +12,7 @@
  */
 import type { ActionRun, RuntimeAction, SafePoints } from './voice-runtime';
 import type { WorldSnapshot } from './voice-world';
+import { sameStableTitle } from '../shared/computer-map';
 
 /** Characters typed per chunk: a stop lands between chunks. */
 export const TYPE_CHUNK = 24;
@@ -43,8 +44,10 @@ export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null,
   if (windowId !== null) {
     if (!now.windows.some((w) => w.id === windowId) && now.windows.length) return 'the window was closed';
     if (onScreen && now.front?.window_id !== windowId) return now.front?.app && now.front.app !== planned.front?.app ? `${now.front.app} came to the front` : 'another window came to the front';
-    // Same window, another page (a tab switch, a navigation): its elements are not the planned ones.
-    if (onScreen && planned.front?.window_id === windowId && now.front?.window_title !== planned.front?.window_title) return 'the window shows something else now';
+    // Same window, another page (a tab switch, a navigation): its elements are not the planned ones. A title whose
+    // unread badge moved ("5 new items" to "6 new items") still shows the same page (the owner's simple-mode call: every
+    // scroll in Slack failed as "the window changed").
+    if (onScreen && planned.front?.window_id === windowId && !sameStableTitle(now.front?.window_title, planned.front?.window_title)) return 'the window shows something else now';
   }
   if (n !== null) {
     const tableId = String(target.table_id ?? planned.elements?.table_id ?? '');

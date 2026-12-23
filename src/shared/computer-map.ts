@@ -98,6 +98,18 @@ export function mapHash(text: string): string {
  * The session: displays with their desktops, the running apps with their windows (on any desktop, minimized ones
  * too), and the focus. `own` windows (this app's) are left out. `descriptions`: app name (lowercase) -> one line.
  */
+/* The parts of a window title that change on their own: unread counts and "N new items" badges (the owner's simple-mode
+   call: Slack's "… - 5 new items - Slack" moved while a step ran, and the window read as another one). The server's
+   stable_title, mirrored. */
+const VOLATILE_TITLE = /\(\d+\+?\)|\[\d+\+?\]|\b\d+\+? (?:new|unread)(?: (?:items?|messages?|notifications?|mentions?|emails?))?\b|^[^\p{L}\p{N}_]*\d+\+?[^\p{L}\p{N}_]+(?=[\p{L}\p{N}_])|[•●]/giu;
+/** A window title without its volatile parts ("Inbox (3) - Gmail" -> "Inbox - Gmail"): the window's identity. */
+export function stableTitle(title: unknown): string {
+  const text = String(title ?? '').replace(VOLATILE_TITLE, ' ');
+  return text.replace(/(?:\s*[-–—|·:]\s*){2,}/gu, ' - ').split(/\s+/u).filter(Boolean).join(' ').replace(/^[\s\-–—|·:]+|[\s\-–—|·:]+$/gu, '');
+}
+/** Whether two titles name the same thing once their badges are set aside. */
+export const sameStableTitle = (a: unknown, b: unknown): boolean => stableTitle(a).toLowerCase() === stableTitle(b).toLowerCase();
+
 /**
  * Whether the window server's title and Accessibility's are the same window's. A browser's AX title carries its
  * app's name ("Q3 plan - Google Chrome"), the window server's doesn't ("Q3 plan"): every live map read the focus
@@ -105,9 +117,9 @@ export function mapHash(text: string): string {
  */
 export function sameWindowTitle(cg: string, ax: string, app: string): boolean {
   if (!cg || !ax) return false;
-  if (cg === ax) return true;
-  for (const dash of [' - ', ' – ', ' — ']) if (ax === `${cg}${dash}${app}` || (ax.startsWith(`${cg}${dash}`) && app && ax.endsWith(app))) return true;
-  return false;
+  const same = (c: string, x: string) => c === x || [' - ', ' – ', ' — '].some((dash) => x === `${c}${dash}${app}` || (x.startsWith(`${c}${dash}`) && Boolean(app) && x.endsWith(app)));
+  // Read a moment apart, a chat's unread badge may have moved between the two ("5 new items", "(3)").
+  return same(cg, ax) || (Boolean(stableTitle(cg)) && same(stableTitle(cg), stableTitle(ax)));
 }
 
 export function buildSession(raw: RawSession, displays: RawDisplay[], refs: RefTable, { descriptions = {}, focusedTitle = '' }: { descriptions?: Record<string, string>; focusedTitle?: string } = {}): Pick<ComputerMap, 'displays' | 'apps' | 'focus'> {
