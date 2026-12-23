@@ -288,9 +288,11 @@
   },
   "bootStatus": {
     "downloading": "Baixando a atualização mais recente…",
+    "downloadingApp": "Baixando uma atualização. O Cowork será reaberto quando ela estiver pronta.",
     "finishing": "Finalizando…",
     "installing": "Instalando a atualização — o Cowork será reaberto…",
     "signingIn": "Entrando…",
+    "skipUpdate": "Abrir agora e atualizar depois",
     "starting": "Iniciando o motor…",
     "workspace": "Carregando seu espaço de trabalho…"
   },

@@ -373,6 +373,40 @@
       "text": "e9e6b1a59373"
     }
   },
+  "app:bootStatus.downloadingApp": {
+    "de": {
+      "from": "b4f539322eb1",
+      "text": "609da23762ad"
+    },
+    "es": {
+      "from": "b4f539322eb1",
+      "text": "e532f13869b9"
+    },
+    "fr": {
+      "from": "b4f539322eb1",
+      "text": "190a7b5bd60a"
+    },
+    "it": {
+      "from": "b4f539322eb1",
+      "text": "d10c0b4e8ce1"
+    },
+    "ja": {
+      "from": "b4f539322eb1",
+      "text": "0e451391f442"
+    },
+    "ko": {
+      "from": "b4f539322eb1",
+      "text": "685bdb5f26c4"
+    },
+    "pt-BR": {
+      "from": "b4f539322eb1",
+      "text": "44b65bb6d8fd"
+    },
+    "zh-CN": {
+      "from": "b4f539322eb1",
+      "text": "4033939df737"
+    }
+  },
   "app:bootStatus.finishing": {
     "de": {
       "from": "4bc99680df20",
@@ -473,6 +507,40 @@
     "zh-CN": {
       "from": "8b9d3de8ae00",
       "text": "d8712b0d82e6"
+    }
+  },
+  "app:bootStatus.skipUpdate": {
+    "de": {
+      "from": "cf367d8d1620",
+      "text": "dc088750b079"
+    },
+    "es": {
+      "from": "cf367d8d1620",
+      "text": "c9eea3561944"
+    },
+    "fr": {
+      "from": "cf367d8d1620",
+      "text": "8ecb0d845df2"
+    },
+    "it": {
+      "from": "cf367d8d1620",
+      "text": "57a3fb95fde1"
+    },
+    "ja": {
+      "from": "cf367d8d1620",
+      "text": "5a6637dee5b1"
+    },
+    "ko": {
+      "from": "cf367d8d1620",
+      "text": "e7a8135af51c"
+    },
+    "pt-BR": {
+      "from": "cf367d8d1620",
+      "text": "5ae1af675902"
+    },
+    "zh-CN": {
+      "from": "cf367d8d1620",
+      "text": "50dfc0b59234"
     }
   },
   "app:bootStatus.starting": {

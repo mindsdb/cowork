@@ -399,6 +399,7 @@ contextBridge.exposeInMainWorld('antontron', {
   // Resolves once the boot sequence settles; the renderer awaits this before
   // leaving the loading screen so a boot update can't flash the UI (ENG-749).
   awaitBootReady: () => ipcRenderer.invoke(IPC.BOOT_AWAIT_READY),
+  skipLaunchUpdate: () => ipcRenderer.invoke(IPC.BOOT_SKIP_UPDATE),
 
   // App
   getPlatform: () => process.platform,

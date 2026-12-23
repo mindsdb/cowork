@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { WelcomeLoading } from './WelcomeLoading';
+import { coordinateUpdates, EMPTY_UPDATE_INPUT } from '../shared/update-coordinator';
 
 vi.mock('./cowork/components/ui/OrbitMorph', () => ({ default: () => null }));
 
@@ -17,6 +18,23 @@ describe('WelcomeLoading', () => {
     mountAt(0);
     expect(screen.getByRole('status')).toHaveTextContent('Starting the engine…');
     expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+  });
+
+  it('shows the app download it waits on, with a way into the app', () => {
+    const onSkipUpdate = vi.fn();
+    const update = coordinateUpdates({
+      ...EMPTY_UPDATE_INPUT, launchHold: true,
+      shell: { phase: 'downloading', mode: 'auto', channel: 'prod', currentVersion: '1', progress: { percent: 42 } },
+    });
+    mountAt(2000, { update, onSkipUpdate });
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+    fireEvent.click(screen.getByRole('button', { name: 'Open now, update later' }));
+    expect(onSkipUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('offers no way past any other boot step', () => {
+    mountAt(2000, { onSkipUpdate: vi.fn() });
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('holds back its fade-in until the launch has run past the show delay', () => {

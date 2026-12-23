@@ -1020,6 +1020,10 @@ describe('decideBootShellInstall (ENG-2764)', () => {
     expect(decideBootShellInstall({ ...stranded, bytesTransferred: true })).toBe(false);
   });
 
+  it('installs one the launch screen was held for', () => {
+    expect(decideBootShellInstall({ ...stranded, bytesTransferred: true, launchHeld: true })).toBe(true);
+  });
+
   it('respects manual mode as an explicit "never act on your own"', () => {
     expect(decideBootShellInstall({ ...stranded, mode: 'manual' })).toBe(false);
   });

@@ -288,9 +288,11 @@
   },
   "bootStatus": {
     "downloading": "最新のアップデートをダウンロード中…",
+    "downloadingApp": "アップデートをダウンロード中です。準備ができるとCoworkは自動的に再起動します。",
     "finishing": "まもなく完了します…",
     "installing": "アップデートをインストール中です。Coworkは自動的に再起動します…",
     "signingIn": "サインイン中…",
+    "skipUpdate": "今すぐ開いて後でアップデート",
     "starting": "エンジンを起動中…",
     "workspace": "ワークスペースを読み込み中…"
   },

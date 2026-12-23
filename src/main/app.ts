@@ -110,7 +110,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
-import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
+import { getShellAutoUpdateSnapshot, skipLaunchUpdate } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -489,6 +489,10 @@ let bootServerSettled: Promise<void> = Promise.resolve();
 // this via BOOT_AWAIT_READY before leaving the loading screen (ENG-749). Defaults
 // to resolved so paths that never start the updater don't strand the gate.
 let bootUpdateSettled: Promise<void> = Promise.resolve();
+// True once the renderer waits on the launch screen for the boot gate.
+let launchWaiting = false;
+// Starts the updater after setup installs the server; set only on that path.
+let startUpdatesAfterSetup: (() => void) | null = null;
 
 // Ask the running server for its readiness. Reads `config_ready` from /health —
 // the SAME signal the in-app chat gate uses (settings.config_status) — so
@@ -1101,7 +1105,12 @@ function setupIPC() {
     try {
       // runInstaller now also spins up the python server as its final
       // visible step (so the install screen shows "Start Cowork server").
-      return await runInstaller(mainWindow, { shouldAbort: () => state.cancelled });
+      const installed = await runInstaller(mainWindow, { shouldAbort: () => state.cancelled });
+      if (installed) {
+        startUpdatesAfterSetup?.();
+        startUpdatesAfterSetup = null;
+      }
+      return installed;
     } finally {
       if (activeInstall === state) {
         activeInstall = null;
@@ -1938,9 +1947,12 @@ function setupIPC() {
   ipcMain.handle(IPC.BOOT_AWAIT_READY, async () => {
     // The renderer holds the loading screen across this await, so a boot update
     // has already reinstalled/reloaded before the UI routes into the app (ENG-749).
+    launchWaiting = true;
     await awaitBootSettled([bootServerSettled, bootUpdateSettled]);
     return { ready: true };
   });
+
+  ipcMain.handle(IPC.BOOT_SKIP_UPDATE, () => skipLaunchUpdate());
 
   ipcMain.handle(
     IPC.SETTINGS_VALIDATE,
@@ -2495,7 +2507,7 @@ app.whenReady().then(async () => {
   let resolveBootUpdate: () => void = () => {};
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
-  const startUpdates = () => {
+  const startUpdates = ({ atLaunch }: { atLaunch: boolean }) => {
     setUpdateNotifier((payload) => {
       feedServerUpdateStatus(payload);
       mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
@@ -2506,7 +2518,9 @@ app.whenReady().then(async () => {
     // reads the window through a getter, so it does not need one yet.
     const devMode = getDevMode();
     if (app.isPackaged && !devMode) {
-      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone, {
+        atLaunch, launchWaiting: () => launchWaiting,
+      });
     } else if (!app.isPackaged) {
       diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
       bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
@@ -2641,7 +2655,10 @@ app.whenReady().then(async () => {
 
     return 'installed' as const;
   };
-  void startUpdatesAfterBoot({ bootServer, resolveBootServer, startUpdates, bootUpdateDone });
+  void startUpdatesAfterBoot({
+    bootServer, resolveBootServer, startUpdates, bootUpdateDone,
+    onSetupInstalled: (start) => { startUpdatesAfterSetup = start; },
+  });
 
   // Clicking the Dock icon brings back the window that closing hid, or
   // creates one if it is gone.

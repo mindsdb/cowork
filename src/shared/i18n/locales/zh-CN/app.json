@@ -288,9 +288,11 @@
   },
   "bootStatus": {
     "downloading": "正在下载最新更新…",
+    "downloadingApp": "正在下载更新。准备就绪后，Cowork 将重新打开。",
     "finishing": "即将完成…",
     "installing": "正在安装更新，Cowork 将重新打开…",
     "signingIn": "正在登录…",
+    "skipUpdate": "立即打开，稍后更新",
     "starting": "正在启动引擎…",
     "workspace": "正在加载工作区…"
   },
