@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "Esforço: {level}",
     "menu": "Mais ações para {agent}",
-    "actions": "Ações do agente",
     "tabLater": "Este agente abrirá na própria aba de agente quando o Factory tiver abas.",
     "deleteRecords": "Excluir registros…",
     "deleteRecordsOnceStopped": "Excluir registros… (quando pausar ou parar)",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "Excluir os registros de {name}?",
     "removes": "Isso exclui a visualização do chat de {name}, o tempo e o custo dele e a cópia da transcrição dele no Cowork. O item de trabalho, as descobertas, as notas e os PRs dele ficam.",
+    "removesCoordinator": "Isso exclui a visualização do chat de {name}, o tempo e o custo dele e a cópia da transcrição dele no Cowork. As notas dele e os itens de trabalho do projeto ficam.",
     "onlyStopped": "Só é possível excluir os registros de um agente pausado, parado ou encerrado. Um agente em execução pede que você o pause ou pare primeiro.",
     "confirm": "Excluir registros",
     "deleting": "Excluindo…",

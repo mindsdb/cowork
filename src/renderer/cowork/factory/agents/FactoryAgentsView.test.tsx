@@ -616,7 +616,7 @@ describe('the Agents list', () => {
     expect(row('coord')).not.toHaveTextContent(/open \d/);
   });
 
-  it("offers no Open on a coordinator whose project can't open its panel, and Pause and Stop in every coordinator's menu alone", async () => {
+  it("offers no Open on a coordinator whose project can't open its panel, and the rest of the menu on every coordinator", async () => {
     const coordinator = (sessionId: string, projectId: string) => agent(sessionId, null, {
       name: sessionId, flow_agent: 'coordinator', project_id: projectId, pick: { model: 'claude-opus-5-5', launch_mode: 'own_login' },
     });
@@ -625,8 +625,8 @@ describe('the Agents list', () => {
     await screen.findByRole('list', { name: 'Coordinator' });
     await waitFor(() => expect(row('coord-gone')).toBeTruthy());
     expect(within(row('coord-gone')).queryByRole('button', { name: /^Open the coordinator/ })).toBeNull();
-    expect(await menuWords('coord-gone')).toEqual(['Open Terminal', 'Pause', 'Stop']);
-    expect(await menuWords('coord')).toEqual(['Open', 'Open Terminal', 'Pause', 'Stop']);
+    expect(await menuWords('coord-gone')).toEqual(['Open Terminal', 'Pause', 'Stop', 'End agent', 'Delete records… (once it pauses or stops)']);
+    expect(await menuWords('coord')).toEqual(['Open', 'Open Terminal', 'Pause', 'Stop', 'End agent', 'Delete records… (once it pauses or stops)']);
     expect([buttonOf('coord'), buttonOf('coord-gone')]).toEqual([null, null]);
     await userEvent.click(within(row('coord')).getByRole('button', { name: /^Open the coordinator/ }));
     expect(onOpenCoordinator).toHaveBeenCalledExactlyOnceWith('coord');
@@ -1562,6 +1562,26 @@ describe("the Agents list's row menu", () => {
     await userEvent.click(dialog.getByRole('button', { name: 'End agent' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(launch.endAgent).toHaveBeenCalledExactlyOnceWith('a1', []);
+  });
+
+  it("words a coordinator's End and Delete records confirms for an agent with no work item", async () => {
+    state = snapshot({ sessions: [agent('coord', null, {
+      name: 'coordinator', flow_agent: 'coordinator', group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume',
+    })] });
+    render(<Window />);
+    await screen.findByRole('list', { name: 'Coordinator' });
+    await userEvent.click((await rowMenu('coord')).getByRole('menuitem', { name: 'End agent' }));
+    const end = within(await screen.findByRole('dialog', { name: 'End Coordinator?' }));
+    expect(end.getByText('Its project’s work items keep going. You can start a new coordinator from the coordinator’s panel.')).toBeVisible();
+    await userEvent.click(end.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await userEvent.click((await rowMenu('coord')).getByRole('menuitem', { name: 'Delete records…' }));
+    const remove = within(await screen.findByRole('dialog', { name: 'Delete Coordinator’s records?' }));
+    expect(remove.getByText('This deletes Coordinator’s chat view, its time and cost, and Cowork’s copy of its transcript. '
+      + 'Its notes and its project’s work items stay.')).toBeVisible();
+    await userEvent.click(remove.getByRole('button', { name: 'Delete records' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deletedRecords).toEqual(['coord']);
   });
 
   it("deletes a stopped agent's records behind their confirm, and its row then says so without waiting for a frame", async () => {

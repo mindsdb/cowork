@@ -323,9 +323,12 @@ describe('Factory ask cards', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
     view.rerender(list([{ ...base, repeatedly_asking: true }]));
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(stop).toHaveBeenCalledExactlyOnceWith(base.session_id, false, true);
+    expect(stop).toHaveBeenCalledExactlyOnceWith(base.session_id, false, false);
     expect(screen.getByText('Stop requested')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    /* A second press, as a double click sends, leaves the waiting Stop as it is. */
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(stop.mock.calls).toEqual([[base.session_id, false, false], [base.session_id, false, false]]);
     expect(onAnswer).not.toHaveBeenCalled();
   });
 

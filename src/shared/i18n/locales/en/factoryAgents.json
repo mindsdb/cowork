@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "Effort: {level}",
     "menu": "More for {agent}",
-    "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
     "deleteRecords": "Delete records…",
     "deleteRecordsOnceStopped": "Delete records… (once it pauses or stops)",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "Delete {name}’s records?",
     "removes": "This deletes {name}’s chat view, its time and cost, and Cowork’s copy of its transcript. The work item, its findings, its notes and its PRs stay.",
+    "removesCoordinator": "This deletes {name}’s chat view, its time and cost, and Cowork’s copy of its transcript. Its notes and its project’s work items stay.",
     "onlyStopped": "Only a paused, stopped or ended agent’s records can be deleted. A running agent asks you to pause or stop it first.",
     "confirm": "Delete records",
     "deleting": "Deleting…",

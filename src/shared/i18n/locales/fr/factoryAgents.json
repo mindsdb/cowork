@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "Effort : {level}",
     "menu": "Plus d’actions pour {agent}",
-    "actions": "Actions de l’agent",
     "tabLater": "Cet agent s’ouvrira dans son onglet d’agent quand Factory aura des onglets.",
     "deleteRecords": "Supprimer les enregistrements…",
     "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois en pause ou arrêté)",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "Supprimer les enregistrements de {name} ?",
     "removes": "Cela supprime la vue du chat de {name}, son temps et son coût, et la copie de sa transcription dans Cowork. L’élément de travail, ses résultats, ses notes et ses PR restent.",
+    "removesCoordinator": "Cela supprime la vue du chat de {name}, son temps et son coût, et la copie de sa transcription dans Cowork. Ses notes et les éléments de travail de son projet restent.",
     "onlyStopped": "Seuls les enregistrements d’un agent en pause, arrêté ou terminé peuvent être supprimés. Un agent en cours d’exécution vous demande d’abord de le mettre en pause ou de l’arrêter.",
     "confirm": "Supprimer les enregistrements",
     "deleting": "Suppression en cours…",

@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "推論の強度: {level}",
     "menu": "{agent}のその他の操作",
-    "actions": "エージェントの操作",
     "tabLater": "このエージェントは、Factoryにタブが追加されるとエージェントタブで開きます。",
     "deleteRecords": "記録を削除…",
     "deleteRecordsOnceStopped": "記録を削除…（一時停止または停止後）",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "{name}の記録を削除しますか？",
     "removes": "{name}のチャット表示、時間とコスト、Coworkにあるトランスクリプトのコピーを削除します。作業項目、調査結果、メモ、PRは残ります。",
+    "removesCoordinator": "{name}のチャット表示、時間とコスト、Coworkにあるトランスクリプトのコピーを削除します。メモとプロジェクトの作業項目は残ります。",
     "onlyStopped": "記録を削除できるのは、一時停止、停止、または終了したエージェントだけです。実行中のエージェントの場合は、先に一時停止または停止するよう求められます。",
     "confirm": "記録を削除",
     "deleting": "削除しています…",

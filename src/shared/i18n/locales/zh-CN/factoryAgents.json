@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "推理强度：{level}",
     "menu": "{agent} 的更多操作",
-    "actions": "智能体操作",
     "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",
     "deleteRecords": "删除记录…",
     "deleteRecordsOnceStopped": "删除记录…（暂停或停止后）",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "删除 {name} 的记录？",
     "removes": "这会删除 {name} 的聊天视图、时间和费用，以及 Cowork 保存的转录副本。工作项、其发现、备注和 PR 会保留。",
+    "removesCoordinator": "这会删除 {name} 的聊天视图、时间和费用，以及 Cowork 保存的转录副本。其备注和项目的工作项会保留。",
     "onlyStopped": "只能删除已暂停、已停止或已结束的智能体的记录。正在运行的智能体会请你先暂停或停止它。",
     "confirm": "删除记录",
     "deleting": "正在删除…",

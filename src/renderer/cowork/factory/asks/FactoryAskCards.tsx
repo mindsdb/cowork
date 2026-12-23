@@ -135,8 +135,10 @@ function heldAfterHolders(rows: readonly FactoryAsk[], pinned: FactoryAsk | unde
 function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; disconnected?: boolean }) {
   const { t } = useTranslation('factory');
   const { state, verb, stop } = useStopRequests(sessionId);
+  /* The ask stays open for an answer, so a second press never interrupts the
+     Stop that waits for it. */
   return <>
-    <Button size="sm" disabled={disconnected || state === 'sending'} onClick={() => { void stop(); }}>{t('stop.actions.stop_now')}</Button>
+    <Button size="sm" disabled={disconnected || state === 'sending'} onClick={() => { void stop({ interruptPending: false }); }}>{t('stop.actions.stop_now')}</Button>
     <StopNowResult state={state} verb={verb} className="factory-asks__stop-result" />
   </>;
 }

@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "Aufwand: {level}",
     "menu": "Weitere Aktionen für {agent}",
-    "actions": "Agentenaktionen",
     "tabLater": "Dieser Agent öffnet sich in seinem Agenten-Tab, sobald Factory Tabs hat.",
     "deleteRecords": "Einträge löschen…",
     "deleteRecordsOnceStopped": "Einträge löschen… (sobald er pausiert oder gestoppt ist)",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "Einträge von {name} löschen?",
     "removes": "Dadurch werden die Chatansicht von {name}, seine Zeit und Kosten und die Kopie seines Transkripts in Cowork gelöscht. Das Arbeitselement, seine Ergebnisse, seine Notizen und seine PRs bleiben.",
+    "removesCoordinator": "Dadurch werden die Chatansicht von {name}, seine Zeit und Kosten und die Kopie seines Transkripts in Cowork gelöscht. Seine Notizen und die Arbeitselemente seines Projekts bleiben.",
     "onlyStopped": "Nur die Einträge eines pausierten, gestoppten oder beendeten Agenten können gelöscht werden. Ein laufender Agent bittet Sie, ihn zuerst zu pausieren oder zu stoppen.",
     "confirm": "Einträge löschen",
     "deleting": "Wird gelöscht…",

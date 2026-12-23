@@ -513,7 +513,7 @@ export function FactoryAgentsView({
           agent={agent} asks={snapshot?.open_asks ?? NO_ASKS} changeWaits={changeWaits.has(agent.session_id)} mindsHubAccess={mindsHubAccess.get(agent.session_id)}
           projectName={projectName} now={now} models={models}
           onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
-          onOpenAgent={onOpenAgent} />)}
+          onOpenAgent={onOpenAgent} onEnd={setEnding} onDeleteRecords={setDeleting} />)}
       </AgentsGroup>}
       <CollectionState loading={load.loading || prefs.loading} total={list.total} shown={list.shown} skeleton="group"
         noMatchTitle={t('load.noMatch')} clearLabel={t('load.clearFilters')}
@@ -533,11 +533,11 @@ export function FactoryAgentsView({
     </div>}
     {pausingAll && <StopAllDialog onClose={() => setPausingAll(false)} />}
     {ending && <EndAgentConfirm key={ending.session_id} sessionId={ending.session_id} name={agentTitle(t, ending)}
-      handle={ending.name} onClose={() => setEnding(null)} />}
+      handle={ending.name} coordinator={isCoordinator(ending)} onClose={() => setEnding(null)} />}
     {/* Closing the confirm also forgets the failure it showed, so the list
         names only a failure that answered after the confirm closed. */}
     {deleting && <DeleteRecordsConfirm key={deleting.session_id} sessionId={deleting.session_id}
-      name={agentTitle(t, deleting)} deletes={deletes} onClose={() => {
+      name={agentTitle(t, deleting)} coordinator={isCoordinator(deleting)} deletes={deletes} onClose={() => {
         deletes.dismiss(deleting.session_id);
         setDeleting(null);
       }} />}

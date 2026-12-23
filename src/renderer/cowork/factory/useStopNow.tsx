@@ -15,7 +15,7 @@ import { INACTIVE_SESSION_STATES } from './inbox/inboxModel';
 export type StopNowState = 'ready' | 'sending' | 'accepted' | 'failed';
 
 export interface StopNowOptions {
-  /* Force stop, after the sidecar offered it. */
+  /* Stop with Ctrl+C, after Esc didn't end the turn. */
   force?: boolean;
   /* Also interrupts a Stop that waits for the agent's tool to finish. */
   interruptPending?: boolean;

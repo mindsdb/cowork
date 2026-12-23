@@ -272,15 +272,16 @@ interface RowActionsProps extends RowButtonProps {
   /* Whether the row's agent can resume, which the menu offers while the
      button is Answer. */
   resumable: boolean;
-  /* The menu's last group, under Pause and Stop. */
-  after?: readonly MoreMenuItem[];
+  /* End agent and Delete records…, the menu's last group. */
+  onEnd: (agent: InboxAgent) => void;
+  onDeleteRecords: (agent: InboxAgent) => void;
 }
 
 /* The row's button and its menu, on fixed columns. A button that is Answer
    leaves Resume to the menu. The menu's Pause and Stop
    show their hint in Cowork's tooltip bubble left of the menu, and a screen
    reader hears it as the item's description, from the row's hidden copies. */
-function RowActions({ items, resumable, after = [], ...button }: RowActionsProps) {
+function RowActions({ items, resumable, onEnd, onDeleteRecords, ...button }: RowActionsProps) {
   const { t } = useTranslation('factoryAgents');
   const { t: factoryT } = useTranslation('factory');
   const { agent, title, requests, onResume, resuming } = button;
@@ -293,12 +294,18 @@ function RowActions({ items, resumable, after = [], ...button }: RowActionsProps
   });
   const controls = [
     resumable && button.button?.kind === 'answer' && {
-      id: 'resume', label: agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume'), disabled: resuming,
+      id: 'resume', label: agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume'), disabled: resuming, offReason: undefined,
       onClick: () => { if (menu) onResume(menu); },
     },
     offersPause(agent) && control('pause', () => { void requests.pause(); }),
     offersStop(agent) && control('stop', () => { void requests.stop(stopOptions(agent)); }),
   ].filter(item => item !== false);
+  const after: MoreMenuItem[] = [
+    ...(agent.group !== 'ended' ? [{ id: 'end', label: t('end.confirm'), danger: true, onClick: () => onEnd(agent) }] : []),
+    canDeleteRecords(agent)
+      ? { id: 'delete-records', label: t('row.deleteRecords'), danger: true, onClick: () => onDeleteRecords(agent) }
+      : { id: 'delete-records', label: t('row.deleteRecordsOnceStopped'), disabled: true, offReason: undefined },
+  ];
   const divided = [items, controls, after].filter(group => group.length > 0)
     .flatMap((group, at) => at === 0 ? group : [{ id: `divider-${at}`, divider: true }, ...group]);
   return <>
@@ -463,12 +470,7 @@ export function AgentRow({
           { id: 'open', label: t('row.open'), onClick: open },
           ...(!quiet && hasTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
         ]}
-        after={[
-          ...(agent.group !== 'ended' ? [{ id: 'end', label: t('end.confirm'), danger: true, onClick: () => onEnd(agent) }] : []),
-          canDeleteRecords(agent)
-            ? { id: 'delete-records', label: t('row.deleteRecords'), danger: true, onClick: () => onDeleteRecords(agent) }
-            : { id: 'delete-records', label: t('row.deleteRecordsOnceStopped'), disabled: true },
-        ]} />
+        onEnd={onEnd} onDeleteRecords={onDeleteRecords} />
     </>}
     detail={detail} />{resume.popover}
     {answering && <ClaudeTrustWaitQuestion projectId={agent.project_id} sessionId={agent.session_id} agentName={title}
@@ -553,10 +555,12 @@ export interface CoordinatorRowProps {
   onOpen?: (sessionId: string) => void;
   /* Opens the coordinator's Terminal, for Open Terminal. */
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
+  onEnd: (agent: InboxAgent) => void;
+  onDeleteRecords: (agent: InboxAgent) => void;
 }
 
 export function CoordinatorRow({
-  rowRef, agent, changeWaits = false, asks = [], mindsHubAccess, projectName, now, models, onOpen, onOpenAgent,
+  rowRef, agent, changeWaits = false, asks = [], mindsHubAccess, projectName, now, models, onOpen, onOpenAgent, onEnd, onDeleteRecords,
 }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -614,7 +618,8 @@ export function CoordinatorRow({
       items={[
         ...(onOpen ? [{ id: 'open', label: t('row.open'), onClick: () => onOpen(agent.session_id) }] : []),
         ...(hasTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
-      ]} />}
+      ]}
+      onEnd={onEnd} onDeleteRecords={onDeleteRecords} />}
     detail={second ? <>
       {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
       {watch && <span className="factory-agents__note text-warning-text">{watch}</span>}

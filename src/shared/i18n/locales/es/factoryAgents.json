@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "Esfuerzo: {level}",
     "menu": "Más acciones para {agent}",
-    "actions": "Acciones del agente",
     "tabLater": "Este agente se abrirá en su pestaña de agente cuando Factory tenga pestañas.",
     "deleteRecords": "Eliminar registros…",
     "deleteRecordsOnceStopped": "Eliminar registros… (cuando se pause o se detenga)",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "¿Eliminar los registros de {name}?",
     "removes": "Esto elimina la vista de chat de {name}, su tiempo y costo, y la copia de su transcripción en Cowork. El elemento de trabajo, sus hallazgos, sus notas y sus PR se quedan.",
+    "removesCoordinator": "Esto elimina la vista de chat de {name}, su tiempo y costo, y la copia de su transcripción en Cowork. Sus notas y los elementos de trabajo de su proyecto se quedan.",
     "onlyStopped": "Solo se pueden eliminar los registros de un agente pausado, detenido o finalizado. Un agente en ejecución te pide que lo pauses o lo detengas primero.",
     "confirm": "Eliminar registros",
     "deleting": "Eliminando…",

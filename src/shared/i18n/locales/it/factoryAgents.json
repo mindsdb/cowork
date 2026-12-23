@@ -79,7 +79,6 @@
     "separator": " · ",
     "effort": "Impegno: {level}",
     "menu": "Altre azioni per {agent}",
-    "actions": "Azioni dell’agente",
     "tabLater": "Questo agente si aprirà nella sua scheda agente quando Factory avrà le schede.",
     "deleteRecords": "Elimina record…",
     "deleteRecordsOnceStopped": "Elimina record… (quando va in pausa o si ferma)",
@@ -218,6 +217,7 @@
   "deleteRecords": {
     "title": "Eliminare i record di {name}?",
     "removes": "Vengono eliminati la vista della chat di {name}, il suo tempo e costo e la copia della sua trascrizione in Cowork. L’elemento di lavoro, i suoi risultati, le sue note e le sue PR restano.",
+    "removesCoordinator": "Vengono eliminati la vista della chat di {name}, il suo tempo e costo e la copia della sua trascrizione in Cowork. Le sue note e gli elementi di lavoro del suo progetto restano.",
     "onlyStopped": "Si possono eliminare solo i record di un agente in pausa, arrestato o terminato. Un agente in esecuzione ti chiede prima di metterlo in pausa o arrestarlo.",
     "confirm": "Elimina record",
     "deleting": "Eliminazione in corso…",

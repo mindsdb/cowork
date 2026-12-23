@@ -175,7 +175,7 @@ describe('an Agents row', () => {
       flow_agent: kind === 'coordinator' ? 'coordinator' : 'build',
     });
     const row = (fields: Partial<InboxAgent>) => kind === 'agent' ? rowOf({ ...quiet, ...fields })
-      : <ListGroup aria-label="The coordinator"><CoordinatorRow agent={{ ...quiet, ...fields }} now={NOW} models={undefined} /></ListGroup>;
+      : <ListGroup aria-label="The coordinator"><CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={{ ...quiet, ...fields }} now={NOW} models={undefined} /></ListGroup>;
     const view = render(row({}));
     const detail = () => view.container.querySelector('.factory-row__detail');
     expect(detail()).toBeNull();
@@ -510,7 +510,7 @@ describe('an Agents row', () => {
       .toHaveTextContent('MindsHub access ended: your sign-in or organization changed.');
     view.unmount();
     render(<ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={agent('coord', null, { flow_agent: 'coordinator', group: 'working', state: 'working', launched_at: minutesAgo(30) })}
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={agent('coord', null, { flow_agent: 'coordinator', group: 'working', state: 'working', launched_at: minutesAgo(30) })}
         mindsHubAccess={{ kind: 'ended' }} now={NOW} models={undefined} />
     </ListGroup>);
     const coordinator = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
@@ -1188,14 +1188,14 @@ describe("the coordinator's row", () => {
   const detail = () => detailOf('coord');
   const ownLine = () => lineOf('coord')?.textContent ?? null;
   const show = (row: InboxAgent) => render(<ListGroup aria-label="The coordinator">
-    <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
+    <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
   </ListGroup>);
 
   /* A coordinator whose project was deleted keeps the Claude path its pick
      stored, with no model and no effort, as the sidecar's row holds it. */
   it('names the Claude path of an ended coordinator whose project and model are gone', () => {
     render(<ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={coordinator({ group: 'ended', state: 'done', line_code: 'done',
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={coordinator({ group: 'ended', state: 'done', line_code: 'done',
         pick: { model: null, effort: null, launch_mode: 'own_login' } })}
         projectName={() => undefined} now={NOW} models={undefined} onOpen={vi.fn()} />
     </ListGroup>);
@@ -1213,7 +1213,7 @@ describe("the coordinator's row", () => {
     const stop = onFactoryAgentPageSelection(opened);
     const onOpen = vi.fn();
     render(<ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={coordinator({ harness: 'codex_tab', pick: { model: null }, watch_level: 'telemetry',
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={coordinator({ harness: 'codex_tab', pick: { model: null }, watch_level: 'telemetry',
         watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal' })}
         projectName={() => 'general'} now={NOW} models={undefined} onOpen={onOpen} />
     </ListGroup>);
@@ -1236,14 +1236,14 @@ describe("the coordinator's row", () => {
   it('offers no Open while no coordinator panel can open it, and Answer opens its terminal', async () => {
     const onOpenAgent = vi.fn();
     render(<ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' })}
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' })}
         projectName={() => 'general'} now={NOW} models={undefined} onOpenAgent={onOpenAgent} />
     </ListGroup>);
     expect(screen.getByText('Coordinator')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Open/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Answer Coordinator' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('coord', true);
-    expect(outline(await openMenu('Coordinator'))).toEqual(['Open Terminal', '-', 'Pause', 'Stop']);
+    expect(outline(await openMenu('Coordinator'))).toEqual(['Open Terminal', '-', 'Pause', 'Stop', '-', 'End agent', 'Delete records… (once it pauses or stops)']);
   });
 
   it('opens its own page from Answer, or its terminal when the row says so', async () => {
@@ -1251,7 +1251,7 @@ describe("the coordinator's row", () => {
     const onOpenAgent = vi.fn();
     const needsYou = coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' });
     const rowWith = (row: InboxAgent) => <ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={row} asks={[ask('ask-1', { session_id: 'coord', kind: 'question' })]} now={NOW} models={undefined}
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={row} asks={[ask('ask-1', { session_id: 'coord', kind: 'question' })]} now={NOW} models={undefined}
         onOpen={onOpen} onOpenAgent={onOpenAgent} />
     </ListGroup>;
     const view = render(rowWith(needsYou));
@@ -1265,7 +1265,7 @@ describe("the coordinator's row", () => {
 
   it("names an Anton coordinator's MindsHub model by the name Cowork's composer gives it", () => {
     render(<ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={coordinator({ harness: 'anton', group: 'idle', state: 'idle', line_code: 'idle',
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={coordinator({ harness: 'anton', group: 'idle', state: 'idle', line_code: 'idle',
         pick: { model: 'sonnet-5-5', effort: 'medium' } })} projectName={() => 'general'} now={NOW}
         models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }]} />
     </ListGroup>);
@@ -1321,7 +1321,7 @@ describe("the coordinator's row", () => {
     show(coordinator({ group: 'working', state: 'working', line_code: 'working' }));
     expect(buttonsOf('coord')).toEqual([]);
     const menu = await openMenu('Coordinator');
-    expect(outline(menu)).toEqual(['Open', 'Open Terminal', '-', 'Pause', 'Stop']);
+    expect(outline(menu)).toEqual(['Open', 'Open Terminal', '-', 'Pause', 'Stop', '-', 'End agent', 'Delete records… (once it pauses or stops)']);
     expect(within(menu).getByRole('menuitem', { name: 'Pause' })).toHaveAccessibleDescription(PAUSE_HINT);
     expect(within(menu).getByRole('menuitem', { name: 'Stop' })).toHaveAccessibleDescription(STOP_HINT);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Pause' }));
@@ -1329,6 +1329,22 @@ describe("the coordinator's row", () => {
     expect(stopNow).not.toHaveBeenCalled();
     await userEvent.click(within(await openMenu('Coordinator')).getByRole('menuitem', { name: 'Stop' }));
     expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', false, true);
+  });
+
+  it('ends from its menu until it has ended, and deletes its records once it stopped or ended', async () => {
+    const onEnd = vi.fn();
+    const onDeleteRecords = vi.fn();
+    const rowWith = (row: InboxAgent) => <ListGroup aria-label="The coordinator">
+      <CoordinatorRow agent={row} now={NOW} models={undefined} onOpen={vi.fn()} onEnd={onEnd} onDeleteRecords={onDeleteRecords} />
+    </ListGroup>;
+    const stopped = coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume' });
+    const view = render(rowWith(stopped));
+    await userEvent.click(within(await openMenu('Coordinator')).getByRole('menuitem', { name: 'End agent' }));
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(stopped);
+    await userEvent.click(within(await openMenu('Coordinator')).getByRole('menuitem', { name: 'Delete records…' }));
+    expect(onDeleteRecords).toHaveBeenCalledExactlyOnceWith(stopped);
+    view.rerender(rowWith(coordinator({ group: 'ended', state: 'done', line_code: 'done' })));
+    expect(outline(await openMenu('Coordinator'))).toEqual(['Open', '-', 'Delete records…']);
   });
 
   describe("while a pause or a Stop of it hasn't finished", () => {
@@ -1410,10 +1426,10 @@ describe("the coordinator's row", () => {
     it('keeps its line in place when its button goes', () => {
       const props = { projectName: () => 'general', now: NOW, models: undefined, onOpen: vi.fn() };
       const forced = pausing({ state: 'working', line_code: 'stop_force_offered', action_code: 'force_stop' });
-      const view = render(<ListGroup aria-label="The coordinator"><CoordinatorRow agent={forced} {...props} /></ListGroup>);
+      const view = render(<ListGroup aria-label="The coordinator"><CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={forced} {...props} /></ListGroup>);
       const line = lineOf('coord');
       expect(buttonsOf('coord')).toEqual(['Stop Coordinator']);
-      view.rerender(<ListGroup aria-label="The coordinator"><CoordinatorRow agent={{ ...forced, action_code: null }} {...props} /></ListGroup>);
+      view.rerender(<ListGroup aria-label="The coordinator"><CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={{ ...forced, action_code: null }} {...props} /></ListGroup>);
       expect(lineOf('coord')).toBe(line);
       expect(ownLine()).toBe('Esc didn’t stop the turn');
       expect(buttonsOf('coord')).toEqual([]);
@@ -1479,7 +1495,7 @@ describe("the coordinator's row", () => {
     expect(coordinatorsDot([live], lit)).toBe('needs_you');
     expect(changeCardCoordinators([live], [change('p1', 'answered')]).size).toBe(0);
     render(<ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={live} changeWaits asks={[change('p1')]} projectName={() => 'general'} now={NOW} models={undefined} />
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={live} changeWaits asks={[change('p1')]} projectName={() => 'general'} now={NOW} models={undefined} />
     </ListGroup>);
     /* The card waits on the user, so the working coordinator reads as waiting, and its line names the card. */
     expect(chipOf('coord')).toHaveAttribute('data-state', 'needs_you');
@@ -1493,7 +1509,7 @@ describe("the coordinator's row", () => {
     const onOpenAgent = vi.fn();
     const change = ask('change-p1', { kind: 'work_item_change', project_id: 'p1', state: 'open', answerable_in: ['inbox'] });
     render(<ListGroup aria-label="The coordinator">
-      <CoordinatorRow agent={coordinator({ group: 'working', state: 'working', line_code: 'working', watch_action_code: 'open_terminal' })}
+      <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={coordinator({ group: 'working', state: 'working', line_code: 'working', watch_action_code: 'open_terminal' })}
         changeWaits asks={[change]} projectName={() => 'general'} now={NOW} models={undefined} onOpen={onOpen} onOpenAgent={onOpenAgent} />
     </ListGroup>);
     await userEvent.click(screen.getByRole('button', { name: 'Answer Coordinator' }));
@@ -1561,7 +1577,7 @@ describe("an agent's queue under its row", () => {
     render(<SendQueueStoreProvider value={store}>
       {rowOf(build)}
       <ListGroup aria-label="The coordinator">
-        <CoordinatorRow agent={agent('coord', null, { name: 'coordinator', flow_agent: 'coordinator' })} now={NOW} models={undefined} />
+        <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={agent('coord', null, { name: 'coordinator', flow_agent: 'coordinator' })} now={NOW} models={undefined} />
       </ListGroup>
     </SendQueueStoreProvider>);
     await settle();

@@ -194,7 +194,7 @@ describe("the coordinator's row while it waits to trust a folder", () => {
   const onOpenAgent = vi.fn();
   beforeEach(() => { onOpen.mockClear(); onOpenAgent.mockClear(); });
   const coordinatorRow = (row: InboxAgent) => <ListGroup aria-label="The coordinator">
-    <CoordinatorRow agent={row} now={NOW} models={undefined} onOpen={onOpen} onOpenAgent={onOpenAgent} />
+    <CoordinatorRow onEnd={vi.fn()} onDeleteRecords={vi.fn()} agent={row} now={NOW} models={undefined} onOpen={onOpen} onOpenAgent={onOpenAgent} />
   </ListGroup>;
 
   it("names the folder on its line, with Answer as its button, which opens the Project's question for the coordinator", async () => {
