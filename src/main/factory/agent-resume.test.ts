@@ -34,13 +34,13 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
   const onReceipt = vi.fn<(id: string) => number>(() => 204);
   const signals = new Map<string, ResumeSignal>();
   const typingContext = vi.fn<(id: string) => Record<string, unknown>>(() => ({ asked_since_prompt: false, recent_prompts: [] }));
-  const processes = new Map<string, { info: HostedAgentInfo; relaunched: boolean }>();
+  const processes = new Map<string, { info: HostedAgentInfo; relaunched: boolean; resumeSeq: number }>();
   for (const who of [agent, coordinator]) {
     if (!who) continue;
     signals.set(who.session_id, { ...who });
     processes.set(who.session_id, { info: {
       running: true, sessionId: who.session_id, launchSeq: who.launch_seq, harness: 'claude_code',
-    } as HostedAgentInfo, relaunched: false });
+    } as HostedAgentInfo, relaunched: false, resumeSeq: who.launch_seq });
   }
   const connection = { origin: 'http://127.0.0.1:26866', headers: {}, generation: 'one', storeKey: 'u/o', current: () => current };
   const confirmations: unknown[] = [];
@@ -65,13 +65,13 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
     return Response.json(preview);
   };
   const terminal = (id: string) => ({ id, inputMark: () => 0, typedSince: () => false, keyAgeMs: () => Infinity, running: () => true, write: vi.fn(async () => false) }) as unknown as TypingTerminal;
-  const relaunch = vi.fn(async (id: string) => {
+  const relaunch = vi.fn<ResumeDependencies['launcher']['relaunch']>(async (id) => {
     const prior = processes.get(id)!;
-    processes.set(id, { ...prior, info: { ...prior.info, running: true, launchSeq: 13 }, relaunched: true });
+    processes.set(id, { ...prior, info: { ...prior.info, running: true, launchSeq: 13 }, relaunched: true, resumeSeq: 13 });
     signals.set(id, { ...signals.get(id)!, launch_seq: 13, turn_seq: 0 });
     if (id === preview.agent.session_id) preview = { ...preview, agent: { ...preview.agent, launch_seq: 13, turn_seq: 0 } };
     else if (preview.coordinator) preview = { ...preview, coordinator: { ...preview.coordinator, launch_seq: 13, turn_seq: 0 } };
-    return { ok: true as const };
+    return { ok: true as const, ...(prior.info.harness === 'codex_tab' && { codexLaunchSeq: 13 }) };
   });
   const deps: ResumeDependencies = {
     launcher: { resumeProcess: id => processes.get(id) ?? null, relaunch, typingTerminal: terminal },
@@ -320,9 +320,64 @@ describe('explicit resume from a note', () => {
   it('opens a relaunched Codex terminal for manual continuation without inserting text', async () => {
     const h = harness(target('worker', { harness: 'codex_tab' }));
     const proc = h.processes.get('worker')!;
-    h.processes.set('worker', { info: { ...proc.info, harness: 'codex_tab' }, relaunched: true });
+    h.processes.set('worker', { ...proc, info: { ...proc.info, harness: 'codex_tab' }, relaunched: true });
     await h.previewStoppedAgent('worker');
     expect(await h.click()).toEqual({ ok: false, reason: 'open_terminal', session_id: 'worker' });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  function stoppedCodex() {
+    const h = harness(target('worker', { harness: 'codex_tab', hook_ready: false }));
+    const info: HostedAgentInfo = { ...h.processes.get('worker')!.info, harness: 'codex_tab', running: false, resumable: true, exitCode: 1 };
+    h.processes.set('worker', { info, relaunched: true, resumeSeq: 12 });
+    return { h, info };
+  }
+
+  it('retries the confirmed launch even when the previous setup left an older exited terminal', async () => {
+    const { h, info } = stoppedCodex();
+    h.processes.set('worker', { info: { ...info, launchSeq: 11 }, relaunched: true, resumeSeq: 12 });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: false, reason: 'open_terminal', session_id: 'worker' });
+    expect(h.relaunch).toHaveBeenCalledExactlyOnceWith('worker', expect.objectContaining({ seq: 12, intent: 'resume' }));
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unrelated older exit', 11, false],
+    ['a newer failed setup', 13, false],
+    ['a newer running process', 13, true],
+  ] as const)('refuses a confirmation against %s', async (_case, resumeSeq, running) => {
+    const { h, info } = stoppedCodex();
+    h.processes.set('worker', { info: { ...info, running, launchSeq: resumeSeq }, relaunched: true, resumeSeq });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toMatchObject({ reason: 'stale' });
+    expect(h.deps.stopPrevious).not.toHaveBeenCalled();
+    expect(h.relaunch).not.toHaveBeenCalled();
+  });
+
+  it.each(['before', 'after'] as const)('opens the refused Codex terminal when it exits %s registration finishes', async timing => {
+    const { h, info } = stoppedCodex();
+    h.relaunch.mockImplementationOnce(async () => {
+      h.processes.set('worker', { info: { ...info, launchSeq: 13 }, relaunched: true, resumeSeq: 13 });
+      return timing === 'before' ? { ok: false, reason: 'exited', codexLaunchSeq: 13 } : { ok: true, codexLaunchSeq: 13 };
+    });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: false, reason: 'open_terminal', session_id: 'worker' });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+    expect(h.receipts).toEqual([]);
+  });
+
+  it.each(['old', 'new', 'disconnected', 'no spawn'] as const)('never opens the wrong Codex terminal (%s)', async scenario => {
+    const { h, info } = stoppedCodex();
+    h.relaunch.mockImplementationOnce(async () => {
+      if (scenario === 'no spawn') return { ok: false, reason: 'files_failed' };
+      const seq = scenario === 'old' ? 12 : scenario === 'new' ? 14 : 13;
+      h.processes.set('worker', { info: { ...info, launchSeq: seq }, relaunched: true, resumeSeq: seq });
+      if (scenario === 'disconnected') h.disconnect();
+      return { ok: false, reason: 'exited', codexLaunchSeq: 13 };
+    });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toMatchObject({ reason: scenario === 'old' || scenario === 'new' ? 'stale' : 'unavailable' });
     expect(typeStopPrompt).not.toHaveBeenCalled();
   });
 

@@ -253,10 +253,29 @@ describe('the ask-first keys of the launch read', () => {
       .toEqual([]);
   });
 
+  it.each([
+    ['[]', [], []],
+    ['["/project"]', [], ['/project']],
+    ['["/shared", "/project"]', ['/shared'], ['/shared', '/project']],
+  ] as const)('repeats only roots safe on both sides of the folder trust prompt with project roots %s', async (list, before, after) => {
+    const user = '[sandbox_workspace_write]\nwritable_roots = ["/personal", "/shared"]\n';
+    const files = { [CONFIG]: user, [FILE]: `[sandbox_workspace_write]\nwritable_roots = ${list}\n` };
+    const pending = await readCodexLaunchConfig({}, HOME, folder, memoryFiles(files));
+    expect(pending?.folderTrust).toBe('unknown');
+    expect(pending?.writableRoots).toEqual(before);
+    const accepted = await readCodexLaunchConfig({}, HOME, folder, memoryFiles({ ...files, [CONFIG]: user + trusted }));
+    expect(accepted?.writableRoots).toEqual(after);
+    const managed = await readCodexLaunchConfig({}, HOME, folder, memoryFiles({
+      ...files, [MANAGED]: '[sandbox_workspace_write]\nwritable_roots = ["/managed"]\n',
+    }));
+    expect(managed?.writableRoots).toEqual(['/managed']);
+  });
+
   /* The profile an approved agent may run under with the session's folders
      added: the user's own choice, which a repository never makes or widens. */
   it.each([
     ['the user’s profile over :workspace', { [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = ":workspace"\n' }, 'mine'],
+    ['a name starting with an underscore', { [CONFIG]: 'default_permissions = "_team"\n[permissions._team]\nextends = ":workspace"\n' }, '_team'],
     ['one that reaches :workspace through another, across files', {
       [SYSTEM]: '[permissions.base]\nextends = ":workspace"\n', [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = "base"\n',
     }, 'mine'],

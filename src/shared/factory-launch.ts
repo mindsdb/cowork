@@ -388,6 +388,9 @@ export interface RestoreCardAgent {
   readonly workItemTitle: string | null;
   readonly projectLabel: string | null;
   readonly back: RestoreCardBack;
+  /* A Codex restore needs a newer launch in the Inbox before it can say
+     the agent came back. The spawn alone can't confirm the conversation. */
+  readonly previousLaunchSeq?: number;
   readonly interrupted?: boolean;
 }
 
