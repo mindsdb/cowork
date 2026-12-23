@@ -312,8 +312,11 @@ export function buildWindow(read: RawWindowRead, refs: RefTable, { windowRef, to
     if (s.kind !== 'scroll_area' && s.kind !== 'list' && s.kind !== 'sidebar' && !(s.kind === 'pane' && s.name)) continue;
     const i = [...structRef.entries()].find(([, r]) => r === s.ref)?.[0];
     const n = i === undefined ? null : nodes[i];
-    const holds = new Set([s.ref, ...structure.filter((x) => x.parent === s.ref).map((x) => x.ref)]);
-    const shown = elements.filter((e) => e.label && e.in && holds.has(e.in) && inside(e.frame, s.frame)).sort((a, b) => (a.frame?.[1] ?? 0) - (b.frame?.[1] ?? 0));
+    // Everything under it, however deep (a web pane's rows sit a few groups down).
+    const holds = new Set([s.ref]);
+    for (let grew = true; grew;) { grew = false; for (const x of structure) if (x.parent && holds.has(x.parent) && !holds.has(x.ref)) { holds.add(x.ref); grew = true; } }
+    const mine = elements.filter((e) => e.label && e.in && holds.has(e.in));
+    const shown = mine.filter((e) => inside(e.frame, s.frame)).sort((a, b) => (a.frame?.[1] ?? 0) - (b.frame?.[1] ?? 0));
     if (!n || (!shown.length && n.scroll_v === undefined && n.rows === undefined)) continue;
     const v = n.scroll_v;
     // Its row count: its own, else the list it holds.
@@ -321,7 +324,9 @@ export function buildWindow(read: RawWindowRead, refs: RefTable, { windowRef, to
     const rows = n.rows !== undefined && n.rows >= 0 ? n.rows : inner.find((x) => x.rows !== undefined && x.rows >= 0)?.rows;
     s.scroll = {
       first: shown[0]?.label ?? '', last: shown.at(-1)?.label ?? '',
-      can_up: v === undefined ? false : v > 0.001, can_down: v === undefined ? false : v < 0.999,
+      // Without a scroll bar's value (a web page's pane), from its own items laid out above or below what shows.
+      can_up: v === undefined ? Boolean(s.frame) && mine.some((e) => e.frame && e.frame[1] + e.frame[3] <= s.frame![1]) : v > 0.001,
+      can_down: v === undefined ? Boolean(s.frame) && mine.some((e) => e.frame && e.frame[1] >= s.frame![1] + s.frame![3]) : v < 0.999,
       ...(rows !== undefined ? { total: rows } : {}),
     };
   }

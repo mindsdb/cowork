@@ -248,7 +248,10 @@ export function createComputerApi(nav: ApiNav) {
       }
       case 'press': case 'toggle': case 'select': return byItem('element.press');
       // Typed text is only the step's own text; it is never logged here.
-      case 'type': return focusThen([{ id: 'l1', kind: 'key.type', args: { text: String(a.text ?? '') } }]);
+      case 'type':
+        // Keys with no field named go to the focus: with nothing focused they'd land on the page (its shortcuts).
+        if (!e && !m.window?.elements.some((x) => x.focused)) return { ok: false, error: 'nothing has the keyboard focus, so say which field' };
+        return focusThen([{ id: 'l1', kind: 'key.type', args: { text: String(a.text ?? '') } }]);
       case 'replace': return String(a.text ?? '') ? byItem('element.type', { text: String(a.text) }) : byItem('element.clear');
       case 'clear': return byItem('element.clear');
       case 'choose': {

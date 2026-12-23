@@ -198,3 +198,18 @@ describe('computer-map.1: the focused window', () => {
     expect(m.apps.find((a) => a.name === 'Web Example')!.windows.filter((w) => w.focused).map((w) => w.title)).toEqual(['Second page']);
   });
 });
+
+describe('a web pane with no scroll bar', () => {
+  it('can scroll down when its own rows lie below what shows, however deep they sit', () => {
+    const nodes: RawNode[] = [
+      { k: ['w'], p: -1, role: 'AXWindow', title: 'Chat', frame: [0, 0, 1000, 800] },
+      { k: ['w', 'nav'], p: 0, role: 'AXGroup', subrole: 'AXLandmarkNavigation', frame: [0, 100, 240, 300] },
+      { k: ['w', 'nav', 'list'], p: 1, role: 'AXList', frame: [0, 100, 240, 900] },
+      { k: ['w', 'nav', 'list', 'a'], p: 2, role: 'AXLink', title: '#general', frame: [0, 110, 240, 20] },
+      { k: ['w', 'nav', 'list', 'z'], p: 2, role: 'AXLink', title: '#zeta', frame: [0, 900, 240, 20] },
+    ];
+    const w = buildWindow({ nodes, window_title: 'Chat' }, new RefTable(), { windowRef: 'W1', today: '2026-12-23', appKey: 'chat' });
+    const side = w.structure.find((x) => x.name === 'sidebar')!;
+    expect(side.scroll).toMatchObject({ first: '#general', last: '#general', can_up: false, can_down: true });
+  });
+});

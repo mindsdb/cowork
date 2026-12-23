@@ -592,7 +592,10 @@ async function apiCallGuarded(call, { confirmed }) {
   // Desktop steps go to Mission Control (the Dock) by design: the guard is on the window in front before them.
   const frontPid = Number(space('frontpid'));
   if (frontPid !== browser.pid && frontPid !== native?.pid) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
-  events.push({ kind: call.tool, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
+  // Logged by the action kinds the checks count (pages_scrolled_max counts pointer.scroll; confirm_pending, keys and
+  // presses), as the current path's steps are.
+  const KIND_OF = { scroll: 'pointer.scroll', click: 'pointer.click', press: 'element.press', key: 'key.press', type: 'key.type', replace: 'key.type' };
+  events.push({ kind: KIND_OF[call.tool] || call.tool, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
   const r = await ipcNav('api_call', { call, confirmed });
   apiCalls.push({ tool: call.tool, settle: r.settle ?? null, verified: Boolean(r.verified) });
   if (args.dump) sent.push({ kind: call.tool, args: call.args && Object.fromEntries(Object.entries(call.args).filter(([k]) => k !== 'text')), result: { ok: r.ok, verified: r.verified, ask: Boolean(r.ask) } });
@@ -1069,7 +1072,8 @@ async function main() {
             apiRan.push({ case: c.id, macro: pick.macro, calls: viaApi.calls });
             res = { ...viaApi, record: { macro: pick.macro, params: viaApi.params || pick.params || {} } };
             // The step's memory, as runStep's finish keeps it: "more" or "back a bit" carries on from it.
-            memory.set({ scope: '', last_macro: { macro: pick.macro, params: { ...(pick.params || {}) }, place: { app: front.app } } });
+            // A question the port asked is a yes/no the picker hears as one (the port holds the call to run on yes).
+            memory.set({ scope: '', last_macro: { macro: pick.macro, params: { ...(pick.params || {}) }, place: { app: front.app } }, offer: null, question: viaApi.asks ? { kind: 'yes_no' } : null });
           } else if (args['via-api']) apiRan.push({ case: c.id, macro: pick.macro, calls: null });
           if (!viaApi) res = await runStep(pick, {
             memory, os: 'mac', said: turn.text, heard: turn.text, see, act: (actions) => act(actions, front),

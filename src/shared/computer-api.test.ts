@@ -64,7 +64,7 @@ describe('computer-api.1', () => {
     expect(guardQuestion({ tool: 'click', args: { element: chat.window!.elements[1]!.ref } }, chat)).toBe('Send "see you at 3" in Slack? Say yes to go ahead.');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at 3" in Slack? Say yes to go ahead.');
     const term = mapOf('Terminal', [{ role: 'AXTextArea', label: 'shell', value: 'rm -rf build', focused: true, frame: [1, 1, 500, 400] }]);
-    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Run "rm -rf build" in Terminal? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "rm -rf build" to the terminal? Say yes to go ahead.');
     const web = mapOf('Google Chrome', [{ role: 'AXTextField', label: 'Address', value: 'example.org', focused: true, frame: [1, 1, 500, 30] }]);
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, web)).toBe(null);
     expect(guardQuestion({ tool: 'key', args: { keys: 'cmd+k' } }, term)).toBe(null);
@@ -188,7 +188,7 @@ describe("a step that ran is never said as the goal done (the per-tool live run'
 describe('Return in a terminal or a chat open in a browser tab', () => {
   it('asks first, by the window title (the front app is the browser)', () => {
     const term = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Command', value: 'git status', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh — 80×24');
-    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Run "git status" in demo — zsh — 80×24? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "git status" to the terminal in demo — zsh — 80×24? Say yes to go ahead.');
     const chat = mapOf('Google Chrome', [{ role: 'AXTextArea', title: 'Message', value: 'see you at three', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Slack – Example Co');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at three" in Slack – Example Co? Say yes to go ahead.');
     const docs = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Search Example');
@@ -232,9 +232,13 @@ describe("the guard's words: one list, both sides", () => {
     for (const label of ['Publish', 'Share with team', 'Pay now', 'Book', 'Archive', 'Leave channel', "Don't Save", 'Delete 3 files']) expect(btn(label)).toMatch(/Say yes/);
     for (const label of ['Booking details', 'Shared drives', 'Postal code', 'Payroll', 'Sender']) expect(btn(label)).toBeNull();
   });
+  it("a web terminal's page is named without the browser's name", () => {
+    const term = mapOf('Google Chrome for Testing', [{ role: 'AXTextArea', title: 'shell', value: 'ship it', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh — 80×24 - Google Chrome for Testing');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "ship it" to the terminal in demo — zsh — 80×24? Say yes to go ahead.');
+  });
   it("a terminal whose input reads empty is asked about with the text last typed", () => {
     const term = mapOf('Terminal', [{ role: 'AXTextArea', title: 'shell', value: '', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh');
-    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'git status' })).toBe('Run "git status" in Terminal? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'git status' })).toBe('Send "git status" to the terminal? Say yes to go ahead.');
   });
 });
 

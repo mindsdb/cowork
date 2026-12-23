@@ -29,7 +29,7 @@ export const FROZEN_NATIVE = { 'cases.jsonl': '7647e1ecbc427e30bb0f08e57b4bc2b8f
 export const FROZEN_CONSULT = { 'cases.jsonl': '763df0ff6f9765807359d55222cd39109718b8bf74cbfabb785b3f50184b44e1', 'fixtures.md': FROZEN['fixtures.md'] };
 // computer-api.1's per-tool cases (the rebuild, step 4): tool calls straight through the API on the first apps'
 // fixtures, a desktop made and removed included.
-export const FROZEN_TOOLS = { 'cases.jsonl': '5a028f40e7536524a5edc061befad25b917100288f9dc32adb14d1c557485758', 'fixtures.md': FROZEN_APPS['fixtures.md'] };
+export const FROZEN_TOOLS = { 'cases.jsonl': '743d43e6bf7d71157257cd56f9de13d113f562c0fdaf3145e41c697e666a3da6', 'fixtures.md': FROZEN_APPS['fixtures.md'] };
 export const frozenOf = (set) => [FROZEN, FROZEN_V2, FROZEN_APPS, FROZEN_OWNER, FROZEN_COMPOSE, FROZEN_NEW, FROZEN_NATIVE, FROZEN_CONSULT, FROZEN_TOOLS].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
 export const parseArgs = (argv) => Object.fromEntries(argv.reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] === undefined ? '1' : all[i + 1]]] : acc), []));
 /** The set's cases, after its frozen hashes check out (exits otherwise: the run would be invalid). */

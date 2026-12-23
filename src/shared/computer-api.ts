@@ -309,10 +309,13 @@ export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '', l
     const inTerminal = TERMINALS.test(app) || TERMINAL_TITLE.test(title);
     const inChat = CHAT.test(app) || CHAT_TITLE.test(title);
     // Named by the app, or by the page when only its title says what it is.
-    const where = (byApp: boolean) => (byApp || !title ? app : clip(title, 60));
+    // The page's own title, without the browser's name the window adds.
+    const page = app && title.endsWith(app) ? title.slice(0, -app.length).replace(/\s+[-–—]\s*$/u, '') : title;
+    const where = (byApp: boolean) => (byApp || !page ? app : clip(page, 60));
     // A terminal's line can live outside its input: then the text this run last typed, as the server reads it.
     const line = String(focused?.value ?? '').trim() || lastTyped.trim();
-    if (inTerminal) return `Run${line ? ` "${clip(line, 120)}"` : ' that'} in ${where(TERMINALS.test(app))}? Say yes to go ahead.`;
+    // Worded as the current path asks it ('Send "<text>" to the terminal?'), and where when it's a page.
+    if (inTerminal) return `Send${line ? ` "${clip(line, 120)}"` : ' that'} to the terminal${TERMINALS.test(app) ? '' : ` in ${where(false)}`}? Say yes to go ahead.`;
     const typed = focused ? String(focused.value ?? '').trim() : '';
     if (typed && inChat) return `Send "${clip(typed, 120)}" in ${where(CHAT.test(app))}? Say yes to go ahead.`;
     // Default safe: Return asks unless the field is plainly one where Return only searches or moves on. Title words

@@ -291,6 +291,13 @@ describe('computer-api.1 DO in the window', () => {
     expect(await api.run({ tool: 'clear', args: { element: ref('Title') } })).toMatchObject({ verified: true, line: 'Title is empty.' });
   });
 
+  it('type with no field named and nothing focused types nothing (keys would land on the page)', async () => {
+    const { nav, sent } = form();
+    const before = sent.length;
+    expect(await createComputerApi(nav).run({ tool: 'type', args: { text: 'hello' } })).toMatchObject({ ok: false, line: "That didn't run: nothing has the keyboard focus, so say which field." });
+    expect(sent.length).toBe(before);
+  });
+
   it('toggle a checkbox, choose a pop-up option, set a slider: each checked by its value', async () => {
     const { nav, ref } = form();
     const api = createComputerApi(nav);
