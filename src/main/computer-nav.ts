@@ -1418,9 +1418,12 @@ export function createComputerNav(deps: NavDeps) {
     // than a window), while the app has a real titled one, is not the app being looked at: the go-to goes on to its
     // real window, never "already in front" (the owner-calls Chrome case).
     const shownOn = deps.displays?.() ?? [];
-    const frontWin = seen.read.windows?.[0];
-    const blankFront = !!front && !!frontWin && !frontWin.own && !String(frontWin.title ?? '').trim()
-      && !isStandardWindow({ id: -1, desktop: current, on_screen: true, ...frontWin }, shownOn)
+    // The topmost window of all (a helper window too small for the on-screen list can hold the focus), else the list's.
+    const topAny = (seen.raw.everywhere ?? []).find((w) => w.on_screen && !w.own);
+    const frontWin: HelperAnyWindow | null = topAny && namesSameApp(found.app.name, topAny.app, found.app.bundle) ? topAny
+      : seen.read.windows?.[0] ? { id: -1, desktop: current, on_screen: true, ...seen.read.windows[0] } : null;
+    const blankFront = !!front && !!frontWin && !frontWin.own && namesSameApp(found.app.name, frontWin.app, found.app.bundle) && !String(frontWin.title ?? '').trim()
+      && !isStandardWindow(frontWin, shownOn)
       && windows.some((w) => String(w.title ?? '').trim() && isStandardWindow(w, shownOn));
     const looking = (front && !front.own && !blankFront && namesSameApp(found.app.name, front.app, found.app.bundle))
       || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));

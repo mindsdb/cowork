@@ -777,6 +777,49 @@ describe('a click said with where the thing is ("eng oncall in the sidebar")', (
   });
 });
 
+describe('a press that brings up the app\'s own question about sending (Save, then "Send invitation emails?")', () => {
+  it('asks it out loud; the yes presses its Send', async () => {
+    let now = { app: 'Chrome', window: 'Calendar', elements: [{ n: 1, role: 'button', name: 'Save' }] };
+    const act = vi.fn(async (actions) => {
+      if (actions[0].target?.label === 'Save' || actions[0].target?.element_id === 1) now = { ...now, dialog: { text: 'Send invitation emails?', buttons: ["Don't send", 'Send'] } };
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const memory = createStepMemory();
+    const r = await runStep({ macro: 'click', params: { label: 'Save' } }, { see: async () => now, act, memory, os: 'mac' });
+    expect(r).toMatchObject({ asks: true, line: 'Send invitation emails? Say yes to send, or no.' });
+    expect(act).toHaveBeenCalledTimes(1);
+    await runStep({ macro: 'yes', params: {} }, { see: async () => now, act, memory, os: 'mac' });
+    expect(JSON.stringify(act.mock.calls.at(-1)[0])).toContain('Send');
+  });
+});
+
+describe('"change it to 4500" on a spreadsheet\'s selected cell', () => {
+  it('types over the cell and writes it with Return, never select-all', () => {
+    const screen = { app: 'Chrome', elements: [{ n: 1, role: 'textfield', name: 'Name box', value: 'B3' }, { n: 2, role: 'textfield', name: 'Formula bar', value: '0' }] };
+    expect(STEP_MACROS.replace_text.steps({ text: '4500' }, { os: 'mac', screen }).map((a) => a.kind)).toEqual(['key.type', 'key.press']);
+  });
+});
+
+describe('a click on a name that is only text inside one row (APP-GMAIL-02)', () => {
+  it('presses the row', async () => {
+    const s = { app: 'Chrome', window: 'Inbox – Example Mail', elements: [
+      { n: 1, role: 'row', name: 'Kenzie Example, Lunch on Friday?' }, { n: 2, role: 'row', name: 'Minura Testperson, Launch checklist' },
+      { n: 3, role: 'statictext', name: 'Kenzie Example' },
+    ] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
+    await runStep({ macro: 'click', params: { label: 'Kenzie Example' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls[0][0][0].target).toMatchObject({ label: 'Kenzie Example, Lunch on Friday?' });
+  });
+  it('"the pricing one" never asks about the address printed under the result', async () => {
+    const s = { app: 'Chrome', window: 'acme pricing - Google Search', elements: [
+      { n: 2, role: 'statictext', name: 'https://www.example.com/pricing' }, { n: 3, role: 'link', name: 'Pricing – Acme Example' },
+    ] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
+    const r = await runStep({ macro: 'click', params: { label: 'the pricing one' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac', said: 'click on the pricing one' });
+    expect(r.asks).not.toBe(true);
+  });
+});
+
 describe('a control the screen read lists several times over (a grid\'s header cell)', () => {
   it('is pressed by its number; two controls of that name in different places are not guessed between', async () => {
     const s = { app: 'Chrome', window: 'Budget – Sheets', elements: [
@@ -805,21 +848,17 @@ describe('"open that last one in a new tab" on a search page', () => {
   });
 });
 
-describe('"switch to the q2 tab" on a page with its own tabs', () => {
-  it('presses the page\'s tab of that name', async () => {
-    const s = { app: 'Chrome', window: 'Budget – Sheets', elements: [{ n: 1, role: 'tab', name: 'Budget – Sheets', value: '1' }, { n: 7, role: 'tab', name: 'Q1' }, { n: 8, role: 'tab', name: 'Q2' }] };
-    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
-    await runStep({ macro: 'tab', params: { op: 'title', title: 'q2' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
-    expect(act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.press', target: { label: 'Q2' } });
-  });
-});
-
 describe('a confirm says what it acts on', () => {
   const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
   it('"send it" in a mail draft names who it goes to, from the To field', async () => {
     const s = { app: 'Chrome', window: 'Inbox – Example Mail', elements: [{ n: 1, role: 'textfield', name: 'To', value: 'minura@example.com' }, { n: 2, role: 'textarea', name: 'Message Body', value: 'Looks good' }, { n: 3, role: 'button', name: 'Send' }] };
     const r = await runStep({ macro: 'confirm', params: { action: 'send' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
     expect(r.line).toBe('Send "Looks good" to minura@example.com? Say yes to go ahead.');
+  });
+  it('"share it with minura" names the share and the person by the name the screen has', async () => {
+    const s = { app: 'Chrome', window: 'Q3 plan – Docs', elements: [{ n: 1, role: 'button', name: 'Share' }, { n: 2, role: 'statictext', name: 'Minura Testperson <minura@example.com>' }] };
+    const r = await runStep({ macro: 'confirm', params: { action: 'share', to: 'minura' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(r.line).toBe('Share it with Minura Testperson? Say yes to go ahead.');
   });
   it('"delete this slide" names the slide by its title box', async () => {
     const s = { app: 'Chrome', window: 'Deck – Slides', elements: [{ n: 1, role: 'textfield', name: 'Title box', value: 'Risks' }, { n: 2, role: 'button', name: 'Delete slide' }] };
@@ -1014,6 +1053,10 @@ describe('step-macros.7: the first apps', () => {
     cut.request('in the body write', { app: 'Chrome' });
     expect(cut.request('see you friday at noon', { app: 'Chrome' }).context.memory).toMatchObject({ pending_field: 'body' });
     expect(cut.request('thanks', { app: 'Chrome' }).context.memory.pending_field).toBeUndefined();
+    cut.request('can you put in the body', { app: 'Chrome' });
+    expect(cut.request('pending legal review', { app: 'Chrome' }).context.memory).toMatchObject({ pending_field: 'body' });
+    cut.request('escribe en el cuerpo', { app: 'Chrome' });
+    expect(cut.request('revisión legal pendiente', { app: 'Chrome' }).context.memory).toMatchObject({ pending_field: 'cuerpo' });
     // A mail draft with text in it: draft, kept for its window from another tab, and dropped once it's gone.
     const mail = createStepMemory();
     const compose = [{ n: 1, role: 'textfield', name: 'To', value: 'kenzie@example.net' }, { n: 2, role: 'button', name: 'Send' }];

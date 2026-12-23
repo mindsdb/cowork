@@ -542,6 +542,8 @@ async function act(actions, front) {
     ourInputUntil = Date.now();
     const res = (r.results || [])[0] || { id: a.id, status: 'failed', error: String(r.error || 'no result') };
     out.push({ ...res, id: a.id });
+    // Main held the step for its one question (a control that sends): passed on as main's answer has it.
+    if (r.ask) return { results: out, ask: r.ask, ...(r.label ? { label: r.label } : {}) };
     if (res.status !== 'done') break;
     const now = await see().catch(() => null);
     if (now) { front.app = now.app; front.window = now.window; }

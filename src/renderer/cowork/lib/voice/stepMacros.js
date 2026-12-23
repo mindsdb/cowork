@@ -359,7 +359,10 @@ export function createStepMemory() {
       const wins = screen.windows || [];
       // A sentence that stopped before its words ("in the body write"): the next one is what to write there
       // (memory.pending_field, for that next request only).
-      const pending = /\b(?:in|into|en)\s+(?:the\s+|el\s+|la\s+)?([\p{L}\p{N} ]{2,24}?)\s+(?:write|type|put|enter|escribe|pon)\s*[.,!?]*$/iu.exec(String(m.said || '').trim())?.[1] || '';
+      // So did one with the verb first and the field last ("can you put in the body", "escribe en el cuerpo").
+      const before = String(m.said || '').trim();
+      const pending = /\b(?:in|into|en)\s+(?:the\s+|el\s+|la\s+)?([\p{L}\p{N} ]{2,24}?)\s+(?:write|type|put|enter|escribe|pon)\s*[.,!?]*$/iu.exec(before)?.[1]
+        || /\b(?:put|type|write|enter|escribe|pon|pone)\s+(?:it\s+|lo\s+)?(?:in|into|en)\s+(?:the\s+|el\s+|la\s+)?([\p{L}\p{N} ]{2,24}?)\s*[.,!?]*$/iu.exec(before)?.[1] || '';
       m.said = say;
       // A window seen holding a draft is remembered by its title: from another tab, "close the mail tab" still asks.
       if (screen.window && draftOpen(screen) && !m.drafts.includes(screen.window)) m.drafts = [...m.drafts, screen.window].slice(-10);
@@ -612,6 +615,9 @@ export const STEP_MACROS = {
       const focusOn = p.field || (field && !field.focused ? field.name : '');
       // The words asked for, not in the field to change: nothing is typed over it.
       if (p.find && field && !lower(field.value).includes(lower(p.find))) return [];
+      // A spreadsheet's selected cell (a page with a Name box or formula bar, no field to type in): typing replaces
+      // what the cell holds and Return writes it, as a person does; select all would select every cell.
+      if (!focusOn && !field && text && els.some((e) => /^(?:name box|formula bar)$/i.test(String(e.name || '').trim()))) return [typeText(text), ...key('return')];
       return [...(focusOn ? [{ kind: 'element.focus', target: { label: focusOn } }] : []), selectAll(c.os), ...(text ? [typeText(text)] : key('delete'))];
     },
     check: (p) => ({ fieldIs: p.text || '', field: p.field || null }),
@@ -1198,6 +1204,12 @@ export async function runStep(pick, deps) {
         .filter((n) => n && want.length && want.every((w) => phraseOf(n).split(' ').includes(w))))];
       if (hits.length === 1) p = { ...p, target: hits[0] };
     }
+    // Who a share goes to, said loosely ("minura"): the one person the screen or the call names that way.
+    if (p.action === 'share' && p.to) {
+      const shown = await Promise.resolve(deps.see()).catch(() => null);
+      const who = matchName(String(p.to), [...(shown?.elements || []).map((e) => String(e.name || '').replace(/\s*<[^>]*>\s*$/, '')).filter((n) => n && !n.includes(',')), ...(m.confirmed_names || [])], m.confirmed_names);
+      if (who && !who.others.length && who.fit >= 0.9) p = { ...p, to: who.name };
+    }
     // A send asked about: what the message box holds and where it goes, from the screen.
     const now = p.action === 'send' ? await Promise.resolve(deps.see()).catch(() => null) : null;
     if (p.action === 'send' && (!p.to || !p.text)) {
@@ -1229,7 +1241,7 @@ export async function runStep(pick, deps) {
     if (sendButton) await Promise.resolve(deps.voiceAsk?.(`c${sendButton.n}`)).catch(() => null);
     const then = sendButton ? { macro: 'click', params: { label: sendButton.name } } : CONFIRMED_MACRO[p.action]?.(p) || null;
     memory.set({ offer: then ? { ...then, params: { ...then.params, confirmed: true }, place: pick.place || m.last_place } : null, question: { kind: 'yes_no' } });
-    const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, delete: `Delete ${p.target ? `"${quote(p.target)}"` : 'it'}`, create: `Create ${p.what ? `${quote(p.what)}` : p.target ? `"${quote(p.target)}"` : 'it'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
+    const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, share: `Share ${p.target ? `"${quote(p.target)}"` : 'it'}${p.to ? ` with ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, delete: `Delete ${p.target ? `"${quote(p.target)}"` : 'it'}`, create: `Create ${p.what ? `${quote(p.what)}` : p.target ? `"${quote(p.target)}"` : 'it'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
     return out({ ok: true, asks: true, line: `${what}${p.reason ? ` (${p.reason})` : ''}? Say yes to go ahead.`, macro: 'confirm', params: p });
   }
   if (pick.macro === 'undo') {
@@ -1358,6 +1370,16 @@ export async function runStep(pick, deps) {
     const opened = await deps.act([{ id: 's1', kind: 'key.press', args: { combo: `${M(os)}+,` } }]).catch(() => null);
     if (ok(opened)) screen = await deps.see();
   }
+  // A name that is only text inside one row, link or button ("Kenzie Example" in the row "Kenzie Example, Lunch on
+  // Friday?"): that control, as the person meant the item, never its text.
+  if (macro === 'click' && params.label && params.element_id === undefined) {
+    const els = screen.elements || [];
+    const exact = els.filter((e) => same(e.name, params.label));
+    if (exact.length && exact.every((e) => /statictext|^text$/i.test(e.role || ''))) {
+      const holders = els.filter((e) => /row|link|button|cell|option|listitem/i.test(e.role || '') && String(e.name || '').split(/,\s*/).some((part) => same(part, params.label)));
+      if (holders.length === 1) params = { ...params, label: holders[0].name };
+    }
+  }
   // "Click eng oncall in the sidebar": where it is is no part of its name; the name alone is looked for (and matched
   // as any name said is, "weekly standup" being "#weekly-standup").
   if (macro === 'click' && params.label && !(screen.elements || []).some((e) => sameName(e.name, params.label))) {
@@ -1374,7 +1396,9 @@ export async function runStep(pick, deps) {
   const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
   // The page already showing is no click target (its selected tab, its window's title): "click the pricing one" on a
   // search for pricing is the result, never the tab the search is in.
-  const showing = (e) => (/tab/i.test(e.role || '') && String(e.value) === '1') || Boolean(screen.window && same(e.name, screen.window));
+  // Nor is an address the page prints as text under a result (the result's link is).
+  const showing = (e) => (/tab/i.test(e.role || '') && String(e.value) === '1') || Boolean(screen.window && same(e.name, screen.window))
+    || (/statictext|^text$/i.test(e.role || '') && /^(?:https?:\/\/|www\.)\S+$/i.test(String(e.name || '').trim()));
   const clickable = (screen.elements || []).filter((e) => e.name && !showing(e));
   // A name said that only a longer label holds (a calendar's event chip): that control, by its number.
   if (macro === 'click' && params.label && params.element_id === undefined && !shownNames.some((n) => same(n, params.label))) {
@@ -1548,12 +1572,6 @@ export async function runStep(pick, deps) {
   if (macro === 'drag' && !params.what) return finish({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
   if (macro === 'drag') params = { ...params, what: resolveLabel(params.what), to: resolveLabel(params.to) };
   if (macro === 'files' && params.name) params = { ...params, name: resolveLabel(params.name, /row|cell/) };
-  // A tab said by a name that is a tab on the page itself (a sheet's "Q2" tab, a settings pane's tab), not a browser
-  // tab's title: that tab pressed.
-  if (macro === 'tab' && params.op === 'title' && params.title) {
-    const own = (screen.elements || []).find((e) => /^tab$/i.test(e.role || '') && same(e.name, params.title));
-    if (own) { macro = 'click'; def = STEP_MACROS.click; params = { label: own.name }; }
-  }
   // A press on a button of the open dialog is the dialog macro.
   if (macro === 'click' && params.label && screen.dialog && !screen.dialog.system) {
     const b = (screen.dialog.buttons || []).find((x) => same(x, params.label));
@@ -1780,6 +1798,16 @@ export async function runStep(pick, deps) {
     // "The first suggestion" next: these, in order, even where the screen reads them as text.
     if (shown.length) memory.set({ candidates: shown, suggestions: shown });
     return finish(done.ok && shown.length ? { ...done, line: `${done.line.replace(/\.$/, '')}; suggestions: ${shown.slice(0, 3).map((n) => quote(n)).join(', ')}${shown.length > 3 ? `, and ${shown.length - 3} more` : ''}.` } : done);
+  }
+  // A press that brought up the app's own question about sending ("Send invitation emails?" after Save): that
+  // question is the one asked out loud, and a yes presses its Send. Nothing is sent here.
+  if (macro === 'click' && ok(ran) && screenAfter?.dialog && !screen.dialog && !screenAfter.dialog.system) {
+    const d = screenAfter.dialog;
+    const send = (d.buttons || []).find((b) => SEND_LABEL.test(String(b).trim()));
+    if (send) {
+      memory.set({ offer: { macro: 'dialog', params: { button: send, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
+      return finish({ ok: true, asks: true, line: `${quote(String(d.text || 'Send it').replace(/[?.]\s*$/, ''))}? Say yes to send, or no.`, macro: 'confirm', params: { action: 'press', target: send, app }, checked: 'dialog' });
+    }
   }
   // 3. The check, and 4. the line from what it saw.
   if (macro === 'scroll' && !['top', 'bottom'].includes(params.amount)) return finish(scrollSaid(check(macro, params, ran, screen, screenAfter, ctx)));
