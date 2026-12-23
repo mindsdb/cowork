@@ -1464,6 +1464,7 @@ describe('ArtifactViewer quick edit bar', () => {
     // setTimeout drain can settle first, so a message fired straight after
     // went unheard (a flake on slow CI runners). Immediates run in order, so
     // one more turn means the viewer is listening.
+    // A load that has started has no frame yet: wait for it before the page speaks.
     const previewShown = async () => {
       await waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
       await new Promise((resolve) => { setImmediate(resolve); });
@@ -1578,6 +1579,7 @@ describe('ArtifactViewer quick edit bar', () => {
       ask('Make the title blue');
 
       await waitFor(() => expect(loads()).toBe(before + 1), { timeout: 2000 });
+      await previewShown();
       expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: PLACE },
       ]);
@@ -1599,6 +1601,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await act(async () => { await sourceEditorProps.current.onSave('<p>Hi</p>'); });
 
       await waitFor(() => expect(loads()).toBe(before + 1));
+      await previewShown();
       expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: editorPlace },
       ]);
@@ -1622,6 +1625,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
       // The reload waits for the cover's fade, which is slower under load.
       await waitFor(() => expect(loads()).toBe(before + 1), { timeout: 5000 });
+      await previewShown();
       // The reloaded document announces itself once the preview is back and
       // listening again; until then its announcement goes unheard.
       await waitFor(() => expect(restoresAfterReload()).toEqual([
@@ -1721,6 +1725,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await userEvent.click(await screen.findByRole('menuitem', { name: 'Reload preview' }));
 
       await waitFor(() => expect(loads()).toBe(before + 1));
+      await previewShown();
       expect(restoresAfterReload()).toEqual([]);
     });
   });
