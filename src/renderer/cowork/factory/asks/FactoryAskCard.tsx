@@ -1946,7 +1946,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const rowActions: AskButtonsProps['actions'] = errorMessage !== null ? {} : {
       primary: showPrimary && !handOffShown ? actions.primary : null,
       secondary: linkAnswers ? rowLink || null : !showSecondary || handOffShown ? null : deniesWithNote ? rowDeny.secondary : actions.secondary,
-      overflow: [deniesWithNote ? rowDeny.overflow : actions.overflow, !linkAnswers && rowLink],
+      /* A plan's row has one answer, so its Details holds Open the agent. */
+      overflow: [deniesWithNote ? rowDeny.overflow : !hookPlan && actions.overflow, !linkAnswers && rowLink],
     };
     const answers = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) answerAgain(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>

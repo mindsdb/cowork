@@ -456,8 +456,7 @@ describe("a Claude Code agent's own plan as its row", () => {
   it('reads as Review’s fix plan at its Fix plan step, with Approve fix plan', () => {
     render(rows([plan], { agentRow: () => row('review', 'high', 'fix_plan') }));
     const group = askRow('Plan approval Review’s fix plan is ready');
-    /* Off the agent page, ⋯ holds Open the agent. */
-    expect(rowButtons(group)).toEqual(['Approve fix planCtrl↵', 'Details', '']);
+    expect(rowButtons(group)).toEqual(['Approve fix planCtrl↵', 'Details']);
   });
 
   it('holds the plan, its effort, the input, Keep planning and Approve build plan in Details', async () => {
