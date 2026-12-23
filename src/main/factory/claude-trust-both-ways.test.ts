@@ -40,6 +40,14 @@ function withoutAddDirs(args: readonly string[] | null): string[] {
   return (args ?? []).filter((arg, at, all) => arg !== '--add-dir' && all[at - 1] !== '--add-dir');
 }
 
+/* The base's Codex launch with the head's wait on Cowork's own tools, and the
+   entry that tells the bridge how long that is. */
+function withQuestionWait(launch: TrustLaunch): TrustLaunch {
+  const args = launch.args && launch.args.flatMap((arg) => (arg === 'mcp_servers.cowork.tool_timeout_sec=600'
+    ? ['mcp_servers.cowork.tool_timeout_sec=86400', '-c', 'mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"'] : [arg]));
+  return { ...launch, args };
+}
+
 /* The folders a Claude Code tab goes without, at a go and at a relaunch:
    each declined repository's worktree but the one it works in, and each
    declined extra folder. */
@@ -111,20 +119,23 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
     }
   });
 
-  it('starts every Codex launch exactly as the base does', () => {
+  /* A Codex tab names its folders as its sandbox's writable_roots, and none
+     here, where it doesn't ask first: extra-folders-both-ways.test.ts holds
+     them. */
+  it('starts every Codex launch as the base does, but for --add-dir and the longer wait on Cowork’s tools', () => {
     for (const { before, after } of pairs().filter((pair) => isCodex(pair.before))) {
-      expect(after, before.cell).toEqual(before);
+      expect(after, before.cell).toEqual(withQuestionWait({ ...before, args: withoutAddDirs(before.args) }));
     }
   });
 
   it('leaves off a Claude Code tab only the folders the person declined, and changes nothing else in any launch the base starts', () => {
-    for (const { before, after } of pairs().filter((pair) => pair.before.result === 'launched')) {
+    for (const { before, after } of pairs().filter((pair) => pair.before.result === 'launched' && !isCodex(pair.before))) {
       const dropped = leftOff(before);
       const where = before.cell;
       expect([after.cell, after.result], where).toEqual([before.cell, 'launched']);
       expect(after.cwd, where).toBe(before.cwd);
       expect(addDirs(after.args), where).toEqual(addDirs(before.args).filter((folder) => !dropped.includes(folder)));
-      expect(withoutAddDirs(after.args), where).toEqual(withoutAddDirs(before.args));
+      expect(withoutAddDirs(after.args), where).toEqual(withoutAddDirs(isCodex(before) ? withQuestionWait(before).args : before.args));
       expect(after.row?.extra_dirs, where).toEqual(before.row?.extra_dirs.filter((folder) => !dropped.includes(folder)));
       expect(after.rulesExtraDirs, where).toEqual(before.rulesExtraDirs);
     }
@@ -200,21 +211,20 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
     expect(after.trustWrites.map((write) => write.configFile)).toEqual(['<root>/claude-config/.claude.json']);
   });
 
-  /* The run in numbers: the base starts 30 of the 31 launches, all but
-     Start again. Of the 542 folders those 30 name (432 in the grid's 24),
-     the head leaves off the 13 the person declined where a Claude Code tab
-     can go without them (12 in the grid), and no other. The head's 19
-     Claude Code launches write 179 roots (104 in the grid), a grid restore
-     the same roots as its go. Of the 341 folders Claude Code asks about at
-     the base (228 in the grid), 168 are left at the head (112 in the
-     grid). */
-  it('drops 13 of 542 folders, every one of them declined, writes 179 roots, every one of them trusted, and leaves 168 of 341 asks', () => {
-    const started = pairs().filter(({ before }) => before.result === 'launched');
+  /* The Claude Code launches in numbers: the base starts 18 of the 19, all
+     but Start again. Of the 326 folders those 18 name (216 in the grid's
+     12), the head leaves off the 13 the person declined where the tab can go
+     without them (12 in the grid), and no other. The head's 19 launches
+     write 179 roots (104 in the grid), a grid restore the same roots as its
+     go. Of the 341 folders Claude Code asks about at the base (228 in the
+     grid), 168 are left at the head (112 in the grid). */
+  it('drops 13 of 326 folders, every one of them declined, writes 179 roots, every one of them trusted, and leaves 168 of 341 asks', () => {
+    const started = pairs().filter(({ before }) => before.result === 'launched' && !isCodex(before));
     const namedFolders = started.reduce((sum, { before }) => sum + addDirs(before.args).length, 0);
     const dropped = started.reduce((sum, { before, after }) => sum + addDirs(before.args).length - addDirs(after.args).length, 0);
     const roots = head.launches.reduce((sum, launch) => sum + launch.trustWrites.reduce((count, write) => count + write.roots.length, 0), 0);
     const asked = (launches: readonly TrustLaunch[]) => launches.reduce((sum, launch) => sum + (launch.claudeAsks?.length ?? 0), 0);
     expect({ started: started.length, named: namedFolders, dropped, roots, asksBefore: asked(base.launches), asksAfter: asked(head.launches) })
-      .toEqual({ started: 30, named: 542, dropped: 13, roots: 179, asksBefore: 341, asksAfter: 168 });
+      .toEqual({ started: 18, named: 326, dropped: 13, roots: 179, asksBefore: 341, asksAfter: 168 });
   });
 });

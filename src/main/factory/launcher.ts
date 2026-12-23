@@ -24,7 +24,7 @@ import {
   type TrayRetryNote,
 } from '../../shared/factory-contract';
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
-import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
+import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
   LibraryFolderOverlap, MindsHubNotice, RestoreStopNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch,
@@ -348,6 +348,9 @@ export interface FactoryLauncherDeps {
   readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext, shellRead?: ShellRead) => Promise<LaunchPreflight>;
   /* The checks that depend on the start's project and agent alone. */
   readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
+  /* Installs <cowork home>/bin/cowork-send-gate, which a Claude Code tab runs
+     before each SendMessage (installSendGateHelper() in hook-shim.ts). */
+  readonly installSendGate: (accountHome: string) => void;
   /* Absent, a Codex go fails before anything is written. */
   readonly codex?: CodexLaunchDeps;
   /* The account data root of the running sidecar, or null. */
@@ -899,6 +902,9 @@ interface SessionFilesRequest {
      reads its HOME, CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR and
      CODEX_HOME (memoryFolderReachesConfig() in session-settings.ts). */
   readonly env: Readonly<Record<string, string>>;
+  /* The one whose CLAUDE_CONFIG_DIR the tab runs with: `env` itself, or on
+     MindsHub or in another profile, one with that config folder in it. */
+  readonly tabEnv: Readonly<Record<string, string | undefined>>;
   readonly keys: ClaudePermissionKeys;
   readonly tokens: CapabilityTokens;
   readonly telemetryChoice: TelemetryChoice;
@@ -1007,7 +1013,7 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
      or of a trust step's Start, or a restore's resume. */
   readonly args: (session: CodexSessionInput) => CodexArgsResult;
   /* The Project's extra folders the launcher checked, which follow the
-     worktrees on the --add-dir line and in cowork.rules' push folders. The
+     worktrees among its writable roots and in cowork.rules' push folders. The
      trust step passes no folder. */
   readonly extraFolders: readonly string[];
   /* Called once the session folder is written, so a failure removes it. */
@@ -1606,8 +1612,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { ok: true, agent: tab.info };
   }
 
-  /* Checks the Project's extra folders a launch or a relaunch passes with
-     --add-dir, right before the spawn. Each must still be a folder at the
+  /* Checks the Project's extra folders a launch or a relaunch passes,
+     right before the spawn. Each must still be a folder at the
      very path the sidecar checked. One that is missing, can't be read
      (EACCES, EIO or any other failure, which says only that the folder
      can't be used), or now resolves somewhere else, as when a link replaced
@@ -1695,7 +1701,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return undefined;
   }
 
-  /* The checked extra folders the --add-dir line takes after the worktrees.
+  /* The checked extra folders a launch passes after the worktrees.
      A folder that is the agent's working folder or one of its worktrees, by
      realpath, or one the list names twice, goes only once. */
   async function extraFoldersBeside(extraFolders: readonly string[], worktrees: readonly string[]): Promise<string[]> {
@@ -1973,12 +1979,24 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const memoryFolder = request.autoMemoryDirectory;
     const reachesConfig = memoryFolder !== null && await memoryFolderReachesConfig(memoryFolder, request.env, homedir());
     if (reachesConfig) diagnostic(LOGGER, 'WARNING', 'factory_memory_folder_dropped', { session_id: request.sessionId });
+    /* Every checkout of a Cowork home shares the send gate's helper, so it is
+       written again for this spawn, and the one the tab runs is this build's. */
+    try {
+      deps.installSendGate(request.accountHome);
+    } catch {
+      throw new LaunchStepFailed('files_failed');
+    }
+    const hooksOff = hooksMayBeOff(request.keys.settings);
     const settings = buildSessionSettings({
       accountHome: request.accountHome,
       sessionFolder: request.folder,
       claudeVersion: request.harnessVersion,
+      hooksMayBeOff: hooksOff,
+      configFolders: {
+        tab: claudeConfigLocations(request.tabEnv, homedir()).configDir, personal: claudeConfigLocations(request.env, homedir()).configDir,
+      },
       asks: claudeAsks(linearOrGitHubToolServers(request.keys), {
-        mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: hooksMayBeOff(request.keys.settings),
+        mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: hooksOff,
         autoModeDisabled: autoModeDisabled(request.keys.settings),
       }),
       telemetry,
@@ -2164,12 +2182,19 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     /* The trust step uses the starting permissions. A working writer can resume
        with the permissions granted by approval of its current plan. */
     const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
-    const setting = spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start;
-    const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting ?? null);
+    const recommended = (spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start) ?? null;
+    const addsFolders = !codex.trustStep && spawn.row.extra_dirs.length + spawn.extraFolders.length > 0;
+    const withFolders = (chosen: CodexSetting) => addsFolders ? codexFolderSetting(chosen, config.reading, config.folderProfile) : chosen;
+    const setting = recommended && withFolders(recommended);
+    const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting);
+    /* Codex applies the user's writable_roots only under a sandbox, so a
+       profile that goes as one brings none of them. */
+    const ownRoots = setting?.kind !== 'sandbox' ? null : recommended?.kind === 'sandbox' ? config.writableRoots : [];
     /* A launch past its trust step that starts in the ask-first setting
        moves to the after-approval one when the user approves the plan. */
-    const planGo = recommendation?.afterPlanGo && !spawn.planApproved && !codex.trustStep
-      ? codexPermissionsCommand(recommendation.afterPlanGo) : undefined;
+    const goSetting = recommendation?.afterPlanGo && !spawn.planApproved && !codex.trustStep ? withFolders(recommendation.afterPlanGo) : null;
+    const planGo = goSetting === null ? undefined : codexPermissionsCommand(goSetting);
+    const folderProfile = [setting, goSetting].some((chosen) => chosen?.kind === 'own_profile') ? config.folderProfile : null;
     let args: readonly string[];
     let env = spawn.env;
     if (codex.trustStep) {
@@ -2177,7 +2202,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } else {
       const built = spawn.args({
         accountHome, sessionFolder: folder, askServers: config.askServers, apps: config.apps, telemetry: files.telemetry,
-        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, askFirst,
+        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, ownRoots, folderProfile, askFirst,
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       args = built.args;
@@ -2501,7 +2526,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const flowAgent = answer.flow_agent;
         // The coordinator works for its whole project, on no work item: its
         // worktrees sit one per repository of its Cowork project, so it starts
-        // in the first and gets the others with --add-dir, as any agent does.
+        // in the first and gets the others as added folders, as any agent does.
         // A coordinator go that names a work item starts nothing. Work-item
         // agents obtain the working folders the sidecar prepares for their role.
         if (flowAgent === 'coordinator' && answer.work_item_id !== null) throw new LaunchStepFailed('agent_writes_code');
@@ -2536,7 +2561,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                line the trust step's Start would refuse fails here. */
             const check = codexGoArgs(answer)({
               accountHome, sessionFolder: folder, askServers: codex.askServers, apps: codex.apps, telemetry: { choice: 'user_exporter' },
-              extraDirs: [], extraFolders: [], askFirst: [],
+              extraDirs: [], extraFolders: [], ownRoots: null, folderProfile: null, askFirst: [],
             });
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           } else {
@@ -2680,7 +2705,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
         const files = await sessionFiles({
-          sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+          sessionId, accountHome, folder, env: agentEnv, tabEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
@@ -3501,7 +3526,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const permissionMode = built.permissionMode ?? startingMode(keys, preflight.harnessVersion);
       const files = await sessionFiles({
-        sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+        sessionId, accountHome, folder, env: withPorts.env, tabEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,

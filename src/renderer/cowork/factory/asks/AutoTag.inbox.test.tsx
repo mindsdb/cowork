@@ -69,6 +69,9 @@ function signOffOn(mode: WorkItemMode): InboxSnapshot {
   };
 }
 
+/* The list's group reads "Needs you" too, so the tag is found by its class. */
+const tag = () => document.querySelector('.factory-ask__auto-tag');
+
 describe('the Auto tag in the Inbox', () => {
   it("tags the hand-off's row on the work item's page from the work item's mode, drops the tag in Manual, and draws no card in the list", async () => {
     state = signOffOn('auto');
@@ -77,14 +80,15 @@ describe('the Auto tag in the Inbox', () => {
     const title = await screen.findByRole('button', { name: 'A asks' });
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
-    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(tag()).toBeNull();
     await userEvent.click(title);
     /* The work item's page shows the sign-off as a row, which shows the tag. */
-    await waitFor(() => expect(screen.getByText('Waits on you').closest('.factory-ask-row')).not.toBeNull());
+    await waitFor(() => expect(tag()).toHaveTextContent(/^Needs you$/));
+    expect(tag()!.closest('.factory-ask-row')).not.toBeNull();
     /* The work item switches to Manual. */
     state = { ...signOffOn('manual'), as_of_seq: state.as_of_seq + 1 };
     await act(async () => { Stream.instances.forEach(stream => stream.frame('work_item.changed', state.as_of_seq)); });
-    await waitFor(() => expect(screen.queryByText('Waits on you')).toBeNull());
+    await waitFor(() => expect(tag()).toBeNull());
     expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
   });
 });

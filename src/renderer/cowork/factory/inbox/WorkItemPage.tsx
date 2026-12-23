@@ -106,7 +106,7 @@ import {
   useWorkItemControlCalls,
   type WorkItemControl,
 } from './WorkItemControls';
-import { CostCard, StepsCard } from './WorkItemPanel';
+import { CostCard, StagesCard } from './WorkItemPanel';
 import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkItemMode';
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor, WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 import { useStartingAgent } from './useStartingAgent';
@@ -123,7 +123,7 @@ import { useWorkItemHistory } from './useWorkItemHistory';
 import { awaitsNextAgent, closeCard, currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
 import { WorkItemPlanLine } from './WorkItemPlanLine';
 import {
-  activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
+  activityEntries, agentGroups, costSummary, creatorAgent, stageCardRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
   type BlockLabel, type DescriptionChange,
 } from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
@@ -403,6 +403,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const { item } = entry;
   const todo = item.item_type === 'todo';
   const snapshot = load?.snapshot;
+  const windowSkillStops = useMemo(() => inbox?.asks.filter(ask => ask.kind === 'skill_stop' && ask.work_item_id === item.id
+    && ask.project_id === item.project_id && ask.storeEpoch === snapshot?.epoch),
+  [inbox?.asks, item.id, item.project_id, snapshot?.epoch]);
   /* P and D unfold the Properties card, then ask it for its editor. The
      Terminal and Chat tabs draw no cards, so the page goes to Overview,
      which keeps the session window in view. */
@@ -432,6 +435,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
   const cost = useMemo(() => costSummary(entry, costs), [entry, costs]);
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
+  const findingsPage = findings.find(page => page.page_id === item.findings_page_id);
   const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }),
     [entry, findings, description.value, creator, events, sends, comments]);
   /* A comment's mark is the signed-in user's initials. */
@@ -515,8 +519,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const moreItems = moreGroups.filter(group => group.length > 0)
     .flatMap((group, index): MenuItem[] => (index > 0 ? [{ id: 'separator-' + index, separator: true }, ...group] : group));
   const openAgent = openAgentFrom(onOpenAgent);
-  const openFinding: OpenFinding = page =>
-    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id, workItemId: entry.item.id });
+  const openFinding: OpenFinding = (page, line) =>
+    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id, workItemId: entry.item.id, ...(line ? { line } : {}) });
   const ticket = ticketSource(item)?.ref;
   /* A Draft to-do waits on its Start, though the lists keep it under To-dos. */
   const standing: EntryStanding = isDraftTodo(item) ? 'needs_you' : entry.standing;
@@ -566,7 +570,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} answers={asks} live={live} cardsSlot={strip} notification={notification}
+        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification}
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
@@ -641,12 +645,14 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 </div>
                 <div className="factory-wi__cards">
                   {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
-                  <WorkItemFindings pages={findings} agents={entry.agents} onOpenFinding={openFinding} />
+                  {findingsPage && <WorkItemFindings key={findingsPage.page_id} page={findingsPage} workItemId={item.id}
+                    ticket={item.sources.find(source => source.provider === 'linear')?.ref} agents={entry.agents}
+                    onOpenFinding={openFinding} refresh={fileRead} />}
                   <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
                     <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
                       request={request} onRequestHandled={() => setRequest(null)} />
                   </PanelCard>
-                  <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
+                  <PanelCard title={t('workItemPage.cards.stages')}><StagesCard rows={stageCardRows(entry)} /></PanelCard>
                   <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} /></PanelCard>
                   {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
                     onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</button>}>

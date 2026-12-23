@@ -31,7 +31,7 @@ export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxW
     work_kind: 'small_fix', work_kind_fixed: true, owner_user_id: 'owner', session_ids: [], parts_requested: null, parts: [],
     branch: null, prs: [], priority: 0, due: null, notes_page_id: null, mode: 'manual', prompts: [],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: new Date(NOW - 600 * 60_000 + n).toISOString(),
-    updated_at: minutesAgo(300), closed_reason: null, changed_seq: n, takes_linear_ticket: false, start_sign_off: null, handoff_under_way: false, ...fields,
+    updated_at: minutesAgo(300), closed_reason: null, changed_seq: n, takes_linear_ticket: false, start_sign_off: null, handoff_under_way: false, done_stage_session: null, ...fields,
   };
 }
 

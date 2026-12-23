@@ -807,6 +807,43 @@ export function MarkdownPlainText({ children }) {
   );
 }
 
+// Insert host controls after sanitization, using only source lines assigned by the reader.
+// A changed paragraph or list item keeps its original rendered links, marks and line address.
+function rehypeReaderAnnotations(annotations) {
+  return tree => {
+    const blocks = [];
+    function collect(parent) {
+      for (const node of parent.children || []) {
+        const line = node.properties?.dataLine;
+        if (line) blocks.push({ line, node, parent });
+        collect(node);
+      }
+    }
+    collect(tree);
+    let block = 0;
+    for (const [index, annotation] of annotations.entries()) {
+      while (block + 1 < blocks.length && blocks[block + 1].line <= annotation.from) block++;
+      const target = blocks[block];
+      const slot = { type: 'element', tagName: 'cowork-reader-annotation', properties: {}, data: { index }, children: [] };
+      if (!target) { tree.children.push(slot); continue; }
+      const { node, parent, line } = target;
+      const exact = annotation.from === line && annotation.to === node.position?.end?.line;
+      const position = parent.children.indexOf(node);
+      if (exact && node.tagName === 'li') {
+        slot.children = node.children;
+        node.children = [slot];
+      } else if (exact && node.tagName === 'p') {
+        slot.children = [node];
+        parent.children.splice(position, 1, slot);
+      } else if (node.tagName === 'li') {
+        node.children.push(slot);
+      } else {
+        parent.children.splice(position + (line <= annotation.from ? 1 : 0), 0, slot);
+      }
+    }
+  };
+}
+
 // Memoized because react-markdown re-runs its whole parse pipeline on every
 // render: without it, each streamed event re-parses every message already in
 // the transcript. Props are primitives apart from the figure props, which
@@ -888,6 +925,7 @@ export const MarkdownContent = memo(function MarkdownContent({
      line's number: the reader draws it in bold as a paragraph of its own
      right before that block (rehypeLineLabels). */
   lineLabels = null,
+  annotations,
 }) {
   const rootRef = useRef(null);
   /* Read at click time, so a parent passing fresh callbacks every render
@@ -1221,7 +1259,13 @@ export const MarkdownContent = memo(function MarkdownContent({
     },
   };
   }, [id, complete, conversationId, sz, variant, formsOn, chartsOn, codeOverflowCue, animateStreamingWords, loadImage]);
-  const shownComponents = useMemo(() => (reader ? readerComponents(components, readerPageId) : components), [reader, components, readerPageId]);
+  const shownComponents = useMemo(() => {
+    if (!reader) return components;
+    const passages = readerComponents(components, readerPageId);
+    if (!annotations?.length) return passages;
+    return { ...passages, 'cowork-reader-annotation': ({ node, children }) =>
+      annotations[node.data.index].render(node.children.length ? children : null) };
+  }, [reader, components, readerPageId, annotations]);
 
   return (
     <div ref={rootRef} className={`${sz.root}${streaming ? ' is-streaming' : ''}`}>
@@ -1237,6 +1281,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         rehypePlugins={[
           [rehypeSanitize, sanitizeSchema],
           ...(reader ? readerPlugins(lineLabels, asWritten) : []),
+          ...(reader && annotations?.length ? [[rehypeReaderAnnotations, annotations]] : []),
           ...(asWritten ? [] : [[rehypeKatex, _KATEX_OPTIONS]]),
         ]}
         components={shownComponents}

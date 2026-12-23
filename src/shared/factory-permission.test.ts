@@ -6,6 +6,7 @@ import {
   claudeStartsInAutoMode,
   codexLaunchAsks,
   codexManagedSandbox,
+  codexFolderSetting,
   codexRecommendation,
   codexSandboxUnderManaged,
   effectiveClaudeMode,
@@ -244,6 +245,21 @@ describe('the recommendation', () => {
     expect(codexRecommendation('build_part', reading)?.start).toEqual({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' });
   });
 
+  /* The built-in profile takes no folder list, so a tab with added folders
+     runs the sandbox that writes the same places. */
+  it('turns only a :workspace profile into the sandbox or the own profile that takes folders, and never over an administrator’s', () => {
+    const reading = codex({ defaultPermissions: ':workspace' });
+    const profile = (defaultPermissions: ':read-only' | ':workspace') => ({ kind: 'profile', defaultPermissions, approvalPolicy: 'on-request' }) as const;
+    const workspace = { kind: 'sandbox', sandboxMode: 'workspace-write', approvalPolicy: 'on-request' } as const;
+    expect(codexFolderSetting(profile(':workspace'), reading, null)).toEqual(workspace);
+    expect(codexFolderSetting(workspace, codex(), null)).toEqual(workspace);
+    expect(codexFolderSetting(profile(':workspace'), codex({ defaultPermissions: 'mine' }), 'mine'))
+      .toEqual({ kind: 'own_profile', profile: 'mine', approvalPolicy: 'on-request' });
+    for (const own of [null, 'mine']) expect(codexFolderSetting(profile(':read-only'), reading, own)).toEqual(profile(':read-only'));
+    const managed = codex({ defaultPermissions: ':workspace', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] } });
+    for (const own of [null, 'mine']) expect(codexFolderSetting(profile(':workspace'), managed, own)).toEqual(profile(':workspace'));
+  });
+
   /* Codex 0.175.0 takes a managed default_permissions over the launch's
      `-c default_permissions` and takes --sandbox over it: under a managed
      :danger-full-access it ran workspace-write given --sandbox
@@ -273,21 +289,18 @@ describe('the recommendation', () => {
       ?.start).toEqual({ kind: 'profile', defaultPermissions: ':read-only', approvalPolicy: 'on-request' });
   });
 
-  it('recommends nothing on approval_policy = "untrusted" from config.toml or the managed file, or on a reading it couldn’t make', () => {
+  it('recommends nothing on approval_policy = "untrusted" from any file, or on a reading it couldn’t make', () => {
     const managed = { layer: 'managed', path: '/etc/codex/managed_config.toml' } as const;
+    const system = { layer: 'system', path: '/etc/codex/config.toml' } as const;
     for (const agent of AGENTS) {
       for (const reading of [
         codex({ approvalPolicy: 'untrusted' }), codex({ approvalPolicy: 'untrusted', adminFile: managed }),
+        codex({ approvalPolicy: 'untrusted', adminFile: system }),
         codex({ unknown: 'unreadable' }), codex({ unknown: 'legacy_profile' }),
       ]) {
         expect(codexRecommendation(agent, reading)).toBeNull();
       }
     }
-  });
-
-  it('recommends a setting on approval_policy = "untrusted" from the system file, which config.toml can outrank', () => {
-    const reading = codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } });
-    expect(codexRecommendation('answer', reading)?.start).toEqual({ kind: 'sandbox', sandboxMode: 'read-only', approvalPolicy: 'on-request' });
   });
 });
 

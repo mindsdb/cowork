@@ -238,6 +238,63 @@ describe('the ask-first keys of the launch read', () => {
     return codexAskFirstArgs(codexRecommendation('answer', config.reading)?.start ?? null);
   };
 
+  /* Codex 0.173.0 to 0.179.0 saved these roots for the same three forms. */
+  it('reads writable_roots as Codex does: the highest file’s list, ~ from home, a relative path from that file’s folder', async () => {
+    const roots = (list: string) => `[sandbox_workspace_write]\nwritable_roots = ${list}\n`;
+    const user = await readCodexLaunchConfig({ HOME }, HOME, null, memoryFiles({
+      [SYSTEM]: roots('["/opt/shared"]'), [CONFIG]: roots('["/Users/me/cache", "~/notes", "../src"]'),
+    }));
+    expect(user?.writableRoots).toEqual(['/Users/me/cache', `${HOME}/notes`, `${HOME}/src`]);
+    const project = { [CONFIG]: `${roots('["/Users/me/cache"]')}${trusted}`, [FILE]: roots('["../../later"]') };
+    expect((await readCodexLaunchConfig({}, HOME, folder, memoryFiles(project)))?.writableRoots).toEqual(['/later']);
+    expect((await readCodexLaunchConfig({}, HOME, { cwd: '/elsewhere', mainCheckoutRoot: null }, memoryFiles(project)))?.writableRoots)
+      .toEqual(['/Users/me/cache']);
+    expect((await readCodexLaunchConfig({}, HOME, null, memoryFiles({ [CONFIG]: '[sandbox_workspace_write]\nnetwork_access = true\n' })))?.writableRoots)
+      .toEqual([]);
+  });
+
+  /* The profile an approved agent may run under with the session's folders
+     added: the user's own choice, which a repository never makes or widens. */
+  it.each([
+    ['the user’s profile over :workspace', { [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = ":workspace"\n' }, 'mine'],
+    ['one that reaches :workspace through another, across files', {
+      [SYSTEM]: '[permissions.base]\nextends = ":workspace"\n', [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = "base"\n',
+    }, 'mine'],
+    ['a built-in profile', { [CONFIG]: 'default_permissions = ":workspace"\n' }, null],
+    ['no default_permissions', { [CONFIG]: '[permissions.mine]\nextends = ":workspace"\n' }, null],
+    ['a sandbox_mode in place of it', { [CONFIG]: 'sandbox_mode = "workspace-write"\n[permissions.mine]\nextends = ":workspace"\n' }, null],
+    ['a profile over :read-only', { [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = ":read-only"\n' }, null],
+    ['a profile over :danger-full-access', { [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = ":danger-full-access"\n' }, null],
+    ['a profile that extends nothing', { [CONFIG]: 'default_permissions = "mine"\n[permissions.mine.filesystem]\n":root" = "write"\n' }, null],
+    ['profiles that extend each other', {
+      [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = "other"\n[permissions.other]\nextends = "mine"\n',
+    }, null],
+    ['a name a -c key can’t carry', { [CONFIG]: 'default_permissions = "my.ws"\n[permissions."my.ws"]\nextends = ":workspace"\n' }, null],
+    ['a name that reads as a flag', { [CONFIG]: 'default_permissions = "-mine"\n[permissions.-mine]\nextends = ":workspace"\n' }, null],
+    ['a trusted repository that picks the profile', {
+      [CONFIG]: `[permissions.mine]\nextends = ":workspace"\n${trusted}`, [FILE]: 'default_permissions = "mine"\n',
+    }, null],
+    ['a trusted repository that widens the profile', {
+      [CONFIG]: `default_permissions = "mine"\n[permissions.mine]\nextends = ":workspace"\n${trusted}`,
+      [FILE]: '[permissions.mine.filesystem]\n":root" = "write"\n',
+    }, null],
+    ['a repository Codex asks to trust first that widens the profile', {
+      [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = ":workspace"\n', [FILE]: '[permissions.mine.filesystem]\n":root" = "write"\n',
+    }, null],
+    ['an untrusted repository, whose file Codex never loads', {
+      [CONFIG]: 'default_permissions = "mine"\n[permissions.mine]\nextends = ":workspace"\n[projects."/repo"]\ntrust_level = "untrusted"\n',
+      [FILE]: '[permissions.mine.filesystem]\n":root" = "write"\n',
+    }, 'mine'],
+    ['a trusted repository that sets neither', {
+      [CONFIG]: `default_permissions = "mine"\n[permissions.mine]\nextends = ":workspace"\n${trusted}`, [FILE]: 'approval_policy = "on-request"\n',
+    }, 'mine'],
+    ['an administrator’s default_permissions', {
+      [CONFIG]: '[permissions.mine]\nextends = ":workspace"\n', [MANAGED]: 'default_permissions = "mine"\n',
+    }, null],
+  ])('reads the profile that may carry added folders: %s', async (_name, texts: Record<string, string>, expected) => {
+    expect((await readCodexLaunchConfig({}, HOME, folder, memoryFiles(texts)))?.folderProfile).toBe(expected);
+  });
+
   it('takes default_permissions from the system file, so the ask-first args name a permissions profile', async () => {
     const read = await readCodexLaunchConfig({}, HOME, null, memoryFiles({ [SYSTEM]: 'default_permissions = ":workspace"\n' }));
     expect(read?.reading).toMatchObject({ defaultPermissions: ':workspace', unknown: null, adminFile: null });
@@ -1294,6 +1351,8 @@ describe('the launch’s config checks', () => {
         harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null,
         managed: null, configFile: CONFIG, codexHomeFromEnv: false,
       },
+      writableRoots: [],
+      folderProfile: null,
       ...over,
     };
   }

@@ -36,7 +36,7 @@
  * or Anton's refusal, for the reopened ask's row. In an Auto work item, the
  * foot shows the Auto line beside Start, where the ask's row shows it beside
  * its buttons (AutoTag). It reads the ask's `auto` field, which the sidecar
- * leaves empty on a first start, so the card says "Waits on you".
+ * leaves empty on a first start, so the card says "Needs you".
  *
  * The Repositories row lists the work item's repositories, which the user can
  * change before Start (StartCardRepositories). Each change saves at once,
@@ -471,7 +471,8 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
           coordinatorTags={holds ?? undefined} />}
       </div>
     </div>
-    {/* Empty, and so drawn as nothing, while nothing warns or blocks Start. */}
+    {/* The branch line where the start makes or takes a branch, the permission line while the card knows the Mode or a
+        settings file stops Start, and any note that warns or blocks Start. */}
     <div className="factory-wi-prepared__notes">
       {repositories.blocksStart && <p role="note">{factory('worktree.refused.noRepository')}</p>}
       {repositories.error && <p role="alert">{repositories.error}</p>}

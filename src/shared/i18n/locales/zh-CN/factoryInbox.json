@@ -36,8 +36,9 @@
     "checkFailed": "Cowork 无法检查所有本地更改。请重试后再继续。",
     "openCount": "{count, plural, other {还有 # 项待处理}}",
     "running": "{name} 仍在运行。",
+    "needsYou": "{name} 需要你处理。",
     "stopHelp": "智能体会先写一条进度备注，然后结束。",
-    "keepHelp": "在智能体结束之前，工作项将保留在“进行中”。",
+    "keepHelp": "在 {name} 结束之前，工作项将保持打开。",
     "closeHelp": "关闭后，待处理的请求将被撤回。工作项将移至“已完成”，之后可以重新打开。",
     "dropHelp": "工作项将被放弃。你可以撤销此操作。",
     "closeWaits": "Cowork 重新连接后才能关闭。",
@@ -160,7 +161,7 @@
   "row": {
     "took": "已完成 · 耗时 {took}",
     "tookWithEstimate": "已完成 · 耗时 {took}，预计 {estimate}",
-    "waitsOnYou": "等待你处理",
+    "waitsOnYou": "需要你处理",
     "waiting": "已等待 {time}",
     "running": "已运行 {time}",
     "idleSince": "自 {day} 起空闲",
@@ -332,6 +333,15 @@
     "failed": "失败",
     "done": "已结束"
   },
+  "workStates": {
+    "needs_you": "需要你处理",
+    "working": "工作中",
+    "stopped": "已停止",
+    "done": "已完成",
+    "idle": "空闲",
+    "sent_back": "已退回",
+    "not_started": "未开始"
+  },
   "prStates": {
     "draft": "草稿",
     "open": "已打开",
@@ -348,10 +358,11 @@
     "partsFailed": "{count} 个失败",
     "segment": {
       "done": "{agent}：已完成",
-      "waiting": "{agent}：等待你处理",
-      "running": "{agent}：运行中",
-      "idle": "{agent}：空闲",
-      "next": "{agent}：下一个"
+      "needs_you": "{agent}：需要你处理",
+      "working": "{agent}：工作中",
+      "stopped": "{agent}：已停止",
+      "sent_back": "{agent}：已退回",
+      "not_started": "{agent}：下一个"
     },
     "barWithStep": "{step}。{states}",
     "signedOff": "已签核"
@@ -458,7 +469,7 @@
     "views": "工作项视图",
     "overview": "概览",
     "rightHalf": "智能体、调查结果和详细信息",
-    "waits": "等待你的事项",
+    "waits": "需要你处理的事项",
     "findingsFailed": "无法加载此工作项的调查结果。",
     "descriptionFailed": "无法加载描述的历史记录。",
     "loadError": "无法加载此工作项。",
@@ -471,14 +482,16 @@
       "description": "描述",
       "findings": "调查结果",
       "properties": "属性",
-      "steps": "步骤",
+      "stages": "阶段",
       "cost": "时间和成本"
     },
     "findings": {
-      "list": "页面，最新的在前",
-      "rowBy": "{title}，{agent} 撰写，{date}",
-      "row": "{title}，{date}",
-      "count": "{count, plural, other {# 个页面}}"
+      "changedBy": "最后修改者：{author}，{date}",
+      "plan": "计划",
+      "decisions": "决策",
+      "log": "变更记录",
+      "stage": "{stage}的调查结果",
+      "linked": "已关联 Linear 工单 {ticket}"
     },
     "properties": {
       "due": "截止",
@@ -490,13 +503,8 @@
       "createdBy": "{day}，由你创建",
       "createdByAgent": "{day}，由 {agent} 创建"
     },
-    "steps": {
-      "none": "暂无步骤。",
-      "done": "已完成",
-      "notStarted": "未开始",
-      "waitsOnYou": "等你处理",
-      "waitsOnYouStep": "{step} · 等你处理",
-      "current": "进行中"
+    "stages": {
+      "none": "暂无阶段。"
     },
     "cost": {
       "work": "工作",
@@ -667,7 +675,7 @@
       "label": "类型"
     },
     "step": {
-      "label": "步骤"
+      "label": "阶段"
     },
     "project": {
       "label": "项目"
@@ -699,7 +707,7 @@
   "changes": {
     "label": "协调员提议的更改",
     "appliedLabel": "已应用的更改",
-    "heading": "计划 · 等你处理",
+    "heading": "更改 · 需要你处理",
     "applied": "已应用 {total} 项中的 {applied} 项",
     "dismiss": "忽略",
     "apply": "应用所选项",
@@ -771,6 +779,7 @@
       "next_agent_ended": "{agent} 已结束，未进行交接",
       "next_agent_sent_back": "{agent} 正在修改",
       "sign_off": "{agent} 请求你的批准",
+      "skill_stop": "{agent} 需要你批准才能继续此步骤",
       "reaches_people": "{agent} 请求：{target}",
       "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR",
       "linear_ticket": "{agent} 请求为此工作项创建 Linear 工单",

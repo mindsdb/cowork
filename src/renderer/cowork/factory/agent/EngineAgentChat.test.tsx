@@ -7,7 +7,7 @@ import { useCodingSession } from '../../code/useCodingSession';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import { readComposerDraft, resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
 import { bindTrayReopenDraft, forgetTrayReopenDraftsInMemory, resetTrayReopenDrafts, trayReopenDraft } from '../library/trayReopenDrafts';
-import { ask } from '../inbox/inboxFixtures';
+import { ask, keptAsk } from '../inbox/inboxFixtures';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import type { EngineAgentInfo } from '../../../../shared/factory-launch';
@@ -107,6 +107,19 @@ it('answers a Factory MCP question in its owning Chat while the coding engine ha
   /* The answered question leaves the Chat for the agent page's History. */
   expect(screen.queryByText('Which branch?')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Right' })).toBeNull();
+});
+
+it('shows its own open kept question in its Chat and answers it there', async () => {
+  const own = { harness: 'codex_engine' as const, session_id: agent.sessionId, work_item_id: agent.workItemId };
+  const answer = vi.fn<FactoryInbox['answer']>().mockResolvedValue(undefined);
+  show({ project_id: 'p1' }, agent, { asks: [
+    keptAsk('kept', {}, { ...own, opened_seq: 20 }), keptAsk('closed', {}, { ...own, opened_seq: 21, state: 'answered' }),
+    keptAsk('other', {}, { ...own, opened_seq: 22, session_id: 's2' }),
+  ], answer, latest: [] });
+  expect(screen.getAllByRole('heading', { name: 'Which database should the export read?' })).toHaveLength(1);
+  await userEvent.click(screen.getByRole('button', { name: 'SQLite' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+  expect(answer).toHaveBeenCalledExactlyOnceWith('kept', { decision: 'answer', answers: [{ index: 0, values: ['SQLite'] }] });
 });
 
 it("shows the questions on its own pages in its Chat and opens the finding at the item", async () => {
@@ -349,6 +362,21 @@ it('lets a writer the person paused in Read only switch back', async () => {
   await user.click(screen.getByRole('combobox', { name: 'Coding permissions' }));
   await user.click(screen.getByRole('option', { name: 'Ask for approval' }));
   await waitFor(() => expect(codingApi.updateSession).toHaveBeenCalledWith(agent.sessionId, { permission_mode: 'supervised' }));
+});
+/* The plan's approval keeps a permission picked while the agent plans, so the
+   pick goes to the sidecar alone, with no other setting beside it. */
+it.each([
+  ['between its turns', 'completed'],
+  ['while a turn runs', 'running'],
+] as const)('sends only the permission the person picks for a writer that plans, %s', async (_when, status) => {
+  const user = userEvent.setup();
+  vi.spyOn(factoryLaunch, 'worktreeAuthority').mockResolvedValue({ kind: 'ok', value: AUTHORIZED });
+  show({ task_mode: 'plan', permission_mode: 'supervised', status }, { ...agent, flowAgent: 'build' });
+  expect(screen.getByText('When building:')).toBeVisible();
+  await user.click(screen.getByRole('combobox', { name: 'Coding permissions' }));
+  await user.click(screen.getByRole('option', { name: 'Full access' }));
+  await waitFor(() => expect(codingApi.updateSession).toHaveBeenCalledExactlyOnceWith(agent.sessionId, { permission_mode: 'full_access' }));
+  expect(codingApi.turn).not.toHaveBeenCalled();
 });
 it('keeps the saved permission after the sidecar refuses a change', async () => {
   const user = userEvent.setup();

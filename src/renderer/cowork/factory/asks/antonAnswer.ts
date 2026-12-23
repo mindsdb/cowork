@@ -13,11 +13,12 @@ import { ASK_MORE_TIME_PATH } from '../../../../shared/factory-contract';
 import { authFetch, BASE, type ChatAnswer } from '../../api';
 import { readRefusalObject } from '../../lib/httpRefusal';
 import { askContractRoute } from './askRoute';
+import type { KeptAnswerItem } from '../../../../shared/factory-contract';
 import type { QuestionReply } from './types';
 
 /** The card's reply as Anton takes it: the picked options' values, or the typed text. */
-export function antonAnswer(reply: QuestionReply): ChatAnswer {
-  return reply.values.length > 0 ? { values: reply.values } : { text: reply.text?.trim() ?? '' };
+export function antonAnswer(reply: QuestionReply | KeptAnswerItem): ChatAnswer {
+  return reply.values.length > 0 ? { values: [...reply.values] } : { text: reply.text?.trim() ?? '' };
 }
 
 /** How the sidecar took More time: it moved the deadline, which the next

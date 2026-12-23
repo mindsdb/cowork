@@ -59,7 +59,7 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    the Start box, which the card keeps under the suggested kind and depth.
    With &mode=manual or &mode=auto, a prepared card knows its work item's
    Mode, which its permission line names, and in Auto its foot shows
-   "Waits on you" beside Start.
+   "Needs you" beside Start.
    ?case=prepared-repos is a's card with ENG-5761's Repositories row: the
    work item takes cowork-server and cowork, which coord-auth picked from the
    ticket, of the Project's 17 repositories (PREPARED_REPOSITORIES). Its
@@ -191,7 +191,7 @@ const ask = openAsk('handoff', {
 /* The hand-off with Build on Codex, whose own model and effort it runs on.
    The Code Project's mode shows on no line unless it is Read only. */
 const codexAsk: FactoryAsk = {
-  ...ask, permission: params.has('readonly') ? { engine_mode: 'read_only', skips_asks: false } : { engine_mode: 'full_access', skips_asks: true },
+  ...ask, permission: params.has('readonly') ? { engine_mode: 'read_only', skips_asks: false } : { engine_mode: 'full_access', skips_asks: false },
   proposal: { ...ask.proposal!, harness: codexHarness ?? 'codex_tab', launch_mode: null, model: null, effort: null, suggestion: undefined },
 };
 

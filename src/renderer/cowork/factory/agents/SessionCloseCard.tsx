@@ -26,7 +26,7 @@ export interface SessionCloseCardProps {
      its kind. Without it, the card names the ask's agent_name. */
   agent?: AskAgentRow;
   workItem?: string;
-  /* The work item's mode: in Auto, the line ends with "Waits on you", since
+  /* The work item's mode: in Auto, the line ends with "Needs you", since
      Auto never ends an agent. */
   workItemMode?: WorkItemMode;
   /* Only the visible view announces when the same ask appears in several tabs. */

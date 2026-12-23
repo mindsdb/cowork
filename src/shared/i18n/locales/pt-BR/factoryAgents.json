@@ -91,25 +91,15 @@
     "noNewsSince": "sem novidades desde {day}",
     "recordsDeleted": "registros excluídos"
   },
-  "state": {
-    "needs_you": "Aguardando você",
-    "working": "Trabalhando",
-    "waiting": "Aguardando",
-    "idle": "Inativo",
-    "stopped": "Parado",
-    "ended": "Encerrado",
-    "failed": "Falhou"
-  },
   "line": {
     "codexMayRetry": "Falha na solicitação ao modelo, o Codex pode tentar novamente",
-    "endedByUser": "Encerrado",
     "starting": "Iniciando…",
     "wrotePage": "Escreveu uma página: {title}",
     "waitingOnTrust": "Responda à solicitação de confiança no terminal",
-    "waitingToTrust": "Aguardando para confiar em {folder}",
-    "waitingToTrustMore": "{count, plural, one {Aguardando para confiar em {folder} e mais # pasta} other {Aguardando para confiar em {folder} e mais # pastas}}",
-    "waitingToTrustInside": "Aguardando para confiar em {folder}, dentro de {repository}",
-    "waitingToTrustInsideMore": "{count, plural, one {Aguardando para confiar em {folder}, dentro de {repository}, e mais # pasta} other {Aguardando para confiar em {folder}, dentro de {repository}, e mais # pastas}}",
+    "waitingToTrust": "Precisa de você para confiar em {folder}",
+    "waitingToTrustMore": "{count, plural, one {Precisa de você para confiar em {folder} e mais # pasta} other {Precisa de você para confiar em {folder} e mais # pastas}}",
+    "waitingToTrustInside": "Precisa de você para confiar em {folder}, dentro de {repository}",
+    "waitingToTrustInsideMore": "{count, plural, one {Precisa de você para confiar em {folder}, dentro de {repository}, e mais # pasta} other {Precisa de você para confiar em {folder}, dentro de {repository}, e mais # pastas}}",
     "waitingOnSetup": "Conclua a configuração do Claude Code no terminal",
     "waitingOnApproval": "Aprove as configurações gerenciadas da sua organização no terminal",
     "waitingOutside": "Aguarda {reason}",
@@ -271,6 +261,10 @@
     "stale": "A nota ou o agente mudou. Confira a versão mais recente antes de continuar.",
     "unavailable": "Não foi possível retomar este agente.",
     "wrongWriter": "O agente que escreveu esta página não pode mais receber estas notas.",
+    "held": {
+      "unsent_text": "Nada foi enviado para {agent}. O terminal dele tem texto não enviado. Envie ou apague o texto lá e tente novamente.",
+      "terminal_busy": "Nada foi enviado para {agent}. O terminal dele não pode receber texto agora. Veja o que ele mostra e tente novamente."
+    },
     "replacement": "A transcrição não está mais disponível. Inicie um novo agente nesta etapa do mesmo item de trabalho.",
     "endedTranscriptGone": "A transcrição de {agent} não está mais disponível, então não é possível reabri-lo.",
     "loading": "Lendo a nota de retomada…"

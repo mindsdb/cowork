@@ -178,7 +178,7 @@
 /* "Auto answers this" is the Suggested tag, which sits at the line's end
    here rather than 4px after a pill's label. */
 .factory-start__suggested.factory-ask__auto-tag { margin-left: auto; }
-/* "Waits on you" is the Inbox board's amber "you" tag: the warning fill,
+/* "Needs you" is the Inbox board's amber "you" tag: the warning fill,
    10.5px at weight 600 on a 16px line, 4px corners and padding 0 5px. Its
    text is the surface, as the rail's amber count draws it, and the board's
    #1a1300 in Normal Dark. */
@@ -705,7 +705,7 @@ body:not([data-theme="dark"]) .factory-ask__keys { color: var(--ink-2); }
 body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { color: var(--ink-2); }
 
 /* The agent page's and the work item page's open asks and errors, one row
-   each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
+   each (AskRow), as RT3-After-Rows draws them: "N need you", then the
    rows in one box. */
 .factory-ask-rows { display: grid; gap: 0; min-width: 0; container: factory-ask-rows / inline-size; }
 .factory-ask-rows__head { margin: 0; padding: 0 2px 6px; color: var(--ink-3); font-size: 12px; }
@@ -753,7 +753,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row[data-tone="error"] .factory-ask-row__icon { color: var(--danger); }
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N waiting on you" count do. */
+/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N need you" count do. */
 .factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
 /* A Send back's redo waits on its Start, so its "Sent back" takes the same color. */
 .factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
@@ -801,12 +801,22 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
 :where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 /* A Send back's redo in the work item page's strip, as WI-SentBack-Strip
-   draws it: two lines, the icon, "Sent back" and the words, which wrap,
-   then Start and Details under the words, 25px in past the icon. */
-.factory-wi__strip .factory-ask-row[data-sent-back] { flex-wrap: wrap; row-gap: 6px; }
-.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__kind { width: auto; max-width: 84px; }
-.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__text { flex: 1 1 0; white-space: normal; line-height: 1.45; }
-.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__controls { flex: 1 0 100%; flex-wrap: nowrap; gap: 6px; padding-inline-start: 25px; box-sizing: border-box; }
+   draws it: the icon and "Sent back" centered on the words and the buttons
+   together, and Start and Details 10px under the words, on their left edge.
+   Any other part, such as "Start is off", an Auto tag or a held start's
+   explanation, takes a line of its own under the buttons. */
+.factory-wi__strip .factory-ask-row[data-sent-back] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.factory-wi__strip .factory-ask-row[data-sent-back] > * { grid-column: 3; justify-self: start; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__icon { grid-area: 1 / 1 / 3 / 2; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__kind { grid-area: 1 / 2 / 3 / 3; width: auto; min-width: 0; max-width: 84px; margin-inline-end: 4px; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__text { grid-row: 1; max-width: 100%; white-space: normal; line-height: 1.5; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__controls { grid-row: 2; gap: 6px; }
 /* A sign-off's hand-off (HandOffActions) on its row, its card and its
    Details, as the hand-off board (3c) draws it: the way back, Revise and
    Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule 14px

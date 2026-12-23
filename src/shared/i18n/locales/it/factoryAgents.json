@@ -91,25 +91,15 @@
     "noNewsSince": "nessuna novità da {day}",
     "recordsDeleted": "record eliminati"
   },
-  "state": {
-    "needs_you": "In attesa di te",
-    "working": "Al lavoro",
-    "waiting": "In attesa",
-    "idle": "Inattivo",
-    "stopped": "Arrestato",
-    "ended": "Terminato",
-    "failed": "Non riuscito"
-  },
   "line": {
     "codexMayRetry": "Richiesta al modello non riuscita, Codex potrebbe riprovare",
-    "endedByUser": "Terminato",
     "starting": "Avvio…",
     "wrotePage": "Ha scritto una pagina: {title}",
     "waitingOnTrust": "Rispondi alla richiesta di attendibilità nel suo terminale",
-    "waitingToTrust": "In attesa di considerare attendibile {folder}",
-    "waitingToTrustMore": "{count, plural, one {In attesa di considerare attendibili {folder} e # altra cartella} other {In attesa di considerare attendibili {folder} e altre # cartelle}}",
-    "waitingToTrustInside": "In attesa di considerare attendibile {folder}, in {repository}",
-    "waitingToTrustInsideMore": "{count, plural, one {In attesa di considerare attendibili {folder}, in {repository}, e # altra cartella} other {In attesa di considerare attendibili {folder}, in {repository}, e altre # cartelle}}",
+    "waitingToTrust": "Ha bisogno di te per considerare attendibile {folder}",
+    "waitingToTrustMore": "{count, plural, one {Ha bisogno di te per considerare attendibili {folder} e # altra cartella} other {Ha bisogno di te per considerare attendibili {folder} e altre # cartelle}}",
+    "waitingToTrustInside": "Ha bisogno di te per considerare attendibile {folder}, in {repository}",
+    "waitingToTrustInsideMore": "{count, plural, one {Ha bisogno di te per considerare attendibili {folder}, in {repository}, e # altra cartella} other {Ha bisogno di te per considerare attendibili {folder}, in {repository}, e altre # cartelle}}",
     "waitingOnSetup": "Completa la configurazione di Claude Code nel suo terminale",
     "waitingOnApproval": "Approva le impostazioni gestite della tua organizzazione nel suo terminale",
     "waitingOutside": "Attende {reason}",
@@ -271,6 +261,10 @@
     "stale": "La nota o l’agente è cambiato. Controlla l’ultima versione prima di continuare.",
     "unavailable": "Impossibile riprendere questo agente.",
     "wrongWriter": "L’agente che ha scritto questa pagina non può più ricevere queste note.",
+    "held": {
+      "unsent_text": "Non è stato inviato nulla a {agent}. Il suo terminale contiene testo non inviato. Invialo o eliminalo lì, poi riprova.",
+      "terminal_busy": "Non è stato inviato nulla a {agent}. Il suo terminale non può ricevere testo in questo momento. Controlla cosa mostra, poi riprova."
+    },
     "replacement": "La trascrizione non è più disponibile. Avvia un nuovo agente per questo passaggio dello stesso elemento di lavoro.",
     "endedTranscriptGone": "La trascrizione di {agent} non è più disponibile, quindi {agent} non può essere riaperto.",
     "loading": "Lettura della nota di ripresa…"

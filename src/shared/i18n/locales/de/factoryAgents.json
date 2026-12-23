@@ -58,7 +58,7 @@
     "staleRows": "Jede Zeile behält ihren letzten Status."
   },
   "groups": {
-    "needs_you": "Warten auf Sie",
+    "needs_you": "Braucht Sie",
     "working": "Arbeiten",
     "idle": "Inaktiv",
     "stopped": "Gestoppt",
@@ -91,25 +91,15 @@
     "noNewsSince": "keine Neuigkeiten seit {day}",
     "recordsDeleted": "Einträge gelöscht"
   },
-  "state": {
-    "needs_you": "Wartet auf Sie",
-    "working": "Arbeitet",
-    "waiting": "Wartet",
-    "idle": "Inaktiv",
-    "stopped": "Gestoppt",
-    "ended": "Beendet",
-    "failed": "Fehlgeschlagen"
-  },
   "line": {
     "codexMayRetry": "Modellanfrage fehlgeschlagen, Codex versucht es möglicherweise erneut",
-    "endedByUser": "Beendet",
     "starting": "Startet…",
     "wrotePage": "Hat eine Seite geschrieben: {title}",
     "waitingOnTrust": "Beantworten Sie die Vertrauensabfrage in seinem Terminal",
-    "waitingToTrust": "Wartet darauf, {folder} zu vertrauen",
-    "waitingToTrustMore": "{count, plural, one {Wartet darauf, {folder} und # weiterem Ordner zu vertrauen} other {Wartet darauf, {folder} und # weiteren Ordnern zu vertrauen}}",
-    "waitingToTrustInside": "Wartet darauf, {folder} in {repository} zu vertrauen",
-    "waitingToTrustInsideMore": "{count, plural, one {Wartet darauf, {folder} in {repository} und # weiterem Ordner zu vertrauen} other {Wartet darauf, {folder} in {repository} und # weiteren Ordnern zu vertrauen}}",
+    "waitingToTrust": "Braucht Sie, um {folder} zu vertrauen",
+    "waitingToTrustMore": "{count, plural, one {Braucht Sie, um {folder} und # weiterem Ordner zu vertrauen} other {Braucht Sie, um {folder} und # weiteren Ordnern zu vertrauen}}",
+    "waitingToTrustInside": "Braucht Sie, um {folder} in {repository} zu vertrauen",
+    "waitingToTrustInsideMore": "{count, plural, one {Braucht Sie, um {folder} in {repository} und # weiterem Ordner zu vertrauen} other {Braucht Sie, um {folder} in {repository} und # weiteren Ordnern zu vertrauen}}",
     "waitingOnSetup": "Schließen Sie die Einrichtung von Claude Code in seinem Terminal ab",
     "waitingOnApproval": "Genehmigen Sie die verwalteten Einstellungen Ihrer Organisation in seinem Terminal",
     "waitingOutside": "Wartet auf {reason}",
@@ -271,6 +261,10 @@
     "stale": "Die Notiz oder der Agent hat sich geändert. Prüfen Sie die aktuelle Version, bevor Sie fortfahren.",
     "unavailable": "Dieser Agent konnte nicht fortgesetzt werden.",
     "wrongWriter": "Der Agent, der diese Seite geschrieben hat, kann diese Notizen nicht mehr empfangen.",
+    "held": {
+      "unsent_text": "An {agent} wurde nichts gesendet. Im zugehörigen Terminal steht nicht gesendeter Text. Senden oder löschen Sie ihn dort und versuchen Sie es dann erneut.",
+      "terminal_busy": "An {agent} wurde nichts gesendet. Das zugehörige Terminal kann gerade keine Eingaben annehmen. Sehen Sie nach, was es anzeigt, und versuchen Sie es dann erneut."
+    },
     "replacement": "Das Protokoll fehlt. Starten Sie für diesen Schritt dieses Arbeitselements einen neuen Agenten.",
     "endedTranscriptGone": "Das Protokoll von {agent} fehlt, daher lässt sich {agent} nicht wieder öffnen.",
     "loading": "Notiz zum Fortsetzen wird gelesen…"

@@ -4,8 +4,9 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
 import { UNCHECKED_DENY } from './codex-shell-check';
-import { CODEX_SHELL_HOOK_ARG } from './cowork-hook';
-import { CODEX_SHELL_HELPER } from './session-files';
+import { CODEX_SHELL_HOOK_ARG, SEND_GATE_HOOK_ARG } from './cowork-hook';
+import { SEND_GATE_ALLOW, SEND_GATE_ANSWER, SEND_GATE_ANSWER_END, SEND_UNCHECKED, sendDeny } from './send-gate';
+import { CODEX_SHELL_HELPER, SEND_GATE_HELPER } from './session-files';
 
 function shellLiteral(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
@@ -160,4 +161,44 @@ export function installCodexShellHelper(
   helper = join(__dirname, 'cowork-hook.js'),
 ): void {
   replaceHelper(helperBin(accountHome), CODEX_SHELL_HELPER, codexShellHelperScript(electron, helper));
+}
+
+/* A Claude Code tab's send gate (send-gate.ts), which Claude Code runs before
+   each SendMessage and SendFile, with the session's folder and its two config
+   folders as arguments. It runs the helper cold, past the relay, as the shell
+   check does. Claude Code takes a hook that exits 0 with no output as no
+   objection, so the script exits that way only for the helper's whole allow
+   line. It prints the JSON of a whole answer line, and prints the gate's
+   refusal for everything else: no output, a line cut short, a helper of a
+   build without the gate, or a helper that is gone or failed. */
+function sendGateHelperScript(electron: string, helper: string): string {
+  const run = hookCommand(electron, helper);
+  const [start, end] = [shellLiteral(SEND_GATE_ANSWER), shellLiteral(SEND_GATE_ANSWER_END)];
+  return [
+    '#!/bin/sh',
+    'if ' + run.available + ' && verdict=$(/usr/bin/env -i ' + run.cold + ' ' + SEND_GATE_HOOK_ARG + ' "$@"); then',
+    '  case "$verdict" in',
+    '    ' + shellLiteral(SEND_GATE_ALLOW) + ') exit 0 ;;',
+    '    ' + start + "'{'*'}'" + end + ')',
+    '      verdict=${verdict#' + start + '}',
+    '      verdict=${verdict%' + end + '}',
+    '      printf \'%s\' "$verdict"',
+    '      exit 0 ;;',
+    '  esac',
+    'fi',
+    DRAIN_STDIN,
+    'printf \'%s\' ' + shellLiteral(JSON.stringify(sendDeny(SEND_UNCHECKED))),
+    '',
+  ].join('\n');
+}
+
+/* Written again before each Claude Code spawn, so the gate that runs is this
+   build's, whichever checkout last started a sidecar on the shared Cowork
+   home. */
+export function installSendGateHelper(
+  accountHome: string,
+  electron = process.execPath,
+  helper = join(__dirname, 'cowork-hook.js'),
+): void {
+  replaceHelper(helperBin(accountHome), SEND_GATE_HELPER, sendGateHelperScript(electron, helper));
 }

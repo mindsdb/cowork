@@ -56,7 +56,7 @@ import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type 
 import { createRedirectCounter } from './redirects';
 import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
-import { CARVE_OUTS, type SessionSettings } from './session-settings';
+import { CARVE_OUTS, SEND_GATE_MATCHER, sendGateCommand, type SessionSettings } from './session-settings';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
 import { createTypingTurns } from './tray-send';
@@ -216,13 +216,16 @@ const NOTION_KEY: McpServerKey = { ...LINEAR_KEY, name: 'notion', toolServer: 'n
 
 /* The Linear and GitHub asks a written settings.json holds: its ask rules
    but the edit rules, which follow the folders (launchEditRules() in
-   session-settings.ts), its PreToolUse entries, the read gate, the second
-   entry, and the disableAllHooks pin that comes with it. */
+   session-settings.ts), its PreToolUse entries but the send gate, which
+   follows no start mode, the read gate, the second entry, and the
+   disableAllHooks pin the read gate needs. */
 function linearGitHubAsks(settings: SessionSettings | Record<string, never>) {
   const written = settings as SessionSettings;
+  const entries = written.hooks.PreToolUse!.filter(({ matcher }) => matcher !== SEND_GATE_MATCHER);
+  const [, gate] = entries;
   return {
-    ask: written.permissions.ask.filter((rule) => !rule.startsWith('Edit(')), PreToolUse: written.hooks.PreToolUse!.length,
-    gate: written.hooks.PreToolUse![1], disableAllHooks: written.disableAllHooks,
+    ask: written.permissions.ask.filter((rule) => !rule.startsWith('Edit(')), PreToolUse: entries.length, gate,
+    disableAllHooks: gate === undefined ? undefined : written.disableAllHooks,
   };
 }
 const AUTO_ASKS = { ask: writeAskRules(['linear']), PreToolUse: 2, gate: readGate(['linear']), disableAllHooks: false };
@@ -420,6 +423,7 @@ function harness(options: HarnessOptions = {}): Harness {
       },
     },
     readPermissionKeys: vi.fn(async () => options.keys ?? NO_KEYS),
+    installSendGate: vi.fn<FactoryLauncherDeps['installSendGate']>(),
     telemetryChoice: vi.fn(async () => 'cowork' as const),
     writeFolder: vi.fn(async () => { order.push('writeFolder'); return { ok: true as const }; }),
     rewriteFolder: vi.fn<FactoryLauncherDeps['rewriteFolder']>(async () => { order.push('rewriteFolder'); return { ok: true }; }),
@@ -2362,6 +2366,82 @@ describe('a launch on a yes', () => {
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: '2.1.294' } })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: '2.1.295' } })).toEqual(AUTO_ASKS);
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: null } })).toEqual(EVERY_TOOL_ASKS);
+      });
+    });
+
+    /* The send gate follows no start mode: every launch and relaunch gets it,
+       or the deny rules where it can't hold. */
+    describe('the send gate', () => {
+      /* Under the HOME of READY's login shell. */
+      const DEFAULT_CONFIG = '/Users/me/.claude';
+      const sendGateOf = (settings: SessionSettings | Record<string, never>) => {
+        const { hooks, permissions, disableAllHooks, isolatePeerMachines } = settings as SessionSettings;
+        const entry = hooks.PreToolUse!.find(({ matcher }) => matcher === SEND_GATE_MATCHER);
+        return { command: entry?.hooks[0].command, deny: permissions.deny, disableAllHooks, isolatePeerMachines };
+      };
+      const gated = (tab: string, personal: string) => ({
+        command: sendGateCommand(ACCOUNT_HOME, `${ACCOUNT_HOME}/factory/sessions/${SESSION}`, { tab, personal }),
+        deny: undefined, disableAllHooks: false, isolatePeerMachines: true,
+      });
+      const DENIED = { command: undefined, deny: ['SendMessage', 'SendFile'], disableAllHooks: undefined, isolatePeerMachines: undefined };
+      const launched = async (options: HarnessOptions) => {
+        const h = harness(options);
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        return sendGateOf(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings);
+      };
+      const restored = async (options: HarnessOptions, answer: Partial<ClaudeRelaunchAnswer> = {}) => {
+        const h = harness({ ...options, relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId, ...answer }) }) });
+        expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+        return sendGateOf(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings);
+      };
+
+      it('goes into a launch in every mode and into a relaunch', async () => {
+        for (const mode of ['auto', 'default', 'plan', 'acceptEdits'] as const) {
+          expect(await launched({ answer: { permission_mode: mode } }), mode).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+        }
+        expect(await restored({})).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+      });
+
+      it("names the config folder of the tab's login shell, and of the profile a relaunch resumes in", async () => {
+        expect(await launched({ preflight: MOVED_CONFIG })).toEqual(gated(TAB_CLAUDE_CONFIG, TAB_CLAUDE_CONFIG));
+        const profile = process.cwd();
+        expect(await restored({ preflight: MOVED_CONFIG }, { launch_mode: 'own_login', claude_config_dir: profile })).toEqual(gated(profile, TAB_CLAUDE_CONFIG));
+      });
+
+      it("names the hosted tab's own config folder beside the user's on MindsHub", async () => {
+        const hostedConfig = '/tmp/hosted-claude-config';
+        const prepareHostedClaude = vi.fn<NonNullable<FactoryLauncherDeps['prepareHostedClaude']>>(async ({ env }) => ({
+          lease: { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/x', access: async () => 'active' as const, revoke: async () => {} },
+          telemetryChoice: 'cowork', env: { ...env, CLAUDE_CONFIG_DIR: hostedConfig },
+        }));
+        const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+        expect(await launched({ answer, overrides: { prepareHostedClaude } })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+        expect(await restored({ overrides: { prepareHostedClaude } }, answer)).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+      });
+
+      it('gives way to the deny rules when hooks can be turned off or Claude Code is too old', async () => {
+        for (const options of [
+          { keys: { ...NO_KEYS, settings: [file('user', null, false, true)] } },
+          { preflight: { ...READY, harnessVersion: '2.1.294' } }, { preflight: { ...READY, harnessVersion: null } },
+        ]) {
+          expect(await launched(options)).toEqual(DENIED);
+          expect(await restored(options)).toEqual(DENIED);
+        }
+      });
+
+      it('writes the helper again before the folder of each start, and fails the start when it can’t', async () => {
+        const h = harness();
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(h.deps.installSendGate).toHaveBeenCalledExactlyOnceWith(ACCOUNT_HOME);
+        expect(h.deps.installSendGate).toHaveBeenCalledBefore(vi.mocked(h.deps.writeFolder));
+        const again = harness({ relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId }) }) });
+        expect(await createFactoryLauncher(again.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+        expect(again.deps.installSendGate).toHaveBeenCalledExactlyOnceWith(ACCOUNT_HOME);
+        expect(again.deps.installSendGate).toHaveBeenCalledBefore(vi.mocked(again.deps.rewriteFolder));
+
+        const failing = harness({ overrides: { installSendGate: () => { throw new Error('EACCES'); } } });
+        expect(await createFactoryLauncher(failing.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'files_failed' } });
+        expect(failing.hosts).toEqual([]);
       });
     });
 
@@ -7189,6 +7269,9 @@ describe('a Codex tab', () => {
   const TOKENS = { COWORK_SESSION_TOKEN: 'm'.repeat(43), COWORK_HOOK_TOKEN: 'h'.repeat(43), COWORK_TELEMETRY_TOKEN: 't'.repeat(43) };
   const ASK_SERVERS: readonly CodexAskServer[] = [{ name: 'linear', tools: ['get_issue'], scope: { kind: 'config' } }];
   const ASK_FIRST = ['--sandbox', 'read-only', '--ask-for-approval', 'on-request'];
+  /* The `-c` value that names a tab's folders past its working one. */
+  const rootsArg = (...folders: string[]) => `sandbox_workspace_write.writable_roots=[${folders.map((folder) => `"${folder}"`).join(',')}]`;
+  const namesRoots = (args: readonly string[]) => args.some((arg) => arg.startsWith('sandbox_workspace_write.writable_roots='));
   /* The worktree's rules each Codex start writes. */
   const RULES = { folder: WORKTREE, sidecarMade: true, extraDirs: [OTHER_WORKTREE], env: expect.objectContaining({ PATH: '/usr/bin' }) };
 
@@ -7198,7 +7281,7 @@ describe('a Codex tab', () => {
     return {
       userExporter: false, askServers: ASK_SERVERS, apps: [],
       folderTrust: folder === null ? null : 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [], managedSkipsAsks: null,
-      retiredSetting: null, invalidSetting: null, reading: READING, ...over,
+      retiredSetting: null, invalidSetting: null, reading: READING, writableRoots: [], folderProfile: null, ...over,
     };
   }
 
@@ -7386,7 +7469,7 @@ describe('a Codex tab', () => {
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
     expect(start.args.slice(0, 4)).toEqual(['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"']);
-    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'Start work item 00000012.']);
+    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 00000012.']);
     expect(start.args).toContain('mcp_servers.linear.default_tools_approval_mode="prompt"');
     expect(start.args).toContain('approvals_reviewer="user"');
     expect(start.args).toContain(`mcp_servers.cowork.args=["${ACCOUNT_HOME}/factory/sessions/${SESSION}"]`);
@@ -7865,7 +7948,7 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, hooksNotListed: true });
   });
 
-  it('marks a tab whose folder got no Cowork rules, so its trust line promises no ask before a push', async () => {
+  it('marks a tab whose folder got no Cowork rules, so its trust line says Codex’s sandbox and the user’s rules decide what asks', async () => {
     const written = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     expect((await written.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(written.launcher.agents()[0].noWriteAsks).toBeUndefined();
@@ -7883,12 +7966,37 @@ describe('a Codex tab', () => {
     expect(h.client.launchFailed).toHaveBeenCalledWith(SESSION, 'config_unreadable', undefined, undefined);
   });
 
-  it('starts a coordinator in its first worktree and adds the others before --no-daemon and its start line', async () => {
-    const { h, launcher } = codexHarness({ answer: { flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' } });
+  it('starts a coordinator read-only and asking first in its first worktree, and names the others as writable roots', async () => {
+    const { h, launcher } = codexHarness({ answer: { ask_first: true, flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' } });
     expect((await launcher.launch('ask_coord', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
-    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'You coordinate auth.']);
+    const at = start.args.indexOf('--sandbox');
+    expect(start.args.slice(at, at + 6)).toEqual([...ASK_FIRST, '-c', rootsArg(OTHER_WORKTREE)]);
+    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'You coordinate auth.']);
+  });
+
+  /* The user's own config turns Codex's asks and its sandbox off, and the launch's flags outrank it. */
+  it('asks first, with the network off once it can write, over a config.toml that says never and danger-full-access', async () => {
+    const reading: CodexPermissionReading = { ...READING, approvalPolicy: 'never', sandboxMode: 'danger-full-access' };
+    const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const { h, codex, launcher } = codexHarness({ answer: { ask_first: true } });
+    vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading }));
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    const go = h.hosts[0].started[0].args;
+    const at = go.indexOf('--sandbox');
+    expect(go.slice(at, at + 4)).toEqual(ASK_FIRST);
+
+    const approved = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+      session_id: id, flow_agent: 'build', harness_session_id: conversation, ask_first: true, plan_approved: true,
+    }) }) });
+    vi.mocked(approved.codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading }));
+    expect(await approved.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const resume = approved.h.hosts[0].started[0].args;
+    const from = resume.indexOf('--sandbox');
+    expect(resume.slice(from, from + 6)).toEqual([
+      '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false', '--ask-for-approval', 'on-request',
+    ]);
   });
 
   it('passes the shell’s CODEX_HOME to Codex and to the config read unchanged', async () => {
@@ -8263,12 +8371,15 @@ describe('a Codex tab', () => {
 
   it.each([
     { profile: null, flags: ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false'] },
-    { profile: ':read-only', flags: ['-c', 'default_permissions=":workspace"'] },
-  ] as const)('resumes an approved writer in the user’s settings format ($profile)', async ({ profile, flags }) => {
+    { profile: ':read-only', extraDirs: [], flags: ['-c', 'default_permissions=":workspace"'] },
+    /* A profile takes no folder list, so the other worktree needs the sandbox. */
+    { profile: ':read-only', flags: ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false'] },
+  ] as const)('resumes an approved writer in the user’s settings format ($profile, $flags)', async ({ profile, flags, ...folders }) => {
     const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const { h, codex, launcher } = codexHarness({
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({
         session_id: id, flow_agent: 'build', harness_session_id: conversation, ask_first: true, plan_approved: true,
+        ...('extraDirs' in folders && { extra_dirs: folders.extraDirs }),
       }) }),
     });
     vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
@@ -8363,7 +8474,8 @@ describe('a Codex tab', () => {
     expect(args.at(-1)).toBe('--no-daemon');
     expect(args).not.toContain('--');
     expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(false);
-    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=600');
+    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=86400');
+    expect(args).toContain('mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"');
     expect(args).toContain('approvals_reviewer="user"');
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, resume_effort: null }), 42);
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);
@@ -8372,27 +8484,81 @@ describe('a Codex tab', () => {
 
   it("passes the Project's extra folders after the worktrees and into the push rules, at a go and a restore, and none to the trust step", async () => {
     const { h, codex, launcher } = codexHarness({
-      answer: { extra_folders: [NOTES, PROMPTS] },
+      answer: { ask_first: true, extra_folders: [NOTES, PROMPTS] },
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }),
     });
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     const go = h.hosts[0].started[0].args;
-    expect(go.slice(go.indexOf('--add-dir'))).toEqual([
-      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--no-daemon', '--', 'Start work item 00000012.',
-    ]);
+    /* Codex exits on --add-dir beside the read-only sandbox a go starts in. */
+    const at = go.indexOf('--sandbox');
+    expect(go.slice(at, at + 6)).toEqual([...ASK_FIRST, '-c', rootsArg(OTHER_WORKTREE, NOTES, PROMPTS)]);
+    expect(go).not.toContain('--add-dir');
     expect(codex.writeRules).toHaveBeenLastCalledWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES, PROMPTS] });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
     expect(h.deps.folderExists).toHaveBeenCalledWith(PROMPTS);
 
-    const restored = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }) });
+    const restored = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, ask_first: true, extra_folders: [NOTES] }) }),
+    });
     expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const resume = restored.h.hosts[0].started[0].args;
-    expect(resume.slice(resume.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--no-daemon']);
+    expect(resume).toContain(rootsArg(OTHER_WORKTREE, NOTES));
+    expect(resume).not.toContain('--add-dir');
     expect(restored.codex.writeRules).toHaveBeenCalledExactlyOnceWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES] });
 
     const trust = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), answer: { extra_folders: [NOTES] } });
     expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(trust.h.hosts[0].started[0].args).not.toContain('--add-dir');
+    expect(namesRoots(trust.h.hosts[0].started[0].args)).toBe(false);
+  });
+
+  /* Codex applies writable_roots under a sandbox alone, so a user of
+     default_permissions gets the folders once a resume passes one, and none
+     of the roots their config holds for a sandbox they don't use. */
+  it('keeps the user’s own writable roots beside the folders, except for a user of default_permissions', async () => {
+    for (const { defaultPermissions, approved, roots } of [
+      { defaultPermissions: null, approved: false, roots: ['/Users/me/cache', OTHER_WORKTREE] },
+      { defaultPermissions: ':workspace', approved: false, roots: null },
+      { defaultPermissions: ':workspace', approved: true, roots: [OTHER_WORKTREE] },
+    ] as const) {
+      const { h, codex, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: approved,
+      }) }) });
+      vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
+        codexConfig(folder, { reading: { ...READING, defaultPermissions }, writableRoots: ['/Users/me/cache'] }));
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      if (roots === null) expect(namesRoots(args)).toBe(false);
+      else expect(args).toContain(rootsArg(...roots));
+      expect(args.includes('--sandbox')).toBe(roots !== null);
+    }
+  });
+
+  /* The user's own profile takes the folders on the launch, so the switch
+     after the go on the plan brings them, and a tab that starts past its
+     plan runs under it at once. */
+  it('gives the folders to the user’s own profile, which the go on the plan moves the agent to', async () => {
+    const ownRoots = `permissions.my-ws.workspace_roots={"${OTHER_WORKTREE}"=true}`;
+    for (const { flowAgent, approved, extraDirs, starts, typed } of [
+      { flowAgent: 'build', approved: false, extraDirs: [OTHER_WORKTREE], starts: ':read-only', typed: 'my-ws' },
+      { flowAgent: 'build', approved: true, extraDirs: [OTHER_WORKTREE], starts: 'my-ws', typed: null },
+      { flowAgent: 'build', approved: false, extraDirs: [], starts: ':read-only', typed: ':workspace' },
+      { flowAgent: 'answer', approved: false, extraDirs: [OTHER_WORKTREE], starts: ':read-only', typed: null },
+    ] as const) {
+      const { h, codex, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: flowAgent, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: approved,
+        extra_dirs: extraDirs,
+      }) }) });
+      vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
+        codexConfig(folder, { reading: { ...READING, defaultPermissions: 'my-ws' }, folderProfile: 'my-ws' }));
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      expect(args).toContain(`default_permissions="${starts}"`);
+      expect(args).not.toContain('--sandbox');
+      expect(args.includes(ownRoots)).toBe(extraDirs.length > 0 && flowAgent === 'build');
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand() ?? null)
+        .toBe(typed && `/permissions ${typed} --approval-policy=on-request --reviewer=user `);
+    }
   });
 
   /* A Codex tab runs with the login shell's environment too, so its go,

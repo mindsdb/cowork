@@ -91,25 +91,15 @@
     "noNewsSince": "自 {day} 起无新消息",
     "recordsDeleted": "记录已删除"
   },
-  "state": {
-    "needs_you": "等待你处理",
-    "working": "工作中",
-    "waiting": "等待中",
-    "idle": "空闲",
-    "stopped": "已停止",
-    "ended": "已结束",
-    "failed": "失败"
-  },
   "line": {
     "codexMayRetry": "模型请求失败，Codex 可能会重试",
-    "endedByUser": "已结束",
     "starting": "正在启动…",
     "wrotePage": "撰写了页面：{title}",
     "waitingOnTrust": "请在其终端中回应信任提示",
-    "waitingToTrust": "正在等待信任 {folder}",
-    "waitingToTrustMore": "{count, plural, other {正在等待信任 {folder} 及另外 # 个文件夹}}",
-    "waitingToTrustInside": "正在等待信任 {repository} 中的 {folder}",
-    "waitingToTrustInsideMore": "{count, plural, other {正在等待信任 {repository} 中的 {folder} 及另外 # 个文件夹}}",
+    "waitingToTrust": "需要你信任 {folder}",
+    "waitingToTrustMore": "{count, plural, other {需要你信任 {folder} 及另外 # 个文件夹}}",
+    "waitingToTrustInside": "需要你信任 {repository} 中的 {folder}",
+    "waitingToTrustInsideMore": "{count, plural, other {需要你信任 {repository} 中的 {folder} 及另外 # 个文件夹}}",
     "waitingOnSetup": "请在其终端中完成 Claude Code 的设置",
     "waitingOnApproval": "请在其终端中批准你所在组织的托管设置",
     "waitingOutside": "正在等待 {reason}",
@@ -271,6 +261,10 @@
     "stale": "笔记或智能体状态已更改。请查看最新版本后再继续。",
     "unavailable": "无法恢复此智能体。",
     "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
+    "held": {
+      "unsent_text": "未向 {agent} 发送任何内容。其终端中有未发送的文本。请在终端中发送或删除该文本，然后重试。",
+      "terminal_busy": "未向 {agent} 发送任何内容。其终端目前无法接收输入。请查看终端显示的内容，然后重试。"
+    },
     "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
     "endedTranscriptGone": "{agent} 的会话记录已丢失，无法重新打开。",
     "loading": "正在读取恢复笔记…"

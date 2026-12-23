@@ -2,10 +2,11 @@
 import { createHash } from 'node:crypto';
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { type IncomingMessage, request } from 'node:http';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { type Readable } from 'node:stream';
-import { MAX_HOOK_BYTES, SESSION_TOKENS_FILE } from '../../shared/factory-contract';
+import { MAX_HOOK_BYTES, SEND_GATE_PATH, SESSION_TOKENS_FILE, type SendGateAnswer, type SendGateQuestion } from '../../shared/factory-contract';
 import { promptHead } from './screen-skeleton';
+import type { SendGateFolders } from './send-gate';
 
 // Wire contract shared with the sidecar's private Factory listener.
 const HOOK_ROUTE = '/api/v1/factory/hooks';
@@ -243,10 +244,10 @@ function deadlineMs(event: string, toolName?: unknown): number {
   return OBSERVATION_DEADLINE_MS;
 }
 
-function postHook(socketPath: string, token: string, body: Buffer, signal: AbortSignal): Promise<IncomingMessage> {
+function postHook(socketPath: string, token: string, body: Buffer, signal: AbortSignal, route = HOOK_ROUTE): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const post = request({
-      method: 'POST', socketPath, path: HOOK_ROUTE, agent: false, signal,
+      method: 'POST', socketPath, path: route, agent: false, signal,
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': body.length,
@@ -256,6 +257,19 @@ function postHook(socketPath: string, token: string, body: Buffer, signal: Abort
     post.on('error', reject);
     post.end(body);
   });
+}
+
+/* The sidecar's private socket and the hooks token of the session whose
+   folder is `sessionFolder`, or null for a folder of another form or a token
+   file with no such token. */
+function sessionListener(sessionFolder: string): { readonly socketPath: string; readonly token: string } | null {
+  const sessions = dirname(sessionFolder);
+  const factory = dirname(sessions);
+  if (!isAbsolute(sessionFolder) || basename(sessions) !== 'sessions' || basename(factory) !== 'factory') return null;
+  const socketPath = factoryHookSocket(factory);
+  const tokens: SessionTokens | null = JSON.parse(privateFile(join(sessionFolder, SESSION_TOKENS_FILE), 16 * 1024));
+  const token = tokens?.hooks;
+  return typeof token === 'string' && token ? { socketPath, token } : null;
 }
 
 export async function runClaudeHook(
@@ -294,18 +308,13 @@ export async function runClaudeHook(
       return;
     }
     const posted = postedBody(body, event, startedWall);
-    const sessions = dirname(sessionFolder);
-    const factory = dirname(sessions);
-    if (!isAbsolute(sessionFolder) || basename(sessions) !== 'sessions' || basename(factory) !== 'factory') return;
-    const socketPath = factoryHookSocket(factory);
-    const tokens: SessionTokens | null = JSON.parse(privateFile(join(sessionFolder, SESSION_TOKENS_FILE), 16 * 1024));
-    const token = tokens?.hooks;
-    if (typeof token !== 'string' || !token) return;
+    const listener = sessionListener(sessionFolder);
+    if (listener === null) return;
 
     const remaining = Math.floor(deadlineMs(event.hook_event_name, event.tool_name) - (performance.now() - startedAt));
     if (remaining <= 0) return;
     const timeout = AbortSignal.timeout(remaining);
-    const response = await postHook(socketPath, token, posted, disconnect ? AbortSignal.any([timeout, disconnect]) : timeout);
+    const response = await postHook(listener.socketPath, listener.token, posted, disconnect ? AbortSignal.any([timeout, disconnect]) : timeout);
     if (response.statusCode !== 200 || !ANSWERED_HOOKS.has(event.hook_event_name)) {
       response.destroy();
       return;
@@ -435,11 +444,74 @@ export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_IN
   return answer === null ? undefined : JSON.stringify(answer);
 }
 
+/* The argument cowork-hook takes for the send gate, before the three folders
+   of sendGateFolders(). */
+export const SEND_GATE_HOOK_ARG = 'send-gate';
+
+/* The most time the send gate's whole run may take from its process's start:
+   half of Claude Code's timeout for the hook (SEND_GATE_HOOK_TIMEOUT_SECONDS
+   in session-settings.ts), so the agent reads the gate's own refusal. */
+export const SEND_GATE_BUDGET_MS = 5_000;
+
+/* The send gate's folders from its command's arguments, or null when one is
+   missing or isn't an absolute, normalized path. */
+export function sendGateFolders(args: readonly string[]): SendGateFolders | null {
+  const [harness, session, tabConfig, personalConfig] = args;
+  if (harness !== SEND_GATE_HOOK_ARG || args.length !== 4) return null;
+  if ([session, tabConfig, personalConfig].some((path) => !isAbsolute(path) || normalize(path) !== path)) return null;
+  return { session, tabConfig, personalConfig };
+}
+
+/* The sidecar's decision on one send. It throws when the sidecar gives none,
+   so an outage never reads as a decision. */
+async function askSendGate(sessionFolder: string, question: SendGateQuestion, signal: AbortSignal): Promise<SendGateAnswer> {
+  const listener = sessionListener(sessionFolder);
+  if (listener === null) throw new Error('No hook listener for the session');
+  const response = await postHook(listener.socketPath, listener.token, Buffer.from(JSON.stringify(question), 'utf8'), signal, SEND_GATE_PATH);
+  if (response.statusCode !== 200) {
+    response.destroy();
+    throw new Error('The sidecar did not decide the send');
+  }
+  const answer: unknown = JSON.parse((await readBounded(response)).toString('utf8'));
+  if (!isRecord(answer) || (answer.decision !== 'allow' && answer.decision !== 'deny')
+    || typeof answer.reason !== 'string' || typeof answer.own_agent !== 'boolean') {
+    throw new Error('Not a send decision');
+  }
+  return { decision: answer.decision, reason: answer.reason, own_agent: answer.own_agent };
+}
+
+/* The send gate's verdict on the PreToolUse input on `input`, as the line
+   bin/cowork-send-gate reads (sendGateLine() in send-gate.ts). Every failure
+   is a refusal, the end of the budget included. `startedAt` is on
+   performance.now()'s clock, by default the process's own start. */
+export async function runSendGateHook(
+  folders: SendGateFolders, input: Readable, startedAt = 0, budgetMs = SEND_GATE_BUDGET_MS,
+): Promise<string> {
+  const { judgeSend, sendCall, sendGateLine, SEND_UNCHECKED } = await import('./send-gate');
+  const ended = new AbortController();
+  const timer = setTimeout(() => {
+    input.destroy();
+    ended.abort();
+  }, Math.max(0, budgetMs - (performance.now() - startedAt)));
+  try {
+    const call = sendCall(JSON.parse((await readBounded(input, true)).toString('utf8')));
+    return sendGateLine(await judgeSend(call, folders, (question) => askSendGate(folders.session, question, ended.signal)));
+  } catch {
+    return sendGateLine({ kind: 'deny', reason: SEND_UNCHECKED });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function runHookCommand(args: readonly string[]): Promise<string | undefined> {
   const [harness, folder] = args;
   const launchTime = Number(process.env.COWORK_HOOK_START_MS);
   const startedAt = launchTime > 0 ? Math.min(0, performance.now() - (Date.now() - launchTime)) : 0;
   if (harness === CODEX_SHELL_HOOK_ARG && args.length === 1) return runCodexShellHook(process.stdin);
+  if (harness === SEND_GATE_HOOK_ARG) {
+    const folders = sendGateFolders(args);
+    return folders === null ? undefined : runSendGateHook(folders, process.stdin);
+  }
   if (!folder || args.length !== 2) return;
   if (harness === 'codex') return runCodexHook(folder, codexHookCredential(), process.stdin, startedAt);
   if (harness === 'claude') return runClaudeHook(folder, process.stdin, startedAt);

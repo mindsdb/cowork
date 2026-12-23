@@ -34,10 +34,11 @@
     "droppedRunning": "{count, plural, one {Descartado, # agente sigue en ejecución} other {Descartado, # agentes siguen en ejecución}}",
     "unpushed": "Rama con commits sin enviar: {branch}",
     "checkFailed": "Cowork no pudo comprobar todos los cambios locales. Vuelve a intentarlo antes de continuar.",
-    "openCount": "{count, plural, one {Queda un asunto pendiente} other {Quedan # asuntos pendientes}}",
+    "openCount": "{count, plural, one {Queda # asunto pendiente} other {Quedan # asuntos pendientes}}",
     "running": "{name} sigue en ejecución.",
+    "needsYou": "{name} te necesita.",
     "stopHelp": "El agente escribe una nota sobre su progreso y luego finaliza.",
-    "keepHelp": "El elemento de trabajo permanece en «En curso» hasta que finalice el agente.",
+    "keepHelp": "El elemento de trabajo sigue abierto hasta que finalice {name}.",
     "closeHelp": "Al cerrar, se retiran las solicitudes abiertas. El elemento de trabajo pasa a «Hecho» y se puede reabrir.",
     "dropHelp": "Se descarta el elemento de trabajo. Puedes deshacer esta acción.",
     "closeWaits": "Podrás cerrar cuando Cowork vuelva a conectarse.",
@@ -160,7 +161,7 @@
   "row": {
     "took": "Hecho · tardó {took}",
     "tookWithEstimate": "Hecho · tardó {took}, estimación de {estimate}",
-    "waitsOnYou": "Te espera",
+    "waitsOnYou": "Te necesita",
     "waiting": "esperando {time}",
     "running": "en ejecución {time}",
     "idleSince": "Inactivo desde {day}",
@@ -332,6 +333,15 @@
     "failed": "Fallido",
     "done": "Finalizado"
   },
+  "workStates": {
+    "needs_you": "Te necesita",
+    "working": "Trabajando",
+    "stopped": "Detenido",
+    "done": "Hecho",
+    "idle": "Inactivo",
+    "sent_back": "Devuelto",
+    "not_started": "Sin empezar"
+  },
   "prStates": {
     "draft": "borrador",
     "open": "abierta",
@@ -348,10 +358,11 @@
     "partsFailed": "{count} con error",
     "segment": {
       "done": "{agent} hecho",
-      "waiting": "{agent} te espera",
-      "running": "{agent} en ejecución",
-      "idle": "{agent} inactivo",
-      "next": "{agent} a continuación"
+      "needs_you": "{agent} te necesita",
+      "working": "{agent} trabajando",
+      "stopped": "{agent} detenido",
+      "sent_back": "{agent} devuelto",
+      "not_started": "{agent} a continuación"
     },
     "barWithStep": "{step}. {states}",
     "signedOff": "Con visto bueno"
@@ -458,7 +469,7 @@
     "views": "Vistas del elemento de trabajo",
     "overview": "Resumen",
     "rightHalf": "Los agentes, los hallazgos y los detalles",
-    "waits": "Lo que espera tu respuesta",
+    "waits": "Lo que te necesita",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
     "descriptionFailed": "No se pudo cargar el historial de la descripción.",
     "loadError": "No se pudo cargar este elemento de trabajo.",
@@ -471,14 +482,16 @@
       "description": "Descripción",
       "findings": "Hallazgos",
       "properties": "Propiedades",
-      "steps": "Pasos",
+      "stages": "Etapas",
       "cost": "Tiempo y coste"
     },
     "findings": {
-      "list": "Páginas, las más recientes primero",
-      "rowBy": "{title}, de {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# página} other {# páginas}}"
+      "changedBy": "Último cambio de {author}, {date}",
+      "plan": "Plan",
+      "decisions": "Decisiones",
+      "log": "Historial de cambios",
+      "stage": "Hallazgos de {stage}",
+      "linked": "En Linear con {ticket}"
     },
     "properties": {
       "due": "Vence",
@@ -490,13 +503,8 @@
       "createdBy": "{day}, por ti",
       "createdByAgent": "{day}, por {agent}"
     },
-    "steps": {
-      "none": "Aún no hay pasos.",
-      "done": "Hecho",
-      "notStarted": "Sin empezar",
-      "waitsOnYou": "Espera por ti",
-      "waitsOnYouStep": "{step} · espera por ti",
-      "current": "En curso"
+    "stages": {
+      "none": "Aún no hay etapas."
     },
     "cost": {
       "work": "Trabajo",
@@ -667,7 +675,7 @@
       "label": "Tipo"
     },
     "step": {
-      "label": "Paso"
+      "label": "Etapa"
     },
     "project": {
       "label": "Proyecto"
@@ -699,7 +707,7 @@
   "changes": {
     "label": "Cambios que propone el coordinador",
     "appliedLabel": "Cambios aplicados",
-    "heading": "Plan · espera por ti",
+    "heading": "Cambios · Te necesita",
     "applied": "Aplicados: {applied} de {total}",
     "dismiss": "Descartar",
     "apply": "Aplicar selección",
@@ -771,6 +779,7 @@
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
       "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pide tu visto bueno",
+      "skill_stop": "{agent} necesita tu aprobación para continuar este paso",
       "reaches_people": "{agent} pide: {target}",
       "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}",
       "linear_ticket": "{agent} pide crear el ticket de Linear de este elemento de trabajo",

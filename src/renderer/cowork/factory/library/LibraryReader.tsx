@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { MarkdownContent } from '../../components/markdown/MarkdownContent';
+import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
 import { ProjectFileCard } from './ProjectFileCard';
 import { parseLibraryHref, parseRelativeLibraryHref, ProjectFileLinkContext } from '../../components/markdown/markdownReader';
 import { useTranslation } from '../../../lib/i18n';
@@ -76,6 +76,7 @@ export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageT
   /* The host's page header, drawn at the top of the text column, so it
      scrolls away with the page. */
   header?: ReactNode;
+  annotations?: readonly ReaderAnnotation[];
 }
 
 interface Target {
@@ -277,7 +278,7 @@ function keepReadingPlace(container: HTMLElement, column: HTMLElement, place: Pl
    through `onShowPage`. */
 export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   pageId, text, attachmentName, path, version, line = null, heading = null, fallbackHeading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
-  onOpenRefusedPage, onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, tray = null,
+  onOpenRefusedPage, onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, annotations, tray = null,
 }: LibraryReaderProps<TPage>) {
   const { t } = useTranslation('factory');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -516,7 +517,8 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
                 <ProjectFileLinkContext.Provider value={renderFile}>
                   <LibraryImageContext.Provider value={pageImages}>
                     <ImageZoomProvider pageId={page.pageId} container={scrollRef}>
-                      <MarkdownContent text={page.text} reader readerPageId={page.pageId} onLibraryLink={openLink} />
+                      <MarkdownContent text={page.text} reader readerPageId={page.pageId} onLibraryLink={openLink}
+                        annotations={page.pageId === pageId && annotations?.length ? annotations : undefined} />
                     </ImageZoomProvider>
                   </LibraryImageContext.Provider>
                 </ProjectFileLinkContext.Provider>

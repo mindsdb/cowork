@@ -774,11 +774,11 @@ describe('Library reader "Needs your word" items', () => {
       '- [q2] Is 100 runs on CI too slow for every PR?', // 4
       '  **Answer (user):** Only on PRs that touch login.', // 5
       '', // 6
-      'Each of these waits on you in the Inbox, and your answer is written back here.', // 7
+      'Each of these needs you in the Inbox, and your answer is written back here.', // 7
       '', // 8
       '## How I checked', // 9
       '', // 10
-      'Each of these waits on you in the Inbox, and your answer is written back here.', // 11
+      'Each of these needs you in the Inbox, and your answer is written back here.', // 11
     ].join('\n');
     const { container } = render(<LibraryReader pageId="pg_find" text={page} loadPage={loadPage} />);
     const box = container.querySelector('[data-needs-word-section]') as HTMLElement;
@@ -837,7 +837,7 @@ describe('Library reader "Needs your word" items', () => {
     ].join('\n');
     const { container } = render(<LibraryReader pageId="pg_find" text={page} loadPage={loadPage} />);
     const hidden = (line: number) => Array.from(container.querySelectorAll(`li[data-line="${line}"] .sr-only`), node => node.textContent?.trim());
-    expect(hidden(3)).toContain('Waiting on you');
+    expect(hidden(3)).toContain('Needs you');
     expect(hidden(4)).toContain('Answered');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Copy address to line 3' }));
     expect(await navigator.clipboard.readText()).toBe('[Should part a wait for the session store fix?](library:pg_find#L3)');

@@ -55,6 +55,7 @@ function lineTab(opening: FactoryAsk | undefined): string | null {
    back and a Claude Code agent's own plan type none. */
 function answerLine(opening: FactoryAsk | undefined, body: AskAnswer): ContinueLine | null {
   if (!('decision' in body)) return null;
+  if (opening?.kind === 'skill_stop') return body.decision === 'continue_step' ? 'skill_stop' : null;
   if (opening?.kind !== 'plan_review' || opening.harness !== 'codex_tab') return body.decision === 'sign_off' ? 'sign_off' : null;
   return body.decision === 'approve_review_edits' ? 'plan_approved' : body.decision === 'send_back' ? 'keep_planning' : null;
 }
@@ -72,6 +73,7 @@ function answerLine(opening: FactoryAsk | undefined, body: AskAnswer): ContinueL
 async function sendLine(sessionId: string, askId: string, line: ContinueLine): Promise<void> {
   try {
     const outcome = line === 'sign_off' ? await deliverFactorySignOff(sessionId, askId)
+      : line === 'skill_stop' ? await deliverFactorySignOff(sessionId, askId, line)
       : await deliverFactoryPlanLine(sessionId, askId, line);
     if (outcome.kind === 'refused' || outcome.kind === 'failed') {
       diagnostic(LOGGER, 'WARNING', `factory_${line}_line_${outcome.kind === 'refused' ? outcome.refusal : outcome.failure}`);
@@ -160,8 +162,8 @@ export const isAskReopened = (cause: unknown) => cause instanceof StartAnswerRef
 
 /* The sidecar refused a Start's answer with 409 `go_changed`, so it recorded
    no go for it: its go no longer holds, such as an engine pick whose Code
-   Project's mode changed since the card showed it. The card says so in its
-   words. */
+   Project changed to or from Read only since the ask opened. The card says so
+   in its words. */
 export class StartGoChanged extends StartRequestError {
   constructor() {
     super(sharedTranslator('factory')('startBox.proposalChanged'));
@@ -365,7 +367,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
 }
 
 const askKinds: ReadonlySet<string> = new Set<AskKind>([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add',
   'rule_proposal', 'work_item_change', 'memory_change', 'session_close', 'kept_ask', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 

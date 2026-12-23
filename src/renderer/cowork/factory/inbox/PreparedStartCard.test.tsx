@@ -209,16 +209,16 @@ describe('Start work’s card on a prepared work item', () => {
 
   /* The sidecar gives a first start no answer for Auto, so in an Auto work
      item the card waits on you, as the row it stands in for would say. */
-  it('shows "Waits on you" beside Start in the foot in an Auto work item, and shows no tag in a Manual one', async () => {
+  it('shows "Needs you" beside Start in the foot in an Auto work item, and shows no tag in a Manual one', async () => {
     const page = (mode: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM}
       projectId="p1" models={MODELS} workItemMode={mode} workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;
     const view = render(page('auto'));
     await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
-    const tag = within(card()).getByText('Waits on you');
+    const tag = within(card()).getByText('Needs you');
     expect(tag).toHaveClass('factory-ask__auto-tag--you');
     expect(tag.nextElementSibling).toBe(startButton());
     view.rerender(page('manual'));
-    expect(within(card()).queryByText('Waits on you')).toBeNull();
+    expect(within(card()).queryByText('Needs you')).toBeNull();
     expect(card().querySelector('.factory-ask__auto-tag')).toBeNull();
   });
 
@@ -324,10 +324,10 @@ describe('Start work’s card on a prepared work item', () => {
       vi.mocked(readStartPrefill).mockResolvedValue(codexRow('codex_tab'));
       const view = render(page('manual'));
       await waitFor(() => expect(permissionLine())
-        .toHaveTextContent(/^Plan asks before it runs anything outside its sandbox, and its asks come to the Inbox\.$/));
+        .toHaveTextContent(/^Plan asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/));
       view.rerender(page('auto'));
       expect(permissionLine())
-        .toHaveTextContent(/^Plan starts as in Manual: it asks before it runs anything outside its sandbox, and its asks come to the Inbox\.$/);
+        .toHaveTextContent(/^Plan starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/);
       expect(permissionLine()?.querySelector('[data-level="warning"]')).toBeNull();
       expect(within(permissionLine() as HTMLElement).queryByRole('button')).toBeNull();
       await waitFor(() => expect(startButton()).toBeEnabled());
@@ -1473,7 +1473,7 @@ describe('the first agent’s card on a to-do', () => {
     expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/);
     expect(line()).toBeVisible();
     expect(within(card()).getByText('Captured with C')).toBeVisible();
-    expect(within(card()).getByText('Waits on you')).toBeVisible();
+    expect(within(card()).getByText('Needs you')).toBeVisible();
     await waitFor(() => expect(startButton()).toBeEnabled());
     expect(creates).toEqual([]);
     expect(answer).not.toHaveBeenCalled();

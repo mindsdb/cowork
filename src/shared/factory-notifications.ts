@@ -184,13 +184,13 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
     && (value.partial_fields === undefined || (Array.isArray(value.partial_fields) && value.partial_fields.every(field => typeof field === 'string')));
 }
 
-/* The open asks the Dock's badge counts. A kept card (`kept_ask`) counts,
+/* The open asks that light the Dock's dot and that the Inbox counts. A kept card (`kept_ask`) counts,
    since it waits on the user, though the notifier shows no banner for it
    (FactoryAskNotifier, src/main/factory/ask-notifier.ts). So does an
    agent's ask to add a repository to its work item (`repository_add`),
    which holds the agent as a question does. */
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'work_item_change', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'work_item_change', 'kept_ask',
   ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
@@ -262,7 +262,7 @@ export function waitsWithReminder(ask: Pick<NotificationAsk, 'work_item_id'>, re
   return Boolean(ask.work_item_id && reminded.has(ask.work_item_id));
 }
 
-/** The Dock and the renderer count each open card once, including a coordinator's
+/** The renderer's counts and the Dock's dot take each open card once, including a coordinator's
  * proposal with any number of changes and its own request to end. A work item
  * agent's request to end doesn't count. Starting a coordinator is a UI action. An
  * ask on a work item reminded later counts once the item comes back; a new ask

@@ -120,7 +120,7 @@ describe("a work item's session window", () => {
     });
     const view = render(session({ agent: waiting(true, true), view: 'chat' }));
     const chat = screen.getByTestId('hosted-chat');
-    expect(within(chat).getByText('Waiting to trust mindsdb/anton and 2 more folders')).toBeVisible();
+    expect(within(chat).getByText('Needs you to trust mindsdb/anton and 2 more folders')).toBeVisible();
     expect(chat).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
     /* The question answers a later folder, though not the first. */
     view.rerender(session({ agent: waiting(false, true), view: 'chat' }));

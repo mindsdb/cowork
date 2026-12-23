@@ -972,7 +972,7 @@ describe('Factory Start', () => {
     expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
     expect(claude).toHaveTextContent('your Claude plan');
     expect(claude).not.toHaveAttribute('title');
-    expect(claude).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+    expect(claude).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in. Sign-in can’t be checked');
     await userEvent.keyboard('{Escape}');
   });
 });
@@ -1028,7 +1028,7 @@ it.each([true, false])('creates on the Codex engine without a personal CLI (term
     : [codex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
-  expect(codex).toHaveAccessibleDescription("your MindsHub credits Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install.");
+  expect(codex).toHaveAccessibleDescription("your MindsHub credits Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install. Sign-in can’t be checked");
   expect(codex).toHaveTextContent('your MindsHub credits');
   await user.click(codex);
   expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
@@ -1306,9 +1306,8 @@ describe('A Create with no kind', () => {
   });
 });
 
-/* The Start box sends a Claude Code pick with no `ask_first`, since the work
-   item's Mode sets the agent's permission mode at the go. A Codex pick sends
-   none either unless its card recorded one, and a request sent before
+/* The Start box sends no `ask_first` on any harness, since the work item's
+   Mode sets the agent's permission at the go, and a request sent before
    replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
