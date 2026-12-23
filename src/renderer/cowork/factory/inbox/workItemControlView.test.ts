@@ -93,7 +93,7 @@ describe('signedOff', () => {
   });
 
   /* latest_sign_off in cowork-server reads the newest sign-off ask alone, for
-     a second sign-off (signed_off) and for Start work's next agent
+     a second sign-off (signed_off) and for Plan's next agent
      (sign_off_required). */
   it('reads a newer sign-off ask that waits or closed with no answer as not signed off', () => {
     const first = signOff('build', 'so-1', 'sign_off', true);
@@ -476,8 +476,8 @@ describe("the Start card's run again", () => {
 
   /* Plan's ended card offers Run again alone until the user signs its
      draft off (agent_ended in cowork-server's handoffs.py), and the route
-     refuses Build as sign_off_required, so the page offers Start work again. */
-  it("starts Start work again once it ended without a hand-off before its draft was signed off, and offers Build once it was", () => {
+     refuses Build as sign_off_required, so the page offers Plan again. */
+  it("starts Plan again once it ended without a hand-off before its draft was signed off, and offers Build once it was", () => {
     const starting = (sessions: InboxAgent[], signed = false) => entry({ flow_step: 'start_work',
       start_sign_off: signed ? { session_id: 'start', linear_ticket_due: false } : null }, sessions);
     const history = [...endedWithNoHandoff('start', 'start_work', 'rerun'),
@@ -513,7 +513,7 @@ describe("the Start card's run again", () => {
     expect(startCard(reviewing([startWork, doneBuild, doneReview, again]), history)).toBeNull();
   });
 
-  it("starts Start work again on a work item with no kind, which has no agent after it", () => {
+  it("starts Plan again on a work item with no kind, which has no agent after it", () => {
     const kindless = (sessions: InboxAgent[]) => entry({ work_kind: null, flow_step: 'start_work' }, sessions);
     expect(startCard(kindless([startWork]), [...endedWithNoHandoff('start', 'start_work', 'rerun'),
       ...handoffAsk('start', 'next-2', 'start_work', 'next', 'start', 'not_now')]))
@@ -639,7 +639,7 @@ describe('signOffAgent', () => {
     expect(signOffAgent(entry({ work_kind: 'general', flow_step: 'answer' }, [startWork, answer]), [])).toBeNull();
   });
 
-  it("names Start work only while it has Cowork's tools", () => {
+  it("names Plan only while it has Cowork's tools", () => {
     const withTools = agent('start', ID, { name: 'Start work', flow_agent: 'start_work' });
     expect(signOffAgent(entry({ flow_step: 'start_work' }, [withTools]), [])?.session_id).toBe('start');
     expect(signOffAgent(entry({ flow_step: 'start_work' }, [{ ...withTools, tools_cause: 'sideload_flags' }]), [])).toBeNull();

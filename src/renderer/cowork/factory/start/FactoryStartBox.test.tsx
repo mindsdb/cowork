@@ -1425,7 +1425,7 @@ describe('Update it with an agent', () => {
   const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
 
   /* The window's part, as App.jsx and FactoryViewContent wire it: the request
-     opens the Start tab on the page's project, whose box is keyed by
+     opens New work item on the page's project, whose box is keyed by
      that project, and only that box gets the opening. */
   function FactoryWindow({ startTab = null }: { startTab?: { projectId?: string } | null }) {
     const [tab, setTab] = useState(startTab);
@@ -1472,7 +1472,7 @@ describe('Update it with an agent', () => {
     expect(sentBody()).not.toHaveProperty('work_item_id');
   });
 
-  it('opens the Start tab with the page’s address typed in on its project, and sends nothing until Create', async () => {
+  it('opens New work item with the page’s address typed in on its project, and sends nothing until Create', async () => {
     render(<FactoryWindow />);
     await requestUpdate();
     expect(description()).toHaveValue(target.address);
@@ -1498,7 +1498,7 @@ describe('Update it with an agent', () => {
       .toEqual([target.address.length, target.address.length]);
   });
 
-  it('replaces the Start tab’s draft, even one that holds a sent request, with a fresh draft', async () => {
+  it('replaces New work item’s draft, even one that holds a sent request, with a fresh draft', async () => {
     vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('Lost response'));
     render(<FactoryWindow startTab={{}} />);
     await fill('Fix the export');
@@ -1536,7 +1536,7 @@ describe('Update it with an agent', () => {
     });
   });
 
-  it('opens a new form in a Start tab already on the page’s project, on each request', async () => {
+  it('opens a new form in a New work item already on the page’s project, on each request', async () => {
     render(<FactoryWindow startTab={{ projectId: beta.id }} />);
     fireEvent.change(description(), { target: { value: 'Measure the drift again' } });
     await requestUpdate();
@@ -1586,7 +1586,7 @@ describe('Update it with an agent', () => {
     }
   });
 
-  it('leaves the focus alone when the Start tab shows the same box again', async () => {
+  it('leaves the focus alone when New work item shows the same box again', async () => {
     function Switcher() {
       const [projectId, setProjectId] = useState<string | null>(null);
       const [opening, setOpening] = useState<PageUpdateOpening | null>(null);

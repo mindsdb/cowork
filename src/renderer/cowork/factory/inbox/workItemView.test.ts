@@ -210,7 +210,7 @@ describe('the agents grouped by state', () => {
 
   /* The sidecar keeps a Plan's draft sign-off open when its process
      ends or fails, and holds no agent in an inactive state. */
-  it('reads Done or Stopped for a Start work that ended or failed with its draft sign-off still open', () => {
+  it('reads Done or Stopped for a Plan that ended or failed with its draft sign-off still open', () => {
     const ended = agent('ended', ID, { flow_agent: 'start_work', group: 'ended', state: 'done' });
     const failed = agent('failed', ID, { flow_agent: 'start_work', group: 'stopped', state: 'failed' });
     const drafts = ['ended', 'failed'].map(sessionId => ask('draft-' + sessionId, {

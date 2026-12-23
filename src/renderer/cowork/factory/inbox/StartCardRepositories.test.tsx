@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +9,8 @@ const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject }, projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
+const openSettings = vi.hoisted(() => vi.fn());
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
 
 import type { RepositoryResource } from '../../code/api';
@@ -57,6 +58,7 @@ beforeEach(() => {
   forgetProjectRepositoriesForTests();
   fetchProject.mockReset().mockResolvedValue({ resources: PROJECT });
   vi.mocked(patchWorkItem).mockReset().mockResolvedValue({} as never);
+  openSettings.mockReset();
 });
 
 describe('the Start card’s Repositories row', () => {
@@ -206,13 +208,125 @@ describe('the Start card’s Repositories row', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('reads the Project once for every card', async () => {
-    const { unmount } = render(<Row repositories={PICKED} />);
+  it('tags no repository the user removed and added back', async () => {
+    render(<Row repositories={PICKED} suggested={['res-1', 'res-2']} />);
     await waitFor(() => expect(countLine()).not.toBeNull());
-    unmount();
+    await userEvent.click(within(row()).getByRole('button', { name: 'Remove cowork' }));
+    await openList();
+    await userEvent.type(within(list()).getByRole('textbox', { name: 'Search repositories…' }), 'cowork');
+    await userEvent.click(within(list()).getByRole('checkbox', { name: 'cowork' }));
+    expect(chips()).toEqual(['cowork-serverSuggested', 'cowork']);
+  });
+
+  describe('as the Project changes', () => {
+    const [server, cowork, frontend] = PROJECT;
+    const changed = () => act(() => { window.dispatchEvent(new Event('anton:projects-changed')); });
+
+    it('shows the last list at once on the next card, and reads the Project again behind it', async () => {
+      const { unmount } = render(<Row repositories={PICKED} />);
+      await waitFor(() => expect(countLine()).not.toBeNull());
+      unmount();
+      fetchProject.mockResolvedValue({ resources: [server, cowork] });
+      render(<Row repositories={PICKED} />);
+      expect(countLine()).toHaveTextContent(/^2 of 17$/);
+      await waitFor(() => expect(countLine()).toHaveTextContent(/^2 of 2$/));
+    });
+
+    it('keeps a repository added while no card showed, and saves nothing', async () => {
+      fetchProject.mockResolvedValue({ resources: [server] });
+      const { unmount } = render(<Row repositories={[PICKED[0]]} />);
+      await waitFor(() => expect(countLine()).toHaveTextContent(/^1 of 1$/));
+      unmount();
+      fetchProject.mockResolvedValue({ resources: [server, cowork] });
+      changed();
+      render(<Row repositories={PICKED} />);
+      await waitFor(() => expect(countLine()).toHaveTextContent(/^2 of 2$/));
+      expect(chips()).toEqual(['cowork-server', 'cowork']);
+      expect(patchWorkItem).not.toHaveBeenCalled();
+    });
+
+    it('keeps a repository another window added, before and after the card reads the Project again', async () => {
+      fetchProject.mockResolvedValue({ resources: [server] });
+      const view = render(<Row repositories={[PICKED[0]]} />);
+      await waitFor(() => expect(countLine()).toHaveTextContent(/^1 of 1$/));
+      let answer: (project: unknown) => void = () => {};
+      fetchProject.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      view.rerender(<Row repositories={PICKED} />);
+      expect(chips()).toEqual(['cowork-server', 'cowork']);
+      expect(countLine()).toBeNull();
+      await act(async () => { answer({ resources: [server, cowork] }); });
+      expect(chips()).toEqual(['cowork-server', 'cowork']);
+      expect(countLine()).toHaveTextContent(/^2 of 2$/);
+    });
+
+    it('reads the Project again when the window takes the focus, and keeps its list if that read fails', async () => {
+      fetchProject.mockResolvedValue({ resources: [server, cowork] });
+      render(<Row repositories={PICKED} />);
+      await waitFor(() => expect(countLine()).toHaveTextContent(/^2 of 2$/));
+      fetchProject.mockResolvedValue({ resources: [server, cowork, frontend] });
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await waitFor(() => expect(countLine()).toHaveTextContent(/^2 of 3$/));
+      fetchProject.mockRejectedValue(new Error('503'));
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(countLine()).toHaveTextContent(/^2 of 3$/);
+      expect(within(row()).getByRole('button', { name: 'Add' })).toBeEnabled();
+    });
+
+    it('drops the answer of a read that began before the change', async () => {
+      let answer: (project: unknown) => void = () => {};
+      fetchProject.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+      const { unmount } = render(<Row repositories={[PICKED[0]]} />);
+      unmount();
+      changed();
+      await act(async () => { answer({ resources: [server] }); });
+      fetchProject.mockReturnValue(new Promise(() => {}));
+      render(<Row repositories={[PICKED[0]]} />);
+      expect(countLine()).toBeNull();
+    });
+  });
+
+  it('reads a Project it couldn’t read again on a click of + Add, and opens the list on the answer', async () => {
+    fetchProject.mockRejectedValue(new Error('503'));
     render(<Row repositories={PICKED} />);
-    expect(countLine()).toHaveTextContent(/^2 of 17$/);
-    expect(fetchProject).toHaveBeenCalledOnce();
+    const add = within(row()).getByRole('button', { name: 'Add' });
+    await waitFor(() => expect(add).toBeEnabled());
+    await userEvent.click(add);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(add).toBeEnabled();
+    fetchProject.mockResolvedValue({ resources: PROJECT });
+    await userEvent.click(add);
+    expect(await screen.findByRole('dialog', { name: 'The project’s other repositories' })).toBeVisible();
+    expect(options()).toHaveLength(5);
+    expect(chips()).toEqual(['cowork-server', 'cowork']);
+  });
+
+  describe('once Project settings, opened from the list, closes', () => {
+    const [server, cowork] = PROJECT;
+    async function openSettingsFromList() {
+      await openList();
+      await userEvent.click(within(list()).getByRole('button', { name: 'Add repository…' }));
+    }
+    const close = () => act(async () => { openSettings.mock.calls[0][1].onClose(); });
+
+    it('adds no repository that was added elsewhere before they opened', async () => {
+      fetchProject.mockResolvedValue({ resources: [server] });
+      render(<Row repositories={[PICKED[0]]} />);
+      await waitFor(() => expect(countLine()).toHaveTextContent(/^1 of 1$/));
+      fetchProject.mockResolvedValue({ resources: [server, cowork] });
+      await openSettingsFromList();
+      await close();
+      expect(patchWorkItem).not.toHaveBeenCalled();
+    });
+
+    it('adds none when the Project couldn’t be read as they opened', async () => {
+      render(<Row repositories={[PICKED[0]]} />);
+      await openList();
+      fetchProject.mockRejectedValue(new Error('503'));
+      await userEvent.click(within(list()).getByRole('button', { name: 'Add repository…' }));
+      fetchProject.mockResolvedValue({ resources: [...PROJECT, resource('res-new', 'billing')] });
+      await close();
+      expect(patchWorkItem).not.toHaveBeenCalled();
+    });
   });
 
   it('waits for the store to read the work item’s repositories, with Start off, then lists them', async () => {

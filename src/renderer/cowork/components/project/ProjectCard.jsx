@@ -121,6 +121,8 @@ const ACTION_TRIGGER = 'project-action-trigger';
 function useProjectSlots({
   project,
   isSelected = false,
+  // The project in use, for a grid that stays when a card is picked.
+  isCurrent = false,
   tasks = [],
   scheduled = [],
   pinned = false,
@@ -244,7 +246,8 @@ function useProjectSlots({
     title,
     actions: actions || undefined,
     badges: sharingTag || undefined,
-    selected: isSelected || editing,
+    selected: isSelected || isCurrent || editing,
+    'aria-current': isCurrent || undefined,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),
     description: deleting ? t('projectCard.deleting')

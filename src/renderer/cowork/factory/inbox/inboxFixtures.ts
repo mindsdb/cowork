@@ -22,7 +22,7 @@ export function workItemUuid(n: number): string {
 /* Work item `n`, created `n` milliseconds after 10 hours before NOW, so a
    higher `n` is newer and every fixture's created time shows the same
    minute. It is in progress at Build, so its kind is fixed, as the sidecar
-   stores it. Start work's pick, which can still change, takes
+   stores it. Plan's pick, which can still change, takes
    `flow_step: 'start_work'` and `work_kind_fixed: false`. */
 export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxWorkItem {
   return {

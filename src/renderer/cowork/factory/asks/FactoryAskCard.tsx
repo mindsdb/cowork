@@ -241,7 +241,7 @@ const withdrawalLabels = new Map([
    and with a `page_file_*` reason when the page's file holds what Cowork can't
    write to (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py).
    An Anton ask's More time that the sidecar didn't take has its own message.
-   Start work's Sign off adds the draft to the work item's description in the
+   Plan's Sign off adds the draft to the work item's description in the
    answer's own write, and the sidecar refuses it with the Library's code when
    the description can't take the draft (`_add_signed_draft` in
    cowork-server's cowork/factory/handoff_answers.py). Each such code has its
@@ -267,12 +267,12 @@ const failureMessages = {
 type AnswerFailure = keyof typeof failureMessages;
 /* The failures the same answer can get past when sent again. The others are
    refusals that stand: a row's Details shows them, with what the user can
-   do instead. A refused Sign off of Start work's draft stands until the user
+   do instead. A refused Sign off of Plan's draft stands until the user
    fixes the description, and its Sign off stays on for that try. */
 const RESENDABLE_FAILURES: ReadonlySet<AnswerFailure> = new Set(['notSent', 'moreTime']);
 const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
 
-/* The message of a failed answer. Two of Start work's refused Sign offs name
+/* The message of a failed answer. Two of Plan's refused Sign offs name
    the Library's limit on a page's text. */
 function failureText(failure: AnswerFailure, t: Translate): string {
   return t(failureMessages[failure], { limit: formatMegabytes(LIBRARY_MAX_BODY_BYTES, 1024 * 1024, currentLocale()) });
@@ -1241,7 +1241,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       const revise: ActionSpec | null = sendsBack ? { label: sendBackTo ? reviseLabel(t, sendBackTo) : t('handoff.sendBack'),
         disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
         onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) } : null;
-      /* Stop here takes Start work's draft as Sign off does, so a draft that
+      /* Stop here takes Plan's draft as Sign off does, so a draft that
          is missing holds both. */
       const stopHereAction: ActionSpec | null = stopHereSkipped.length > 0
         ? { label: t('handoff.stopHere.action'), disabled: !canAnswer || draftMissing, onClick: () => setStopping(true) } : null;
@@ -1532,7 +1532,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         onClick={() => onOpenAgent(started.session_id, ask.project_id)}>{t('handoff.openStarted', { agent: startedAgent })}</button>
     </article>;
   }
-  /* Start work writes the draft the sign-off shows, so a sign-off that carries one has no missing report to note. */
+  /* Plan writes the draft the sign-off shows, so a sign-off that carries one has no missing report to note. */
   const startDraftShown = handoff?.kind === 'sign_off' && handoff.flow_agent === 'start_work' && Boolean(ask.summary.trim());
   const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written && !startDraftShown ? <p>{t('handoff.noReport')}</p> : null;
   const planParts = planShown && ask.parts?.length ? <ol className="list-decimal pl-5">{ask.parts.map((part, index) => <li key={index}>

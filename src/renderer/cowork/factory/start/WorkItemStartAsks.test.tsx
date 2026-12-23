@@ -1736,7 +1736,7 @@ function preparedRow({ harness, model }: AskFirstCell): ResolvedStartPrefill {
 
 /* What the sidecar answers a cell's page through fetch: the remembered Ask
    in the Inbox that the base read from the claude-ask-first route, where
-   off answers off and a cell with none answers nothing, and on Start work's
+   off answers off and a cell with none answers nothing, and on Plan's
    prepared card the kind's row, which names the cell's model. The base kept
    the answer it read in rememberedAskFirst.ts, which each cell drops first,
    so that every cell reads its own. This build has no such module and reads

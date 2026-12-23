@@ -311,7 +311,7 @@
   },
   "trySample": {
     "title": "Try it on a sample",
-    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills this box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. Nothing is made until you click Create.",
+    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills this box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. No work item is made until you click Create.",
     "cloning": "Cloning mindsdb/factory-sample into {folder}…",
     "ready": "The sample is in {folder}, and this box holds a small fix on its project. Click Create when you’re ready.",
     "account": "Cowork added your GitHub account {account} to the sample project, so its agents and tasks reach GitHub with it. You can change the account in Project settings.",

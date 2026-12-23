@@ -3,7 +3,7 @@
  * (WorkItemSuggestion): how the window reads it, and how a start's picks
  * take it. The suggestion names a kind of work, a model from the default
  * harness's menu and a depth, each only where it differs from the kind's
- * row. A depth shapes Start work's effort and Ultracode:
+ * row. A depth shapes Plan's effort and Ultracode:
  *
  * - Lean, the default, is the lowest level the model takes from `low` up,
  *   with Ultracode off.
@@ -57,7 +57,7 @@ function textList(value: unknown): string[] {
 const EFFORT_ORDER: readonly string[] = CODEX_START_EFFORTS;
 const rank = (effort: string) => EFFORT_ORDER.indexOf(effort);
 
-/* The effort and Ultracode `depth` runs Start work at, from the levels the
+/* The effort and Ultracode `depth` runs Plan at, from the levels the
    pick's model takes and the kind's row. A model that takes no level from
    `low` up runs on its default effort. */
 export function depthEffort(depth: SuggestionDepth, levels: readonly string[], row: Pick<FactoryStartPick, 'effort' | 'ultracode'>):

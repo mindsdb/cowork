@@ -700,7 +700,7 @@ describe("the work item page in Linear's layout", () => {
         blocks: added('Blocked on the schema change.') },
       /* One of the work item's agents, by its row among them. */
       { version: version(4, 'build', 12, { actor_name: 'build-3f9a', actor_flow_agent: 'build' }), blocks: added('- Keep the timeout.') },
-      /* The draft the user signed off, whose version's actor is Start work's session. */
+      /* The draft the user signed off, whose version's actor is Plan's session. */
       { version: version(3, 'start', 40, { actor_name: 'start-work-3f9a', actor_flow_agent: 'start_work' }),
         blocks: added('Add a retry with a backoff to the sync job.', '- Retry three times.') },
       /* A coordinator the sidecar names only by its launch, with no flow

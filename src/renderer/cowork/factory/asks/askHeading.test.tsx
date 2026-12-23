@@ -286,7 +286,7 @@ describe("a hand-off's question", () => {
      folds the summary under the Start box without the line the question
      says, as a sign-off's card draws it under the question. */
   it.each([
-    ['Start work proposes Build', 'start_work', 'build'],
+    ['Plan proposes Build', 'start_work', 'build'],
     ['Build proposes Review', 'build', 'review'],
   ] as const)("asks a longer summary's one line alone when %s, and folds the text under that line", (_who, from, to) => {
     const offer: Partial<FactoryAsk> = { kind: 'next_agent', handoff: { kind: 'next', flow_agent: from, report_written: true } };

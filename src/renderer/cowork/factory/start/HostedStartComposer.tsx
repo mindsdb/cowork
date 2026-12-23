@@ -87,7 +87,8 @@ function repositorySelection(repositories: readonly SelectedRepository[] | undef
 
 /* Reads the repositories of `projectId` that a start's `selection`
    (repositorySelection) names. An empty selection reads nothing and is
-   ready. */
+   ready. A repository the Project no longer holds needs no clone: the sidecar
+   leaves it out of the Start. */
 async function readRepositories(projectId: string, selection: string | undefined, includeCopy: boolean): Promise<RepositoryRead> {
   if (selection === '[]') return { status: 'ready', checkouts: NO_CHECKOUTS, hasSkillRepository: false };
   try {
@@ -95,8 +96,7 @@ async function readRepositories(projectId: string, selection: string | undefined
     const rows = projectResources(project).filter(row => row.kind === 'repository');
     const selected = selection === undefined ? null : new Map(JSON.parse(selection) as [string, string | null][]);
     const chosen = selected === null ? rows : rows.filter(row => selected.has(row.id));
-    const remote = selected === null ? rows.some(row => !row.local_path?.trim())
-      : [...selected.keys()].some(id => !rows.find(row => row.id === id)?.local_path?.trim());
+    const remote = chosen.some(row => !row.local_path?.trim());
     const checkouts = chosen.flatMap(row => {
       const path = row.local_path?.trim() ?? '';
       return isCheckoutPath(path) ? [repositoryCheckout(row, path, selected?.get(row.id) ?? null, includeCopy)] : [];

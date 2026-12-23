@@ -159,7 +159,7 @@ export function stepWords(step: string): string {
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
    when it has neither. A work item done on the last step of its kind's flow
    reads "Review · Signed off", whatever step it reported last. One the user
-   marked done on an earlier step, or before Start work picked its kind,
+   marked done on an earlier step, or before Plan picked its kind,
    keeps the step its agent reported last, since nobody signed that agent
    off. A step named as its agent is, as Answer's one step is, reads once:
    "Answer". */
@@ -190,7 +190,7 @@ export function progressLabel(t: Translate, entry: InboxEntry): string | null {
 }
 
 /* The bar's name for screen readers and its tooltip, in the shared states'
-   words: "Start work done, Build needs you, Review next". */
+   words: "Plan done, Build needs you, Review next". */
 export function barLabel(t: Translate, segments: readonly ProgressSegment[]): string {
   return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
 }

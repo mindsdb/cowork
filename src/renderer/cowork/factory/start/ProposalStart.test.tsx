@@ -164,7 +164,7 @@ describe("a next agent's proposal", () => {
     ['reopened after its launch failed', false, { launch_failure_reason: 'spawn_failed' }],
     ['reopened after its go check went unanswered', true, { launch_failure_reason: 'go_check_unanswered' }],
     ['fresh', true, {}],
-  ] as const)("offers Not now on a coordinator's Start work card %s: %s", async (_label, offered, fields) => {
+  ] as const)("offers Not now on a coordinator's Plan card %s: %s", async (_label, offered, fields) => {
     render(cards({ ...fromCoordinator('start_work'), ...fields }));
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByRole('button', { name: 'Not now' }) !== null).toBe(offered);
@@ -311,7 +311,7 @@ describe("a next agent's proposal", () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t copy the start line.');
   });
 
-  it("launches a coordinator's held Start work go again from the card, with no first-start read", async () => {
+  it("launches a coordinator's held Plan go again from the card, with no first-start read", async () => {
     onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
     host.launch.mockResolvedValue(success);
     render(cards(fromCoordinator('start_work')));

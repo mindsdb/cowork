@@ -197,7 +197,7 @@ export interface WorkItemGroup {
 }
 
 /* The agents a work item's kind runs, in order. A work item with no kind yet
-   is on Start work, which picks the kind as it hands off. */
+   is on Plan, which picks the kind as it hands off. */
 function flowOf(entry: InboxEntry): readonly string[] {
   return entry.item.work_kind ? flowFor(entry.item.work_kind) : ['start_work'];
 }

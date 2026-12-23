@@ -1,8 +1,8 @@
 /*
  * "Update it with an agent" outside React: a page's action asks for the Start
- * box, and the window's hook opens Factory's Start tab with the page's address
- * typed in, on the page's project, carrying the page as the grant. Nothing is
- * sent until the user clicks Create.
+ * box, and the window's hook opens Factory's New work item with the page's
+ * address typed in, on the page's project, carrying the page as the grant.
+ * Nothing is sent until the user clicks Create.
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -38,8 +38,8 @@ export function onPageUpdateRequest(listener: PageUpdateListener): () => void {
 
 /**
  * The window calls this once. On each request it puts the page's address,
- * project and grant in `storeKey`'s Start tab draft, and then calls `openStart`
- * with the page's project and the opening for the Start tab's box. Only the
+ * project and grant in `storeKey`'s New work item draft, and then calls
+ * `openStart` with the page's project and the opening for its box. Only the
  * newest request opens, and only while its store is the window's.
  */
 export function usePageUpdateStart(

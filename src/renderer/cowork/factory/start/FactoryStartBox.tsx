@@ -95,7 +95,7 @@ function draftStorageKey(storeKey: string): string {
   return 'factory.startTab.' + storeKey;
 }
 
-/** What an opening puts in the Start tab's box: its text and project, and
+/** What an opening puts in New work item's box: its text and project, and
  *  maybe a Library page as the grant. */
 interface StartTabSeed {
   projectId: string;
@@ -109,15 +109,15 @@ export interface PageUpdateSeed extends StartTabSeed {
   updatePageId: string;
 }
 
-/** How "Update it with an agent" or a tray's start line opened the Start
- *  tab's box. `unsaved` holds the draft the seed made when the session's
+/** How "Update it with an agent" or a tray's start line opened New work
+ *  item's box. `unsaved` holds the draft the seed made when the session's
  *  storage refused it: the box mounted for this opening opens on that draft
  *  instead of the storage's. */
 export interface PageUpdateOpening {
   seed: StartTabSeed;
   unsaved: StartDraft | null;
   /** Counts the window's openings, so each one mounts a new form, even in a
-   *  Start tab already on the page's project. */
+   *  New work item already on the page's project. */
   number: number;
 }
 
@@ -172,8 +172,8 @@ function storeDraft(key: string, draft: StartDraft): boolean {
 }
 
 /**
- * Puts the seed in the store's Start tab draft for the Start tab that mounts
- * next, and answers how that tab's box opens. For a page's grant, unsent text
+ * Puts the seed in the store's New work item draft for the box that mounts
+ * next, and answers how that box opens. For a page's grant, unsent text
  * stays after the seed's text, and so do its picks when it is on the seed's
  * project. A tray's start line opens on its own text alone. Each seed
  * replaces the page grant the draft held. A draft that holds a request is
@@ -282,7 +282,7 @@ export interface FactoryStartBoxProps extends StartCatalog {
   onOpenItem?: (workItemId: string) => void;
   /** Inside a page that gives its own heading and column, as New work item does. */
   embedded?: boolean;
-  /** Set on the Start tab "Update it with an agent" or a tray's start line
+  /** Set on the New work item "Update it with an agent" or a tray's start line
    *  opened: its box opens with the caret in the text, after the seed's text. */
   pageUpdate?: PageUpdateOpening | null;
   /** A new object each time New (⌘N) opens or focuses this tab: the box

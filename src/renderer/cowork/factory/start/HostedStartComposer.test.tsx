@@ -181,6 +181,19 @@ describe('HostedStartComposer', () => {
   });
 });
 
+/* The sidecar leaves such a repository out of the Start. */
+it('asks for no clone of a repository the Project no longer holds', async () => {
+  project.mockResolvedValue({ resources: [
+    { id: 'local', kind: 'repository', local_path: '/checkout' }, { id: 'remote', kind: 'repository', local_path: null },
+  ] });
+  const view = render(<HostedStartComposer {...props} repositories={[{ resource_id: 'local' }, { resource_id: 'gone' }]} onStart={vi.fn()} />);
+  const button = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(button).toBeEnabled());
+  view.rerender(<HostedStartComposer {...props} repositories={[{ resource_id: 'remote' }, { resource_id: 'gone' }]} onStart={vi.fn()} />);
+  expect(await screen.findByRole('note')).toHaveTextContent(/Clone this project’s repository/);
+  expect(button).toBeDisabled();
+});
+
 it('checks only the repositories in the opening, including an empty General selection', async () => {
   project.mockResolvedValue({ resources: [
     { id: 'local', kind: 'repository', local_path: '/checkout' }, { id: 'remote', kind: 'repository', local_path: null },

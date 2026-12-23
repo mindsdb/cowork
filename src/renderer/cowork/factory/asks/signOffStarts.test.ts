@@ -12,7 +12,7 @@ afterEach(() => { forgetSignOffStarts(); vi.useRealTimers(); });
 const WORK_ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
 const SUBJECT = 'sess-start-work';
 
-/* The click on "Start build" on Start work's sign-off. */
+/* The click on "Start build" on Plan's sign-off. */
 const REQUEST: SignOffStartRequest = {
   ask_id: 'sign-1', project_id: 'p1', work_item_id: WORK_ITEM, session_id: SUBJECT, next_agent: 'build',
   pick: { model: 'claude-opus-5-5', effort: 'max', ultracode: false },
