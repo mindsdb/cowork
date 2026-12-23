@@ -517,6 +517,8 @@ const events = [];
 /** Steps sent to main, counted apart from the log (the self-check holds the log to it). */
 let dispatched = 0;
 const selfChecks = [];
+/** Cases other than desktop ones after which the harness was found off its desktop. */
+const leftDesktop = [];
 const sent = [];
 const helperLog = [];
 /** Main's run_actions over the harness windows: app names become harness windows; any other app is refused. */
@@ -983,12 +985,16 @@ async function main() {
   startHelper();
   startIpc();
   await sleep(2000);
+  let prevCase = '';
   for (const c of CASES) {
     if (hung) break;
     lagCase = c.id;
     const q = await waitForQuiet();
     if (q === 'locked') { stopReason = 'the screen locked'; break; }
-    if (space() !== target && space('go', target) !== target) { stopReason = 'could not reach the harness desktop'; break; }
+    // Only a desktop case may leave the harness desktop: any other case found off it after the one before is recorded
+    // (macOS reorders full-screen Spaces by recent use on every switch; the owner's setting, never changed here).
+    if (space() !== target) { if (prevCase) leftDesktop.push(prevCase); if (space('go', target) !== target) { stopReason = 'could not reach the harness desktop'; break; } }
+    prevCase = c.calls && args.desktops ? '' : c.id;
     ourInputUntil = Date.now();
     const clip = join(RUN, `.clip-${randomBytes(4).toString('hex')}`);
     execFileSync(join(BIN, 'hands'), ['save', clip]);
@@ -1164,7 +1170,7 @@ const cleanOnce = async () => { if (!cleaned) { cleaned = true; await cleanup();
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopReason = `stopped by ${sig}`; cleanOnce().finally(() => process.exit(130)); });
 try { await main(); } finally { await cleanOnce(); }
 const report = reportOf(results, { hashes: frozenOf(args.set), picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
-report.live = { self_check: selfChecks, stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
+report.live = { self_check: selfChecks, left_desktop: leftDesktop, stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
 // --via-api: which picks ran through computer-api.1 (and its calls), which the current way (calls null).
 if (apiCalls.length) {
   const settled = apiCalls.filter((x) => x.settle);
