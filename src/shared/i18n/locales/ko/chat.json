@@ -508,14 +508,17 @@
     "duration": "소요 시간:",
     "arguments": "인수",
     "code": "코드",
-    "args": "인수",
     "packages": "패키지:",
     "output": "출력",
     "stderr": "Stderr",
-    "hideArgs": "인수 숨기기",
-    "showArgs": "인수 보기",
-    "hideCode": "코드 숨기기",
-    "showCode": "코드 보기"
+    "showMore": "더 보기",
+    "showLess": "간단히 보기",
+    "copyCode": "코드 복사",
+    "copyArguments": "인수 복사",
+    "copyOutput": "출력 복사",
+    "copyStderr": "Stderr 복사",
+    "copied": "복사됨",
+    "copyFailed": "복사할 수 없음"
   },
   "figure": {
     "kinds": {

@@ -508,14 +508,17 @@
     "duration": "durée :",
     "arguments": "Arguments",
     "code": "Code",
-    "args": "Args",
     "packages": "paquets :",
     "output": "Sortie",
     "stderr": "Stderr",
-    "hideArgs": "Masquer les args",
-    "showArgs": "Afficher les args",
-    "hideCode": "Masquer le code",
-    "showCode": "Afficher le code"
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins",
+    "copyCode": "Copier le code",
+    "copyArguments": "Copier les arguments",
+    "copyOutput": "Copier la sortie",
+    "copyStderr": "Copier stderr",
+    "copied": "Copié",
+    "copyFailed": "Impossible de copier"
   },
   "figure": {
     "kinds": {
