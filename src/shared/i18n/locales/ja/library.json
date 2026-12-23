@@ -316,7 +316,6 @@
       "ownAuto": "あなただけのメモリです。{product}が作業中に自動的に保存するため、編集はできません。削除はできます。",
       "shared": "読み取り専用です。変更できるのは、メモリの作成者または組織の管理者だけです。"
     },
-    "saved": "{name}のメモリを保存しました。",
     "delete": {
       "title": "「{name}」のメモリを削除しますか？",
       "message": "保存されている内容が消去されます。",
@@ -342,7 +341,28 @@
     },
     "searchPlaceholder": "メモリを検索",
     "content": "メモリ",
-    "nothingSaved": "まだ何も保存されていません。"
+    "kind": {
+      "profile": "プロフィール",
+      "rules": "ルール",
+      "lessons": "教訓"
+    },
+    "kinds": {
+      "profile": "プロフィール",
+      "rules": "ルール",
+      "lessons": "教訓"
+    },
+    "never": "禁止：",
+    "filterKind": "種類",
+    "filterAll": "すべて",
+    "changed": "このメモリは開いた後に変更されました。キャンセルすると現在の内容を確認できます。",
+    "noteFor": "{kinds}：{note}",
+    "deleteKind": "{name}を削除",
+    "deleteOne": {
+      "title": "このメモリを削除しますか？",
+      "message": "{product} は次の内容を忘れます：「{text}」",
+      "done": "メモリを削除しました。"
+    },
+    "edit": "メモリを編集"
   },
   "publish": {
     "title": "共有",

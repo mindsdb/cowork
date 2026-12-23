@@ -33,10 +33,8 @@ describe('MemoriesView own memory under a deployment brand', () => {
   it('names the brand, not Cowork, in the own-memory note and the reset confirm', async () => {
     render(<ToastProvider><MemoriesView /></ToastProvider>);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Profile' }));
-    expect(screen.getByRole('note')).toHaveTextContent('Yours alone. Acme Cowork saves this on its own');
+    expect(await screen.findByRole('note')).toHaveTextContent('Yours alone. Acme Cowork saves this on its own');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Memories' }));
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Reset my memory' }));
     expect(await screen.findByText(/everything Acme Cowork has learned for you/)).toBeInTheDocument();

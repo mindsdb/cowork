@@ -316,7 +316,6 @@
       "ownAuto": "Visible par vous seul. {product} l’enregistre automatiquement pendant que vous travaillez : elle n’est donc pas modifiable. Vous pouvez la supprimer.",
       "shared": "Lecture seule. Seul l’auteur de la mémoire ou un administrateur de l’organisation peut la modifier."
     },
-    "saved": "Mémoire {name} enregistrée.",
     "delete": {
       "title": "Supprimer la mémoire « {name} » ?",
       "message": "Le contenu enregistré sera effacé.",
@@ -342,7 +341,28 @@
     },
     "searchPlaceholder": "Rechercher dans la mémoire",
     "content": "Mémoire",
-    "nothingSaved": "Rien d’enregistré pour l’instant."
+    "kind": {
+      "profile": "Profil",
+      "rules": "Règle",
+      "lessons": "Leçon"
+    },
+    "kinds": {
+      "profile": "Profil",
+      "rules": "Règles",
+      "lessons": "Leçons"
+    },
+    "never": "Jamais :",
+    "filterKind": "Type",
+    "filterAll": "Tout",
+    "changed": "Cette mémoire a changé depuis que vous l’avez ouverte. Annulez pour voir sa version actuelle.",
+    "noteFor": "{kinds} : {note}",
+    "deleteKind": "Supprimer {name}",
+    "deleteOne": {
+      "title": "Supprimer cette mémoire ?",
+      "message": "{product} oubliera ceci : « {text} »",
+      "done": "Mémoire supprimée."
+    },
+    "edit": "Modifier la mémoire"
   },
   "publish": {
     "title": "Partager",

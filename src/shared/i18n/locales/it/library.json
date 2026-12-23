@@ -316,7 +316,6 @@
       "ownAuto": "Solo tua. {product} la salva in autonomia mentre lavori, quindi non può essere modificata. Puoi eliminarla.",
       "shared": "Sola lettura. Solo l’autore della memoria o un amministratore dell’organizzazione può modificarla."
     },
-    "saved": "Memoria {name} salvata.",
     "delete": {
       "title": "Eliminare la memoria «{name}»?",
       "message": "Il contenuto salvato verrà cancellato.",
@@ -342,7 +341,28 @@
     },
     "searchPlaceholder": "Cerca memorie",
     "content": "Memoria",
-    "nothingSaved": "Ancora niente di salvato."
+    "kind": {
+      "profile": "Profilo",
+      "rules": "Regola",
+      "lessons": "Lezione"
+    },
+    "kinds": {
+      "profile": "Profilo",
+      "rules": "Regole",
+      "lessons": "Lezioni"
+    },
+    "never": "Mai:",
+    "filterKind": "Tipo",
+    "filterAll": "Tutto",
+    "changed": "Questa memoria è cambiata da quando l’hai aperta. Annulla per vedere com’è ora.",
+    "noteFor": "{kinds}: {note}",
+    "deleteKind": "Elimina {name}",
+    "deleteOne": {
+      "title": "Eliminare questa memoria?",
+      "message": "{product} dimenticherà questo: «{text}»",
+      "done": "Memoria eliminata."
+    },
+    "edit": "Modifica memoria"
   },
   "publish": {
     "title": "Condividi",
