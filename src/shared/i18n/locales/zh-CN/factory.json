@@ -1,4 +1,5 @@
 {
+  "actionBusy": "等待上一个操作完成。",
   "search": {
     "label": "搜索 Factory",
     "hint": "搜索工作项、智能体、资料库页面和消息主题。",
@@ -115,6 +116,7 @@
     "estimate": "{low} 至 {high} 小时",
     "estimateOne": "{hours, plural, other {# 小时}}",
     "noteLimit": "请输入不超过 4,000 个字符。",
+    "noteFirst": "请先填写备注。",
     "openWorkItem": "打开工作项",
     "invalidStartLine": "请先编辑启动提示，再启动此代理。",
     "ended": "{agent} 已结束，未进行交接。",

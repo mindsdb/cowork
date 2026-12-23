@@ -234,7 +234,7 @@ export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMem
               {t('standards.reimport')}
             </Button>
             <MoreMenu label={t('standards.moreRow', { name: label })}
-              items={[{ label: t('standards.clear.button'), danger: true, disabled: busy, onClick: () => setClearing(kind) }]} />
+              items={[{ label: t('standards.clear.button'), danger: true, disabled: busy, offReason: t('actionBusy'), onClick: () => setClearing(kind) }]} />
           </> : (
             <Button size="sm" disabled={busy} aria-label={t('standards.importRow', { name: label })}
               onClick={() => pickFile(kind)}>

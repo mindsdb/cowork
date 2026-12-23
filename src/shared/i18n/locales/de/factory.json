@@ -1,4 +1,5 @@
 {
+  "actionBusy": "Wartet, bis die letzte Aktion abgeschlossen ist.",
   "search": {
     "label": "Factory durchsuchen",
     "hint": "Arbeitselemente, Agenten, Seiten in der Bibliothek und Nachrichtenbetreffe durchsuchen.",
@@ -115,6 +116,7 @@
     "estimate": "{low}–{high} Stunden",
     "estimateOne": "{hours, plural, one {# Stunde} other {# Stunden}}",
     "noteLimit": "Verwenden Sie höchstens 4.000 Zeichen.",
+    "noteFirst": "Schreiben Sie zuerst einen Hinweis.",
     "openWorkItem": "Arbeitselement öffnen",
     "invalidStartLine": "Bearbeiten Sie die Startzeile, bevor Sie diesen Agenten starten.",
     "ended": "{agent} wurde ohne Übergabe beendet.",
@@ -851,8 +853,8 @@
       "none": "Keine zusätzlichen Ordner. Agenten erhalten nur ihre Worktrees.",
       "loading": "Zusätzliche Ordner werden geladen…",
       "loadFailed": "Die zusätzlichen Ordner dieses Projekts konnten nicht geladen werden.",
-      "add": "Zusätzlichen Ordner hinzufügen",
-      "save": "Zusätzliche Ordner speichern",
+      "add": "Ordner hinzufügen",
+      "save": "Ordner speichern",
       "remove": "Entfernen",
       "addAnyway": "Trotzdem hinzufügen",
       "dontAdd": "Nicht hinzufügen",

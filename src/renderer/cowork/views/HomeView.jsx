@@ -520,10 +520,6 @@ export default function HomeView({
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
   const [pickedSample, setPickedSample] = useState(null);
-  // Shown under the composer while a sample from a console link is in it.
-  // Leaving that mode (send, or removing the chip) retires it for good, so it
-  // cannot reappear over a different mode picked afterwards.
-  const [handoffHint, setHandoffHint] = useState(false);
   // The example a website link came for ({ modeId, arrival, placed }), while
   // its use case is in the box: Home's heading names it, and once it is in the
   // box a line says it is ready to run.
@@ -556,7 +552,6 @@ export default function HomeView({
     if (taskMode?.id !== siteExample?.modeId) setSiteExample(null);
     if (!taskMode) {
       setPickedSample(null);
-      setHandoffHint(false);
       setGalleryHint(null);
     }
   }
@@ -568,7 +563,6 @@ export default function HomeView({
     setSeenStartPlaced(startPlaced);
     if (isUntouchedSample(getDraft('new'))) {
       setPickedSample(null);
-      setHandoffHint(false);
       setGalleryHint(null);
       setExampleDropped((n) => n + 1);
     }
@@ -921,7 +915,6 @@ export default function HomeView({
       if (placed) onPrefill(example.sample.prompt);
       else if (draft && !draftIsTheirs) onPrefill?.('');
       setPickedSample(placed ? example.sample : null);
-      setHandoffHint(false);
       setTaskMode(handoff.mode);
       setSiteExample(example ? { modeId: handoff.mode.id, arrival: example, placed } : null);
       setSiteArrival({ modeId: handoff.mode.id, start: handoff.start, sample: example?.sample ?? null, opens: siteArrivalOpens({ galleryOffered }) });
@@ -1006,7 +999,6 @@ export default function HomeView({
         galleryFollows(handoff.mode);
         setTaskMode(handoff.mode);
         setPickedSample(sample);
-        setHandoffHint(true);
       }
       onPrefill(placed);
     } else if (!placed && onPrefill && draft && !draftIsUsers) {
@@ -1046,7 +1038,6 @@ export default function HomeView({
     const draft = getDraft('new');
     if (draft && isUntouchedSample(draft)) onPrefill?.('');
     setPickedSample(null);
-    setHandoffHint(false);
     galleryFollows(OWN_WORK_MODE);
     setTaskMode(OWN_WORK_MODE);
     setOwnWorkVia('checklist');
@@ -1087,7 +1078,6 @@ export default function HomeView({
     setTaskMode(entry.mode);
     setPickedSample(entry.sample);
     setSiteExample(null);
-    setHandoffHint(false);
     // Files attached since the click would ride along, and a provider not yet
     // known to be set up may not be; the example then waits for Send.
     const send = Boolean(galleryPick.send) && configReady === true && !(attachments?.length);
@@ -1429,11 +1419,6 @@ export default function HomeView({
                 sample={siteExample.arrival.sample}
                 className="mt-3 w-full max-w-[var(--composer-max-width,640px)]"
               />
-            )}
-            {handoffHint && taskMode && (
-              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
-                {t('home.handoffHint')}
-              </Alert>
             )}
             {/* Samples only render when onPrefill exists — a sample click's
                 whole job is prefilling the composer, so without the callback

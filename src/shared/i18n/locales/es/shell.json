@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "Configuración de pantalla",
-    "subtitle": "Tema y estilo: se aplican al instante",
-    "subtitleThemeOnly": "Tema: se aplica al instante",
     "theme": "Tema",
     "light": "Claro",
     "dark": "Oscuro",
@@ -424,7 +422,6 @@
     "closeCreateMenu": "Cerrar menú de creación",
     "createNew": "Crear nuevo",
     "chat": "Nuevo chat",
-    "chatSubtitle": "Inicia una nueva conversación",
     "noProjects": "Aún no hay proyectos.",
     "tapToStart": "Toca para empezar a chatear",
     "taskCount": "{count, plural, one {# tarea} other {# tareas}}",
@@ -449,7 +446,6 @@
       "project": "Proyecto"
     },
     "allProjects": "Todos los proyectos",
-    "subtitle": "Todas las conversaciones de todos los proyectos. Ordena, filtra y entra directo.",
     "searchPlaceholder": "Buscar tareas",
     "countFiltered": "{shown} de {total} tareas",
     "noMatch": "Ninguna tarea coincide con estos filtros.",
@@ -468,7 +464,6 @@
       "startFree": "Empezar gratis",
       "bodyMobile": "Conecta tu propio proveedor en Configuración."
     },
-    "handoffHint": "Edita este prompt y envíalo cuando estés listo.",
     "siteExampleHint": "Este ejemplo está listo para ejecutarse. Presiona Enviar: no hace falta ningún archivo ni conectar una cuenta.",
     "signupWelcome": {
       "fromDesktop": "Tu cuenta está lista. Empieza aquí en el navegador, o abre la app de escritorio de {product} e inicia sesión allí.",

@@ -117,10 +117,17 @@ function builtInRow(name) {
   return within(builtInSection()).getByRole('article', { name });
 }
 
-/* The texts in a row's badges, in order, or null when the row draws none. */
+/* The texts in a row's badges, in order, or null when the row draws none.
+   A library row draws them after its name, in its title line; a team row
+   draws them in its own line under the description. */
 function badges(row) {
   const holder = within(row).queryByTestId('skill-badges');
-  return holder ? [...holder.children].map((child) => child.textContent) : null;
+  if (holder) return [...holder.children].map((child) => child.textContent);
+  const texts = [];
+  for (let node = row.querySelector('[data-item-activator]')?.nextElementSibling; node; node = node.nextElementSibling) {
+    texts.push(node.textContent);
+  }
+  return texts.length ? texts : null;
 }
 
 /* Opens the Skills library with the Built-in section open. */
@@ -485,10 +492,11 @@ describe('The Skills library labels each Factory skill with its layer', () => {
     const replaced = builtInRow('feature, Replaced by yours');
     expect(badges(replaced)).toEqual(['Replaced by yours', 'Open yours']);
     expect(within(replaced).getByText('feature')).toHaveClass('text-ink-3');
-    /* Its description keeps every row's --ink-3, above 4.5:1 contrast. */
+    /* Its description keeps every row's --ink-3, above 4.5:1 contrast. The
+       row's description line sets the color, and the description inherits it. */
     const description = within(replaced).getByText(yourFeature.description);
-    expect(description).toHaveClass('text-ink-3');
-    expect(description).not.toHaveClass('text-ink-4');
+    expect(description.closest('[class*="text-ink-"]')).toHaveClass('text-ink-3');
+    expect(description.closest('.text-ink-4')).toBeNull();
     expect(description.className).toBe(within(builtInRow('debug')).getByText(/^Find the cause/).className);
     expect(within(builtInRow('debug')).getByText('debug')).not.toHaveClass('text-ink-3');
     /* The packaged row has no actions, so it keeps the menu's space and

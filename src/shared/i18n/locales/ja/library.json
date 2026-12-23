@@ -155,7 +155,6 @@
     "shareCreateFailed": "スキルは作成されましたが、共有できませんでした：{reason}。スキルのメニューから共有できます。",
     "editTitle": "スキルを編集",
     "addTitle": "スキルを追加",
-    "subtitle": "スキルの名前、説明、指示を入力します。",
     "ownSharedChangeNote": "このスキルは共有されているため、変更内容は共有先の全員の次の回答から反映されます。",
     "label": "ラベル",
     "description": "説明",
@@ -192,14 +191,12 @@
       "noPermission": "このスキルを有効または無効にする権限がありません。",
       "ownSharedHint": "{label}。オン／オフを切り替えると、共有先の全員に反映されます。"
     },
-    "updatedAge": "{age}に更新",
     "replacedRowName": "{name}、{line}",
     "sharedBy": "{email}が共有",
     "sharedByPrefix": "{email}が共有。",
     "upload": {
       "failed": "スキルをアップロードできませんでした。",
       "title": "スキルファイルをアップロード",
-      "subtitle": ".mdまたは.skillファイルをアップロードして、スキルをインポートします。",
       "sizeKb": "{size} KB",
       "dropHint": "ドラッグ＆ドロップ、またはクリックしてアップロード",
       "requirements": "ファイルの要件",
@@ -396,7 +393,6 @@
     "secretSaved": "•••••••• 保存済み",
     "sharepoint": {
       "title": "キーとサイト",
-      "intro": "この接続が読み取るアプリキーやサイトを変更します。{product}は保存前にMicrosoftでキーを確認します。",
       "edit": "キーとサイトを編集"
     },
     "toolAccess": {
@@ -525,7 +521,8 @@
     "legacy": "古いバージョンで保存されています。接続を解除してから、もう一度接続してください。",
     "activateLabel": "{title}を{action, select, view {表示} reconnect {再接続} other {管理}}：{subtitle}{hint}",
     "removing": "削除中…",
-    "settingsLabel": "{title}の設定: {subtitle}"
+    "reconnect": "再接続",
+    "actionsLabel": "{title}: {subtitle} のその他の操作"
   },
   "datasource": {
     "failed": "うまくいきませんでした。",
@@ -706,8 +703,7 @@
     "formCrashed": "フォームパネルでエラーが発生しました：",
     "theProvider": "プロバイダ",
     "hero": {
-      "authorize": "{provider}で認証",
-      "helper": "ブラウザで{provider}の認証画面が開きます。ワンクリックで接続できます。"
+      "authorize": "{provider}で認証"
     },
     "howToLink": "設定方法",
     "pending": {
@@ -841,9 +837,7 @@
     "title": "MCP サーバーを追加",
     "subtitle": "サーバーがログインを求めた場合は、サーバー自身のログインページでログインします。",
     "name": "名前",
-    "nameHelp": "Anton でのこの接続の表示名です。",
     "url": "サーバー URL",
-    "urlHelp": "サーバーの https アドレスです。",
     "advanced": "詳細設定",
     "clientId": "クライアント ID",
     "clientIdHelp": "アプリを自動で登録しないサーバーの場合のみ。",

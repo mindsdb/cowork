@@ -152,7 +152,6 @@ export default function TasksView({
     <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
       <PageHeader
         title={t('mobile.tasks')}
-        subtitle={t('tasks.subtitle')}
       />
 
 

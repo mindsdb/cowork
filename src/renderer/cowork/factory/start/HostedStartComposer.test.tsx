@@ -108,6 +108,18 @@ describe("the fixes in Details' action row", () => {
     expect([...buttons.children].map(button => button.textContent)).toEqual(['Retry now', expect.stringMatching(/^Start/), '']);
     expect((await openMore(foot)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Project settings']);
   });
+
+  it('says in ⋯ why Not now is off while the ask takes no answer', async () => {
+    const onNotNow = vi.fn();
+    render(<HostedStartComposer {...props} onStart={async () => pending} details={{ showChecks: true, lead: null, onState }}
+      handoff={{ flowAgent: 'build', onNotNow, canDefer: false, deferWaits: 'Reconnecting to Cowork…' }}
+      summary={<RefusalCard title="No CLI" body="Why." action={{ label: 'Retry now', onClick: vi.fn() }} />} />);
+    await waitFor(() => expect(fixes()).toEqual(['Retry now']));
+    const item = (await openMore(document.querySelector<HTMLElement>('.factory-ask-details__actions')!)).getByRole('menuitem', { name: /^Not now/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('Not nowReconnecting to Cowork…');
+    expect(onNotNow).not.toHaveBeenCalled();
+  });
 });
 
 describe('HostedStartComposer', () => {

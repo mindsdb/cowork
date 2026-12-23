@@ -508,7 +508,6 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
     <div className="flex-1 min-h-0 flex flex-col">
       <PageHeader
         title={t('compare.historyTitle')}
-        subtitle={t('compare.historySubtitle')}
         actions={newButton}
       />
       <div className="flex-1 min-h-0 overflow-y-auto pb-8">

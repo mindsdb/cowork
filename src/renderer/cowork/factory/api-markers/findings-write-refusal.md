@@ -1,0 +1,1 @@
+A hand-off that cannot update the shared findings page returns HTTP 409 with `detail` set to `findings` and the Library code in `reason`. The answer stays open and the window can retry after the file is repaired.

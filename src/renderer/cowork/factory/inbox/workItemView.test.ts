@@ -261,12 +261,23 @@ describe("a page's writer", () => {
     expect(entries.find(row => row.type === 'comment')?.page).toEqual({ on: 'page', title: shared.title });
   });
 
-  it('shows the contributing agent on the work item’s shared findings page', () => {
+  it('dates a contributor’s last report independently of a later user or Linear save', () => {
     const entry = entryOf();
     const shared = page('shared', build.session_id, 1, { head_version: 3 });
     const item = { ...entry.item, findings_page_id: shared.page_id };
-    const entries = activityEntries({ ...entry, item }, [shared], []);
-    expect(entries.find(row => row.type === 'finding')).toMatchObject({ page: shared, agent: build });
+    const report: WorkItemEvent = { seq: 1, kind: 'report.written', at: minutesAgo(15), session_id: build.session_id,
+      work_item_id: ID, harness: 'claude_code', source: 'sidecar', data: { page_id: shared.page_id, version: 1 } };
+    const events = [report,
+      { ...report, seq: 2, at: minutesAgo(10), data: { page_id: shared.page_id, version: 2 } },
+      { ...report, seq: 3, at: minutesAgo(5), data: { page_id: 'another-page', version: 1 } }];
+    const entries = activityEntries({ ...entry, item }, [shared], [], undefined, { events, sends: [], comments: [] });
+    expect(entries.find(row => row.type === 'finding')).toMatchObject({ page: shared, agent: build, at: minutesAgo(10) });
+  });
+
+  it('never attributes the page update time to an agent while history loads', () => {
+    const shared = page('shared', build.session_id, 1, { head_version: 3 });
+    const entry = entryOf([build], [], { findings_page_id: shared.page_id });
+    expect(activityEntries(entry, [shared], []).some(row => row.type === 'finding')).toBe(false);
   });
 });
 
