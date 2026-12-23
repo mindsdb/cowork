@@ -358,6 +358,26 @@ export function evidenceMoved(fact, history, goal = '') {
 /* How long a run that stopped short (no done) can be gone on with by a "yeah" or "keep going" (the owner's simple-mode
    call: each "Yeah" started a run of its own). */
 export const LOOP_RESUME_MS = 120_000;
+// How much of an answer is said.
+const ANSWER_MOST = 1200;
+/* The read items the history carries to the server, all reads together: past this, the oldest reads' items go
+   (their count stays), so a long run never sends more than the server takes. */
+export const HISTORY_READ_CHARS = 48_000;
+
+/** The history as sent: every read's items while they fit HISTORY_READ_CHARS, newest first; older ones by count only. */
+export function readsFitted(history) {
+  let room = HISTORY_READ_CHARS;
+  const out = history.slice();
+  for (let i = out.length - 1; i >= 0; i -= 1) {
+    const items = out[i]?.result?.items;
+    if (!Array.isArray(items)) continue;
+    const size = JSON.stringify(items).length;
+    if (size <= room) { room -= size; continue; }
+    const { items: _gone, ...rest } = out[i].result;
+    out[i] = { ...out[i], result: { ...rest, items_dropped: items.length } };
+  }
+  return out;
+}
 
 export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '' }) {
   let run = null;
@@ -383,7 +403,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const screen = decider === 'simple' ? await windowShot(map) : null;
       // A map the server already holds for this run goes by its digest; on map_resend, whole, once.
       // `decider`: the server's mode for this loop ('simple'), sent only when set: unset, the request is as before.
-      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: r.history.slice(-HISTORY_MOST), ...(decider ? { decider } : {}), ...(screen ? { screen } : {}) })).catch(() => null);
+      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: readsFitted(r.history.slice(-HISTORY_MOST)), ...(decider ? { decider } : {}), ...(screen ? { screen } : {}) })).catch(() => null);
       const same = map.digest && r.sentDigest === map.digest;
       let reply = await ask(same ? { digest: map.digest } : map);
       if (same && reply?.resend) reply = await ask(map);
@@ -399,7 +419,11 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         return finish(r, finalLine(r, call.args.say || 'Done.'), true);
       }
       if (call.tool === 'fail') return finish(r, finalLine(r, call.args.why || "I couldn't do that."));
+      // Simple mode's answer, from what was read or noted (the server holds it to that): the run's last words.
+      if (call.tool === 'answer') return finish(r, clip(call.args.text || "I couldn't find that.", ANSWER_MOST), true);
       if (call.tool === 'ask') return parkApi(r, call, by);
+      // A note keeps a fact across steps: in the history, nothing on screen.
+      if (call.tool === 'note') { r.history.push({ call, ...(by ? { by } : {}), result: { ok: true, verified: true, changed: false, line: 'Noted.' } }); continue; }
       // Confirmed only when the server gives back the very call the person just said yes to.
       const last = r.history.at(-1);
       const confirmed = by === 'confirmed' && last?.call?.tool === 'ask' && last.result?.yes === true && sameCall(last.call.args?.confirm, call);
@@ -421,7 +445,9 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     const got = await Promise.resolve(nav('api_call', { call, confirmed })).catch(() => null);
     if (!got || typeof got !== 'object') return { ok: false, verified: false, changed: false, error: "The step didn't run.", line: "The step didn't run." };
     if (got.ask) return { ask: String(got.ask) };
-    return { ok: got.ok === true, verified: got.verified === true, changed: got.changed === true, ...(got.changes ? { changes: got.changes } : {}), ...(got.error ? { error: String(got.error) } : {}), line: String(got.line || got.error || '') };
+    // A read's items are the person's content: kept in the run's history for the server's planning model, never logged.
+    const read = Array.isArray(got.items) ? { items: got.items, ...(Array.isArray(got.dividers) ? { dividers: got.dividers } : {}), ...(got.reached ? { reached: String(got.reached) } : {}), ...(got.cut ? { cut: true } : {}) } : {};
+    return { ok: got.ok === true, verified: got.verified === true, changed: got.changed === true, ...(got.changes ? { changes: got.changes } : {}), ...(got.error ? { error: String(got.error) } : {}), line: String(got.line || got.error || ''), ...read };
   }
   function parkApi(r, ask, by) {
     parked = { run: r, api: true, ask, ...(by ? { by } : {}) };
@@ -500,13 +526,15 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
   const lastLine = (r) => { const l = r.history.at(-1)?.result?.line; return l ? ` ${l}` : ''; };
 
   return {
+    /** Simple mode (decider "simple"): follow-ups keep the objective (computerTasks). */
+    simple: decider === 'simple',
     running: () => Boolean(run),
     parked: () => Boolean(parked),
     /** A new goal: a run of its own (any question left waiting is dropped). */
-    async run(goal, { app = '' } = {}) {
+    async run(goal, { app = '', corrections = [] } = {}) {
       parked = null;
       ended = null;
-      const r = { id: `loop-${now().toString(36)}`, goal: clip(goal, 2000), app, corrections: [], history: [], said: new Set(), started: now(), stop: false };
+      const r = { id: `loop-${now().toString(36)}`, goal: clip(goal, 2000), app, corrections: corrections.map((c) => clip(c, 500)), history: [], said: new Set(), started: now(), stop: false };
       run = r;
       return loop(r);
     },

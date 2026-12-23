@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createComputerTasks } from './computerTasks';
-import { createStepLoop, evidenceMoved, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+import { createStepLoop, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
 
 /* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
    button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
@@ -463,6 +463,51 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     expect(await tasks.operateNow({ goal: 'find the budget message', app: '' })).toBe("I can't find it yet.");
     expect(await tasks.operateNow({ goal: 'Yeah', app: '' })).toBe("I can't find it yet.");
     expect(new Set(next.mock.calls.map((c) => c[0].run_id)).size).toBe(1);
+  });
+
+  it("smoke test 2: a read's items stay in the run's history for the server; a note is kept with nothing run; the answer is the last words", async () => {
+    const { nav: base } = apiMain();
+    const items = [{ text: '', divider: 'Yesterday' }, { author: 'Report Bot', time: '9:00 AM', text: 'Daily stats for Dec 22: signups 140' }, { text: '', divider: 'Today' }, { author: 'Report Bot', time: '9:00 AM', text: 'Daily stats for Dec 23: signups 155' }];
+    const ran = [];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'api_call') { ran.push(args.call.tool); return { ok: true, verified: true, changed: true, line: 'Read 2 items, past Yesterday, Today (divider).', items, dividers: ['Yesterday', 'Today'], reached: 'divider' }; }
+      return base(op, args);
+    });
+    const bodies = [];
+    const replies = [
+      { call: { tool: 'read', args: { ref: 'S1', direction: 'up', until: { divider: 'Yesterday' } } }, by: 'planning' },
+      { call: { tool: 'note', args: { text: 'signups up 15 since yesterday' } }, by: 'planning' },
+      { call: { tool: 'answer', args: { text: 'Today 155 signups, yesterday 140: up 15.' } }, by: 'planning' },
+    ];
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true, decider: 'simple' });
+    expect(await loop.run("today's report vs yesterday's")).toBe('Today 155 signups, yesterday 140: up 15.');
+    expect(ran).toEqual(['read']);
+    expect(bodies[1].history[0].result).toMatchObject({ items, dividers: ['Yesterday', 'Today'], reached: 'divider' });
+    expect(bodies[2].history[1]).toMatchObject({ call: { tool: 'note' }, result: { ok: true, line: 'Noted.' } });
+  });
+
+  it('the history sends every read while it fits; older reads go by their count', () => {
+    const big = (n) => ({ call: { tool: 'read' }, result: { ok: true, items: Array.from({ length: n }, () => ({ text: 'x'.repeat(480) })) } });
+    const out = readsFitted([big(60), { call: { tool: 'scroll' }, result: { ok: true } }, big(60)]);
+    expect(out[2].result.items).toHaveLength(60);
+    expect(out[0].result.items).toBeUndefined();
+    expect(out[0].result.items_dropped).toBe(60);
+    expect(JSON.stringify(out).length).toBeLessThan(HISTORY_READ_CHARS + 2000);
+  });
+
+  it("smoke test 2, simple mode: \"Yes, if you scroll down\" keeps the question asked as the goal, with itself as the correction; with the flag off it is a goal as before", async () => {
+    for (const decider of ['simple', '']) {
+      const { nav } = apiMain();
+      const next = vi.fn(async () => ({ call: { tool: 'fail', args: { why: 'x' } } }));
+      const loop = createStepLoop({ nav, next, api: true, decider });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+      tasks.noteRequest("Tell me everything about today's performance compared to yesterday");
+      tasks.noteRequest('Yes, if you scroll down');
+      await tasks.operateNow({ goal: 'Yes, if you scroll down', app: '' });
+      expect(next.mock.calls[0][0]).toMatchObject(decider
+        ? { goal: "Tell me everything about today's performance compared to yesterday", corrections: ['Yes, if you scroll down'] }
+        : { goal: 'Yes, if you scroll down', corrections: [] });
+    }
   });
 
   it('a map the server holds goes by its digest; on map_resend it goes whole, once', async () => {

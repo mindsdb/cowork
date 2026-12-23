@@ -16,7 +16,7 @@ const mapOf = (app: string, els: Array<Omit<RawNode, 'k' | 'p'>>, refs = new Ref
 
 describe('computer-api.1', () => {
   it('every tool has a group; definitions give each ref argument the map\'s refs as choices', () => {
-    expect(TOOLS.every((t) => ['go_to', 'do', 'system', 'end'].includes(t.group))).toBe(true);
+    expect(TOOLS.every((t) => ['go_to', 'do', 'system', 'read', 'end'].includes(t.group))).toBe(true);
     const m = mapOf('Chat Example', [{ role: 'AXButton', title: 'Send', actions: ['AXPress'], frame: [1, 1, 9, 9] }]);
     const click = toolDefinitions(m).find((d) => d.name === 'click')!;
     expect((click.input_schema.properties as Record<string, { enum?: string[] }>).element!.enum).toEqual([m.window!.elements[0]!.ref]);

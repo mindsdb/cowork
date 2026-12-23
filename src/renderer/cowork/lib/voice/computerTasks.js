@@ -249,6 +249,14 @@ export const isBareAck = (said) => BARE_ACK.test(String(said || '').trim());
 const REACTION = /^(?:great|nice|perfect|awesome|thanks?|thank you|good|are you sure|really|you sure)[\s.,!?]*$/i;
 /** Whether the words only acknowledge or react ("Yeah", "Great", "Are you sure?"): never a goal of their own. */
 export const isReaction = (said) => isBareAck(said) || REACTION.test(String(said || '').trim());
+/* Smoke test 2 (simple mode): "Yes, if you scroll down" and "No, that's where I wanted, now compare…" replaced the
+   question being answered ("today's report vs yesterday's"). Words that only steer the work toward it (where to
+   look, that this is the place) are no goal of their own. */
+const ELABORATION = /^(?:(?:yes|yeah|yep|no|nope|ok(?:ay)?|right|so|well|um+|uh+|and|but)\b[\s,.!]*)*(?:(?:if|when) you |you can |you could |can you |could you |just |please |then |now |try (?:to )?)*(?:scroll|page (?:up|down)|go (?:up|down|back|further|higher|lower)|keep (?:going|scrolling|looking)|look (?:up|down|further|higher|lower|above|below|there)|(?:that'?s|that is|it'?s|it is) (?:where|it|the one|there|above|below|further|higher|lower))\b/i;
+/** Whether the words steer the work toward the question already asked ("Yes, if you scroll down"), not a new one. */
+export const isElaboration = (said) => ELABORATION.test(String(said || '').trim());
+// How long the person's last question stays the objective for words that only steer toward it.
+export const OBJECTIVE_MS = 3 * 60_000;
 /** Whether a question offers a choice ("Do you mean A or B?"): a yes picks none of them. */
 export const offersChoice = (question) => /\bor\b[^.?!]*\?\s*$/i.test(String(question || '').trim());
 /** The question's own asking, without the why before it: "Do you mean A or B?". */
@@ -811,7 +819,30 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     });
   };
 
+  /* The person's recent requests (simple mode), as handed to the operator: the last one that is a question of its own
+     is the objective that words steering toward it keep. Memory only, never logged. */
+  const requests = [];
+  function objectiveFor(goal) {
+    const at = Date.now();
+    const said = String(goal || '').trim().toLowerCase();
+    for (let i = requests.length - 1; i >= 0; i -= 1) {
+      const q = requests[i];
+      if (at - q.at > OBJECTIVE_MS) break;
+      const t = q.text.trim();
+      if (!t || t.toLowerCase() === said || isReaction(t) || isElaboration(t)) continue;
+      return t;
+    }
+    return '';
+  }
+
   self = {
+    /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */
+    noteRequest(text) {
+      const t = String(text || '').trim().slice(0, 2000);
+      if (!t) return;
+      requests.push({ text: t, at: Date.now() });
+      if (requests.length > 6) requests.shift();
+    },
     /**
      * operate_computer: a new task, or the person's help when it is stuck.
      * It never answers a question that waits for the person's yes: only the
@@ -857,6 +888,16 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           return narrated('Going on with that.');
         }
         if (stepLoop.parked()) return stepLoop.answer(text).then((line) => line ?? 'Going on with that.');
+        // Simple mode: words that steer toward the question still open ("Yes, if you scroll down") go on with its run,
+        // or start one for that question with them as its correction; the question stays the goal until answered.
+        if (stepLoop.simple && isElaboration(goal)) {
+          if (stepLoop.resumable?.()) return stepLoop.resume(text);
+          const asked = objectiveFor(goal);
+          if (asked) {
+            log?.({ intent: 'step_loop_objective', local: true });
+            return stepLoop.run(asked, { app: app || '', corrections: [text] });
+          }
+        }
         // A reaction ("Yeah", "Great", "Are you sure?") goes on with the run that just stopped short, else is no goal.
         if (isReaction(goal)) {
           if (stepLoop.resumable?.()) return stepLoop.resume(text);

@@ -37,6 +37,10 @@ enum MapRead {
         let deadline = min(4.0, max(0.1, Double((p["deadline_ms"] as? Int) ?? 1200) / 1000))
         let wanted = (p["window_title"] as? String) ?? ""
         let root = (p["root"] as? [String]) ?? []
+        // `text_max`: how much of each title, label and value to keep (computer-api.1's read of a list: a message's
+        // text whole, up to 2000); 60 by default.
+        let textMax = min(2000, max(ElementNaming.textLimit, (p["text_max"] as? Int) ?? ElementNaming.textLimit))
+        let cap: (String) -> String = { ElementNaming.capped($0, limit: textMax) }
         if ManualAccessibility.enable(pid) { ManualAccessibility.settle(pid) }
         let app = AXNode.application(pid: pid)
         let windows = app.windowsFocusedFirst
@@ -71,7 +75,7 @@ enum MapRead {
             let focused = focusedElement.map { CFEqual($0, n.element) } ?? false
             let isStructural = structural.contains(role) || ElementNaming.layer(role: role, subrole: subrole) != nil
             let title = a.string(kAXTitleAttribute), label = a.string(kAXDescriptionAttribute)
-            let value = a.optionalString(kAXValueAttribute).map(ElementNaming.capped)
+            let value = a.optionalString(kAXValueAttribute).map(cap)
             let named = !title.isEmpty || !label.isEmpty || !(value ?? "").isEmpty
             let actions = level == 2 ? n.actions : []
             let listed = isStructural || focused || role == "AXTab" || (role == "AXRadioButton" && level == 1 && parentIsTabs(nodes, parent))
@@ -81,8 +85,8 @@ enum MapRead {
                 var row: [String: Any] = ["k": path, "p": parent, "role": role]
                 if !subrole.isEmpty { row["subrole"] = subrole }
                 if !census {
-                    if !title.isEmpty { row["title"] = ElementNaming.capped(title) }
-                    if !label.isEmpty { row["label"] = ElementNaming.capped(label) }
+                    if !title.isEmpty { row["title"] = cap(title) }
+                    if !label.isEmpty { row["label"] = cap(label) }
                     let placeholder = a.string("AXPlaceholderValue")
                     if !placeholder.isEmpty { row["placeholder"] = ElementNaming.capped(placeholder) }
                     let ident = a.string(kAXIdentifierAttribute)

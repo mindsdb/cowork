@@ -123,8 +123,11 @@ public enum ElementNaming {
     }
 
     /// Whitespace collapsed, capped at 60 characters.
-    public static func capped(_ s: String) -> String {
-        String(s.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(textLimit))
+    public static func capped(_ s: String) -> String { capped(s, limit: textLimit) }
+
+    /// Whitespace collapsed, capped at `limit` characters (a read of what a list says asks for more than 60).
+    public static func capped(_ s: String, limit: Int) -> String {
+        String(s.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(limit))
     }
 
     /// The first non-empty of title, description, placeholder, identifier.

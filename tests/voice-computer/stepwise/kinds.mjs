@@ -26,7 +26,7 @@ export const API_KIND = {
   select: 'element.select', choose: 'element.select', toggle: 'element.toggle', set_value: 'element.set', copy: 'clip.copy', cut: 'clip.copy',
   paste: 'clip.paste', select_all: 'key.press', copy_link: 'clip.copy', highlight: 'element.select', drag: 'pointer.drag', key: 'key.press',
   'system.volume': 'system.volume', 'system.do_not_disturb': 'system.volume', 'system.screenshot': 'system.screenshot', 'notification.dismiss': 'element.press',
-  done: null, ask: null, fail: null,
+  done: null, ask: null, fail: null, answer: null, note: null, read: null,
 };
 
 /** A call's logged kind; an unmapped tool is logged by its name, which the self-check then flags. */

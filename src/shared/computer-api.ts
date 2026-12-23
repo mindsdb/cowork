@@ -9,11 +9,12 @@
  * Pure: the tool catalog, argument checks against a map, the safety guard (sends, deletes, quits and a terminal's
  * Return are asked first, with what they act on), the diff between two maps and each tool's verify rule.
  */
+import { untilOf, type ReadItem, type ReadReached } from './computer-read';
 import { findRef, sameStableTitle, type ComputerMap, type MapElement, type MapStructure, type MapWindow } from './computer-map';
 
 export const COMPUTER_API_VERSION = 'computer-api.1';
 
-export type ToolGroup = 'go_to' | 'do' | 'system' | 'end';
+export type ToolGroup = 'go_to' | 'do' | 'system' | 'read' | 'end';
 export interface ToolSpec { name: string; group: ToolGroup; args: Record<string, ArgSpec>; describe: string }
 export type ArgSpec = { type: 'ref'; of: ReadonlyArray<'app' | 'window' | 'desktop' | 'structure' | 'element' | 'menu'>; optional?: boolean; kinds?: readonly string[] }
   | { type: 'enum'; values: readonly string[]; optional?: boolean }
@@ -25,7 +26,9 @@ export type ArgSpec = { type: 'ref'; of: ReadonlyArray<'app' | 'window' | 'deskt
   /** A list of short strings (an ask's options). */
   | { type: 'list'; optional?: boolean; most?: number }
   /** A resize by words: {direction: larger|smaller, amount: bit|some|lot}. */
-  | { type: 'by'; optional?: boolean };
+  | { type: 'by'; optional?: boolean }
+  /** Where a read stops: exactly one of {divider: text}, {count: whole number}, {edge: true}. */
+  | { type: 'until'; optional?: boolean };
 
 const W = { type: 'ref', of: ['window'] } as const;
 const E = { type: 'ref', of: ['element'] } as const;
@@ -87,7 +90,11 @@ export const TOOLS: readonly ToolSpec[] = [
   { name: 'system.do_not_disturb', group: 'system', args: { on: { type: 'bool' } }, describe: 'Turn Do Not Disturb on or off.' },
   { name: 'system.screenshot', group: 'system', args: { to: { type: 'enum', values: ['clipboard', 'file'] }, window: { type: 'ref', of: ['window'], optional: true } }, describe: 'Take a screenshot of the screen (or a window on it), to the clipboard or a file.' },
   { name: 'notification.dismiss', group: 'system', args: { notification: { type: 'ref', of: ['structure'], kinds: ['notification'], optional: true }, all: { type: 'bool', optional: true } }, describe: 'Close a notification, the top one, or all of them.' },
+  // READ (simple mode): what a list says, scrolled and collected by main, no model; its items go back in the history.
+  { name: 'read', group: 'read', args: { ref: { type: 'ref', of: ['structure'], kinds: ['list', 'pane', 'scroll_area', 'web_area', 'sidebar'] }, direction: { type: 'enum', values: ['up', 'down', 'here'] }, until: { type: 'until', optional: true }, max_items: { type: 'number', optional: true }, max_ms: { type: 'number', optional: true } }, describe: 'Read what a list or pane says: here (what shows), or scrolling up or down until a date divider, a count of items, or its edge.' },
+  { name: 'note', group: 'do', args: { text: { type: 'text', max: 500 } }, describe: 'Keep a fact across steps (nothing runs on screen).' },
   // END.
+  { name: 'answer', group: 'end', args: { text: { type: 'text', max: 2000 } }, describe: "Answer the person's question from what was read; said as the run's last words." },
   { name: 'done', group: 'end', args: { evidence: { type: 'text', max: 80 }, say: { type: 'text', optional: true, max: 300 } }, describe: 'The goal is met: name the fact that shows it.' },
   { name: 'ask', group: 'end', args: { question: { type: 'text', max: 300 }, options: { type: 'list', optional: true, most: 12 }, confirm: { type: 'call', optional: true } }, describe: 'Ask the person.' },
   { name: 'fail', group: 'end', args: { why: { type: 'text', max: 300 } }, describe: "Say it can't be done, and why." },
@@ -103,7 +110,11 @@ export interface MapChanges {
   content?: { added: number; first: string };
   desktop?: [string, string]; minimized?: string; restored?: string; fullscreen?: string; windows?: [number, number]; desktops?: [number, number]; running?: [number, number];
 }
-export interface CallResult { ok: boolean; verified: boolean; changed: boolean; changes?: MapChanges; error?: string; line: string; digest: string; answer?: string }
+export interface CallResult {
+  ok: boolean; verified: boolean; changed: boolean; changes?: MapChanges; error?: string; line: string; digest: string; answer?: string;
+  /** A read's items (the person's content: to their planning model only, never logged), the dividers it passed, why it stopped. */
+  items?: ReadItem[]; dividers?: string[]; reached?: ReadReached; cut?: boolean;
+}
 
 /** A desktop ref's desktop. */
 export function desktopOf(m: ComputerMap, ref: string) { for (const d of m.displays) { const s = d.desktops.find((x) => x.id === ref); if (s) return s; } return null; }
@@ -122,6 +133,7 @@ export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | nu
     if (a.type === 'path' && (!Array.isArray(v) || !v.length || v.some((p) => typeof p !== 'string'))) return { error: `${spec.name}: ${name} is a list of menu titles.` };
     if (a.type === 'bool' && typeof v !== 'boolean') return { error: `${spec.name}: ${name} is true or false.` };
     if (a.type === 'list' && (!Array.isArray(v) || v.length > (a.most ?? 12) || v.some((p) => typeof p !== 'string' || p.length > 200))) return { error: `${spec.name}: ${name} is a short list of words.` };
+    if (a.type === 'until' && !untilOf(v)) return { error: `${spec.name}: ${name} is one of {divider: text}, {count: number}, {edge: true}.` };
     if (a.type === 'by') {
       const by = v as { direction?: unknown; amount?: unknown };
       if (typeof v !== 'object' || !['larger', 'smaller'].includes(String(by.direction)) || !['bit', 'some', 'lot'].includes(String(by.amount))) return { error: `${spec.name}: ${name} is {direction: larger or smaller, amount: bit, some or lot}.` };
@@ -146,6 +158,7 @@ export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | nu
   if (spec.name === 'system.volume' && given('level') && (Number(args.level) < 0 || Number(args.level) > 100)) return { error: 'system.volume: level is 0 to 100.' };
   if (spec.name === 'window.resize' && !given('by') && !(given('w') && given('h'))) return { error: 'window.resize needs w and h, or by.' };
   if (spec.name === 'drag' && !given('to') && !given('direction')) return { error: 'drag needs to, or a direction.' };
+  if (spec.name === 'read' && args.direction !== 'here' && !given('until')) return { error: 'read up or down needs until.' };
   return null;
 }
 
@@ -537,6 +550,7 @@ export function toolDefinitions(m?: ComputerMap): Array<{ name: string; descript
       else if (a.type === 'number') properties[k] = { type: 'number' };
       else if (a.type === 'path') properties[k] = { type: 'array', items: { type: 'string' } };
       else if (a.type === 'call') properties[k] = { type: 'object' };
+      else if (a.type === 'until') properties[k] = { type: 'object', properties: { divider: { type: 'string', maxLength: 60 }, count: { type: 'integer', minimum: 1 }, edge: { type: 'boolean', const: true } }, minProperties: 1, maxProperties: 1 };
       else if (a.type === 'bool') properties[k] = { type: 'boolean' };
       else if (a.type === 'list') properties[k] = { type: 'array', items: { type: 'string', maxLength: 200 }, maxItems: a.most ?? 12 };
       else if (a.type === 'by') properties[k] = { type: 'object', properties: { direction: { type: 'string', enum: ['larger', 'smaller'] }, amount: { type: 'string', enum: ['bit', 'some', 'lot'] } }, required: ['direction', 'amount'] };

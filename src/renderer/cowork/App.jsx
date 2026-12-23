@@ -6330,6 +6330,8 @@ function AppCore() {
     const quick = noFast ? null : computerTasksRef.current?.fastAnswer?.(request);
     if (quick) return quick.then((line) => line ?? operateFromCallRef.current(request, { filler, say, noFast: true }));
     askedAtRef.current = Date.now();
+    // The person's request, kept a few minutes as the objective words that only steer toward it keep (simple mode).
+    computerTasksRef.current?.noteRequest?.(request);
     let serverDetail = '';
     return runOperator({
     request,

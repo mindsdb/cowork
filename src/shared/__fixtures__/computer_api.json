@@ -338,6 +338,29 @@
    "args": {
     "why": "why it can't be done"
    }
+  },
+  "read": {
+   "group": "read",
+   "args": {
+    "ref": "structure ref of kind list, pane, scroll_area, web_area or sidebar",
+    "direction": "up|down|here (here: only what's visible, no scroll)",
+    "until": "with up or down: {divider: string} | {count: int} | {edge: true}; a divider matches case-insensitively on its words",
+    "max_items": "optional int, default 60, at most 200",
+    "max_ms": "optional int, default 8000, at most 20000"
+   },
+   "result": "{ok, verified, changed, items: [{author?, time?, text, divider?}] in screen order (a divider row is {divider} with no text; text at most 500 characters, about 24k in all, oldest dropped with cut: true), dividers: [string], reached: divider|count|edge|max_items|max_ms|here, cut?}; collected by scrolling, no model; never logged"
+  },
+  "answer": {
+   "group": "end",
+   "args": {
+    "text": "the answer to speak, from what was read or noted only"
+   }
+  },
+  "note": {
+   "group": "do",
+   "args": {
+    "text": "a fact to keep across steps; recorded in history with {ok: true}, nothing runs on screen"
+   }
   }
  },
  "rules": [

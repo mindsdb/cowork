@@ -1849,6 +1849,7 @@ export function createComputerNav(deps: NavDeps) {
       sleep: (ms) => new Promise((done) => { setTimeout(done, ms); }),
       ...(deps.system ? { system: deps.system } : {}),
       opensBySection: (app, role) => pointerFirst(app, role),
+      readWindow: () => mapReader.rawWindow({ textMax: 1000 }),
       os: onPc() ? 'win' : 'mac',
     });
     return computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>;

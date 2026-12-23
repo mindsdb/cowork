@@ -219,7 +219,7 @@ export interface ComputerOps {
   /** The front app's menu item by its path, pressed (contract v1.10). A Mac's helper only. Voice only. */
   menu(input: { path: string[] }): Promise<Record<string, unknown>>;
   /** computer-map.1's window read (contract v1.13): one app's window as Accessibility nodes, and its menu bar. Read-only; a Mac's helper only. Absent on an older helper. */
-  mapWindow?(input: { pid: number; level: 1 | 2; window_title?: string; root?: string[]; menu_depth?: number; menu_path?: string[]; max_nodes?: number; deadline_ms?: number; structure_only?: boolean }): Promise<Record<string, unknown>>;
+  mapWindow?(input: { pid: number; level: 1 | 2; window_title?: string; root?: string[]; menu_depth?: number; menu_path?: string[]; max_nodes?: number; deadline_ms?: number; structure_only?: boolean; text_max?: number }): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }

@@ -1511,3 +1511,11 @@ describe('a widget request handed over as operate_computer', () => {
     await vi.waitFor(() => expect(plan).toHaveBeenCalled());
   });
 });
+
+describe('words that steer toward the question asked (smoke test 2, simple mode)', () => {
+  it('are elaborations: where to look, that this is the place; a new question is not', async () => {
+    const { isElaboration } = await import('./computerTasks');
+    for (const t of ['Yes, if you scroll down', 'scroll up a bit', "No, that's where I wanted. So, compare them", 'keep going', 'you can scroll down', 'It is above that']) expect([t, isElaboration(t)]).toEqual([t, true]);
+    for (const t of ["What's the weather", 'Open Notes', "Tell me about today's performance"]) expect([t, isElaboration(t)]).toEqual([t, false]);
+  });
+});

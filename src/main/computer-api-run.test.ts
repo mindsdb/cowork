@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildMap, RefTable, type RawNode, type RawSession, type RawWindowRead } from '../shared/computer-map';
 import { createComputerApi, matchItem, type ApiNav } from './computer-api-run';
+import { CHANNEL, chatRead, LIST } from '../../tests/helpers/chat-read';
 
 /* A scripted computer (made-up apps and names): two desktops, a chat app in front with a sidebar of channels, a
    message list, a tab group and a sheet that can open; a notes app with a window on desktop 2. The fake nav moves
@@ -447,5 +448,67 @@ describe('computer-api.1 additions: copy with a target, system steps, drags and 
     const notes = read().apps.flatMap((a) => a.windows).find((x) => x.title === 'Groceries')!.ref;
     const got = await createComputerApi(nav).run({ tool: 'window.minimize', args: { window: notes } });
     expect(got).toMatchObject({ ok: true, verified: true, line: 'Minimized.', settle: { reads: 2 } });
+  });
+});
+
+describe("computer-api.1 read (simple mode): a virtualized chat list, collected by scrolling, no model", () => {
+  function chat(start: number) {
+    const s = { top: start, scrolls: 0 };
+    const refs = new RefTable();
+    const session = (): RawSession => ({
+      frontmost: { app: 'Slack', pid: 41 }, running: [{ app: 'Slack', pid: 41 }],
+      desktops: { current: 1, list: [{ id: 101, number: 1, display: 1, index: 1 }] },
+      everywhere: [{ id: 501, pid: 41, app: 'Slack', title: 'acmehub_daily_stats (Channel) - Northwind - 3 new items - Slack', on_screen: true, desktop: 1, x: 0, y: 25, width: 1400, height: 900 }],
+    });
+    const read = () => buildMap({ session: session(), displays: [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, main: true }], window: chatRead(s.top), refs, today: '2026-12-23' });
+    const nav = {
+      readMap: vi.fn(async () => read()), keyOf: (r: string) => refs.keyOf(r), lastSession: () => session(),
+      readWindow: vi.fn(async () => chatRead(s.top)),
+      runActions: vi.fn(async (actions: Array<Record<string, any>>) => {
+        for (const a of actions) if (a.kind === 'pointer.scroll') { s.scrolls += 1; s.top = a.args.direction === 'up' ? Math.max(0, s.top - 2) : Math.min(CHANNEL.length - 4, s.top + 2); }
+        return { results: [{ id: 'l1', status: 'done' }] };
+      }),
+      planGiven: vi.fn(async () => ({ given: { stage: { table_id: 't1', elements: [] } } })),
+      sleep: async () => {}, os: 'mac',
+    } as unknown as ApiNav;
+    const list = () => read().window!.structure.find((x) => x.kind === 'scroll_area' && x.frame?.[0] === LIST[0])!.ref;
+    return { s, nav, list };
+  }
+
+  it('reads up until the Yesterday divider: today\'s and yesterday\'s reports, in screen order, verified', async () => {
+    const { s, nav, list } = chat(4);
+    const r = await createComputerApi(nav).run({ tool: 'read', args: { ref: list(), direction: 'up', until: { divider: 'Yesterday' } } });
+    expect(r).toMatchObject({ ok: true, verified: true, reached: 'divider', dividers: ['Yesterday', 'Today'] });
+    expect(r.items!.map((i) => i.divider ?? i.text)).toEqual(['Yesterday', 'Daily stats for Dec 22: signups 140, revenue $4,600', 'Nice jump in signups', 'Today', 'Daily stats for Dec 23: signups 155, revenue $5,020', 'Best day this month']);
+    expect(s.scrolls).toBe(1);
+  });
+
+  it('here reads what shows without scrolling; up to the edge stops after two scrolls that bring nothing new', async () => {
+    const here = chat(4);
+    const r = await createComputerApi(here.nav).run({ tool: 'read', args: { ref: here.list(), direction: 'here' } });
+    expect(r).toMatchObject({ ok: true, verified: true, reached: 'here' });
+    expect(here.s.scrolls).toBe(0);
+    const edge = chat(4);
+    const e = await createComputerApi(edge.nav).run({ tool: 'read', args: { ref: edge.list(), direction: 'up', until: { edge: true } } });
+    expect(e).toMatchObject({ verified: true, reached: 'edge' });
+    expect(e.items!.filter((i) => !i.divider)).toHaveLength(5);
+    expect(e.items![0]).toEqual({ text: '', divider: 'Monday, December 21st' });
+  });
+
+  it('stops at max_items and max_ms, said as such, never verified for the divider asked', async () => {
+    const few = chat(4);
+    expect(await createComputerApi(few.nav).run({ tool: 'read', args: { ref: few.list(), direction: 'up', until: { divider: 'Monday' }, max_items: 2 } })).toMatchObject({ verified: false, reached: 'max_items' });
+    const slow = chat(4);
+    let t = 0;
+    const api = createComputerApi({ ...slow.nav, now: () => (t += 5000) });
+    expect(await api.run({ tool: 'read', args: { ref: slow.list(), direction: 'up', until: { divider: 'Monday' }, max_ms: 8000 } })).toMatchObject({ verified: false, reached: 'max_ms' });
+  });
+
+  it('checks its arguments: a list ref, and until for up or down', async () => {
+    const { nav, list } = chat(4);
+    const api = createComputerApi(nav);
+    expect(await api.run({ tool: 'read', args: { ref: list(), direction: 'up' } })).toMatchObject({ ok: false, error: 'read up or down needs until.' });
+    expect(await api.run({ tool: 'read', args: { ref: list(), direction: 'up', until: { edge: 'top' } } })).toMatchObject({ ok: false });
+    expect(await api.run({ tool: 'read', args: { ref: 'E1', direction: 'here' } })).toMatchObject({ ok: false });
   });
 });

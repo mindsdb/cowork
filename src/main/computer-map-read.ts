@@ -71,6 +71,21 @@ export function createMapReader(deps: MapReaderDeps) {
      * The map now: L0 always; at level 1 the focused window's structure and menus, at level 2 its elements too.
      * `structureOnly`: roles, frames and counts alone (a census). Errors come back as {error}.
      */
+    /**
+     * The front window's raw read with each title, label and value kept up to `textMax` characters (computer-api.1's
+     * read of a list). What it says is the person's content: never logged.
+     */
+    async rawWindow({ textMax = 1000 }: { textMax?: number } = {}): Promise<RawWindowRead | { error: string }> {
+      const computer = deps.computer();
+      if (!computer?.ops.mapWindow) return { error: 'Computer control is off.' };
+      try {
+        const session = await computer.ops.windows() as unknown as RawSession;
+        const front = session.frontmost && !session.frontmost.own ? session.frontmost : null;
+        if (!front) return { error: 'Nothing is in front.' };
+        const raw = await computer.ops.mapWindow({ pid: front.pid, level: 2, menu_depth: 0, text_max: textMax, max_nodes: 4000, deadline_ms: 2000 });
+        return Array.isArray((raw as { nodes?: unknown }).nodes) ? raw as unknown as RawWindowRead : { error: "I couldn't read the window." };
+      } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
+    },
     async read({ level = 2, structureOnly = false, menuDepth = 2 }: { level?: MapLevel; structureOnly?: boolean; menuDepth?: number } = {}): Promise<ComputerMap | { error: string }> {
       const computer = deps.computer();
       if (!computer) return { error: 'Computer control is off.' };

@@ -7,7 +7,8 @@
  * is read before and after each call, and the result says only what the read after it shows.
  */
 import { checkCall, dragShare, frontApp, guardQuestion, verifyCall, type ApiCall, type CallResult } from '../shared/computer-api';
-import { findRef, sameStableTitle, type ComputerMap, type Frame, type MapElement, type RawSession } from '../shared/computer-map';
+import { findRef, sameStableTitle, type ComputerMap, type Frame, type MapElement, type RawSession, type RawWindowRead } from '../shared/computer-map';
+import { fitItems, mergeItems, READ_DEFAULT_ITEMS, READ_DEFAULT_MS, READ_MOST_ITEMS, READ_MOST_MS, screenItems, untilMet, untilOf, type ReadItem, type ReadReached } from '../shared/computer-read';
 import type { MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 
@@ -38,6 +39,10 @@ export interface ApiNav {
   /** Whether a press on an element of `role` in `app` opens it as a section does (a Chromium or Electron app's
    *  navigation row: its Accessibility press does nothing, its middle may only highlight it). */
   opensBySection?: (app: string, role: string) => boolean;
+  /** The front window's raw read with its text whole (computer-api.1's read); none in a build without it. */
+  readWindow?: () => Promise<RawWindowRead | { error: string }>;
+  /** The time now, in ms (tests give their own). */
+  now?: () => number;
   os: 'mac' | 'win';
 }
 
@@ -95,6 +100,8 @@ export function matchItem(m: ComputerMap, e: { label: string; role: string; fram
 }
 
 const PAGES: Record<string, number> = { bit: 0.33, page: 1, top: 10, bottom: 10 };
+/** A read's pause after each scroll, for the list to render its new rows. */
+const READ_SETTLE_MS = 250;
 const comboFor = (os: 'mac' | 'win', mac: string, win: string) => (os === 'win' ? win : mac);
 
 export function createComputerApi(nav: ApiNav) {
@@ -242,6 +249,53 @@ export function createComputerApi(nav: ApiNav) {
     return { ran, after };
   }
 
+  /**
+   * READ: what a list or pane says, collected with no model: read, merged into what was read by the rows the screens
+   * share (a virtualized list renders only what shows), scrolled about two thirds of a screen, read again, until the
+   * divider or count asked for, its edge (two scrolls that brought nothing new), max_items or max_ms. The items are the
+   * person's content: they go back to the run, never to a log.
+   */
+  async function readCall(call: ApiCall, m: ComputerMap): Promise<CallResult> {
+    const a = call.args ?? {};
+    const fail = (error: string): CallResult => ({ ok: false, verified: false, changed: false, error, line: `That didn't run: ${error}.`, digest: m.digest });
+    const area = findRef(m, String(a.ref))?.structure;
+    if (!area?.frame) return fail('no such list on screen');
+    if (!nav.readWindow) return { ...fail('unsupported'), line: "I can't read lists here yet." };
+    const direction = a.direction === 'up' || a.direction === 'down' ? a.direction : 'here';
+    const until = untilOf(a.until) ?? (direction === 'here' ? null : { edge: true as const });
+    const most = Math.min(READ_MOST_ITEMS, Math.max(1, Math.round(Number(a.max_items) || READ_DEFAULT_ITEMS)));
+    const budget = Math.min(READ_MOST_MS, Math.max(500, Math.round(Number(a.max_ms) || READ_DEFAULT_MS)));
+    const now = nav.now ?? Date.now;
+    const started = now();
+    const point = local(m, middle(area.frame).x, middle(area.frame).y);
+    let items: ReadItem[] = [];
+    let reached: ReadReached = 'here';
+    let still = 0;
+    for (let pass = 0; ; pass += 1) {
+      const raw = await nav.readWindow();
+      if ('error' in raw) { if (!items.length) return fail(raw.error); reached = 'max_ms'; break; }
+      const merged = mergeItems(items, screenItems(raw, area.frame, m.today), direction === 'down' ? 'down' : 'up');
+      items = merged.items;
+      if (direction === 'here') break;
+      if (until && untilMet(items, until)) { reached = 'divider' in until ? 'divider' : 'count'; break; }
+      if (items.filter((i) => !i.divider).length >= most) { reached = 'max_items'; break; }
+      still = pass > 0 && merged.added === 0 ? still + 1 : 0;
+      if (still >= 2) { reached = 'edge'; break; }
+      if (now() - started > budget) { reached = 'max_ms'; break; }
+      const scrolled = await act([{ id: 'l1', kind: 'pointer.scroll', target: { point }, args: { direction, amount: 0.66 } } as unknown as RuntimeAction]);
+      if (!scrolled.ok) { if (!items.length) return fail(scrolled.error ?? "the list didn't scroll"); reached = 'edge'; break; }
+      await nav.sleep(READ_SETTLE_MS);
+    }
+    const sent = fitItems(items, direction);
+    const dividers = items.filter((i) => i.divider).map((i) => i.divider!);
+    const verified = reached === 'here' || (until !== null && ('divider' in until ? reached === 'divider' : 'count' in until ? reached === 'count' : reached === 'edge'));
+    const count = sent.items.filter((i) => !i.divider).length;
+    return {
+      ok: true, verified, changed: direction !== 'here', digest: m.digest, items: sent.items, dividers, reached, ...(sent.cut ? { cut: true } : {}),
+      line: `Read ${count} item${count === 1 ? '' : 's'}${dividers.length ? `, past ${dividers.join(', ')}` : ''} (${reached}).`,
+    };
+  }
+
   /** DO: acts on an element of the window in front, each through main's item for it (runActions). */
   async function doCall(call: ApiCall, m: ComputerMap): Promise<Ran | null> {
     const a = call.args ?? {};
@@ -367,6 +421,8 @@ export function createComputerApi(nav: ApiNav) {
       // What was typed counts only while the field it went into is still on screen (pass 11: a compose typed in an
       // earlier goal, long gone, made Gmail's Reply ask with its text).
       const fieldThere = !!lastField && !!findRef(before, lastField)?.element;
+      // A read moves nothing but the list's scroll, and asks nothing.
+      if (call.tool === 'read') return readCall(call, before);
       const question = confirmed ? null : guardQuestion(call, before, fieldThere ? { lastTyped, lastField } : {});
       if (question) return { ok: false, verified: false, changed: false, error: 'asked first', line: question, digest: before.digest, ask: question };
       let ran: Ran | null;
