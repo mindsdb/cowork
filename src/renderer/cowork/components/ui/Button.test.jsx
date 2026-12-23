@@ -117,7 +117,7 @@ describe('the link and toggle rules in globals.css', () => {
 
   it('a link is accent text at 12.5px with no underline and no box', () => {
     expect(rules.get('.btn-link')).toMatchObject({
-      color: 'var(--accent)', font: 'inherit', 'font-size': '12.5px', 'font-weight': '400',
+      color: 'var(--link-ink)', font: 'inherit', 'font-size': '12.5px', 'font-weight': '400',
       'text-decoration': 'none', padding: '0', border: '0', background: 'none',
     });
   });
@@ -126,7 +126,7 @@ describe('the link and toggle rules in globals.css', () => {
     for (const prop of ['display', 'margin', 'width', 'text-align']) expect(rules.get('.btn-link')).not.toHaveProperty(prop);
   });
 
-  it('a link has the same look in light and dark', () => {
+  it('no theme or skin draws a link its own way', () => {
     expect([...rules.keys()].filter((selector) => /btn-link/.test(selector) && /data-(theme|skin)/.test(selector))).toEqual([]);
   });
 

@@ -1203,11 +1203,11 @@ test.describe('the shared parts in both CSS orders', () => {
     'background-color': 'transparent', color: 'var(--ink-2)', ...INHERITED_FONT, 'font-size': '12px', 'white-space': 'nowrap',
   };
 
-  /* A text link: one accent, 12.5px, with no box and no line until the pointer
+  /* A text link: the accent, darker in light, 12.5px, with no box and no line until the pointer
      or the keyboard is on it. */
   const LINK: Look = {
     ...padding('0px', '0px'), ...sides(side => `border-${side}-width`, '0px'), 'background-color': 'transparent', 'box-shadow': 'none',
-    color: 'var(--accent)', ...INHERITED_FONT, 'font-weight': '400', 'font-size': '12.5px',
+    color: 'var(--link-ink)', ...INHERITED_FONT, 'font-weight': '400', 'font-size': '12.5px',
     'text-decoration-line': 'none', cursor: 'pointer', opacity: '1',
   };
   const LINK_HOVER: Look = { ...LINK, 'text-decoration-line': 'underline', 'text-underline-offset': '2px' };
@@ -1316,7 +1316,9 @@ test.describe('the shared parts in both CSS orders', () => {
         const retry = links.getByRole('button', { name: 'Retry' });
         const undo = links.getByRole('button', { name: 'Undo' });
         await expectLook(retry, LINK);
-        if (theme === 'dark') expect(channels(await style(retry, 'color'))).toEqual([0x22, 0xD3, 0xEE, 1]);
+        /* #22D3EE in dark. In light, #1F9CB0 at 65% over the ink #0E0F10, which reads at 6:1 on white. */
+        const ink = channels(await style(retry, 'color')).map(Math.round);
+        expect(ink).toEqual(theme === 'dark' ? [0x22, 0xD3, 0xEE, 1] : [25, 107, 120, 1]);
         await expectLook(undo, { ...LINK, opacity: '0.55', cursor: 'not-allowed' });
         await retry.hover();
         await expectLook(retry, LINK_HOVER);

@@ -30,7 +30,7 @@ Cowork, Code and Factory draw each of these parts from one component, so a chang
 | A chip: a 22px bordered label for a value in a row, such as a priority or a PR number | `<Badge shape="chip">`. Factory's screens take the kinds of chip in `factory/parts`, which draw it. | style an `.x-chip` or `.x-pill` class |
 | A status, a count or a tag | `Badge` | style an `.x-badge` or `.x-tag` class |
 | An action | `Button`. An icon button is `<Button icon variant="subtle" size="sm">`, and `toggle` keeps it filled while `aria-pressed` or `aria-expanded` is true. | restyle `.btn` from a caller's stylesheet, style an `.x-btn` or `.x-button` class |
-| A text link that acts, such as Retry or See all | `<Button variant="link">`: 12.5px in the accent, with an underline on hover and keyboard focus only | style an `.x-link` or `.x-action` class, underline it at rest, give it a second color |
+| A text link that acts, such as Retry or See all | `<Button variant="link">`: 12.5px in the accent, darker in light so it reads, with an underline on hover and keyboard focus only | style an `.x-link` or `.x-action` class, underline it at rest, give it a second color |
 | A terminal | `TerminalView` from `terminal/` | import `@xterm/xterm`, except for its types |
 
 `npm run lint` holds this with two checks:
