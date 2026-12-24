@@ -2088,6 +2088,72 @@ describe('the dialog that blocks the agent, on the both-ways recordings', () => 
       ' srv — Ping Tool: (MCP)', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No']))).toEqual(permission('srv — Ping', 'general-purpose'));
   });
 
+  /* The round-6 critic's typed cells B1 to B5 (reconstructions_r6.py): a
+     teammate's header that a 40-column window under a rule cut with "…".
+     B2 to B5 posted header_shown true, which the sidecar reads as the
+     writer's own dialog, though a name may follow the cut. No recording
+     cuts a header; Claude Code 2.1.355 wraps it at 29 and 40 columns. */
+  it('posts header_shown false for a header the window cut with "…" before a whole " · from the <name> agent" could show', () => {
+    for (const header of [' Bash command · from the wor…', ' Bash command · fr…', ' Bash command ·…', ' Bash comm…', ' Bash command…']) {
+      expect(readScreenDialog(typedBash(40, [header])), header).toEqual(nameUnread(null));
+    }
+    /* A whole header with no " · from", and one whose key hint alone the
+       window cut, are the agent's own and say so. */
+    expect(readScreenDialog(typedBash(40, [' Bash command']))).toEqual(permission('Bash'));
+    expect(readScreenDialog(typedBash(52, [' Bash command  ctrl+x r to rep…']))).toEqual(permission('Bash'));
+  });
+
+  /* The round-6 critic's typed cells C2 (reconstructions_r6.py, in
+     m3-teammate-29x30's two-column layout): an agent named like a key chord
+     at 29 columns. The name reads as a key hint, so the header names no
+     agent that reads, but its agent's words still end at the "agent" row:
+     the dialog's own rows under it, as " List the files", never join the
+     title, which names Bash as round 5 read it. */
+  it('reads the tool of a two-column header whose agent\u2019s name reads as a key hint, and no agent', () => {
+    const body = [' List the files', '', '╌'.repeat(29), ' ls -l', '╌'.repeat(29), '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '',
+      ' esc to cancel'];
+    for (const agent of ['shift+lead', 'ctrl+x']) {
+      expect(readScreenDialog(typed(29, ['⏺ text', '', '─'.repeat(29), ' Bash     · from the', ` command  ${agent}`, '          agent', ...body])), agent)
+        .toEqual(nameUnread('Bash'));
+    }
+    expect(readScreenDialog(typed(29, ['⏺ text', '', '─'.repeat(29), ' Bash     · from the', ' command  worker3', '          agent', ...body])))
+      .toEqual(permission('Bash', 'worker3'));
+  });
+
+  /* The round-7 review's item 3, in m3-teammate-29x30's two-column layout:
+     an agent named "agent". No key hint was cut from the name's words, so
+     the header runs to its second "agent" row and reads the name whole, and
+     a Tool use dialog's MCP row stays the row under the header. */
+  it('reads an agent named "agent" in a two-column header, where no key hint was cut', () => {
+    const body = ['', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' esc to cancel'];
+    expect(readScreenDialog(typed(29, ['⏺ text', '', '─'.repeat(29), ' Bash     · from the', ' command  agent', '          agent',
+      ' List the files', ' ls -l', ...body]))).toEqual(permission('Bash', 'agent'));
+    expect(readScreenDialog(typed(29, ['⏺ text', '', '─'.repeat(29), ' Tool use · from the', '          agent', '          agent',
+      ' srv — Ping Tool: (MCP)', ...body]))).toEqual(permission('srv — Ping', 'agent'));
+  });
+
+  /* m3-teammate-40x30 frame 284's teammate Bash dialog with its rule and
+     header off the top of a short window (its folder renamed). Its second
+     choice offers access to a folder from this project, which in the
+     2.1.355 recordings only Bash offers. */
+  it('reads a tall Bash dialog as Bash by a choice that offers access to a folder from this project, off Windows only', () => {
+    const dashed = '╌'.repeat(40);
+    const tail = ['', ' Do you want to proceed?', ' ❯ 1. Yes'];
+    expect(readScreenDialog(typed(40, [' Create team3.txt in the working', ' directory', '', dashed, ' touch team3.txt && echo "touch',
+      '  succeeded" && ls -l team3.txt', dashed, ...tail, '   2. Yes, and always allow access to', '      /tmp/w/scratchpad/bothways5/deskto',
+      '      p/rec4/proj-team from this', '      project', '   3. Yes, and switch to auto mode ·', '      auto mode handles these prompts',
+      '      for you', '   4. No', '', ' tab to amend · esc to cancel']))).toEqual(headerOff('Bash'));
+    /* On Windows Claude Code 2.1.355's PowerShell tool can offer the same
+       choices (the round-7 review's item 1), so neither names Bash there. */
+    const access = typed(40, [' │ echo x', dashed, ...tail, '   2. Yes, and always allow access to /tmp/w from this project', '   3. No']);
+    const rule = typed(40, [' │ touch a.txt', dashed, ...tail, '   2. Yes, and don’t ask again for: touch *', '   3. No']);
+    expect([readScreenDialog(access), readScreenDialog(rule)]).toEqual([headerOff('Bash'), headerOff('Bash')]);
+    expect([readScreenDialog(access, 'win32'), readScreenDialog(rule, 'win32')]).toEqual([headerOff(null), headerOff(null)]);
+    /* Write offers access for this session, which names no tool here. */
+    expect(readScreenDialog(typed(40, [' │ echo x', dashed, ...tail, '   2. Yes, and always allow access to /tmp/w for this session', '   3. No'])))
+      .toEqual(headerOff(null));
+  });
+
   /* The both-ways critic's typed sequences T1 to T1e (reconstructions_r5.py,
      from probes3.ts): one Bash dialog of 12 command rows under a teammate's,
      a subagent's or the agent's own header, at 16 rows with its header off
@@ -2181,6 +2247,33 @@ describe('the dialog that blocks the agent, on the both-ways recordings', () => 
     const input = ['  Please choose a name', '  Esc to cancel'];
     expect(coveringViewShows(screen([...transcript, ...rows, ...input]))).toBe(false);
     expect(readScreenDialog(screen([...transcript, ...rows, ...input]))?.dialog).toBe('unreadable');
+  });
+
+  /* The round-6 critic's items 9 and 10 (typed X2 and X3 in
+     reconstructions_r6.py): the view's banner under a status other than one
+     word, as Claude Code's status line draws one, over r01 frame 300's rule,
+     and the idle banner wrapped at 60 columns with "verbose" one blank from
+     the hint (k2-narrow-wrap-60x24 frame 190's transcript). The recordings
+     show only "working". */
+  it('reads Ctrl+O\u2019s transcript view under any status the status line draws, and with "verbose" one blank off', () => {
+    const transcript = ['❯ Create the file x.', '', '⏺ Bash(touch x)', '  ⎿ \u00a0Waiting…', ''];
+    const dialog = [' Bash command', ' touch x', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' esc to cancel'];
+    for (const status of ['waiting for permission', 'thinking…', 'working (12s)', 'Pondering…', '✶ Pondering… (9s · ↓ 81 tokens)']) {
+      const banner = `  ${status} · Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all`;
+      expect(coveringViewShows(drawn([...transcript, rule, banner])), status).toBe(true);
+      /* A dialog under the banner still reads, and the banner's words that
+         a reply quotes over the input box, or over a prompt, are no view
+         (the critic's item 8). */
+      expect(coveringViewShows(drawn([...transcript, rule, banner, ...dialog])), status).toBe(false);
+      expect(coveringViewShows(drawn([...transcript, banner, '', rule, '❯ ', rule, '  ⏸ manual mode on'])), status).toBe(false);
+      expect(coveringViewShows(drawn([...transcript, rule, banner, '❯ ', rule, '  ? for shortcuts'])), status).toBe(false);
+    }
+    const narrow = (texts: readonly string[]): ScreenSnapshot => ({ cols: 60, rows: texts.map((text) => [{ text, dim: false }]) });
+    const top = ['  Read 1 file (ctrl+o to expand)', '', '⏺ Update(notes.txt)', '', '─'.repeat(60)];
+    expect(coveringViewShows(narrow([...top, '  Showing detailed transcript · ctrl+o to toggle · verbose', '  ctrl+e to show all']))).toBe(true);
+    /* Only "verbose" may sit one blank off: any other word there is the
+       hint's own, and a hint cut short reads as no banner. */
+    expect(coveringViewShows(narrow([...top, '  Showing detailed transcript · ctrl+o to toggle · bogus', '  ctrl+e to show all']))).toBe(false);
   });
 
   /* Claude Code 2.1.355 quotes a command that holds " — " in its rule

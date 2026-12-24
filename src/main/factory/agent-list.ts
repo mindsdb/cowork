@@ -31,9 +31,11 @@
  * teammate or subagent whose dialog it is, each cut to
  * AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, or `unreadable`, each with
  * `header_shown`, which says whether the dialog's header, the row the name
- * is read from, was on the screen (false for `unreadable`, and for a tall
- * dialog whose header is off the top, whose null name says nothing of whose
- * dialog it is). A permission dialog
+ * is read from, was on the screen with a name that reads (false for
+ * `unreadable`, for a tall dialog whose header is off the top, and for a
+ * header that holds " · from" with no name that reads or that the window
+ * cut with "…" before a name could show, whose null name says nothing of
+ * whose dialog it is). A permission dialog
  * posts whatever the row says. An `unreadable` dialog posts while the
  * process's row reads `waiting` for something other than "dialog open"
  * (PANEL_WAITING_FOR), as under an MCP server's request for input ("input

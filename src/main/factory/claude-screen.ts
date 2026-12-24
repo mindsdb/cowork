@@ -226,7 +226,10 @@ export type { ScreenBlocker };
  *   "This tool:" row, from a question that names it, or for Bash from a
  *   choice that offers a rule for its commands, in Claude Code's older
  *   words ("don't ask again for <commands> commands in <folder>") or its
- *   newer ones ("don’t ask again for: git commit *"). A choice whose rule
+ *   newer ones ("don’t ask again for: git commit *"), or that offers access
+ *   to a folder from this project ("Yes, and always allow access to
+ *   <folder> from this project"), which in the 2.1.355 recordings only Bash
+ *   offers. A choice whose rule
  *   names an MCP tool's "<server> — <tool>", as Claude Code 2.1.348 offers
  *   one, is no Bash rule; a subject that holds " — " outside its quoted
  *   words names one, since a Bash command holds it only inside quotes, as
@@ -234,7 +237,7 @@ export type { ScreenBlocker };
  *   before a blank, a comma or the subject's end, so the apostrophes of
  *   "Bob's tools — Get user's profile" quote nothing. It is null when the screen shows none of these,
  *   as under a header Factory has no tool for, or a Bash dialog taller than
- *   the screen that offers no rule for its commands. `agent` is the name
+ *   the screen that offers neither. `agent` is the name
  *   the header draws for the teammate or subagent whose dialog it is, as
  *   "worker3" for " Edit file · from the worker3 agent" or
  *   "general-purpose" for a subagent's, or for the same header drawn in two
@@ -246,12 +249,16 @@ export type { ScreenBlocker };
  *   never part of the name: the name's words end at two blanks or at a word
  *   that starts a key hint, as "ctrl+x", even one blank from the name's
  *   column, and the rows a one-row header's long hint wraps onto, right of
- *   the header's own words, belong to the header. It is null for the agent's
- *   own dialog, and when the header is off the screen. `header_shown` says
- *   which: true when the header shows (under the dialog's rule, or as a
- *   header Factory knows), false when it is off the screen, when it holds
- *   " · from" but no name that reads, as one cut with "…", and always for
- *   `unreadable`. Over a box, only this dialog reads: tray-send.ts presses
+ *   the header's own words, belong to the header. A two-column header ends
+ *   at its "agent" row even when the name there read as a key hint, as
+ *   "shift+lead", and left no name, so its title still names the tool. It
+ *   is null for the agent's own dialog, and when the header is off the
+ *   screen. `header_shown` says which: true when the whole header shows
+ *   (under the dialog's rule, or as a header Factory knows), false when it
+ *   is off the screen, when it holds " · from" but no name that reads, as
+ *   one cut with "…", when the window cut its title with "…" before a
+ *   whole " · from the <name> agent" could show, as " Bash command · fr…"
+ *   or " Bash comm…", and always for `unreadable`. Over a box, only this dialog reads: tray-send.ts presses
  *   Cowork's own words out from under any other over a box that holds
  *   text, and a dialog over a box that just emptied takes the box's place
  *   a moment later, where it reads as any dialog in the box's place does.
@@ -282,7 +289,10 @@ export type { ScreenBlocker };
  * draws over the whole screen, Ctrl+O's transcript view, hides any dialog
  * under it (coveringViewShows), so agent-list.ts posts no reading of it:
  * its rule with its banner as the only text under it, on one row or wrapped
- * onto more in a narrow window.
+ * onto more in a narrow window, with any status Claude Code's status line
+ * draws before "Showing detailed transcript", as "waiting for permission"
+ * or "working (12s)", and "verbose" set off at a row's end by one blank or
+ * more.
  *
  * What the screen says of the writer's turn (readScreenTurn), for the send's
  * screen read (TraySendRequest.screen), only on a positive sign:
@@ -601,7 +611,10 @@ const KEY_HINT_WORD = String.raw`(?:ctrl|shift)\+\S*`;
    "           agent". The agent's words on each row run to the first two
    blanks (`agentWords`) or to the first word of a key hint (`keyHint`), so
    a key hint is none of them, even one blank from the agent's column, as
-   " Bash     · from the ctrl+x" over " command  general-". Then
+   " Bash     · from the ctrl+x" over " command  general-". The agent's
+   words end at the row that completes " · from the <name> agent" (`agent`),
+   or at the row whose last word is "agent" with no name left before it
+   once a row's key hint was cut from them (`agentEnd`). Then
    comes its question with its first numbered choice under it, the
    selection cursor on it or not. The question is the asking row nearest
    over that choice (questionRowOf), since a tall dialog's content rows can
@@ -629,7 +642,11 @@ const KEY_HINT_WORD = String.raw`(?:ctrl|shift)\+\S*`;
    its commands, as " 2. Yes, and don't ask again for touch a.txt commands
    in <folder>", wrapped onto rows six blanks in, or in Claude Code 2.1.355's
    newer words " 2. Yes, and don’t ask again for: git commit *", with a
-   curly apostrophe and a colon (`bashRules`). Claude Code 2.1.3xx offered
+   curly apostrophe and a colon (`bashRules`). It can offer access to a
+   folder instead, " 2. Yes, and always allow access to <folder> from this
+   project" (`bashAccess`), which Write words "for this session" and Read
+   "allow reading from". Neither names Bash on Windows, where Claude Code
+   2.1.355's PowerShell tool can offer the same words. Claude Code 2.1.3xx offered
    the first words for an MCP tool, under its " About the <label> Tool:" row
    (`mcpAbout`), with the tool's "<server> — <tool>" label as the rule's
    subject, as " 2. Yes, and don't ask again for probe — Ping Note commands
@@ -659,6 +676,7 @@ const PERMISSION_DIALOG = {
   agentWords: /^\S+(?: \S+)*/u,
   keyHint: new RegExp(`^${KEY_HINT_WORD}$`, 'u'),
   agent: /^· from the (.+) agent$/u,
+  agentEnd: /^· from the(?: .+)? agent$/u,
   fromAgent: / · from\b/u,
   question: /^ Do you want to proceed\?$/u,
   toolQuestion: /^ Do you want to \S.*\?$/u,
@@ -675,6 +693,7 @@ const PERMISSION_DIALOG = {
   thisTool: /^ │ This tool: (\S.*)$/u,
   mcpAbout: /^ About the .+ Tool:$/u,
   bashRules: [/^Yes, and don['’]t ask again for (.+) commands in\b/u, /^Yes, and don['’]t ask again for: (.+)$/u] as readonly RegExp[],
+  bashAccess: /^Yes, and always allow access to \S.* from this project$/u,
   mcpLabelGap: ' — ',
   quoted: /(?<=^|\s)(?:'[^']*'|"(?:[^"\\]|\\.)*")(?=[\s,]|$)/gu,
   askUserQuestion: /^ {2}Ask(?: · | {2,})\S/u,
@@ -751,10 +770,18 @@ const MCP_PANEL_VIEWS = {
    banner's first row starts two blanks in (`first`). A window narrower than
    the banner's 69 or 79 columns wraps it at its blanks onto the rows under
    it, so the banner reads with its rows joined by a blank, each less the
-   word set off at its end (`mode`), as "verbose": the turn's status,
-   "Showing detailed transcript", and one key hint or more, each a key chord
-   and the words of what it does, as "ctrl+o to toggle" (`banner`), so a
-   hint that says something else, as after Ctrl+E, reads too. A dialog's
+   word set off at its end (`mode`): any word set off by two blanks or more,
+   or "verbose" set off by one blank or more, as a narrow row leaves it one
+   blank from the hint before it. Then come the turn's status as Claude
+   Code's status line draws it, any words with no "·" or bracket in them,
+   as a spinner word ("working", "Pondering…") or "waiting for permission",
+   with the elapsed time in brackets after them, as "working (12s)" (the
+   recordings show only "working"); "Showing detailed transcript"; and one
+   key hint or more, each a key chord and the words of what it does, as
+   "ctrl+o to toggle" (`banner`), so a hint that says something else, as
+   after Ctrl+E, reads too. The banner's words in the transcript, as a reply
+   that quotes them, never read as the view: they sit over the input box's
+   rules, so the rows under the lowest rule are the box's footer. A dialog's
    rows under the banner hold its question's "?" and its numbered choices,
    which no hint's words do, and coveringViewShows also takes no row that
    marks a dialog (DIALOG_MARKERS), as "Esc to cancel", so the banner never
@@ -763,8 +790,8 @@ const MCP_PANEL_VIEWS = {
    input box to type in, which a pending dialog has taken. */
 const TRANSCRIPT_VIEW = {
   first: /^ {2}\S/u,
-  mode: /(?<=\S) {2,}\p{L}+$/u,
-  banner: /^(?:\p{L}+ · )?Showing detailed transcript(?: · (?:ctrl|shift)\+\S+ to \p{L}+(?: \p{L}+)*)+$/u,
+  mode: /(?<=\S)(?: {2,}\p{L}+| +verbose)$/u,
+  banner: /^(?:[^\s·()][^·()]*?(?: \([^()]*\))? · )?Showing detailed transcript(?: · (?:ctrl|shift)\+\S+ to \p{L}+(?: \p{L}+)*)+$/u,
 } as const;
 
 /* A run of `text` with the attributes given. */
@@ -1183,14 +1210,21 @@ function choicesOf(rows: readonly string[]): readonly string[] {
 /* The tool of a permission dialog whose header is off the screen, from its
    question at row `question`, its wrapped rows joined (questionAt; module
    header, `permission`): the tool a question of its own names, or Bash for
-   "Do you want to proceed?" when a choice offers a rule for its commands
-   (offersBashRule) and no row describes an MCP tool. */
-function headerOffTool(dialog: DialogRows, question: number): string | null {
+   "Do you want to proceed?" when no row describes an MCP tool and a choice
+   offers a rule for its commands (offersBashRule) or access to a folder
+   from this project (PERMISSION_DIALOG.bashAccess), which in the 2.1.355
+   recordings only Bash offers: Write offers access "for this session" and
+   Read "reading from" a folder. On Windows (`platform` win32) neither
+   names Bash: Claude Code 2.1.355 offers its PowerShell tool there, whose
+   dialog builds its choices from the same words, so with the header off
+   the screen a PowerShell dialog reads as Bash's. */
+function headerOffTool(dialog: DialogRows, question: number, platform: NodeJS.Platform): string | null {
   const asked = questionAt(dialog, question);
   const named = PERMISSION_DIALOG.questionTools.find(({ words }) => words.test(asked))?.tool;
   if (named !== undefined) return named;
-  if (dialog.rows.some((row) => PERMISSION_DIALOG.mcpAbout.test(row))) return null;
-  return choicesOf(dialog.rows.slice(question + 1)).some(offersBashRule) ? 'Bash' : null;
+  if (platform === 'win32' || dialog.rows.some((row) => PERMISSION_DIALOG.mcpAbout.test(row))) return null;
+  const choices = choicesOf(dialog.rows.slice(question + 1));
+  return choices.some((choice) => offersBashRule(choice) || PERMISSION_DIALOG.bashAccess.test(choice)) ? 'Bash' : null;
 }
 
 /* Whether a dialog's rows show a view the /mcp panel opens from its server
@@ -1297,7 +1331,15 @@ function hintRows(shown: readonly string[], end: number): number {
    (PERMISSION_DIALOG.keyHint), so a key hint the row sets off by blanks, as
    a background subagent's "ctrl+x r to report unwanted prompt", is none of
    them, even one blank from them, and a row whose column starts with a
-   blank holds none.
+   blank holds none. The agent's words end at the row that completes
+   " · from the <name> agent" (PERMISSION_DIALOG.agent). They end at a row
+   whose last word is "agent" with no name before it
+   (PERMISSION_DIALOG.agentEnd) only once a row's key hint was cut from
+   them, as when a name that reads as a key hint, "shift+lead" in
+   " command  shift+lead", left no name: the header still ends there, so the
+   title's column stays whole and names its tool, and the agent reads as
+   null. With no hint cut, an agent named "agent" reads whole, as
+   " · from the" over "agent" over "agent".
    A row whose text runs across the column, as the dialog's first row of
    content, ends the header, and so does a row with none of the agent's
    words before they end, unless it holds a title word. A row that holds
@@ -1308,9 +1350,11 @@ function hintRows(shown: readonly string[], end: number): number {
    agent's column, as "          see notes.txt", join the agent's words,
    which then never end in "agent" and name no agent. */
 function columnsHeaderOf(shown: readonly string[], title: string, at: number): DialogHeader {
+  let hintCut = false;
   const agentAt = (row: string) => {
     const words = (PERMISSION_DIALOG.agentWords.exec(row.slice(at))?.[0] ?? '').split(' ');
     const hint = words.findIndex((word) => PERMISSION_DIALOG.keyHint.test(word));
+    if (hint !== -1) hintCut = true;
     return (hint === -1 ? words : words.slice(0, hint)).join(' ');
   };
   const titles = [title];
@@ -1320,8 +1364,9 @@ function columnsHeaderOf(shown: readonly string[], title: string, at: number): D
     const row = shown[y];
     if (row.length > at && row[at - 1] !== ' ') break;
     const left = row.slice(0, at).trim();
+    const words = agent.join(' ');
+    const agentEnded = PERMISSION_DIALOG.agent.test(words) || (hintCut && PERMISSION_DIALOG.agentEnd.test(words));
     const right = agentAt(row);
-    const agentEnded = PERMISSION_DIALOG.agent.test(agent.join(' '));
     const titleWord = left !== '' && startsKnownTitle([...titles, left].join(' '));
     if (agentEnded ? right !== '' || !titleWord : right === '' && !titleWord) break;
     if (left !== '') titles.push(left);
@@ -1359,10 +1404,14 @@ function mcpToolOf(row: string): string | undefined {
    the agent counts only there. `header_shown` says the header showed and
    its agent reads: a header row that holds " · from" (`fromAgent`) but
    names no agent headerOf can read, as one cut with "…" or one whose
-   agent's words never end in "agent", posts it false, so its null agent
-   says the name couldn't be read, not that the dialog is the agent's
-   own. */
-function readPermissionDialog(dialog: DialogRows, overText: boolean): ScreenDialog | null {
+   agent's words never end in "agent", posts it false, and so does a header
+   whose title the window cut with "…" before a whole " · from the <name>
+   agent" could show, as " Bash command · fr…", " Bash command ·…", " Bash
+   comm…" or " Bash command…", since a name may follow the cut. Its null
+   agent then says the name couldn't be read, not that the dialog is the
+   agent's own. A whole header with no " · from", as " Bash command", is
+   the agent's own and posts true. */
+function readPermissionDialog(dialog: DialogRows, overText: boolean, platform: NodeJS.Platform): ScreenDialog | null {
   const { rows, ruled } = dialog;
   if (rows.some((row) => PERMISSION_DIALOG.askUserQuestion.test(row))) return null;
   const shownRows = rows.filter((row) => row !== '');
@@ -1376,13 +1425,14 @@ function readPermissionDialog(dialog: DialogRows, overText: boolean): ScreenDial
     || (headerOff && PERMISSION_DIALOG.questionTools.some(({ words }) => words.test(asked)));
   const question = questionRowOf(dialog, asks);
   if (question === -1) return null;
-  const agentUnread = header.agent === null && PERMISSION_DIALOG.fromAgent.test(shownRows[0] ?? '');
+  const cutBeforeAgent = header.title.endsWith(PERMISSION_DIALOG.cutMark);
+  const agentUnread = header.agent === null && (cutBeforeAgent || PERMISSION_DIALOG.fromAgent.test(shownRows[0] ?? ''));
   const mcpTool = title === PERMISSION_DIALOG.toolUse ? mcpToolOf(shownRows[header.rows] ?? '') : undefined;
   const shown = PERMISSION_DIALOG.thisTool.exec(rows[question - 1] ?? '')?.[1];
   const thisTool = shown === undefined ? undefined : PERMISSION_DIALOG.toolUseTools.get(shown) ?? shown;
   return {
     dialog: 'permission',
-    tool: named ?? mcpTool ?? thisTool ?? (headerOff ? headerOffTool(dialog, question) : null),
+    tool: named ?? mcpTool ?? thisTool ?? (headerOff ? headerOffTool(dialog, question, platform) : null),
     agent: headerShows ? header.agent : null,
     header_shown: headerShows && !agentUnread,
   };
@@ -1421,17 +1471,19 @@ export interface ScreenDialog extends AgentViewScreen {
 const UNREADABLE: ScreenDialog = { dialog: 'unreadable', tool: null, agent: null, header_shown: false };
 
 /* What dialog blocks the agent on the screen, under the module header's
-   rules, or null when none does. Over a box, only a permission dialog
+   rules, or null when none does. `platform` is where the agent runs,
+   desktop main's own, which decides whether a header-off dialog's choices
+   can name Bash (headerOffTool). Over a box, only a permission dialog
    reads. Over a box that just emptied, a dialog whose rule went off the
    top took every row over the box, so the header-off rules apply there as
    they do with no box; over a box that holds text they never do. */
-export function readScreenDialog(screen: ScreenSnapshot): ScreenDialog | null {
+export function readScreenDialog(screen: ScreenSnapshot, platform: NodeJS.Platform = process.platform): ScreenDialog | null {
   const found = agentDialogOf(screen);
   if (!found) return null;
   const { dialog, place } = found;
-  if (place !== 'boxless') return readPermissionDialog(dialog, place === 'over_text');
+  if (place !== 'boxless') return readPermissionDialog(dialog, place === 'over_text', platform);
   if (showsHooklessDialog(dialog.rows)) return null;
-  const permission = readPermissionDialog(dialog, false);
+  const permission = readPermissionDialog(dialog, false, platform);
   if (permission) return permission;
   if (dialog.rows.some((row) => NOT_AGENT_DIALOGS.some((marker) => marker.test(row)))) return null;
   const title = dialog.rows.find((row) => row !== '');

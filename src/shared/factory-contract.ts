@@ -4014,9 +4014,11 @@ export interface AgentViewScreen {
   /* Whether the dialog's header row, the tool's title row that carries
      " · from the worker3 agent" for another agent's dialog, was on the
      screen, so `agent` was read off it. false when the header is off the
-     top, as for a dialog taller than a short window, or when it holds
-     " · from" but no name desktop main can read, as one cut with "…", where
-     a null `agent` says only that the name couldn't be read, not that the
+     top, as for a dialog taller than a short window, when it holds
+     " · from" but no name desktop main can read, as one cut with "…", or
+     when the window cut it with "…" before a whole " · from the <name>
+     agent" could show, as " Bash command · fr…" or " Bash comm…", where a
+     null `agent` says only that the name couldn't be read, not that the
      dialog is the agent's own; false always for `unreadable`. Desktop main sends it on
      every reading; the sidecar reads a reading without it as true. */
   readonly header_shown?: boolean;
