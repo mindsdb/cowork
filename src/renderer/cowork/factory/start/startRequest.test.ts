@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
   createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged, startRefusal, startRequestBody,
-  StartRequestError, StartSignInRequired,
+  StartRequestError, StartSignInRequired, StartTicketsUnlinked,
 } from './startRequest';
 import { sharedTranslator } from '../../../lib/i18n';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
@@ -205,6 +205,35 @@ it('reads a 409 mode_changed as a definite refusal that made nothing', async () 
   expect(other).not.toBeInstanceOf(StartCreateRefused);
 });
 
+it('reads a 409 tickets_unlinked as a definite refusal that names each ticket', async () => {
+  const tickets = [{ ref: 'ENG-99999', result: 'not_found' }, { ref: 'ENG-1234', result: 'could_not_check' }];
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'tickets_unlinked', tickets }, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, shown_ticket_refs: [] }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartTicketsUnlinked);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.tickets).toEqual(tickets);
+  expect(error.refusal).toBeNull();
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'tickets_unlinked', tickets }, { status: 500 }));
+  expect(await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause)).not.toBeInstanceOf(StartCreateRefused);
+});
+
+/* The reason alone says nothing was made, so the draft opens for editing. */
+it.each([
+  ['no tickets', {}],
+  ['tickets that are no list', { tickets: 'ENG-1' }],
+  ['an empty list', { tickets: [] }],
+  ['a null ticket', { tickets: [null] }],
+  ['a ticket with no ref', { tickets: [{ ref: 'ENG-1', result: 'not_found' }, { result: 'not_found' }] }],
+  ['a result off the contract', { tickets: [{ ref: 'ENG-1', result: 'not_found' }, { ref: 'ENG-2', result: 'gone' }] }],
+  ['more tickets than a Create can name', { tickets: Array.from({ length: 11 }, (_, n) => ({ ref: `ENG-${n + 1}`, result: 'not_found' })) }],
+])('reads a tickets_unlinked body with %s as the generic refusal', async (_case, body) => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'tickets_unlinked', ...body }, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, shown_ticket_refs: [] }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error).not.toBeInstanceOf(StartTicketsUnlinked);
+  expect(error.message).toBe('Couldn’t create this work item. Try again.');
+});
+
 it('reads a PR refusal only from a 409', async () => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'pr_not_yours' }, { status: 400 }));
   const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
@@ -227,6 +256,8 @@ it('sends work_item_id only for a to-do’s draft, and update_page_id only for a
   const ownPicks = { harness: true, model: false, effort: false };
   expect(startRequestBody({ ...draft, ownPicks })).toMatchObject({ own_picks: ownPicks });
   expect(plain).not.toHaveProperty('own_picks');
+  expect(plain).not.toHaveProperty('shown_ticket_refs');
+  expect(startRequestBody({ ...draft, shownTicketRefs: [] })).toMatchObject({ shown_ticket_refs: [] });
   expect(plain).not.toHaveProperty('work_item_id');
   expect(plain).not.toHaveProperty('update_page_id');
   const todo = startRequestBody({ ...draft, workItemId: receipt.id, noteBaseVersion: 3 });

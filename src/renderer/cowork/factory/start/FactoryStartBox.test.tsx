@@ -1,4 +1,4 @@
-import { START_HARNESSES, WORK_KINDS, type FactoryStartReceipt, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
+import { START_HARNESSES, WORK_KINDS, type FactoryStartReceipt, type StartHarness, type UnlinkedTicket, type WorkItemMode } from '../../../../shared/factory-contract';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { fetchDatasources, fetchFactoryProjectConnections, type FactoryProjectCo
 import { hasLinearIssueLink, linearSetupAction } from './LinearConnectionNotice';
 import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import type { ResolvedStartPrefill } from './firstStart';
-import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged } from './startRequest';
+import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged, StartTicketsUnlinked } from './startRequest';
 import { useStartPrefill } from './useStartPrefill';
 import { markWorkItemRead } from '../workItems';
 import { prepareWithCoordinator } from '../coordinator/askCoordinator';
@@ -458,7 +458,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(onOpenItem).toHaveBeenCalledWith(WORK_ITEM_ID));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
-      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual',
+      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual', shown_ticket_refs: [],
     }, expect.any(AbortSignal), 'alpha');
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
@@ -1076,7 +1076,7 @@ describe('A Create with no kind', () => {
     await waitFor(() => expect(onOpenItem).toHaveBeenCalledWith(WORK_ITEM_ID));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: 'Fix the export', work_kind: null,
-      pick: { model: null, effort: null, ultracode: false }, opening: userDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual',
+      pick: { model: null, effort: null, ultracode: false }, opening: userDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual', shown_ticket_refs: [],
     }, expect.any(AbortSignal), 'alpha');
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
@@ -1485,7 +1485,7 @@ describe('Update it with an agent', () => {
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: beta.id, text: target.address, work_kind: 'docs',
       pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: null, coordinator_prepares: true,
-      update_page_id: pageId, shown_mode: 'manual',
+      update_page_id: pageId, shown_mode: 'manual', shown_ticket_refs: [],
     }, expect.any(AbortSignal), 'beta');
   });
 
@@ -1768,6 +1768,154 @@ describe('Fix my PR in the Start box', () => {
     await waitFor(() => expectTurnedOn(create()));
   });
 
+});
+
+/* A bare ticket id that links nothing refuses the first Create, and the
+   second click makes the work item without it. */
+describe('ticket ids Create can’t link', () => {
+  const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+  const missing: UnlinkedTicket = { ref: 'ENG-99999', result: 'not_found' };
+  const unchecked: UnlinkedTicket = { ref: 'ENG-1234', result: 'could_not_check' };
+  const TEXT = 'Fix ENG-99999 before the release';
+  const block = () => document.querySelector<HTMLElement>('.factory-start__refusal');
+  const lines = () => [...block()!.querySelectorAll('span')].map(line => line.textContent);
+  const sent = (call: number) => vi.mocked(createStartWorkItem).mock.calls[call][0];
+  /* A browser blurs a control that turns off, which happy-dom doesn't. */
+  const refuseOnce = (...tickets: UnlinkedTicket[]) => vi.mocked(createStartWorkItem).mockImplementationOnce(async () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    throw new StartTicketsUnlinked(tickets);
+  });
+  async function refused(...tickets: UnlinkedTicket[]) {
+    refuseOnce(...tickets);
+    await fill(TEXT);
+    fireEvent.click(create());
+    await waitFor(() => expect(block()).not.toBeNull());
+    await waitFor(() => expectTurnedOn(create()));
+  }
+
+  it.each([
+    { name: 'one not found', tickets: [missing],
+      shown: ['ENG-99999 wasn’t found in this project’s Linear team.', 'Click Create again to continue without linking it.'] },
+    { name: 'one it could not check', tickets: [unchecked],
+      shown: ['Cowork couldn’t check ENG-1234.', 'Click Create again to continue without linking it.'] },
+    { name: 'both, the one not found first', tickets: [unchecked, missing],
+      shown: ['ENG-99999 wasn’t found in this project’s Linear team.', 'Cowork couldn’t check ENG-1234.', 'Click Create again to continue without linking them.'] },
+  ])('names $name in one alert, which describes the text, and creates on the second click', async ({ tickets, shown }) => {
+    const onOpenItem = vi.fn();
+    render(<FactoryStartBox {...props} onOpenItem={onOpenItem} />);
+    await refused(...tickets);
+    expect(sent(0)).toMatchObject({ text: TEXT, shown_ticket_refs: [] });
+    expect(lines()).toEqual(shown);
+    expect(screen.getAllByRole('alert')).toEqual([block()]);
+    expect(block()!.querySelectorAll('svg')).toHaveLength(1);
+    expect(description().getAttribute('aria-describedby')).toBe(block()!.id);
+    expect(description()).toHaveValue(TEXT);
+    expect(description()).toBeEnabled();
+
+    fireEvent.click(create());
+    await waitFor(() => expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID));
+    expect(sent(1)).toMatchObject({ text: TEXT, shown_ticket_refs: tickets.map(ticket => ticket.ref) });
+    expect(sent(1).request_id).not.toBe(sent(0).request_id);
+    /* The next draft starts with no ids, even on the same text. */
+    fireEvent.change(description(), { target: { value: TEXT } });
+    expect(block()).toBeNull();
+  });
+
+  it.each([
+    { name: 'an edit of the text', change: () => fireEvent.change(description(), { target: { value: 'Fix ENG-99998' } }) },
+    { name: 'a switch of project', change: () => fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: beta.id } }) },
+  ])('forgets the ids on $name', async ({ change }) => {
+    render(<FactoryStartBox {...props} projects={[alpha, beta]} />);
+    await refused(missing);
+    change();
+    expect(block()).toBeNull();
+    expect(description()).not.toHaveAttribute('aria-describedby');
+    await waitFor(() => expectTurnedOn(create()));
+    fireEvent.click(create());
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ shown_ticket_refs: [] });
+  });
+
+  it('opens the box for editing when the refusal answers a click that sends a lost request again', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('Lost response'));
+    render(<FactoryStartBox {...props} />);
+    await fill(TEXT);
+    fireEvent.click(create());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t create this work item. Try again.');
+    expect(description()).toBeDisabled();
+    refuseOnce(missing);
+    fireEvent.click(create());
+    await waitFor(() => expect(block()).not.toBeNull());
+    expect(sent(1)).toEqual(sent(0));
+    expect(description()).toBeEnabled();
+    expect(screen.queryByRole('button', { name: t('startBox.newDraft') })).toBeNull();
+    await waitFor(() => expectTurnedOn(create()));
+    fireEvent.click(create());
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(3));
+    expect(sent(2)).toMatchObject({ shown_ticket_refs: ['ENG-99999'] });
+  });
+
+  it.each([
+    { name: 'the text', control: () => description() },
+    { name: 'Create', control: () => create() },
+  ])('gives $name its focus back, so ⌘↵ twice creates with no pointer', async ({ control }) => {
+    refuseOnce(missing);
+    render(<FactoryStartBox {...props} />);
+    await fill(TEXT);
+    act(() => control().focus());
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(block()).not.toBeNull());
+    await waitFor(() => expect(control()).toHaveFocus());
+    await waitFor(() => expectTurnedOn(create()));
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ shown_ticket_refs: ['ENG-99999'] });
+  });
+
+  it('leaves focus where the user moved it while Create ran', async () => {
+    let refuse!: () => void;
+    vi.mocked(createStartWorkItem).mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = () => reject(new StartTicketsUnlinked([missing])); }));
+    render(<><FactoryStartBox {...props} /><button type="button">Elsewhere</button></>);
+    await fill(TEXT);
+    description().focus();
+    fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    act(() => elsewhere.focus());
+    await act(async () => refuse());
+    await waitFor(() => expectTurnedOn(create()));
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it('keeps the ids through a changed mode on the second click', async () => {
+    render(<FactoryStartBox {...props} />);
+    await refused(missing);
+    vi.mocked(createStartWorkItem).mockRejectedValueOnce(new StartModeChanged());
+    fireEvent.click(create());
+    expect(await screen.findByText(t('startBox.errors.modeChanged'))).toBeVisible();
+    expect(block()).not.toBeNull();
+    expect(description()).toBeEnabled();
+    await waitFor(() => expectTurnedOn(create()));
+    fireEvent.click(create());
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(3));
+    expect(sent(2)).toMatchObject({ shown_ticket_refs: ['ENG-99999'] });
+  });
+
+  /* The notice hides itself where Linear is set up (LinearConnectionNotice). */
+  it.each([
+    { name: 'an id it could not check', text: TEXT, tickets: [unchecked], notices: 1 },
+    { name: 'an id it could not check beside a Linear link', text: 'Fix https://linear.app/acme/issue/ENG-1 and ENG-1234', tickets: [unchecked], notices: 1 },
+    { name: 'an id Linear does not have', text: TEXT, tickets: [missing], notices: 0 },
+  ])('offers Connect Linear $notices time(s) for $name', async ({ text, tickets, notices }) => {
+    vi.mocked(fetchFactoryProjectConnections).mockResolvedValue({ connections: [], repository_connections: {}, linear_team: null });
+    refuseOnce(...tickets);
+    render(<FactoryStartBox {...props} connectors={[]} onOpenConnectors={vi.fn()} onOpenProjectConnections={vi.fn()} />);
+    await fill(text);
+    fireEvent.click(create());
+    await waitFor(() => expect(block()).not.toBeNull());
+    await waitFor(() => expectTurnedOn(create()));
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Connect Linear' })).toHaveLength(notices));
+    expect(document.querySelectorAll('.factory-start__linear-setup')).toHaveLength(notices);
+  });
 });
 
 describe('The Mode pill', () => {

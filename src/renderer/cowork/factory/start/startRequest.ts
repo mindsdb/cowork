@@ -2,12 +2,12 @@ import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import {
   FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, PR_FIX_REFUSALS, START_MODE_CHANGED,
-  START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
+  SHOWN_TICKET_REFS_MAX, START_REFUSALS as UPDATE_PAGE_REFUSALS, TICKET_REF_RESULTS, TICKETS_UNLINKED, TODO_NOTE_REFUSALS, isOneOf,
   type FactoryStartAnswer, type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
-  type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type WorkKind,
+  type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type UnlinkedTicket, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
-import { parseRefusalBody } from '../../lib/httpRefusal';
+import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { validStartPrefill, type ResolvedStartPrefill } from './firstStart';
 import { showStartedRows } from './startedRows';
 import { parseStartedRows } from '../inbox/inboxModel';
@@ -64,6 +64,13 @@ export class PrFixRefused extends StartCreateRefused {
   constructor(message: string, readonly reason: PrFixRefusal) { super(message); }
 }
 
+/* The sidecar refused a Create whose text holds bare ticket ids that link
+   nothing (TICKETS_UNLINKED), and made nothing. The Start box names each one
+   under the box, and the next Create sends them as `shown_ticket_refs`. */
+export class StartTicketsUnlinked extends StartCreateRefused {
+  constructor(readonly tickets: readonly UnlinkedTicket[]) { super(t('startBox.createFailed')); }
+}
+
 /** A Start box draft's request. */
 export interface StartDraftRequest {
   projectId: string;
@@ -82,6 +89,9 @@ export interface StartDraftRequest {
   /** Which of `pick`'s picks the user made, which the first agent's card
    *  keeps. */
   ownPicks?: StartOwnPicks;
+  /** The unlinked ticket ids the New work item box shows, empty when it shows
+   *  none. A to-do's Start leaves it out, so no ticket id refuses it. */
+  shownTicketRefs?: readonly string[];
 }
 
 /** The body a draft's Create sends, with a new request id. The sidecar opens
@@ -97,6 +107,7 @@ export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest 
     ...(draft.updatePageId !== undefined && { update_page_id: draft.updatePageId }),
     ...(draft.workItemId !== undefined && { work_item_id: draft.workItemId }),
     ...(draft.workItemId !== undefined && draft.noteBaseVersion !== undefined && { note_base_version: draft.noteBaseVersion }),
+    ...(draft.shownTicketRefs !== undefined && { shown_ticket_refs: draft.shownTicketRefs }),
   };
 }
 
@@ -131,7 +142,7 @@ export async function readStartPrefill(projectId: string | null, kind: WorkKind 
    start the user tries again. */
 export type StartRefusal =
   | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
-  | 'mindshub_cost_records_pending' | typeof START_MODE_CHANGED | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
+  | 'mindshub_cost_records_pending' | typeof START_MODE_CHANGED | typeof TICKETS_UNLINKED | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
 
 export function startRefusal(status: number, text: string, todoStart = false): StartRefusal | null {
   const { code, message, body } = parseRefusalBody(text);
@@ -141,6 +152,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
   if (todoStart && status === 409 && noteRefusal) return noteRefusal;
   if (status === 409 && reason === 'mindshub_cost_records_pending') return reason;
   if (status === 409 && reason === START_MODE_CHANGED) return START_MODE_CHANGED;
+  if (status === 409 && reason === TICKETS_UNLINKED) return TICKETS_UNLINKED;
   const prRefusal = PR_FIX_REFUSALS.find(code => code === reason);
   if (status === 409 && prRefusal) return prRefusal;
   if (reason === 'start_request_conflict') return 'request_conflict';
@@ -157,6 +169,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
 const CREATE_REFUSALS: Record<StartRefusal, string> = {
   mindshub_cost_records_pending: 'mindsHubLaunch.costPending',
   mode_changed: 'startBox.errors.modeChanged',
+  tickets_unlinked: 'startBox.createFailed',
   request_conflict: 'startBox.errors.existingItem',
   sign_in: 'startBox.errors.signIn',
   reopen: 'startBox.errors.reopen',
@@ -182,6 +195,18 @@ const CREATE_REFUSALS: Record<StartRefusal, string> = {
 
 const TODO_START_REFUSALS: readonly TodoStartRefusal[] = ['not_a_draft_todo', 'todo_gone', ...TODO_NOTE_REFUSALS];
 
+/* The tickets a TICKETS_UNLINKED body names, or null when the body isn't as
+   the contract says. One bad entry drops them all, since the next Create has
+   to name every id the sidecar refused. */
+function unlinkedTickets(text: string): UnlinkedTicket[] | null {
+  const tickets = readRefusalObject(text)?.tickets;
+  if (!Array.isArray(tickets) || tickets.length === 0 || tickets.length > SHOWN_TICKET_REFS_MAX) return null;
+  const read = tickets.flatMap((ticket: Partial<UnlinkedTicket> | null) => (
+    typeof ticket?.ref === 'string' && ticket.ref && isOneOf(TICKET_REF_RESULTS, ticket.result)
+      ? [{ ref: ticket.ref, result: ticket.result }] : []));
+  return read.length === tickets.length ? read : null;
+}
+
 /* `project` is the Project's name, which some refusals of a Fix my PR name.
    `todoStart` says the request named a to-do as `work_item_id`. */
 function createRefusal(status: number, text: string, project: string, todoStart: boolean): StartRequestError {
@@ -189,6 +214,8 @@ function createRefusal(status: number, text: string, project: string, todoStart:
   if (refusal === 'sign_in') return new StartSignInRequired();
   if (refusal === 'mindshub_cost_records_pending') return new MindsHubCostRecordsPending();
   if (refusal === START_MODE_CHANGED) return new StartModeChanged();
+  const tickets = refusal === TICKETS_UNLINKED ? unlinkedTickets(text) : null;
+  if (tickets) return new StartTicketsUnlinked(tickets);
   if (!refusal) return new StartRequestError(t('startBox.createFailed'));
   if (refusal === 'request_conflict') return new StartRequestError(t(CREATE_REFUSALS[refusal]));
   const prRefusal = PR_FIX_REFUSALS.find(code => code === refusal);

@@ -350,6 +350,11 @@
       "pr_head_in_fork": "이 PR의 브랜치가 포크에 있습니다. 내 PR 수정은 {project} 저장소의 브랜치에만 푸시합니다.",
       "pr_not_yours": "이 PR은 다른 사람의 것입니다. PR 검토를 사용하세요."
     },
+    "unlinkedTickets": {
+      "not_found": "이 프로젝트의 Linear 팀에서 {ref} 티켓을 찾을 수 없습니다.",
+      "could_not_check": "Cowork가 {ref} 티켓을 확인하지 못했습니다.",
+      "createAgain": "{count, plural, other {연결하지 않고 계속하려면 만들기를 다시 클릭하세요.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "이 할 일의 메모를 저장할 수 없습니다. 페이지 파일이 심볼릭 링크입니다.",
       "page_file_unreadable": "이 할 일의 메모를 저장할 수 없습니다. Cowork가 페이지 파일을 읽을 수 없습니다.",

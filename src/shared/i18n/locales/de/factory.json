@@ -286,6 +286,11 @@
       "pr_head_in_fork": "Der Branch dieses PRs liegt in einem Fork. „Meinen PR korrigieren“ pusht nur auf einen Branch im Repository von {project}.",
       "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
     },
+    "unlinkedTickets": {
+      "not_found": "{ref} wurde im Linear-Team dieses Projekts nicht gefunden.",
+      "could_not_check": "Cowork konnte {ref} nicht prüfen.",
+      "createAgain": "{count, plural, one {Klicken Sie erneut auf „Erstellen“, um fortzufahren, ohne es zu verknüpfen.} other {Klicken Sie erneut auf „Erstellen“, um fortzufahren, ohne sie zu verknüpfen.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Datei der Seite ist ein symbolischer Link.",
       "page_file_unreadable": "Die Notiz dieses To-dos kann nicht gespeichert werden: Cowork kann die Datei der Seite nicht lesen.",

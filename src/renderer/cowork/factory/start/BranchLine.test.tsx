@@ -32,6 +32,8 @@ vi.mock('../projectSettings/FactoryProjectSettings', () => ({
 }));
 
 import { ProposalStart } from './ProposalStart';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { snapshot, workItem } from '../inbox/inboxFixtures';
 
 const NAME = 'jdoe/wi-12-fix-the-flaky-login-test';
 const FREE: BranchRepository = { resource_id: 'res_1', repo: 'alpha-api', state: 'free', git: null };
@@ -207,6 +209,51 @@ describe('the branch line on a next-agent ask', () => {
     fireEvent.change(nameField(), { target: { value: 'jdoe/abc' } });
     await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
     expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/abc' });
+  });
+
+  describe('when the work item takes another title', () => {
+    const titled = (title: string, onAnswer: () => Promise<void | LaunchResult>) => {
+      const fixture = ask();
+      return <InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, { title })] })}>
+        <ProposalStart ask={fixture} proposal={fixture.proposal!} startable projectId="project-1" ready onAnswer={onAnswer} />
+      </InboxSnapshotProvider>;
+    };
+    const target = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build' };
+
+    it('checks the name again, and a Start meanwhile sends no name from the old title', async () => {
+      const onAnswer = vi.fn(async (): Promise<void | LaunchResult> => undefined);
+      const view = render(titled('ENG-1234', onAnswer));
+      expect(await screen.findByDisplayValue(NAME)).toBeInTheDocument();
+      let answer!: (value: BranchCheckAnswer) => void;
+      host.checkBranch.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+      view.rerender(titled('Login fails on Safari', onAnswer));
+      await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
+      expect(host.checkBranch).toHaveBeenLastCalledWith({ ...target, name: null });
+      expect(screen.queryByDisplayValue(NAME)).toBeNull();
+      await waitFor(() => expect(start()).toBeEnabled());
+      fireEvent.click(start());
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+      expect(onAnswer.mock.calls[0]).toContainEqual({ ...target, name: null });
+      await act(async () => answer(checked({ name: 'jdoe/login-fails-on-safari' })));
+      expect(screen.getByDisplayValue('jdoe/login-fails-on-safari')).toBeInTheDocument();
+    });
+
+    it('keeps a typed name, and checks nothing again', async () => {
+      const onAnswer = vi.fn(async (): Promise<void | LaunchResult> => undefined);
+      host.checkBranch.mockImplementation(async ({ name }) => checked(name ? { name } : {}));
+      const view = render(titled('ENG-1234', onAnswer));
+      await screen.findByDisplayValue(NAME);
+      fireEvent.change(nameField(), { target: { value: 'jdoe/mine' } });
+      await waitFor(() => expect(host.checkBranch).toHaveBeenLastCalledWith({ ...target, name: 'jdoe/mine' }));
+      const asked = host.checkBranch.mock.calls.length;
+      view.rerender(titled('Login fails on Safari', onAnswer));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
+      expect(host.checkBranch).toHaveBeenCalledTimes(asked);
+      expect(nameField()).toHaveValue('jdoe/mine');
+      fireEvent.click(start());
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+      expect(onAnswer.mock.calls[0]).toContainEqual({ ...target, name: 'jdoe/mine' });
+    });
   });
 
   it('leaves Start on for a remote it couldn’t reach, with Git’s words', async () => {

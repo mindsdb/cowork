@@ -286,6 +286,11 @@
       "pr_head_in_fork": "Il branch di questa PR è in un fork. Correggi la mia PR fa push solo su un branch nel repository di {project}.",
       "pr_not_yours": "Questa PR è di qualcun altro: usa Revisione PR."
     },
+    "unlinkedTickets": {
+      "not_found": "{ref} non è stato trovato nel team Linear di questo progetto.",
+      "could_not_check": "Cowork non è riuscito a verificare {ref}.",
+      "createAgain": "{count, plural, one {Fai di nuovo clic su Crea per continuare senza collegarlo.} other {Fai di nuovo clic su Crea per continuare senza collegarli.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "Impossibile salvare la nota di questo elemento da fare: il file della pagina è un collegamento simbolico.",
       "page_file_unreadable": "Impossibile salvare la nota di questo elemento da fare: Cowork non riesce a leggere il file della pagina.",

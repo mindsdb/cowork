@@ -286,6 +286,11 @@
       "pr_head_in_fork": "La branche de cette PR est dans un fork. Corriger ma PR ne pousse que vers une branche du dépôt de {project}.",
       "pr_not_yours": "Cette PR appartient à quelqu’un d’autre : utilisez Revue de PR."
     },
+    "unlinkedTickets": {
+      "not_found": "{ref} est introuvable dans l’équipe Linear de ce projet.",
+      "could_not_check": "Cowork n’a pas pu vérifier {ref}.",
+      "createAgain": "{count, plural, one {Cliquez à nouveau sur Créer pour continuer sans l’associer.} other {Cliquez à nouveau sur Créer pour continuer sans les associer.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "La note de cet élément à faire ne peut pas être enregistrée : le fichier de la page est un lien symbolique.",
       "page_file_unreadable": "La note de cet élément à faire ne peut pas être enregistrée : Cowork ne peut pas lire le fichier de la page.",
