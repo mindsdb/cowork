@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -14,7 +14,9 @@ import { clearPageDraft, flushPageDrafts } from './pageDraft';
 import { PageEditSession, storeOpenPageEdit } from './PageEditor';
 import type { PageDetail, PageSave } from './pages';
 import type { LibraryThread, ReaderThreads } from './threadModel';
-import type { ReaderTray } from './trayReader';
+import { readRenderedSource } from './renderedSource';
+import { usePageTray, type ReaderTray } from './trayReader';
+import type { TraySurface } from './traySurface';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(), authFetch: vi.fn(), BASE: 'http://localhost/api/v1',
@@ -335,4 +337,16 @@ it('stores nothing over a newer version that waits', async () => {
   show({ head: 4, latest: detail(4, BODY + '\nMore.\n') });
   await act(async () => { expect((await storeOpenPageEdit(pageId))?.save).toBe('newer'); });
   expect(state.saves).toEqual([]);
+});
+
+it('places no note on a text of another version than the one it renders', () => {
+  const tray = trayOf();
+  const surface: TraySurface = {
+    scroller: () => null, text: () => ({ version: 5, rendered: readRenderedSource(BODY).rendered }), place: () => ({ range: null, top: null }),
+    selection: () => null, toolbarBox: () => null, clearSelection: () => {}, focus: () => {}, watch: () => () => {}, watchSelection: () => () => {},
+  };
+  const { rerender } = renderHook(({ version }) => usePageTray({ tray, pageId, version, text: BODY, ready: true, surface }), { initialProps: { version: 4 } });
+  expect(tray.onPlaced).not.toHaveBeenCalled();
+  rerender({ version: 5 });
+  expect(tray.onPlaced).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ version: 5 }));
 });

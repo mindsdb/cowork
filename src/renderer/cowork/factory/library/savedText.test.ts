@@ -34,6 +34,8 @@ describe('mapSavedText', () => {
     const cut = PAGE.replace('five ', '');
     expect(mapSavedText(PAGE, cut).toSaved(at(cut, 'Four six'))).toBeNull();
     expect(mapSavedText(PAGE, cut).toSaved(at(cut, 'Four'))).toEqual(at(PAGE, 'Four'));
+    const whole = PAGE.replace('Four five six.\n\n', '');
+    expect(mapSavedText(PAGE, whole).toSaved(at(whole, 'three.\n\nSeven'))).toBeNull();
   });
 
   it('keeps the part of a passage the draft still holds, and none of one it deleted', () => {

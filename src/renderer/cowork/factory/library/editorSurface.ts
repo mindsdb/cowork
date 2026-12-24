@@ -436,4 +436,3 @@ export class EditorSurface implements TraySurface {
     style: (style: TextStyle) => this.run(setTextStyle(style)),
   };
 }
-
