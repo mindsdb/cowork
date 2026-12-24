@@ -1,3 +1,11 @@
+type TaskIds = string[] | Set<string>;
+type Reservation = {
+  cid: string | null;
+  misses?: number;
+  seen?: boolean;
+  lastMissAt?: number;
+};
+
 // Pure selection logic for the per-task message queue drain (ENG-1378).
 //
 // Sending is serialized globally — anton-core runs one turn at a time —
@@ -15,9 +23,14 @@
 // the drain loop. A task in `runningTaskIds` (a set or list) is skipped
 // too: its turn is still running, so its follow-up waits for that turn's
 // own end instead of replacing it.
-export function selectNextQueuedTask(queues, existingTaskIds, preferredTaskId, runningTaskIds) {
-  const exists = (id) => includesId(existingTaskIds, id);
-  const hasQueue = (id) =>
+export function selectNextQueuedTask(
+  queues: Record<string, { paused?: boolean }[]> | null,
+  existingTaskIds: TaskIds,
+  preferredTaskId?: string | null,
+  runningTaskIds?: TaskIds,
+) {
+  const exists = (id: string) => includesId(existingTaskIds, id);
+  const hasQueue = (id: string) =>
     // A paused item (an add-on whose fate is unconfirmed, ENG-4194) waits for
     // the person, so a queue holding only those has nothing to run.
     Array.isArray(queues?.[id]) && queues[id].some((q) => !q?.paused) && exists(id)
@@ -28,7 +41,7 @@ export function selectNextQueuedTask(queues, existingTaskIds, preferredTaskId, r
 }
 
 // Membership in a Set or an array of ids; anything else holds nothing.
-function includesId(ids, id) {
+function includesId(ids: TaskIds | undefined, id: string) {
   if (ids instanceof Set) return ids.has(id);
   return Array.isArray(ids) && ids.includes(id);
 }
@@ -61,14 +74,14 @@ function includesId(ids, id) {
 // Tally `{ cid, misses, seen, lastMissAt }` resets when the task reappears or the
 // slot moves conversations.
 export function reservationReleaseDecision(
-  streamingTaskId,
-  serverInFlightIds,
-  prev,
+  streamingTaskId: string | null | undefined,
+  serverInFlightIds: string[] | null | undefined,
+  prev?: Reservation | null,
   { threshold = 2, unseenThreshold = 4, preflight = false, producedData = false, now = 0, minMissSpacingMs = 4000 } = {},
 ) {
   if (!streamingTaskId) return { cid: null, misses: 0, seen: false, lastMissAt: 0, release: false };
 
-  const sameCid = Boolean(prev) && prev.cid === streamingTaskId;
+  const sameCid = prev?.cid === streamingTaskId;
   const priorMisses = sameCid ? (prev.misses || 0) : 0;
   const priorSeen = sameCid ? Boolean(prev.seen) : false;
   const priorLastMissAt = sameCid ? (prev.lastMissAt || 0) : 0;
@@ -109,7 +122,7 @@ export function reservationReleaseDecision(
 
 // Drop a cid we're still tailing ourselves — its own onDone/onError is the
 // real terminal signal, so a poll miss there is lag, not a finish.
-export function finishedCids(prevIds, nextIds, streamingTaskId) {
+export function finishedCids(prevIds: Iterable<string>, nextIds: Iterable<string>, streamingTaskId?: string | null) {
   const next = new Set(nextIds);
   return [...prevIds].filter((cid) => !next.has(cid) && cid !== streamingTaskId);
 }
@@ -126,7 +139,7 @@ export const RUN_START_PROBE_DELAYS_MS = [500, 1000, 1500, 2000, 3000, 3000, 400
 // What one in-flight probe says about a run started with "Run now": 'running',
 // 'ended' (it started and finished between probes, so it left a buffer), or
 // 'not-started'. The run's conversation is new, so any buffer is this run's.
-export function runStartProbeOutcome(status) {
+export function runStartProbeOutcome(status?: { in_flight?: boolean; has_buffer?: boolean } | null) {
   if (status?.in_flight) return 'running';
   if (status?.has_buffer) return 'ended';
   return 'not-started';
@@ -135,7 +148,7 @@ export function runStartProbeOutcome(status) {
 // `awaiting` maps each run started here to when it was started. Returns the
 // runs a poll that didn't list them should still count as in flight: those the
 // server has never listed, within the grace period.
-export function runsAwaitingTheirStart(awaiting, listedIds, now, graceMs = UNLISTED_RUN_GRACE_MS) {
+export function runsAwaitingTheirStart(awaiting: ReadonlyMap<string, number>, listedIds: Iterable<string>, now: number, graceMs = UNLISTED_RUN_GRACE_MS) {
   const listed = new Set(listedIds);
   return [...awaiting]
     .filter(([cid, startedAt]) => !listed.has(cid) && now - startedAt < graceMs)
@@ -148,7 +161,11 @@ export function runsAwaitingTheirStart(awaiting, listedIds, now, graceMs = UNLIS
 // items first, then the sources in the given order). Falsy source ids and any
 // source equal to `toId` are ignored. Returns the input map unchanged when
 // nothing moves, so the React setState no-ops instead of re-rendering.
-export function mergeQueuesForAdoptedId(queues, fromIds, toId) {
+export function mergeQueuesForAdoptedId<T>(
+  queues: Record<string, T[]>,
+  fromIds: string[],
+  toId?: string | null,
+) {
   // A falsy `toId` would write an unreachable `next[undefined]` key and strand
   // every moved message — the ENG-1378 symptom. The one caller (adoptServerId)
   // already guards against it; keep the pure fn safe on its own too.
