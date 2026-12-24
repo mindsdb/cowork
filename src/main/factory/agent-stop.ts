@@ -673,11 +673,16 @@ export function createAgentStops(deps: StopDependencies) {
     }
   }
 
-  function pollReady(connection: StopConnection, delay = pollMs) {
+  /* `forHolder` polls again for a stopped writer that still holds its branch.
+     Only that poll doubles the wait: every new snapshot polls too, and a burst
+     of them would otherwise take the wait to its limit within moments. */
+  function pollReady(connection: StopConnection, forHolder = false) {
     clearTimeout(readyTimer);
     readyTimer = setTimeout(() => {
-      if (connection.current()) void request(connection, STOP_READY_PATH, {});
-    }, delay);
+      if (!connection.current()) return;
+      if (forHolder) holderRetryMs = Math.min(holderRetryMs * 2, 60_000);
+      void request(connection, STOP_READY_PATH, {});
+    }, forHolder ? holderRetryMs : pollMs);
     readyTimer.unref();
   }
 
@@ -736,9 +741,9 @@ export function createAgentStops(deps: StopDependencies) {
       if (!await releaseHolder(connection, holder)) retryHolder = true;
     }
     if (connection.current()) {
+      if (!retryHolder) holderRetryMs = pollMs;
       if (reply.pending || reply.watches?.length) pollReady(target);
-      else if (retryHolder) pollReady(target, holderRetryMs);
-      holderRetryMs = retryHolder ? Math.min(holderRetryMs * 2, 60_000) : pollMs;
+      else if (retryHolder) pollReady(target, true);
     }
     const results = await dispatched;
     return connection.current() && results.every(result => result.status === 'fulfilled');

@@ -229,6 +229,18 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(3);
   });
 
+  it.each([1, 6])('waits as long for a stopped writer after %i polls in a row, then doubles the wait', async polls => {
+    const h = harness([]);
+    const holder = { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' };
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: false, cleanup_holders: [holder] }));
+    h.releaseStoppedWriter.mockResolvedValue(false);
+    for (let poll = 0; poll < polls; poll++) await h.stops.ready();
+    for (const [wait, tries] of [[4_999, 0], [1, 1], [9_999, 1], [1, 2]]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(polls + tries);
+    }
+  });
+
   it('dispatches a new Stop while another stopped writer waits for cleanup', async () => {
     const h = harness([]);
     h.fetch.mockResolvedValueOnce(Response.json({ commands: [cmd], pending: false, cleanup_holders: [
