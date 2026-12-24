@@ -186,11 +186,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useArtifactAudiences.js": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/hooks/useBootDecisions.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -232,14 +227,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/views/ChannelsView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/views/ChatView.jsx": {
     "react-hooks/immutability": {
       "count": 3
@@ -259,11 +246,6 @@
   "src/renderer/cowork/views/HomeView.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 7
-    }
-  },
-  "src/renderer/cowork/views/settings/BrowserSettingsSection.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/renderer/cowork/views/settings/ConnectComputerModal.tsx": {
