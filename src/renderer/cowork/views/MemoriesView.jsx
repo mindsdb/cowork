@@ -9,7 +9,7 @@ import Ico from '../components/Icons';
 import { Alert, Button } from '../components/ui';
 import { useToastManager } from '../components/ui/Toast';
 import {
-  CollectionState, Fact, Facts, FilterRow, ListGroup, ListItem, PageHeader, SearchInput, useCollectionShortcut,
+  CollectionState, Fact, Facts, FilterRow, ListGroup, ListItem, Page, PageHeader, SearchInput, useCollectionShortcut,
 } from '../components/collection';
 import { ConfirmModal, useConfirm } from '../components/ConfirmModal';
 import ContextFileModal from '../components/project/ContextFileModal';
@@ -30,7 +30,6 @@ import { useTranslation } from '../../lib/i18n';
 // A deployment's brand names the product on the pages where memory is a
 // person's own, so the copy below reads it instead of saying Cowork.
 const PRODUCT_NAME = productName(STOCK_SHORT_NAME);
-const PAGE = 'mx-8 max-sm:mx-3.5';
 // A list that fits on one screen has nothing to search for.
 const SEARCH_FROM = 9;
 
@@ -62,7 +61,7 @@ function readOnlyNote(memory, t) {
 function NothingRemembered() {
   const { t } = useTranslation('library');
   return (
-    <Alert variant="info" title={t('memory.emptyHelp.title')} className={PAGE}>
+    <Alert variant="info" title={t('memory.emptyHelp.title')}>
       <p className="m-0">{t('memory.emptyHelp.body', { product: PRODUCT_NAME })}</p>
       <ul className="my-2 pl-5">
         <li>{t('memory.emptyHelp.profile')}</li>
@@ -175,13 +174,13 @@ export default function MemoriesView({ projects = [] }) {
   };
 
   const loadFailed = loadError && (
-    <RetryAlert message={loadError} onRetry={() => load({ forceFresh: true })} className={`${PAGE} mb-4`} />
+    <RetryAlert message={loadError} onRetry={() => load({ forceFresh: true })} className="mb-4" />
   );
 
   return (
     <>
       {/* Keyed by page, so a memory opens at its top. */}
-      <div key={selected?.path || 'list'} className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
+      <Page key={selected?.path || 'list'}>
         {selected ? (
           <>
             <PageHeader
@@ -202,7 +201,7 @@ export default function MemoriesView({ projects = [] }) {
               )}
             />
             {loadFailed}
-            <div className={`${PAGE} flex flex-col gap-6 max-sm:gap-4`}>
+            <div className="flex flex-col gap-6 max-sm:gap-4">
               <div className="flex flex-col gap-2 empty:hidden">
                 <SharedResourceAttribution resource={selected} />
                 {!canEdit(selected) && <p className="m-0 text-sm text-ink-3" role="note">{readOnlyNote(selected, t)}</p>}
@@ -242,10 +241,9 @@ export default function MemoriesView({ projects = [] }) {
                 onClear={() => setSearch('')}
                 skeleton="group"
                 skeletonCount={3}
-                skeletonClassName={PAGE}
-                empty={{ className: PAGE }}
+                empty={{}}
               >
-                <div className={`${PAGE} flex flex-col gap-6`}>
+                <div className="flex flex-col gap-6">
                   {shown.map((section) => (
                     <ListGroup key={section.files[0].path} title={<h2>{section.name}</h2>}>
                       {section.files.map((memory) => (
@@ -265,7 +263,7 @@ export default function MemoriesView({ projects = [] }) {
             )}
           </>
         )}
-      </div>
+      </Page>
       <ContextFileModal
         open={!!editing}
         startInEditMode

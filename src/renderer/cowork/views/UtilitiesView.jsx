@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, EmptyState } from '../components/ui';
-import { PageHeader as CollectionPageHeader } from '../components/collection';
+import { Page, PageHeader as CollectionPageHeader } from '../components/collection';
 import { copyText } from '../lib/clipboard';
 import { host } from '../../platform/host';
 import {
@@ -26,13 +26,13 @@ export default function UtilitiesView({ onRefreshArtifacts }) {
   }, []);
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto">
+    <Page>
       <CollectionPageHeader title={t('publish.title')} subtitle={t('publish.subtitle')} />
-      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-7 mt-4 max-sm:mx-3.5" style={{ fontSize: 12.5 }}>{status}</Alert>}
+      {status && <Alert variant="danger" role="status" aria-live="polite" className="mb-4" style={{ fontSize: 12.5 }}>{status}</Alert>}
       {data
         ? <PublishView data={data} setData={setData} setStatus={setStatus} onRefreshArtifacts={onRefreshArtifacts} />
         : <EmptyState size="sm" title={t('recipients.loading')} />}
-    </div>
+    </Page>
   );
 }
 
@@ -79,7 +79,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
 
   return (
-    <div className="p-[28px] flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5">
       {!data.publishReady && (
         <Alert variant="warning">
           {t('publish.notReady')}

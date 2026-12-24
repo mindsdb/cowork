@@ -3,8 +3,6 @@
    divider that resizes it beside the chat. The shared page's editor wears the
    same header and banners. */
 
-.doc-pane { border-left: 1px solid var(--line); }
-
 .doc-header {
   display: flex;
   align-items: center;
@@ -23,10 +21,8 @@
    x 80), and its bare stretches drag the window. */
 .doc-root[data-corner='window'] > .doc-header { height: 62px; padding-left: 103px; -webkit-app-region: drag; }
 .doc-root[data-corner='window'] > .doc-header :is(button, a, input) { -webkit-app-region: no-drag; }
-/* Expanded to the main column's edge, with no chat beside it to rule off. The
-   window's corner belongs to the sidebar or the titlebar row above, so the
+/* Expanded to the main column's edge. The window's corner belongs to the sidebar or the titlebar row above, so the
    header keeps its own inset. */
-.doc-pane[data-corner='main'] { border-left-color: transparent; }
 .doc-root[data-corner='main'] > .doc-header { padding-left: 16px; }
 .doc-header__icon { color: var(--ink-3); display: inline-grid; place-items: center; }
 /* Expand or full screen, then close, past a divider, as in the artifact viewer's header

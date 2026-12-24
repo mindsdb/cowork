@@ -6,13 +6,9 @@
 .artifact-pane--side {
   height: 100%;
   background: var(--surface);
-  border-left: 1px solid var(--line);
   container-type: inline-size;
   container-name: artifact-pane;
 }
-/* Expanded to the main column's edge, with no chat beside it to rule off, as
-   an expanded doc (docPane.css). */
-.artifact-pane--side:has(> .artifact-viewer-topbar[data-corner='main']) { border-left-color: transparent; }
 /* Filling the window on a Mac, the header is the window's title bar: its bare
    stretches drag the window, as a doc's do. */
 .artifact-pane--side .artifact-viewer-topbar[data-corner='window'] { -webkit-app-region: drag; }
