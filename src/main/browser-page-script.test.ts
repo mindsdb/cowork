@@ -218,7 +218,8 @@ describe('the isolated-world page read', () => {
       ok: true, handle: { x: 224, y: 492, width: 12, height: 16 }, track: { x: 30, y: 494, width: 200, height: 12 },
     } satisfies SliderTrack);
     expect(track('Stops')).toEqual({ ok: false, reason: 'no_track' });
-    expect(pageWorld(document, world, { kind: 'slider', id: byName['Take-off 2'].id })).toMatchObject({ paired: true, partner: 0 });
+    expect(pageWorld(document, world, { kind: 'slider', id: byName['Take-off 2'].id })).toMatchObject({ paired: true, partner: 0, end: 'max' });
+    expect(pageWorld(document, world, { kind: 'slider', id: byName['Take-off 1'].id })).toMatchObject({ paired: true, partner: 40, end: 'min' });
     expect(pageWorld(document, world, { kind: 'sliderTrack', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 

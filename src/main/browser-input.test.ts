@@ -683,7 +683,10 @@ describe('runStep', () => {
   });
 
   describe('a slider', () => {
-    type Slider = { now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean; paired?: boolean };
+    type Slider = {
+      now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean; paired?: boolean;
+      shows?: (now: number) => string; end?: 'min' | 'max'; partner?: number;
+    };
     /* A slider that moves with the keys the step sends, as Kayak's layover filter does. */
     const sliding = (start: Slider) => {
       const { dbg, page, stepHost } = host();
@@ -704,7 +707,11 @@ describe('runStep', () => {
           else if (key === 'End') now = start.max;
           else now = Math.min(Math.max(now + (moves[key] ?? 0), start.min), start.max);
         }
-        return { ok: true, now, min: start.min, max: start.max, text: `${now} min`, ...(start.paired ? { paired: true as const } : {}) };
+        return {
+          ok: true, now, min: start.min, max: start.max, text: start.shows ? start.shows(now) : `${now} min`,
+          ...(start.paired ? { paired: true as const } : {}),
+          ...(start.end ? { end: start.end, partner: start.partner } : {}),
+        };
       });
       return { dbg, page, stepHost, pressed };
     };
@@ -759,6 +766,87 @@ describe('runStep', () => {
       }
       expect(pressed().length).toBeLessThan(60);
       expect(await page.slider(3)).not.toMatchObject({ now: 700 });
+    });
+
+    describe('set by a time it shows', () => {
+      const clock12 = (minutes: number) => {
+        const m = ((minutes % 1440) + 1440) % 1440;
+        const hour = Math.floor(m / 60);
+        return `${hour % 12 || 12}:${String(m % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+      };
+      const clock24 = (minutes: number) => {
+        const m = minutes % 1440;
+        return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      };
+      // A take-off scale of 0–30 whose numbers map to times unevenly: 10 and 11 are 8:40, 12 is 10:06, no 9:00.
+      const takeOff = (n: number) => (n <= 10 ? n * 52 : n === 11 ? 520 : 606 + (n - 12) * 46);
+      const kayak = (now = 0) => sliding({ now, min: 0, max: 30, step: 1, page: 3, shows: (n) => `Fri ${clock12(takeOff(n))}` });
+      const select = async (stepHost: StepHost, value: string) => runStep(stepHost, step({ action: 'select', element: 599, value }));
+
+      it.each([
+        ['the earliest time not before one the scale lacks', '9:00', 12, 'Fri 10:06 AM'],
+        ['the first number that shows the exact time', '8:40', 10, 'Fri 8:40 AM'],
+        ['the far end for a time past it', '23:59', 30, 'Fri 11:54 PM'],
+        ['its start for a time at or before it', '0:00', 0, 'Fri 12:00 AM'],
+      ])('takes the handle to %s', async (_what, value, number, text) => {
+        const { stepHost, page } = kayak(5);
+        await select(stepHost, value);
+        expect(await page.slider(599)).toMatchObject({ now: number, text });
+        // One focus per move of the handle.
+        expect(vi.mocked(page.focus).mock.calls.length).toBeLessThanOrEqual(6);
+      });
+
+      it('takes a time with AM or PM, 12 AM as midnight and 12 PM as noon', async () => {
+        const half = (n: number) => clock12(n * 30);
+        const noon = sliding({ now: 10, min: 0, max: 47, step: 1, page: 5, shows: half });
+        await select(noon.stepHost, '12:30 PM');
+        expect(await noon.page.slider(599)).toMatchObject({ now: 25, text: '12:30 PM' });
+        const midnight = sliding({ now: 10, min: 0, max: 47, step: 1, page: 5, shows: half });
+        await select(midnight.stepHost, '12:00 AM');
+        expect(await midnight.page.slider(599)).toMatchObject({ now: 0, text: '12:00 AM' });
+      });
+
+      it('reads a scale that runs past midnight as rising', async () => {
+        // 18:00 at 0, every half hour on to 05:30 at 23.
+        const { stepHost, page } = sliding({ now: 0, min: 0, max: 23, step: 1, page: 3, shows: (n) => clock24(18 * 60 + n * 30) });
+        await select(stepHost, '0:30');
+        expect(await page.slider(599)).toMatchObject({ now: 13, text: '00:30' });
+      });
+
+      it('takes a range\'s maximum handle to the latest time not after the one asked, by the second time in its text', async () => {
+        // Every 50 minutes from 6:00; the text shows the range, minimum handle at 2.
+        const at = (n: number) => 360 + n * 50;
+        const { stepHost, page, pressed } = sliding({
+          now: 20, min: 0, max: 20, step: 1, page: 4, paired: true, end: 'max', partner: 2,
+          shows: (n) => `${clock12(at(2))} – ${clock12(at(n))}`,
+        });
+        await select(stepHost, '18:00');
+        expect(await page.slider(599)).toMatchObject({ now: 14, text: '7:40 AM – 5:40 PM' });
+        expect(pressed()).not.toContain('Home');
+      });
+
+      it('refuses a time on a slider whose text shows none, without a key', async () => {
+        const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 1440, step: 10 });
+        await expect(select(stepHost, '9:00')).rejects.toMatchObject({
+          code: 'bad_request',
+          message: 'element 599: this slider doesn\'t show a time; give a number on its scale, 0 to 1440; it is at 0 ("0 min")',
+        });
+        expect(pressed()).toEqual([]);
+      });
+
+      it('ends on a time not before the one asked when the budget runs out', async () => {
+        const { stepHost, page } = kayak(0);
+        // Each look at the clock is 2 s later.
+        let clock = 0;
+        const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 2_000));
+        try {
+          await select(stepHost, '9:00');
+        } finally {
+          now.mockRestore();
+        }
+        const reading = await page.slider(599);
+        expect(reading.ok && takeOff(reading.now)).toBeGreaterThanOrEqual(540);
+      });
     });
 
     it('presses arrows in batches between reads once one arrow showed the step', async () => {

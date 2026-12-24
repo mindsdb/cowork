@@ -210,9 +210,9 @@ export type TypingTarget =
 
 /** A slider's place on its own scale and what the site says it shows.
     `paired`: another handle of the same slider sits beside it (a range),
-    and `partner` is where that one is. */
+    `partner` is where that one is and `end` which end of the range this one sets. */
 export type SliderReading =
-  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number }
+  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number; end?: 'min' | 'max' }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** Where slider `id`'s handle is and the track it moves along, in viewport
@@ -583,10 +583,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     if (!other) return label;
+    const end = rangeEnd(el, other, scale);
+    return label ? `${label} (${end})` : end;
+  };
+
+  /* Which end of a range handle `el` sets, beside its other handle: by value, or by order when both are equal. */
+  const rangeEnd = (el: Element, other: Element, scale: { now: number }): 'min' | 'max' => {
     const its = sliderOf(other);
     const after = (other.compareDocumentPosition(el) & 4) !== 0;
-    const end = (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
-    return label ? `${label} (${end})` : end;
+    return (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
   };
 
   /* The track a slider's handle moves along: the nearest of its parents that
@@ -1654,7 +1659,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
       const other = secondHandle(el, slider);
       const its = other ? sliderOf(other) : null;
-      return other && its ? { ok: true, ...slider, paired: true, partner: its.now } : { ok: true, ...slider };
+      return other && its ? { ok: true, ...slider, paired: true, partner: its.now, end: rangeEnd(el, other, slider) } : { ok: true, ...slider };
     }
     case 'sliderTrack': {
       const el = world.ids.get(request.id);
