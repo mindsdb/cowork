@@ -288,6 +288,22 @@ describe('createComputerNav: act_body', () => {
     expect(nav.confirmSpoken()).toEqual({ ok: false });
   });
 
+  it('a spoken yes holds for the element asked about only: another control with the same label elsewhere is asked again (the review of #2127)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => 0, voiceStepMode: () => true });
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(nav.askSpoken('c2')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    // The next read shows a "Meet" button somewhere else (another row's): not the one asked about.
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, items: TABLE.map((i) => (i.n === 2 ? { ...i, y: 600 } : i)) } } as never);
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    // Moved a little (a re-layout): still the one asked about.
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, items: TABLE.map((i) => (i.n === 2 ? { ...i, y: 220 } : i)) } } as never);
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
+  });
+
   it('Return in a chat app\'s message box is a send: with sending asking, it stops and asks about what the box shows', async () => {
     const t = 0;
     let send = true;

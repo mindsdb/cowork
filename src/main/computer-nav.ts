@@ -736,7 +736,10 @@ export function createComputerNav(deps: NavDeps) {
      main's own confirm asked about. It is made only by main's pill answering
      yes, or by a spoken yes reported while that very question is pending
      (confirm_spoken), and the click it allows uses it up. */
-  type Approval = { table_id: string; n: number; label: string; spoken?: { app: string; until: number } };
+  // `spoken.at`: the element asked about (its role and middle), so a yes holds only for that one across reads.
+  type Approval = { table_id: string; n: number; label: string; spoken?: { app: string; until: number; at?: { role: string; x: number; y: number } } };
+  // How far an element's middle may move between the question and its press (a re-layout, a scroll of a few rows).
+  const SPOKEN_NEAR_PX = 48;
   // What this side typed into a terminal since its last Return there: a Return now would send it.
   const TERM_TYPED_MS = 10 * 60_000;
   let termTyped: { app: string; text: string; at: number } | null = null;
@@ -745,8 +748,10 @@ export function createComputerNav(deps: NavDeps) {
   function takeApproval(item: HelperItem, label: string): boolean {
     // A spoken step's yes holds across the reads between the question and the press (each step reads the window
     // again): the same Send control by its label, in the same app, while it lasts.
+    const at = approval?.spoken?.at;
+    const near = !at || (item.role === at.role && Math.abs(item.x - at.x) <= SPOKEN_NEAR_PX && Math.abs(item.y - at.y) <= SPOKEN_NEAR_PX);
     const ok = !!approval && !!last && approval.label === label && (approval.spoken
-      ? deps.now() <= approval.spoken.until && last.source === 'app' && last.app === approval.spoken.app
+      ? deps.now() <= approval.spoken.until && last.source === 'app' && last.app === approval.spoken.app && near
       : approval.table_id === last.table_id && approval.n === item.n);
     if (ok) approval = null;
     return ok;
@@ -779,7 +784,7 @@ export function createComputerNav(deps: NavDeps) {
     const n = /^c(\d+)$/.exec(target)?.[1];
     const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
     if (!item || !last || last.source !== 'app' || (riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send' && !isMessageBox(last.app, item.role, String(item.name ?? ''), windowTitle([...last.items.values()])))) return { ok: false };
-    pendingAsk = { table_id: last.table_id, n: item.n, label: clip(item.name, MAX_LABEL_CHARS), until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2 } };
+    pendingAsk = { table_id: last.table_id, n: item.n, label: clip(item.name, MAX_LABEL_CHARS), until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2, at: { role: item.role, x: item.x, y: item.y } } };
     approval = null;
     return { ok: true };
   }
