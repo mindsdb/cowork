@@ -936,8 +936,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // "Thank you", "Great", "OK" after a run sent (smoke test 8): the voice answers them; a run takes none of them
       // unless it's working or waiting on its question.
       if (isReaction(words) && !stepLoop.parked() && !stepLoop.running()) return false;
-      // Waiting on "Want me to send it?": a reply that holds it off or changes it is the run's too (smoke test 7).
-      if (stepLoop.asksToSend?.() && words) return true;
+      // Waiting on its question ("Want me to send it?", "Send … to the terminal?"): a reply that holds it off, changes
+      // it or says more than a bare yes is the run's too (smoke test 7; the review of #2127), asked again from there.
+      if ((stepLoop.asksToSend?.() || stepLoop.parked()) && words) return true;
       return confirmReply(words) === 'yes' || isBareAck(words) || RUN_WORDS.test(words);
     },
     /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */

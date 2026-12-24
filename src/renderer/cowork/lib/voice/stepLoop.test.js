@@ -460,7 +460,9 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
   });
 
   it('reads a reply to a confirm: a yes, words asking for the held step even after a no, a bare no, or a no with an instruction', () => {
-    for (const w of ['yes', 'Okay. Send it', 'Okay. Send it Press enter', 'No, you just wrote a message there. Can you just press enter', 'go ahead', 'just hit return']) expect(confirmReply(w), w).toBe('yes');
+    for (const w of ['yes', 'Okay. Send it', 'Okay. Send it Press enter', 'go ahead', 'just hit return', 'Yes please', 'Yeah, do it now']) expect(confirmReply(w), w).toBe('yes');
+    // The review of #2127: a filler yes with a question, a name or more words is a correction (asked again), never a yes.
+    for (const w of ['Okay, what did you type?', 'Yeah, send it to Dana not Kenzie', 'Yes, who is it going to', 'No, you just wrote a message there. Can you just press enter', 'thanks', 'ok send it?']) expect(confirmReply(w), w).toBe('correction');
     for (const w of ['no', 'No.', 'nope, leave it', 'no thanks', 'stop', "No, don't send it", 'cancel']) expect(confirmReply(w), w).toBe('no');
     for (const w of ['No, type it in the other window', 'wait, change the last word to tomorrow']) expect(confirmReply(w), w).toBe('correction');
     expect(confirmReply("don't press enter yet")).toBe('no');
@@ -494,7 +496,9 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       if (last.call.tool === 'ask') return { call: { tool: 'fail', args: { why: 'Waiting on what to type instead.' } }, by: 'planning' };
       return { call: { tool: 'done', args: { evidence: 'value:E1', say: 'Sent it.' } }, by: 'planning' };
     });
-    for (const [reply, sent] of [['Okay. Send it Press enter', 1], ['No, you just wrote a message there. Can you just press enter', 1], ['No, type it in the other window', 0], ['No.', 0]]) {
+    // More than a bare yes ("No, you just wrote a message there. Can you just press enter") is a correction since the
+    // review of #2127: nothing sent on it, the run goes on with it and asks again.
+    for (const [reply, sent] of [['Okay. Send it Press enter', 1], ['No, you just wrote a message there. Can you just press enter', 0], ['No, type it in the other window', 0], ['No.', 0]]) {
       const { t, nav } = terminal();
       const next = server();
       const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...fakeClock() });
@@ -511,7 +515,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         expect(t.calls.filter((c) => c.tool === 'key').map((c) => c.confirmed)).toEqual([false, true]);
       } else expect(t.calls.filter((c) => c.tool === 'key' && c.confirmed)).toEqual([]);
       if (reply === 'No.') expect(line).toBe('OK, I left it.');
-      if (reply.startsWith('No, type')) expect(next.mock.calls.at(-1)[0].corrections).toEqual([reply]);
+      if (reply.startsWith('No, type') || reply.startsWith('No, you')) expect(next.mock.calls.at(-1)[0].corrections).toEqual([reply]);
     }
   });
 
@@ -615,8 +619,12 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       lines.push(await c.say('It is not sent'));
       expect(lines[1]).toBe(`Send "${QUESTION}" to the terminal? Say yes to go ahead.`);
       expect(c.t.returns).toEqual([]);
+      // More than a bare yes (the review of #2127): the run's, never Anton's; nothing sent on it, asked again.
       lines.push(await c.say('Yes, you need to press enter, you need to type that and press enter at the end, the enter key'));
-      expect(lines[2]).toBe(SENT_EARLY);
+      expect(lines[2]).toBe(`Send "${QUESTION}" to the terminal? Say yes to go ahead.`);
+      expect(c.t.returns).toEqual([]);
+      lines.push(await c.say('Yes'));
+      expect(lines[3]).toBe(SENT_EARLY);
       await vi.waitFor(() => expect(c.told).toHaveBeenCalledWith('Claude replied with four experiments.'));
       expect(c.t.returns).toEqual([true]);
       expect(c.actions.ask_anton).not.toHaveBeenCalled();
@@ -624,7 +632,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       expect(lines.slice(0, 2).some((l) => /^sent\b|\bsent\b(?!.*\?)/i.test(l))).toBe(false);
       expect(lines.some((l) => /email|share/i.test(l))).toBe(false);
       expect(c.next.mock.calls.every(([b]) => b.goal === GOAL)).toBe(true);
-      expect(c.next.mock.calls.at(-1)[0].corrections).toEqual(['It is not sent']);
+      expect(c.next.mock.calls.at(-1)[0].corrections).toEqual(['It is not sent', 'Yes, you need to press enter, you need to type that and press enter at the end, the enter key']);
     });
 
     it('smoke test 6 replay: "… and send that" types and sends with no question; a new "type …" mid-watch is a new run that types it', async () => {
@@ -683,7 +691,9 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const holds = [OWNER, 'Yes, wait', 'Yes but change it to tomorrow', 'Yeah, first add a period', 'Okay, hold on', 'Yes, actually no', 'Sure, delete that and type hello instead',
         'Yes, before you send it, fix the typo', "Go ahead, but don't send it yet", 'Send it after I check it', 'Yes, also add the date', 'Yes, scratch that'];
       for (const reply of holds) expect(confirmReply(reply), reply).not.toBe('yes');
-      for (const reply of ['Yes', 'Yes, send it', 'Go ahead', 'Yes, you need to press enter, you need to type that and press enter at the end, the enter key', 'Do it']) expect(confirmReply(reply), reply).toBe('yes');
+      for (const reply of ['Yes', 'Yes, send it', 'Go ahead', 'Do it']) expect(confirmReply(reply), reply).toBe('yes');
+      // More than a bare yes: the run goes on with it and asks again.
+      expect(confirmReply('Yes, you need to press enter, you need to type that and press enter at the end, the enter key')).toBe('correction');
       expect(confirmReply("No, don't send it")).toBe('no');
       expect(confirmReply("Don't send it, delete it first")).toBe('correction');
       expect(sendsToo('type hello and send that')).toBe(true);

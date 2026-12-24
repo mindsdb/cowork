@@ -317,8 +317,6 @@ export function optionSaid(answer, options) {
 
 const YES = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|do it|s[ií]|claro|dale|vale)\b/i;
 const NO = /^\s*(?:no|nope|don'?t|stop|cancel|wait)\b/i;
-// Words that ask for the step the question held ("Can you just press enter", "send it"), not negated.
-const GO_ON = /\b(?:go ahead|do it|send it|submit(?: it)?|run it|(?:press|hit|push|tap)\s+(?:the\s+)?(?:enter|return|send|it)|click (?:it|send))\b/i;
 const NEGATED = /\b(?:don'?t|do not|never|not)\s+(?:\w+\s+)?(?:go|do|send|submit|run|press|hit|push|tap|click)\b/i;
 // Words that hold the step off or change it first: never a yes, whatever yes comes with them.
 const HOLD = /\b(?:before\s+(?:you|it|we|i|sending|that|doing)|after\s+(?:i|you|we)|until|later|in\s+a\s+(?:sec|second|minute|moment)|wait|hold\s+on|hang\s+on|hold\s+off|actually|instead|rather|first|delete|erase|clear|remove|undo|change|edit|fix|rewrite|retype|replace|add|also|as\s+well|but|don'?t|do\s+not|not\s+yet|stop|cancel|never\s*mind|scratch\s+that)\b/i;
@@ -327,19 +325,23 @@ const EDITS = /\b(?:delete|erase|clear|remove|undo|change|edit|fix|rewrite|retyp
 // A no that only stops: nothing after it but these.
 const ONLY_NO = /^(?:no|nope|don'?t|stop|cancel|wait|leave it|never ?mind|forget it|thanks?|thank you|not now|not yet|please|okay|ok|[\s,.!])*$/i;
 
+// A bare yes: nothing but yes words, go-on phrases and fillers ("Okay. Send it", "just hit return", "Yes please").
+const BARE_YES = /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|alright|all right|right|correct|perfect|great|fine|cool|s[ií]|claro|dale|vale|please|thanks?|thank you|now|then|just|go(?:\s+on|\s+ahead)?|do it|send it|submit(?:\s+it)?|run it|that'?s (?:fine|good|right|it)|sounds good|you can|can you|could you|(?:press|hit|push|tap)\s+(?:the\s+)?(?:enter|return|send|it)(?:\s+key)?|click (?:it|send))[\s,.!]*)+$/i;
+// What makes a bare reply a yes at all ("thanks" or "now" alone is not one).
+const YES_CORE = /\b(?:yes|yeah|yep|yup|sure|ok(?:ay)?|alright|all right|correct|perfect|s[ií]|claro|dale|vale|go\s+(?:on|ahead)|do it|send it|submit|run it|sounds good|press|hit|push|tap|click)\b/i;
+
 /**
- * The reply to a confirm: 'yes' (a yes, or words asking for the held step even after a no: "No, you just wrote a
- * message there. Can you just press enter"), 'no' (a no and nothing more), or 'correction' (a no and an instruction:
- * the run goes on with it).
+ * The reply to a confirm: 'yes' (a bare yes or go-on phrase, nothing else), 'no' (a no and nothing more), or
+ * 'correction' (anything else: the run goes on with it and asks again).
  */
 export function confirmReply(text) {
   const words = String(text || '').trim();
-  // A yes counts only when the reply, read whole, approves the step now (smoke test 7: "Yes, before you send it, can
-  // you actually type … delete what you have there" was sent). Holding off, or any change asked for, is a correction:
-  // the run goes on with it and asks again. When in doubt, it asks again; it never sends.
+  // A yes counts only when the reply, read whole, approves the step now and says nothing else (smoke test 7: "Yes,
+  // before you send it, can you actually type … delete what you have there" was sent; the review of #2127: "Okay, what
+  // did you type?" and "Yeah, send it to Dana not Kenzie" were yeses). Holding off, a question, a name or any extra
+  // words is a correction: the run goes on with it and asks again. When in doubt, it asks again; it never sends.
   if (HOLD.test(words)) return ONLY_NO.test(words) || (NEGATED.test(words) && !EDITS.test(words)) ? 'no' : 'correction';
-  if (GO_ON.test(words) && !NEGATED.test(words)) return 'yes';
-  if (YES.test(words) && !NO.test(words)) return 'yes';
+  if (BARE_YES.test(words) && YES_CORE.test(words) && !NO.test(words)) return 'yes';
   if (!NO.test(words)) return 'correction';
   return ONLY_NO.test(words) || NEGATED.test(words) ? 'no' : 'correction';
 }
