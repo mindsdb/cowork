@@ -5,7 +5,7 @@ import {
 import { isolateHistory } from '@codemirror/commands';
 import { ensureSyntaxTree } from '@codemirror/language';
 import {
-  EditorState, Prec, StateEffect, StateField, Text, type Extension, type Transaction, type TransactionSpec,
+  EditorState, Prec, StateEffect, StateField, Text, type Extension, type Line, type Transaction, type TransactionSpec,
 } from '@codemirror/state';
 import {
   Decoration, EditorView, keymap, showTooltip, WidgetType, type Command, type TooltipView, type ViewUpdate,
@@ -15,6 +15,7 @@ import type { SyntaxNode } from '@lezer/common';
 import i18n, { sharedTranslator, useTranslation } from '../../../lib/i18n';
 import { Icon } from '../ui/Icon';
 import { awaitsImageLink } from '../../factory/library/pageImagePaste';
+import { siblingMark, type ListFormat } from './markdownCommands';
 import { mathRanges } from './livePreview/mathSpans';
 import { widgetHost } from './livePreview/widgetHost';
 import { splitLines, withoutLastLineBreak } from './markdownEditorText';
@@ -28,7 +29,7 @@ import { splitLines, withoutLastLineBreak } from './markdownEditorText';
    typing on past the last match, leaves the text as it is. */
 
 /* One block the menu writes. */
-export interface BlockRow {
+interface BlockRow {
   /* The label's key in the `docs` strings. */
   label: string;
   icon: ComponentType<LucideProps>;
@@ -40,22 +41,19 @@ export interface BlockRow {
   caret: number;
   /* More words the filter finds the row by. */
   aliases?: readonly string[];
-  /* A line this block goes on from with no blank line between them, such as
-     a list item for one more item. */
-  joins?: RegExp;
+  /* The list the row adds an item to. Beside an item of that list, it takes
+     the list's own mark and no blank line. */
+  list?: ListFormat;
 }
-
-const BULLET_ITEM = /^[ \t]*[-*+][ \t]/;
-const NUMBERED_ITEM = /^[ \t]*\d{1,9}[.)][ \t]/;
 
 /* The menu's rows, in the order it shows them. */
 export const BLOCK_ROWS: readonly BlockRow[] = [
   { label: 'format.heading', icon: Heading, hint: '##', lines: ['## '], caret: 3 },
-  { label: 'insert.item.bullet', icon: List, hint: '-', lines: ['- '], caret: 2, joins: BULLET_ITEM },
-  { label: 'insert.item.numbered', icon: ListOrdered, hint: '1.', lines: ['1. '], caret: 3, joins: NUMBERED_ITEM },
+  { label: 'insert.item.bullet', icon: List, hint: '-', lines: ['- '], caret: 2, list: 'bulletedList' },
+  { label: 'insert.item.numbered', icon: ListOrdered, hint: '1.', lines: ['1. '], caret: 3, list: 'numberedList' },
   {
     label: 'blocks.checklist', icon: ListTodo, hint: '- [ ]', lines: ['- [ ] '], caret: 6,
-    aliases: ['task', 'to-do'], joins: BULLET_ITEM,
+    aliases: ['task', 'to-do', 'todo', 'checkbox'], list: 'taskList',
   },
   { label: 'blocks.codeBlock', icon: SquareCode, hint: '```', lines: ['```', '', '```'], caret: 4 },
   { label: 'insert.item.quote', icon: TextQuote, hint: '>', lines: ['> '], caret: 2 },
@@ -78,6 +76,15 @@ function matchingRows(query: string): readonly BlockRow[] {
   const english = i18n.getFixedT('en', 'docs');
   return BLOCK_ROWS.filter(row => [translate(row.label), english(row.label), ...(row.aliases ?? [])]
     .some(name => name.toLowerCase().includes(wanted)));
+}
+
+/* The index in `rows` of the row a new filter makes active: the first whose
+   name starts with `query`, so "ta" makes Table active although Checklist,
+   found by "task", comes before it. Without one, the first row. */
+function firstActive(rows: readonly BlockRow[], query: string): number {
+  const wanted = query.toLowerCase();
+  const english = i18n.getFixedT('en', 'docs');
+  return Math.max(0, rows.findIndex(row => [translate(row.label), english(row.label)].some(name => name.toLowerCase().startsWith(wanted))));
 }
 
 /* ---------- When the menu is open ---------- */
@@ -149,7 +156,9 @@ function keptMenu(menu: BlockMenu, tr: Transaction): BlockMenu | null {
   if (tr.newSelection.ranges.length > 1 || !empty) return null;
   if (line.from !== from || !text.startsWith('/') || head !== from + text.length) return null;
   const query = text.slice(1);
-  return query === menu.query ? { ...menu, from } : { from, query, rows: matchingRows(query), active: 0 };
+  if (query === menu.query) return { ...menu, from };
+  const rows = matchingRows(query);
+  return { from, query, rows, active: firstActive(rows, query) };
 }
 
 const blockMenuField = /*@__PURE__*/ StateField.define<BlockMenu | null>({
@@ -176,27 +185,50 @@ function shownMenu(state: EditorState): BlockMenu | null {
    can hold line breaks other than the editor's own. */
 const BLANK_LINE = /^[ \t\r\n]*$/;
 
+/* The line that starts the list item an unindented item under `line` would
+   follow: the outermost item that holds the line, since a nested one ends
+   there. Empty when no item outside a quote holds it. A line that holds
+   another kind of line break parses as one line, so the last line in it
+   answers for itself, as does one the parse can't reach in time. */
+function itemLineAbove(state: EditorState, line: Line): string {
+  const parts = splitLines(line.text);
+  const nearest = parts.at(-1) ?? '';
+  const tree = parts.length > 1 ? null : ensureSyntaxTree(state, line.to, PARSE_BUDGET_MS);
+  if (!tree) return nearest;
+  let item: SyntaxNode | null = null;
+  for (let node: SyntaxNode | null = tree.resolveInner(line.from + Math.max(0, line.text.search(/\S/)), 1); node; node = node.parent) {
+    if (node.name === 'Blockquote') item = null;
+    else if (node.name === 'ListItem') item = node;
+  }
+  return item ? state.doc.lineAt(item.from).text : '';
+}
+
 /* Writes `row` over the "/" and the filter, from `from` to the caret. The
    block takes a blank line above and below where the neighbor line holds
    text, as pageImagePaste's blankLinesAround() gives a dropped image, since
    a line right under a paragraph or a table can join it. A bullet beside a
-   bullet and a number beside a number take none, so a list grows with no
-   gap, and one that uses another marker, such as `*`, starts a new list
-   there. A line break of another kind left on the line would end the
-   block's last line otherwise than the lines above it, so a blank line
-   goes before it. */
-export function insertBlock(state: EditorState, from: number, row: BlockRow): TransactionSpec {
+   bullet and a number beside a number take none, and they take the list's
+   own mark, such as `*` or `4)`, so the list grows by one item with no gap.
+   Indented text below a list row still becomes part of its item, as
+   Markdown reads it across a blank line too. A line break of another kind
+   left on the line would end the block's last line otherwise than the lines
+   above it, so a blank line goes before it. */
+function insertBlock(state: EditorState, from: number, row: BlockRow): TransactionSpec {
   const { doc, selection } = state;
   const line = doc.lineAt(from);
   const to = selection.main.head;
-  const above = line.number > 1 ? doc.line(line.number - 1).text : '';
+  const above = line.number > 1 ? doc.line(line.number - 1) : null;
   const below = line.number < doc.lines ? doc.line(line.number + 1).text : '';
-  const apart = (text: string, nearest: string) => !BLANK_LINE.test(text) && !row.joins?.test(nearest);
-  const blankAbove = apart(above, splitLines(above).at(-1) ?? '');
-  const blankBelow = to < line.to || apart(below, below);
+  const textAbove = above !== null && !BLANK_LINE.test(above.text);
+  const markAbove = row.list && textAbove ? siblingMark(itemLineAbove(state, above), 'after', row.list) : null;
+  const markBelow = row.list ? siblingMark(below, 'before', row.list) : null;
+  const mark = markAbove ?? (to < line.to ? null : markBelow);
+  const blankAbove = textAbove && markAbove === null;
+  const blankBelow = to < line.to || (markBelow === null && !BLANK_LINE.test(below));
+  const lines = mark === null ? row.lines : [mark];
   return {
-    changes: { from, to, insert: Text.of([...(blankAbove ? [''] : []), ...row.lines, ...(blankBelow ? [''] : [])]) },
-    selection: { anchor: from + (blankAbove ? 1 : 0) + row.caret },
+    changes: { from, to, insert: Text.of([...(blankAbove ? [''] : []), ...lines, ...(blankBelow ? [''] : [])]) },
+    selection: { anchor: from + (blankAbove ? 1 : 0) + (mark?.length ?? row.caret) },
     /* An undo step of its own, so an undo of the text typed next leaves the
        block, and one more brings back the "/" and the filter. */
     annotations: isolateHistory.of('full'),
@@ -235,12 +267,15 @@ const dismiss: Command = (view) => {
 };
 
 /* Ahead of every other key binding of the editor, since the arrows, Enter
-   and Tab each do something else in the text. Each key falls through while
+   and Tab each do something else in the text. Ctrl-N and Ctrl-P are a Mac's
+   arrows, as in caretRules. Each key falls through while
    no menu shows. Escape stops here while one does, so the page around the
    editor doesn't close with the menu. */
 const menuKeys = /*@__PURE__*/ Prec.highest(/*@__PURE__*/ keymap.of([
   { key: 'ArrowDown', run: /*@__PURE__*/ moveActive(1) },
   { key: 'ArrowUp', run: /*@__PURE__*/ moveActive(-1) },
+  { mac: 'Ctrl-n', run: /*@__PURE__*/ moveActive(1) },
+  { mac: 'Ctrl-p', run: /*@__PURE__*/ moveActive(-1) },
   { key: 'Enter', run: chooseActive },
   { key: 'Tab', run: chooseActive },
   { key: 'Escape', run: dismiss, stopPropagation: true },

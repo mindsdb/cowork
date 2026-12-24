@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { isolateHistory, redo, undo } from '@codemirror/commands';
 import * as language from '@codemirror/language';
-import { EditorView } from '@codemirror/view';
+import { EditorView, keymap } from '@codemirror/view';
 
 /* Lets one test stand for a page too long to parse in the menu's budget. */
 vi.mock('@codemirror/language', async (importOriginal) => {
@@ -247,9 +247,21 @@ describe('writing a block', () => {
     ['between a table and a paragraph', '| a |\n| - |\n‸\nText', 'Quote', '| a |\n| - |\n\n> ‸\n\nText'],
     ['beside a line of spaces', 'Text\n  \n‸\n\t\nText', 'Quote', 'Text\n  \n> ‸\n\t\nText'],
     ['a bullet under a bullet', '- a\n‸', 'Bulleted list', '- a\n- ‸'],
-    ['a checklist item under a bullet', '* a\n‸', 'Checklist', '* a\n- [ ] ‸'],
+    ['a checklist item under a bullet', '* a\n‸', 'Checklist', '* a\n* [ ] ‸'],
+    ['a bullet under a checked item', '- [x] a\n‸', 'Bulleted list', '- [x] a\n- ‸'],
+    ['a bullet between two starred items', '* a\n‸\n* b', 'Bulleted list', '* a\n* ‸\n* b'],
+    ['a bullet over a starred item', '‸\n* b', 'Bulleted list', '* ‸\n* b'],
+    ['a number under the third of a list', '3) c\n‸', 'Numbered list', '3) c\n4) ‸'],
+    ['a number under a nested list', '1. a\n   1. b\n   2. c\n‸', 'Numbered list', '1. a\n   1. b\n   2. c\n2. ‸'],
+    ['a number under a bullet nested in a number', '1. a\n   - b\n‸', 'Numbered list', '1. a\n   - b\n2. ‸'],
+    ['a bullet under a bullet nested in a number', '1. a\n   - b\n‸', 'Bulleted list', '1. a\n   - b\n\n- ‸'],
+    ['a bullet under the second line of an item', '* a\nmore\n‸', 'Bulleted list', '* a\nmore\n* ‸'],
+    ['a bullet under a quoted item', '> - a\n‸', 'Bulleted list', '> - a\n\n- ‸'],
+    ['a bullet under a dash still being typed', '-\n‸', 'Bulleted list', '-\n\n- ‸'],
     ['a bullet under a numbered item', '1. a\n‸', 'Bulleted list', '1. a\n\n- ‸'],
-    ['a numbered item over one', '‸\n2) b', 'Numbered list', '1. ‸\n2) b'],
+    ['a numbered item over a second one', '‸\n2) b', 'Numbered list', '1) ‸\n2) b'],
+    ['a numbered item over a later one', '‸\n5. b', 'Numbered list', '4. ‸\n5. b'],
+    ['a numbered item over a first one', '‸\n1. b', 'Numbered list', '1. ‸\n1. b'],
     ['a numbered item under a bullet', '- a\n‸', 'Numbered list', '- a\n\n1. ‸'],
     ['a heading under a bullet', '- a\n‸', 'Heading', '- a\n\n## ‸'],
     ['a bullet under a rule', '---\n‸', 'Bulleted list', '---\n\n- ‸'],
@@ -257,6 +269,32 @@ describe('writing a block', () => {
     const { view, editor } = open(text, { frontmatter: false });
     type(view, '/');
     expect(choose(view, editor, name)).toBe(written);
+  });
+
+  it.each([
+    ['1. a\n2. b\n3. c\n‸', 'Numbered list'],
+    ['3) c\n‸', 'Numbered list'],
+    ['‸\n2) b', 'Numbered list'],
+    ['* a\n‸\n* b', 'Bulleted list'],
+    ['+ a\n‸', 'Checklist'],
+    ['1. a\n   - b\n‸', 'Numbered list'],
+  ])('keeps one list where a list row joins it: %j and %s', (text, name) => {
+    const { view, editor } = open(text);
+    type(view, '/');
+    choose(view, editor, name);
+    type(view, 'x');
+    const page = language.ensureSyntaxTree(view.state, view.state.doc.length, 5_000)?.topNode;
+    expect([...(page?.getChildren('BulletList') ?? []), ...(page?.getChildren('OrderedList') ?? [])]).toHaveLength(1);
+  });
+
+  it('leaves indented text below a list row to the item, as Markdown reads it across a blank line', () => {
+    const { view, editor } = open('‸\n    more');
+    type(view, '/');
+    expect(choose(view, editor, 'Bulleted list')).toBe('- ‸\n\n    more');
+    type(view, 'x');
+    const tree = language.ensureSyntaxTree(view.state, view.state.doc.length, 5_000);
+    expect(tree?.topNode.getChildren('CodeBlock')).toHaveLength(0);
+    expect(tree?.topNode.getChild('BulletList')?.to).toBe(view.state.doc.length);
   });
 
   it.each([
@@ -329,7 +367,9 @@ describe('writing a block', () => {
           const written = editor.getText();
           expect(written.startsWith(`${above}\n`)).toBe(true);
           expect(written.endsWith(`\n${below}`)).toBe(true);
-          expect(written.slice(above.length + 1, written.length - below.length - 1).trim()).toBe(row.lines.join('\n').trim());
+          /* A numbered item goes on from the "1." above it. */
+          const lines = row.list === 'numberedList' && above === '1. a' ? ['2.'] : row.lines;
+          expect(written.slice(above.length + 1, written.length - below.length - 1).trim()).toBe(lines.join('\n').trim());
           act(() => { undo(view); });
         }
         expect(editor.getText()).toBe(`${above}\n/\n${below}`);
@@ -380,12 +420,27 @@ describe('filtering', () => {
   it.each([
     ['task', ['Checklist']],
     ['to-do', ['Checklist']],
+    ['todo', ['Checklist']],
+    ['checkbox', ['Checklist']],
     ['mermaid', ['Diagram']],
     ['code b', ['Code block']],
   ])('finds a row by "%s"', (query, found) => {
     const { view } = open('');
     type(view, `/${query}`);
     expect(rows()).toEqual(found);
+  });
+
+  it.each([
+    ['ta', 'Table'],
+    ['i', 'Image'],
+    ['T', 'Table'],
+    ['co', 'Code block'],
+    ['list', 'Bulleted list'],
+    ['task', 'Checklist'],
+  ])('makes the first row whose name starts with "%s" active, or the first row', (query, name) => {
+    const { view } = open('');
+    type(view, `/${query}`);
+    expect(activeRow()).toBe(name);
   });
 
   it('starts from the first row again when the filter changes, and only then', () => {
@@ -442,6 +497,21 @@ describe('keys in the open menu', () => {
     expect(activeRow()).toBe('Image');
     press(view, 'ArrowDown');
     expect(activeRow()).toBe('Heading');
+    expect(caret(view)).toBe(1);
+  });
+
+  it('moves with Ctrl-N and Ctrl-P on a Mac, ahead of the keys that move the caret', () => {
+    const { view } = open('');
+    type(view, '/');
+    const pressMac = (key: string) => {
+      const run = view.state.facet(keymap).flat().find(binding => binding.mac === key)?.run;
+      act(() => { expect(run?.(view)).toBe(true); });
+    };
+    pressMac('Ctrl-n');
+    expect(activeRow()).toBe('Bulleted list');
+    pressMac('Ctrl-p');
+    pressMac('Ctrl-p');
+    expect(activeRow()).toBe('Image');
     expect(caret(view)).toBe(1);
   });
 
