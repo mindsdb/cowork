@@ -1843,6 +1843,25 @@ describe('typing into a terminal, and the clipboard', () => {
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
   });
 
+  it("the classic path: main's confirm about a terminal's Return holds a yes for it (the pill's, or a spoken one), once", async () => {
+    // The review of #2127 (item 5): confirm() kept a question only for c<n> targets, so a yes about 'terminal' approved nothing.
+    for (const spoken of [false, true]) {
+      const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+      ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
+      ops.confirm.mockResolvedValue(spoken ? { ok: true, approved: false, reason: 'cancel' } : { ok: true, approved: true, reason: 'approve' });
+      const nav = createComputerNav(deps);
+      await nav.observe('Terminal');
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }] })).toMatchObject({ ok: true });
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "ship it" to the terminal', target: 'terminal' });
+      expect((await nav.confirm('Send "ship it" to the terminal?', 'terminal')).approved).toBe(!spoken);
+      if (spoken) expect(nav.confirmSpoken()).toEqual({ ok: true });
+      // The step reads the window again before the key: the yes still holds for that terminal, once.
+      await nav.observe('Terminal');
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }), String(spoken)).toMatchObject({ ok: true });
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'again' }, { op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "again" to the terminal' });
+    }
+  });
+
   it("copies a field's text, never a password's; sets and reads the clipboard", async () => {
     const { nav, ops, board } = setup();
     await nav.observe('Terminal');

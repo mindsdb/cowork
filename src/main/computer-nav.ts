@@ -960,8 +960,13 @@ export function createComputerNav(deps: NavDeps) {
     const item = last?.source === 'app' ? asked : undefined;
     const at = item && last?.source === 'app' ? { x: item.x, y: item.y, frame_seq: last.frame_seq } : null;
     const countdown = Math.round(Math.min(MAX_VOICE_COUNTDOWN_S, Math.max(MIN_VOICE_COUNTDOWN_S, countdownS)));
-    // What this question is about, for one approval: none without an item in the table.
-    pendingAsk = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS), until: deps.now() + (countdown + 5) * 1000 } : null;
+    // What this question is about, for one approval: an item in the table, or a terminal's Return (guardKey's target
+    // 'terminal', what was typed there: held by its app across the reads before the key, as askSpoken holds it);
+    // none otherwise.
+    const until = deps.now() + (countdown + 5) * 1000;
+    pendingAsk = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS), until }
+      : target === 'terminal' && last?.source === 'app' ? { table_id: last.table_id, n: -1, label: 'terminal', until, spoken: { app: last.app, until: until + VOICE_ASK_MS } }
+        : null;
     approval = null;
     try {
       const answer = await computer.ops.confirm({
