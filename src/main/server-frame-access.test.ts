@@ -1,8 +1,9 @@
 import { EventEmitter } from 'events';
 import { describe, expect, it } from 'vitest';
 
+import { PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import { disposedFrame as disposedFrameWithId } from './__fixtures__/guarded-frames';
-import type { GuardedFrame } from './document-preview-guard';
+import { guardDocumentPreviewFrames, type GuardedFrame } from './document-preview-guard';
 import { createServerFrameAccess, type FrameAccess } from './server-frame-access';
 
 const SERVER = 'http://127.0.0.1:26866';
@@ -100,6 +101,37 @@ describe('what a frame may do', () => {
   });
 });
 
+describe('a frame that takes the project preview name', () => {
+  const ASSET = '/api/v1/projects/preview-asset/t1/report.html';
+
+  /* The real guard and frame access on one window, as app.ts wires them. */
+  function wire() {
+    const contents = Object.assign(new EventEmitter(), { id: MAIN_ID });
+    const guard = guardDocumentPreviewFrames(contents);
+    const access = createServerFrameAccess({ inProjectHtmlPreview: (f) => guard.mayReadPreviewAssets(f) });
+    access.attachShellWindow(contents);
+    const top = frame(null);
+    const create = (parent: GuardedFrame, name = ''): GuardedFrame => {
+      const created = frame(parent, name);
+      contents.emit('frame-created', {}, { frame: created });
+      return created;
+    };
+    return { access, top, create };
+  }
+
+  it('reads preview assets directly under the top-level frame', () => {
+    const { access, top, create } = wire();
+    const preview = create(top, PROJECT_HTML_PREVIEW_FRAME_NAME);
+    expect(lets(access.accessFor(preview, MAIN_ID), 'GET', ASSET)).toBe(true);
+  });
+
+  it('is refused preview assets when nested under an unregistered frame', () => {
+    const { access, top, create } = wire();
+    const nested = create(create(top), PROJECT_HTML_PREVIEW_FRAME_NAME);
+    expect(lets(access.accessFor(nested, MAIN_ID), 'GET', ASSET)).toBe(false);
+  });
+});
+
 describe('a registered artifact frame', () => {
   it("reads its own draft and its own revisions' files, and nothing else", () => {
     const { access, mount } = setup();
@@ -137,14 +169,6 @@ describe('a registered artifact frame', () => {
     const snapshot = access.accessFor(mount(`${SERVER}/api/v1/artifacts/preview-asset/t1/index.html`), MAIN_ID);
     expect(lets(snapshot, 'GET', '/api/v1/artifacts/preview-asset/t1/a.png')).toBe(true);
     expect(lets(snapshot, 'GET', '/api/v1/artifacts/preview-asset/t2/a.png')).toBe(false);
-  });
-
-  it('sends anything to its own proxy prefix only', () => {
-    const { access, mount } = setup();
-    const app = access.accessFor(mount(`${SERVER}/api/v1/artifacts/proxy/p1/`), MAIN_ID);
-    expect(lets(app, 'POST', '/api/v1/artifacts/proxy/p1/api/items')).toBe(true);
-    expect(lets(app, 'DELETE', '/api/v1/artifacts/proxy/p1/api/items/3')).toBe(true);
-    expect(lets(app, 'GET', '/api/v1/artifacts/proxy/p2/')).toBe(false);
   });
 
   it('passes its access to every frame inside it', () => {
@@ -194,6 +218,7 @@ describe('registration', () => {
 
   it.each([
     ['a URL that names no artifact route', `${SERVER}/api/v1/conversations`],
+    ["a fullstack app's proxy route", `${SERVER}/api/v1/artifacts/proxy/p1/`],
     ['a published app', 'https://apps.example.com/_t/credential/'],
     ['a draft URL with an escaped slash', `${SERVER}/api/v1/artifacts/drafts/local%2Fa1/x/index.html`],
     ['a draft URL with no artifact', `${SERVER}/api/v1/artifacts/drafts/local/`],

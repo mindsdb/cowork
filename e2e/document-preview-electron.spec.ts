@@ -1,15 +1,21 @@
 import { createHash, randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { expect, test, type Frame } from '@playwright/test';
 import type { WebPreferences } from 'electron';
 
-import { PREVIEW_FRAME_NAME } from '../src/shared/document-preview';
+import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../src/shared/document-preview';
 import { buildPreviewSrcdoc, PREVIEW_SANDBOX, previewFramePolicy } from '../src/renderer/cowork/preview/frameDocument';
 import {
   launchPreviewHost,
   loadTokenFrames,
   mountFrame,
   requestingDocument,
+  startFakeListener,
   startTokenServer,
+  type FakeListener,
   type PreviewHost,
   type RecordedRequest,
   type TokenServer,
@@ -30,8 +36,17 @@ import {
  * policy, which exercises the main process's rule alone. Artifact frames get
  * the token only when the host page registered them (server-frame-access.ts),
  * and only on their own artifact's routes; any other frame's request to the
- * server is cancelled.
+ * server is cancelled. A second loopback server stands in for the preview
+ * listener, whose frames load from <label>.localhost on a port of its own.
  */
+
+/* The policy the window's own page sets, which its srcdoc frames inherit. */
+function shellPolicy(): string {
+  const html = fs.readFileSync(path.resolve('src/renderer/index.html'), 'utf8');
+  const policy = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1];
+  if (!policy) throw new Error('src/renderer/index.html has no Content-Security-Policy meta');
+  return policy;
+}
 
 /* The script the preview frame runs. Its policy allows it by its hash. */
 const PREVIEW_SCRIPT = 'document.documentElement.dataset.previewScript = "ran";';
@@ -447,5 +462,226 @@ test.describe('the navigation guard', () => {
 
     expect((await host.record()).initiated.filter((record) => record.url === url)).toEqual([{ url, initiator: PREVIEW_FRAME_NAME }]);
     expect(pathsUnder('/nav/started')).toEqual([]);
+  });
+});
+
+test.describe('preview listener frames', () => {
+  let listener: FakeListener;
+
+  test.beforeAll(async () => {
+    listener = await startFakeListener();
+  });
+
+  test.afterAll(async () => {
+    await listener?.close();
+  });
+
+  const listenerUrl = (label: string, file: string) => `http://${label}.localhost:${listener.port}/_t/${label}/${file}`;
+
+  function mountListenerFrame(id: string, label: string, file: string): Promise<Frame> {
+    return mountFrame(host.page, { id, sandbox: 'allow-scripts', src: listenerUrl(label, file) });
+  }
+
+  test('keeps preview listener frames apart', async () => {
+    await mountListenerFrame('listener-a', 'a1', 'a.html');
+    await mountListenerFrame('listener-b', 'b2', 'b.html');
+
+    const processes = await host.app.evaluate(({ BrowserWindow }, urls) => {
+      const { mainFrame } = BrowserWindow.getAllWindows()[0].webContents;
+      const of = (url: string) => mainFrame.framesInSubtree.find((candidate) => candidate.url === url)?.osProcessId;
+      return { main: mainFrame.osProcessId, a: of(urls.a), b: of(urls.b) };
+    }, { a: listenerUrl('a1', 'a.html'), b: listenerUrl('b2', 'b.html') });
+    expect(processes.a).toBeGreaterThan(0);
+    expect(processes.b).toBeGreaterThan(0);
+    expect(processes.a).not.toBe(processes.main);
+    expect(processes.b).not.toBe(processes.main);
+    expect(processes.a).not.toBe(processes.b);
+
+    const navigation = { authorization: false, proof: false, secFetchSite: 'cross-site', secFetchDest: 'iframe' };
+    const mounted = ['/_t/a1/a.html', '/_t/b2/b.html'];
+    expect(listener.requests.filter((request) => mounted.includes(request.path))).toEqual([
+      { ...navigation, host: `a1.localhost:${listener.port}`, path: '/_t/a1/a.html' },
+      { ...navigation, host: `b2.localhost:${listener.port}`, path: '/_t/b2/b.html' },
+    ]);
+  });
+
+  test("keeps two fullstack apps' storage, cookies and documents apart", async () => {
+    const sandbox = 'allow-scripts allow-same-origin allow-popups allow-forms allow-modals';
+    const mountApp = (label: string) => mountFrame(host.page, { id: `frame-${label}`, sandbox, src: listenerUrl(label, 'app.html') });
+    const first = await mountApp('app1');
+    const second = await mountApp('app2');
+
+    const cookie = 'login=first; Path=/; SameSite=None; Secure';
+    expect(await first.evaluate((value) => {
+      localStorage.setItem('owner', 'first');
+      document.cookie = value;
+      document.cookie = `shared=first; Domain=localhost; Path=/; SameSite=None; Secure`;
+      return [localStorage.getItem('owner'), document.cookie];
+    }, cookie)).toEqual(['first', 'login=first']);
+
+    expect(await second.evaluate(() => {
+      const read = (get: () => unknown) => { try { return get(); } catch (error) { return (error as Error).name; } };
+      const siblings = Array.from({ length: window.parent.frames.length }, (_, i) => window.parent.frames[i]).filter((frame) => frame !== window);
+      return {
+        owner: localStorage.getItem('owner'),
+        cookie: document.cookie,
+        siblings: [...new Set(siblings.map((frame) => read(() => frame.localStorage.getItem('owner'))))],
+      };
+    })).toEqual({ owner: null, cookie: '', siblings: ['SecurityError'] });
+
+    const processes = await host.app.evaluate(({ BrowserWindow }, urls) => {
+      const { mainFrame } = BrowserWindow.getAllWindows()[0].webContents;
+      return urls.map((url) => mainFrame.framesInSubtree.find((candidate) => candidate.url === url)?.osProcessId);
+    }, [listenerUrl('app1', 'app.html'), listenerUrl('app2', 'app.html')]);
+    expect(processes[0]).toBeGreaterThan(0);
+    expect(processes[1]).toBeGreaterThan(0);
+    expect(processes[0]).not.toBe(processes[1]);
+
+    /* A sandboxed frame inside the app still reads the app's API. */
+    const nested = await first.evaluate((url) => new Promise((resolve) => {
+      window.addEventListener('message', (event) => resolve(event.data), { once: true });
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.srcdoc = `<script>fetch('${url}').then((r) => r.status, (e) => e.name).then((v) => parent.postMessage(v, '*'))</script>`;
+      document.body.append(frame);
+    }), listenerUrl('app1', 'data.json'));
+    expect(nested).toBe(200);
+
+    const probe = '/api/v1/app-probe';
+    const fetched = await first.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => 'sent', (error: Error) => error.name), `${server.origin}${probe}`);
+    expect(fetched).toBe('TypeError');
+    expect(requestsUnder(probe)).toEqual([]);
+  });
+
+  test('a preview listener frame never reaches the API port', async () => {
+    const probe = '/api/v1/listener-probe/';
+    const frame = await mountListenerFrame('listener-probe', 'a1', 'probe.html');
+
+    const fetched = await frame.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => 'sent', (error: Error) => error.name), `${server.origin}${probe}f`);
+    expect(fetched).toBe('TypeError');
+    await frame.evaluate((url) => {
+      new Image().src = `${url}img`;
+      const nested = document.createElement('iframe');
+      nested.src = `${url}nested`;
+      document.body.append(nested);
+    }, `${server.origin}${probe}`);
+
+    /* The listener saw all three and cancelled them, so none reached the server. */
+    await expect.poll(() => listenedUnder(probe)).toEqual([`${probe}f`, `${probe}img`, `${probe}nested`]);
+    expect(requestsUnder(probe)).toEqual([]);
+
+    await frame.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => undefined), listenerUrl('a1', 'pic.png'));
+    expect(listener.requests.filter((request) => request.path === '/_t/a1/pic.png')).toEqual([
+      expect.objectContaining({ authorization: false, proof: false, secFetchSite: expect.any(String) }),
+    ]);
+  });
+
+  /* The host page has no policy, so the srcdoc carries the one it would inherit
+     from the window's page. */
+  function mountBasedSrcdoc(label: string, policy: string): Promise<Frame> {
+    return mountFrame(host.page, {
+      id: `srcdoc-listener-${label}`,
+      sandbox: 'allow-scripts',
+      srcdoc: `<meta http-equiv="Content-Security-Policy" content="${policy}"><base href="${listenerUrl(label, '')}"><p>x</p>`,
+    });
+  }
+
+  const fetchData = (frame: Frame) => frame.evaluate(() => fetch('data.json').then((r) => r.status, (error: Error) => error.name));
+
+  test('a srcdoc frame based on the preview listener reads it without the bearer', async () => {
+    const frame = await mountBasedSrcdoc('s1', shellPolicy());
+
+    expect(await fetchData(frame)).toBe(200);
+    expect(listener.requests.filter((request) => request.path === '/_t/s1/data.json')).toEqual([{
+      host: `s1.localhost:${listener.port}`,
+      path: '/_t/s1/data.json',
+      authorization: false,
+      proof: false,
+      secFetchSite: 'cross-site',
+      secFetchDest: 'empty',
+    }]);
+
+    /* The policy's img-src leaves the listener out. */
+    const image = await frame.evaluate(() => new Promise<{ event: string; src: string }>((resolve) => {
+      const element = new Image();
+      element.onload = element.onerror = (event) => resolve({ event: (event as Event).type, src: element.src });
+      element.src = 'pic.png';
+    }));
+    expect(image).toEqual({ event: 'error', src: listenerUrl('s1', 'pic.png') });
+    expect(listener.requests.filter((request) => request.path === '/_t/s1/pic.png')).toEqual([]);
+
+    const probe = '/api/v1/listener-probe/srcdoc';
+    const fetched = await frame.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => 'sent', (error: Error) => error.name), `${server.origin}${probe}`);
+    expect(fetched).toBe('TypeError');
+    await expect.poll(() => listenedUnder(probe)).toEqual([probe]);
+    expect(requestsUnder(probe)).toEqual([]);
+  });
+
+  test('a srcdoc frame cannot fetch the preview listener without connect-src allowing it', async () => {
+    const policy = shellPolicy();
+    const without = policy.replaceAll(' http://*.localhost:*', '');
+    expect(without).not.toBe(policy);
+    const frame = await mountBasedSrcdoc('s2', without);
+
+    expect(await fetchData(frame)).toBe('TypeError');
+    expect(listener.requests.filter((request) => request.path.startsWith('/_t/s2/'))).toEqual([]);
+  });
+
+  test('gives a project-preview name on a frame nested in a listener frame no token', async () => {
+    const asset = '/api/v1/projects/preview-asset/e2e/nested-name.html';
+    const frame = await mountListenerFrame('listener-named', 'a1', 'named.html');
+
+    await frame.evaluate(({ name, src }) => {
+      const nested = document.createElement('iframe');
+      nested.name = name;
+      nested.src = src;
+      document.body.append(nested);
+    }, { name: PROJECT_HTML_PREVIEW_FRAME_NAME, src: `${server.origin}${asset}` });
+
+    await expect.poll(() => listenedUnder(asset)).toEqual([asset]);
+    expect(requestsUnder(asset)).toEqual([]);
+  });
+
+  test('does not send a preview listener request through a proxy', async () => {
+    const proxied: string[] = [];
+    const proxy = http.createServer((req, res) => {
+      proxied.push(req.url ?? '');
+      res.writeHead(200, { 'content-type': 'text/html' }).end('<p>proxy</p>');
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const setRouteGate = (on: boolean) => host.app.evaluate((_electron, value) => {
+      (globalThis as unknown as { previewHost: { routeGate: boolean } }).previewHost.routeGate = value;
+    }, on);
+
+    try {
+      await host.app.evaluate(async ({ BrowserWindow }, port) => {
+        const { session } = BrowserWindow.getAllWindows()[0].webContents;
+        await session.setProxy({ proxyRules: `http=127.0.0.1:${port}`, proxyBypassRules: '<-loopback>' });
+        await session.closeAllConnections();
+      }, (proxy.address() as AddressInfo).port);
+
+      /* Premise: with the gate off, this proxy setting takes a listener request. */
+      await mountListenerFrame('listener-proxied', 'a1', 'proxied.html');
+      expect(proxied).toContain(listenerUrl('a1', 'proxied.html'));
+
+      await setRouteGate(true);
+      await mountListenerFrame('listener-held', 'a1', 'held.html');
+
+      expect((await host.record()).listenerCalls.map((call) => call.path)).toContain('/_t/a1/held.html');
+      await expect.poll(async () => (await host.record()).proxyRefusals).toBeGreaterThanOrEqual(1);
+      expect(proxied).not.toContain(listenerUrl('a1', 'held.html'));
+      expect(listener.requests.filter((request) => request.path.startsWith('/_t/a1/held') || request.path.startsWith('/_t/a1/proxied'))).toEqual([]);
+    } finally {
+      await setRouteGate(false);
+      await host.app.evaluate(async ({ BrowserWindow }) => {
+        const { session } = BrowserWindow.getAllWindows()[0].webContents;
+        await session.setProxy({ mode: 'direct' });
+        await session.closeAllConnections();
+      });
+      await new Promise<void>((resolve) => {
+        proxy.close(() => resolve());
+        proxy.closeAllConnections();
+      });
+    }
   });
 });

@@ -65,6 +65,7 @@ import CustomizeView from './views/CustomizeView';
 import SettingsView from './views/settings/SettingsView';
 import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
+import MemoriesView from './views/MemoriesView';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
 import CompareView, { startComparison } from './views/CompareView';
@@ -84,6 +85,7 @@ import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint
 import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
+import { disconnectPrompt } from './components/connector/ConnectionCard';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
 import { applyConnectorTestEvent } from './components/datavault/connectorTestStore';
 import { handleArtifactCheckEvent } from './lib/artifactCheck';
@@ -588,13 +590,6 @@ function describeReferenceAttachments(reference, notionTexts) {
   return [describeGoogleDriveReferenceFiles(reference), describeNotionReferencePages(reference, notionTexts)]
     .filter(Boolean).join('\n\n');
 }
-
-const ACCENT_VARS = {
-  aqua:  {},
-  ocean: { '--primary-700': '#276F86', '--primary-600': '#3796B3', '--primary-500': '#53AECA', '--primary-400': '#48BEE3', '--primary-300': '#71CDE9', '--primary-50': '#E2F5FD' },
-  sage:  { '--primary-700': '#3D6159', '--primary-600': '#4D7A70', '--primary-500': '#5D9287', '--primary-400': '#78BAAC', '--primary-300': '#84CCBD', '--primary-50': '#D3F9F0' },
-  stone: { '--primary-700': '#3A464B', '--primary-600': '#55666D', '--primary-500': '#64777E', '--primary-400': '#7D95A1', '--primary-300': '#A0BECA', '--primary-50': '#EBF2F5' },
-};
 
 // Open the data-vault form modal for a form the agent just streamed.
 // Called from the stream `onDone` handlers — the deterministic, fires-
@@ -2958,18 +2953,20 @@ function AppCore() {
   // The docked sidebar collapses to its icon rail on every route, in Cowork
   // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
   const sidebarCanCollapse = !sidebarPopout;
-  // Desktop docks every right-hand panel. In a window too narrow for the
-  // sidebar, the panel and a readable page, the sidebar steps down to its
-  // rail while the panel is open, leaving the saved choice alone. Expanding it
-  // then keeps it open until the room comes back.
+  // The desktop sidebar steps down to its rail, leaving the saved choice
+  // alone, in a narrow window, and in a wider one while a docked right-hand
+  // panel leaves the page too little room. Expanding it then keeps it open
+  // until the reason changes.
   const dockedPanels = useDockedPanels();
   const panelCrowds = !host.isWeb && !isMobile && panelCrowdsSidebar(windowWidth, dockedPanels.widest);
-  const [openThoughCrowded, setOpenThoughCrowded] = useState(false);
-  if (openThoughCrowded && !panelCrowds) setOpenThoughCrowded(false);
-  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (panelCrowds && !openThoughCrowded));
+  const crowdedBy = panelCrowds ? 'panel' : (!host.isWeb && isNarrow && !isMobile ? 'window' : null);
+  const [openThoughCrowdedBy, setOpenThoughCrowdedBy] = useState(null);
+  if (openThoughCrowdedBy && openThoughCrowdedBy !== crowdedBy) setOpenThoughCrowdedBy(null);
+  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (crowdedBy && !openThoughCrowdedBy));
   const toggleSidebarCollapsed = () => {
-    if (panelCrowds && !sidebarCollapsed) {
-      setOpenThoughCrowded((open) => !open);
+    if (crowdedBy) {
+      setOpenThoughCrowdedBy(sidebarCollapsedEffective ? crowdedBy : null);
+      if (sidebarCollapsedEffective) setSidebarCollapsed(false);
       return;
     }
     setSidebarCollapsed((c) => !c);
@@ -3630,9 +3627,10 @@ function AppCore() {
   const selectTask = (id, from) => {
     if (from && id && !(route === 'task' && activeTaskId === id)) trackTaskOpened(from);
     if (sidebarPopout) setNavPopoutOpen(false);
-    // A doc waiting to dock beside another chat (one that never showed) is
-    // not brought up later, when that chat is opened for something else.
-    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
+    // A doc or an artifact waiting to dock beside another chat (one that never
+    // showed) is not brought up later, when that chat is opened for something
+    // else.
+    setToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
@@ -3640,7 +3638,7 @@ function AppCore() {
   // Nor once the person leaves the chat page before that chat showed.
   const lastRoute = useRef(route);
   useEffect(() => {
-    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    if (lastRoute.current === 'task' && route !== 'task') setToDock(null);
     lastRoute.current = route;
   }, [route]);
   const selectTaskRef = useRef(selectTask);
@@ -3665,11 +3663,11 @@ function AppCore() {
     if (task) void handleSendInTask(words, null, { targetTask: task });
   };
   useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
-  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
-  // docked beside it, and says beforehand whether it can be opened.
+  // A preview's Open chat (lib/originChat): shows a chat, the previewed doc or
+  // artifact docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
     open: (id, { dock } = {}) => {
-      if (dock) setDocToDock({ taskId: id, ...dock });
+      if (dock) setToDock({ taskId: id, ...dock });
       selectTaskRef.current(id, 'artifact');
     },
     check: (id) => checkOriginChat(id, {
@@ -4093,8 +4091,8 @@ function AppCore() {
       // it: that block replaces the desktop fields and copy whole, and a
       // method without one is not offered, because the relay supports exactly
       // one method per database connector and refuses the rest. OAuth methods
-      // stay beside the cloud form; a connector with no cloud block passes
-      // through untouched.
+      // stay beside the cloud form; any other built-in offers only its OAuth
+      // methods, since the server refuses its token forms (connectSpecFor).
       const baseSpec = {
         ...full.form,
         // Stamp the canonical engine slug so server-side code
@@ -6725,7 +6723,9 @@ function AppCore() {
   // far and the text about to go out, before it does. `conversationId`: the
   // chat an earlier ask from the same preview went to, which a doc with no
   // chat of its own joins again rather than starting one per ask.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
+  // { taskId, placeholderId?, artifact, tabId?, view? }: a doc or an artifact to
+  // open beside that chat once it shows.
+  const [toDock, setToDock] = useState(null);
   const editDocWithAgent = async ({
     artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
   }) => {
@@ -6751,7 +6751,7 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      if (!inBackground) setToDock({ taskId: id, placeholderId, artifact });
       onChat?.(id, [], message);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
@@ -6774,7 +6774,7 @@ function AppCore() {
     // below when no turn starts.
     markOptimisticConversation(chatId);
     if (!inBackground) {
-      setDocToDock({ taskId: chatId, artifact });
+      setToDock({ taskId: chatId, artifact });
       selectTask(chatId);
     }
     onChat?.(chatId, loaded.messages || [], message);
@@ -7910,7 +7910,7 @@ function AppCore() {
   // A desktop notification when the server pauses a schedule after repeated
   // failures, where the OS allows one; clicking it opens that schedule. Until
   // the user opens it, the Scheduled Tasks page also says so.
-  const { unseen: unseenAutoPauses, markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
+  const { markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
     scheduled,
     (id) => {
       setWorkspaceMode('cowork');
@@ -8111,8 +8111,7 @@ function AppCore() {
     }
   };
 
-  const { showDots, accentVariant } = settings;
-  const accentCss = ACCENT_VARS[accentVariant] || {};
+  const { showDots } = settings;
   // appStyle + mainBg deliberately transparent so the gravity-field
   // canvas painted behind the React root is the visible background.
   // Individual views can supply their own surface (HomeView is fully
@@ -8295,7 +8294,7 @@ function AppCore() {
     <DockedPanelsProvider register={dockedPanels.register}>
     <AppHeaderProvider>
     <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
-      ...appStyle, ...accentCss,
+      ...appStyle,
       display: 'flex',
       position: 'relative',
     }}>
@@ -8605,8 +8604,8 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
-            onDocDocked={() => setDocToDock(null)}
+            dockItem={toDock && [toDock.taskId, toDock.placeholderId].includes(currentTask.id) ? toDock : null}
+            onItemDocked={() => setToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
               // the task's project so the home composer is ready to go.
@@ -8827,7 +8826,7 @@ function AppCore() {
               if (p) setSelectedProject(p);
               setRoute('projects');
             }}
-            unseenAutoPauses={unseenAutoPauses}
+            onOpenRunSession={(sessionId) => openScheduleRun(sessionId)}
             notifyPrefs={canEditScheduleNotifyPrefs ? scheduleNotifyPrefs : undefined}
             onNotifyPrefsChange={setScheduleNotifyPrefs}
             agentLabel={agentLabel}
@@ -8978,15 +8977,8 @@ function AppCore() {
             onNewComparison={() => switchToMode('compare')}
           />
         )}
-        {['memory', 'publish'].includes(route) && (
-          <UtilitiesView
-            projects={runnableProjects}
-            kind={route}
-            project={canRunProject(selectedProject) ? selectedProject : null}
-            onRefreshArtifacts={reloadArtifacts}
-            agentLabel={agentLabel}
-          />
-        )}
+        {route === 'memory' && <MemoriesView projects={runnableProjects} />}
+        {route === 'publish' && <UtilitiesView onRefreshArtifacts={reloadArtifacts} />}
         </div>
         </AppHeaderScope>
 
@@ -9137,8 +9129,7 @@ function AppCore() {
 
         {/* Legacy 'connect' kind removed — Connect Apps and Data is now
             the canonical surface for connector management (route
-            'customize'). UtilitiesView only carries memory / skills /
-            publish now. */}
+            'customize'). */}
       </AppShell>
       </div>
       <SearchModal
@@ -9249,13 +9240,10 @@ function AppCore() {
 
       <ConfirmModal
         open={pendingDisconnect != null}
-        title={pendingDisconnect?.name
-          ? tApp('disconnect.title', { name: pendingDisconnect.name })
-          : tApp('disconnect.titleFallback')}
-        message={tApp('disconnect.message', { engine: pendingDisconnect?.engine || '' })}
-        confirmLabel={tApp('disconnect.confirm')}
+        {...(pendingDisconnect && disconnectPrompt(
+          connectors.find((c) => c.engine === pendingDisconnect.engine && c.name === pendingDisconnect.name) || pendingDisconnect,
+        ))}
         busyLabel={tApp('disconnect.busy')}
-        destructive
         busy={disconnectBusy}
         error={disconnectError}
         onClose={() => { setPendingDisconnect(null); setDisconnectError(''); }}
@@ -9267,7 +9255,6 @@ function AppCore() {
         title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
         message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTaskIds([])}
         onConfirm={async () => {
@@ -9284,7 +9271,6 @@ function AppCore() {
         title={tApp('deleteTurn.title')}
         message={tApp('deleteTurn.message', { agent: agentLabel })}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTurn(null)}
         onConfirm={async () => {
@@ -9315,7 +9301,6 @@ function AppCore() {
           />
         ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteProject(null)}
         onConfirm={async () => {
@@ -9340,7 +9325,6 @@ function AppCore() {
         title={tApp('drive.connectTitle')}
         message={tApp('drive.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmDriveConnect}
         onClose={cancelDriveConnect}
       />
@@ -9384,7 +9368,6 @@ function AppCore() {
         title={tApp('notion.connectTitle')}
         message={tApp('notion.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmNotionConnect}
         onClose={cancelNotionConnect}
       />

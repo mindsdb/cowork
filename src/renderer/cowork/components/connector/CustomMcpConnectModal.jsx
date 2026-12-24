@@ -137,10 +137,10 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
             </div>
           ) : (
             <>
-              <Field label={t('customMcp.name')} help={t('customMcp.nameHelp')} required>
+              <Field label={t('customMcp.name')} required>
                 <Input value={values.label} onChange={set('label')} disabled={busy} autoComplete="off" maxLength={128} />
               </Field>
-              <Field label={t('customMcp.url')} help={t('customMcp.urlHelp')} required>
+              <Field label={t('customMcp.url')} required>
                 <Input value={values.url} onChange={set('url')} disabled={busy} autoComplete="off" inputMode="url" />
               </Field>
               <Collapsible title={t('customMcp.advanced')} variant="compact">

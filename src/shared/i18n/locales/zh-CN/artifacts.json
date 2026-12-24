@@ -417,6 +417,8 @@
     "csvShownOfTotal": "显示前 {count, number} 行，共 {total, number} 行。"
   },
   "header": {
+    "expandColumn": "展开",
+    "showChat": "显示对话",
     "showInFinder": "在 Finder 中显示",
     "downloadPageOnly": "仅下载页面",
     "showInFolder": "在文件夹中显示",
@@ -513,8 +515,6 @@
     "discardTitle": "放弃此建议？",
     "discardMessage": "智能体的更改会保留在此产物的历史记录中，但该建议将被关闭，不会被应用。",
     "discardFailed": "无法放弃该建议。",
-    "deleteTitle": "删除产物？",
-    "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "changedElsewhere": "此产物已更改。重新加载",
     "changePublished": "已发布",
     "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。",
@@ -615,7 +615,6 @@
     "allModels": "所有模型",
     "newComparison": "新建对比",
     "historyTitle": "对比",
-    "historySubtitle": "查看你过去的模型对比。",
     "search": "搜索提示词和模型",
     "modelFilter": "模型",
     "openComparison": "打开对比：{title}",
@@ -987,5 +986,8 @@
     "linkSettingsHint": "密码和其他链接设置",
     "moreSettings": "更多设置",
     "advancedSettings": "高级设置"
+  },
+  "column": {
+    "resize": "调整产物大小"
   }
 }

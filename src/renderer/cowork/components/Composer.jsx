@@ -73,7 +73,7 @@ function TaskModeChip({ mode, onClear }) {
   return (
     <button
       type="button"
-      className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-[var(--primary-50)] text-[var(--primary-700)] [font-family:inherit] text-13 font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
+      className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-accent-bg text-accent-2 [font-family:inherit] text-13 font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
       aria-label={t('composer.removeMode', { mode: mode.chipNoun || mode.chipLabel })}
       onClick={onClear}
     >
@@ -207,6 +207,9 @@ export default function Composer({
   // Who can see the project, beside its name in the read-only chip
   // (ENG-5823): the host's compact ProjectAccessTag, so it matches the header.
   metaProjectTag = null,
+  // The read-only row without the project's own pill, for a page that is
+  // already the project: only its access tag and trailing text show.
+  metaHideProject = false,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -1582,11 +1585,6 @@ export default function Composer({
                         className="menu-connectors-accordion__scroll"
                         inert={!connectorsOpen || undefined}
                       >
-                        {connectors.length > 0 && (
-                          <div className="pt-1.5 px-3.5 pb-1 text-xs text-ink-4 leading-normal">
-                            {t('composer.menu.connectorsHint')}
-                          </div>
-                        )}
                         {connectors.length === 0 ? (
                           <div className="py-2 px-3.5 text-sm text-ink-3">
                             {noConnectorsBefore}
@@ -1870,11 +1868,13 @@ export default function Composer({
           {metaReadOnly ? (
             <>
               <span className="flex min-w-0 flex-wrap items-center gap-x-1">
-                <span className="meta-pill" title={t('composer.project.fixed')}>
-                  {Ico.folder(14)}
-                  <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
-                  {metaProjectTag}
-                </span>
+                {metaHideProject ? metaProjectTag : (
+                  <span className="meta-pill" title={t('composer.project.fixed')}>
+                    {Ico.folder(14)}
+                    <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                    {metaProjectTag}
+                  </span>
+                )}
                 {metaTrailing}
               </span>
             </>

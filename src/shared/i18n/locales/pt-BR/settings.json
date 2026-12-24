@@ -315,6 +315,8 @@
     "closePicker": "Fechar o seletor de provedores"
   },
   "agent": {
+    "runningInstead": "Usando {model} no lugar até que este modelo esteja disponível.",
+    "orgAdminOnly": "Somente administradores da organização podem alterar isto.",
     "modelRouter": "Roteador de modelos",
     "roles": {
       "planning": "Modelo de planejamento",

@@ -89,7 +89,9 @@
       "openLinkTooltip": "Abrir el enlace del artefacto en una pestaña nueva",
       "updatedSeeBelow": "Se actualizó. Consulta la versión más reciente abajo.",
       "previewThisVersion": "Previsualizar esta versión",
-      "hideVersionPreview": "Ocultar esta versión"
+      "hideVersionPreview": "Ocultar esta versión",
+      "showing": "Abierto",
+      "kindOpen": "{kind} · abierto junto al chat"
     },
     "kinds": {
       "provider": "Proveedor",
@@ -362,7 +364,6 @@
       "browserOff": "Desactivar el navegador para esta tarea",
       "browserOn": "Activar el navegador para esta tarea",
       "connectors": "Conectores",
-      "connectorsHint": "Desactivar uno se aplica desde tu próximo mensaje en este chat.",
       "noConnectors": "Aún no hay conectores. Agrega uno en {link}.",
       "connectAppsAndData": "Conectar apps y datos",
       "enableConnector": "Activar {name} para este chat",
@@ -506,14 +507,17 @@
     "duration": "duración:",
     "arguments": "Argumentos",
     "code": "Código",
-    "args": "Args",
     "packages": "paquetes:",
     "output": "Salida",
     "stderr": "Stderr",
-    "hideArgs": "Ocultar args",
-    "showArgs": "Mostrar args",
-    "hideCode": "Ocultar código",
-    "showCode": "Mostrar código"
+    "showMore": "Mostrar más",
+    "showLess": "Mostrar menos",
+    "copyCode": "Copiar código",
+    "copyArguments": "Copiar argumentos",
+    "copyOutput": "Copiar salida",
+    "copyStderr": "Copiar stderr",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar"
   },
   "figure": {
     "kinds": {
@@ -813,7 +817,6 @@
     "webPaneNote": "Lo que muestra este panel y lo que escribes aquí, incluidas las contraseñas, pasa por Cloudflare y por el servicio de navegador de MindsDB de camino al sitio y de vuelta. Las lecturas de página y capturas de pantalla de {agent} van al proveedor del modelo que atiende tu turno.",
     "unexpectedAddress": "El navegador devolvió una dirección inesperada.",
     "couldNotOpen": "No se pudo abrir el navegador.",
-    "hint": "Tú y {agent} lo comparten. Haz clic en él para tomar el control.",
     "reload": "Recargar la vista del navegador",
     "tryAgain": "Reintentar",
     "slowTitle": "Tu navegador está tardando más de lo normal",
@@ -1039,7 +1042,8 @@
     "sent": "Denuncia recibida.",
     "failed": "No se pudo enviar la denuncia. Inténtalo de nuevo.",
     "rateLimited": "Has alcanzado el límite diario de denuncias. Inténtalo más tarde.",
-    "retryAt": "Has alcanzado el límite diario de denuncias. Inténtalo el {when, date, short} a las {when, time, short}."
+    "retryAt": "Has alcanzado el límite diario de denuncias. Inténtalo el {when, date, short} a las {when, time, short}.",
+    "confirmTitle": "¿Denunciar este contenido?"
   },
   "voiceFeed": {
     "title": "Actividad de voz",

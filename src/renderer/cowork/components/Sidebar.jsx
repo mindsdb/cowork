@@ -31,17 +31,17 @@ import { sharedTranslator, useTranslation } from '../../lib/i18n';
 import { scheduleRunResolver } from '../lib/scheduleRuns';
 
 // Tone → banner palette (the only place tone becomes pixels). `ready`/`progress`
-// share sage (progress is the same banner mid-download); `error` goes amber.
+// share the accent (progress is the same banner mid-download); `error` goes amber.
 const UPDATE_TONE_CLASS = {
   ready: {
-    box: 'bg-[color-mix(in_srgb,var(--sage-500)_12%,transparent)] border-[color-mix(in_srgb,var(--sage-500)_30%,transparent)] hover:bg-[color-mix(in_srgb,var(--sage-500)_22%,transparent)]',
-    dot: 'bg-[var(--sage-500,#5D9287)]',
-    action: 'text-[var(--sage-500,#5D9287)]',
+    box: 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] border-[color-mix(in_srgb,var(--accent)_30%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]',
+    dot: 'bg-[var(--accent)]',
+    action: 'text-[var(--accent)]',
   },
   progress: {
-    box: 'bg-[color-mix(in_srgb,var(--sage-500)_12%,transparent)] border-[color-mix(in_srgb,var(--sage-500)_30%,transparent)]',
-    dot: 'bg-[var(--sage-500,#5D9287)]',
-    action: 'text-[var(--sage-500,#5D9287)]',
+    box: 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] border-[color-mix(in_srgb,var(--accent)_30%,transparent)]',
+    dot: 'bg-[var(--accent)]',
+    action: 'text-[var(--accent)]',
   },
   error: {
     box: 'bg-[rgba(196,127,0,0.12)] border-[rgba(196,127,0,0.30)] hover:bg-[rgba(196,127,0,0.22)]',
@@ -309,7 +309,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           >
             {isActive ? (
               <span
-                className="pulse-dot inline-block w-[7px] h-[7px] mr-[7.5px] rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                className="pulse-dot inline-block w-[7px] h-[7px] mr-[7.5px] rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
                 title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                 aria-label={t('sidebar.active')}
               />
@@ -786,11 +786,11 @@ export default function Sidebar({
 
   return (
     <aside
-      // A card inset from the window's top, left and bottom edges, docked or
-      // as the web's drawer.
+      // A full-height column on the window's left edge, docked or as the web's
+      // drawer. A floating card's shadow competed with the page's own cards,
+      // so one hairline on the right separates it instead.
       className={cn(
-        'app-sidebar shrink-0 bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 flex flex-col overflow-hidden',
-        'my-[var(--sidebar-inset)] ml-[var(--sidebar-inset)] h-[calc(100%-2*var(--sidebar-inset))]',
+        'app-sidebar shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border-0 border-r border-solid border-line flex flex-col overflow-hidden',
         collapsed && 'collapsed',
         widthAnimating && 'will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]',
       )}
@@ -798,16 +798,10 @@ export default function Sidebar({
         if (e.target === e.currentTarget && e.propertyName === 'width') setWidthAnimating(false);
       }}
       style={{
-        // The card's inset, and its offset with the 1px border. The top row and
-        // the rail's spacer shrink by the offset, so their contents keep the
-        // titlebar's line, and the content pulls in by it, so it starts on the
-        // traffic lights' left edge (x 26, src/main/app.ts).
-        '--sidebar-inset': '9px',
-        '--sidebar-offset': '10px',
         // Collapsed, the sidebar narrows to its icon rail. In the macOS app
         // the traffic lights (52px wide at x 26) sit centred over its icons:
-        // a 104px column, less the card's 9px inset each side.
-        width: collapsed ? (hasTrafficLights ? 86 : 60) : 'var(--sidebar-w)',
+        // a 104px column.
+        width: collapsed ? (hasTrafficLights ? 104 : 60) : 'var(--sidebar-w)',
       }}
     >
       {collapsed ? rail : (
@@ -815,7 +809,7 @@ export default function Sidebar({
       {/* Head row: the sidebar's share of the titlebar band, past the window
           controls. Its toggle collapses the sidebar to the rail (in the
           drawer, closes it); the workspace switch ends the row. */}
-      <div className="app-sidebar__head" style={{ paddingLeft: `calc(${lightsInset}px - var(--sidebar-offset))` }}>
+      <div className="app-sidebar__head" style={{ paddingLeft: lightsInset }}>
         {canToggle && (
           <Tooltip content={popout ? toggleLabel : `${toggleLabel}  (${shortcut('B')})`}>
             <button

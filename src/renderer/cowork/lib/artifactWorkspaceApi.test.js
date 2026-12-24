@@ -275,6 +275,14 @@ describe('createDraftLink', () => {
     );
   });
 
+  it('names the revision the link is for', async () => {
+    authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({}) });
+
+    await createDraftLink('p', 'a', { revision: 'r1' });
+
+    expect(authFetch.mock.calls.at(-1)[1]).toMatchObject({ method: 'POST', body: '{"revision":"r1"}' });
+  });
+
   it('carries the server status and detail on failure', async () => {
     authFetch.mockResolvedValueOnce({
       ok: false,

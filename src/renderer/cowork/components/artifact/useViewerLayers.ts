@@ -7,7 +7,7 @@
 // can be unavailable (private mode, blocked site data), so every read and
 // write is guarded and the defaults apply then: both off.
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 export const LAYERS_STORAGE_KEY = 'cowork.artifactViewer.layers.v1';
 export const DEFAULT_LAYERS = Object.freeze({ source: false, comments: false, stats: false });
@@ -59,20 +59,16 @@ function writeLayers(userKey: string, layers: Layers) {
 /**
  * `setLayer(name, on, { remember: false })` switches a layer for this open
  * only (a host asking the viewer to open on Comments, say): nothing is saved,
- * and `restoreLayers()` puts back the remembered ones once the viewer closes.
+ * so the next open starts on the remembered ones.
  * A later switch the person makes is remembered as usual.
  * The user key keeps each person's layers separate on a shared device.
  */
 export function useViewerLayers(userKey = '') {
   const [layers, setLayers] = useState(() => readLayers(userKey));
-  // Whether the layers on screen differ from the saved ones for this open only.
-  const unsavedRef = useRef(false);
   const setLayer = useCallback((name: Layer, on: boolean, { remember = true } = {}) => {
     if (!NAMES.includes(name)) return;
     setLayers((prev) => {
       if (prev[name] === !!on) return prev;
-      // A switch that changes nothing leaves this open's state as it was.
-      unsavedRef.current = !remember;
       const next = on
         ? buildLayers((other) => other === name)
         : { ...prev, [name]: false };
@@ -80,10 +76,5 @@ export function useViewerLayers(userKey = '') {
       return next;
     });
   }, [userKey]);
-  const restoreLayers = useCallback(() => {
-    if (!unsavedRef.current) return;
-    unsavedRef.current = false;
-    setLayers(readLayers(userKey));
-  }, [userKey]);
-  return { layers, setLayer, restoreLayers };
+  return { layers, setLayer };
 }

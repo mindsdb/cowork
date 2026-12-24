@@ -9,7 +9,6 @@
     "ariaLabel": "Rivedi le modifiche",
     "closeAriaLabel": "Chiudi il pannello di revisione",
     "resizeAriaLabel": "Ridimensiona il pannello di revisione",
-    "eyebrow": "Risultato dell’attività",
     "title": "Rivedi le modifiche",
     "tabsAriaLabel": "Sezioni della revisione",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "Le modifiche ai file appariranno qui mentre l’agente lavora."
     },
     "deliver": {
-      "heading": "Consegna questa attività",
       "project": "Progetto",
       "branch": "Branch",
       "openOriginalFolder": "Apri la cartella originale",
@@ -61,7 +59,6 @@
       "title": "Applica in locale",
       "tooltip": "Copia le modifiche riviste nelle cartelle originali",
       "applied": "Applicate",
-      "appliedNotice": "Queste modifiche riviste sono state applicate alle cartelle di origine.",
       "nothingToApply": "Questa attività lavora già nella cartella selezionata, quindi non c’è nulla da applicare."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "File dell’attività",
     "closeAriaLabel": "Chiudi il pannello dei file",
     "resizeAriaLabel": "Ridimensiona il pannello dei file",
-    "eyebrow": "Contesto dell’attività",
     "title": "File",
     "folderMenuAriaLabel": "Cartella del progetto",
     "resourceAriaLabel": "Risorsa: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Anteprima live",
     "closeAriaLabel": "Chiudi l’anteprima",
-    "eyebrow": "Azione del progetto",
     "title": "Anteprima",
     "reloadAriaLabel": "Ricarica l’anteprima",
     "openInBrowserAriaLabel": "Apri l’anteprima nel browser",
@@ -521,15 +516,13 @@
     "network": {
       "title": "Accesso alla rete",
       "includedWithFullAccess": "Incluso con l’accesso completo.",
-      "description": "Consenti ai comandi di raggiungere servizi esterni."
+      "description": "Consenti ai comandi di raggiungere qualsiasi sito web senza chiedere."
     },
     "webSearch": {
-      "title": "Ricerca web",
-      "description": "Consenti all’agente di codice di cercare sul web quando serve."
+      "title": "Ricerca web"
     },
     "folders": {
       "title": "Cartelle aggiuntive",
-      "description": "Consenti a questa attività di lavorare su cartelle locali correlate.",
       "add": "Aggiungi cartella",
       "removeAriaLabel": "Rimuovi la cartella aggiuntiva {path}"
     },
@@ -672,7 +665,6 @@
       "edit": "Modifica",
       "delete": "Elimina",
       "projectCount": "{count, plural, one {# progetto} other {# progetti}}",
-      "available": "Disponibile",
       "disabled": "Disattivata",
       "sourceFilter": "Origine",
       "itemCount": "{count, plural, one {# elemento} other {# elementi}}",
@@ -680,9 +672,7 @@
       "sourceDetails": "Dettagli dell’origine",
       "sourceUnavailable": "Origine non disponibile: aprila per i dettagli.",
       "noItemsMatch": "Nessun elemento corrisponde a questa ricerca.",
-      "noSharedItems": "Nessun elemento condiviso trovato.",
-      "personalDescription": "Competenze personali disponibili nella modalità codice",
-      "builtInDescription": "Competenze di ingegneria gestite da MindsHub"
+      "noSharedItems": "Nessun elemento condiviso trovato."
     },
     "errors": {
       "updateProjects": "Impossibile aggiornare le competenze del progetto.",
@@ -772,11 +762,6 @@
       "included": "{count} incluse",
       "none": "Nessuna competenza Code disponibile"
     },
-    "footer": {
-      "selected": "{count} selezionate per questo progetto",
-      "maintained": "{count, plural, one {# competenza gestita inclusa automaticamente} other {# competenze gestite incluse automaticamente}}",
-      "default": "Scegli le linee guida che ogni attività deve ricevere"
-    },
     "loadingEngineering": "Caricamento delle competenze di ingegneria…",
     "search": "Cerca competenze Code",
     "loading": "Caricamento delle competenze…",
@@ -789,10 +774,6 @@
     "title": "Connettori",
     "subtitle": "Collega gli strumenti di sviluppo una sola volta, poi aggiungili a qualsiasi progetto Code.",
     "ariaLabel": "Connettori Code",
-    "providers": {
-      "github": "Avvia attività dalle issue, crea bozze di pull request e segui revisioni e controlli.",
-      "linear": "Avvia attività dalle issue di Linear e pubblica lì gli aggiornamenti sull’avanzamento."
-    },
     "usage": {
       "none": "Non usato da alcun progetto",
       "used": "Usato da {count, plural, one {# progetto} other {# progetti}}"
@@ -815,8 +796,7 @@
       "reconnect": "{count, plural, one {# account · da riconnettere} other {# account · da riconnettere}}",
       "connectedCount": "{count} connessi",
       "notConnected": "Non connesso",
-      "reconnectNeeded": "Riconnessione necessaria",
-      "connected": "Connesso"
+      "reconnectNeeded": "Riconnessione necessaria"
     },
     "connecting": "Connessione…",
     "addAccount": "Aggiungi account",
@@ -892,7 +872,6 @@
       "status": "Stato"
     },
     "allTasks": "Tutte le attività",
-    "projectSubtitle": "Attività di codice di questo progetto.",
     "projectActions": "Azioni di {name}",
     "newTask": "Nuova attività",
     "search": "Cerca attività",
@@ -1124,7 +1103,6 @@
     "branchExists": "Questo branch esiste già. Scegli un altro nome per il branch dell’attività.",
     "remoteCheckFailed": "Impossibile controllare i branch remoti.",
     "retryApply": "{message} Applica di nuovo per riprovare.",
-    "newTask": "Nuova attività",
     "title": "Repository e cartelle",
     "remoteNotice": "Scegli questo computer per impostare i branch dell’attività e includere le modifiche locali. La selezione delle risorse funziona su qualsiasi computer.",
     "branchLabel": "Nuovo branch per questa attività",
@@ -1148,7 +1126,6 @@
     "refresh": "Aggiorna",
     "localChanges": "Modifiche locali",
     "committedTitle": "Parti dal codice con commit",
-    "committedHint": "Lascia le modifiche locali su questo computer.",
     "includeTitle": "Includi le mie modifiche locali",
     "includeHint": "Copiale in questa attività. Gli originali restano invariati.",
     "count": "{repositories, plural, one {# repository} other {# repository}} · {folders, plural, one {# cartella} other {# cartelle}}",
@@ -1199,7 +1176,8 @@
       "compact": "ha compattato il contesto",
       "retry": "{count, plural, one {ha riprovato una volta} other {ha riprovato # volte}}",
       "error": "{count, plural, one {ha riscontrato un errore} other {ha riscontrato # errori}}",
-      "web": "{count, plural, one {ha cercato sul web} other {ha cercato sul web # volte}}"
+      "web": "{count, plural, one {ha cercato sul web} other {ha cercato sul web # volte}}",
+      "denied": "{count, plural, one {# azione negata} other {# azioni negate}}"
     },
     "askedForApproval": "Ha chiesto l’approvazione",
     "thoughtItThrough": "Ci ha riflettuto a fondo",
@@ -1253,7 +1231,10 @@
       "searchedPageFor": "Ha cercato in {page}",
       "searchedThePageFor": "Ha cercato nella pagina",
       "opened": "Ha aperto",
-      "aPage": "una pagina"
+      "aPage": "una pagina",
+      "denied": "Negato:",
+      "deniedChange": "Modifica negata:",
+      "failedChange": "Impossibile modificare"
     }
   },
   "presentation": {
@@ -1401,13 +1382,11 @@
     "removeAriaLabel": "Rimuovi l’istruzione in coda {position}"
   },
   "mentionMenu": {
-    "ariaLabel": "File dell’attività",
-    "label": "File e cartelle di questa attività"
+    "ariaLabel": "File dell’attività"
   },
   "composerAddMenu": {
     "ariaLabel": "Aggiungi",
     "triggerAriaLabel": "Aggiungi al prompt",
-    "heading": "Aggiungi",
     "planMode": "Modalità piano",
     "planUnavailable": "Disponibile al termine del turno in corso",
     "files": "File e cartelle",
@@ -1645,11 +1624,20 @@
       "elevated": {
         "label": "Privilegi elevati",
         "question": "Approvare l’azione con privilegi elevati?"
+      },
+      "site": {
+        "label": "Sito web",
+        "question": "Connettersi a questo sito?"
       }
     },
     "deny": "Nega",
     "alwaysAllow": "Consenti sempre",
     "alwaysAllowTooltip": "Consenti ora questo comando e quelli indicati sotto per il resto dell’attività",
+    "site": {
+      "allowForTask": "Consenti per questa attività",
+      "allowForTaskTooltip": "Consenti questo sito per il resto di questa attività",
+      "note": "I comandi possono inviare dati a questo sito, inclusi i file che possono leggere. Consenti una volta vale fino alla fine di questo turno."
+    },
     "label": "Approvazione richiesta",
     "kind": "Approvazione",
     "allowOnce": "Consenti una volta",
@@ -1712,7 +1700,8 @@
       "inPlaceUnsupportedPlatform": "Lavorare nella cartella originale non è ancora disponibile su questa piattaforma. Scegli Worktree.",
       "inPlaceOtherComputer": "Le attività su un altro computer vengono eseguite in un worktree isolato. Scegli Worktree.",
       "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree.",
-      "gitUnavailable": "Le attività di codice su Windows richiedono Git. Installa Git per Windows, quindi verifica di nuovo. Se hai scelto un percorso di installazione personalizzato, aggiungi Git a PATH e riavvia l’app."
+      "gitUnavailable": "Le attività di codice su Windows richiedono Git. Installa Git per Windows, quindi verifica di nuovo. Se hai scelto un percorso di installazione personalizzato, aggiungi Git a PATH e riavvia l’app.",
+      "windowsSandboxSetup": "Code richiede l’approvazione di un amministratore, una sola volta, per configurare la sandbox su Windows."
     },
     "setupLocal": "Configura Locale",
     "setupNotice": "Lavora in questa cartella senza Git. Windows può chiedere l’autorizzazione di amministratore.",
@@ -1723,6 +1712,7 @@
     "sandboxOnly": "Scegli un livello di autorizzazione con sandbox per Locale.",
     "installGitWindows": "Installa Git per Windows",
     "checkAgain": "Verifica di nuovo",
-    "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova."
+    "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova.",
+    "setupSandbox": "Configura sandbox"
   }
 }

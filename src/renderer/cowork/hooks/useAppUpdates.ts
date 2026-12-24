@@ -25,6 +25,7 @@ export function useAppUpdates() {
   const updateBanner = useMemo(() => deriveUpdateBanner(updateState, {
     dismissedManualVersion: shellUpdateDismissed || null,
     debInstaller: host.getPlatform() === 'linux',
+    quietDownloads: true,
   }, tApp), [updateState, shellUpdateDismissed, tApp]);
 
   // One request at a time: the banner stays enabled until main's progress push

@@ -89,7 +89,9 @@
       "openLinkTooltip": "Ouvrir le lien de l'artefact dans un nouvel onglet",
       "updatedSeeBelow": "Ceci a été mis à jour. Consultez la dernière version ci-dessous.",
       "previewThisVersion": "Prévisualiser cette version",
-      "hideVersionPreview": "Masquer cette version"
+      "hideVersionPreview": "Masquer cette version",
+      "showing": "Affiché",
+      "kindOpen": "{kind} · ouvert à côté de la discussion"
     },
     "kinds": {
       "provider": "Fournisseur",
@@ -362,7 +364,6 @@
       "browserOff": "Désactiver le navigateur pour cette tâche",
       "browserOn": "Activer le navigateur pour cette tâche",
       "connectors": "Connecteurs",
-      "connectorsHint": "La désactivation d’un connecteur s’applique à partir de votre prochain message dans cette conversation.",
       "noConnectors": "Aucun connecteur pour l’instant. Ajoutez-en un dans {link}.",
       "connectAppsAndData": "Connecter des apps et des données",
       "enableConnector": "Activer {name} pour cette conversation",
@@ -506,14 +507,17 @@
     "duration": "durée :",
     "arguments": "Arguments",
     "code": "Code",
-    "args": "Args",
     "packages": "paquets :",
     "output": "Sortie",
     "stderr": "Stderr",
-    "hideArgs": "Masquer les args",
-    "showArgs": "Afficher les args",
-    "hideCode": "Masquer le code",
-    "showCode": "Afficher le code"
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins",
+    "copyCode": "Copier le code",
+    "copyArguments": "Copier les arguments",
+    "copyOutput": "Copier la sortie",
+    "copyStderr": "Copier stderr",
+    "copied": "Copié",
+    "copyFailed": "Impossible de copier"
   },
   "figure": {
     "kinds": {
@@ -813,7 +817,6 @@
     "webPaneNote": "Ce que ce volet affiche et ce que vous y saisissez, mots de passe compris, transite par Cloudflare et par le service de navigateur de MindsDB entre vous et le site. Les lectures de page et captures d’écran de {agent} sont envoyées au fournisseur de modèles qui traite votre tour.",
     "unexpectedAddress": "Le navigateur a renvoyé une adresse inattendue.",
     "couldNotOpen": "Impossible d’ouvrir le navigateur.",
-    "hint": "Vous partagez ce navigateur avec {agent}. Cliquez dedans pour prendre la main.",
     "reload": "Recharger la vue du navigateur",
     "tryAgain": "Réessayer",
     "slowTitle": "Votre navigateur met plus de temps que d’habitude",
@@ -1039,7 +1042,8 @@
     "sent": "Signalement reçu.",
     "failed": "Impossible d’envoyer le signalement. Veuillez réessayer.",
     "rateLimited": "Limite quotidienne de signalements atteinte. Réessayez plus tard.",
-    "retryAt": "Limite quotidienne de signalements atteinte. Réessayez le {when, date, short} à {when, time, short}."
+    "retryAt": "Limite quotidienne de signalements atteinte. Réessayez le {when, date, short} à {when, time, short}.",
+    "confirmTitle": "Signaler ce contenu ?"
   },
   "voiceFeed": {
     "title": "Activité vocale",

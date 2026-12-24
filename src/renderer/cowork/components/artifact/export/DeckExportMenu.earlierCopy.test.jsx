@@ -18,6 +18,7 @@ vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: vi.fn(
 vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: vi.fn(async () => true) }));
 
 import { DeckExportMenu } from './DeckExportMenu';
+import { useDeckCopies } from './useDeckCopies';
 import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
@@ -35,9 +36,10 @@ function Harness({ artifact, chat, viewer = null, startCopy }) {
   );
 }
 function Viewer({ artifact, viewer, startCopy }) {
+  const copies = useDeckCopies({ chatTranscript: viewer && { conversationId: null, messages: viewer } });
   const deck = useDeckExport({
     artifact, workspace: { capabilities: { deckExports: ALL } }, iframeRef: { current: { contentWindow: { postMessage() {} } } },
-    chatLive: false, chatMessages: viewer, canStartCopy: true, startCopy, countInChat: () => 0,
+    chatLive: false, canStartCopy: true, startCopy, countInChat: () => 0, copies,
   });
   return <DeckExportMenu {...deck} />;
 }

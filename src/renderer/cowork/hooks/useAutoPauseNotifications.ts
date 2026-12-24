@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
+import { useCallback, useEffect, useRef, useInsertionEffect } from 'react';
 
 type Store = { notified: string[]; reviewed: string[] };
 type Schedule = { id: string; title?: string; state: string; autoPausedAt?: string | null };
@@ -10,12 +10,11 @@ type Schedule = { id: string; title?: string; state: string; autoPausedAt?: stri
 //   possible (no API, permission refused). It is never tried twice. While the
 //   user has not answered the permission question yet, nothing is recorded,
 //   so a pause still unreviewed when they allow notifications is shown then.
-// - reviewed: the user opened that schedule since it was paused. Until then
-//   the pause is unseen and the app keeps saying so, whether or not the
-//   notification reached anyone.
+// - reviewed: the user opened that schedule since it was paused, so there is
+//   nothing left to notify them about. The Scheduled Tasks page lists it under
+//   Needs attention either way, until it is resumed.
 //
-// Kept in localStorage: per device, which is where the notification and the
-// in-app notice are shown.
+// Kept in localStorage: per device, which is where the notification is shown.
 const STORE_KEY = 'scheduledAutoPauses.v2';
 const LIMIT = 200;
 
@@ -65,19 +64,12 @@ export function autoPaused(schedules: Schedule[]) {
   return (schedules || []).filter((s) => s.autoPausedAt && s.state === 'auto_paused');
 }
 
-export function unseenAutoPauses(schedules: Schedule[], reviewed: string[]) {
-  const known = new Set(reviewed);
-  return autoPaused(schedules).filter((s) => !known.has(pauseKey(s)));
-}
-
-// Notifies once per auto-pause where the OS allows it, and reports the pauses
-// the user has not reviewed yet. `markReviewed(schedule)` records a review.
+// Notify once per auto-pause where the OS allows it.
 export function useAutoPauseNotifications(schedules: Schedule[], onOpen?: (id: string) => void) {
   const openRef = useRef(onOpen);
   useInsertionEffect(() => {
     openRef.current = onOpen;
   });
-  const [reviewed, setReviewed] = useState(() => readStore().reviewed);
 
   useEffect(() => {
     const store = readStore();
@@ -85,7 +77,7 @@ export function useAutoPauseNotifications(schedules: Schedule[], onOpen?: (id: s
     const fresh = autoPaused(schedules).filter((s) => !settled.has(pauseKey(s)));
     if (fresh.length === 0) return;
     const permission = notificationPermission();
-    // Not answered yet: the in-app notice covers it, and the pause is left
+    // Not answered yet: Needs attention covers it, and the pause is left
     // unrecorded so it can still be notified once the user allows it.
     if (permission === 'default') return;
     writeStore({ ...store, notified: [...store.notified, ...fresh.map(pauseKey)] });
@@ -111,12 +103,10 @@ export function useAutoPauseNotifications(schedules: Schedule[], onOpen?: (id: s
     const key = pauseKey(schedule);
     const store = readStore();
     if (store.reviewed.includes(key)) return;
-    const next = [...store.reviewed, key];
-    writeStore({ ...store, reviewed: next });
-    setReviewed(next);
+    writeStore({ ...store, reviewed: [...store.reviewed, key] });
   }, []);
 
-  return { unseen: unseenAutoPauses(schedules, reviewed), markReviewed };
+  return { markReviewed };
 }
 
 export default useAutoPauseNotifications;

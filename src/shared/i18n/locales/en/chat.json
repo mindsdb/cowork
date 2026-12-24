@@ -89,7 +89,9 @@
       "openLinkTooltip": "Open the artifact's link in a new tab",
       "updatedSeeBelow": "This was updated. See the latest version below.",
       "previewThisVersion": "Preview this version",
-      "hideVersionPreview": "Hide this version"
+      "hideVersionPreview": "Hide this version",
+      "showing": "Showing",
+      "kindOpen": "{kind} · open beside the chat"
     },
     "kinds": {
       "provider": "Provider",
@@ -362,7 +364,6 @@
       "browserOff": "Turn the browser off for this task",
       "browserOn": "Turn the browser on for this task",
       "connectors": "Connectors",
-      "connectorsHint": "Turning one off applies from your next message in this chat.",
       "noConnectors": "No connectors yet. Add one in {link}.",
       "connectAppsAndData": "Connect Apps and Data",
       "enableConnector": "Enable {name} for this chat",
@@ -506,14 +507,17 @@
     "duration": "duration:",
     "arguments": "Arguments",
     "code": "Code",
-    "args": "Args",
     "packages": "pkgs:",
     "output": "Output",
     "stderr": "Stderr",
-    "hideArgs": "Hide args",
-    "showArgs": "Show args",
-    "hideCode": "Hide code",
-    "showCode": "Show code"
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "copyCode": "Copy code",
+    "copyArguments": "Copy arguments",
+    "copyOutput": "Copy output",
+    "copyStderr": "Copy stderr",
+    "copied": "Copied",
+    "copyFailed": "Could not copy"
   },
   "figure": {
     "kinds": {
@@ -813,7 +817,6 @@
     "webPaneNote": "What this pane shows and what you type here, passwords included, pass through Cloudflare and MindsDB's browser service on their way to and from the site. {agent}'s page reads and screenshots go to the model provider that serves your turn.",
     "unexpectedAddress": "The browser returned an unexpected address.",
     "couldNotOpen": "Could not open the browser.",
-    "hint": "You and {agent} share this. Click in it to take over.",
     "reload": "Reload browser view",
     "tryAgain": "Try again",
     "slowTitle": "Your browser is taking longer than usual",
@@ -1039,7 +1042,8 @@
     "sent": "Report received.",
     "failed": "Could not send the report. Please try again.",
     "rateLimited": "Daily report limit reached. Please try again later.",
-    "retryAt": "Daily report limit reached. Try again on {when, date, short} at {when, time, short}."
+    "retryAt": "Daily report limit reached. Try again on {when, date, short} at {when, time, short}.",
+    "confirmTitle": "Report this content?"
   },
   "voiceFeed": {
     "title": "Voice activity",

@@ -38,7 +38,9 @@ import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/d
  * isn't caught here.
  *
  * The project HTML preview frame (PROJECT_HTML_PREVIEW_FRAME_NAME) is marked
- * the same way, in a set of its own. It loads a project's .html file by URL
+ * the same way, in a set of its own, but only directly under the main frame,
+ * where the shell mounts it: a page in a deeper frame can give a child that
+ * name too. It loads a project's .html file by URL
  * and keeps navigating as before, so the navigation rules above leave it
  * alone. mayReadPreviewAssets answers true for it and every frame inside it,
  * so the server-token listener gives those frames the token only to read the
@@ -95,9 +97,16 @@ function isPreviewFrame(frame: GuardedFrame): boolean {
   }
 }
 
+/* Whether the frame sits directly under its window's top-level frame. Throws
+   for a frame it can't read. */
+export function isTopChild(frame: GuardedFrame): boolean {
+  const { parent } = frame;
+  return !!parent && parent.parent === null;
+}
+
 function isProjectHtmlPreviewFrame(frame: GuardedFrame): boolean {
   try {
-    return frame.name === PROJECT_HTML_PREVIEW_FRAME_NAME;
+    return frame.name === PROJECT_HTML_PREVIEW_FRAME_NAME && isTopChild(frame);
   } catch {
     return false;
   }

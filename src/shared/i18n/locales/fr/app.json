@@ -4,8 +4,6 @@
     "untitledTask": "Tâche sans titre",
     "newTask": "Nouvelle tâche",
     "delete": "Supprimer",
-    "keep": "Conserver",
-    "cancel": "Annuler",
     "connect": "Connecter"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Modifiez les valeurs stockées pour cette connexion."
   },
   "disconnect": {
-    "title": "Déconnecter {name} ?",
-    "titleFallback": "Couper cette connexion ?",
-    "message": "La connexion {engine} enregistrée et ses identifiants stockés seront supprimés. Vous pourrez la reconnecter plus tard.",
-    "confirm": "Déconnecter",
     "busy": "Déconnexion…"
   },
   "oauth": {
@@ -288,9 +282,11 @@
   },
   "bootStatus": {
     "downloading": "Téléchargement de la dernière mise à jour…",
+    "downloadingApp": "Téléchargement d’une mise à jour. Cowork se rouvrira dès qu’elle sera prête.",
     "finishing": "Finalisation…",
     "installing": "Installation de la mise à jour — Cowork va se rouvrir…",
     "signingIn": "Connexion…",
+    "skipUpdate": "Ouvrir maintenant, mettre à jour plus tard",
     "starting": "Démarrage du moteur…",
     "workspace": "Chargement de votre espace de travail…"
   },

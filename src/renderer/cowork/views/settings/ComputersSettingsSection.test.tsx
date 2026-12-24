@@ -1,12 +1,12 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CodeComputer } from '../../code/api';
 import { resetDocumentVisibility, setDocumentVisibility } from '../../../../../tests/helpers/visibility';
 
-const { computers, controlPlane } = vi.hoisted(() => ({ computers: vi.fn(), controlPlane: { reachable: true } }));
+const { computers, revokeComputer, controlPlane } = vi.hoisted(() => ({ computers: vi.fn(), revokeComputer: vi.fn(), controlPlane: { reachable: true } }));
 
-vi.mock('../../code/api', () => ({ codingApi: { computers } }));
+vi.mock('../../code/api', () => ({ codingApi: { computers, revokeComputer } }));
 vi.mock('../../code/controlPlane', () => ({ codeControlPlaneReachable: () => controlPlane.reachable }));
 vi.mock('./ConnectComputerModal', () => ({ ConnectComputerModal: () => null }));
 
@@ -37,6 +37,30 @@ describe('ComputersSettingsSection', () => {
   afterEach(() => {
     resetDocumentVisibility();
     vi.useRealTimers();
+  });
+
+  it('asks before revoking, and keeps the dialog open with the reason when the server refuses', async () => {
+    const other = { ...local, id: 'c2', name: 'Studio Mac', is_local: false } as CodeComputer;
+    computers.mockResolvedValue({ items: [local, other] });
+    revokeComputer.mockRejectedValueOnce(new Error("Finish or move this computer's active tasks before revoking it"));
+    render(<ComputersSettingsSection />);
+    await advance(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    await advance(0);
+    const dialog = screen.getByRole('dialog', { name: 'Revoke "Studio Mac"?' });
+    expect(dialog).toHaveTextContent('connect it with a new code');
+    expect(revokeComputer).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+    await advance(0);
+    expect(within(dialog).getByRole('alert')).toHaveTextContent("Finish or move this computer's active tasks");
+
+    revokeComputer.mockResolvedValueOnce(undefined);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+    await advance(1_000);
+    expect(revokeComputer).toHaveBeenLastCalledWith('c2');
+    expect(screen.queryByText('Studio Mac')).not.toBeInTheDocument();
   });
 
   it('backs off while the computer list cannot be loaded and recovers at the normal rate', async () => {

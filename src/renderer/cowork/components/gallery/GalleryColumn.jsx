@@ -39,7 +39,7 @@ const SEARCH_SETTLE_MS = 1000;
 
 // The same pill tabs as the own-work panel on Home, wrapping rather than
 // scrolling sideways.
-const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]';
+const pillTab = 'mb-0 rounded-full border border-solid border-line px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]';
 
 function Meta({ entry }) {
   const { t } = useTranslation('shell');
@@ -204,10 +204,9 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
       <div className={`px-4 py-3 border-t border-line flex flex-col gap-2 ${reserveCorner ? 'pr-12' : ''}`}>
         <ActionBar
           size="md"
-          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now) }}
+          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now), tooltip: t(now ? runNote : 'gallery.startNote') }}
           secondary={takesOwnFile(entry) && onOwnWork ? { label: t('gallery.ownFile'), onClick: onOwnWork } : null}
         />
-        <p className="m-0 text-sm text-ink-3 text-right">{t(now ? runNote : 'gallery.startNote')}</p>
       </div>
     </div>
   );

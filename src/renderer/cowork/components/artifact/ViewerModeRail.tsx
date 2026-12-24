@@ -31,15 +31,16 @@ type Entry = {
 
 type ViewerModeRailProps = {
   label: string;
-  tabs: Entry[];
+  tabs: (Entry | false | null | undefined)[];
   panelId?: string;
   actions?: Entry[];
   tools?: Entry[];
 };
 
-export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] }: ViewerModeRailProps) {
+export function ViewerModeRail({ label, tabs: offered, panelId, actions = [], tools = [] }: ViewerModeRailProps) {
   const descriptionId = useId();
   const listRef = useRef<HTMLDivElement>(null);
+  const tabs = offered.filter((tab) => !!tab);
   if (!tabs.length && !actions.length && !tools.length) return null;
 
   const onKeyDown = (event: React.KeyboardEvent) => {
