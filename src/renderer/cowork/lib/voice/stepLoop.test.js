@@ -387,7 +387,6 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     expect(await loop.answer('yes')).toBe('Sent.');
     expect(bodies[1].history.at(-1)).toMatchObject({ call: { tool: 'ask', args: { question: 'Send "running late"?', confirm: ret } }, result: { answer: 'yes' } });
     expect(calls.map((c) => c.confirmed)).toEqual([false, true]);
-    expect(nav).toHaveBeenCalledWith('confirm_spoken', {});
   });
 
   it('a no leaves it; a "confirmed" call nobody said yes to is not run confirmed', async () => {

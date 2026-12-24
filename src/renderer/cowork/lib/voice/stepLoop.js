@@ -703,8 +703,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     return got?.image && got.width > 0 && got.height > 0 ? { jpeg_b64: String(got.image), w: got.width, h: got.height, window_ref: ref } : null;
   }
   const sameCall = (a, b) => Boolean(a) && a.tool === b.tool && JSON.stringify(a.args ?? {}) === JSON.stringify(b.args ?? {});
+  // `confirmed`: main's guard lets this one call's guarded press or key through (its api_call scope), no pending question.
   async function runCall(call, confirmed) {
-    if (confirmed) await Promise.resolve(nav('confirm_spoken', {})).catch(() => null);
     const got = await Promise.resolve(nav('api_call', { call, confirmed })).catch(() => null);
     if (!got || typeof got !== 'object') return { ok: false, verified: false, changed: false, error: "The step didn't run.", line: "The step didn't run." };
     if (got.ask) return { ask: String(got.ask) };

@@ -662,7 +662,7 @@ export function createComputerNav(deps: NavDeps) {
     const label = clip(item.name, MAX_LABEL_CHARS);
     if (!isRiskyControl(item.role, label)) return null;
     if (deps.dryRun) return { dryRun: true, label };
-    if (asksBefore(item.role, label, ask) && !takeApproval(item, label)) return { ask: label, label };
+    if (asksBefore(item.role, label, ask) && !takeApproval(item, label) && !takeConfirmedCall()) return { ask: label, label };
     return null;
   }
 
@@ -687,7 +687,7 @@ export function createComputerNav(deps: NavDeps) {
       const typed = typedBefore || (termTyped && termTyped.app === app && deps.now() - termTyped.at < TERM_TYPED_MS ? termTyped.text : '');
       if (!typed.trim()) return null;
       if (deps.dryRun) return { dryRun: true, label: 'terminal' };
-      if (takeApproval({ n: -1 } as HelperItem, 'terminal')) return null;
+      if (takeApproval({ n: -1 } as HelperItem, 'terminal') || takeConfirmedCall()) return null;
       return { ask: `Send "${clip(typed, 60)}" to the terminal`, label: 'terminal', target: 'terminal' };
     }
     if (typedReturn || !postsMessage(app, keys, title)) return null;
@@ -695,7 +695,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!box || !String(box.value ?? '').trim()) return null;
     const label = clip(box.name, MAX_LABEL_CHARS) || box.role;
     if (deps.dryRun) return { dryRun: true, label };
-    if (takeApproval(box, label)) return null;
+    if (takeApproval(box, label) || takeConfirmedCall()) return null;
     return { ask: `Send "${clip(String(box.value), 60)}"`, label, target: `c${box.n}` };
   }
 
@@ -734,6 +734,16 @@ export function createComputerNav(deps: NavDeps) {
       : approval.table_id === last.table_id && approval.n === item.n);
     if (ok) approval = null;
     return ok;
+  }
+
+  /* The step loop's computer-api call run confirmed (api_call with `confirmed`: the person's spoken yes to that very
+     call, after its grace): main's guard lets that call's one guarded press or key through, once, and only while the
+     call runs (the review of #2127: a confirmed send or delete was held again forever). Step mode only. */
+  let confirmedCall: { left: number } | null = null;
+  function takeConfirmedCall(): boolean {
+    if (!confirmedCall || confirmedCall.left < 1) return false;
+    confirmedCall.left -= 1;
+    return true;
   }
 
   /* Step-by-step voice asks about a send out loud, once ("Send 'see you at 3' to Dana?"), and the person's
@@ -1852,7 +1862,12 @@ export function createComputerNav(deps: NavDeps) {
       readWindow: () => mapReader.rawWindow({ textMax: 1000 }),
       os: onPc() ? 'win' : 'mac',
     });
-    return computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>;
+    const allowed = confirmed && deps.voiceStepMode?.() === true;
+    if (!allowed) return computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>;
+    const scope = { left: 1 };
+    confirmedCall = scope;
+    return (computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>)
+      .finally(() => { if (confirmedCall === scope) confirmedCall = null; });
   }
 
   async function planGiven(app: string): Promise<Record<string, unknown>> {
