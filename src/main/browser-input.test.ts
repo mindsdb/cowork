@@ -564,18 +564,7 @@ describe('runStep', () => {
     const wheels = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseWheel');
     const pressed = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed');
 
-    it('turns the wheel once over the strip along its edge, a strip at most, never at the centre of the screen', async () => {
-      const locate = vi.fn().mockResolvedValueOnce(day(900)).mockResolvedValue(shown);
-      const { dbg, stepHost } = host({ locate });
-      await runStep(stepHost, step({ action: 'click', element: 4 }));
-      const sent = wheels(dbg.sent);
-      expect(sent.every((e) => e.x === 400 && e.y === 400 && e.deltaY === 0)).toBe(true);
-      expect(sent.reduce((sum, e) => sum + Number(e.deltaX), 0)).toBeCloseTo(520);
-      expect(locate).not.toHaveBeenCalledWith(4, true);
-      expect(pressed(dbg.sent)).toMatchObject({ x: 520, y: 400 });
-    });
-
-    it('has the page scroll it in when one wheel did not bring it in, with no second wheel over the strip', async () => {
+    it('has the page scroll a day past the strip\'s edge in, with no wheel over the strip or the screen', async () => {
       let revealed = false;
       const locate = vi.fn(async (_id: number, reveal: boolean) => {
         revealed ||= reveal;
@@ -583,8 +572,8 @@ describe('runStep', () => {
       });
       const { dbg, stepHost } = host({ locate });
       await runStep(stepHost, step({ action: 'click', element: 4 }));
-      expect(wheels(dbg.sent).reduce((sum, e) => sum + Number(e.deltaX), 0)).toBeCloseTo(600);
-      expect(locate).toHaveBeenCalledWith(4, true);
+      expect(wheels(dbg.sent)).toEqual([]);
+      expect(locate).toHaveBeenNthCalledWith(2, 4, true);
       expect(pressed(dbg.sent)).toMatchObject({ x: 520, y: 400 });
     });
 

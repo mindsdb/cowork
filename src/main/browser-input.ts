@@ -838,15 +838,14 @@ function sameBox(a: Box, b: Box): boolean {
   return Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
 }
 
-/* A point inside the element, scrolled into view with wheel ticks as a person scrolls.
-   A block gets one wheel only: a second one over a block that still slides, or that snaps
-   to its own stops (a strip of months), carries the element past, so the page scrolls in the rest. */
+/* A point inside the element, scrolled into view: past the page's edge with wheel ticks as a person scrolls,
+   past a block's edge by the page itself, since a block that pages or snaps to its own stops on the wheel
+   (a strip of months) carries the element past. */
 async function elementPoint(
   host: StepHost, input: AgentInput, id: number, refuseCovered = false, centreCovered = refuseCovered,
 ): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   let located = await host.page.locate(id, false);
   let scrolled = false;
-  let inBlock = false;
   const outOfView = (read: LocateResult) => read.found && read.shown && !read.inViewport;
   for (let round = 0; round < WHEEL_ROUNDS && located.found && outOfView(located) && !located.scroller; round += 1) {
     const { box, viewport } = located;
@@ -856,19 +855,7 @@ async function elementPoint(
     await host.pacing.sleep(150);
     located = await host.page.locate(id, false);
   }
-  if (located.found && outOfView(located) && located.scroller) {
-    const { box, scroller } = located;
-    const block = scroller.box;
-    const center = { x: block.x + block.width / 2, y: block.y + block.height / 2 };
-    const reach = (gap: number, size: number) => Math.max(-size, Math.min(size, gap));
-    const delta = scroller.axis === 'x'
-      ? { x: reach(box.x + box.width / 2 - center.x, block.width), y: 0 }
-      : { x: 0, y: reach(box.y + box.height / 2 - center.y, block.height) };
-    await input.wheel(center, delta.x, delta.y);
-    scrolled = true;
-    inBlock = true;
-    located = await untilStill(host, id, await host.page.locate(id, false));
-  }
+  const inBlock = located.found && outOfView(located) && !!located.scroller;
   if (located.found && located.shown && !located.inViewport) {
     located = await host.page.locate(id, true);
     scrolled = true;

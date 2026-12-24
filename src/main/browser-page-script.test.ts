@@ -1480,7 +1480,7 @@ describe('elements cut off by an ancestor\'s edge', () => {
     expect(pageWorld(document, world, { kind: 'locate', id: ids.In, reveal: false })).toMatchObject({ found: true, inViewport: true });
   });
 
-  it('names the strip that cuts a day off, with its part in view and the axis, so a step turns the wheel over it', () => {
+  it('names the strip that cuts a day off, with its part in view and the axis, so a step scrolls it in rather than turn the wheel', () => {
     setUp('<button data-at="120,120">In</button><button data-at="900,120">Past</button>');
     const world = freshWorld();
     const ids = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
