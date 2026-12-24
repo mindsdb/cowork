@@ -234,6 +234,11 @@ describe('the step loop: sends, deletes and a terminal Return are asked first', 
     const click = (v) => ({ action: 'click', target: { id: v.state.elements[0].id } });
     for (const label of ['Send', 'Send message', 'Place order', 'Pay', 'Pay now', 'Delete note', 'Buy now', 'Checkout']) { const v = view(label); expect(guardStep(click(v), v), label).toMatchObject({ action: 'ask' }); }
     for (const label of ['Payment methods', 'Posts', 'Sender settings', 'Open', 'Buyer guide']) { const v = view(label); expect(guardStep(click(v), v), label).toBe(null); }
+    // As main's guard (the review of #2127): Forward, Commit and Merge ask; a bare Reply only with a draft in its composer.
+    for (const label of ['Forward', 'Commit', 'Merge pull request', 'Enviar', 'Eliminar']) { const v = view(label); expect(guardStep(click(v), v), label).toMatchObject({ action: 'ask' }); }
+    { const v = view('Reply'); expect(guardStep(click(v), v)).toBe(null); }
+    const drafted = loopState({ given: { stage: { app: 'Example Mail', window: 'w', elements: [{ n: 1, role: 'button', label: 'Reply', x: 1, y: 1, w: 10, h: 10 }, { n: 2, role: 'textarea', label: 'message body', value: 'Friday works.', x: 1, y: 30, w: 10, h: 10 }] } } });
+    expect(guardStep(click(drafted), drafted)).toMatchObject({ action: 'ask', question: expect.stringContaining('Friday works.') });
   });
 
   it('Return in a terminal, or in a message box holding text, is guarded; elsewhere it is not', () => {

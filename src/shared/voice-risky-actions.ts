@@ -29,12 +29,12 @@ export type AskBefore = Record<AskCategory, boolean>;
 export const ASK_CATEGORIES: { id: AskCategory; first: string; anywhere?: RegExp; ask: boolean }[] = [
   {
     id: 'delete',
-    first: '(?:permanently\\s+)?(?:delete|remove|erase)|trash|discard|move\\s+to\\s+(?:the\\s+)?(?:trash|bin)|empty\\s+(?:the\\s+)?(?:trash|bin)',
+    first: '(?:permanently\\s+)?(?:delete|remove|erase)|trash|discard|move\\s+to\\s+(?:the\\s+)?(?:trash|bin)|empty\\s+(?:the\\s+)?(?:trash|bin)|eliminar|borrar',
     ask: true,
   },
   {
     id: 'buy',
-    first: 'buy|purchase|order(?=\\s*$|\\s+now\\b)|place\\s+(?:your\\s+|the\\s+)?order|check\\s*out|pay|subscribe|confirm\\s+(?:the\\s+|your\\s+)?(?:purchase|order|payment)',
+    first: 'buy|purchase|pagar|comprar|order(?=\\s*$|\\s+now\\b)|place\\s+(?:your\\s+|the\\s+)?order|check\\s*out|pay|subscribe|confirm\\s+(?:the\\s+|your\\s+)?(?:purchase|order|payment)',
     anywhere: /\bpay\s+now\b/i,
     ask: false,
   },
@@ -44,7 +44,7 @@ export const ASK_CATEGORIES: { id: AskCategory; first: string; anywhere?: RegExp
     // empty (riskCategory's `draft`; the review of #2127).
     // Commit and Merge publish changes to others (the review of #2127): the button alone or with what it acts on
     // ("Merge pull request", "Squash and merge", "Commit changes"), never "Merge cells" or "Commit history".
-    first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|reply|forward|post|publish|tweet|share|'
+    first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|reply|forward|post|publish|tweet|share|enviar|'
       + 'start\\s+(?:a\\s+|the\\s+)?(?:call|meeting|video)|new\\s+meeting|'
       + 'commit(?=\\s*$|\\s+(?:changes|all|and\\s+push|to)\\b)|merge(?=\\s*$|\\s+(?:pull\\s+request|request|branch|changes|when\\s+ready)\\b)|'
       + '(?:squash|rebase)\\s+and\\s+merge|confirm\\s+(?:merge|squash)',

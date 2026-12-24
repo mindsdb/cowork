@@ -10,7 +10,7 @@
  */
 
 import { CHAT_APPS } from './placeNames';
-import { isMessageBox, isTerminal, postsMessage } from '../../../../shared/voice-risky-actions';
+import { isMessageBox, isTerminal, postsMessage, riskCategory } from '../../../../shared/voice-risky-actions';
 
 /** The budget of one run: steps and time. */
 const LOOP_MOST_STEPS = 15;
@@ -22,10 +22,6 @@ const HISTORY_MOST = 30;
 /** Containers a scroll moves: the same kinds main sizes a scroll by. */
 const SCROLL_PANES = /^(?:scrollarea|list|table|outline|grid|webarea|textarea|collection|browser)$/i;
 const MIN_PANE_H = 80;
-/** A control that sends, posts or deletes: its press is asked about first, with what it acts on. */
-// A control that sends, deletes, buys or pays, by the words its label starts with ("Send message", "Place order", "Pay
-// now", "Delete note"); a word-bounded prefix, so "Payment methods" and "Posts" are not.
-const RISKY_LABEL = /^(?:send|post|reply|submit|delete|remove|trash|discard|move to trash|empty trash|erase|place (?:your |the )?order|pay|buy|purchase|check ?out|enviar|eliminar|borrar|pagar|comprar)(?![\p{L}\p{N}])/iu;
 const TEXT_ROLE = /text|combo|search|area/i;
 /** Rows of a list, table, outline or sidebar. */
 const ROW_ROLE = /^(?:ax)?(?:row|cell|outlinerow|treeitem|listitem)$/i;
@@ -199,8 +195,11 @@ export function guardStep(step, view) {
   if (s.action === 'click' || s.action === 'double_click') {
     const t = s.target?.id ? view.ids.get(String(s.target.id)) : null;
     const label = clip(t?.label || s.target?.label || '', 60);
-    if (!label || !RISKY_LABEL.test(label)) return null;
+    if (!label) return null;
+    // Main's own table of what sends, deletes, buys or pays (src/shared/voice-risky-actions.ts): a Reply only with a
+    // draft in its composer; Forward, Commit and Merge too. A target with no role is taken as a button.
     const box = (view.state.elements || []).find((e) => TEXT_ROLE.test(e.role) && e.value && (/message|reply|body|compose|chat|write/i.test(e.label) || e.focused));
+    if (!riskCategory(t?.role || 'button', label, String(box?.value ?? ''))) return null;
     const what = box?.value ? ` "${clip(box.value, 120)}"` : '';
     return { action: 'ask', question: `${label}${what}${view.state.front_app ? ` in ${view.state.front_app}` : ''}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send or delete is asked first', guard: { kind: 'press', n: t?.n ?? null } };
   }
