@@ -14,7 +14,7 @@ import ThemeModal from './ThemeModal';
 describe('ThemeModal under a style lock', () => {
   it('offers the theme without the style', () => {
     render(<ThemeModal open onClose={vi.fn()} theme="dark" onThemeChange={vi.fn()} skin="normal" onSkinChange={vi.fn()} />);
-    expect(screen.getByText('Theme — applied live')).toBeInTheDocument();
+    expect(screen.getByText('Theme')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Light' })).toBeInTheDocument();
     expect(screen.queryByText('Style')).toBeNull();
     expect(screen.queryByRole('button', { name: '8-Bit' })).toBeNull();

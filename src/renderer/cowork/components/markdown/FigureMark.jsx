@@ -23,9 +23,9 @@ import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 import Ico from '../Icons';
 import { Button, OutsidePressLayer } from '../ui';
 import { TooltipBubble, tokenDelay } from '../ui/Tooltip';
+import { CopyButton } from '../CopyButton';
 import { CodeBlock } from '../thinking/CodeBlock';
 import { host } from '../../../platform/host';
-import { copyText } from '../../lib/clipboard';
 import { figureSourceText } from '../../lib/figureSources';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -50,31 +50,6 @@ function shortState(figure) {
   return i18n.t(KIND_STATES[figure.sources[0]?.kind] || KIND_STATES.step, { ns: 'chat' });
 }
 
-/* Its own click handler, because MarkdownContent's delegated copy listener
-   sits on the answer's root and this popover renders in a portal outside it.
-   The button says Copied, or Could not copy, for a moment after a press. */
-function CopyButton({ text, label }) {
-  const { t } = useTranslation('chat');
-  const [status, setStatus] = useState(/** @type {'idle' | 'copied' | 'failed'} */ ('idle'));
-  useEffect(() => {
-    if (status === 'idle') return undefined;
-    const timer = setTimeout(() => setStatus('idle'), 1200);
-    return () => clearTimeout(timer);
-  }, [status]);
-  const said = { idle: label, copied: t('figure.copied'), failed: t('figure.copyFailed') }[status];
-  return (
-    <Button
-      size="xs"
-      variant="subtle"
-      aria-label={said}
-      onClick={() => { copyText(text).then((ok) => setStatus(ok ? 'copied' : 'failed')); }}
-    >
-      {status === 'copied' ? Ico.check(12) : Ico.copy(12)}
-      {status === 'idle' ? t('figure.copy') : said}
-    </Button>
-  );
-}
-
 /* A request is one line of text, so it wraps; SQL keeps its own lines. */
 function Snippet({ caption, code, language, copyLabel, wrap = false }) {
   return (
@@ -96,7 +71,7 @@ function Snippet({ caption, code, language, copyLabel, wrap = false }) {
    the reader's, so it stays text. */
 function SourceLink({ url }) {
   const { t } = useTranslation('chat');
-  const textClass = 'block mt-1 font-[family-name:var(--font-mono)] text-[11.5px] [overflow-wrap:anywhere]';
+  const textClass = 'block mt-1 font-[family-name:var(--font-mono)] text-sm [overflow-wrap:anywhere]';
   if (!isSafeExternalHref(url) || isArtifactLocalPath(url, { web: host.isWeb })) {
     return <span className={`${textClass} text-ink-3`}>{url}</span>;
   }
@@ -130,8 +105,8 @@ function SourceItem({ source, onViewFile, onOpenStep }) {
     <li className="py-3 border-b border-t-0 border-x-0 border-solid border-line last:border-b-0">
       <div className="flex items-baseline gap-2 min-w-0">
         <span className="section-label shrink-0">{kindLabel}</span>
-        {label && <span className="min-w-0 truncate text-[13px] font-medium text-ink" title={label}>{label}</span>}
-        {source.page != null && <span className="text-[12px] text-ink-3 shrink-0">{t('figure.page', { page: source.page })}</span>}
+        {label && <span className="min-w-0 truncate text-13 font-medium text-ink" title={label}>{label}</span>}
+        {source.page != null && <span className="text-sm text-ink-3 shrink-0">{t('figure.page', { page: source.page })}</span>}
       </div>
       {source.url && <SourceLink url={source.url} />}
       {source.queries.map((query, i) => (
@@ -341,11 +316,11 @@ export function FigureMark({ figure, onOpenStep = null, onViewFile = null, child
                   maxHeight: 'min(520px, 70vh, var(--available-height, 520px))',
                 }}
               >
-                <Popover.Title className="m-0 py-3 px-4 shrink-0 text-[13px] font-semibold leading-[1.4] text-ink border-b border-t-0 border-x-0 border-solid border-line">
+                <Popover.Title className="m-0 py-3 px-4 shrink-0 text-13 font-semibold leading-snug text-ink border-b border-t-0 border-x-0 border-solid border-line">
                   {t('figure.popoverTitle', { figure: figure.text })}
                 </Popover.Title>
                 {figure.origin === 'none' || figure.origin === 'earlier_answer' ? (
-                  <p className="m-0 py-3 px-4 min-h-0 overflow-y-auto overscroll-contain text-[13px] leading-[1.5] text-ink-2">{sentence}</p>
+                  <p className="m-0 py-3 px-4 min-h-0 overflow-y-auto overscroll-contain text-13 leading-normal text-ink-2">{sentence}</p>
                 ) : (
                   <ul className="list-none m-0 px-4 min-h-0 overflow-y-auto overscroll-contain">
                     {figure.sources.map((source, i) => (

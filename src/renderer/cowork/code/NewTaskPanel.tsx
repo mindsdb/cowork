@@ -6,6 +6,7 @@ import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
+import Tooltip from '../components/ui/Tooltip';
 import { Textarea } from '../components/ui/Input';
 import { useFitTextarea } from '../components/chat/useFitTextarea';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
@@ -13,7 +14,7 @@ import { useTranslation } from '../../lib/i18n';
 import type { CodeProject, CreateCodeTaskInput, SkillLibraryItem, TaskMode } from './api';
 import './task-control.css';
 import { effortOptions } from './reasoning';
-import { CodeCommandPalette, useCodePaletteItems, type CodePaletteItem } from './CodeCommandPalette';
+import { CodeCommandPalette, type CodePaletteItem } from './CodeCommandPalette';
 import { CodeProjectPicker } from './CodeProjectPicker';
 import { ExecutionTargetSelect } from './ExecutionTargetSelect';
 import { PermissionSelect } from './PermissionSelect';
@@ -24,6 +25,7 @@ import { PromptReferenceChips } from './PromptReferences';
 import { SkillDetailModal } from './SkillDetailModal';
 import { TaskSourceLinks } from './TaskSourceLinks';
 import { TaskRepositoriesControl } from './TaskRepositoriesControl';
+import { useComposerInput } from './useComposerInput';
 import { useNewTaskDraft } from './useNewTaskDraft';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import { planModeCommand } from './planModeCommand';
@@ -59,10 +61,7 @@ export function NewTaskPanel({
   onCreate,
   onConnectMindsHub,
   catalog,
-  modeSwitch = null,
 }: {
-  /** The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923). */
-  modeSwitch?: React.ReactNode;
   suspended?: boolean;
   busy: boolean;
   error: string;
@@ -97,8 +96,7 @@ export function NewTaskPanel({
   const {
     prompt, setPrompt, catalogError,
     engineId, setEngineId, model, setModel, engineLoading, permissionMode, setPermissionMode, setReasoningEffort, effortLevels, resolvedEffort,
-    attachments, setAttachments, draggingFiles, setDraggingFiles,
-    fileInputRef, promptRef, modelOptions, refreshModels,
+    attachments, setAttachments, promptRef, modelOptions, refreshModels,
     availableEngines, attachFiles, selectedProject, sourceContexts, setSourceContexts, taskReady,
     startUnavailable, readinessMessage, readinessKind, handleStart, engineCommands, engineLabel,
     standaloneFolderPath, standaloneFolderName, chooseStandaloneFolder,
@@ -110,24 +108,14 @@ export function NewTaskPanel({
     return () => onDraftModelChange?.(null);
   }, [model, onDraftModelChange]);
   useFitTextarea(promptRef, prompt);
+  const windowsLocal = draft.workspaceModeOptions.windows_local_setup || draft.workspaceModeOptions.windows_local_ready;
   const worktreeUnavailable = worktreeUnavailableText(draft.workspaceModeOptions);
   const gitUnavailable = draft.workspaceModeOptions.worktree_unavailable_code === 'git_unavailable';
+  const sandboxSetup = draft.workspaceModeOptions.worktree_unavailable_code === 'windows_sandbox_setup';
   const localTarget = !computerId || allComputers.find(computer => computer.id === computerId)?.is_local === true;
   const canPlan = localTarget && draft.supportsPlanning;
   const planUnavailable = taskMode === 'plan' && !canPlan;
-  const commandQuery = /^\/([^\s]*)$/.exec(prompt)?.[1] ?? null;
-  const [paletteIndex, setPaletteIndex] = useState(0);
   const [detailItem, setDetailItem] = useState<SkillLibraryItem | null>(null);
-  const paletteItems = useCodePaletteItems({
-    commands: [...(canPlan ? [planModeCommand(taskMode === 'plan')] : []), ...engineCommands.filter((command) => command.action !== 'client' && command.name !== 'plan')],
-    query: commandQuery,
-    projectId: selectedProjectId,
-  });
-  const [paletteQuery, setPaletteQuery] = useState(commandQuery);
-  if (paletteQuery !== commandQuery) {
-    setPaletteQuery(commandQuery);
-    setPaletteIndex(0);
-  }
   const needsMindsHub = !!onConnectMindsHub
     && (mindsHubNotConnected(error) || (!error && !catalogError && draft.noCodingModels));
   const readinessText = sourceLoading ? t('newTask.loadingSource') : planUnavailable && !engineLoading && !catalogError
@@ -145,8 +133,12 @@ export function NewTaskPanel({
     } else {
       setPrompt(item.kind === 'skill' ? `${item.invocation} ` : `${item.invocation}${item.argumentHint ? ' ' : ''}`);
     }
-    requestAnimationFrame(() => promptRef.current?.focus());
+    input.focusText();
   };
+  const input = useComposerInput({
+    prompt, setPrompt, textareaRef: promptRef, attachFiles, projectId: selectedProjectId, onChoose: choosePaletteItem,
+    commands: [...(canPlan ? [planModeCommand(taskMode === 'plan')] : []), ...engineCommands.filter((command) => command.action !== 'client' && command.name !== 'plan')],
+  });
   const start = () => {
     if (planUnavailable) return;
     if (prompt.trim() === '/plan' && canPlan) {
@@ -160,7 +152,7 @@ export function NewTaskPanel({
   return (
     // Keep the in-memory draft intact during its Connectors detour, without
     // leaving its controls visible or keyboard-accessible behind that view.
-    <main className="code-new-task" style={suspended ? { display: 'none' } : undefined}>
+    <main className="code-new-task titlebar-fade" style={suspended ? { display: 'none' } : undefined}>
       <div className="code-new-task__content">
         <div className="code-new-task__intro">
           <div className="code-new-task__heading">
@@ -170,27 +162,11 @@ export function NewTaskPanel({
         </div>
 
         <section
-          className={`code-start-composer${draggingFiles ? ' is-dragging-files' : ''}`}
+          className={`code-start-composer${input.dragging ? ' is-dragging-files' : ''}`}
           aria-label={t('newTask.composerAriaLabel')}
-          onDragEnter={(event) => {
-            if (event.dataTransfer.types.includes('Files')) {
-              event.preventDefault();
-              setDraggingFiles(true);
-            }
-          }}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes('Files')) event.preventDefault();
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFiles(false);
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDraggingFiles(false);
-            attachFiles(event.dataTransfer.files);
-          }}
+          {...input.dropProps}
         >
-          {draggingFiles && <div className="code-drop-hint">{t('newTask.dropHint')}</div>}
+          {input.dragging && <div className="code-drop-hint">{t('newTask.dropHint')}</div>}
           <div className="code-start-project-bar">
             <CodeProjectPicker
               projects={projects}
@@ -211,18 +187,19 @@ export function NewTaskPanel({
                 {Ico.settings(14)}
               </Button>
             ) : (
-              <Button
-                variant={standaloneFolderPath ? 'subtle' : 'tinted'}
-                size="sm"
-                className="code-standalone-folder-picker"
-                onClick={() => void chooseStandaloneFolder()}
-                disabled={busy}
-                title={standaloneFolderPath || undefined}
-                aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
-              >
-                <span className="code-standalone-folder-picker__icon" aria-hidden="true">{Ico.folder(14)}</span>
-                <span className="code-standalone-folder-picker__label">{standaloneFolderName || t('newTask.chooseFolder')}</span>
-              </Button>
+              <Tooltip content={standaloneFolderPath}>
+                <Button
+                  variant={standaloneFolderPath ? 'subtle' : 'tinted'}
+                  size="sm"
+                  className="code-standalone-folder-picker"
+                  onClick={() => void chooseStandaloneFolder()}
+                  disabled={busy}
+                  aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
+                >
+                  <span className="code-standalone-folder-picker__icon" aria-hidden="true">{Ico.folder(14)}</span>
+                  <span className="code-standalone-folder-picker__label">{standaloneFolderName || t('newTask.chooseFolder')}</span>
+                </Button>
+              </Tooltip>
             )}
             {selectedProject && (
               <div className="code-task-execution-controls">
@@ -287,9 +264,18 @@ export function NewTaskPanel({
               </div>
             )}
           </div>
-          {worktreeUnavailable && (!draft.workspaceModesLoading || gitUnavailable) && (
+          {draft.workspaceModeOptions.windows_local_setup && (
+            <div className="flex flex-wrap items-center gap-2 px-2 py-2 text-xs text-ink-2">
+              <span>{t('workspaceMode.setupNotice')}</span>
+              <Button size="sm" title={t('workspaceMode.setupDetail')} disabled={busy || draft.workspaceModesLoading || draft.initializingGit}
+                onClick={() => void draft.recheckWorkspaceModes('local')}>
+                {t('workspaceMode.setupLocal')}
+              </Button>
+            </div>
+          )}
+          {worktreeUnavailable && (!draft.workspaceModesLoading || gitUnavailable || sandboxSetup) && (
             <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
-              <span>{worktreeUnavailable}</span>
+              <span>{windowsLocal && gitUnavailable ? t('workspaceMode.gitOptional') : worktreeUnavailable}</span>
               {gitUnavailable && <>
                 <Button size="sm" variant="subtle" onClick={() => void openCodeExternalUrl('https://git-scm.com/downloads/win')}>
                   {t('workspaceMode.installGitWindows')}
@@ -298,8 +284,13 @@ export function NewTaskPanel({
                   {t('workspaceMode.checkAgain')}
                 </Button>
               </>}
+              {sandboxSetup && (
+                <Button size="sm" disabled={busy || draft.workspaceModesLoading} onClick={() => void draft.recheckWorkspaceModes('sandbox')}>
+                  {t('workspaceMode.setupSandbox')}
+                </Button>
+              )}
               {!gitUnavailable && !draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
-                <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit} onClick={() => void draft.initializeGit()}>
+                <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit || draft.workspaceModesLoading} onClick={() => void draft.initializeGit()}>
                   {t('workspaceMode.initializeGit')}
                 </Button>
               )}
@@ -307,18 +298,8 @@ export function NewTaskPanel({
           )}
           {draft.workspaceModeCheckError && <Alert variant="danger">{draft.workspaceModeCheckError}</Alert>}
           {draft.initializeGitError && <Alert variant="danger">{draft.initializeGitError}</Alert>}
-          {commandQuery != null && (
-            <CodeCommandPalette
-              items={paletteItems}
-              query={commandQuery}
-              selectedIndex={paletteIndex}
-              agentLabel={engineLabel}
-              onQueryChange={(query) => setPrompt(`/${query}`)}
-              onSelectedIndexChange={setPaletteIndex}
-              onChoose={choosePaletteItem}
-              onViewSkill={setDetailItem}
-              onDismiss={() => { setPrompt(''); requestAnimationFrame(() => promptRef.current?.focus()); }}
-            />
+          {input.palette && (
+            <CodeCommandPalette {...input.palette} agentLabel={engineLabel} onViewSkill={setDetailItem} />
           )}
           <Textarea
             ref={promptRef}
@@ -332,37 +313,10 @@ export function NewTaskPanel({
             disabled={busy}
             autoFocus
             aria-keyshortcuts="Enter"
-            onPaste={(event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-              if (event.clipboardData.files.length) {
-                event.preventDefault();
-                attachFiles(event.clipboardData.files);
-                return;
-              }
-            }}
+            onPaste={input.onPaste}
             onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
               if (event.nativeEvent.isComposing) return;
-              if (commandQuery != null && paletteItems.length > 0) {
-                if (event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  setPaletteIndex((value) => (value + 1) % paletteItems.length);
-                  return;
-                }
-                if (event.key === 'ArrowUp') {
-                  event.preventDefault();
-                  setPaletteIndex((value) => (value - 1 + paletteItems.length) % paletteItems.length);
-                  return;
-                }
-                if (event.key === 'Enter' || event.key === 'Tab') {
-                  event.preventDefault();
-                  choosePaletteItem(paletteItems[Math.min(paletteIndex, paletteItems.length - 1)]);
-                  return;
-                }
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setPrompt('');
-                  return;
-                }
-              }
+              if (input.onPaletteKey(event)) return;
               // Enter starts, as it sends in the task composer; Shift+Enter is a new line.
               if (event.key !== 'Enter' || event.shiftKey) return;
               event.preventDefault();
@@ -388,18 +342,8 @@ export function NewTaskPanel({
           />
 
           <div className="code-start-composer__controls">
-            <input
-              ref={fileInputRef}
-              className="code-file-input"
-              type="file"
-              multiple
-              tabIndex={-1}
-              onChange={(event) => {
-                attachFiles(event.target.files);
-                event.target.value = '';
-              }}
-            />
-            <ComposerAddMenu disabled={busy} onAttach={() => fileInputRef.current?.click()}
+            {input.fileInput}
+            <ComposerAddMenu disabled={busy} onAttach={input.pickFiles}
               planMode={taskMode === 'plan'} onPlanChange={canPlan || taskMode === 'plan' ? enabled => setTaskMode(enabled ? 'plan' : 'build') : undefined} />
             <PermissionSelect
               value={permissionMode}
@@ -459,7 +403,6 @@ export function NewTaskPanel({
             </Button>
           </div>
         </section>
-        {modeSwitch && <div className="code-start-mode-row">{modeSwitch}</div>}
         {selectedProject && draft.repositorySetup && (
           <div className="code-repository-summary">
             <span>{Ico.code(12)}</span>
@@ -471,7 +414,7 @@ export function NewTaskPanel({
           {readinessText && (
             <div
               id="code-start-readiness"
-              className={`code-start-readiness${planUnavailable ? ' is-attention' : taskReady ? ' is-ready' : ''}`}
+              className={`code-start-readiness${planUnavailable || draft.folderWarningShown ? ' is-attention' : taskReady ? ' is-ready' : ''}`}
               role="status"
               aria-live="polite"
             >

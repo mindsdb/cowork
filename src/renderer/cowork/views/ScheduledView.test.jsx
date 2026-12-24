@@ -171,7 +171,7 @@ describe('ScheduledView — row actions', () => {
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete scheduled task?')).toBeInTheDocument();
     expect(within(dialog).getByText(/"Weekly metrics" will be permanently deleted/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Keep' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(props.onDelete).not.toHaveBeenCalled();
     expect(screen.queryByText('Delete scheduled task?')).not.toBeInTheDocument();
 
@@ -254,29 +254,6 @@ describe('ScheduledView — ideas to start from', () => {
   });
 });
 
-describe('ScheduledView — unseen auto-pauses', () => {
-  const autoPaused = { ...SCHEDULED[2], state: 'auto_paused', autoPausedAt: '2026-10-14T09:00:00Z' };
-
-  it('says a task was paused for failing, and opens it to review', async () => {
-    const { props, user } = setup({ scheduled: [SCHEDULED[0], autoPaused], unseenAutoPauses: [autoPaused] });
-    const box = screen.getByText('“Paused digest” was paused after failing several runs in a row').closest('[role="alert"]');
-    await user.click(within(box).getByRole('button', { name: 'Review' }));
-    expect(props.onOpenSchedule).toHaveBeenCalledWith(autoPaused);
-  });
-
-  it('names each when several were paused', () => {
-    const other = { ...SCHEDULED[0], state: 'auto_paused', autoPausedAt: '2026-10-14T10:00:00Z' };
-    setup({ unseenAutoPauses: [autoPaused, other] });
-    expect(screen.getByText('2 scheduled tasks were paused after failing several runs in a row')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Review “Weekly metrics”' })).toBeInTheDocument();
-  });
-
-  it('says nothing once each has been reviewed', () => {
-    setup({ scheduled: [autoPaused], unseenAutoPauses: [] });
-    expect(screen.queryByText(/paused after failing/)).not.toBeInTheDocument();
-  });
-});
-
 describe('ScheduledView — save and run once', () => {
   it('creates the task, then runs the new task once', async () => {
     const onCreate = vi.fn().mockResolvedValue({ id: 'new-1' });
@@ -330,14 +307,39 @@ describe('ScheduledView — needs attention first', () => {
     expect(within(rest).getByText('Weekly metrics')).toBeInTheDocument();
   });
 
+  it('says why a task needs you, and offers what answers it', async () => {
+    const lastRun = { ...failedRun, conversationId: 'conv-1' };
+    const { props, user } = setup({ onOpenRunSession: vi.fn(), scheduled: [{ ...rows[1], lastRun }, { ...rows[2], lastRun }] });
+    expect(screen.getByText('Last failed: boom')).toBeInTheDocument();
+    expect(screen.getByText('Auto-paused: boom')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Review run' }));
+    expect(props.onOpenRunSession).toHaveBeenCalledWith('conv-1');
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(props.onResume).toHaveBeenCalledWith('s3');
+    // Run gave up its place on the row, so the menu has it.
+    expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'More actions' })[0]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Run now' }));
+    expect(props.onRunNow).toHaveBeenCalledTimes(1);
+  });
+
   it('shows one plain list when nothing needs attention', () => {
     setup({ scheduled: [rows[0]] });
     expect(screen.queryByRole('heading', { name: 'Needs attention' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Everything else' })).toBeNull();
   });
 
-  it('reads each schedule in words with its next run', () => {
+  it('reads each schedule in words, with its next run in the time column', () => {
     setup({ scheduled: [rows[0]] });
-    expect(screen.getByText(/^Every Friday at 9:00 AM · next /)).toBeInTheDocument();
+    expect(screen.getByText('Every Friday at 9:00 AM')).toBeInTheDocument();
+    expect(screen.queryByText(/· next/)).not.toBeInTheDocument();
+  });
+
+  // A row marks only the state worth noticing; an active schedule is the norm.
+  it('shows no state on an active schedule, and one on a paused schedule', () => {
+    setup({ scheduled: [rows[0], { ...rows[0], id: 'paused', title: 'Paused one', state: 'paused' }] });
+    const states = screen.getAllByRole('img');
+    expect(states).toHaveLength(1);
+    expect(states[0].closest('[class~="group/item"]')).toHaveTextContent('Paused one');
   });
 });

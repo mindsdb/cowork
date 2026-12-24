@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import Ico from '../components/Icons';
 import Alert from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
@@ -9,6 +9,7 @@ import Input from '../components/ui/Input';
 import { Tab, TabList, Tabs } from '../components/ui/Tabs';
 import Tooltip from '../components/ui/Tooltip';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { SidePanel } from '../components/SidePanel';
 import type { CodingSession, DeliveryAutomationPolicy, DeliveryPlanItem, DeliveryRecord, DiffFile, GitState, ProjectCommandRefresh, ProjectCommandResult, ProjectConnection, TaskWorkspace } from './api';
 import { compactPath, diffStats, isActiveStatus } from './presentation';
 import { openCodePath } from './shellLinks';
@@ -22,7 +23,6 @@ import { productName } from '../../lib/deploymentBrand';
 import { canApplyToSource, canDraftPullRequests, taskWorkspaces, workspaceHasGit, worksInPlace } from './taskWorkspace';
 
 
-type ReviewStyle = CSSProperties & { '--code-review-width': string };
 const NO_CONNECTIONS: ProjectConnection[] = [];
 
 
@@ -186,16 +186,17 @@ export function ReviewPanel({
   if (!open) return null;
 
   return (
-    <>
-      <button type="button" className="code-review-scrim" aria-label={t('reviewPanel.closeAriaLabel')} onClick={onClose} />
-      <aside
-        id="code-review-panel"
-        className="code-review"
-        aria-label={t('reviewPanel.ariaLabel')}
-        style={{ '--code-review-width': `${width}px` } as ReviewStyle}
-      >
+    <SidePanel
+      id="code-review-panel"
+      className="code-review"
+      aria-label={t('reviewPanel.ariaLabel')}
+      width={width}
+      floatWidth={540}
+      onDismiss={onClose}
+      dismissLabel={t('reviewPanel.closeAriaLabel')}
+    >
         <div
-          className="code-review__resize"
+          className="side-panel__resize"
           role="separator"
           aria-label={t('reviewPanel.resizeAriaLabel')}
           aria-orientation="vertical"
@@ -214,9 +215,8 @@ export function ReviewPanel({
             }
           }}
         />
-        <header className="code-review__header">
+        <header className="side-panel__header code-review__header">
           <div>
-            <div className="section-label">{t('reviewPanel.eyebrow')}</div>
             <div className="code-review__title">{t('reviewPanel.title')}</div>
           </div>
           <Button icon size="sm" variant="subtle" aria-label={t('reviewPanel.closeAriaLabel')} onClick={onClose}>{Ico.close(14)}</Button>
@@ -265,9 +265,6 @@ export function ReviewPanel({
           </div>
         ) : (
           <div className="code-review__body code-git-panel scroll-clean">
-            <div className="code-delivery-heading">
-              <strong>{t('reviewPanel.deliver.heading')}</strong>
-            </div>
             {gitIdentitySetup && <GitIdentityCard setup={gitIdentitySetup} busy={busy} />}
             <section className="code-handoff-summary">
               {session.project_name && <div className="code-handoff-summary__row"><span>{t('reviewPanel.deliver.project')}</span><strong>{session.project_name}</strong></div>}
@@ -308,7 +305,7 @@ export function ReviewPanel({
                   <Alert variant={validationNotice.variant}>
                     {validationNotice.text}
                     {validationNotice.offerAdopt && onAdoptProjectCommands && (
-                      <div className="mt-[8px]">
+                      <div className="mt-2">
                         <Button size="sm" variant="subtle" disabled={active || busy} onClick={() => void adoptProjectCommands()}>
                           {t('reviewPanel.checks.adopt')}
                         </Button>
@@ -345,7 +342,6 @@ export function ReviewPanel({
                     </Tooltip>
                   </section>
                 )}
-                {applied && <Alert variant="success">{t('reviewPanel.applyLocally.appliedNotice')}</Alert>}
                 {offersGitOptions && <Collapsible className="code-git-advanced" panelClassName="code-git-advanced__body" title={t('reviewPanel.git.title')} defaultOpen={inPlace}>
                   <div className="code-git-action">
                     <div className="code-field-label">{inPlace ? t('reviewPanel.git.branchLabelInPlace') : t('reviewPanel.git.branchLabel')}</div>
@@ -357,7 +353,7 @@ export function ReviewPanel({
                   </div>
                 </Collapsible>}
               </>
-            ) : session.computer_is_local !== false && <p className="code-empty-copy">{t('reviewPanel.applyLocally.nothingToApply')}</p>}
+            ) : session.computer_is_local !== false && <p className="text-xs text-ink-4">{t('reviewPanel.applyLocally.nothingToApply')}</p>}
             <SourceUpdateSection
               contexts={session.source_contexts || []}
               deliveries={session.deliveries || []}
@@ -391,7 +387,6 @@ export function ReviewPanel({
             }
           }}
         />
-      </aside>
-    </>
+    </SidePanel>
   );
 }

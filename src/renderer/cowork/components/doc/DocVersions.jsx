@@ -74,7 +74,6 @@ export function versionItems({ list, previewing, onPick, onCurrent, now }) {
       });
     }
   }
-  items.push({ heading: <span className="doc-versions__foot">{tr('versions.hint')}</span> });
   return items;
 }
 

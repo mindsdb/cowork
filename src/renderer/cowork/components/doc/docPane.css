@@ -3,42 +3,33 @@
    divider that resizes it beside the chat. The shared page's editor wears the
    same header and banners. */
 
-.doc-pane { border-left: 1px solid var(--line); }
-
 .doc-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 48px;
-  padding: 0 10px 0 16px;
+  padding: 0 var(--space-2-5) 0 var(--space-4);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
   -webkit-app-region: no-drag;
   transition: padding var(--dur-layout) var(--ease-out);
 }
-/* A header in a corner something is drawn over (headerCorner, DocPane.jsx).
+/* A header in a corner something is drawn over (layout/headerCorner.js).
    Filling the window on a Mac it is the window's title bar: its row sits on
    the line of the window's buttons (centred at y 31), starts past them where
    the shell's open-sidebar icon sits beside them (x 103; the buttons end near
    x 80), and its bare stretches drag the window. */
 .doc-root[data-corner='window'] > .doc-header { height: 62px; padding-left: 103px; -webkit-app-region: drag; }
 .doc-root[data-corner='window'] > .doc-header :is(button, a, input) { -webkit-app-region: no-drag; }
-/* Expanded to the main column's edge, with no chat beside it to rule off, it
-   starts its row past the shell's open-sidebar button while the sidebar is
-   folded away: the shell says where in the window (0 while the sidebar is
-   docked over the corner), the pane where it starts itself. The pane starts
-   9px down the window, so the row also lifts 2px onto the buttons' line. */
-.doc-pane[data-corner='main'] { border-left-color: transparent; }
-.doc-root[data-corner='main'] > .doc-header {
-  padding-left: max(16px, calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
-  padding-bottom: min(4px, var(--titlebar-safe-left, 0px));
-}
+/* Expanded to the main column's edge. The window's corner belongs to the sidebar or the titlebar row above, so the
+   header keeps its own inset. */
+.doc-root[data-corner='main'] > .doc-header { padding-left: 16px; }
 .doc-header__icon { color: var(--ink-3); display: inline-grid; place-items: center; }
 /* Expand or full screen, then close, past a divider, as in the artifact viewer's header
    (`.artifact-viewer-window-controls`): one group that never wraps apart. */
 .doc-header__window-controls {
-  display: inline-flex; align-items: center; gap: 2px; flex: none;
-  padding-left: 6px; border-left: 1px solid var(--line);
+  display: inline-flex; align-items: center; gap: var(--space-0-5); flex: none;
+  padding-left: var(--space-1-5); border-left: 1px solid var(--line);
 }
 .doc-header__title {
   min-width: 0;
@@ -55,7 +46,7 @@
 .doc-header__title--editable {
   flex: 0 1 auto;
   margin-right: auto;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   cursor: text;
 }
 .doc-header__title--editable:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ink-4); }
@@ -64,7 +55,7 @@
 .doc-header__status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: var(--text-xs);
   color: var(--ink-3);
   white-space: nowrap;
@@ -97,9 +88,9 @@
 }
 
 .doc-banner {
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 16px;
-  font-size: var(--text-sm);
+  display: flex; align-items: center; gap: var(--space-2-5);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--doc-small);
   background: var(--warning-bg);
   color: var(--warning-text);
   border-bottom: 1px solid var(--warning-border);
@@ -110,7 +101,7 @@
    The dark theme's tints are translucent: the page would show through. */
 .doc-banner--float {
   position: absolute; top: 0; left: 0; right: 0; z-index: 6;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--sh-popup);
   background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--surface);
 }
 .doc-banner--float.doc-banner--info { background: linear-gradient(var(--accent-bg), var(--accent-bg)), var(--surface); }
@@ -127,18 +118,18 @@
 .artifact-viewer-body[data-narrow] > .artifact-side-panel[data-mode="appearance"] {
   position: absolute; inset: 0 0 0 auto;
   width: min(342px, 100%);
-  box-shadow: 0 0 24px rgba(0, 0, 0, .14);
+  box-shadow: var(--sh-popup);
 }
 
 /* A narrow pane gives the page a narrower gutter. */
-.doc-root--narrow .doc-page { --doc-gutter: 48px; padding-top: 24px; }
+.doc-root--narrow .doc-page { --doc-gutter: 48px; padding-top: var(--space-6); }
 .doc-root--narrow .doc-tabstrip { --doc-gutter: 48px; }
 
 /* Loading and failing to load */
-.doc-state { flex: 1; display: grid; place-items: center; padding: 40px; color: var(--ink-3); font-size: var(--text-sm); text-align: center; }
-.doc-skeleton { max-width: var(--doc-page-max); margin: 0 auto; padding: 40px var(--doc-gutter); display: grid; gap: 12px; }
-.doc-skeleton > div { height: 12px; border-radius: 6px; background: var(--surface-2); }
-.doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: 14px; }
+.doc-state { flex: 1; display: grid; place-items: center; padding: var(--space-10); color: var(--ink-3); font-size: var(--doc-small); text-align: center; }
+.doc-skeleton { max-width: var(--doc-page-max); margin: 0 auto; padding: 40px var(--doc-gutter); display: grid; gap: var(--space-3); }
+.doc-skeleton > div { height: 12px; border-radius: var(--r); background: var(--surface-2); }
+.doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: var(--space-3-5); }
 
 /* Pane resize handle (beside the chat) */
 .doc-resizer {

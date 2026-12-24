@@ -2,7 +2,6 @@
   "common": {
     "cancel": "取消",
     "delete": "删除",
-    "keep": "保留",
     "remove": "移除",
     "time": {
       "justNow": "刚刚",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "从项目文件中移除 {name}",
       "loadAttachmentsFailed": "无法加载附件",
       "uploadFailed": "上传失败。",
-      "emptyMemories": "智能体会在你工作时不断学习，记忆将显示在这里。",
+      "emptyMemories": "暂无内容",
       "dropToAdd": "拖放文件以添加到项目",
       "projectFiles": "项目文件",
       "addToProject": "向此项目添加文件",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "添加 Google Drive 文件",
       "addDriveFilesFailed": "无法添加 Google Drive 文件。",
       "addFromSharePoint": "从 SharePoint 添加文件",
-      "emptyProjectFiles": "添加文件，为智能体提供上下文。",
+      "emptyProjectFiles": "添加文件",
       "truncated": "此文件夹中的文件超出了列表可显示的数量，因此部分文件未在此列出。",
       "taskUploads": "任务上传",
       "attachToTask": "向此任务添加附件",
       "loadingAttachments": "正在加载附件…",
-      "emptyTaskUploads": "尚无附件，点击即可添加。",
+      "emptyTaskUploads": "添加附件",
       "open": "打开",
       "moveToProjectFiles": "移到项目文件",
       "moveFailed": "无法移动文件。",
@@ -100,14 +99,13 @@
       "removeDriveFileMessage": "Cowork 将无法再访问此文件。Google Drive 中的文件本身不受影响。",
       "removeFileFailed": "无法移除文件。",
       "deleteAttachmentMessage": "该文件将从此任务的上传内容中移除，之后的对话轮次将无法看到它。此操作无法撤销。",
-      "deleteAttachmentFailed": "无法删除附件。"
+      "deleteAttachmentFailed": "无法删除附件。",
+      "removeNotionPageMessage": "智能体在此项目中将不再参考此页面。Notion 中的页面本身不受影响。",
+      "pageFallbackName": "页面",
+      "removePageFailed": "无法移除页面。"
     },
     "progress": {
       "title": "进度"
-    },
-    "card": {
-      "collapse": "收起",
-      "expand": "展开"
     },
     "showMore": {
       "less": "收起",
@@ -115,7 +113,7 @@
     },
     "scheduled": {
       "title": "定时任务",
-      "empty": "这里还没有定时任务。"
+      "empty": "暂无定时任务"
     },
     "artifacts": {
       "title": "产物",
@@ -126,7 +124,7 @@
       "openInNewTab": "在新标签页中打开",
       "download": "下载",
       "deleteFailed": "删除失败。",
-      "empty": "尚无产物。智能体生成仪表板、报告和数据集时，会将它们保存在这里。",
+      "empty": "暂无内容",
       "otherInProject": "此项目中的其他产物",
       "published": "已发布",
       "actionsAriaLabel": "产物操作",
@@ -145,11 +143,15 @@
       "duplicateAriaLabel": "创建 {name} 的副本",
       "duplicatedToast": "已复制到此项目。"
     },
+    "toggle": {
+      "collapse": "收起面板",
+      "expand": "展开面板"
+    },
     "workingFolders": {
       "title": "工作文件夹",
       "add": "向此聊天添加文件夹",
       "adding": "正在添加…",
-      "emptyHint": "添加一个文件夹供智能体在其中工作。",
+      "emptyHint": "添加文件夹",
       "loadingFiles": "正在加载文件…",
       "emptyFolder": "此文件夹中没有文件。",
       "showFiles": "显示 {name} 中的文件",
@@ -182,8 +184,6 @@
   },
   "themeModal": {
     "title": "显示设置",
-    "subtitle": "主题和样式，即时生效",
-    "subtitleThemeOnly": "主题，即时生效",
     "theme": "主题",
     "light": "浅色",
     "dark": "深色",
@@ -279,7 +279,8 @@
       "artifact": "产物",
       "attachment": "附件",
       "schedule": "定时",
-      "pin": "置顶"
+      "pin": "置顶",
+      "codeTask": "代码任务"
     },
     "recentTasks": "最近任务",
     "failed": "搜索失败。",
@@ -353,6 +354,9 @@
     "runs": "{count, plural, other {# 次运行}}",
     "agentWorking": "{agent} 正在处理此任务",
     "active": "进行中",
+    "updatedUnseen": "自你上次打开后已更新",
+    "finishedUnseen": "自你上次打开后已完成",
+    "failedUnseen": "自你上次打开后已失败",
     "taskMenu": "任务菜单",
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
@@ -394,6 +398,7 @@
     },
     "settings": "设置",
     "openSettings": "打开设置",
+    "close": "关闭边栏",
     "more": "更多",
     "viewAll": "查看全部 →"
   },
@@ -415,7 +420,6 @@
     "closeCreateMenu": "关闭新建菜单",
     "createNew": "新建",
     "chat": "新聊天",
-    "chatSubtitle": "开始新对话",
     "noProjects": "暂无项目。",
     "tapToStart": "轻点即可开始对话",
     "taskCount": "{count, plural, other {# 个任务}}",
@@ -440,7 +444,6 @@
       "project": "项目"
     },
     "allProjects": "所有项目",
-    "subtitle": "所有项目中的全部对话。排序、筛选，一键直达。",
     "searchPlaceholder": "搜索任务",
     "countFiltered": "{shown}/{total} 个任务",
     "noMatch": "没有符合筛选条件的任务。",
@@ -459,7 +462,6 @@
       "startFree": "免费开始",
       "bodyMobile": "在“设置”中连接你自己的提供商。"
     },
-    "handoffHint": "编辑此提示词，准备好后再发送。",
     "siteExampleHint": "此示例可以直接运行。点击发送即可，无需文件，也无需连接账户。",
     "signupWelcome": {
       "fromDesktop": "你的账户已准备就绪。直接在浏览器中开始，或打开 {product} 桌面应用并在那里登录。",

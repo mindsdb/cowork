@@ -25,6 +25,14 @@ describe('the preload flag', () => {
   });
 });
 
+describe('the preview listener flag in the preload', () => {
+  it('reports supportsPreviewListener as literal true', async () => {
+    vi.resetModules();
+    await import('./preload');
+    expect(exposed.current?.supportsPreviewListener).toBe(true);
+  });
+});
+
 describe('the in-app browser in the preload', () => {
   it.each([
     ['39.8.10', false],
@@ -122,16 +130,33 @@ describe('the main window wiring in app.ts', () => {
   });
 
   it('registers the guard on the main window before the window loads anything', () => {
-    /* The whole declaration, so the listener's `guard: previewGuard` below is the real guard. */
-    const registered = createWindow.indexOf('const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);');
+    const registered = createWindow.indexOf('mainPreviewGuard = guardDocumentPreviewFrames(mainWindow.webContents);');
     expect(registered).toBeGreaterThan(-1);
     for (const load of ['loadMainRenderer(mainWindow);']) {
       expect(createWindow.indexOf(load)).toBeGreaterThan(registered);
     }
   });
 
-  it('registers serverTokenListener with the guard and the per-request port, token and proof getters', () => {
-    for (const dep of ['serverTokenListener({', 'guard: previewGuard,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'windowProof: getWindowProof,', 'viteDevPort,', 'viteProxyPort,']) {
+  it('attaches the main window to the frame access before the window loads anything', () => {
+    const attached = createWindow.indexOf('shellWindow(mainWindow);');
+    expect(attached).toBeGreaterThan(-1);
+    expect(createWindow.indexOf('loadMainRenderer(mainWindow);')).toBeGreaterThan(attached);
+  });
+
+  it('attaches every other window app.ts creates to the frame access as it creates it', () => {
+    const outside = source.slice(0, start) + source.slice(end);
+    const created = outside.match(/new BrowserWindow\(/g) ?? [];
+    const attached = outside.match(/(?:widgetShellWindow|shellWindow)\(new BrowserWindow\(options\)\)/g) ?? [];
+    expect(created.length).toBeGreaterThan(0);
+    expect(attached).toHaveLength(created.length);
+  });
+
+  it('registers artifact frames for the window that asks, from the frame that asks', () => {
+    expect(source).toContain('ipcMain.handle(IPC.ARTIFACT_FRAME_REGISTER, (event, url) => (\n    serverFrameAccess.registerFrame(event.sender.id, event.senderFrame, url)\n  ));');
+  });
+
+  it('registers serverTokenListener with the frame access and the per-request port, token and proof getters', () => {
+    for (const dep of ['serverTokenListener({', 'access: serverFrameAccess,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'windowProof: getWindowProof,', 'viteDevPort,', 'viteProxyPort,']) {
       expect(listener).toContain(dep);
     }
   });

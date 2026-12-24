@@ -15,7 +15,7 @@ const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/styles/glob
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** Body of the rule for exactly `<selector> {` — the `{` and leading boundary
- *  avoid matching a longer selector (`.user-turn-clamp--faded`). */
+ *  avoid matching a longer selector (`.text-clamp--faded`). */
 function ruleBody(selector) {
   const needle = `${selector} {`;
   let from = 0;
@@ -34,13 +34,13 @@ function ruleBody(selector) {
 
 describe('user message clamp containment', () => {
   it('clips its overflow', () => {
-    const body = ruleBody('.user-turn-clamp');
-    expect(body, '.user-turn-clamp rule not found').not.toBeNull();
+    const body = ruleBody('.text-clamp');
+    expect(body, '.text-clamp rule not found').not.toBeNull();
     expect(body).toMatch(/overflow:\s*hidden/);
   });
 
   it('is a containing block, so absolute descendants cannot escape the clip', () => {
-    const body = ruleBody('.user-turn-clamp');
+    const body = ruleBody('.text-clamp');
     expect(body).toMatch(/position:\s*(relative|absolute|fixed|sticky)/);
   });
 

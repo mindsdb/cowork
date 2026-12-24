@@ -210,6 +210,9 @@ export default defineConfig(({ mode, command }) => ({
       '/api': {
         target: `http://127.0.0.1:${SERVER_PORT}`,
         changeOrigin: true,
+        // The realtime WebSocket. The ticket in the query string authorizes it;
+        // any credentials on the upgrade are not needed.
+        ws: true,
         /* cowork-server answers a path without its trailing slash, such as
            POST /api/v1/responses, with a 307 to an absolute URL on its own
            port. Rewritten back to Vite's host, the browser follows it through

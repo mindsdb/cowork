@@ -60,7 +60,7 @@ export function sharedFromValue(value) {
    capability granted, since cowork-server grants a shared skill's capabilities
    only to its creator (_skill_response in cowork/api/v1/endpoints/skills.py).
    Others read the creator's copy live, `enabled` included (shared_turn_skills
-   in cowork/services/skills.py), so the creator's switch and Uninstall reach
+   in cowork/services/skills.py), so the creator's switch and Remove reach
    them too. */
 export function isOwnSharedSkill(skill) {
   return isSharedSkill(skill) && canUseSharedResource(skill, 'canEdit');

@@ -112,7 +112,6 @@ describe('HomeView console handoff', () => {
 
     const box = await screen.findByDisplayValue(snake.prompt);
     expect(screen.getByRole('button', { name: 'Remove Games mode' })).toBeInTheDocument();
-    expect(screen.getByText("Edit this prompt, then send when you're ready.")).toBeInTheDocument();
     expect(trackComposerReady).toHaveBeenCalledWith('console', 'classic-snake-game', true, null);
     expect(setEntryAttribution).toHaveBeenCalledWith('console', 'classic-snake-game', null);
 
@@ -125,8 +124,6 @@ describe('HomeView console handoff', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     expect(onSend.mock.calls[0][0]).toContain('Make it two-player.');
-    await waitFor(() =>
-      expect(screen.queryByText("Edit this prompt, then send when you're ready.")).not.toBeInTheDocument());
   });
 
   it('counts a linked example as tried when it is edited inside its text, like one picked from the list', async () => {
@@ -259,17 +256,6 @@ describe('HomeView console handoff', () => {
     expect(onSend.mock.calls[0][0]).toBe(edited);
   });
 
-  it('retires the hint once the user leaves the sample\'s mode', async () => {
-    arriveFromConsole('?from=console&mode=games&sample=classic-snake-game');
-    render(<Home onSend={vi.fn()} />);
-    await screen.findByDisplayValue(snake.prompt);
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Remove Games mode' }));
-    await user.click(screen.getByRole('button', { name: 'Create slides' }));
-    expect(screen.queryByText("Edit this prompt, then send when you're ready.")).not.toBeInTheDocument();
-  });
-
   it('replaces an earlier sample left unsent with the newly chosen one', async () => {
     const kpi = findSample('visualization', 'track-monthly-kpis-across-departments').sample;
     setDraft('new', snake.prompt);
@@ -277,7 +263,6 @@ describe('HomeView console handoff', () => {
     render(<Home onSend={vi.fn()} />);
 
     expect(await screen.findByDisplayValue(kpi.prompt)).toBeInTheDocument();
-    expect(screen.getByText("Edit this prompt, then send when you're ready.")).toBeInTheDocument();
     expect(trackComposerReady).toHaveBeenCalledWith('console', 'track-monthly-kpis-across-departments', true, null);
   });
 

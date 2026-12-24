@@ -104,12 +104,14 @@
     "verifyFailed": "Impossible de vérifier l’autorisation de remplacer cette compétence partagée. Réessayez.",
     "sharingKept": "La compétence existante a été remplacée. Les personnes qui peuvent l’utiliser n’ont pas changé : modifiez-les sur la page de la compétence.",
     "saveFailed": "Impossible d’enregistrer la compétence.",
-    "saved": "Enregistrée",
-    "draft": "Brouillon · non enregistré",
-    "download": "Télécharger la compétence",
+    "saved": "Compétence · enregistrée",
+    "draft": "Brouillon de compétence · non enregistré",
+    "download": "Télécharger",
     "saving": "Enregistrement…",
     "readOnly": "Lecture seule",
-    "save": "Enregistrer la compétence"
+    "save": "Enregistrer la compétence",
+    "downloadFile": "Télécharger {filename}",
+    "preview": "Aperçu de la compétence : {name}"
   },
   "skillDetail": {
     "you": "Vous",
@@ -136,7 +138,6 @@
     "shareCreateFailed": "Compétence créée, mais elle n’a pas pu être partagée : {reason}. Vous pouvez la partager depuis le menu de la compétence.",
     "editTitle": "Modifier la compétence",
     "addTitle": "Ajouter une compétence",
-    "subtitle": "Saisissez un nom, une description et des instructions pour la compétence.",
     "ownSharedChangeNote": "Elle est partagée : vos modifications s’appliqueront à toutes les personnes concernées dès leur prochaine réponse.",
     "label": "Libellé",
     "description": "Description",
@@ -173,13 +174,11 @@
       "noPermission": "Vous n’êtes pas autorisé à activer ou désactiver cette compétence.",
       "ownSharedHint": "{label}. L’activer ou la désactiver s’applique à toutes les personnes avec qui elle est partagée."
     },
-    "updatedAge": "Mise à jour {age}",
     "sharedBy": "Partagée par {email}",
     "sharedByPrefix": "Partagée par {email}. ",
     "upload": {
       "failed": "Impossible d’importer la compétence.",
       "title": "Importer des fichiers de compétence",
-      "subtitle": "Importez un fichier .md ou .skill pour ajouter une compétence.",
       "sizeKb": "{size} KB",
       "dropHint": "Glissez-déposez ou cliquez pour importer",
       "requirements": "Exigences relatives aux fichiers",
@@ -219,8 +218,8 @@
       "tryInChat": "Essayer dans le chat",
       "edit": "Modifier",
       "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence.",
-      "uninstall": "Désinstaller",
-      "noUninstallPermission": "Vous n’êtes pas autorisé à désinstaller cette compétence."
+      "remove": "Retirer",
+      "noRemovePermission": "Vous n’êtes pas autorisé à retirer cette compétence."
     },
     "sharedAriaLabel": "Partagée : {name}",
     "moreActionsFor": "Plus d’actions pour {name}",
@@ -239,7 +238,8 @@
     },
     "remove": {
       "title": "Retirer la compétence « {name} » ?",
-      "ownSharedNote": "Elle est partagée : toutes les personnes avec qui elle est partagée la perdront aussi."
+      "ownSharedNote": "Elle est partagée : toutes les personnes avec qui elle est partagée la perdront aussi.",
+      "message": "Cette action est irréversible."
     },
     "disableEveryone": {
       "title": "Désactiver {name} pour toutes les personnes avec qui elle est partagée ?",
@@ -276,7 +276,6 @@
     "secretSaved": "•••••••• enregistré",
     "sharepoint": {
       "title": "Clé et sites",
-      "intro": "Modifiez la clé de l’application ou les sites que cette connexion peut lire. {product} vérifie la clé auprès de Microsoft avant l’enregistrement.",
       "edit": "Modifier la clé et les sites"
     },
     "toolAccess": {
@@ -305,30 +304,19 @@
     "disconnectFailed": "Impossible de déconnecter",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilitaire"
-  },
   "memory": {
     "title": "Mémoire",
-    "subtitle": "Profil, règles et leçons que l’agent peut réutiliser d’une tâche à l’autre.",
     "scope": {
       "global": "Globale",
       "deployment": "Déploiement",
-      "projectMemory": "Mémoire du projet",
-      "project": "Projet · {name}"
+      "projectMemory": "Mémoire du projet"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",
       "ownAuto": "Visible par vous seul. {product} l’enregistre automatiquement pendant que vous travaillez : elle n’est donc pas modifiable. Vous pouvez la supprimer.",
-      "ownAutoEditTitle": "{product} enregistre cette mémoire automatiquement : elle n’est donc pas modifiable.",
       "shared": "Lecture seule. Seul l’auteur de la mémoire ou un administrateur de l’organisation peut la modifier."
     },
-    "noEditPermission": "Vous n’êtes pas autorisé à modifier cette mémoire partagée.",
-    "noDeletePermission": "Vous n’êtes pas autorisé à supprimer cette mémoire partagée.",
-    "noCategory": "Aucune catégorie de mémoire sélectionnée.",
-    "pickProject": "Choisissez un projet pour cette mémoire.",
     "saved": "Mémoire {name} enregistrée.",
-    "saveFailed": "Impossible d’enregistrer la mémoire.",
     "delete": {
       "title": "Supprimer la mémoire « {name} » ?",
       "message": "Le contenu enregistré sera effacé.",
@@ -344,9 +332,6 @@
       "confirm": "Réinitialiser ma mémoire",
       "busy": "Réinitialisation…"
     },
-    "empty": "Aucune entrée de mémoire.",
-    "selectHint": "Choisissez un élément à gauche pour le lire.",
-    "active": "· active",
     "emptyHelp": {
       "title": "Rien de mémorisé pour l’instant",
       "body": "Pendant que vous travaillez, {product} prend des notes qui l’aident à mieux faire la prochaine fois :",
@@ -354,7 +339,10 @@
       "rules": "Règles : ce qu’il faut toujours faire, ou ne jamais faire.",
       "lessons": "Leçons : ce qui a marché, et ce qui n’a pas marché.",
       "howTo": "Vous n’avez rien à configurer. Pour lui apprendre quelque chose maintenant, dites-le dans n’importe quelle tâche, par exemple : « Souviens-toi que nos semaines commencent le lundi. » Cela apparaîtra ici."
-    }
+    },
+    "searchPlaceholder": "Rechercher dans la mémoire",
+    "content": "Mémoire",
+    "nothingSaved": "Rien d’enregistré pour l’instant."
   },
   "publish": {
     "title": "Partager",
@@ -372,7 +360,7 @@
     "history": "Historique des partages"
   },
   "connectionCard": {
-    "disconnectTitle": "Déconnecter {engine}/{name} ?",
+    "disconnectTitle": "Déconnecter {name} ?",
     "disconnectShared": "Elle est partagée : toutes les personnes avec qui elle est partagée la perdront aussi. Une nouvelle connexion ne pourra pas utiliser son nom tant que votre opérateur ne l’aura pas retirée du partage.",
     "customTitle": "{title} (connecteur personnalisé)",
     "repairHint": ". Enregistrée par une ancienne version. Déconnectez-la, puis reconnectez-la.",
@@ -384,7 +372,8 @@
     "legacy": "Enregistrée par une ancienne version. Déconnectez-la, puis reconnectez-la.",
     "activateLabel": "{action, select, view {Afficher} reconnect {Reconnecter} other {Gérer}} {title} : {subtitle}{hint}",
     "removing": "Suppression…",
-    "settingsLabel": "Paramètres de {title} : {subtitle}"
+    "reconnect": "Reconnecter",
+    "actionsLabel": "Plus d’options pour {title} : {subtitle}"
   },
   "datasource": {
     "failed": "Cela n’a pas fonctionné.",
@@ -423,7 +412,7 @@
     "passwordNote": "Le mot de passe est conservé chiffré par le serveur et ne sera plus jamais affiché. Les requêtes s’exécutent en lecture seule.",
     "working": "En cours…",
     "tryAgain": "Réessayer",
-    "removeTitle": "Retirer {name} ?",
+    "removeTitle": "Retirer « {name} » ?",
     "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard.",
     "description": "Description",
     "type": "Type",
@@ -565,8 +554,7 @@
     "formCrashed": "Le panneau du formulaire a planté :",
     "theProvider": "le fournisseur",
     "hero": {
-      "authorize": "Autoriser avec {provider}",
-      "helper": "Ouvre l’autorisation {provider} dans votre navigateur : un clic suffit pour connecter."
+      "authorize": "Autoriser avec {provider}"
     },
     "howToLink": "Comment faire ?",
     "pending": {
@@ -700,9 +688,7 @@
     "title": "Ajouter un serveur MCP",
     "subtitle": "Quand le serveur demande une connexion, vous vous connectez sur sa propre page de connexion.",
     "name": "Nom",
-    "nameHelp": "Le nom de cette connexion dans Anton.",
     "url": "URL du serveur",
-    "urlHelp": "L'adresse https du serveur.",
     "advanced": "Avancé",
     "clientId": "ID client",
     "clientIdHelp": "Seulement pour un serveur qui n'enregistre pas les applications lui-même.",

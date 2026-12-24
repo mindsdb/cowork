@@ -43,6 +43,7 @@ import { useIntersection } from '../../hooks/useIntersection';
 import { useBodyTheme } from '../../hooks/useBodyTheme';
 import { useDraftLinks } from '../../../lib/draftLinks';
 import { draftLinkLifetimeMs } from '../../lib/draftLinkRules';
+import { isPreviewListenerHost } from '../../../../shared/preview-listener';
 import { showWidgetOnScreen } from '../../lib/voice/screenWidgets';
 
 export const INLINE_MIN_HEIGHT = 160;
@@ -51,6 +52,16 @@ export const INLINE_MAX_HEIGHT = 640;
 export const INLINE_SANDBOX = 'allow-scripts';
 // How far outside the viewport a frame mounts (and stays mounted).
 const NEAR_VIEWPORT = '600px 0px';
+// A preview listener link has no expiry but dies with its server, so a card
+// back in view asks again once the link is this old.
+const LISTENER_LINK_RENEW_MS = 60 * 1000;
+
+function staleAtFor({ url, expiresAt }) {
+  if (expiresAt != null) return Date.now() + draftLinkLifetimeMs(expiresAt);
+  let hostname = '';
+  try { hostname = new URL(url).hostname; } catch { /* srcdoc or no URL */ }
+  return isPreviewListenerHost(hostname) ? Date.now() + LISTENER_LINK_RENEW_MS : 0;
+}
 
 /** The frame height for a reported page height, or null to keep the current one. */
 export function clampInlineHeight(content, most = INLINE_MAX_HEIGHT) {
@@ -79,7 +90,7 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   const sourceKey = revisionId
     ? `revision|${revisionId}`
     : [actionPath, artifact?.draftUrl || '', artifact?.mtime || '', draftLinkEnabled].join('|');
-  const [loaded, setLoaded] = useState(null); // { key, url, doc, staleAt }
+  const [loaded, setLoaded] = useState(null); // { key, url, doc, frameName, staleAt }
   const [error, setError] = useState('');
   const [height, setHeight] = useState(INLINE_MIN_HEIGHT);
   const source = loaded && loaded.key === sourceKey ? loaded : null;
@@ -109,7 +120,8 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
           key: sourceKey,
           url: next.doc ? '' : next.url,
           doc: next.doc,
-          staleAt: next.expiresAt != null ? Date.now() + draftLinkLifetimeMs(next.expiresAt) : 0,
+          frameName: next.frameName,
+          staleAt: staleAtFor(next),
         });
       })
       .catch(async (e) => {
@@ -189,7 +201,9 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
     >
       {mounted && (
         <iframe
+          key={source.frameName}
           ref={iframeRef}
+          name={source.frameName}
           title={title}
           src={source.url || undefined}
           srcDoc={source.doc || undefined}

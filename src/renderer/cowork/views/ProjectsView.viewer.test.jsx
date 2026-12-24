@@ -12,6 +12,7 @@ vi.mock('../api', () => ({
 }));
 vi.mock('../components/rail', () => ({
   WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null,
+  RailPanel: ({ children }) => children, RailToggle: () => null,
 }));
 vi.mock('../components/Composer', () => ({
   default: ({ disabled, placeholder }) => (

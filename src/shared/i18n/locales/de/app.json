@@ -4,8 +4,6 @@
     "untitledTask": "Unbenannte Aufgabe",
     "newTask": "Neue Aufgabe",
     "delete": "Löschen",
-    "keep": "Behalten",
-    "cancel": "Abbrechen",
     "connect": "Verbinden"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Bearbeiten Sie die für diese Verbindung gespeicherten Werte."
   },
   "disconnect": {
-    "title": "{name} trennen?",
-    "titleFallback": "Diese Verbindung trennen?",
-    "message": "Die gespeicherte {engine}-Verbindung und ihre gespeicherten Zugangsdaten werden gelöscht. Sie können sie später erneut verbinden.",
-    "confirm": "Trennen",
     "busy": "Wird getrennt…"
   },
   "oauth": {
@@ -129,9 +123,6 @@
     "retrying": "Neuer Versuch…",
     "retry": "Erneut versuchen",
     "tryAgain": "Erneut versuchen",
-    "switchToLight": "Zum hellen Design wechseln",
-    "switchToDark": "Zum dunklen Design wechseln",
-    "toggleTheme": "Farbdesign wechseln",
     "dismiss": "Ausblenden",
     "dismissUntilNextLaunch": "Bis zum nächsten Start ausblenden",
     "serviceUnconfiguredTitle": "Der Dienst ist noch nicht konfiguriert",
@@ -291,9 +282,11 @@
   },
   "bootStatus": {
     "downloading": "Neuestes Update wird heruntergeladen…",
+    "downloadingApp": "Update wird heruntergeladen. Cowork wird neu geöffnet, sobald es bereit ist.",
     "finishing": "Wird abgeschlossen…",
     "installing": "Update wird installiert – Cowork wird neu geöffnet…",
     "signingIn": "Anmeldung läuft…",
+    "skipUpdate": "Jetzt öffnen, später aktualisieren",
     "starting": "Engine wird gestartet…",
     "workspace": "Arbeitsbereich wird geladen…"
   },

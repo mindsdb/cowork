@@ -112,7 +112,7 @@ const task = (steps = [docStep]) => ({
   ],
 });
 
-beforeEach(() => { conv.handlers = null; conv.reports = 0; conv.realPane = false; docApi.resetDocApi(); });
+beforeEach(() => { window.happyDOM.setViewport({ width: 1440 }); conv.handlers = null; conv.reports = 0; conv.realPane = false; docApi.resetDocApi(); });
 
 describe('docs in the chat', () => {
   it('shows a doc card that opens the doc beside the chat', async () => {

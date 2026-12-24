@@ -83,7 +83,7 @@ export default function DatasourceShareDialog({ connection, orgName = null, canW
         <div className="flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
           {!canWiden ? (
-            <p className="text-[13px] leading-[1.6] text-ink-2">{t('datasourceShare.stopOnly')}</p>
+            <p className="text-13 leading-relaxed text-ink-2">{t('datasourceShare.stopOnly')}</p>
           ) : reviewing ? (
             <>
               <Field label={t('datasourceShare.nameLabel')} required>
@@ -99,7 +99,7 @@ export default function DatasourceShareDialog({ connection, orgName = null, canW
                   placeholder={t('datasourceShare.descriptionPlaceholder')}
                 />
               </Field>
-              <p className="text-[12.5px] leading-[1.6] text-ink-3">{t('datasourceShare.whatTheySee')}</p>
+              <p className="text-sm leading-relaxed text-ink-3">{t('datasourceShare.whatTheySee')}</p>
             </>
           ) : (
             <section aria-label={t('datasourceShare.whoCanUse', { name: connection.name })}>

@@ -1,5 +1,6 @@
 import Ico from './Icons';
 import Menu from './ui/Menu';
+import { Tooltip } from './ui';
 import VoiceWaves from './VoiceWaves';
 import VoiceFeed from './VoiceFeed';
 import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/voicePrefs';
@@ -73,9 +74,11 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
       >
         <span className="voice-call__spin" aria-hidden="true" />
         <span className="voice-call__connecting" aria-live="polite">{call.analyzing ? t('voiceCall.analyzing') : t('voiceCall.connectingVoice')}</span>
-        <button type="button" className="voice-call__x" onClick={call.hangUp} aria-label={t('voiceCall.endCall')} title={t('voiceCall.endCall')}>
-          {Ico.close(12)}
-        </button>
+        <Tooltip content={t('voiceCall.endCall')}>
+          <button type="button" className="voice-call__x" onClick={call.hangUp} aria-label={t('voiceCall.endCall')}>
+            {Ico.close(12)}
+          </button>
+        </Tooltip>
       </div>
     );
   }
@@ -94,16 +97,17 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
     </>
   );
   const stopButton = (className) => (
-    <button
-      type="button"
-      className={className}
-      onClick={call.hangUp}
-      aria-label={t('voiceCall.stopListening')}
-      title={t('voiceCall.stopListening')}
-    >
-      <span className="voice-call__stop-square" aria-hidden="true" />
-      {t('voiceCall.stop')}
-    </button>
+    <Tooltip content={t('voiceCall.stopListening')}>
+      <button
+        type="button"
+        className={className}
+        onClick={call.hangUp}
+        aria-label={t('voiceCall.stopListening')}
+      >
+        <span className="voice-call__stop-square" aria-hidden="true" />
+        {t('voiceCall.stop')}
+      </button>
+    </Tooltip>
   );
 
   return (
@@ -116,15 +120,16 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
         aria-hidden={lingering || undefined}
         inert={lingering || undefined}
       >
-        <button
-          type="button"
-          className="voice-call__x"
-          onClick={ended ? call.dismiss : call.hangUp}
-          aria-label={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
-          title={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
-        >
-          {Ico.close(12)}
-        </button>
+        <Tooltip content={ended ? t('voiceCall.close') : t('voiceCall.endCall')}>
+          <button
+            type="button"
+            className="voice-call__x"
+            onClick={ended ? call.dismiss : call.hangUp}
+            aria-label={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
+          >
+            {Ico.close(12)}
+          </button>
+        </Tooltip>
         {!ended && <VoiceWaves meters={meters} active={live} working={working} />}
         <div className="voice-call__row">
           <div className="voice-call__who">
@@ -136,8 +141,9 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
                   align="start"
                   width={220}
                   ariaLabel={t('voiceCall.voice')}
+                  tooltip={t('voiceCall.changeVoice')}
                   trigger={(
-                    <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: voiceLabel(prefs.voice) })} title={t('voiceCall.changeVoice')}>
+                    <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: voiceLabel(prefs.voice) })}>
                       {Ico.chevDown(12)}
                     </button>
                   )}
@@ -157,14 +163,15 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
             </div>
             {/* A tap: Anton says how the call's work is going (ENG-5766). */}
             {live && !call.previewing ? (
-              <button
-                type="button"
-                className="voice-call__status voice-call__status--tap"
-                onClick={() => call.giveUpdate?.()}
-                title={t('voiceCall.tapForUpdate')}
-              >
-                {statusLine}
-              </button>
+              <Tooltip content={t('voiceCall.tapForUpdate')}>
+                <button
+                  type="button"
+                  className="voice-call__status voice-call__status--tap"
+                  onClick={() => call.giveUpdate?.()}
+                >
+                  {statusLine}
+                </button>
+              </Tooltip>
             ) : (
               <div className="voice-call__status">{statusLine}</div>
             )}
@@ -194,16 +201,20 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
           {!ended && (
             <div className="voice-call__controls">
               {listening && stopButton('voice-call__text-btn voice-call__stop')}
-              <button
-                type="button"
-                className={`send-btn voice-call__mic${micOn ? '' : ' is-off'}`}
-                onClick={call.signOff}
-                disabled={!live || !micOn}
-                aria-label={t('voiceCall.muteAndEnd')}
-                title={t('voiceCall.mute')}
-              >
-                {micOn ? Ico.mic(16) : Ico.micOff(16)}
-              </button>
+              <Tooltip content={t('voiceCall.mute')}>
+                {/* Native title only while disabled: a disabled button fires no
+                    hover events, so the Tooltip can't open. */}
+                <button
+                  type="button"
+                  className={`send-btn voice-call__mic${micOn ? '' : ' is-off'}`}
+                  onClick={call.signOff}
+                  disabled={!live || !micOn}
+                  aria-label={t('voiceCall.muteAndEnd')}
+                  title={(!live || !micOn) ? t('voiceCall.mute') : undefined}
+                >
+                  {micOn ? Ico.mic(16) : Ico.micOff(16)}
+                </button>
+              </Tooltip>
             </div>
           )}
         </div>
