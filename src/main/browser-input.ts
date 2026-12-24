@@ -835,14 +835,9 @@ function sameBox(a: Box, b: Box): boolean {
   return Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
 }
 
-/* A point inside the element, scrolled into view first. The scroll is wheel
-   ticks as a person scrolls: over the page for an element past the page's
-   edge, then once over the block that cuts it off (a strip of months, a filter
-   list), at most a block's view. An element still out of view is scrolled in
-   by the page itself: a second wheel over a block that still slides, or that
-   snaps to its own stops (a strip of months), would carry it past. After a
-   scroll the point is checked again once the mouse is there, since such a
-   block can still snap. */
+/* A point inside the element, scrolled into view with wheel ticks as a person scrolls.
+   A block gets one wheel only: a second one over a block that still slides, or that snaps
+   to its own stops (a strip of months), carries the element past, so the page scrolls in the rest. */
 async function elementPoint(
   host: StepHost, input: AgentInput, id: number, refuseCovered = false, centreCovered = refuseCovered,
 ): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
