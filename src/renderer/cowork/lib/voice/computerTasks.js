@@ -869,6 +869,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   let graceHeard = null;
   const graceNow = graceClock?.now ?? (() => Date.now());
   const graceSleep = graceClock?.sleep ?? ((ms) => new Promise((res) => { setTimeout(res, ms); }));
+  const CHECK_FAILED = /^(?:no_model|timeout|model_failed|unsure)\b/i;
   async function confirmGrace({ action, question = '', yes = '', said }) {
     const heardNow = [];
     graceHeard = heardNow;
@@ -893,7 +894,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     const held = heldReply(words);
     if (held) return { choice: held, words };
     const got = classifyConfirm ? await Promise.resolve(classifyConfirm({ action, question, yes, said, heard: heardNow.slice(-6).map((h) => h.slice(0, 500)) })).catch(() => null) : null;
-    const choice = ['proceed', 'stop', 'change'].includes(got?.choice) ? got.choice : null;
+    // The server fails closed with a "stop" and why (no model, a timeout, a model failure, unsure): that is the check
+    // failing, not the person saying no, so it is asked again, never sent and never closed.
+    const failed = got?.choice === 'stop' && CHECK_FAILED.test(String(got.why || ''));
+    const choice = !failed && ['proceed', 'stop', 'change'].includes(got?.choice) ? got.choice : null;
     log?.({ intent: 'grace_check', choice: choice || 'failed' });
     return choice ? { choice, words } : { choice: 'failed', words };
   }

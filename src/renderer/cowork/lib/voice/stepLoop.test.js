@@ -819,6 +819,19 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         expect(ok.t.returns).toEqual([true]);
       });
 
+      it("the server's fail-closed stop (no model, a timeout, unsure) is the check failing: asked again; a plain stop stops", async () => {
+        for (const why of ['no_model', 'timeout', 'model_failed: 502', 'unsure']) {
+          const c = graced(fakeClock(), { during: 'mm, the Northwind one', classify: vi.fn(async () => ({ choice: 'stop', why })) });
+          await c.tasks.operateNow({ goal: GOAL, app: 'Terminal' });
+          expect(await c.tasks.operateNow({ goal: 'Yes', app: 'Terminal' }), why).toBe(ASK_AGAIN);
+          expect(c.t.returns).toEqual([]);
+        }
+        const no = graced(fakeClock(), { during: 'mm, the Northwind one', classify: vi.fn(async () => ({ choice: 'stop', why: 'the person held it' })) });
+        await no.tasks.operateNow({ goal: GOAL, app: 'Terminal' });
+        expect(await no.tasks.operateNow({ goal: 'Yes', app: 'Terminal' })).toBe("OK, I won't send it.");
+        expect(no.t.returns).toEqual([]);
+      });
+
       it('"… and send that": the same grace, said as "Typed it. Sending now."', async () => {
         const c = graced(fakeClock());
         expect(await c.tasks.operateNow({ goal: `${GOAL} and send that`, app: 'Terminal' })).toBe(SENT_EARLY);
