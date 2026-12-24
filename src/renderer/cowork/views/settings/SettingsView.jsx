@@ -1468,8 +1468,8 @@ export default function SettingsView({
         className="flex-1 text-13 font-medium text-ink-3 inline-flex items-center gap-1.5"
       >
         {testing && <span aria-hidden="true" className="spinner" style={{ width: 12, height: 12 }} />}
-        {!testing && tested && configReady && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
-        {!testing && saved && !tested && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
+        {!testing && tested && configReady && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
+        {!testing && saved && !tested && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
         <span>
           {saveError ? saveError : testing ? (providerTestsAvailable ? t('footer.status.testing') : t('footer.status.saving'))
             : tested ? (configReady

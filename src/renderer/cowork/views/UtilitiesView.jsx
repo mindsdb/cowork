@@ -91,7 +91,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
           <div className="flex-1 min-w-0">
             <div className="text-base font-[650] text-strong">{artifact.title}</div>
             <div className="text-sm text-[var(--ink-3)] whitespace-nowrap overflow-hidden text-ellipsis">{artifact.path}</div>
-            {artifact.publishedUrl && <div className="text-sm text-[var(--sage-700)] mt-1 select-text">{artifact.publishedUrl}</div>}
+            {artifact.publishedUrl && <div className="text-sm text-accent mt-1 select-text">{artifact.publishedUrl}</div>}
           </div>
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => copyUrl(artifact)}>{t('publish.copyUrl')}</Button>}
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => host.openExternal(artifact.publishedUrl)}>{t('publish.open')}</Button>}
@@ -104,7 +104,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
           {(data.history || []).slice(0, 10).map((item) => (
             <div key={`${item.artifact}-${item.publishedAt}`} className="py-2 border-t border-x-0 border-b-0 border-solid border-[var(--line)] text-sm">
               <strong>{item.artifactName}</strong>
-              {item.url && <span className="ml-2 text-[var(--sage-700)] select-text">{item.url}</span>}
+              {item.url && <span className="ml-2 text-accent select-text">{item.url}</span>}
             </div>
           ))}
         </div>

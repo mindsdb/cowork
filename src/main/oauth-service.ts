@@ -610,7 +610,7 @@ function callbackPage(title: string, body: string): string {
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 10px; letter-spacing: -0.01em; }
   p { font-size: 14px; line-height: 1.5; margin: 0; color: #6B6F73; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-         background: #1F9CB0; margin-right: 8px; vertical-align: middle; }
+         background: #187988; margin-right: 8px; vertical-align: middle; }
 </style></head>
 <body><div class="card">
   <h1><span class="dot"></span>${escapeHtml(title)}</h1>

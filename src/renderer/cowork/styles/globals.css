@@ -185,13 +185,16 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   --ghost-hover:  color-mix(in srgb, var(--ink) 7%, transparent);
   --ghost-press:  color-mix(in srgb, var(--ink) 11%, transparent);
 
-  --accent:       #1F9CB0;
-  --accent-2:     #115562;
+  /* One teal for every accent job: fills, text, links, dots, focus. Dark
+     enough to read as text on the page (4.9:1) and to carry white (5:1), so
+     no second, deeper shade is needed. Custom themes set the variants
+     below themselves; here they all point at the one accent. */
+  --accent:       #187988;
+  --accent-2:     var(--accent);
   --accent-3:     #0E4651;
-  --accent-bg:    #E5F4F7;
-  --accent-glow:  rgba(31, 156, 176, 0.30);
-  /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
-  --accent-solid:     color-mix(in srgb, var(--accent) 75%, black);
+  --accent-bg:    #E6F1F3;
+  --accent-glow:  rgba(24, 121, 136, 0.30);
+  --accent-solid:     var(--accent);
   --accent-solid-ink: #FFFFFF;
 
   /* Status — brandbook-aligned */
@@ -238,7 +241,7 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   --sh-3:         0 1px 0 rgba(15,16,17,0.04), 0 12px 28px rgba(15,16,17,0.08);
   --sh-popup:     0 1px 0 rgba(15,16,17,0.04), 0 8px 24px rgba(15,16,17,0.10);
   --sh-modal:     0 1px 0 rgba(15,16,17,0.04), 0 24px 60px rgba(15,16,17,0.18);
-  --ring:         0 0 0 1px rgba(31,156,176,0.22);
+  --ring:         0 0 0 1px rgba(24,121,136,0.22);
 
   /* Legacy/cowork token aliases — keep existing components working */
   /* Near-opaque so the macOS inactive traffic lights (light grey)
@@ -321,7 +324,7 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
 
 /* ─── Dark mode ──────────────────────────────────────────────────────────
    Tokens follow type-and-buttons-dark.html — deep-night surfaces, neon
-   cyan accent (#22D3EE), readable cool whites, glow on emphasis only. */
+   teal accent (#5ACBDA), readable cool whites, glow on emphasis only. */
 body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   /* Dark counterpart of the light block's color-scheme — keeps the
      Windows-drawn <select> popup on dark system chrome so options stay
@@ -359,12 +362,12 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --ghost-hover:  color-mix(in srgb, var(--ink) 8%, transparent);
   --ghost-press:  color-mix(in srgb, var(--ink) 12%, transparent);
 
-  --accent:       rgb(34, 211, 238);
-  --accent-2:     rgb(8, 178, 207);
+  /* The same teal, lifted for the navy ground: bright, not neon. */
+  --accent:       #5ACBDA;
+  --accent-2:     var(--accent);
   --accent-3:     rgb(6, 145, 170);
-  --accent-bg:    rgba(34, 211, 238, 0.10);
-  --accent-glow:  rgba(34, 211, 238, 0.45);
-  /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
+  --accent-bg:    rgba(90, 203, 218, 0.10);
+  --accent-glow:  rgba(90, 203, 218, 0.45);
   --accent-solid:     var(--accent);
   --accent-solid-ink: var(--bg);
 
@@ -397,7 +400,7 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --sh-3:         0 6px 24px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.12);
   --sh-popup:     0 8px 24px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.12);
   --sh-modal:     0 24px 60px rgba(0, 0, 0, 0.40), 0 1px 3px rgba(0, 0, 0, 0.12);
-  --ring:         0 0 0 1px rgba(34, 211, 238, 0.28);
+  --ring:         0 0 0 1px rgba(90, 203, 218, 0.28);
 
   /* Legacy/cowork aliases — onto the same surfaces as the guideline */
   --surface-glass:  rgba(14, 22, 38, 0.72);
@@ -409,7 +412,7 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --accent-soft:    var(--accent-bg);
   --glow:           0 0 0 1px var(--accent),
                     0 0 18px var(--accent-glow),
-                    0 4px 24px rgba(34, 211, 238, 0.10);
+                    0 4px 24px color-mix(in srgb, var(--accent) 10%, transparent);
 
   /* Light-only neutrals in :root — list rows, icon buttons, composer tools,
      and menus still reference --stone-* for hovers. Without remaps those
@@ -2392,7 +2395,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   min-width: 17px; height: 17px; padding: 0 var(--space-1);
   display: inline-flex; align-items: center; justify-content: center;
   border: 2px solid var(--sidebar-bg, var(--surface)); border-radius: var(--r-pill);
-  background: var(--accent); color: #fff;
+  background: var(--accent); color: var(--accent-solid-ink);
   font: 600 9.5px/1 var(--font-body); cursor: pointer;
   transition: transform 160ms var(--ease-out, ease);
 }
@@ -2406,7 +2409,7 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--sage-500, #5D9287);
+  background: var(--accent);
 }
 
 /* Section labels */
@@ -2544,14 +2547,14 @@ body[data-theme="dark"] .backend-status-control.is-on .status-text__live {
   box-shadow: 0 0 0 3px var(--accent-bg);
   flex: 0 0 auto;
 }
-/* Live "on" indicator — same neon cyan we use across the app, with two
+/* Live "on" indicator — the app's accent, with two
    glow layers (tight + soft) so it reads as an authentic power LED on
    the dark navy sidebar. */
 body[data-theme="dark"] .status-dot:not(.offline):not(.busy) {
   background: var(--accent);
   box-shadow:
-    0 0 0 3px rgba(34, 211, 238, 0.18),
-    0 0 8px rgba(34, 211, 238, 0.85),
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 0 8px color-mix(in srgb, var(--accent) 85%, transparent),
     0 0 18px var(--accent-glow);
 }
 .status-dot.offline {
@@ -2654,7 +2657,7 @@ button:focus:not(:focus-visible) { outline: none; }
 .orbit-morph { display: inline-block; line-height: 0; }
 body[data-theme="dark"] .orbit-morph[data-state="thinking"],
 body[data-theme="dark"] .orbit-morph[data-state="done"] {
-  filter: drop-shadow(0 0 calc(var(--om-size, 18px) * 0.18) rgba(34, 211, 238, 0.55));
+  filter: drop-shadow(0 0 calc(var(--om-size, 18px) * 0.18) color-mix(in srgb, var(--accent) 55%, transparent));
 }
 .orbit-morph[data-state="idle"] svg { opacity: 0.7; }
 
@@ -2932,11 +2935,11 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 }
 .chat-floating-composer .send-btn {
   width: 30px; height: 30px; border-radius: var(--r-8);
-  background: var(--accent); color: #fff;
+  background: var(--accent-solid); color: var(--accent-solid-ink);
   box-shadow: none;
 }
 .chat-floating-composer .send-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, black);
+  background: color-mix(in srgb, var(--accent-solid) 88%, var(--ink));
 }
 .chat-floating-composer .send-btn:disabled {
   /* Same dormant accent wash as the base .send-btn:disabled. */
