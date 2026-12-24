@@ -5,24 +5,24 @@
 // (cowork-server quick edits), so a long thread is cut from its end.
 
 import { parseCommentText } from './commentImages';
-import { threadReplies, threadText } from './commentsReducer';
+import { type CommentThread, threadReplies, threadText } from './commentsReducer';
 import { pageBlockId } from '../components/doc/docComments';
 import i18n from '../../lib/i18n';
 
 export const MAX_REQUEST_CHARS = 4000;
 
-const tr = (key, vars) => i18n.t(`quickEdit.comment.${key}`, { ns: 'artifacts', ...vars });
+const tr = (key: string, vars?: { quote: string } | { selector: string }) => i18n.t(`quickEdit.comment.${key}`, { ns: 'artifacts', ...vars });
 
 // The selector is a CSS path for a comment on an element, a JSON anchor (a
 // text range, a doc's blocks) for one on a place, quoting the words picked
 // there, or empty for one on the whole artifact. On a doc, a path made on the
 // shared page names a block, which the agent gets by id with the request.
-function anchorLine(selector, doc) {
+function anchorLine(selector: string | null | undefined, doc: boolean) {
   if (!selector) return tr('onArtifact');
   try {
-    const anchor = JSON.parse(selector);
+    const anchor: unknown = JSON.parse(selector);
     if (anchor && typeof anchor === 'object') {
-      return anchor.quote
+      return 'quote' in anchor && anchor.quote
         ? tr('onText', { quote: String(anchor.quote).replace(/\s+/g, ' ').slice(0, 300) })
         : tr('onArtifact');
     }
@@ -32,7 +32,7 @@ function anchorLine(selector, doc) {
 }
 
 /** The bar message for `thread`; `doc` for a comment on a doc. */
-export function commentFixMessage(thread, { doc = false } = {}) {
+export function commentFixMessage(thread: CommentThread | null, { doc = false } = {}) {
   const lines = [anchorLine(thread?.selector, doc)];
   const entries = [threadText(thread), ...threadReplies(thread).map((reply) => reply?.text)];
   for (const text of entries) {

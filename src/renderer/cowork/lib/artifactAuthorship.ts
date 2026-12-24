@@ -20,7 +20,9 @@
 import { otherActorLabel } from './sharedResourceAccess';
 import i18n from '../../lib/i18n';
 
-const tr = (key, vars) => i18n.t(`messages.artifactAuthorship.${key}`, { ns: 'projects', ...vars });
+type Capabilities = { role?: string; ownerUserId?: string | null; ownerUnknown?: boolean };
+
+const tr = (key: string, vars?: { name: string }) => i18n.t(`messages.artifactAuthorship.${key}`, { ns: 'projects', ...vars });
 
 export const UNKNOWN_OWNER_LABEL = 'Unknown owner';
 export const unknownOwnerLabel = () => tr('unknownOwner');
@@ -39,7 +41,7 @@ const UNKNOWN_OWNER = () => Object.freeze({
 });
 
 /* A named owner: who, and the same "review, not change" line. */
-const NAMED_OWNER = (name) => Object.freeze({
+const NAMED_OWNER = (name: string) => Object.freeze({
   kind: 'other',
   label: name,
   description: tr('namedOwnerDescription', { name }),
@@ -51,13 +53,13 @@ const NAMED_OWNER = (name) => Object.freeze({
  * `reviewer` is what a server from before ENG-5283 called a commenter; the
  * renderer can be newer than the server it talks to, so it still counts.
  */
-export function isSharedArtifactRole(role) {
+export function isSharedArtifactRole(role?: string | null) {
   return role === 'commenter' || role === 'viewer' || role === 'reviewer';
 }
 
 /** The owner's MindsHub user id to name, or null when the marker names
     nobody (the viewer's own artifact, an unknown owner, an older server). */
-export function artifactOwnerUserId(capabilities) {
+export function artifactOwnerUserId(capabilities?: Capabilities | null) {
   if (!capabilities || capabilities.ownerUnknown === true) return null;
   if (!isSharedArtifactRole(capabilities.role)) return null;
   const id = capabilities.ownerUserId;
@@ -66,7 +68,7 @@ export function artifactOwnerUserId(capabilities) {
 
 // `ownerName`: the owner's display name, once MindsHub has named
 // `capabilities.ownerUserId`. Without it a commenter reads "Another member".
-export function artifactAuthorship(capabilities, { ownerName = null } = {}) {
+export function artifactAuthorship(capabilities?: Capabilities | null, { ownerName = null }: { ownerName?: string | null } = {}) {
   if (!capabilities) return null;
   // Checked first: the server sends it together with role 'commenter'.
   if (capabilities.ownerUnknown === true) return UNKNOWN_OWNER();
