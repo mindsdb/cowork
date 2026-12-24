@@ -987,6 +987,19 @@ describe('Claude Code on MindsHub', () => {
       expect(launcher.agents()[0].running).toBe(true);
     });
 
+    it('ends it when the box holds only the start line of its launch or of its relaunch, which the stop put back', async () => {
+      let launchSeq = 41;
+      const { h, launcher } = await stoppedTab({
+        signal: () => signal({ launch_seq: launchSeq }),
+        relaunch: () => ({ ok: true, answer: relaunched({ launch_seq: 42, start_line: 'Start over.' }) }),
+      }, inputScreen('Start work item 00000012.'));
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+      launchSeq = 42;
+      h.hosts[1].screen = inputScreen('Start over.');
+      expect(await launcher.endStopped({ ...STOPPED, launch_seq: 42 })).toBe('ended');
+    });
+
     it.each<[string, HarnessOptions]>([
       ['the sidecar no longer reads it stopped', { signal: () => signal({ state: 'working' }) }],
       ['the sidecar names a newer launch', { signal: () => signal({ launch_seq: 42 }) }],
