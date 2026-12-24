@@ -1480,17 +1480,15 @@ describe('elements cut off by an ancestor\'s edge', () => {
     expect(pageWorld(document, world, { kind: 'locate', id: ids.In, reveal: false })).toMatchObject({ found: true, inViewport: true });
   });
 
-  it('names the strip that cuts a day off, with its part in view and the axis, so a step scrolls it in rather than turn the wheel', () => {
+  it('marks a day the strip cuts off, so a step has the page scroll it in', () => {
     setUp('<button data-at="120,120">In</button><button data-at="900,120">Past</button>');
     const world = freshWorld();
     const ids = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
-    expect(pageWorld(document, world, { kind: 'locate', id: ids.Past, reveal: false })).toMatchObject({
-      scroller: { box: { x: 100, y: 100, width: 300, height: 200 }, axis: 'x' },
-    });
-    expect(pageWorld(document, world, { kind: 'locate', id: ids.In, reveal: false })).not.toHaveProperty('scroller');
+    expect(pageWorld(document, world, { kind: 'locate', id: ids.Past, reveal: false })).toMatchObject({ cutByBlock: true });
+    expect(pageWorld(document, world, { kind: 'locate', id: ids.In, reveal: false })).not.toHaveProperty('cutByBlock');
   });
 
-  it('names no strip for an element only the page\'s edge cuts off', () => {
+  it('marks no strip for an element only the page\'s edge cuts off', () => {
     setUp('<button data-at="120,120">In</button>');
     const below = document.createElement('button');
     below.textContent = 'Below';
@@ -1500,7 +1498,7 @@ describe('elements cut off by an ancestor\'s edge', () => {
     const id = snapshot(world).elements.find((e) => e.name === 'Below')!.id;
     const read = pageWorld(document, world, { kind: 'locate', id, reveal: false });
     expect(read).toMatchObject({ found: true, inViewport: false });
-    expect(read).not.toHaveProperty('scroller');
+    expect(read).not.toHaveProperty('cutByBlock');
   });
 
   it('cuts an absolute one whose containing block is inside the strip', () => {

@@ -169,10 +169,10 @@ export type LocateResult =
     disabled: boolean;
     tag: string;
     viewport: { width: number; height: number };
-    /** The nearest block whose own edge cuts it off on an axis the block
-        clips: the part of the block in view and that axis. Absent when the
-        block is out of view or only the page's edge cuts it. */
-    scroller?: { box: Box; axis: 'x' | 'y' };
+    /** A block in view cuts it off with its own edge (a strip of months, a
+        filter list), so the page scrolls it in. Absent when the block is out
+        of view or only the page's edge cuts it. */
+    cutByBlock?: true;
   };
 
 export type SelectResult =
@@ -374,27 +374,26 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     clipOf.set(el, clip);
     return clip;
   };
-  /* The nearest ancestor that clips `el` and whose own box holds the centre
-     of `box` on none of the axes it clips, along the chain clipFor follows. */
-  const scrollerOf = (el: Element, box: Box): { box: Box; axis: 'x' | 'y' } | undefined => {
+  /* Whether the nearest ancestor whose own box doesn't hold the centre of
+     `box` on an axis it clips, along the chain clipFor follows, is in view. */
+  const cutByBlock = (el: Element, box: Box): boolean => {
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
     for (let child = el; ;) {
       const style = win.getComputedStyle(child);
-      if (style.position === 'fixed') return undefined;
+      if (style.position === 'fixed') return false;
       let parent = parentOf(child);
       if (style.position === 'absolute') {
         while (parent && !holdsAbsoluteIn(parent)) parent = parentOf(parent);
       }
-      if (!parent) return undefined;
+      if (!parent) return false;
       const cut = cutAxes(parent);
       const own = boxOf(parent);
-      const pastX = cut.x && own.width > 0 ? Math.max(own.x - cx, cx - own.x - own.width) / own.width : 0;
-      const pastY = cut.y && own.height > 0 ? Math.max(own.y - cy, cy - own.y - own.height) / own.height : 0;
-      if (pastX > 0 || pastY > 0) {
+      const pastX = cut.x && (cx < own.x || cx > own.x + own.width);
+      const pastY = cut.y && (cy < own.y || cy > own.y + own.height);
+      if (pastX || pastY) {
         const visible = overlapOf(own, clipFor(parent));
-        if (visible.width < 1 || visible.height < 1) return undefined;
-        return { box: visible, axis: pastX >= pastY ? 'x' : 'y' };
+        return visible.width >= 1 && visible.height >= 1;
       }
       child = parent;
     }
@@ -1611,7 +1610,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
       const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
-      const scroller = isShown ? scrollerOf(drawn, box) : undefined;
+      const blocked = isShown && cutByBlock(drawn, box);
       return {
         found: true,
         box,
@@ -1624,7 +1623,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         disabled: isDisabled(el),
         tag: tagOf(el),
         viewport,
-        ...(scroller ? { scroller } : {}),
+        ...(blocked ? { cutByBlock: true as const } : {}),
       };
     }
     case 'viewport':

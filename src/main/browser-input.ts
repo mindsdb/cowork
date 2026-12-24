@@ -452,8 +452,8 @@ function focusRefused(id: number, reason: Extract<FocusFieldResult, { ok: false 
 /* How long a step waits for the page to settle after scrolling to its
    element: a sticky header or lazy content can land on it. */
 const SCROLLED_QUIET_MS = 1_000;
-/* The same wait after a scroll inside a block, kept short so the click lands
-   before a block that snaps to its own stops jumps (Google's months: 1.3–1.9 s). */
+/* The same wait after scrolling in an element a block cuts off, kept short so the
+   click lands before a block that snaps to its own stops jumps (Google's months: 1.3–1.9 s). */
 const BLOCK_SCROLLED_QUIET_MS = 500;
 /* Then the step reads the element this often until its box is the same
    twice in a row, at most this many times (1 s): a strip that slides on
@@ -847,15 +847,18 @@ async function elementPoint(
   let located = await host.page.locate(id, false);
   let scrolled = false;
   const outOfView = (read: LocateResult) => read.found && read.shown && !read.inViewport;
-  for (let round = 0; round < WHEEL_ROUNDS && located.found && outOfView(located) && !located.scroller; round += 1) {
+  let wheeledPage = false;
+  for (let round = 0; round < WHEEL_ROUNDS && located.found && outOfView(located) && !located.cutByBlock; round += 1) {
     const { box, viewport } = located;
     const center = { x: viewport.width / 2, y: viewport.height / 2 };
     await input.wheel(center, box.x + box.width / 2 - center.x, box.y + box.height / 2 - center.y);
     scrolled = true;
+    wheeledPage = true;
     await host.pacing.sleep(150);
     located = await host.page.locate(id, false);
   }
-  const inBlock = located.found && outOfView(located) && !!located.scroller;
+  // After a page wheel, lazy content or a sticky header still gets the page's full wait.
+  const inBlock = located.found && outOfView(located) && !!located.cutByBlock && !wheeledPage;
   if (located.found && located.shown && !located.inViewport) {
     located = await host.page.locate(id, true);
     scrolled = true;
@@ -884,7 +887,7 @@ async function pointIn(
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
   // Still past a block's edge after the scrolls: what the hit test finds there is whatever lies under the block.
-  if (!located.inViewport && located.scroller) throw stale(id, 'is outside the view');
+  if (!located.inViewport && located.cutByBlock) throw stale(id, 'is outside the view');
   if (refuseCovered && located.covered) {
     // A point of the box inside the view; only a control there gets named (a button on a panel).
     const { box, viewport } = located;

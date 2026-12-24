@@ -557,9 +557,8 @@ describe('runStep', () => {
   });
 
   describe('an element a block cuts off', () => {
-    // A strip of months 600 px wide in view; the day sits past its right edge.
-    const strip = { box: { x: 100, y: 300, width: 600, height: 200 }, axis: 'x' as const };
-    const day = (x: number) => located({ box: { x, y: 380, width: 40, height: 40 }, inViewport: false, scroller: strip });
+    // A strip of months in view; the day sits past its edge.
+    const day = (x: number) => located({ box: { x, y: 380, width: 40, height: 40 }, inViewport: false, cutByBlock: true });
     const shown = located({ box: { x: 500, y: 380, width: 40, height: 40 } });
     const wheels = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseWheel');
     const pressed = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed');
@@ -584,6 +583,14 @@ describe('runStep', () => {
       const onPage = host({ locate: vi.fn().mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false })).mockResolvedValue(located()) });
       await runStep(onPage.stepHost, step({ action: 'click', element: 4 }));
       expect(onPage.page.quiet).toHaveBeenCalledWith(1_000);
+      // A list below the fold: the page wheel brings it in, its item is still past the list's edge.
+      const listBelow = host({ locate: vi.fn()
+        .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+        .mockResolvedValueOnce(day(900))
+        .mockResolvedValue(shown) });
+      await runStep(listBelow.stepHost, step({ action: 'click', element: 4 }));
+      expect(listBelow.page.quiet).toHaveBeenCalledWith(1_000);
+      expect(listBelow.page.quiet).not.toHaveBeenCalledWith(500);
     });
 
     it('refuses a day still past the strip\'s edge as outside the view, not covered by what lies under the strip', async () => {
