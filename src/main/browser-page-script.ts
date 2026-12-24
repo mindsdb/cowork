@@ -169,6 +169,10 @@ export type LocateResult =
     disabled: boolean;
     tag: string;
     viewport: { width: number; height: number };
+    /** The nearest block whose own edge cuts it off on an axis the block
+        clips: the part of the block in view and that axis. Absent when the
+        block is out of view or only the page's edge cuts it. */
+    scroller?: { box: Box; axis: 'x' | 'y' };
   };
 
 export type SelectResult =
@@ -369,6 +373,31 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     clipOf.set(el, clip);
     return clip;
+  };
+  /* The nearest ancestor that clips `el` and whose own box holds the centre
+     of `box` on none of the axes it clips, along the chain clipFor follows. */
+  const scrollerOf = (el: Element, box: Box): { box: Box; axis: 'x' | 'y' } | undefined => {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (let child = el; ;) {
+      const style = win.getComputedStyle(child);
+      if (style.position === 'fixed') return undefined;
+      let parent = parentOf(child);
+      if (style.position === 'absolute') {
+        while (parent && !holdsAbsoluteIn(parent)) parent = parentOf(parent);
+      }
+      if (!parent) return undefined;
+      const cut = cutAxes(parent);
+      const own = boxOf(parent);
+      const pastX = cut.x && own.width > 0 ? Math.max(own.x - cx, cx - own.x - own.width) / own.width : 0;
+      const pastY = cut.y && own.height > 0 ? Math.max(own.y - cy, cy - own.y - own.height) / own.height : 0;
+      if (pastX > 0 || pastY > 0) {
+        const visible = overlapOf(own, clipFor(parent));
+        if (visible.width < 1 || visible.height < 1) return undefined;
+        return { box: visible, axis: pastX >= pastY ? 'x' : 'y' };
+      }
+      child = parent;
+    }
   };
   /* Cut off whole by an ancestor's edge: the person sees none of it. */
   const clippedAway = (el: Element, box: Box): boolean => {
@@ -1572,10 +1601,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { found: false };
       const drawn = drawnBy(el);
-      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
+      // Instant, so a page's smooth scroll-behavior doesn't leave the box moving.
+      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
       const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
+      const scroller = isShown ? scrollerOf(drawn, box) : undefined;
       return {
         found: true,
         box,
@@ -1588,6 +1619,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         disabled: isDisabled(el),
         tag: tagOf(el),
         viewport,
+        ...(scroller ? { scroller } : {}),
       };
     }
     case 'viewport':

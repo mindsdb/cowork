@@ -556,6 +556,79 @@ describe('runStep', () => {
     expect(locate).not.toHaveBeenCalledWith(4, true);
   });
 
+  describe('an element a block cuts off', () => {
+    // A strip of months 600 px wide in view; the day sits past its right edge.
+    const strip = { box: { x: 100, y: 300, width: 600, height: 200 }, axis: 'x' as const };
+    const day = (x: number) => located({ box: { x, y: 380, width: 40, height: 40 }, inViewport: false, scroller: strip });
+    const wheels = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseWheel');
+
+    it('turns the wheel over the strip along its edge, a strip at a time, never at the centre of the screen', async () => {
+      const locate = vi.fn()
+        .mockResolvedValueOnce(day(1800))
+        .mockResolvedValueOnce(day(1300))
+        .mockResolvedValue(located({ box: { x: 500, y: 380, width: 40, height: 40 } }));
+      const { dbg, stepHost } = host({ locate });
+      await runStep(stepHost, step({ action: 'click', element: 4 }));
+      const sent = wheels(dbg.sent);
+      expect(sent.every((e) => e.x === 400 && e.y === 400 && e.deltaY === 0)).toBe(true);
+      expect(sent.reduce((sum, e) => sum + Number(e.deltaX), 0)).toBeCloseTo(600 + 600);
+      expect(locate).not.toHaveBeenCalledWith(4, true);
+      expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(true);
+    });
+
+    it.each([
+      ['carried it past the strip', day(-300)],
+      ['left the strip still', day(1800)],
+    ])('has the page scroll it in when the wheel %s', async (_what, after) => {
+      let reads = 0;
+      let revealed = false;
+      const locate = vi.fn(async (_id: number, reveal: boolean) => {
+        revealed ||= reveal;
+        reads += 1;
+        if (revealed) return located();
+        return reads === 1 ? day(1800) : after;
+      });
+      const { dbg, stepHost } = host({ locate });
+      await runStep(stepHost, step({ action: 'click', element: 4 }));
+      expect(wheels(dbg.sent).length).toBeGreaterThan(0);
+      expect(locate).toHaveBeenNthCalledWith(3, 4, true);
+    });
+  });
+
+  it('waits after a scroll until the element holds still and clicks where it stopped', async () => {
+    const ys = [2000, 500, 420, 380, 380];
+    const locate = vi.fn(async () => {
+      const y = ys.length > 1 ? ys.shift()! : ys[0];
+      return located({ box: { x: 100, y, width: 200, height: 40 }, inViewport: y < 900 });
+    });
+    const { dbg, stepHost } = host({ locate });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')).toMatchObject({ x: 200, y: 400 });
+  });
+
+  it('clicks the last place after a second of an element that keeps moving after the scroll', async () => {
+    let y = 2000;
+    const locate = vi.fn(async () => {
+      const box = { x: 100, y, width: 200, height: 40 };
+      y = y === 2000 ? 100 : y + 10;
+      return located({ box, inViewport: box.y < 900 });
+    });
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const { dbg, stepHost } = host({ locate }, { sleep, random: () => 0.5 });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(sleep.mock.calls.filter(([ms]) => ms === 100)).toHaveLength(10);
+    const last = (await locate.mock.results.at(-1)!.value as Extract<LocateResult, { found: true }>).box;
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')).toMatchObject({ x: 200, y: last.y + 20 });
+  });
+
+  it('reads an element in view once before clicking it, with no wait', async () => {
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const { page, stepHost } = host({}, { sleep, random: () => 0.5 });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(page.locate).toHaveBeenCalledTimes(1);
+    expect(sleep.mock.calls.filter(([ms]) => ms === 100)).toHaveLength(0);
+  });
+
   it('lets the page settle after scrolling to an element, then clicks it', async () => {
     const locate = vi.fn()
       .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
