@@ -171,9 +171,22 @@ describe('shell CSP', () => {
     expect(schemeSources(directive(desktopPage, 'img-src'))).toEqual(['data:', 'blob:']);
   });
 
-  it.each(['frame-src', 'child-src'])('lets the desktop shell frame only its loopback server in %s', (name) => {
+  it.each(['frame-src', 'child-src'])('lets the desktop shell frame only its loopback server and preview listener hosts in %s', (name) => {
     expect(schemeSources(directive(desktopPage, name))).toEqual([]);
-    expect(directive(desktopPage, name)).toEqual(['http://127.0.0.1:*', 'http://localhost:*']);
+    expect(directive(desktopPage, name)).toEqual(['http://127.0.0.1:*', 'http://localhost:*', 'http://*.localhost:*']);
+  });
+
+  it('lets the desktop shell open the realtime WebSocket to its own server', () => {
+    // getApiOrigin() addresses the sidecar as http://127.0.0.1:<port>.
+    expect(directive(desktopPage, 'connect-src')).toContain('ws://127.0.0.1:*');
+  });
+
+  // A srcdoc preview's `<base>` can be on the preview listener, so its fetches go there.
+  it('lets the desktop shell connect to preview listener hosts, and widens no other list for them', () => {
+    expect(directive(desktopPage, 'connect-src')).toContain('http://*.localhost:*');
+    for (const name of ['default-src', 'script-src', 'style-src', 'img-src', 'font-src']) {
+      expect(directive(desktopPage, name).filter((s) => /localhost|127\.0\.0\.1/.test(s))).toEqual([]);
+    }
   });
 
   it('gives frame-src and child-src the same sources in the desktop shell', () => {

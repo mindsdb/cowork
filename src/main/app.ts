@@ -1,5 +1,4 @@
 import { diagnostic } from '../shared/diagnostics';
-import { logIfSlow } from './slow-step';
 // MUST be first: sets the per-channel Electron app name (→ userData dir) before
 // any module that reads app.getPath('userData') at load time (e.g. token-store),
 // then starts the crash reporter so a native crash while the rest loads leaves
@@ -14,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
+import { currentOrgStoreRoot, ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
@@ -31,7 +30,7 @@ import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
-import { awaitBootSettled } from './boot-gate';
+import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { createQuitDrain } from './quit-drain';
@@ -74,6 +73,7 @@ import {
   performSignOutCleanup,
   type SignOutDeps,
 } from './sign-out';
+import { finalizeSignIn } from './finalize-sign-in';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
 import { devRendererUrl } from './dev-renderer-url';
@@ -110,7 +110,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
-import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
+import { getShellAutoUpdateSnapshot, skipLaunchUpdate } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -489,6 +489,10 @@ let bootServerSettled: Promise<void> = Promise.resolve();
 // this via BOOT_AWAIT_READY before leaving the loading screen (ENG-749). Defaults
 // to resolved so paths that never start the updater don't strand the gate.
 let bootUpdateSettled: Promise<void> = Promise.resolve();
+// True once the renderer waits on the launch screen for the boot gate.
+let launchWaiting = false;
+// Starts the updater after setup installs the server; set only on that path.
+let startUpdatesAfterSetup: (() => void) | null = null;
 
 // Ask the running server for its readiness. Reads `config_ready` from /health —
 // the SAME signal the in-app chat gate uses (settings.config_status) — so
@@ -712,17 +716,17 @@ function chooseMainRendererSource(): MainRendererSource {
 
 /* In a packaged run without an active Node inspector (the launch guard's
    exception, launch-guard.ts), a request from the main window to the local
-   server goes out only when the main window's session, the default session,
-   routes it directly (requireDirectRoute in server-token-listener.ts). The
-   gate asks for every such request as the last of the main window's gates
-   (beforeLoopbackRouteCheck), right before the token listener adds the
-   token. Chromium answers with the proxy setting in force when it is asked,
-   so a setting changed while the app runs counts for every request that
-   reaches the gate after the change, including a request that waited on an
-   earlier gate while it changed. The window's first load never waits on the
-   gate. A refused request is canceled and the app keeps running. Built
-   once, so a run logs the refusal once, however many requests and windows
-   it refuses. Null in every other run. */
+   server or its preview listener goes out only when the main window's session,
+   the default session, routes it directly (requireDirectRoute in
+   server-token-listener.ts). The gate asks for every such request as the last
+   of the main window's gates (beforeLoopbackRouteCheck), right before the
+   token listener adds the token. Chromium answers with the proxy setting in
+   force when it is asked, so a setting changed while the app runs counts for
+   every request that reaches the gate after the change, including a request
+   that waited on an earlier gate while it changed. The window's first load
+   never waits on the gate. A refused request is canceled and the app keeps
+   running. Built once, so a run logs the refusal once, however many requests
+   and windows it refuses. Null in every other run. */
 const loopbackRouteGate: RequestGate | null = packagedRun && inspector.url() === undefined
   ? requireDirectRoute(
     getServerPort,
@@ -782,20 +786,23 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    // 640 is the floor of the tablet popout band (see lib/breakpoints.ts):
-    // it lets the window shrink far enough to reveal the off-canvas sidebar
-    // popout, but never into the phone layout (< 640), whose MobileShell top
-    // bar would collide with the embedded traffic lights. The web build has
-    // no minimum and no traffic lights, so it keeps the phone layout safely.
-    minWidth: 640,
+    // The sidebar stays docked at every desktop width (it only becomes a
+    // drawer on web) and holds at its 268px floor, so narrowing the window
+    // only narrows the main content; 720 leaves that ~450px. It also keeps
+    // the window out of the phone layout (< 640), whose MobileShell top bar
+    // would collide with the embedded traffic lights.
+    minWidth: 720,
     minHeight: 440,
     icon,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    // Embed the macOS traffic lights inside the sidebar header. Coordinates
-    // are window-relative; the sidebar floats with ~9px outer padding so
-    // x:18 / y:22 places the lights inside the chrome row with a small gap
-    // from the sidebar's top-left.
-    trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
+    // Embed the macOS traffic lights in the renderer's titlebar row
+    // (--titlebar-h, 64px). Coordinates are window-relative and set the
+    // buttons' frame, which sits taller than the 12px lights: y:24 puts their
+    // centre on the row's centre line (32px), level with the sidebar's toggle
+    // and switch. x:26 is the sidebar's content line, so the lights head its
+    // column. The sidebar's head row starts past them (titlebarLightsInset in
+    // App.jsx).
+    trafficLightPosition: process.platform === 'darwin' ? { x: 26, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
     webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
@@ -833,10 +840,10 @@ function createWindow() {
     // (untilServerStartSettles in server-process.ts). Then the Minds gate
     // holds response-creation requests until the resumed credential is
     // ready, and cancels them when it never is. Last, in a packaged run, a
-    // request to the server's address waits for the session's route to it
-    // and is canceled unless that route is direct (loopbackRouteGate). The
-    // route check comes last because a proxy setting can change while a
-    // request waits on the gates before it.
+    // request to the server's address or its preview listener waits for the
+    // session's route to it and is canceled unless that route is direct
+    // (loopbackRouteGate). The route check comes last because a proxy setting
+    // can change while a request waits on the gates before it.
     serverTokenListener({
       access: serverFrameAccess,
       serverPort: getServerPort,
@@ -1098,7 +1105,12 @@ function setupIPC() {
     try {
       // runInstaller now also spins up the python server as its final
       // visible step (so the install screen shows "Start Cowork server").
-      return await runInstaller(mainWindow, { shouldAbort: () => state.cancelled });
+      const installed = await runInstaller(mainWindow, { shouldAbort: () => state.cancelled });
+      if (installed) {
+        startUpdatesAfterSetup?.();
+        startUpdatesAfterSetup = null;
+      }
+      return installed;
     } finally {
       if (activeInstall === state) {
         activeInstall = null;
@@ -1608,70 +1620,27 @@ function setupIPC() {
     // suppress a fallback, so anything but a real `true` off the wire must not
     // arm it. Today's renderer sends a boolean or nothing, so this is the
     // contract written down rather than a hole being closed.
-    // Before anything this session can read. The account is recorded and its
-    // root claimed at the token choke point, well before this handler, but the
-    // SIDECAR is only moved by commitMindsSignIn below — and the branches under
-    // it return early, so a failed organization selection leaves a signed-in
-    // session served by the previous account's database. The Settings sign-in
-    // treats this handler as non-gating and refreshes regardless, and the
-    // readiness check reconciles a reload rather than a live document.
-    if (isServerRunning() || isServerStarting()) {
-      if (!(await logIfSlow('mindshub_finalize_slow_moving_the_sidecar_onto_this_account_root', () => ensureSidecarOnCurrentAccountRoot()))) {
-        diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_move_the_sidecar_onto_this_account_root", '[mindshub:finalize] could not move the sidecar onto this account root');
-        return { ok: false, reason: 'Could not open this account\'s data. Restart Cowork and try again.' };
-      }
-    }
-
-    const selected = await logIfSlow('mindshub_finalize_slow_selecting_an_organization', () => selectEntitledOrg(token, {
-      preferOrgId: organizationId,
-      chosenByUser: chosenByUser === true,
-    }));
-    if (!selected.token) {
-      diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_select_an_organization", '[mindshub:finalize] could not select an organization:', selected.error);
-      return { ok: false, reason: selected.error || 'Could not select a MindsHub organization.' };
-    }
-    /*
-     * Let a sign-out's sidecar restart land before handing this user's
-     * credential over. Signing a second user in right after the first signed
-     * out is the ordinary case (a tester, a shared machine), and since the
-     * sign-out reply no longer waits for the restart, that restart can still
-     * be running here. Its `stopServer` would take down the sidecar this
-     * credential was just pushed to, and `commitMindsSignIn` reports nothing
-     * when it bails, so sign-in would look fine and no turn would work.
-     *
-     * Bounded and non-fatal: `commitMindsSignIn` ensures a live sidecar itself
-     * and queues on the same lifecycle tail, so a start that runs to its cap
-     * costs a slower sign-in rather than a broken one.
-     */
-    const flushWait = await awaitSignOutSidecarFlush(SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS);
-    if (flushWait === 'timeout') {
-      diagnostic("main.app", "WARNING", "mindshub_finalize_sign_out_sidecar_restart_still_running_continuing", '[mindshub:finalize] sign-out sidecar restart still running; continuing');
-    }
-    try {
-      const { dataRootChanged } = await logIfSlow('mindshub_finalize_slow_committing_the_sign_in', () => commitMindsSignIn());
-      if (dataRootChanged) {
-        // Reload from main, the same way sign-out does. A sign-in otherwise
-        // ends by switching page in the SAME document, so React seeds the
-        // composer draft and the settings cache from the previous account
-        // during render — and the draft store's module cache then re-persists
-        // them under this account, where nothing purges them again. The purge
-        // only runs before mount, so the document has to be new. The main
-        // window loads through loadMainRenderer, so the reload runs the
-        // folder check; any other window reloads in place.
+    return finalizeSignIn({
+      selectOrganization: () => selectEntitledOrg(token, {
+        preferOrgId: organizationId,
+        chosenByUser: chosenByUser === true,
+      }),
+      sessionStoreRoot: currentOrgStoreRoot,
+      isSidecarUp: () => isServerRunning() || isServerStarting(),
+      moveSidecar: ensureSidecarOnCurrentAccountRoot,
+      awaitSignOutFlush: () => awaitSignOutSidecarFlush(SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS),
+      commit: commitMindsSignIn,
+      hasTermsConsent: () => readEnvFile().ANTON_TERMS_CONSENT === 'true',
+      // The main window loads through loadMainRenderer, so the reload runs the
+      // folder check; any other window reloads in place.
+      reloadWindows: () => {
         for (const win of BrowserWindow.getAllWindows()) {
           if (win.isDestroyed()) continue;
           if (win === mainWindow) loadMainRenderer(win);
           else win.webContents.reload();
         }
-      }
-    } catch (err) {
-      diagnostic("main.app", "ERROR", "mindshub_finalize_commitmindssignin_failed", '[mindshub:finalize] commitMindsSignIn failed:', err);
-      return { ok: false, reason: `Failed to save MindsHub settings: ${(err as Error | null)?.message || err}` };
-    }
-    // The organization the presented token names. The ranking asks for one and
-    // the entitlement hunt can still move it — but never past an explicit
-    // pick — so onboarding names this rather than what it requested.
-    return { ok: true, organization: selected.organization };
+      },
+    });
   });
 
   // The organizations this person belongs to, company ones first, and which
@@ -1935,9 +1904,12 @@ function setupIPC() {
   ipcMain.handle(IPC.BOOT_AWAIT_READY, async () => {
     // The renderer holds the loading screen across this await, so a boot update
     // has already reinstalled/reloaded before the UI routes into the app (ENG-749).
+    launchWaiting = true;
     await awaitBootSettled([bootServerSettled, bootUpdateSettled]);
     return { ready: true };
   });
+
+  ipcMain.handle(IPC.BOOT_SKIP_UPDATE, () => skipLaunchUpdate());
 
   ipcMain.handle(
     IPC.SETTINGS_VALIDATE,
@@ -2492,7 +2464,30 @@ app.whenReady().then(async () => {
   let resolveBootUpdate: () => void = () => {};
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
-  checkInstallStatus().then(async ({ antonInstalled }) => {
+  const startUpdates = ({ atLaunch }: { atLaunch: boolean }) => {
+    setUpdateNotifier((payload) => {
+      feedServerUpdateStatus(payload);
+      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
+    });
+    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
+    // chooseMainRendererSource does, so a packaged build that ignores it
+    // loads the release renderer and runs the updater for it. The updater
+    // reads the window through a getter, so it does not need one yet.
+    const devMode = getDevMode();
+    if (app.isPackaged && !devMode) {
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone, {
+        atLaunch, launchWaiting: () => launchWaiting,
+      });
+    } else if (!app.isPackaged) {
+      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
+      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
+    } else {
+      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
+      bootUpdateDone();
+    }
+  };
+  const bootServer = async () => {
+    const { antonInstalled } = await checkInstallStatus();
     const next = await runBootAuth({
       antonInstalled,
       getRefreshToken,
@@ -2501,7 +2496,7 @@ app.whenReady().then(async () => {
       resolveBootServer,
       bootUpdateDone,
     });
-    if (next === 'not-installed') return;
+    if (next === 'not-installed') return next;
 
     let result = await startServer();
     if (!result.ok) {
@@ -2615,38 +2610,11 @@ app.whenReady().then(async () => {
     // and, if compatible, swapped in by the updater's boot check after the
     // server-update pass — see settleConstrainedCache in updater.ts.
 
-    // Wire the update checker regardless of whether the server booted. A
-    // server that can't start is the case that MOST needs an update — a newer
-    // build may be exactly what fixes the crash — so the boot check must not be
-    // gated behind a successful start. When the server is down, the poll
-    // applies an available server update even in manual mode (recovery, not a
-    // routine update); a healthy server still honors the auto/manual env hatch.
-    // maybeUpdateServer rolls back automatically if the new version also fails
-    // its health probe, so this can't strand a previously-working install.
-    setUpdateNotifier((payload) => {
-      feedServerUpdateStatus(payload);
-      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
-    });
-
-    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
-    // chooseMainRendererSource does, so a packaged build that ignores it
-    // loads the release renderer and runs the updater for it.
-    const devMode = getDevMode();
-    if (app.isPackaged && !devMode && mainWindow) {
-      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
-    } else if (!app.isPackaged) {
-      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
-      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
-    } else if (devMode) {
-      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
-      bootUpdateDone();
-    } else {
-      bootUpdateDone();  // no window to update against
-    }
-  }).catch((err) => {
-    diagnostic("main.app", "ERROR", "server_check_and_start_failed", '[server] check-and-start failed:', err);
-    resolveBootServer();  // never leave checkConfigured() awaiting a stuck boot
-    bootUpdateDone();     // ...or the loading gate awaiting a boot that never ran
+    return 'installed' as const;
+  };
+  void startUpdatesAfterBoot({
+    bootServer, resolveBootServer, startUpdates, bootUpdateDone,
+    onSetupInstalled: (start) => { startUpdatesAfterSetup = start; },
   });
 
   // Clicking the Dock icon brings back the window that closing hid, or

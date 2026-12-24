@@ -82,13 +82,20 @@ describe('artifact card project link', () => {
 });
 
 describe('artifact card footer rail', () => {
-  it('shows the project and the last update in the grid card footer', () => {
+  it('shows the project, and no last update, in the grid card footer', () => {
     render(<ArtifactsView artifacts={[ARTIFACT]} projects={[PROJECT]} onOpenProject={vi.fn()} />);
 
     const link = screen.getByRole('button', { name: PROJECT.display_name });
     const rail = link.closest('.card__rail');
     expect(rail).not.toBeNull();
-    expect(rail).toHaveTextContent(ARTIFACT.updated);
+    expect(rail).not.toHaveTextContent(ARTIFACT.updated);
+  });
+
+  // With no project there is nothing for the footer to say, not a dash.
+  it('shows no footer or dash on a card with no project', () => {
+    const { container } = render(<ArtifactsView artifacts={[{ ...ARTIFACT, projectId: undefined, projectName: undefined, path: '/elsewhere/a.html' }]} projects={[PROJECT]} />);
+    expect(container.querySelector('.card__rail')).toBeNull();
+    expect(screen.queryByText('—')).toBeNull();
   });
 });
 

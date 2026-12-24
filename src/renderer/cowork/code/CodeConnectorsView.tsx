@@ -16,7 +16,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { DataVaultForm } from '../components/datavault/DataVaultForm';
 import Ico from '../components/Icons';
 import OverflowMenu from '../components/OverflowMenu';
-import { ListGroup, ListItem, ListNotice, PageHeader, StatusDot } from '../components/collection';
+import { ListGroup, ListItem, ListNotice, Page, PageHeader } from '../components/collection';
 import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import Modal, { ModalBody, ModalHeader } from '../components/ui/Modal';
@@ -41,19 +41,16 @@ type FormAction = {
 const PROVIDERS: Array<{
   id: ProviderId;
   label: string;
-  descriptionKey: string;
   logo: string;
 }> = [
   {
     id: 'github',
     label: 'GitHub',
-    descriptionKey: 'connectors.providers.github',
     logo: 'logos/github.svg',
   },
   {
     id: 'linear',
     label: 'Linear',
-    descriptionKey: 'connectors.providers.linear',
     logo: 'logos/linear.svg',
   },
 ];
@@ -265,7 +262,7 @@ export function CodeConnectorsView({
   };
 
   return (
-    <main className="code-connectors-view">
+    <Page as="main">
       <PageHeader
         title={t('connectors.title')}
         subtitle={t('connectors.subtitle')}
@@ -280,7 +277,7 @@ export function CodeConnectorsView({
         </div>
       )}
 
-      <div className="mx-8 grid gap-4" aria-label={t('connectors.ariaLabel')}>
+      <div className="grid gap-4" aria-label={t('connectors.ariaLabel')}>
         {PROVIDERS.map((provider) => {
           const accounts = providerConnections[provider.id];
           const providerBusy = busyKey.startsWith(`${provider.id}:`);
@@ -292,13 +289,9 @@ export function CodeConnectorsView({
                   <img src={publicAsset(provider.logo)} alt="" className="block size-3.5" />
                 </span>}
                 title={<span role="heading" aria-level={2} id={`code-connector-${provider.id}`}>{provider.label}</span>}
-                description={t(provider.descriptionKey)}
-                meta={<>
-                  <StatusDot tone={needsAttention ? 'warning' : accounts.length ? 'success' : 'muted'}>
-                    {needsAttention
-                      ? t('connectors.status.reconnect', { count: accounts.length })
-                      : accounts.length ? t('connectors.status.connectedCount', { count: accounts.length }) : t('connectors.status.notConnected')}
-                  </StatusDot>
+                state={needsAttention ? { tone: 'warning', label: t('connectors.status.reconnect', { count: accounts.length }) } : undefined}
+                context={accounts.length ? t('connectors.status.connectedCount', { count: accounts.length }) : t('connectors.status.notConnected')}
+                actions={(
                   <Button
                     variant={accounts.length ? 'subtle' : 'primary'}
                     size="sm"
@@ -307,7 +300,7 @@ export function CodeConnectorsView({
                   >
                     {providerBusy && busyKey.includes(':new:oauth') ? t('connectors.connecting') : accounts.length ? t('connectors.addAccount') : t('connectors.connect')}
                   </Button>
-                </>}
+                )}
               />
 
               {errorByProvider[provider.id] && (
@@ -335,14 +328,12 @@ export function CodeConnectorsView({
                 return (
                   <ListItem
                     key={`${connection.engine}:${connection.name}`}
-                    leading={<StatusDot tone={needsReconnect ? 'warning' : 'success'} />}
+                    // Connected is the normal state, so it shows nothing.
+                    state={needsReconnect ? { tone: 'warning', label: t('connectors.status.reconnectNeeded') } : undefined}
                     title={label}
                     description={usageLabel(projectUsage(projects, provider.id, connection.name))}
-                    // The '…' stays in the meta's flow (not ListItem's hover
-                    // overlay) so it never covers the visible Reconnect button.
-                    meta={<>
-                      {needsReconnect ? <>
-                        <StatusDot tone="warning">{t('connectors.status.reconnectNeeded')}</StatusDot>
+                    actions={<>
+                      {needsReconnect && (
                         <Button
                           variant="subtle"
                           size="sm"
@@ -351,7 +342,7 @@ export function CodeConnectorsView({
                         >
                           {busyKey === reconnectKey ? t('connectors.reconnecting') : t('connectors.reconnect')}
                         </Button>
-                      </> : <StatusDot tone="success">{t('connectors.status.connected')}</StatusDot>}
+                      )}
                       <OverflowMenu
                         label={t('skills.view.moreActions', { name: label })}
                         icon={Ico.more(14)}
@@ -409,6 +400,6 @@ export function CodeConnectorsView({
         onClose={() => { if (!busyKey.endsWith(':disconnect')) setDisconnecting(null); }}
         onConfirm={disconnect}
       />
-    </main>
+    </Page>
   );
 }

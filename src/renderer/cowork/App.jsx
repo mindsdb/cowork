@@ -28,6 +28,10 @@ import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/disp
 import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
+import AppTitlebar from './components/AppTitlebar';
+import { overlayAppRegion } from './lib/appRegion';
+import { shortcutLabel } from './lib/shortcut';
+import { AppHeaderProvider, AppHeaderScope } from './components/appHeader';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
@@ -43,7 +47,6 @@ import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
 import { siteLinkWaiting } from './lib/consoleHandoff';
 import GalleryStarters from './components/gallery/GalleryStarters';
-import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
 import { desktopOfferAvailable } from './lib/desktopOffer';
 import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
@@ -62,6 +65,7 @@ import CustomizeView from './views/CustomizeView';
 import SettingsView from './views/settings/SettingsView';
 import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
+import MemoriesView from './views/MemoriesView';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
 import CompareView, { startComparison } from './views/CompareView';
@@ -72,6 +76,7 @@ import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
+import { codeTaskHits } from './code/searchHits';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
@@ -80,6 +85,7 @@ import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint
 import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
+import { disconnectPrompt } from './components/connector/ConnectionCard';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
 import { applyConnectorTestEvent } from './components/datavault/connectorTestStore';
 import { handleArtifactCheckEvent } from './lib/artifactCheck';
@@ -89,6 +95,7 @@ import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as 
 import { extractFormSpec } from './components/datavault/parseFormSpec';
 import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
+import { navBrand } from './lib/sidebarBrand';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
 import { canRunProject, canUseSharedResource, findDefaultProject, findPersonalProject } from './lib/sharedResourceAccess';
@@ -110,7 +117,8 @@ import {
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
-import { useBreakpoint } from './hooks/useBreakpoint';
+import { useBreakpoint, useWindowWidth } from './hooks/useBreakpoint';
+import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanels } from './lib/dockedPanels';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
 import { useGoogleDrivePicker } from './hooks/useGoogleDrivePicker';
 import { useNotionPagePicker } from './hooks/useNotionPagePicker';
@@ -271,6 +279,7 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+const tShell = (key, vars) => i18n.t(key, { ns: 'shell', ...vars });
 
 /**
  * Renames a chat the server has just titled from `sent`. A chat whose title
@@ -582,14 +591,7 @@ function describeReferenceAttachments(reference, notionTexts) {
     .filter(Boolean).join('\n\n');
 }
 
-const ACCENT_VARS = {
-  aqua:  {},
-  ocean: { '--primary-700': '#276F86', '--primary-600': '#3796B3', '--primary-500': '#53AECA', '--primary-400': '#48BEE3', '--primary-300': '#71CDE9', '--primary-50': '#E2F5FD' },
-  sage:  { '--primary-700': '#3D6159', '--primary-600': '#4D7A70', '--primary-500': '#5D9287', '--primary-400': '#78BAAC', '--primary-300': '#84CCBD', '--primary-50': '#D3F9F0' },
-  stone: { '--primary-700': '#3A464B', '--primary-600': '#55666D', '--primary-500': '#64777E', '--primary-400': '#7D95A1', '--primary-300': '#A0BECA', '--primary-50': '#EBF2F5' },
-};
-
-// Open the data-vault side panel for a form the agent just streamed.
+// Open the data-vault form modal for a form the agent just streamed.
 // Called from the stream `onDone` handlers — the deterministic, fires-
 // exactly-once-per-turn place to do this. We can't rely on the
 // in-markdown MarkdownCode path: by the time the streamed block is
@@ -2582,6 +2584,7 @@ function AppCore() {
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
   const { isMobile, isNarrow } = useBreakpoint();
+  const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
   // text-input focus so mobile browsers don't leave the app magnified.
@@ -2598,13 +2601,13 @@ function AppCore() {
   // sidebar starts as the rail and shows only what starting a task needs,
   // the gallery opens, and New task drops the project picker and mode switch.
   const firstRun = useFirstRun({ tasks, tasksStatus });
-  // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
-  // routes, and the derived popout flag) lives in useSidebarNav.
+  // Nav-shell layout state (collapsed rail, off-canvas popout, and the
+  // derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow, firstRun });
+  } = useSidebarNav({ isNarrow, firstRun, alwaysDocked: !host.isWeb });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2697,13 +2700,17 @@ function AppCore() {
   // that passes its check a moment later stays absent until a reload.
   usePendingDatasourceRefresh(datasourceConnectors, refreshDatasourceConnectors, orgMode);
 
-  // Routes that allow the sidebar to be collapsed via Cmd+B. Read via
-  // a ref so the keydown listener (mounted once) sees the live route
-  // without needing to rebind on every navigation.
+  // The live route, read via a ref so callbacks bound once (deletion
+  // settlement below) see it without rebinding on every navigation.
   const routeRef = useRef('home');
-  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar in a Cowork
-  // task or anywhere in Code; Cmd/Ctrl+K opens search; Cmd/Ctrl+N starts a
-  // new task.
+  // Cmd+B opens the drawer in the narrow band, where the docked sidebar's
+  // collapsed state has no visible effect; a ref for the mount-once listener.
+  // Cmd+B's handler is registered once; it toggles through this.
+  const toggleSidebarRef = useRef(() => {});
+  const sidebarPopoutRef = useRef(sidebarPopout);
+  sidebarPopoutRef.current = sidebarPopout;
+  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar; Cmd/Ctrl+K
+  // opens search; Cmd/Ctrl+N starts a new task.
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -2715,7 +2722,8 @@ function AppCore() {
       if (key === 'b') {
         // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
-        setSidebarCollapsed((c) => !c);
+        if (sidebarPopoutRef.current) setNavPopoutOpen((open) => !open);
+        else toggleSidebarRef.current();
       } else if (key === 'k') {
         e.preventDefault();
         setSearchOpen(true);
@@ -2730,7 +2738,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setSidebarCollapsed]);
+  }, [setNavPopoutOpen, setSidebarCollapsed]);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2945,7 +2953,25 @@ function AppCore() {
   // The docked sidebar collapses to its icon rail on every route, in Cowork
   // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
   const sidebarCanCollapse = !sidebarPopout;
-  const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
+  // The desktop sidebar steps down to its rail, leaving the saved choice
+  // alone, in a narrow window, and in a wider one while a docked right-hand
+  // panel leaves the page too little room. Expanding it then keeps it open
+  // until the reason changes.
+  const dockedPanels = useDockedPanels();
+  const panelCrowds = !host.isWeb && !isMobile && panelCrowdsSidebar(windowWidth, dockedPanels.widest);
+  const crowdedBy = panelCrowds ? 'panel' : (!host.isWeb && isNarrow && !isMobile ? 'window' : null);
+  const [openThoughCrowdedBy, setOpenThoughCrowdedBy] = useState(null);
+  if (openThoughCrowdedBy && openThoughCrowdedBy !== crowdedBy) setOpenThoughCrowdedBy(null);
+  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (crowdedBy && !openThoughCrowdedBy));
+  const toggleSidebarCollapsed = () => {
+    if (crowdedBy) {
+      setOpenThoughCrowdedBy(sidebarCollapsedEffective ? crowdedBy : null);
+      if (sidebarCollapsedEffective) setSidebarCollapsed(false);
+      return;
+    }
+    setSidebarCollapsed((c) => !c);
+  };
+  toggleSidebarRef.current = toggleSidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
   // user navigated while they were in flight, not the render that launched
@@ -3488,7 +3514,7 @@ function AppCore() {
         }));
         if (finalContent) {
           persistTurnState(taskId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // Open the side panel if the agent streamed a connect form.
+          // Open the form modal if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
         }
         reloadArtifactsAfterTurn();
@@ -3601,9 +3627,10 @@ function AppCore() {
   const selectTask = (id, from) => {
     if (from && id && !(route === 'task' && activeTaskId === id)) trackTaskOpened(from);
     if (sidebarPopout) setNavPopoutOpen(false);
-    // A doc waiting to dock beside another chat (one that never showed) is
-    // not brought up later, when that chat is opened for something else.
-    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
+    // A doc or an artifact waiting to dock beside another chat (one that never
+    // showed) is not brought up later, when that chat is opened for something
+    // else.
+    setToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
@@ -3611,7 +3638,7 @@ function AppCore() {
   // Nor once the person leaves the chat page before that chat showed.
   const lastRoute = useRef(route);
   useEffect(() => {
-    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    if (lastRoute.current === 'task' && route !== 'task') setToDock(null);
     lastRoute.current = route;
   }, [route]);
   const selectTaskRef = useRef(selectTask);
@@ -3636,11 +3663,11 @@ function AppCore() {
     if (task) void handleSendInTask(words, null, { targetTask: task });
   };
   useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
-  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
-  // docked beside it, and says beforehand whether it can be opened.
+  // A preview's Open chat (lib/originChat): shows a chat, the previewed doc or
+  // artifact docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
     open: (id, { dock } = {}) => {
-      if (dock) setDocToDock({ taskId: id, ...dock });
+      if (dock) setToDock({ taskId: id, ...dock });
       selectTaskRef.current(id, 'artifact');
     },
     check: (id) => checkOriginChat(id, {
@@ -4064,8 +4091,8 @@ function AppCore() {
       // it: that block replaces the desktop fields and copy whole, and a
       // method without one is not offered, because the relay supports exactly
       // one method per database connector and refuses the rest. OAuth methods
-      // stay beside the cloud form; a connector with no cloud block passes
-      // through untouched.
+      // stay beside the cloud form; any other built-in offers only its OAuth
+      // methods, since the server refuses its token forms (connectSpecFor).
       const baseSpec = {
         ...full.form,
         // Stamp the canonical engine slug so server-side code
@@ -4187,7 +4214,7 @@ function AppCore() {
   // says about who can see a project ("everyone at Acme", ENG-5823).
   const callOrgName = useSharingOrgName(orgMode);
   // Start the person's browser pod as soon as their web session opens
-  // (lib/browserWarmUp.js), not when a task first needs it.
+  // (lib/browserWarmUp.ts), not when a task first needs it.
   const warmAccount = codeAccountUser?.sub ?? null;
   useEffect(() => {
     if (!host.isWeb || !warmAccount) return undefined;
@@ -5202,7 +5229,7 @@ function AppCore() {
         // sidecar in localStorage.
         if (finalContent) {
           persistTurnState(finalId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // If the agent streamed a connect form, open the side panel
+          // If the agent streamed a connect form, open the form modal
           // now (keyed to the resolved conversation id the panel reads).
           openStreamedForm(finalId, finalContent);
         }
@@ -6242,11 +6269,11 @@ function AppCore() {
       .map((t) => ({ id: t.id, title: t.title }));
   }, [tasks, currentTask]);
   /* Show browser from Home or Projects: the task view's pane, beside the page
-     on a wide screen and over it otherwise, so the page stays usable. On the
+     (on the web, over it when the window is narrow), so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
   // The Use Case Gallery takes the docked spot beside Home, so a browser
   // opened there floats over the page instead of hiding the gallery.
-  const offTaskPaneFloats = isNarrow || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
+  const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
     taskKey: route,
@@ -6328,8 +6355,7 @@ function AppCore() {
   const besideGallery = (view) => (
     <div className={`flex-1 min-h-0 ${galleryDocked ? 'grid grid-cols-[minmax(0,1fr)_minmax(340px,440px)]' : 'flex flex-col'}`}>
       <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
-      {/* Inset like the sidebar, so the two read as a pair of columns. */}
-      {galleryDocked && <div className="min-h-0 flex flex-col py-[9px] pr-[9px]">{galleryColumn}</div>}
+      {galleryDocked && galleryColumn}
     </div>
   );
   // An ended voice call only shows its card: the call button dismisses it and starts anew.
@@ -6697,7 +6723,9 @@ function AppCore() {
   // far and the text about to go out, before it does. `conversationId`: the
   // chat an earlier ask from the same preview went to, which a doc with no
   // chat of its own joins again rather than starting one per ask.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
+  // { taskId, placeholderId?, artifact, tabId?, view? }: a doc or an artifact to
+  // open beside that chat once it shows.
+  const [toDock, setToDock] = useState(null);
   const editDocWithAgent = async ({
     artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
   }) => {
@@ -6723,7 +6751,7 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      if (!inBackground) setToDock({ taskId: id, placeholderId, artifact });
       onChat?.(id, [], message);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
@@ -6746,7 +6774,7 @@ function AppCore() {
     // below when no turn starts.
     markOptimisticConversation(chatId);
     if (!inBackground) {
-      setDocToDock({ taskId: chatId, artifact });
+      setToDock({ taskId: chatId, artifact });
       selectTask(chatId);
     }
     onChat?.(chatId, loaded.messages || [], message);
@@ -7882,7 +7910,7 @@ function AppCore() {
   // A desktop notification when the server pauses a schedule after repeated
   // failures, where the OS allows one; clicking it opens that schedule. Until
   // the user opens it, the Scheduled Tasks page also says so.
-  const { unseen: unseenAutoPauses, markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
+  const { markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
     scheduled,
     (id) => {
       setWorkspaceMode('cowork');
@@ -8051,7 +8079,22 @@ function AppCore() {
     }
   };
 
+  // Cmd+K: the server's Cowork results, then the Code tasks it doesn't know.
+  const searchEverything = useCallback(async (query) => {
+    const data = await searchCowork(query);
+    if (!codeModeEnabled || host.isWeb) return data;
+    const hits = codeTaskHits(codingSessions, query, {
+      untitled: tApp('sidebarSessions.untitled', { ns: 'code' }),
+      archivedLabel: tApp('sidebarSessions.archived', { ns: 'code' }),
+    });
+    return { ...data, results: [...(data?.results || []), ...hits] };
+  }, [codeModeEnabled, codingSessions]);
   const handleSearchSelect = (result) => {
+    if (result.type === 'code-task') {
+      changeWorkspace('code');
+      selectCodingSession(result.id);
+      return;
+    }
     setWorkspaceMode('cowork');
     if (result.type === 'task' || (result.type === 'pin' && result.route === 'task')) {
       selectTask(result.id, 'search');
@@ -8068,8 +8111,7 @@ function AppCore() {
     }
   };
 
-  const { showDots, accentVariant } = settings;
-  const accentCss = ACCENT_VARS[accentVariant] || {};
+  const { showDots } = settings;
   // appStyle + mainBg deliberately transparent so the gravity-field
   // canvas painted behind the React root is the visible background.
   // Individual views can supply their own surface (HomeView is fully
@@ -8079,22 +8121,19 @@ function AppCore() {
 
   const mainBg = 'transparent';
 
-  // One shell-owned top inset the content header uses to clear the macOS
-  // traffic lights and the floating open-sidebar button when neither is
-  // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout). Reserving
-  // the space on TOP (not the left) keeps every header's title/crumb aligned
-  // with the body beneath it and uses the full width, instead of shoving the
-  // header right into a lopsided gutter. Both the lights and the hamburger
-  // sit within the top ~44px, so 52 clears them on either platform (web has
-  // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
-  // on <main> and consumed by PageHeader / view headers.
-  // A collapsed sidebar is a rail that still covers the traffic lights and
-  // holds the expand control (ENG-4923), so it exposes neither.
-  // A phone has neither: MobileShell's top bar sits above the content, so
-  // the inset there is only an empty band over the chat.
-  const contentChromeExposed = sidebarPopout && !isMobile;
-  const titlebarSafeTop = contentChromeExposed ? 52 : 0;
+  // Where the sidebar's head row starts. macOS Electron draws the traffic
+  // lights inside the window (hiddenInset), so it starts past them;
+  // Windows/Linux keep the native frame above the window and web has no
+  // controls.
+  const titlebarLightsInset = !host.isWeb && host.isMac() ? 86 : 18;
+  // The brand row heading the sidebar.
+  const sidebarBrand = {
+    ...navBrand(look.navTitle, look.logo),
+    // The org's logo is a wordmark: a wider box than a logo from Settings.
+    logoWide: look.logoSource === 'org',
+    // The org chose logo only: no name, not even the product's.
+    titleHidden: look.navTitleHidden,
+  };
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
   // pinned row directly, so it must not also get merged in here or it'd
@@ -8166,10 +8205,8 @@ function AppCore() {
     } : null,
   };
 
-  // The Cowork | Compare | Code switch (ENG-4923), drawn by each new-task
-  // screen under its box, opposite its project picker. Shown with the sidebar
-  // open too (ENG-5106): Compare Models lives here, not in the sidebar's
-  // Agent Context group. On the web, Code only offers the desktop app.
+  // The Cowork | Compare | Code switch, in the sidebar's top row. On the web,
+  // Code only offers the desktop app.
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
@@ -8206,18 +8243,23 @@ function AppCore() {
       return false;
     }
   };
-  const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
-    <WorkspaceModeSwitch
-      iconOnly
-      withCompare={showCompare}
-      codeOffersDesktop={codeOffered}
-      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
-      onChange={switchToMode}
-    />
-  ) : null;
+  // The switch's value: Compare is New task with two models, or a comparison.
+  const workspaceSwitchValue = effectiveWorkspaceMode === 'code'
+    ? 'code'
+    : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork';
+  const showWorkspaceSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare);
+  // From the sidebar's switch, Cowork and Code keep you where you were in
+  // each; Compare, and leaving it, go through New task.
+  const changeWorkspaceFromSwitch = (next) => {
+    if (next === 'compare' || workspaceSwitchValue === 'compare' || (next === 'code' && codeOffered)) {
+      switchToMode(next);
+      return;
+    }
+    changeWorkspace(next);
+  };
 
-  // Desktop corner button. Each Appearance switch gates only its own control
-  // (ENG-3201): both on opens Display settings, one on flips just that one.
+  // Desktop sidebar-footer button. Each Appearance switch gates only its own
+  // control: both on opens Display settings, one on flips just that one.
   const displayToggle = (() => {
     switch (displayToggleMode(appearanceSettings, look.lockedByOrg)) {
       case 'menu':
@@ -8249,15 +8291,12 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
+    <DockedPanelsProvider register={dockedPanels.register}>
+    <AppHeaderProvider>
     <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
-      ...appStyle, ...accentCss,
-      display: 'flex', gap: 9, padding: 9,
+      ...appStyle,
+      display: 'flex',
       position: 'relative',
-      // Make the whole window draggable. Buttons/inputs/textareas stay
-      // clickable via the global `no-drag` rule in globals.css. Scrollable
-      // surfaces, <main>, the composer, etc. opt out below so they don't
-      // intercept drag on their own surface.
-      WebkitAppRegion: 'drag',
     }}>
       {/*
         Sidebar — a docked flex item across the whole desktop + tablet range
@@ -8276,36 +8315,12 @@ function AppCore() {
             position: 'fixed', inset: 0, zIndex: 100,
             background: 'rgba(0,0,0,0.35)',
             backdropFilter: 'blur(2px)',
-            // Only opt out of the window drag region while the scrim is
-            // actually up — it's a full-viewport `inset: 0` box, so leaving
-            // it permanently `no-drag` (as when this only fired for the
-            // rare narrow band) killed dragging the whole window the
-            // moment Coding Mode made this common, even while invisible:
-            // Electron computes the drag region from app-region CSS, not
-            // from opacity/pointer-events. Closed, it just inherits the
-            // ancestor `drag` region again.
-            WebkitAppRegion: navPopoutOpen ? 'no-drag' : 'drag',
+            WebkitAppRegion: overlayAppRegion(navPopoutOpen),
             opacity: navPopoutOpen ? 1 : 0,
             pointerEvents: navPopoutOpen ? 'auto' : 'none',
             transition: 'opacity var(--dur-layout) var(--ease-out)',
           }}
         />
-      )}
-
-      {/* This corner control stays about appearance only. Code is reached
-          through the workspace switch, and turned off in Settings. */}
-      {!isMobile && displayToggle && (
-        <div className={`floating-toggle-row [-webkit-app-region:no-drag]${isNarrow ? ' floating-toggle-row--top-right' : ''}`}>
-          <Tooltip content={displayToggle.label}>
-            <button
-              onClick={displayToggle.onClick}
-              aria-label={displayToggle.label}
-              className="floating-toggle"
-            >
-              {displayToggle.icon}
-            </button>
-          </Tooltip>
-        </div>
       )}
 
       {!isMobile && (
@@ -8314,8 +8329,8 @@ function AppCore() {
           // Popout: off-canvas fixed drawer, slid in on navPopoutOpen. Same
           // timing as the scrim above. Docked (display:contents)
           // otherwise — a wide desktop viewport with Coding Mode off.
-          position: 'fixed', top: 9, bottom: 9, left: 9, zIndex: 101,
-          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(calc(-100% - 18px))',
+          position: 'fixed', top: 0, bottom: 0, left: 0, zIndex: 101,
+          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(-100%)',
           transition: 'transform var(--dur-layout) var(--ease-out)',
           willChange: 'transform',
           WebkitAppRegion: 'no-drag',
@@ -8340,7 +8355,11 @@ function AppCore() {
             ? null
             : (route === 'task' ? null : (route === 'schedule-detail' ? 'scheduled' : route))}
           activeWorkspace={effectiveWorkspaceMode}
-          showWorkspaceSwitch={codeModeEnabled}
+          workspaceSwitchValue={workspaceSwitchValue}
+          showWorkspaceSwitch={showWorkspaceSwitch}
+          codeOffersDesktop={codeOffered}
+          showCodeInSwitch={codeSwitchable || codeOffered}
+          onWorkspaceChange={changeWorkspaceFromSwitch}
           activeCodeRoute={effectiveWorkspaceMode === 'code'
             ? codeManagementRoute
             : null}
@@ -8357,7 +8376,6 @@ function AppCore() {
           agentLabel={agentLabel}
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
-          onWorkspaceChange={changeWorkspace}
           onSelectTask={(id) => selectTask(id, 'sidebar')}
           onNewTask={newTask}
           onSelectCodingSession={selectCodingSession}
@@ -8373,9 +8391,13 @@ function AppCore() {
           onOpenSearch={() => setSearchOpen(true)}
           onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
+          popout={sidebarPopout}
+          lightsInset={titlebarLightsInset}
+          brand={sidebarBrand}
+          displayToggle={displayToggle}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
-            : (sidebarCanCollapse ? () => setSidebarCollapsed((c) => !c) : undefined)}
+            : (sidebarCanCollapse ? toggleSidebarCollapsed : undefined)}
           onPinTask={handlePinTask}
           onUnpinTask={handleUnpinTask}
           onRenameTask={handleRenameTask}
@@ -8391,11 +8413,7 @@ function AppCore() {
           serverBusy={serverBusy}
           serverBusyKind={serverBusyKind}
           showCounters={appearanceSettings.showCounters === true}
-          navTitle={look.navTitle}
-          navLogo={look.logo}
           navRailIcon={look.railIcon}
-          navLogoWide={look.logoSource === 'org'}
-          navTitleHidden={look.navTitleHidden}
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
@@ -8460,17 +8478,25 @@ function AppCore() {
       </div>
       )}
 
+      {/* The content column: its titlebar row (the view's header) over the
+          routed view. */}
+      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {!isMobile && (
+        <AppTitlebar
+          onOpenDrawer={sidebarPopout ? () => setNavPopoutOpen(true) : null}
+          openDrawerLabel={tShell('appShell.openSidebar')}
+          shortcut={shortcutLabel('B')}
+        />
+      )}
       <AppShell
         isMobile={isMobile}
         mainBg={mainBg}
-        titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout && !navPopoutOpen}
-        onOpenSidebar={() => setNavPopoutOpen(true)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
             workspace panel is temporarily hidden behind Code Mode. */}
         <Outlet />
+        <AppHeaderScope active={effectiveWorkspaceMode === 'cowork'}>
         <div
           className="workspace-mode-panel"
           hidden={effectiveWorkspaceMode !== 'cowork'}
@@ -8484,7 +8510,6 @@ function AppCore() {
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
             firstRun={firstRun}
-            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -8579,8 +8604,8 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
-            onDocDocked={() => setDocToDock(null)}
+            dockItem={toDock && [toDock.taskId, toDock.placeholderId].includes(currentTask.id) ? toDock : null}
+            onItemDocked={() => setToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
               // the task's project so the home composer is ready to go.
@@ -8801,7 +8826,7 @@ function AppCore() {
               if (p) setSelectedProject(p);
               setRoute('projects');
             }}
-            unseenAutoPauses={unseenAutoPauses}
+            onOpenRunSession={(sessionId) => openScheduleRun(sessionId)}
             notifyPrefs={canEditScheduleNotifyPrefs ? scheduleNotifyPrefs : undefined}
             onNotifyPrefsChange={setScheduleNotifyPrefs}
             agentLabel={agentLabel}
@@ -8952,18 +8977,13 @@ function AppCore() {
             onNewComparison={() => switchToMode('compare')}
           />
         )}
-        {['memory', 'publish'].includes(route) && (
-          <UtilitiesView
-            projects={runnableProjects}
-            kind={route}
-            project={canRunProject(selectedProject) ? selectedProject : null}
-            onRefreshArtifacts={reloadArtifacts}
-            agentLabel={agentLabel}
-          />
-        )}
+        {route === 'memory' && <MemoriesView projects={runnableProjects} />}
+        {route === 'publish' && <UtilitiesView onRefreshArtifacts={reloadArtifacts} />}
         </div>
+        </AppHeaderScope>
 
         {codeModeEnabled && codeWorkspaceMounted && (
+          <AppHeaderScope active={effectiveWorkspaceMode === 'code'}>
           <div
             className="workspace-mode-panel"
             hidden={effectiveWorkspaceMode !== 'code'}
@@ -8976,7 +8996,6 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
-              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -9003,6 +9022,7 @@ function AppCore() {
               taskActions={codeTaskActions}
             />
           </div>
+          </AppHeaderScope>
         )}
 
         {/* Settings modal — rendered over whatever route is active */}
@@ -9057,7 +9077,7 @@ function AppCore() {
               title={tSettings('nav.title')}
               onClose={() => setSettingsOpen(false)}
               right={(
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <div className="inline-flex items-center gap-2">
                   {/* Language from any section, not only Appearance (ENG-4149). */}
                   <LanguageHeaderSelect />
                   {!ssoConnected && host.isElectron && (
@@ -9065,16 +9085,7 @@ function AppCore() {
                   <button
                     type="button"
                     onClick={async () => { setSettingsOpen(false); await handleSsoSignIn(); }}
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 6,
-                      padding: '5px 11px', borderRadius: 7,
-                      border: '1px solid var(--border-subtle)',
-                      background: 'transparent',
-                      color: 'var(--ink-3)',
-                      fontFamily: 'var(--font-body)', fontSize: 12.5,
-                      cursor: 'pointer', flexShrink: 0,
-                      transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease',
-                    }}
+                    className="inline-flex items-center gap-1.5 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 12.5, cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
                     onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
                     onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-3)'; }}
                   >{tSettings('header.signIn')}</button>
@@ -9118,13 +9129,13 @@ function AppCore() {
 
         {/* Legacy 'connect' kind removed — Connect Apps and Data is now
             the canonical surface for connector management (route
-            'customize'). UtilitiesView only carries memory / skills /
-            publish now. */}
+            'customize'). */}
       </AppShell>
+      </div>
       <SearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onSearch={searchCowork}
+        onSearch={searchEverything}
         onSelect={handleSearchSelect}
         recents={searchOpen ? searchRecents(tasks, projects) : undefined}
       />
@@ -9229,13 +9240,10 @@ function AppCore() {
 
       <ConfirmModal
         open={pendingDisconnect != null}
-        title={pendingDisconnect?.name
-          ? tApp('disconnect.title', { name: pendingDisconnect.name })
-          : tApp('disconnect.titleFallback')}
-        message={tApp('disconnect.message', { engine: pendingDisconnect?.engine || '' })}
-        confirmLabel={tApp('disconnect.confirm')}
+        {...(pendingDisconnect && disconnectPrompt(
+          connectors.find((c) => c.engine === pendingDisconnect.engine && c.name === pendingDisconnect.name) || pendingDisconnect,
+        ))}
         busyLabel={tApp('disconnect.busy')}
-        destructive
         busy={disconnectBusy}
         error={disconnectError}
         onClose={() => { setPendingDisconnect(null); setDisconnectError(''); }}
@@ -9247,7 +9255,6 @@ function AppCore() {
         title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
         message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTaskIds([])}
         onConfirm={async () => {
@@ -9264,7 +9271,6 @@ function AppCore() {
         title={tApp('deleteTurn.title')}
         message={tApp('deleteTurn.message', { agent: agentLabel })}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTurn(null)}
         onConfirm={async () => {
@@ -9295,7 +9301,6 @@ function AppCore() {
           />
         ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteProject(null)}
         onConfirm={async () => {
@@ -9320,7 +9325,6 @@ function AppCore() {
         title={tApp('drive.connectTitle')}
         message={tApp('drive.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmDriveConnect}
         onClose={cancelDriveConnect}
       />
@@ -9340,26 +9344,17 @@ function AppCore() {
           onClose={cancelDriveAccountChoice}
         />
         <ModalBody>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="flex flex-col gap-1.5">
             {(driveAccountChoice?.connections || []).map((c) => (
               <button
                 key={c.name}
                 type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', borderRadius: 8,
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--surface)',
-                  color: 'var(--ink)',
-                  fontFamily: 'var(--font-body)', fontSize: 13.5,
-                  cursor: 'pointer', textAlign: 'left',
-                  transition: 'background var(--dur-hover) ease',
-                }}
+                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5, cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
                 onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >
-                <span style={{ color: 'var(--ink-3)', display: 'inline-flex', flexShrink: 0 }}>{Ico.googleDrive(16)}</span>
+                <span className="text-ink-3 shrink-0" style={{ display: 'inline-flex' }}>{Ico.googleDrive(16)}</span>
                 <span>{c.display_name || c.name}</span>
               </button>
             ))}
@@ -9373,7 +9368,6 @@ function AppCore() {
         title={tApp('notion.connectTitle')}
         message={tApp('notion.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmNotionConnect}
         onClose={cancelNotionConnect}
       />
@@ -9398,6 +9392,8 @@ function AppCore() {
         />
       )}
     </div>
+    </AppHeaderProvider>
+    </DockedPanelsProvider>
   );
 
   // Hand the shell + nav state + URL→state handlers to the router; CoworkLayout

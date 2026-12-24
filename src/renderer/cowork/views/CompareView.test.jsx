@@ -561,7 +561,7 @@ describe('CompareView', () => {
       await waitFor(() => expect(tail).not.toBeNull());
       expect(status.textContent).not.toMatch(/no new activity/);
       await act(async () => { vi.advanceTimersByTime(125_000); });
-      expect(status.textContent).toMatch(/no new activity for 2m 0\ds$/);
+      expect(status.textContent).toMatch(/no new activity for 2m \ds$/);
       expect(api.cancelResponse).not.toHaveBeenCalled();
       // Any new event restarts the quiet clock.
       await act(async () => { tail.onEvent({ type: 'response.in_progress', thought_role: 'thought.progress' }); });
@@ -1352,7 +1352,7 @@ describe('CompareView', () => {
       ['Turn', 'Time', 'Input tokens', 'Output tokens', 'Cost'],
       ['1', '30s', '12K', '600', '$0.05'],
       ['2', '30s', 'Included in your plan'],
-      ['Total', '1m 00s', '12K', '600', '$0.05'],
+      ['Total', '1m 0s', '12K', '600', '$0.05'],
     ]);
     // A turn with nothing priced and no covered calls reads as it always did.
     const rowsB = within(screen.getByRole('table', { name: 'Side B usage by turn' })).getAllByRole('row').map((r) => Array.from(r.children).map((c) => c.textContent));

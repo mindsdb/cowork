@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const workspaceUsage = vi.hoisted(() => vi.fn());
 vi.mock('./api', () => ({ codingApi: { workspaceUsage } }));
 
-import { diskUsageRows, formatBytes, measuringPollDelay, taskDiskUsage, useWorkspaceUsage } from './workspaceUsage';
+import { diskUsageRows, measuringPollDelay, taskDiskUsage, useWorkspaceUsage } from './workspaceUsage';
+import { formatBytes } from '../lib/formatBytes';
 
 const measured = {
   items: [{ session_id: 'task-1', bytes: 1_288_490_189 }],

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ArtifactRevisionBar } from './ArtifactRevisionBar';
 import { unpublishedChanges } from './unpublishedChanges';
@@ -43,8 +44,9 @@ describe('ArtifactRevisionBar history picker', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('combobox', { name: /Compare/ }));
     const current = screen.getByRole('option', { name: /Revision 3 · Rejected agent suggestion \(current\)/ });
-    expect(current).toBeDisabled();
+    expect(current).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('offers every older revision to compare against', () => {
@@ -57,8 +59,29 @@ describe('ArtifactRevisionBar history picker', () => {
       />,
     );
 
-    expect(screen.getByRole('option', { name: /Revision 2/ })).toBeEnabled();
-    expect(screen.getByRole('option', { name: /Revision 1/ })).toBeEnabled();
+    fireEvent.click(screen.getByRole('combobox', { name: /Compare/ }));
+    expect(screen.getByRole('option', { name: /Revision 2/ })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: /Revision 1/ })).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('opens the comparison for the revision picked', async () => {
+    const user = userEvent.setup();
+    const onCompare = vi.fn();
+    render(
+      <ArtifactRevisionBar
+        revision={REVISIONS[0]}
+        revisions={REVISIONS}
+        status="ready"
+        canEdit
+        onCompare={onCompare}
+      />,
+    );
+
+    await user.click(screen.getByRole('combobox', { name: /Compare/ }));
+    await user.click(screen.getByRole('option', { name: /Revision 2/ }));
+
+    expect(onCompare).toHaveBeenCalledWith('rev-2');
+    expect(screen.getByRole('combobox', { name: /Compare/ })).toHaveTextContent('History');
   });
 });
 

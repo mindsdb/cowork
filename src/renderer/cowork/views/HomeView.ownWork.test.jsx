@@ -4,7 +4,7 @@
 // job is optional; what is sent asks Cowork to start on stated assumptions
 // rather than open with a question.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
@@ -33,10 +33,8 @@ const FILE = { id: 'f1', name: 'customers.csv', size: 1024 };
 // Holds the prefill and the request the way App does.
 function Home({ onSend, attachments = [], onAttachFiles = vi.fn(), request = 1, examples = 0, onConsumed = vi.fn(), codingModeEnabled = false }) {
   const [prefill, setPrefill] = useState(null);
-  const [ownWorkRequest, setOwnWorkRequest] = useState(request);
-  const [examplesRequest, setExamplesRequest] = useState(examples);
-  useEffect(() => { if (request) setOwnWorkRequest(request); }, [request]);
-  useEffect(() => { if (examples) setExamplesRequest(examples); }, [examples]);
+  const [consumedWork, setConsumedWork] = useState(0);
+  const [consumedExamples, setConsumedExamples] = useState(0);
   return (
     <HomeView
       onSend={onSend}
@@ -59,10 +57,10 @@ function Home({ onSend, attachments = [], onAttachFiles = vi.fn(), request = 1, 
       prefill={prefill}
       onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
       onPrefillConsumed={() => setPrefill(null)}
-      ownWorkRequest={ownWorkRequest}
-      examplesRequest={examplesRequest}
-      onExamplesRequestConsumed={() => setExamplesRequest(0)}
-      onOwnWorkRequestConsumed={() => { onConsumed(); setOwnWorkRequest(0); }}
+      ownWorkRequest={request === consumedWork ? 0 : request}
+      examplesRequest={examples === consumedExamples ? 0 : examples}
+      onExamplesRequestConsumed={() => setConsumedExamples(examples)}
+      onOwnWorkRequestConsumed={() => { onConsumed(); setConsumedWork(request); }}
       codingModeEnabled={codingModeEnabled}
     />
   );
@@ -369,18 +367,6 @@ describe('HomeView own-work mode', () => {
 
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.getByRole('textbox')).toHaveValue('');
-    expect(screen.queryByText(/Edit this prompt/)).not.toBeInTheDocument();
-  });
-
-  it('retires the console example hint when the row opens the mode', async () => {
-    captureConsoleHandoff({ search: '?from=console&mode=games&sample=classic-snake-game', pathname: '/', hash: '' });
-    const { rerender } = render(<Home onSend={vi.fn()} request={0} />);
-    expect(await screen.findByText(/Edit this prompt/)).toBeInTheDocument();
-
-    rerender(<Home onSend={vi.fn()} request={2} />);
-
-    await screen.findByText('What should Cowork work on?');
-    expect(screen.queryByText(/Edit this prompt/)).not.toBeInTheDocument();
   });
 
   it('moves between kinds of work with the arrow keys', async () => {

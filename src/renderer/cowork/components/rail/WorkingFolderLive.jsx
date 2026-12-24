@@ -25,7 +25,7 @@ import { ArtifactViewer } from '../artifact';
 import { docPageTarget, isDocArtifact } from '../doc/docArtifact';
 import DocModal from '../doc/DocModal';
 import { OverflowMenu } from '../OverflowMenu';
-import { ConfirmModal } from '../ConfirmModal';
+import { ArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
@@ -48,7 +48,10 @@ import {
 } from '../../lib/artifactKinds';
 import { canPreviewDocument } from '../../preview/kinds';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
-import { noteArtifactDeleted, onArtifactRenamed, revalidate } from '../../lib/artifactsStore';
+import {
+  ARTIFACT_PUBLISH_FIELDS, noteArtifactDeleted, onArtifactChanged, onArtifactDeleted, onArtifactRenamed, revalidate,
+} from '../../lib/artifactsStore';
+import { isSameArtifact } from '../artifact/artifactSameness';
 import { canRemoveFromProject } from '../../lib/orgSharing';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
 import { withArtifactTitle } from '../../lib/artifactList';
@@ -102,6 +105,8 @@ export function WorkingFolderLive({
   receivedCopy = null,
   onReceivedCopyShown,
   onOpenDoc,
+  /* In a chat: the column beside it, for what the rail would preview in its own viewer. */
+  onShowArtifact,
 }) {
   const { t } = useTranslation('shell');
   const { t: tp } = useTranslation('projects');
@@ -205,18 +210,36 @@ export function WorkingFolderLive({
       .catch(() => { if (ticket === loadVersion.current) setArtifacts([]); });
   }, [projectName, projectId, projectPath]);
 
+  // An artifact renamed from any surface, or a store load: the rail does not refetch.
+  useEffect(() => onArtifactRenamed(({ id, title }) => {
+    setArtifacts((prev) => withArtifactTitle(prev, id, title));
+  }), []);
+  // A change made in the chat's column (a publish, an access change): only the
+  // publish fields, since the column may hold the chat card, which can name
+  // another file or a short id, and rows are keyed by path.
+  useEffect(() => onArtifactChanged((change) => {
+    const fields = Object.fromEntries(
+      ARTIFACT_PUBLISH_FIELDS.filter((key) => key in change).map((key) => [key, change[key]]),
+    );
+    setArtifacts((prev) => (prev.some((row) => isSameArtifact(row, change))
+      ? prev.map((row) => (isSameArtifact(row, change) ? { ...row, ...fields } : row))
+      : prev));
+  }), []);
+  // Deleted from any surface (the column, the library): the rail does not refetch.
+  useEffect(() => onArtifactDeleted((card) => {
+    setArtifacts((prev) => {
+      const next = prev.filter((row) => !isSameArtifact(row, card));
+      return next.length === prev.length ? prev : next;
+    });
+  }), []);
+
+  const listRef = useRef(null);
+  const [revealPath, setRevealPath] = useState(null);
   /*
    * A copy duplicated from "Shared with you" into this project shows at once,
    * and its row scrolls into view: the rail scrolls, and the copy may land
    * out of sight, or past the collapsed list's end, where it would be hidden.
    */
-  // An artifact renamed from any surface, or a store load: the rail does not refetch.
-  useEffect(() => onArtifactRenamed(({ id, title }) => {
-    setArtifacts((prev) => withArtifactTitle(prev, id, title));
-  }), []);
-
-  const listRef = useRef(null);
-  const [revealPath, setRevealPath] = useState(null);
   useEffect(() => {
     if (!receivedCopy?.path) return;
     onReceivedCopyShown?.();
@@ -262,6 +285,11 @@ export function WorkingFolderLive({
   }, [isStreaming, effectiveProject?.name, effectiveProject?.path]);
 
   const [previewArt, setPreviewArt] = useState(null);
+  // In a chat the column shows it; elsewhere this rail's own viewer.
+  const preview = (artifact) => {
+    if (onShowArtifact) onShowArtifact(artifact);
+    else setPreviewArt(artifact);
+  };
   // Keep the open viewer in sync with the 3s poll: when the artifact being
   // previewed is rebuilt, its row's `mtime` changes — propagate that into
   // `previewArt` so ArtifactViewer re-mounts and reloads the iframe instead
@@ -283,7 +311,7 @@ export function WorkingFolderLive({
   /* The neutral counterpart of rowError: what a click did, when it did
      something other than what a click usually does. */
   const [rowNote, setRowNote] = useState('');
-  // Pending artifact-delete payload — drives the ConfirmModal, same
+  // Pending artifact-delete payload — drives ArtifactDeleteConfirm, same
   // lifted-state pattern as the project-files / task-uploads deletes
   // in ContextCard and the task / project deletes in App.jsx.
   const [pendingDeleteArtifact, setPendingDeleteArtifact] = useState(null);
@@ -341,7 +369,7 @@ export function WorkingFolderLive({
         onClick: () => {
           setRowError('');
           setRowNote('');
-          setPreviewArt(a);
+          preview(a);
         },
       },
       canOpenLocalFile && {
@@ -434,7 +462,7 @@ export function WorkingFolderLive({
     setRowNote('');
     // Optimistic remove — mirrors the Project Files / Task Uploads
     // deletes so the row vanishes the same frame the user confirms.
-    // Reached only after the ConfirmModal is accepted (see the
+    // Reached only after ArtifactDeleteConfirm is accepted (see the
     // menu's Delete item, which sets `pendingDeleteArtifact`).
     const previous = a;
     setArtifacts((prev) => prev.filter((r) => r.path !== a.path));
@@ -450,11 +478,11 @@ export function WorkingFolderLive({
       setBusyPath(null);
     }
   };
-  // Inline-previewable artifacts open the ArtifactViewer modal; the
-  // viewer handles HTML via sandboxed iframe and .md/.txt/.csv via
-  // the inline text path. Anything else falls through to the OS
-  // handler so the user's default app picks it up, or on web to a
-  // download.
+  // Inline-previewable artifacts open in the chat's column, or outside a
+  // chat in the ArtifactViewer modal: HTML via a sandboxed iframe,
+  // .md/.txt/.csv via the inline text path. Anything else falls through
+  // to the OS handler so the user's default app picks it up, or on web
+  // to a download.
   const onOpenArtifact = async (artifact) => {
     // A doc opens in the doc editor. Handed to the OS, its doc.cdoc.json
     // opened in whatever edits .json (Xcode, on the QA Mac, which crashed).
@@ -498,7 +526,7 @@ export function WorkingFolderLive({
        */
       try { await host.openExternal(artifact.publishedUrl); } catch {}
     } else if (target === 'preview') {
-      setPreviewArt(artifact);
+      preview(artifact);
     } else if (target === 'download') {
       /* Nothing here renders the file and nobody shared it: its bytes are
          still one request away, and the note says why it saved. */
@@ -530,16 +558,16 @@ export function WorkingFolderLive({
     : 'grid-cols-[14px_minmax(0,1fr)_auto]';
 
   return (
-    <div className="pt-2">
+    <div className="pt-1">
       {rowError && (
-        <p className="text-xs px-1 pb-0.5 text-danger">
+        <p className="text-sm px-1 pb-0.5 text-danger">
           {rowError}
         </p>
       )}
       {/* Mounted while empty so a screen reader hears the note arrive. */}
       <div role="status" aria-live="polite">
         {rowNote && (
-          <p className="text-xs px-1 pb-0.5 text-ink-3">
+          <p className="text-sm px-1 pb-0.5 text-ink-3">
             {rowNote}
           </p>
         )}
@@ -564,7 +592,7 @@ export function WorkingFolderLive({
                   <div
                     role="separator"
                     aria-label={t('rail.artifacts.otherInProject')}
-                    className="h-px bg-[var(--border-0)] my-1 mx-1"
+                    className="h-px bg-[var(--line)] my-1 mx-1"
                   />
                 )}
                 <div
@@ -602,8 +630,7 @@ export function WorkingFolderLive({
                     <span
                       role="img"
                       aria-label={authorship.label}
-                      className="inline-flex"
-                      style={{ color: 'var(--ink-4)' }}
+                      className="inline-flex text-ink-4"
                     >
                       {Ico.user(12)}
                     </span>
@@ -614,27 +641,16 @@ export function WorkingFolderLive({
                     <span className="flex flex-col min-w-0">
                       <span className="text-sm text-ink truncate">{title}</span>
                       {sublines.map((line) => (
-                        <span key={line} className="text-[11px] leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
+                        <span key={line} className="text-sm leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
                       ))}
                     </span>
                   ) : (
                     <span className="text-sm text-ink truncate">{title}</span>
                   )}
-                  {/* Trailing slot: timestamp normally, kebab on hover
-                      or while THIS row's menu is open. Shared-slot
-                      trick keeps row width stable. */}
+                  {/* Trailing slot: the kebab, shown on hover or while
+                      THIS row's menu is open. No time: the panel lists what
+                      the task made, not when. */}
                   <span className="relative inline-flex items-center justify-end flex-none min-w-[22px]">
-                    <span className={clsx(
-                      'text-[10.5px] text-ink-4 transition-opacity',
-                      'group-hover:opacity-0',
-                      menuOpen && 'opacity-0',
-                    )}>
-                      {/* Server pre-formats `updated` as a phrase like
-                          "updated 3h ago" — strip the redundant leading
-                          "updated " so the column reads as a timestamp
-                          rather than a sentence. */}
-                      {String(a.updated || '').replace(/^updated\s+/i, '')}
-                    </span>
                     {/* `contents` keeps the trigger positioned against the slot;
                         the handlers stop menu clicks and keys, which bubble
                         through the portal, from also opening the row. */}
@@ -650,11 +666,8 @@ export function WorkingFolderLive({
                         icon={Ico.moreVert(14)}
                         width={180}
                         items={menuItemsFor(a)}
-                        // `justify-end` (not center) pins the kebab to the
-                        // right edge of the trailing slot, flush with where
-                        // the project-files trash icon lands; the artifact
-                        // timestamp ("3h ago") is wider than the project-file
-                        // one ("3h"), so a centered kebab floated left.
+                        // `justify-end` pins the kebab to the right edge,
+                        // flush with the project-files trash icon.
                         triggerClassName={clsx(
                           'absolute inset-0 inline-flex items-center justify-end',
                           menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
@@ -678,18 +691,16 @@ export function WorkingFolderLive({
         <LiveAppShareDialog artifact={shareTarget} onClose={() => setShareTarget(null)} />
       )}
 
-      <ConfirmModal
-        open={!!pendingDeleteArtifact}
-        title={t('rail.artifacts.deleteTitle', { name: pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop() || t('rail.artifacts.deleteFallbackName') })}
-        message={t('rail.artifacts.deleteMessage')}
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.keep')}
-        destructive
-        onClose={() => setPendingDeleteArtifact(null)}
-        onConfirm={() => {
-          const target = pendingDeleteArtifact;
-          setPendingDeleteArtifact(null);
-          if (target) onDeleteArtifact(target);
+      <ArtifactDeleteConfirm
+        title={pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop()}
+        dialog={{
+          open: !!pendingDeleteArtifact,
+          onClose: () => setPendingDeleteArtifact(null),
+          onConfirm: () => {
+            const target = pendingDeleteArtifact;
+            setPendingDeleteArtifact(null);
+            if (target) onDeleteArtifact(target);
+          },
         }}
       />
 

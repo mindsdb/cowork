@@ -4,8 +4,6 @@
     "untitledTask": "Attività senza titolo",
     "newTask": "Nuova attività",
     "delete": "Elimina",
-    "keep": "Mantieni",
-    "cancel": "Annulla",
     "connect": "Connetti"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Modifica i valori memorizzati per questa connessione."
   },
   "disconnect": {
-    "title": "Disconnettere {name}?",
-    "titleFallback": "Disconnettere questa connessione?",
-    "message": "La connessione {engine} salvata e le relative credenziali verranno eliminate. Potrai riconnetterla in seguito.",
-    "confirm": "Disconnetti",
     "busy": "Disconnessione…"
   },
   "oauth": {
@@ -129,9 +123,6 @@
     "retrying": "Nuovo tentativo…",
     "retry": "Riprova",
     "tryAgain": "Riprova",
-    "switchToLight": "Passa al tema chiaro",
-    "switchToDark": "Passa al tema scuro",
-    "toggleTheme": "Cambia tema colore",
     "dismiss": "Ignora",
     "dismissUntilNextLaunch": "Ignora fino al prossimo avvio",
     "serviceUnconfiguredTitle": "Il servizio non è ancora configurato",
@@ -291,9 +282,11 @@
   },
   "bootStatus": {
     "downloading": "Download dell’ultimo aggiornamento…",
+    "downloadingApp": "Download di un aggiornamento in corso. Cowork si riaprirà quando sarà pronto.",
     "finishing": "Ultimi ritocchi…",
     "installing": "Installazione dell’aggiornamento: Cowork si riaprirà…",
     "signingIn": "Accesso in corso…",
+    "skipUpdate": "Apri ora, aggiorna più tardi",
     "starting": "Avvio del motore…",
     "workspace": "Caricamento dell’area di lavoro…"
   },

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../../lib/i18n';
 import Ico from '../components/Icons';
 import {
-  CollectionState, FilterChips, FilterMenu, FilterRow, ListGroup, PageHeader, SearchInput, SortPill,
+  CollectionState, FilterChips, FilterMenu, FilterRow, ListGroup, Page, PageHeader, SearchInput, SortPill,
   useCollectionShortcut, type Filter, type StatusTone,
 } from '../components/collection';
 import Alert from '../components/ui/Alert';
@@ -13,7 +13,6 @@ import { codingSessionStatus } from './presentation';
 import { TaskRow } from '../components/task/TaskRows';
 import { projectActions } from './projectActions';
 import { useCodeTaskMenu, type CodeTaskListActions } from './useCodeTaskMenu';
-import './code-tasks.css';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 
@@ -150,19 +149,18 @@ export function CodeTasksView({
   ];
 
   return (
-    <main className="code-tasks-view">
-      {projectId && <div className="code-tasks-view__back"><Button variant="subtle" size="sm" onClick={onBack}>{Ico.chevLeft(14)} {t('sidebarSessions.projects')}</Button></div>}
-      <div className={`code-tasks-view__header${projectId ? ' code-tasks-view__header--project' : ''}`}><PageHeader
+    <Page as="main">
+      <PageHeader
+        crumbs={projectId ? [{ label: t('sidebarSessions.projects'), onClick: onBack, title: t('tasksView.filters.allProjects') }] : undefined}
         title={projectId ? projectNames.get(projectId) || t('tasksView.unavailableProject') : t('tasksView.allTasks')}
-        subtitle={projectId ? t('tasksView.projectSubtitle') : undefined}
-        actions={<div className="code-tasks-view__actions">
+        actions={<div className="flex items-center gap-2">
+          <Button variant="primary" disabled={!canCreate || loading} onClick={() => onNewTask(newTaskProjectId)}>{Ico.plus(14)} {t('tasksView.newTask')}</Button>
           {project && <Menu
             trigger={<Button icon variant="subtle" aria-label={t('tasksView.projectActions', { name: project.name })}>{Ico.moreVert(16)}</Button>}
             items={projectActions(project.id, onEditProject, onDeleteProject)}
           />}
-          <Button variant="primary" disabled={!canCreate || loading} onClick={() => onNewTask(newTaskProjectId)}>{Ico.plus(14)} {t('tasksView.newTask')}</Button>
         </div>}
-      /></div>
+      />
       {!hasNoTasks && <FilterRow
         search={<SearchInput value={query} onChange={setQuery} inputRef={inputRef} placeholder={t('tasksView.search')} />}
         filter={<FilterMenu filters={filters} />}
@@ -172,7 +170,7 @@ export function CodeTasksView({
           ? t('tasksView.count', { count: total })
           : t('tasksView.filteredCount', { shown: filtered.length, total })) : undefined}
       />}
-      <div className="mx-8 grid gap-4">
+      <div className="grid gap-4">
         {actionError && <Alert variant="danger">{actionError}</Alert>}
         {error && <Alert variant="danger">{error}<div className="mt-2"><Button variant="subtle" size="sm" onClick={onRetry}>{t('personalSkill.tryAgain')}</Button></div></Alert>}
         {/* A failed load shows the error alone, never an empty state. */}
@@ -214,6 +212,6 @@ export function CodeTasksView({
         </CollectionState>}
       </div>
       {taskMenu.dialogs}
-    </main>
+    </Page>
   );
 }

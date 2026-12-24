@@ -71,7 +71,7 @@ export function useSkillSharing({ showToast, reloadSkills }) {
      "always on" they may switch, such as a team skill they can edit. */
   const canOpenShare = (skill) => orgSharingOn && (canChangeSkillAudience(skill)
     || skillAlwaysOnLock(skill, capabilities).allowed);
-  /* An org skill someone else owns keeps no Edit or Uninstall at all, and a
+  /* An org skill someone else owns keeps no Edit or Remove at all, and a
      built-in never does. */
   const hidesOwnerActions = (skill) => !!skill.isBuiltin || (orgSharingOn && !canEditSkill(skill));
   /* A skill someone else owns, shared with a team or with everyone. */

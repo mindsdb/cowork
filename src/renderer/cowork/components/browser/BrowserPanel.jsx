@@ -364,7 +364,6 @@ function WebBrowserStage({
 
   return (
     <BrowserFrame
-      hint={t('browser.hint', { agent: agentLabel })}
       below={<BrowserNote agentLabel={agentLabel}>{webPaneNote(agentLabel)}</BrowserNote>}
       actions={<Button icon size="sm" variant="subtle" aria-label={t('browser.reload')} onClick={retry}>{Ico.reload(14)}</Button>}
       onClose={onClose}
