@@ -1334,4 +1334,20 @@ test.describe("the keyboard and an agent's Terminal", () => {
       expect(await enters(page)).toBe(1);
     });
   }
+
+  /* The key that presses the pill moves the keyboard while it's still down, so it must stop at the pill. */
+  for (const key of ['Enter', 'Space']) {
+    test(`keeps the ${key} that presses the Terminal pill from the agent`, async ({ page }) => {
+      await start(page);
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await page.keyboard.press('ArrowRight');
+      await page.evaluate(() => { window.agentTab.written.length = 0; });
+      await page.keyboard.press(key, { delay: 60 });
+      await page.waitForTimeout(150);
+      await expect(terminal(page).locator('textarea')).toBeFocused();
+      expect(await page.evaluate(() => window.agentTab.written.filter(data => /[\r ]/.test(data)))).toEqual([]);
+    });
+  }
 });
