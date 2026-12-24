@@ -710,6 +710,8 @@ export function useNewTaskDraft({
       if (gitStartRevision !== gitDraftRevision.current) return;
     }
     setStartAfterFolder(false);
+    // Let the user read the warning and press Start again or change folders.
+    if (startAfterFolder && standaloneFolderWarning) return;
     if (taskReady) void handleStart();
   });
 

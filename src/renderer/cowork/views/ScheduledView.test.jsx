@@ -171,7 +171,7 @@ describe('ScheduledView — row actions', () => {
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete scheduled task?')).toBeInTheDocument();
     expect(within(dialog).getByText(/"Weekly metrics" will be permanently deleted/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Keep' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(props.onDelete).not.toHaveBeenCalled();
     expect(screen.queryByText('Delete scheduled task?')).not.toBeInTheDocument();
 

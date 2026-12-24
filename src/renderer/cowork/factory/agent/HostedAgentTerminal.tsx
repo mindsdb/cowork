@@ -16,6 +16,7 @@ import { agentFolderLine, agentTopLine, modeLabel, restartingLine } from './agen
 import { InfoLinePicks, picksText } from './InfoLinePicks';
 import { startAgainFailedLine } from './resumeFailedLine';
 import { tookHeldGo } from './sessionEvents';
+import type { TerminalKeyboard } from './terminalKeyboard';
 import type { Relaunch } from './useRelaunch';
 import { useRunningPicks } from './useRunningPicks';
 import { useSessionEvents } from './useSessionEvents';
@@ -140,8 +141,8 @@ function UntypedPlanGo({ agent, line }: { agent: string; line: string }) {
 /* `startAgain`: the trust step's Start or Resume, given while the agent's tab
    shows its trust step, which an ended agent no longer offers. The tab holds
    it, so a pending click outlives this Terminal while the tab is hidden. */
-export function HostedAgentTerminal({ agent, row, startAgain, focused, projectId = null }: {
-  agent: HostedAgentInfo; row?: InboxAgent | null; startAgain?: Relaunch; focused?: boolean;
+export function HostedAgentTerminal({ agent, row, startAgain, focused, keyboard, projectId = null }: {
+  agent: HostedAgentInfo; row?: InboxAgent | null; startAgain?: Relaunch; focused?: boolean; keyboard?: TerminalKeyboard;
   /* The agent's project, whose Library stores the images pasted or dropped
      into its Terminal; null while the page doesn't know it. */
   projectId?: string | null;
@@ -191,7 +192,7 @@ export function HostedAgentTerminal({ agent, row, startAgain, focused, projectId
     </div>}
     {writer && <ReclaimWorktree sessionId={agent.sessionId} name={name} call={state.call} refresh={state.refresh} />}
     {/* While Cowork can't answer, keys stay on: desktop main holds them until it does. */}
-    <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused}
+    <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused} keyboard={keyboard}
       projectId={projectId} running={agent.running}
       findable={(agent.harness ?? 'claude_code') === 'claude_code'}
       readOnly={writer && state.call?.kind !== 'unreachable' && !(state.call?.kind === 'ok' && state.call.value.authorized)}

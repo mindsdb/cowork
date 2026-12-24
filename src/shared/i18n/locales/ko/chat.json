@@ -1067,7 +1067,8 @@
     "sent": "신고가 접수되었습니다.",
     "failed": "신고를 보내지 못했습니다. 다시 시도해 주세요.",
     "rateLimited": "일일 신고 한도에 도달했습니다. 나중에 다시 시도하세요.",
-    "retryAt": "일일 신고 한도에 도달했습니다. {when, date, short} {when, time, short} 이후에 다시 시도하세요."
+    "retryAt": "일일 신고 한도에 도달했습니다. {when, date, short} {when, time, short} 이후에 다시 시도하세요.",
+    "confirmTitle": "이 콘텐츠를 신고할까요?"
   },
   "voiceFeed": {
     "title": "음성 활동",

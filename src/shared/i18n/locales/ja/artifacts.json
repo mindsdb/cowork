@@ -515,8 +515,6 @@
     "discardTitle": "この提案を破棄しますか？",
     "discardMessage": "エージェントの変更はこのアーティファクトの履歴に残りますが、提案は終了し、適用されません。",
     "discardFailed": "その提案を破棄できませんでした。",
-    "deleteTitle": "アーティファクトを削除しますか？",
-    "deleteMessage": "「{title}」は完全に削除されます。この操作は取り消せません。",
     "changedElsewhere": "このアーティファクトは変更されました。再読み込み",
     "changePublished": "公開しました",
     "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。",

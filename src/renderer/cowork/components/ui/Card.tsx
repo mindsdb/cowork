@@ -6,9 +6,9 @@
 // title/body/footer structure, so every caller keeps its own internal layout.
 // (ENG-1018: retrofitted onto the cva + cn + TS authoring convention.)
 //
-//   <Card>…</Card>                              // static panel, 24px pad, --sh-1
+//   <Card>…</Card>                              // static panel, 24px pad, hairline, no shadow
 //   <Card padding="compact">…</Card>            // 16px  ('snug'=12, 'cozy'=14/16)
-//   <Card flat>…</Card>                         // no resting shadow
+//   <Card flat>…</Card>                         // same as a plain card now that cards rest flat
 //   <Card interactive onActivate={open}>…</Card>// canonical hover/active/focus
 //   <Card as="button" interactive onClick={…}/> // native button (no nested btns)
 //   <Card selected tinted>…</Card>              // accent border (+ --accent-bg)

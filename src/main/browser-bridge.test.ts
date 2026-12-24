@@ -166,7 +166,24 @@ describe('routes', () => {
     expect(reply.headers['content-type']).toBe('image/jpeg');
     expect(reply.headers['x-image-width']).toBe('1024');
     expect(reply.headers['x-image-height']).toBe('640');
-    expect(host.factory.tabs[0].screenshot).toHaveBeenCalledWith(true, 70);
+    expect(host.factory.tabs[0].screenshot).toHaveBeenCalledWith(true, 70, undefined);
+    expect(reply.headers['x-image-element']).toBeUndefined();
+  });
+
+  it('sends a close-up of the element a screenshot names, with the element in its header', async () => {
+    await call('POST', '/sessions', { body: { session_id: 't-a' } });
+    const reply = await call('GET', '/sessions/t-a/screenshot?annotate=false&format=jpeg&quality=70&element=15');
+    expect(reply.status).toBe(200);
+    expect(reply.headers['x-image-element']).toBe('15');
+    expect(host.factory.tabs[0].screenshot).toHaveBeenCalledWith(false, 70, 15);
+  });
+
+  it.each(['0', '-3', '1.5', 'x', '', '99999999999999999999'])('answers 400 to a screenshot of element %j', async (element) => {
+    await call('POST', '/sessions', { body: { session_id: 't-a' } });
+    const reply = await call('GET', `/sessions/t-a/screenshot?element=${encodeURIComponent(element)}`);
+    expect(reply.status).toBe(400);
+    expect(json(reply)).toEqual({ error: 'bad_request', message: 'element must be a positive integer' });
+    expect(host.factory.tabs[0].screenshot).not.toHaveBeenCalled();
   });
 
   it.each([

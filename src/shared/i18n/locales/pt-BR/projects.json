@@ -664,7 +664,6 @@
     "deleteTitle": "Excluir a tarefa agendada?",
     "deleteMessage": "\"{title}\" será excluída permanentemente. Isso não pode ser desfeito.",
     "delete": "Excluir",
-    "keep": "Manter",
     "deleting": "Excluindo…",
     "edit": "Editar",
     "noProject": "Sem projeto",
@@ -902,7 +901,7 @@
     "couldNotSave": "Não foi possível salvar",
     "couldNotDelete": "Não foi possível excluir",
     "deleteConfirm": {
-      "title": "Excluir {name}?",
+      "title": "Excluir \"{name}\"?",
       "message": "Esta ação não pode ser desfeita."
     },
     "delete": "Excluir",

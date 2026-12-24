@@ -694,4 +694,35 @@ describe('FactoryWorkspace', () => {
     act(() => old.replaceLayout(old.layout));
     expect(result.current.route.kind).toBe('start');
   });
+
+  /* The window gives the keyboard back to what held it before the user went
+     to another app, so a notification's click finds it in the Terminal. */
+  it("moves the keyboard from an agent's Terminal to its view when a notification opens that view, and from nothing else", () => {
+    const agentRoute: WorkspaceRoute = { kind: 'agent', id: 'a', title: 'Build', workItemId: '12' };
+    let asks = 0;
+    function Agent() {
+      const tabs = useWorkspaceTabs('account');
+      return <>
+        <button onClick={() => tabs.open(agentRoute)}>Open agent</button>
+        <button onClick={() => tabs.open({ ...agentRoute, notification: { kind: 'agent', sessionId: 'a', workItemId: '12', askId: `ask-${asks += 1}` } as WorkspaceRoute['notification'] })}>Notify</button>
+        <FactoryWorkspace tabs={tabs} describeRoute={describeRoute} renderRoute={route => route.kind !== 'agent' ? null
+          : <><input aria-label="Composer" /><div className="factory-agent__terminal"><textarea aria-label="Terminal input" /></div></>} />
+      </>;
+    }
+    render(<Agent />);
+    /* fireEvent's click moves no focus, as an OS notification's doesn't. */
+    const notify = () => fireEvent.click(screen.getByText('Notify'));
+    fireEvent.click(screen.getByText('Open agent'));
+    const input = screen.getByRole('textbox', { name: 'Terminal input' });
+    for (let click = 0; click < 2; click += 1) {
+      act(() => input.focus());
+      notify();
+      expect(screen.getByRole('textbox', { name: 'Terminal input' })).toBe(input);
+      expect(view('Build')).toHaveFocus();
+    }
+    const composer = screen.getByRole('textbox', { name: 'Composer' });
+    act(() => composer.focus());
+    notify();
+    expect(composer).toHaveFocus();
+  });
 });

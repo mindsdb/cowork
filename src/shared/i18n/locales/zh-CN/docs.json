@@ -383,7 +383,6 @@
     "builtinNote": "内置主题无法覆盖或删除。",
     "deleteTitle": "删除主题“{name}”？",
     "deleteLead": "使用该主题的文档会保持原有外观。",
-    "cancel": "取消",
     "deleteConfirm": "删除主题",
     "saveFailed": "无法保存主题。",
     "deleteFailed": "无法删除主题。",

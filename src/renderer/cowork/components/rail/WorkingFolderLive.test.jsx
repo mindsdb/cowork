@@ -144,6 +144,13 @@ beforeEach(() => {
 });
 afterEach(() => setOrgMode(false));
 
+describe('artifacts rail rows', () => {
+  it('names an artifact without when it was updated', async () => {
+    await renderRail(draft({ updated: 'updated 3h ago' }));
+    expect(screen.queryByText(/3h ago/)).toBeNull();
+  });
+});
+
 describe('artifacts rail click in org mode', () => {
   beforeEach(() => setOrgMode(true));
 

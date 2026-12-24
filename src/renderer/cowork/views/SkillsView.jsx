@@ -4,7 +4,7 @@ import { AccessTag } from '../components/AccessTag';
 import { projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
-  PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
+  Page, PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
   ListGroup, ListItem, useCollectionShortcut,
 } from '../components/collection';
 import { Menu, Badge, Button, Field, Select, Tooltip } from '../components/ui';
@@ -95,7 +95,7 @@ function SkillMenu({ items, ...props }) {
    someone else shares with the caller. */
 const sharedSkillNote = () => tr('skills.sharedSkillNote');
 
-/* Why Edit or Uninstall is disabled, shown beside the menu item. Only an
+/* Why Edit or Remove is disabled, shown beside the menu item. Only an
    explicit `shared: true` names sharing. A built-in offers neither. */
 function lockedActionHint(skill) {
   if (isSharedSkill(skill)) return tr('skills.lockedHint.sharedWithYou');
@@ -387,7 +387,6 @@ const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity dur
 
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
 
 /* Whether the person opened or folded the Built-in section: true, false, or
    null when they never chose (the page then decides, see builtinOpen). Storage
@@ -416,7 +415,7 @@ function BuiltinSection({ count, open, onToggle, children }) {
   const listId = 'skills-builtin-list';
   return (
     <section aria-label={t('skillDetail.builtIn')} className="grid min-w-0 grid-cols-1 gap-2">
-      <h2 className="m-0 flex min-h-8 items-center px-1">
+      <h2 className="m-0 flex min-h-8 items-center">
         <button
           type="button"
           aria-expanded={open}
@@ -935,7 +934,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
       ? [{ id: 'disable-everyone', label: t('skills.menu.disableEveryone'), icon: Ico.powerOff(14), onClick: () => setDisablingForEveryone(skill) }]
       : [{ id: 'enable-everyone', label: t('skills.menu.enableEveryone'), icon: Ico.power(14), onClick: () => setEnabledForEveryone(skill, true) }];
   };
-  /* The last item of an editor's menu: Uninstall, or for the caller's own
+  /* The last item of an editor's menu: Remove, or for the caller's own
      version of a built-in, Reset to the built-in, which asks first. */
   const dropMenuItem = (skill) => (skill.adaptation ? {
     id: 'reset', label: t('skills.reset.action'), icon: Ico.undo(14), danger: true,
@@ -944,15 +943,15 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
     title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noResetPermission') : undefined,
     onClick: () => { if (canUseSharedResource(skill, 'canDelete')) setResetting(skill); },
   } : {
-    id: 'uninstall', label: t('skills.menu.uninstall'), icon: Ico.trash(14), danger: true,
+    id: 'remove', label: t('skills.menu.remove'), icon: Ico.trash(14), danger: true,
     disabled: !canUseSharedResource(skill, 'canDelete'),
     hint: !canUseSharedResource(skill, 'canDelete') ? lockedActionHint(skill) : undefined,
-    title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noUninstallPermission') : undefined,
+    title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noRemovePermission') : undefined,
     onClick: () => remove(skill),
   });
   /* The skill's menu: Try in chat, on or off for everyone where the caller
      edits a skill others see, Adapt on a built-in the caller can adapt, then
-     Edit and Uninstall (or Reset) where they apply. */
+     Edit and Remove (or Reset) where they apply. */
   const skillMenuItems = (skill) => [
     ...(skill.factoryOnly === true ? [] : [{
       id: 'try', label: t('skills.menu.tryInChat'), icon: Ico.chats(14),
@@ -1221,7 +1220,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
   };
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
+    <Page>
       {selected ? (
         // ── Detail view ────────────────────────────────────────────────────
         <SkillDetail
@@ -1253,7 +1252,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
                 </Button>
               )}
               {enabledControl(selected, 'md')}
-              <SkillMenu icon={Ico.moreVert(16)} size="md" items={skillMenuItems(selected)} />
+              <SkillMenu icon={Ico.moreVert(16)} size="md" triggerClassName="-mr-2" items={skillMenuItems(selected)} />
             </>
           )}
           notes={(
@@ -1312,11 +1311,9 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
               )}
             />
           )}
-          {mindsHubNotice && <div className={`${LIST_CLASS} mb-4`}>{mindsHubNotice}</div>}
+          {mindsHubNotice && <div className="mb-4">{mindsHubNotice}</div>}
           {sharingStatus === LOAD_STATUS.ERROR ? (
-            <div className={LIST_CLASS}>
-              <LoadStatus status={sharingStatus} what={t('skills.sharingSettings')} onRetry={sharing.retry} />
-            </div>
+            <LoadStatus status={sharingStatus} what={t('skills.sharingSettings')} onRetry={sharing.retry} />
           ) : (
             <CollectionState
               loading={skills === null || sharingStatus === LOAD_STATUS.LOADING}
@@ -1325,17 +1322,15 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
               query={search}
               onClear={() => setSearch('')}
               skeleton="group"
-              skeletonClassName={LIST_CLASS}
               empty={{
                 icon: Ico.cube(20),
                 title: t('skills.empty.title'),
                 description: t('skills.empty.description', { product: productName('Cowork') }),
                 action: { label: t('skills.empty.action'), onClick: startNew },
-                className: 'mx-8 max-sm:mx-3.5 mb-8',
               }}
             >
               {orgSharingOn ? (
-                <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+                <div className="flex flex-col gap-6">
                   {/* Only the sections that hold a skill; an empty list keeps
                       CollectionState's one empty state. */}
                   {teamSection}
@@ -1356,7 +1351,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
                   )}
                 </div>
               ) : (
-                <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+                <div className="flex flex-col gap-6">
                   {teamSection}
                   {ownSkills.length > 0 && <ListGroup>{ownSkills.map(skillRow)}</ListGroup>}
                   {builtinSkills.length > 0 && (
@@ -1380,7 +1375,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
       <ConfirmModal
         open={!!removing}
         title={removing ? t('skills.remove.title', { name: removing.label }) : ''}
-        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : undefined}
+        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : t('skills.remove.message')}
         confirmLabel={t('recipients.removeTooltip')}
         destructive
         onClose={() => setRemoving(null)}
@@ -1436,6 +1431,6 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
         capabilities={sharingCapabilities}
         orgName={orgName}
       />
-    </div>
+    </Page>
   );
 }

@@ -37,7 +37,7 @@
  * a check frame with no element in the DOM by its presence.
  */
 
-import type { Challenge, PageCardGroup, PageElement, PageGrid, PageScroll, PageSection, PageSnapshot } from '../shared/browser-contract';
+import type { Challenge, PageCardGroup, PageDialog, PageElement, PageGrid, PageScroll, PageSection, PageSnapshot } from '../shared/browser-contract';
 
 /** The isolated world every read runs in: not 0 (the page's) and not 999 (Electron's preload world). */
 export const PAGE_WORLD_ID = 1031;
@@ -140,6 +140,7 @@ export interface RawSnapshot {
   grids: PageGrid[];
   sections: PageSection[];
   cards: PageCardGroup[];
+  dialog: PageDialog | null;
   viewport: { width: number; height: number };
 }
 
@@ -181,10 +182,11 @@ export type SelectResult =
 export type PointControl = { id: number; role: string; name: string } | null;
 
 /** A text field focused for typing. `selected`: its text is selected, so a
-    Backspace clears it. A secret field is left alone, and `unfocusable` means
-    the focus didn't land in it (a disabled or hidden field). */
+    Backspace clears it. `inEditor`: it sits inside a larger editable area, so a
+    select-all key would select that whole area. A secret field is left alone, and
+    `unfocusable` means the focus didn't land in it (a disabled or hidden field). */
 export type FocusFieldResult =
-  | { ok: true; selected: boolean }
+  | { ok: true; selected: boolean; inEditor?: true }
   | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' };
 
 /** Text field `id` checked before a type step clicks it, refused as
@@ -198,7 +200,7 @@ export type FieldMark =
     the click opened over it or in a dialog and moved the focus to (a search
     overlay). `focus_elsewhere`: the focus went to another field, element `id`. */
 export type TypingTarget =
-  | { ok: true; id: number; selected: boolean }
+  | { ok: true; id: number; selected: boolean; inEditor?: true }
   | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' }
   | { ok: false; reason: 'focus_elsewhere'; id: number };
 
@@ -268,6 +270,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
   /* Editable as part of an editor, its own attribute or not. */
   const contentEditable = (el: Element | null): boolean => (el as HTMLElement | null)?.isContentEditable === true;
+  const EDITABLE = '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
+  const inEditor = (el: Element): { inEditor?: true } => {
+    const nested = (editable(el) || contentEditable(el))
+      && (contentEditable(el.parentElement) || !!el.parentElement?.closest(EDITABLE));
+    return nested ? { inEditor: true } : {};
+  };
   const boxOf = (el: Element): Box => {
     const rect = el.getBoundingClientRect();
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -275,7 +283,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const shown = (el: Element, box: Box): boolean => {
     if (box.width <= 0 || box.height <= 0) return false;
     const style = win.getComputedStyle(el);
-    return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity || '1') > 0;
+    if (style.visibility === 'hidden' || style.display === 'none') return false;
+    /* A native range input a site lays transparent over its own handle (Google's)
+       still takes the clicks and keys, and its scale is what a step reads. */
+    return Number(style.opacity || '1') > 0 || (tagOf(el) === 'input' && inputType(el) === 'range');
   };
   const inView = (box: Box): boolean =>
     box.x < viewport.width && box.y < viewport.height && box.x + box.width > 0 && box.y + box.height > 0;
@@ -1201,6 +1212,53 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return { sections, cards };
   };
 
+  /* An open dialog, and the headings that title one, as the web pod finds them. */
+  const MODAL = 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal="true"]';
+  const HEADING = ':scope > h1,:scope > h2,:scope > h3,:scope > h4,:scope > h5,:scope > h6,:scope > [role=heading],'
+    + ':scope > legend,:scope > caption,:scope > * > h2,:scope > * > h3,:scope > * > [role=heading]';
+  /* Its aria-label, the text its aria-labelledby points to, or its first
+     heading: a dialog labelled by a missing id is titled by its heading. */
+  const dialogTitle = (dialog: Element): string => {
+    let label = dialog.getAttribute('aria-label') || '';
+    const labelledBy = dialog.getAttribute('aria-labelledby');
+    if (!label && labelledBy) {
+      label = labelledBy.split(/\s+/).map((ref) => doc.getElementById(ref)?.textContent || '').join(' ');
+    }
+    if (!label.trim()) label = dialog.querySelector(HEADING)?.textContent || '';
+    return clean(label, 50);
+  };
+  /* The innermost open dialog holding the focus, else the last open one in document order. */
+  const pageDialog = (): Element | null => {
+    const open = Array.from(doc.querySelectorAll(MODAL)).filter((el) => shown(el, boxOf(el)));
+    const holding = open.filter((el) => focusIn(el));
+    return (holding.length ? holding[holding.length - 1] : open[open.length - 1]) ?? null;
+  };
+  /* Whether `around`, an element's nearest open dialog, is the page's `dialog` or one
+     opened over it: inside it, or after it in the document, as a portalled date popover is.
+     An element of a dialog opened before it (the compose window under a date picker) is not.
+     A dialog in a shadow root counts by its host in the dialog's own tree: across trees the
+     order the browser reports is arbitrary. */
+  const overWindow = (around: Element, dialog: Element): boolean => {
+    let at: Element = around;
+    while (at.getRootNode() !== dialog.getRootNode()) {
+      const root = at.getRootNode();
+      if (root.nodeType !== 11) return false;
+      at = (root as ShadowRoot).host;
+    }
+    if (at === dialog) return true;
+    const position = dialog.compareDocumentPosition(at);
+    return (position & Node.DOCUMENT_POSITION_DISCONNECTED) === 0 && (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  };
+  const dialogAnswer = (chosen: Element): PageDialog => {
+    const box = boxOf(chosen);
+    const modal = chosen.getAttribute('aria-modal') === 'true' || (tagOf(chosen) === 'dialog' && chosen.matches(':modal'));
+    return {
+      title: dialogTitle(chosen),
+      box: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
+      modal,
+    };
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     /* An on-screen element the page dropped since the last read keeps its
        number for a new node drawn in its place, as a person sees the same
@@ -1278,6 +1336,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const picked = byDistance.slice(0, maxElements);
     picked.push(...byDistance.slice(maxElements).filter((found) => CONTROL_ROLES.has(found.role)).slice(0, MAX_EXTRA_CONTROLS));
     const elements: Record<string, unknown>[] = [];
+    const dialog = pageDialog();
     const boxes: ElementBox[] = [];
     const listedEls: Element[] = [];
     // The controls past the limit can include more of the screen, so each entry says where it is.
@@ -1286,6 +1345,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const id = (seen[index] ? adopt(el, role, box) : undefined) ?? idOf(el);
       elements.push(describe(el, id, role, !seen[index]));
       if (!seen[index]) elements[index].y = Math.round(box.y);
+      const around = el.closest(MODAL);
+      if (around) elements[index].in_dialog = true;
+      if (around && dialog && overWindow(around, dialog)) elements[index].in_window = true;
       listedEls.push(el);
       if (seen[index]) {
         boxes.push({
@@ -1336,6 +1398,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       grids,
       sections,
       cards,
+      dialog: dialog ? dialogAnswer(dialog) : null,
       viewport,
     };
   };
@@ -1371,7 +1434,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (!isTextField(el)) return { ok: false, reason: 'not_text' };
     (el as HTMLElement).focus();
     if (!focusIn(el)) return { ok: false, reason: 'unfocusable' };
-    return { ok: true, selected: select && selectContents(el) };
+    return { ok: true, selected: select && selectContents(el), ...inEditor(el) };
   };
 
   /* Inputs whose click picks the part under the pointer (day, month, hour). */
@@ -1584,17 +1647,17 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
       if (focusOnSecret()) return { ok: false, reason: 'secret' };
-      if (focusIn(el)) return { ok: true, id: request.id, selected: readyToType(el, request.select) };
+      if (focusIn(el)) return { ok: true, id: request.id, selected: readyToType(el, request.select), ...inEditor(el) };
       const active = deepActive();
       if (!active || active === doc.body || !isTextField(active)) {
         const field = focusField(request.id, request.select);
-        return field.ok ? { ok: true, id: request.id, selected: field.selected } : field;
+        return field.ok ? { ...field, id: request.id } : field;
       }
       const mark = world.marked?.id === request.id ? world.marked : null;
       const box = boxOf(active);
       const opened = !!mark && !mark.fields.has(active) && shown(active, box) && (overlap(box, mark.box) || inDialog(active));
       if (!opened) return { ok: false, reason: 'focus_elsewhere', id: idOf(active) };
-      return { ok: true, id: idOf(active), selected: readyToType(active, request.select) };
+      return { ok: true, id: idOf(active), selected: readyToType(active, request.select), ...inEditor(active) };
     }
     case 'focus': {
       const el = world.ids.get(request.id);
@@ -1655,17 +1718,22 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
 /** The page answer anton reads: the read without main's own fields, with the checks the person can see. */
 export function pageAnswer(raw: RawSnapshot, challenges: Challenge[]): PageSnapshot {
+  const boxes = new Map(raw.boxes.map(({ id, ...box }) => [id, box]));
   return {
     url: raw.url,
     title: raw.title,
     scroll: raw.scroll,
-    elements: raw.elements,
+    elements: raw.elements.map((element) => {
+      const box = boxes.get(element.id);
+      return box ? { ...element, box } : element;
+    }),
     text: raw.text,
     truncated: raw.truncated,
     challenges,
     ...(raw.grids.length ? { grids: raw.grids } : {}),
     ...(raw.sections.length ? { sections: raw.sections } : {}),
     ...(raw.cards.length ? { cards: raw.cards } : {}),
+    ...(raw.dialog ? { dialog: raw.dialog } : {}),
   };
 }
 

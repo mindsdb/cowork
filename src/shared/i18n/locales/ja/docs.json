@@ -383,7 +383,6 @@
     "builtinNote": "組み込みテーマは上書きも削除もできません。",
     "deleteTitle": "テーマ「{name}」を削除しますか？",
     "deleteLead": "このテーマを使っているドキュメントの見た目は変わりません。",
-    "cancel": "キャンセル",
     "deleteConfirm": "テーマを削除",
     "saveFailed": "テーマを保存できませんでした。",
     "deleteFailed": "テーマを削除できませんでした。",

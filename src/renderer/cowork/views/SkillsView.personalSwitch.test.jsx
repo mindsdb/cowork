@@ -353,7 +353,7 @@ describe('the ⋯ menu: Disable or Enable for everyone', () => {
     await openMenu(user, 'weekly-report');
     await user.click(await screen.findByRole('menuitem', { name: /Disable for everyone/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent("Turn off weekly-report for everyone it's shared with?");
+    expect(dialog).toHaveTextContent("Disable weekly-report for everyone it's shared with?");
     expect(api.saveSkill).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Disable for everyone' }));
 

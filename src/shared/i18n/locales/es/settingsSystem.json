@@ -141,7 +141,6 @@
       "error": "No se completó el inicio de sesión: {error}",
       "button": "Iniciar sesión / Registrarse en MindsHub"
     },
-    "cancel": "Cancelar",
     "signingOut": "Cerrando sesión…",
     "signOut": "Cerrar sesión",
     "delete": {

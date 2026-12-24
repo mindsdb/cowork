@@ -14,7 +14,7 @@
   border-radius: var(--r-xl, 16px);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+  box-shadow: var(--sh-popup);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -34,7 +34,6 @@
   border-radius: 50%;
   background: var(--surface);
   color: var(--ink-3);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
   cursor: pointer;
   transition: background var(--dur-hover, 120ms), color var(--dur-hover, 120ms), border-color var(--dur-hover, 120ms);
 }
@@ -107,7 +106,7 @@ body[data-skin="8bit"] .voice-call__status--tap { border-radius: 0; }
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: 1px solid var(--line); border-radius: var(--r-pill);
   background: var(--surface); color: var(--ink-2); font-size: var(--text-sm);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+  box-shadow: var(--sh-popup);
   animation: voice-call-in 220ms ease-out;
 }
 .voice-call-slot--docked .voice-listening { position: absolute; left: 10px; bottom: 8px; box-shadow: none; }
@@ -192,7 +191,7 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 .voice-feed { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
 .voice-feed--standalone {
   margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
-  background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  background: var(--surface); box-shadow: var(--sh-popup);
 }
 .voice-feed__title { font-size: 11px; color: var(--ink-3); margin-bottom: 4px; }
 .voice-feed__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }

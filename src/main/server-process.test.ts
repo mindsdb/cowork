@@ -2447,6 +2447,30 @@ describe('the Slack connector switch', () => {
   });
 });
 
+describe('the app a page check loads', () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    (app as { isPackaged: boolean }).isPackaged = true;
+    if (isServerRunning()) await stopServer();
+  });
+
+  it.each([
+    { packaged: false, expected: path.join(__dirname, 'index.js') },
+    { packaged: true, expected: '' },
+  ])('is this app in a run from source, and never an inherited name (packaged: $packaged)', async ({ packaged, expected }) => {
+    vi.stubEnv('ANTON_HTML_LINT_APP', '--proxy-server=proxy.example.test:1');
+    (app as { isPackaged: boolean }).isPackaged = packaged;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    const { env } = vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> };
+    expect(env.ANTON_HTML_LINT_APP).toBe(expected);
+  });
+});
+
 describe('the desktop sandbox switch', () => {
   const realPlatform = process.platform;
   const setPlatform = (value: string) => Object.defineProperty(process, 'platform', { value });

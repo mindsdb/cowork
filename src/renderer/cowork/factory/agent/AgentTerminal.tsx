@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { attestTerminalInput, TerminalDraft } from './inputOrigins';
 import { factoryLaunch, getApiOrigin, isMac } from '../../../platform/host';
@@ -10,6 +10,7 @@ import { PROMPT_CONTEXT_ROWS, promptJumpFrom, promptJumpTarget, promptRows, term
 import { TerminalView, type TerminalInputWatch, type TerminalSource } from '../../terminal/TerminalView';
 import { dialogOwnsFactoryKeys, isFactoryField } from '../keys/factoryKeys';
 import { watchTerminalImages, type TerminalImageLine } from './terminalImages';
+import type { TerminalKeyboard } from './terminalKeyboard';
 
 /* Feeds the line draft what produced each input: a trusted key, a paste or an
    IME commit. */
@@ -155,8 +156,9 @@ function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: Pro
 
 /* A hosted agent's Terminal over desktop main's buffer, through the shared
    terminal view. Unmounting closes only the view: the agent keeps running.
-   Only the active terminal takes focus on open, sizes the pty and passes on the answers to its
-   queries. A view that can't open, such as when xterm fails to load, says
+   Only the focused terminal sizes the pty and passes on the answers to its
+   queries. A Terminal that opens leaves the keyboard where it is, unless
+   `keyboard` owes it to this one (terminalKeyboard.ts). A view that can't open, such as when xterm fails to load, says
    the Terminal is unavailable and offers Retry, which opens the view again.
    A read-only view shows the agent's output and sends none of the user's
    keys. A view with `keysOff` sends none of them either, but still passes
@@ -172,9 +174,11 @@ function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: Pro
    line above the Terminal while it saves or when it isn't added.
    `projectId` names the project, null while the page doesn't know it, and
    `running` says whether the agent's process still runs. */
-export function AgentTerminal({ sessionId, launchSeq, projectId = null, running = true, focused = true, readOnly = false, keysOff = false, findable = false }: {
+export function AgentTerminal({ sessionId, launchSeq, projectId = null, running = true, focused = true, readOnly = false, keysOff = false, findable = false, keyboard }: {
   sessionId: string; launchSeq?: number; projectId?: string | null; running?: boolean; focused?: boolean; readOnly?: boolean; keysOff?: boolean;
   findable?: boolean;
+  /* The page's. Without it, the Terminal takes the keyboard only from a click. */
+  keyboard?: TerminalKeyboard;
 }) {
   const { t } = useTranslation('factory');
   const [imageLine, setImageLine] = useState<TerminalImageLine | null>(null);
@@ -193,6 +197,22 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
   /* Counts the asks to find, so each one focuses the input again. */
   const [findAsks, setFindAsks] = useState(0);
   const term = terminal?.source === source ? terminal.term : null;
+
+  /* The pill's press may come while another view hides the Terminal, which
+     can't take focus until the page has drawn it. */
+  const takeKeyboard = useCallback(() => {
+    const focus = focusTerminal.current;
+    if (focused && focus && keyboard?.take(sessionId)) focus();
+  }, [focused, keyboard, sessionId]);
+  useEffect(() => {
+    takeKeyboard();
+    return keyboard?.onPress(takeKeyboard);
+  }, [keyboard, takeKeyboard]);
+  /* A layout effect's cleanup runs before the closed view leaves the page, while it still holds focus. */
+  useLayoutEffect(() => () => {
+    const input = terminalRef.current?.textarea;
+    if (input && input === document.activeElement) keyboard?.replaced(sessionId);
+  }, [keyboard, sessionId]);
 
   useEffect(() => {
     if (!findable || !focused || !term) return;
@@ -228,9 +248,10 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
   if (failedSource === source) return <Alert role="alert" variant="danger"
     actions={<Button size="sm" onClick={() => setFailedSource(null)}>{t('launch.retry')}</Button>}>{t('agent.terminalUnavailable')}</Alert>;
   const processKey = launchSeq === undefined ? sessionId : `${sessionId}:${launchSeq}`;
-  const view = <TerminalView source={source} foreground="--ink" watchInput={watchInput} focusOnReady={focused} sizesProcess={focused} processKey={processKey}
+  const view = <TerminalView source={source} foreground="--ink" watchInput={watchInput} focusOnReady={() => focused && keyboard?.take(sessionId) === true} sizesProcess={focused} processKey={processKey}
     className="factory-agent__terminal" label={t('agent.terminal')} onError={() => setFailedSource(source)}
-    {...findable && { terminalRef, focusRef: focusTerminal, findKeys: true,
+    terminalRef={terminalRef} focusRef={focusTerminal}
+    {...findable && { findKeys: true,
       onReady: () => { if (terminalRef.current) setTerminal({ source, term: terminalRef.current }); } }} />;
   /* Mounted throughout, so a screen reader hears each line when it comes. */
   const line = <p role="status" className={'factory-agent__image-line ' + (imageLine?.kind === 'refused' ? 'text-warning-text' : 'text-ink-3')}>

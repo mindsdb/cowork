@@ -238,9 +238,9 @@
       "tryInChat": "Testar no chat",
       "edit": "Editar",
       "noEditPermission": "Você não tem permissão para editar esta habilidade.",
-      "uninstall": "Desinstalar",
-      "noUninstallPermission": "Você não tem permissão para desinstalar esta habilidade.",
-      "noResetPermission": "Você não tem permissão para restaurar esta habilidade."
+      "noResetPermission": "Você não tem permissão para restaurar esta habilidade.",
+      "remove": "Remover",
+      "noRemovePermission": "Você não tem permissão para remover esta habilidade."
     },
     "sharedAriaLabel": "Compartilhada: {name}",
     "moreActionsFor": "Mais ações para {name}",
@@ -259,7 +259,8 @@
     },
     "remove": {
       "title": "Remover a habilidade \"{name}\"?",
-      "ownSharedNote": "Ela está compartilhada, então todos com quem ela é compartilhada também a perdem."
+      "ownSharedNote": "Ela está compartilhada, então todos com quem ela é compartilhada também a perdem.",
+      "message": "Esta ação não pode ser desfeita."
     },
     "disableEveryone": {
       "title": "Desativar {name} para todos com quem ela é compartilhada?",
@@ -421,21 +422,15 @@
     "disconnectFailed": "Não foi possível desconectar",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilitário"
-  },
   "memory": {
     "draftChanged": "Este item mudou durante a edição. Antes de salvar, compare seu rascunho com o arquivo atual abaixo.",
     "reviewed": "Revisei o arquivo atual",
     "listingTimedOut": "As memórias demoraram demais para carregar.",
-    "reloadFailed": "Não foi possível carregar suas memórias de novo. Esta página pode estar desatualizada.",
     "title": "Memórias",
-    "subtitle": "Perfil, regras e lições que o agente pode reutilizar entre tarefas.",
     "scope": {
       "global": "Global",
       "deployment": "Implantação",
       "projectMemory": "Memória do projeto",
-      "project": "Projeto · {name}",
       "repository": "Repositório · {name}"
     },
     "repository": {
@@ -457,15 +452,10 @@
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",
       "ownAuto": "Só sua. O {product} salva isso por conta própria enquanto você trabalha, então não pode ser editada. Você pode excluí-la.",
-      "ownAutoEditTitle": "O {product} salva esta memória por conta própria, então ela não pode ser editada.",
       "shared": "Somente leitura. Somente o autor da memória ou um administrador da organização pode alterá-la."
     },
     "noEditPermission": "Você não tem permissão para editar esta memória compartilhada.",
-    "noDeletePermission": "Você não tem permissão para excluir esta memória compartilhada.",
-    "noCategory": "Nenhuma categoria de memória selecionada.",
-    "pickProject": "Escolha um projeto para esta memória.",
     "saved": "Memória {name} salva.",
-    "saveFailed": "Não foi possível salvar a memória.",
     "delete": {
       "title": "Excluir a memória \"{name}\"?",
       "message": "Isso apaga o conteúdo salvo.",
@@ -481,9 +471,6 @@
       "confirm": "Redefinir minha memória",
       "busy": "Redefinindo…"
     },
-    "empty": "Nenhuma entrada de memória encontrada.",
-    "selectHint": "Escolha um item à esquerda para lê-lo.",
-    "active": "· ativo",
     "emptyHelp": {
       "title": "Nada guardado ainda",
       "body": "Enquanto você trabalha, o {product} faz anotações que o ajudam a ir melhor da próxima vez:",
@@ -491,7 +478,10 @@
       "rules": "Regras: coisas para fazer sempre, ou nunca.",
       "lessons": "Lições: o que funcionou antes e o que não funcionou.",
       "howTo": "Você não precisa configurar nada. Para ensinar algo agora, é só dizer em qualquer tarefa, por exemplo: “Lembre que nossas semanas começam na segunda-feira.” Vai aparecer aqui."
-    }
+    },
+    "searchPlaceholder": "Pesquisar memórias",
+    "content": "Memória",
+    "nothingSaved": "Nada salvo ainda."
   },
   "publish": {
     "title": "Compartilhar",
@@ -509,7 +499,7 @@
     "history": "Histórico de compartilhamento"
   },
   "connectionCard": {
-    "disconnectTitle": "Desconectar {engine}/{name}?",
+    "disconnectTitle": "Desconectar {name}?",
     "disconnectShared": "Ela está compartilhada, então todos com quem é compartilhada também a perdem. Uma nova conexão não pode usar o nome dela até que seu operador pare de compartilhá-la.",
     "customTitle": "{title} (conector personalizado)",
     "repairHint": ". Salva por uma versão anterior. Desconecte e conecte novamente.",
@@ -561,7 +551,7 @@
     "passwordNote": "O servidor guarda a senha criptografada e ela nunca é mostrada novamente. As consultas são executadas somente para leitura.",
     "working": "Processando…",
     "tryAgain": "Tentar novamente",
-    "removeTitle": "Remover {name}?",
+    "removeTitle": "Remover \"{name}\"?",
     "removeMessage": "As credenciais armazenadas são excluídas e as conversas que usam esta conexão perdem o acesso. Você pode adicioná-la novamente mais tarde.",
     "description": "Descrição",
     "type": "Tipo",

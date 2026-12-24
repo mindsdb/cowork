@@ -62,7 +62,7 @@ export function ProjectLink({ label, onOpen }) {
         <button
           type="button"
           onClick={onOpen}
-          className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-sm text-ink-3 hover:text-accent hover:underline hover:underline-offset-2"
+          className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-13 text-ink-3 hover:text-accent hover:underline hover:underline-offset-2"
         >{label}</button>
       </Tooltip>
     </ItemActions>
@@ -137,7 +137,7 @@ export function ScheduleGroupRow({ schedule, runs = [], projects, onOpenSchedule
     <TaskRow
       leading={Ico.schedule(16)}
       title={schedule?.title || latest?.title || t('taskRows.scheduledTask')}
-      badges={<span className="shrink-0 whitespace-nowrap font-body text-sm text-ink-4">{t('taskRows.runs', { count: runCount })}</span>}
+      badges={<span className="shrink-0 whitespace-nowrap font-body text-13 text-ink-4">{t('taskRows.runs', { count: runCount })}</span>}
       project={projects && chatProject(schedule?.project || latest?.projectName || latest?.project, projects, onOpenProject)}
       status={running ? { label: t('taskRows.running'), tone: 'accent' } : null}
       updatedAt={latest?.updatedAt || latest?.subtitle || schedule?.lastRunAt}
