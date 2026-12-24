@@ -200,6 +200,21 @@ it('opens the note box at once on unsaved words, saves only on Add note, and fol
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
+it('saves a comment on unsaved words as a thread on the version the save made', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(3);
+  const threads = threadsOf();
+  const { view } = await edit({ tray: trayOf({ threads }) });
+  change(view, 'stays.', 'stays with new words.');
+  select(view, 'new words');
+  await user.click(within(await toolbar()).getByRole('button', { name: 'Comment' }));
+  await user.keyboard('Whose words?');
+  await user.click(screen.getByRole('button', { name: 'Add comment' }));
+  await waitFor(() => expect(threads.create).toHaveBeenCalledTimes(1));
+  expect(threads.create).toHaveBeenCalledWith(expect.objectContaining({ version: 4, block_line: 5, quote: 'new words' }), 'Whose words?', expect.any(String));
+  expect(state.saves).toHaveLength(1);
+});
+
 it('saves nothing when Esc closes the note box', async () => {
   const user = userEvent.setup();
   const state = sidecar(3);

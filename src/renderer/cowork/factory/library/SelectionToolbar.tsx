@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent 
 import { Bold, ChevronDown, Code, Italic, Link, List, Type } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
+import { FormatHint } from '../../components/markdown/FormatHint';
 import type { MarkdownFormat, TextStyle } from '../../components/markdown/markdownCommands';
 import { FORMAT_KEYS, TEXT_STYLES } from '../../components/markdown/markdownCommands';
 import Button from '../../components/ui/Button';
@@ -18,7 +19,7 @@ import Kbd from '../../components/ui/Kbd';
 import Menu from '../../components/ui/Menu';
 import { MoreMenu } from '../../components/ui/MoreMenu';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { shiftShortcut, shiftShortcutAria, shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
+import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 
 /* The letters the selection's actions take with Cmd and Shift, or Ctrl and
    Shift off macOS. */
@@ -164,7 +165,7 @@ export function SelectionToolbar({
         {FORMAT_BUTTONS.map(({ format, icon }) => {
           const name = docs(`format.${format}`);
           const key = FORMAT_KEYS[format]?.toUpperCase();
-          return <Tooltip key={format} content={key ? `${name} ${shortcut(key)}` : name}>
+          return <Tooltip key={format} content={<FormatHint name={name} shortcutKey={key} />}>
             <Button variant="subtle" size="sm" icon toggle={format !== 'link'} aria-label={name}
               aria-pressed={format === 'link' ? undefined : formats.pressed.has(format)}
               aria-keyshortcuts={key ? `${usesMacShortcuts() ? 'Meta' : 'Control'}+${key}` : undefined}

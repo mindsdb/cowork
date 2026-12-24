@@ -328,7 +328,10 @@ export class EditorSurface implements TraySurface {
 
   private sourceBox({ from, to }: SourceRange): SelectionBox {
     const top = this.boxAt(from, 1) ?? this.lineBox(from);
-    const bottom = this.boxAt(to, -1) ?? this.lineBox(to);
+    /* A triple-click ends at the start of the next line, which it selects
+       nothing of. */
+    const end = this.view!.state.doc.lineAt(to).from === to ? Math.max(from, to - 1) : to;
+    const bottom = this.boxAt(end, -1) ?? this.lineBox(end);
     /* Words on several lines start at the text's edge, as a range's box does. */
     const left = bottom.top > top.top ? this.lineBox(from).left : top.left;
     return { top: top.top, bottom: bottom.bottom, left };

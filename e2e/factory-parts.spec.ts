@@ -1456,8 +1456,10 @@ test.describe('the shared parts in both CSS orders', () => {
 
       test("the selection toolbar's buttons", async ({ page }) => {
         const toolbar = page.getByTestId('shared-toolbar').getByRole('toolbar');
-        const buttons = await toolbar.getByRole('button').all();
-        expect(buttons).toHaveLength(4);
+        const more = toolbar.getByRole('button', { name: 'More actions' });
+        expect(await box(more)).toMatchObject({ width: 28, height: 28 });
+        const buttons = (await toolbar.getByRole('button').all()).slice(0, -1);
+        expect(buttons).toHaveLength(3);
         for (const button of buttons) await expectLook(button, { ...QUIET, ...padding('0px', '10px'), 'column-gap': '4px' });
         await buttons[1].hover();
         await expectLook(buttons[1], { ...QUIET, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });

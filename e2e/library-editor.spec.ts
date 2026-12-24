@@ -816,8 +816,15 @@ for (const { locale, library, shell, frame, panelOpen, beside } of [
   });
 }
 
-const formatButton = (page: Page, name: string) =>
-  page.getByRole('toolbar', { name: 'Format' }).getByRole('button', { name, exact: true });
+const selectionToolbar = (page: Page) => page.getByRole('toolbar', { name: 'Selection' });
+const formatButton = (page: Page, name: string) => selectionToolbar(page).getByRole('button', { name, exact: true });
+
+/* Gives the selected lines a style from the toolbar's Text menu. */
+async function pickStyle(page: Page, name: string) {
+  await selectionToolbar(page).getByRole('button', { name: /^Text style: / }).click();
+  await page.getByRole('menuitemradio', { name, exact: true }).click();
+  await expect(editorBox(page)).toBeFocused();
+}
 
 /* Puts the caret at the start of line `number`, counted from 1. */
 async function goToLine(page: Page, number: number) {
@@ -826,13 +833,12 @@ async function goToLine(page: Page, number: number) {
   await page.keyboard.press('Home');
 }
 
-test('the toolbar sits above the source with its nine buttons, and Bold names its keys', async ({ page }) => {
+test('no bar sits over the text, and Bold names its keys in the toolbar at a selection', async ({ page }) => {
   await edit(page, '/?editor=findings');
-  const toolbar = page.getByRole('toolbar', { name: 'Format' });
-  await expect(toolbar.getByRole('button')).toHaveText(Array(9).fill(''));
-  const names = await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
-  expect(names).toEqual(['Heading', 'Bold', 'Italic', 'Quote', 'Code', 'Link', 'Bulleted list', 'Numbered list', 'Task list']);
-  expect((await box(toolbar)).y).toBeLessThan((await box(firstLine(page))).y);
+  await expect(page.getByRole('toolbar')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('Shift+End');
+  await expect(page.getByRole('toolbar')).toHaveCount(1);
   await formatButton(page, 'Bold').hover();
   /* The hint's popup has no role of its own: find it by its key chip. */
   const keys = page.locator('kbd', { hasText: /^(⌘|Ctrl\+)B$/ });
@@ -840,15 +846,22 @@ test('the toolbar sits above the source with its nine buttons, and Bold names it
   await expect(keys.locator('..')).toHaveText(/^Bold\s*(⌘|Ctrl\+)B$/);
 });
 
-test('Esc then Shift-Tab moves focus from the source to the toolbar, the arrow keys move along it, and Tab goes back', async ({ page }) => {
+test('Esc then Tab moves focus from the text to the toolbar, the arrow keys move along it, and Esc goes back with the words selected', async ({ page }) => {
   await edit(page, '/?editor=findings');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('Shift+End');
+  await expect(selectionToolbar(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Shift+Tab');
-  await expect(formatButton(page, 'Heading')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(selectionToolbar(page).getByRole('button', { name: 'Text style: Heading' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(formatButton(page, 'Bold')).toBeFocused();
-  await page.keyboard.press('Tab');
+  /* The first Esc closes the button's own hint. */
+  await expect(page.locator('kbd', { hasText: /^(⌘|Ctrl\+)B$/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await expect(editorBox(page)).toBeFocused();
+  await expect(selectionToolbar(page)).toBeVisible();
 });
 
 test('a toolbar click and Cmd-B bold the selected words and keep the focus in the text', async ({ page }) => {
@@ -868,6 +881,7 @@ test('a toolbar click and Cmd-B bold the selected words and keep the focus in th
 test('formatting a CRLF page changes only the lines it touches, and Cmd-S keeps every CRLF and the byte order mark', async ({ page }) => {
   await edit(page, '/?editor=crlf');
   await goToLine(page, 40);
+  await page.keyboard.press('Shift+End');
   await formatButton(page, 'Bulleted list').click();
   await goToLine(page, 41);
   await page.keyboard.press('End');
@@ -876,12 +890,13 @@ test('formatting a CRLF page changes only the lines it touches, and Cmd-S keeps 
   await page.keyboard.press('Shift+ArrowLeft');
   await formatButton(page, 'Bold').click();
   await goToLine(page, 42);
-  await formatButton(page, 'Heading').click();
+  await page.keyboard.press('Shift+End');
+  await pickStyle(page, 'Heading');
   await goToLine(page, 60);
   await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('Shift+End');
-  await formatButton(page, 'Numbered list').click();
+  await pickStyle(page, 'Numbered list');
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ControlOrMeta+s');
@@ -929,7 +944,10 @@ test('Tab nests a bullet under a numbered item at its text, and Read draws it in
   await page.keyboard.press('Enter');
   await page.keyboard.type('1. Run the login test');
   await page.keyboard.press('Enter');
-  await formatButton(page, 'Bulleted list').click();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('- ');
   await page.keyboard.press('Tab');
   await page.keyboard.type('Repeat it 100 times');
   await expect(editorBox(page).locator('.cm-line').last()).toHaveText('   - Repeat it 100 times');
