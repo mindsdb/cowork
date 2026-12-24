@@ -29,32 +29,51 @@
 // spellings are indexed and both are looked up.
 
 import { isWidgetArtifact } from './artifactKinds';
+import type { ArtifactPaths } from './artifactPaths';
 
-function textValue(value) {
+type Card = ArtifactPaths & {
+  id?: string;
+  slug?: string;
+  projectId?: string;
+  folder?: string;
+  display?: unknown;
+  metadata?: { display?: unknown };
+};
+type ArtifactIndex = { ids: Set<string>; projectSlugs: Set<string>; folders: string[] };
+type Scope = { kind: 'global' } | { kind: 'project'; projectId?: string; projectPath?: string };
+type Evidence = {
+  index?: ArtifactIndex | null;
+  tombstones?: ArtifactIndex | null;
+  born?: ArtifactIndex | null;
+  scope?: Scope | null;
+  live?: boolean;
+};
+
+function textValue(value: unknown) {
   return value == null ? '' : String(value).trim();
 }
 
 // Forward slashes, no trailing separator. Windows paths reach us in both shapes
 // (the server sends what the OS gave it; the stream may carry either).
-function normPath(value) {
+function normPath(value: unknown) {
   return textValue(value).replace(/\\/g, '/').replace(/\/+$/, '');
 }
 
-function parentPath(value) {
+function parentPath(value: unknown) {
   const normalized = normPath(value);
   const cut = normalized.lastIndexOf('/');
   return cut > 0 ? normalized.slice(0, cut) : '';
 }
 
 // The trailing slash matters: without it `/…/al` would swallow `/…/alpha`.
-function isUnder(path, folder) {
+function isUnder(path: string, folder: string) {
   const p = normPath(path);
   const f = normPath(folder);
   if (!p || !f) return false;
   return p === f || p.startsWith(`${f}/`);
 }
 
-export function emptyArtifactIndex() {
+export function emptyArtifactIndex(): ArtifactIndex {
   return { ids: new Set(), projectSlugs: new Set(), folders: [] };
 }
 
@@ -72,7 +91,7 @@ const HEX_ID = /^[0-9a-f]+$/;
 
 /** Every way this card can be recognised. Absent keys are `''`, never null, so
  *  callers can test with a plain truthiness check. */
-export function artifactKeys(card) {
+export function artifactKeys(card?: Card | null) {
   const id = textValue(card?.id).toLowerCase();
   const slug = textValue(card?.slug);
   const projectId = textValue(card?.projectId);
@@ -94,7 +113,7 @@ export function artifactKeys(card) {
   };
 }
 
-export function buildArtifactIndex(cards) {
+export function buildArtifactIndex(cards?: Card[] | null) {
   const index = emptyArtifactIndex();
   for (const card of Array.isArray(cards) ? cards : []) {
     const keys = artifactKeys(card);
@@ -108,7 +127,7 @@ export function buildArtifactIndex(cards) {
 }
 
 /** Union, without mutating either operand. `b` may be null. */
-export function mergeArtifactIndex(a, b) {
+export function mergeArtifactIndex(a?: ArtifactIndex | null, b?: ArtifactIndex | null) {
   const base = a || emptyArtifactIndex();
   if (!b) {
     return {
@@ -124,7 +143,7 @@ export function mergeArtifactIndex(a, b) {
   };
 }
 
-export function matchesIndex(card, index) {
+export function matchesIndex(card: Card | null, index?: ArtifactIndex | null) {
   if (!card || !index) return false;
   const keys = artifactKeys(card);
   if (keys.id && index.ids.has(keys.id)) return true;
@@ -134,7 +153,7 @@ export function matchesIndex(card, index) {
   return false;
 }
 
-function hasUsableKeys(card) {
+function hasUsableKeys(card: Card) {
   const keys = artifactKeys(card);
   return Boolean(keys.id || keys.projectSlug || keys.path);
 }
@@ -143,7 +162,7 @@ function hasUsableKeys(card) {
 // covers one project, so a card from elsewhere is absent for a reason that has
 // nothing to do with deletion. The global list needs no such guard — it spans
 // every project the caller can see, so a miss there is real.
-function isInScope(card, scope) {
+function isInScope(card: Card, scope?: Scope | null) {
   if (!scope || scope.kind === 'global') return true;
   const cardProjectId = textValue(card?.projectId);
   const scopeProjectId = textValue(scope.projectId);
@@ -163,7 +182,7 @@ function isInScope(card, scope) {
  *     index that predates it (§4.5);
  *   - then the fail-open guards, then the index itself.
  */
-export function isArtifactDeleted(card, { index, tombstones, born, scope, live } = {}) {
+export function isArtifactDeleted(card: Card | null, { index, tombstones, born, scope, live }: Evidence = {}) {
   if (!card) return false;
   if (matchesIndex(card, tombstones)) return true;
   if (live) return false;
