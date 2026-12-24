@@ -20,7 +20,7 @@ import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journ
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore, createShowOrbStore } from './computer-ask-before';
-import { callLogPath, createComputerNav, createFocusHistory, PRESS_VERIFY_MS, registerComputerNav } from './computer-nav';
+import { callLogPath, createComputerNav, createFocusHistory, PRESS_VERIFY_MS, registerComputerNav, voiceStepsOn } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
 import { createVoiceAnton } from './voice-anton';
@@ -2168,15 +2168,16 @@ function setupIPC() {
     tabs: computerOs?.browserTabs() ?? null,
     askBefore: () => computerAskBefore.get(),
     // The step loop (COWORK_VOICE_LOOP) asks about a send out loud the same way.
-    voiceStepMode: () => /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? '') || /^(?:1|true)$/i.test(process.env.COWORK_VOICE_LOOP ?? ''),
+    voiceStepMode: () => voiceStepsOn(process.env),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     // The action orb: out of the widget orb to each voice step's target, while "Show the orb while acting" is on.
     showOrb: () => computerShowOrb.get(),
     saveShowOrb: (on) => computerShowOrb.set(on),
     aim: (aim) => (computerShowOrb.get() ? computerControl.aim(aim) : Promise.resolve()),
     aimEnd: (how) => computerControl.aimEnd(how),
-    // Every press checked: the screen changed, or one pointer click, or said as nothing changed (computer-nav).
-    pressVerifyMs: PRESS_VERIFY_MS,
+    // With COWORK_VOICE_STEP_MODE or COWORK_VOICE_LOOP: every press checked (the screen changed, or one pointer click
+    // where it is safe, or said as nothing changed; computer-nav). Off otherwise: a press is pressed once, as before.
+    pressVerifyMs: voiceStepsOn(process.env) ? PRESS_VERIFY_MS : 0,
     aimStage: (stage) => { if (stage === 'clear' || computerShowOrb.get()) computerControl.aimStage(stage); },
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     // switch_app: the same matching and launch as open_app.

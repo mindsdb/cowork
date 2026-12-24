@@ -37,7 +37,7 @@ import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type Dem
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { aimOf, type AimOf } from '../shared/voice-aim';
-import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, pressesOnce, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
@@ -196,7 +196,7 @@ export interface NavDeps {
   /** The action orb (voice-aim.ts): flies to a step's target before the step runs; resolves as it lands. */
   aim?: (aim: AimOf & { label: string }) => Promise<void>;
   /** How long a press waits for the screen to change before it clicks with the pointer, then says nothing changed
-      (PRESS_VERIFY_MS in the app; 0 or absent: a press is not verified). */
+      (PRESS_VERIFY_MS in the app, with a voice flag on; 0 or absent: a press is not verified). */
   pressVerifyMs?: number;
   /** The steps ended: the orb shows how, then goes home into the widget orb. */
   aimEnd?: (how: 'done' | 'stuck' | 'stopped' | 'ask') => void;
@@ -2054,7 +2054,8 @@ export function createComputerNav(deps: NavDeps) {
 
   /* A press checked (the owner's 04:35 call): the screen read again until it changed, within pressVerifyMs; nothing
      changed, one real click with the pointer at the element's middle (the helper's guards: never on our own window,
-     never another app), then read again. A control that sends, deletes or pays is never pressed twice. */
+     never another app), then read again. Never pressed twice: a press the helper said landed (its route), a control
+     that sends, deletes or pays, a toggle (Star, Mute, Mark read) or a verb with consequences (Approve, Merge, Run). */
   async function pressVerified(app: string, item: HelperItem, before: PressState, pointerUsed: boolean, route = '', scrolled: boolean | null = null): Promise<{ verified: boolean | null; via: string }> {
     const via = pointerUsed ? 'pointer' : 'press';
     const began0 = stops;
@@ -2095,7 +2096,8 @@ export function createComputerNav(deps: NavDeps) {
     const now = last?.source === 'app' ? last : null;
     const again = now ? [...now.items.values()].filter((i) => i.role === item.role && clip(i.name, MAX_LABEL_CHARS) === label)
       .sort((a, b) => Math.hypot(a.x - item.x, a.y - item.y) - Math.hypot(b.x - item.x, b.y - item.y))[0] : undefined;
-    if (pointerUsed || !now || !again || !Number.isFinite(again.x) || !Number.isFinite(again.y) || isRiskyControl(item.role, label) || stops !== began0) {
+    if (pointerUsed || route || !now || !again || !Number.isFinite(again.x) || !Number.isFinite(again.y) || isRiskyControl(item.role, label)
+      || pressesOnce(item.role, label, item.value) || stops !== began0) {
       traceMain('press_verified', { via, verified: false, fallback: false, ...about() });
       return { verified: false, via };
     }
@@ -2319,6 +2321,9 @@ const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 
    nothing, so their navigation rows are clicked with the pointer from the start. */
 // Long enough for a chat app's channel switch to render and its title to follow (Slack's can take over a second).
 export const PRESS_VERIFY_MS = 2000;
+/** Whether a step-by-step voice experiment is on (COWORK_VOICE_STEP_MODE or COWORK_VOICE_LOOP is 1 or true). */
+export const voiceStepsOn = (env: Record<string, string | undefined>): boolean =>
+  /^(?:1|true)$/i.test(env.COWORK_VOICE_STEP_MODE ?? '') || /^(?:1|true)$/i.test(env.COWORK_VOICE_LOOP ?? '');
 const PRESS_POLL_MS = 150;
 const CHROMIUM_APPS = /^(?:slack|google chrome|chrome|chromium|brave browser|microsoft edge|arc|vivaldi|opera|visual studio code|code|cursor|discord|microsoft teams|teams|notion|figma|obsidian|spotify|linear|whatsapp|signal|postman)$/i;
 const NAV_ROLES = /^(?:row|cell|link|treeitem|listitem|outlinerow)$/i;

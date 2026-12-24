@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isActingRole, isMessageBox, isRiskyControl, isTerminal, postsMessage, riskCategory,
+  ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isActingRole, isMessageBox, isRiskyControl, isTerminal, postsMessage, pressesOnce, riskCategory,
 } from './voice-risky-actions';
 
 describe('isRiskyControl', () => {
@@ -90,5 +90,17 @@ describe('the "Ask before" categories', () => {
     expect(isMessageBox('Google Chrome', 'textarea', 'Message Body', 'Inbox – dana@example.com – Gmail')).toBe(true);
     expect(isMessageBox('Google Chrome', 'textfield', 'Subject', 'Inbox – dana@example.com – Gmail')).toBe(false);
     expect(isMessageBox('Google Chrome', 'textarea', 'Message Body', 'Q3 plan – Google Docs')).toBe(false);
+  });
+});
+
+describe('pressesOnce (the review of #2127)', () => {
+  it('toggles and verbs with consequences, never a plain row or link', () => {
+    for (const [role, label, value] of [['button', 'Star'], ['button', 'Unstar'], ['button', 'Like'], ['button', 'Mute'], ['button', 'Mark as read'], ['button', 'Mark unread'], ['button', 'Follow'], ['checkbox', 'Done'], ['AXSwitch', 'Wi-Fi'], ['button', 'Bold', '1'],
+      ['button', 'Approve'], ['button', 'Merge pull request'], ['button', 'Squash and merge'], ['button', 'Run'], ['button', 'Accept'], ['button', 'Archive'], ['button', 'Confirm'], ['button', 'Submit']] as [string, string, string?][]) {
+      expect(pressesOnce(role, label, value), label).toBe(true);
+    }
+    for (const [role, label] of [['row', 'acme-stats'], ['link', 'Pricing'], ['button', 'Manage my sidebar'], ['button', 'Runbook settings'], ['tab', 'Inbox']]) {
+      expect(pressesOnce(role, label), label).toBe(false);
+    }
   });
 });

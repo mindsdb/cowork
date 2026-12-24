@@ -66,6 +66,21 @@ export function riskCategory(role: string, label: string): AskCategory | null {
   return FIRST.find((c) => c.re.test(text))?.id ?? FIRST.find((c) => c.anywhere?.test(text))?.id ?? null;
 }
 
+/* A control a second press would undo or repeat (the review of #2127): a toggle (its role, a pressed or selected
+   state in its value, or a label like Star, Like, Mute, Mark read, Follow), or a verb with consequences (Approve,
+   Merge, Run, Accept, Archive, Confirm, Submit). A press that seemed to change nothing is never pressed again on it. */
+const TOGGLE_ROLE = /^(?:ax)?(?:checkbox|switch|toggle(?:button)?|radio(?:button)?|menuitemcheckbox|menuitemradio)$/i;
+const TOGGLE_STATE = /^(?:0|1|true|false|on|off|mixed|checked|unchecked|selected|pressed)$/i;
+const TOGGLE_LABEL = /^(?:un)?(?:star|like|mute|follow|pin|favou?rite|bookmark|upvote|downvote|watch|subscribe|react)\b|^mark\s+(?:as\s+)?(?:un)?(?:read|done|complete)\b|^(?:turn|switch)\s+(?:on|off)\b/i;
+const CONSEQUENTIAL_LABEL = /^(?:(?:yes|ok),?\s+)?(?:approve|merge|squash\s+and\s+merge|rebase\s+and\s+merge|run|re-?run|accept|archive|confirm|submit|commit|deploy|publish)\b/i;
+
+/** Whether a control must be pressed at most once: a toggle, or a verb with consequences (see above). */
+export function pressesOnce(role: string, label: string, value?: string | null): boolean {
+  const text = String(label ?? '').replace(/\s+/g, ' ').trim();
+  return TOGGLE_ROLE.test(String(role || '')) || TOGGLE_STATE.test(String(value ?? '').trim())
+    || TOGGLE_LABEL.test(text) || CONSEQUENTIAL_LABEL.test(text);
+}
+
 /** Whether a click on this control deletes, buys, pays, sends, posts or calls: what a dry run stops before. */
 export function isRiskyControl(role: string, label: string): boolean {
   return riskCategory(role, label) !== null;

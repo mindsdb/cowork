@@ -3,7 +3,7 @@
  * a go-to that picked an untitled window and then said "already in front", and a scroll that went to the sidebar.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChange, pressChanged, pressStateOf, scrollSized, SCROLL_PAGE, type HelperItem, type NavDeps } from './computer-nav';
+import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChange, pressChanged, pressStateOf, scrollSized, SCROLL_PAGE, voiceStepsOn, type HelperItem, type NavDeps } from './computer-nav';
 import type { RuntimeAction } from './voice-runtime';
 import { isStandardWindow, pickWindow, type HelperAnyWindow } from './computer-screen';
 import type { ComputerOps } from './computer-bridge';
@@ -106,6 +106,41 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
     const out = await nav.runActions([{ id: 's', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
     expect(state.clicks.map((c) => c.op)).toEqual(['el_press']);
     expect(out.results).toMatchObject([{ id: 's', status: 'failed', code: 'unchanged' }]);
+  });
+
+  it('never a second press on a toggle or a verb with consequences, nor after the helper said its press landed', async () => {
+    // The review of #2127: a re-click double-presses Star, Like, Mute, Mark read, Follow, and repeats Approve, Merge, Run.
+    const items: HelperItem[] = [
+      { n: 1, role: 'button', name: 'Star', x: 100, y: 100, w: 40, h: 24 },
+      { n: 2, role: 'button', name: 'Mark as read', x: 150, y: 100, w: 40, h: 24 },
+      { n: 3, role: 'button', name: 'Approve', x: 200, y: 100, w: 40, h: 24 },
+      { n: 4, role: 'button', name: 'Merge pull request', x: 250, y: 100, w: 40, h: 24 },
+      { n: 5, role: 'button', name: 'Run workflow', x: 300, y: 100, w: 40, h: 24 },
+      { n: 6, role: 'checkbox', name: 'Notifications', x: 350, y: 100, w: 40, h: 24 },
+      { n: 7, role: 'button', name: 'Bold', value: '0', x: 400, y: 100, w: 40, h: 24 },
+      { n: 8, role: 'button', name: 'Archive', x: 450, y: 100, w: 40, h: 24 },
+    ];
+    for (const item of items) {
+      const { nav, state } = world('Notes Lab', items, () => false, { askBefore: () => ({ send: false, delete: false, buy: false }) as never });
+      await nav.planGiven('Notes Lab');
+      const out = await nav.runActions([{ id: 's', lane: 'fg', kind: 'element.press', target: { element_id: item.n } }], 'g');
+      expect(state.clicks.map((c) => c.op), item.name ?? '').toEqual(['el_press']);
+      expect(out.results).toMatchObject([{ id: 's', status: 'failed', code: 'unchanged' }]);
+    }
+    // A plain button the helper reported pressed (its route): no second click either.
+    const w = world('Notes Lab', ROWS, () => false);
+    const base = w.ops.act.getMockImplementation()!;
+    w.ops.act.mockImplementation(async (body: { commands: Cmd[] }) => ({ ...(await base(body)), results: body.commands.map(() => ({ ok: true, via: 'ax-press' })) }));
+    await w.nav.planGiven('Notes Lab');
+    await w.nav.runActions([{ id: 's', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g');
+    expect(w.state.clicks.map((c) => c.op)).toEqual(['el_press']);
+  });
+
+  it('the app checks presses only with a step-by-step voice flag', () => {
+    expect(voiceStepsOn({})).toBe(false);
+    expect(voiceStepsOn({ COWORK_VOICE_V2: '1', COWORK_VOICE_COMPUTER_API: '1' })).toBe(false);
+    expect(voiceStepsOn({ COWORK_VOICE_LOOP: '1' })).toBe(true);
+    expect(voiceStepsOn({ COWORK_VOICE_STEP_MODE: 'true' })).toBe(true);
   });
 
   it('off unless the app sets pressVerifyMs, and never for a step in the middle of a batch', async () => {
