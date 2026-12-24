@@ -57,6 +57,7 @@ import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePrev
 import DocCard from '../components/doc/DocCard';
 import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
+import { useDockedPanelOpen } from '../lib/dockedPanels';
 import { docGridColumns } from '../components/doc/docLayout';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
 import { useSideColumnLayout } from '../components/layout/useSideColumnLayout';
@@ -2867,7 +2868,7 @@ export default function ChatView({
   const scrollRef = useRef(null);
   const { isNarrow, paneFloats, isMobile } = useBreakpoint();
   // Wide: inline grid column. Narrow: fixed overlay from the right.
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, toggleRail] = useDockedPanelOpen();
   const [railNarrowOpen, setRailNarrowOpen] = useState(false);
   // Composer prefill — set by clicking Edit on a user message, or by this
   // task's entry in App.jsx's `composerRedirects` (a question appeared while
@@ -4047,7 +4048,7 @@ export default function ChatView({
             {!railHidden && (
               <RailToggle
                 open={effectiveRailOpen || railOverlayOpen}
-                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
+                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : toggleRail()}
                 className="chat-rail-toggle"
               />
             )}
@@ -5048,7 +5049,7 @@ export default function ChatView({
             transcript's mask, not a gradient overlay: an overlay read as a
             dark band over the gravity field, while a mask fades the content
             itself and holds over any backdrop. */}
-        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute left-10 right-10 max-sm:left-3.5 max-sm:right-3.5 bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
+        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute inset-x-[var(--chat-gutter)] bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
           {/* Queued-messages strip — pills with each waiting prompt
               + a × to drop it. The pills cross-fade in/out so the
               transition between queue states reads as deliberate. */}

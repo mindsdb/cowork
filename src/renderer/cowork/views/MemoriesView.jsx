@@ -30,7 +30,7 @@ import { useTranslation } from '../../lib/i18n';
 // A deployment's brand names the product on the pages where memory is a
 // person's own, so the copy below reads it instead of saying Cowork.
 const PRODUCT_NAME = productName(STOCK_SHORT_NAME);
-const PAGE = 'mx-8 max-sm:mx-3.5';
+const PAGE = 'mx-page';
 // A list that fits on one screen has nothing to search for.
 const SEARCH_FROM = 9;
 

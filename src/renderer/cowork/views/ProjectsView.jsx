@@ -11,6 +11,7 @@ import { projectEditableName, projectLabel, projectMatches } from '../lib/projec
 import Ico from '../components/Icons';
 import { AppHeader } from '../components/appHeader';
 import Composer from '../components/Composer';
+import { useDockedPanelOpen } from '../lib/dockedPanels';
 import { WorkingFolderBox, ContextBox, ScheduledBox, RailPanel, RailToggle } from '../components/rail';
 import { TaskList } from '../components/task';
 import { ProjectCard, ProjectRow } from '../components/project/ProjectCard';
@@ -149,8 +150,8 @@ function NewProjectButton({ onClick }) {
 
 // Page padding of the card grid and the row group, shared with their
 // loading skeletons so loading does not shift the layout.
-const GRID_CLASS = 'px-8 max-sm:px-3.5 pb-[60px]';
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
+const GRID_CLASS = 'px-page pb-[60px]';
+const LIST_CLASS = 'mx-page mb-[60px]';
 
 // Sort options for the projects collection. Kept here (and not in
 // the kit) because the choices are page-specific. Labels translate at render.
@@ -340,7 +341,7 @@ function ProjectDetail({
   // Schedules name their project only by id.
   const projectSchedules = (scheduled || []).filter((s) => project.id && s.projectId === project.id);
 
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, toggleRail] = useDockedPanelOpen();
   const [shareOpen, setShareOpen] = useState(false);
   // The Share dialog belongs to the project it was opened on.
   const [shareProjectId, setShareProjectId] = useState(project.id);
@@ -497,7 +498,7 @@ function ProjectDetail({
             {!showMobileContext && (
               <RailToggle
                 open={railOpen}
-                onToggle={() => setRailOpen((open) => !open)}
+                onToggle={toggleRail}
                 className="project-detail-rail-toggle"
               />
             )}
@@ -1058,7 +1059,7 @@ export default function ProjectsView({
           description: t('projectsView.empty.description'),
           // proj-new-action: hidden on phones, where the FAB is the create entry.
           action: { label: t('projectsView.empty.action'), onClick: handleNewProject, className: 'proj-new-action' },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
+          className: 'mx-page mb-8',
         }}
       >
         {sections ? (

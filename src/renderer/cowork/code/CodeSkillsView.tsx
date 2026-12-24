@@ -362,8 +362,8 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
         chips={<FilterChips filters={filters} onClear={() => setFilter('all')} />}
       />
 
-      {error && <div className="mx-8 mb-4"><Alert variant="danger">{error}</Alert></div>}
-      <div className="mx-8 grid gap-6">
+      {error && <div className="mx-page mb-4"><Alert variant="danger">{error}</Alert></div>}
+      <div className="mx-page grid gap-6">
         <CollectionState
           loading={loading}
           skeleton="rows"

@@ -84,5 +84,5 @@ with a Connect button per provider.
 ## Layout
 
 Kit parts carry no page padding. Pass it with `className`, matching the
-page's toolbar, such as `className="px-8 pt-5 pb-14"` on `CardGrid` or
-`className="mx-8 mt-5 mb-14"` on `ListGroup`.
+page's toolbar, such as `className="px-page pt-5 pb-14"` on `CardGrid` or
+`className="mx-page mt-5 mb-14"` on `ListGroup`.

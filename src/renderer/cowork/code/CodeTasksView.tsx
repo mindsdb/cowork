@@ -171,7 +171,7 @@ export function CodeTasksView({
           ? t('tasksView.count', { count: total })
           : t('tasksView.filteredCount', { shown: filtered.length, total })) : undefined}
       />}
-      <div className="mx-8 grid gap-4">
+      <div className="mx-page grid gap-4">
         {actionError && <Alert variant="danger">{actionError}</Alert>}
         {error && <Alert variant="danger">{error}<div className="mt-2"><Button variant="subtle" size="sm" onClick={onRetry}>{t('personalSkill.tryAgain')}</Button></div></Alert>}
         {/* A failed load shows the error alone, never an empty state. */}

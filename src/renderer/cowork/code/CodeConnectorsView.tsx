@@ -277,7 +277,7 @@ export function CodeConnectorsView({
         </div>
       )}
 
-      <div className="mx-8 grid gap-4" aria-label={t('connectors.ariaLabel')}>
+      <div className="mx-page grid gap-4" aria-label={t('connectors.ariaLabel')}>
         {PROVIDERS.map((provider) => {
           const accounts = providerConnections[provider.id];
           const providerBusy = busyKey.startsWith(`${provider.id}:`);

@@ -133,7 +133,12 @@
   --leading-snug:    1.4;  /* dense UI text: rows, menus, captions */
   --leading-normal:  1.5;  /* body text */
   --leading-relaxed: 1.6;  /* long-form reading: markdown, docs */
+  /* A page's side gutter. Past a 1080px column it takes the spare width, so
+     the content centres. The percentage resolves where it is used, so use it
+     on direct children of the page's scroller (px-page / mx-page). */
+  --page-gutter: max(var(--space-8), (100% - 1080px) / 2);
 }
+@media (max-width: 639.98px) { :root { --page-gutter: var(--space-3-5); } }
 @supports (width: round(down, 1.5px, 1px)) {
   :root { --sidebar-w: round(down, clamp(268px, 24vw, 344px), 1px); }
 }
@@ -622,14 +627,22 @@ input, textarea { font-family: inherit; }
   width: var(--side-panel-w, auto);
   min-width: 0;
   min-height: 0;
-  /* Docked under the titlebar: a top edge with a rounded corner closes the
-     frame, so the panel doesn't read as a stray line hanging below it. */
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-  border-top-left-radius: var(--r-xl);
   background: var(--surface);
   -webkit-app-region: no-drag;
 }
+/* Docked under the titlebar: a top edge with a rounded corner closes the
+   frame, so the panel doesn't read as a stray line hanging below it. The doc
+   or artifact beside the chat wears it too (.side-column, SideColumn.jsx);
+   expanded, it has no chat beside it to rule off. */
+.side-panel,
+.side-column :is(.doc-pane, .artifact-pane--side) {
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-top-left-radius: var(--r-xl);
+}
+/* Its header has a background of its own, which would square the corner off. */
+.side-column :is(.doc-pane, .artifact-pane--side) > :first-child { border-top-left-radius: inherit; }
+.side-column.is-expanded :is(.doc-pane, .artifact-pane--side) { border-left-color: transparent; border-top-left-radius: 0; }
 .side-panel.is-floating {
   position: fixed;
   z-index: 51;
@@ -4949,10 +4962,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
    Claude Cowork's "Make something new": a picture per example, its title
    under it, and a slim "+" that opens the whole gallery. Scrolls sideways
    rather than wrapping, so it stays one row. */
-.gallery-starters { margin: 0 var(--space-8) var(--space-10); display: flex; flex-direction: column; gap: var(--space-3); }
-@media (max-width: 639.98px) {
-  .gallery-starters { margin-inline: var(--space-3-5); }
-}
+.gallery-starters { margin: 0 var(--page-gutter) var(--space-10); display: flex; flex-direction: column; gap: var(--space-3); }
 .gallery-starters__heading { margin: 0; font: 500 13px/1.3 var(--font-body); color: var(--ink-3); }
 .gallery-starters__row { display: flex; gap: var(--space-3-5); overflow-x: auto; padding-bottom: var(--space-1); scrollbar-width: thin; }
 .gallery-starters__tile {

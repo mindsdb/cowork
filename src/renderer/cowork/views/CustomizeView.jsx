@@ -929,12 +929,12 @@ export default function CustomizeView({
           title: t('connections.empty.title'),
           description: t('connections.empty.description', { agent: agentLabel }),
           action: { label: t('connections.empty.action'), onClick: handleConnectNew },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
+          className: 'mx-page mb-8',
         }}
       >
         {effectiveView === 'grid' ? (
           sections ? (
-            <div className="flex flex-col gap-6 px-8 max-sm:px-3.5 pb-[60px]">
+            <div className="flex flex-col gap-6 px-page pb-[60px]">
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
@@ -946,13 +946,13 @@ export default function CustomizeView({
               ))}
             </div>
           ) : (
-            <CardGrid className="px-8 max-sm:px-3.5 pb-[60px]">
+            <CardGrid className="px-page pb-[60px]">
               {visible.map(renderCard)}
             </CardGrid>
           )
         ) : (
           sections ? (
-            <div className="mx-8 max-sm:mx-3.5 mb-[60px] flex flex-col gap-6">
+            <div className="mx-page mb-[60px] flex flex-col gap-6">
               {sections.map((section) => (
                 <ListGroup
                   key={section.id}
@@ -965,7 +965,7 @@ export default function CustomizeView({
               ))}
             </div>
           ) : (
-            <ListGroup className="mx-8 max-sm:mx-3.5 mb-[60px]">
+            <ListGroup className="mx-page mb-[60px]">
               {visible.map(renderRow)}
             </ListGroup>
           )

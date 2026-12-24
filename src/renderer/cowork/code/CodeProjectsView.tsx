@@ -76,7 +76,7 @@ export function CodeProjectsView({
         view={<ViewToggle value={view} onValueChange={setView} />}
       />}
 
-      <div className="mx-8">
+      <div className="mx-page">
         {error ? <Alert variant="danger">{error}</Alert> : (
           <CollectionState
             loading={loading}

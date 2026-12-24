@@ -131,6 +131,8 @@ export default {
         '8':  'var(--space-8)',
         '10': 'var(--space-10)',
         '12': 'var(--space-12)',
+        // A page's side gutter: `px-page` / `mx-page` (globals.css).
+        page: 'var(--page-gutter)',
       },
       // Card-system tokens (ENG-791) — so Tailwind-styled cards can use
       // `rounded-card` / `shadow-card` instead of arbitrary `rounded-[8px]`

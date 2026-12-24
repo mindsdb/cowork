@@ -193,10 +193,10 @@ export default function TasksView({
           icon: Ico.chats(20),
           title: t('sidebar.noTasks'),
           description: t('tasks.emptyDescription'),
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
+          className: 'mx-page mb-8',
         }}
       >
-        <ListGroup className="mx-8 max-sm:mx-3.5 mb-8">
+        <ListGroup className="mx-page mb-8">
           {visible.map((row) => {
             if (row.kind === 'task') {
               return (
