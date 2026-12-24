@@ -40,8 +40,9 @@ export const ASK_CATEGORIES: { id: AskCategory; first: string; anywhere?: RegExp
   },
   {
     id: 'send',
-    // Reply, Reply all and Forward only open a draft (the owner's decision): the draft's own Send asks.
-    first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|post|publish|tweet|share|'
+    // Forward sends; Reply (and Reply all) sends what its composer holds, so it is a send unless the composer is
+    // empty (riskCategory's `draft`; the review of #2127).
+    first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|reply|forward|post|publish|tweet|share|'
       + 'start\\s+(?:a\\s+|the\\s+)?(?:call|meeting|video)|new\\s+meeting',
     anywhere: /\b(?:audio|video|voice|phone)\s+call\b|\bjoin\s+(?:a\s+|the\s+)?(?:meeting|call)\b/i,
     ask: true,
@@ -59,10 +60,15 @@ export function isActingRole(role: string): boolean {
   return ACTING_ROLES.has(r.startsWith('ax') ? r.slice(2) : r);
 }
 
-/** The category a click on this control is (deleting, buying or paying, sending), or null. */
-export function riskCategory(role: string, label: string): AskCategory | null {
+// A Reply button and nothing else on it: with an empty composer it only opens the reply box.
+const REPLY_ONLY = /^[^\p{L}\p{N}]*(?:reply(?:\s+all)?|responder(?:\s+a\s+todos)?)[^\p{L}\p{N}]*$/iu;
+
+/** The category a click on this control is (deleting, buying or paying, sending), or null. `draft`, when known: the
+ *  text of the composer on screen ('' when it is empty or there is none), so a bare Reply that sends nothing isn't one. */
+export function riskCategory(role: string, label: string, draft?: string): AskCategory | null {
   if (!isActingRole(role)) return null;
   const text = String(label ?? '').replace(/\s+/g, ' ').trim();
+  if (draft !== undefined && !draft.trim() && REPLY_ONLY.test(text)) return null;
   return FIRST.find((c) => c.re.test(text))?.id ?? FIRST.find((c) => c.anywhere?.test(text))?.id ?? null;
 }
 
@@ -93,8 +99,8 @@ export function askBeforeOf(value: unknown): AskBefore {
 }
 
 /** The category a click on this control asks the person about, given the switches, or null (it goes ahead). */
-export function asksBefore(role: string, label: string, ask: AskBefore = ASK_BEFORE_DEFAULTS): AskCategory | null {
-  const category = riskCategory(role, label);
+export function asksBefore(role: string, label: string, ask: AskBefore = ASK_BEFORE_DEFAULTS, draft?: string): AskCategory | null {
+  const category = riskCategory(role, label, draft);
   return category && ask[category] ? category : null;
 }
 

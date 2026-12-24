@@ -39,8 +39,13 @@ describe('the "Ask before" categories', () => {
     expect(ASK_BEFORE_DEFAULTS).toEqual({ delete: true, buy: false, send: true });
     expect(asksBefore('button', 'Delete Note')).toBe('delete');
     for (const label of ['Send', 'Post', 'Call', 'Send reply']) expect(asksBefore('button', label)).toBe('send');
-    // Opening a reply or a forward only opens a draft: its Send asks, not the Reply.
-    for (const label of ['Reply', 'Reply all', 'Forward']) expect(asksBefore('button', label)).toBeNull();
+    // The review of #2127: Forward sends; Reply sends what its composer holds, so it asks unless that is empty.
+    for (const label of ['Reply', 'Reply all', 'Forward']) expect(asksBefore('button', label), label).toBe('send');
+    expect(asksBefore('button', 'Forward', ASK_BEFORE_DEFAULTS, '')).toBe('send');
+    for (const label of ['Reply', 'Reply all']) {
+      expect(asksBefore('button', label, ASK_BEFORE_DEFAULTS, ''), label).toBeNull();
+      expect(asksBefore('button', label, ASK_BEFORE_DEFAULTS, 'see you at 3'), label).toBe('send');
+    }
     for (const label of ['Buy now', 'Pay']) expect(asksBefore('button', label)).toBeNull();
   });
 

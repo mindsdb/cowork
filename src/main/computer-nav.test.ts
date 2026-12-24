@@ -1856,6 +1856,26 @@ describe('typing into a terminal, and the clipboard', () => {
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'see you at 3' }] })).toMatchObject({ ok: true });
   });
 
+  it('Reply asks only when its composer holds text; Forward always asks (the review of #2127)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const reply = { n: 5, role: 'button', name: 'Reply', value: null, enabled: true, layer: null, dialog: null, x: 50, y: 50, w: 40, h: 20, path: 'Mail' };
+    const forward = { ...reply, n: 6, name: 'Forward', x: 100 };
+    const body = (value: string) => ({ n: 8, role: 'textarea', name: 'message body', value, enabled: true, layer: null, dialog: null, x: 300, y: 300, w: 400, h: 200, path: 'Mail' });
+    const nav = createComputerNav(deps);
+    const read = async (value: string | null) => {
+      ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Mail', items: [reply, forward, ...(value === null ? [] : [body(value)])] } } as never);
+      await nav.observe('Mail');
+    };
+    await read(null);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 5 }] })).toMatchObject({ ok: true });
+    await read('');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 5 }] })).toMatchObject({ ok: true });
+    await read('Lunch on Friday works.');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 5 }] })).toEqual({ ask: 'Reply', label: 'Reply' });
+    await read(null);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
+  });
+
   it("the classic path: main's confirm about a terminal's Return holds a yes for it (the pill's, or a spoken one), once", async () => {
     // The review of #2127 (item 5): confirm() kept a question only for c<n> targets, so a yes about 'terminal' approved nothing.
     for (const spoken of [false, true]) {

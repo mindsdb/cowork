@@ -662,7 +662,10 @@ export function createComputerNav(deps: NavDeps) {
     const label = clip(item.name, MAX_LABEL_CHARS);
     if (!isRiskyControl(item.role, label)) return null;
     if (deps.dryRun) return { dryRun: true, label };
-    if (asksBefore(item.role, label, ask) && !takeApproval(item, label) && !takeConfirmedCall()) return { ask: label, label };
+    // A Reply sends what its composer holds: with none on screen, or an empty one, it only opens the reply box.
+    const draft = last ? String([...last.items.values()].find((i) => i !== item && /textarea|webarea|textfield/i.test(i.role)
+      && (i.focused || /message|reply|body|compose|chat|write/i.test(String(i.name ?? ''))) && String(i.value ?? '').trim())?.value ?? '') : undefined;
+    if (asksBefore(item.role, label, ask, draft) && !takeApproval(item, label) && !takeConfirmedCall()) return { ask: label, label };
     return null;
   }
 
