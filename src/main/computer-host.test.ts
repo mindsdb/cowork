@@ -135,6 +135,23 @@ describe('turning the feature on and off', () => {
     expect(tray.destroy).toHaveBeenCalled();
   });
 
+  // cowork-server #1485 gives Anton its desktop tool only to a desktop that answers /voice/anton; released servers
+  // forbid unknown body fields but take any boolean permission, so it rides there.
+  it('says it answers Anton\'s desktop tool (permissions.voice_anton) once the handler is set, registering again then', async () => {
+    const { h, calls } = host();
+    await h.serverStarted();
+    expect((calls.find((c) => c.method === 'PUT')!.body as { permissions: Record<string, boolean> }).permissions).not.toHaveProperty('voice_anton');
+    h.setVoiceAnton(async () => ({ ok: true }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2));
+    expect((calls.filter((c) => c.method === 'PUT')[1].body as { permissions: Record<string, boolean> }).permissions).toEqual({ screen: false, accessibility: false, microphone: true, voice_anton: true });
+    h.setVoiceAnton(async () => ({ ok: true }));
+    await h.serverStarted();
+    const puts = calls.filter((c) => c.method === 'PUT');
+    expect(puts).toHaveLength(3);
+    expect((puts[2].body as { permissions: Record<string, boolean> }).permissions.voice_anton).toBe(true);
+    await h.stop();
+  });
+
   it('registers again after a server restart', async () => {
     const { h, calls } = host();
     await h.serverStarted();

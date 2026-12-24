@@ -110,7 +110,9 @@ export interface ComputerRegistrationBody {
   version: number;
   /** The helper's OS: the server words and keys its prompts for it. */
   platform: ComputerOs;
-  permissions: ComputerPermissions;
+  /** The helper's permissions, and `voice_anton` once this desktop answers Anton's desktop tool (/voice/anton):
+      cowork-server (#1485) gives Anton its `desktop` tool only then. Released servers take any boolean here. */
+  permissions: ComputerPermissions & { voice_anton?: true };
 }
 
 /** What the helper's `--probe` says. */
@@ -465,7 +467,7 @@ export class ComputerHost {
       key: this.key,
       version: COMPUTER_BRIDGE_VERSION,
       platform: this.os?.os ?? 'darwin',
-      permissions: this.permissions(),
+      permissions: { ...this.permissions(), ...(this.voiceAnton ? { voice_anton: true as const } : {}) },
     };
     this.registered = await this.registration.push(body);
   }
@@ -887,7 +889,10 @@ export class ComputerHost {
 
   /** Anton's desktop tool: the handler for the bridge's /voice/anton. */
   setVoiceAnton(handle: (body: unknown) => Promise<unknown>): void {
+    const first = this.voiceAnton === null;
     this.voiceAnton = handle;
+    // Registered before the handler was set: tell the server this desktop answers Anton now.
+    if (first && this.registered) void this.register().then(() => this.pushStatus());
   }
 
   /** Hands one of Anton's requests (tell, do, cancel) to the voice call in the app's window and waits for
