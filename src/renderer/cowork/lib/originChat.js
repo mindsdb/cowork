@@ -2,10 +2,10 @@
 // back to the chat it was made in.
 //
 // The app hands the previews two things through OriginChatContext: `open(id)`
-// shows a chat (with `dock`, a doc opened beside it, as from inside the
-// chat), and `check(id)` says whether one can be opened ('ok', 'not_found',
-// 'forbidden' or 'unavailable'). A preview with no provider
-// above it has no way to open a chat, so it shows no button.
+// shows a chat (with `dock`, the doc or artifact opened beside it, as from
+// inside the chat), and `check(id)` says whether one can be opened ('ok',
+// 'not_found', 'forbidden' or 'unavailable'). A preview with no provider above
+// it has no way to open a chat, so it shows no button.
 //
 // Whether the chat can be opened is settled when the preview opens, so a
 // disabled button says why before anyone clicks it. Most cases need no
@@ -20,7 +20,7 @@ import { isFromConversation } from './railArtifacts';
 /**
  * @typedef {'ok' | 'not_found' | 'forbidden' | 'unavailable'} OriginChatStatus
  * @typedef {{
- *   open: (id: string, options?: { dock?: { artifact: object, tabId?: string|null } }) => void,
+ *   open: (id: string, options?: { dock?: { artifact: object, tabId?: string|null, view?: object|null } }) => void,
  *   check: (id: string) => Promise<OriginChatStatus>,
  * }} OriginChatHost
  */

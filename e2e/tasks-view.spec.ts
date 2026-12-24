@@ -2,6 +2,7 @@ import { test, expect, type Locator } from '@playwright/test';
 
 // happy-dom has no layout, so whether a long project name truncates inside its
 // row needs a real browser. Covers both row types: a task and a schedule group.
+// Below 560px of list the project column drops out instead.
 
 const ROWS = ['Unbroken task', 'Spaced task', 'Unbroken schedule', 'Spaced schedule'];
 const VIEWPORTS = [{ width: 320, height: 700 }, { width: 390, height: 800 }, { width: 1280, height: 900 }];
@@ -28,14 +29,17 @@ for (const viewport of VIEWPORTS) {
       const row = rowOf(title, page);
       await expect(row).toHaveCount(1);
       const project = row.getByRole('button', { name: /^(x{120}|A very long project)/ });
+      const titleBox = (await row.getByRole('button', { name: title, exact: true }).boundingBox())!;
+      expect(titleBox.width, `${title}: title squeezed`).toBeGreaterThan(40);
+      if (viewport.width < 640) {
+        await expect(project).toBeHidden();
+        continue;
+      }
       const rowBox = (await row.boundingBox())!;
       const projectBox = (await project.boundingBox())!;
       expect(projectBox.x + projectBox.width, `${title}: project link past row end`)
         .toBeLessThanOrEqual(rowBox.x + rowBox.width);
       expect(await project.evaluate((el) => el.scrollWidth > el.clientWidth), `${title}: label not truncated`).toBe(true);
-      // The title keeps room to be read beside the project.
-      const titleBox = (await row.getByRole('button', { name: title, exact: true }).boundingBox())!;
-      expect(titleBox.width, `${title}: title squeezed`).toBeGreaterThan(40);
     }
   });
 }

@@ -26,6 +26,7 @@ vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: mocks.
 vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: mocks.saveArtifactFile }));
 
 import { DeckExportMenu } from './DeckExportMenu';
+import { useDeckCopies } from './useDeckCopies';
 import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
@@ -35,15 +36,16 @@ const ALL = ['pdf', 'pptx', 'google-slides'];
 
 function Harness({ formats = ALL, chatLive = false, chatMessages = [], canStartCopy = true, startCopy, frameWindow }) {
   const iframeRef = { current: frameWindow === null ? null : { contentWindow: frameWindow } };
+  const copies = useDeckCopies({ chatTranscript: chatMessages && { conversationId: null, messages: chatMessages } });
   const deck = useDeckExport({
     artifact: DECK,
     workspace: { capabilities: { deckExports: formats } },
     iframeRef,
     chatLive,
-    chatMessages,
     canStartCopy,
     startCopy,
     countInChat: () => 0,
+    copies,
   });
   return <DeckExportMenu {...deck} />;
 }

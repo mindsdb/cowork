@@ -315,6 +315,8 @@
     "closePicker": "Anbieterauswahl schließen"
   },
   "agent": {
+    "runningInstead": "Stattdessen läuft {model}, bis dieses Modell verfügbar ist.",
+    "orgAdminOnly": "Nur Organisationsadministratoren können das ändern.",
     "modelRouter": "Modell-Router",
     "roles": {
       "planning": "Planungsmodell",

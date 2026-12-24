@@ -133,7 +133,6 @@ export function useSharedLiveApps({ projectId, refreshKey = null, onDuplicated, 
       title={duplicateDisclaimerTitle(pending)}
       message={destination ? `${duplicateDisclaimer(pending)} ${destination}` : duplicateDisclaimer(pending)}
       confirmLabel={t('rail.shared.duplicate')}
-      cancelLabel={t('common.cancel')}
       busy={busy}
       busyLabel={t('rail.shared.duplicating')}
       error={duplicateError}
@@ -192,7 +191,7 @@ export function SharedLiveApps({ projectId, refreshKey = null, onDuplicated }) {
       {showCard && (
         <RailCard title={sharedWithYouLabel()} defaultOpen>
           <section aria-label={sharedWithYouLabel()}>
-            {loadError && <p className="text-xs px-1 pb-0.5 text-danger">{loadError}</p>}
+            {loadError && <p className="text-sm px-1 pb-0.5 text-danger">{loadError}</p>}
             <ul className="m-0 p-0 list-none flex flex-col gap-0.5">
               {apps.map((app) => (
                 <li
@@ -203,7 +202,7 @@ export function SharedLiveApps({ projectId, refreshKey = null, onDuplicated }) {
                   <span className="inline-flex text-ink-4">{Ico.globe(14)}</span>
                   <span className="flex flex-col min-w-0">
                     <span className="text-sm text-ink truncate">{app.name}</span>
-                    <span className="text-xs leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{sharedByLine(app)}</span>
+                    <span className="text-sm leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{sharedByLine(app)}</span>
                   </span>
                   <SharedAppAction app={app} onChoose={choose} />
                 </li>

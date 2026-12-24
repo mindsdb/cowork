@@ -34,6 +34,8 @@ vi.mock('../../../platform/host', () => ({
 vi.mock('../artifact', () => ({ ArtifactViewer: () => null }));
 vi.mock('../../lib/artifactsStore', () => ({
   deleteArtifactAndSync: vi.fn(), noteArtifactCreated: vi.fn(), onArtifactRenamed: () => () => {},
+  onArtifactChanged: () => () => {}, onArtifactDeleted: () => () => {}, ARTIFACT_PUBLISH_FIELDS: [],
+  revalidate: vi.fn(() => Promise.resolve()), noteArtifactDeleted: vi.fn(),
 }));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 const toastAdd = vi.fn();
@@ -88,7 +90,7 @@ const renderRail = async (artifacts, { project = PROJECT, isStreaming = false } 
   fetchArtifacts.mockResolvedValue(artifacts);
   const view = render(<WorkingFolderBox project={project} isStreaming={isStreaming} />);
   if (artifacts.length) await screen.findByText(artifacts[0].title);
-  else await screen.findByText(/No artifacts yet/);
+  else await screen.findByText(/^Nothing yet$/);
   return view;
 };
 
@@ -255,7 +257,7 @@ describe('with live apps on', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Duplicate' }));
 
     expect(await screen.findByText('Duplicated from ana@example.com')).toBeInTheDocument();
-    expect(screen.queryByText(/No artifacts yet/)).toBeNull();
+    expect(screen.queryByText(/^Nothing yet$/)).toBeNull();
     expect(duplicateLiveApp).toHaveBeenCalledWith({ shareId: 's1', projectId: 'proj-1' });
   });
 

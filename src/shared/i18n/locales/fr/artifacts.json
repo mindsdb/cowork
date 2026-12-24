@@ -417,6 +417,8 @@
     "csvShownOfTotal": "Affichage des {count, number} premières lignes sur {total, number}."
   },
   "header": {
+    "expandColumn": "Agrandir",
+    "showChat": "Afficher la discussion",
     "showInFinder": "Afficher dans le Finder",
     "downloadPageOnly": "Télécharger la page seule",
     "showInFolder": "Afficher dans le dossier",
@@ -513,8 +515,6 @@
     "discardTitle": "Abandonner cette suggestion ?",
     "discardMessage": "La modification de l’agent reste dans l’historique de cet artefact, mais la suggestion est fermée et ne sera pas appliquée.",
     "discardFailed": "Impossible d’abandonner cette suggestion.",
-    "deleteTitle": "Supprimer l’artefact ?",
-    "deleteMessage": "« {title} » sera définitivement supprimé. Cette action est irréversible.",
     "changedElsewhere": "Cet artefact a changé. Recharger",
     "changePublished": "Publié",
     "frontendBeforePublish": "La page affiche les données avec lesquelles elle a été créée. Les données en direct arrivent une fois l’app publiée, dans quelques minutes.",
@@ -615,7 +615,6 @@
     "allModels": "Tous les modèles",
     "newComparison": "Nouvelle comparaison",
     "historyTitle": "Comparaisons",
-    "historySubtitle": "Consultez vos comparaisons de modèles passées.",
     "search": "Rechercher des prompts et des modèles",
     "modelFilter": "Modèle",
     "openComparison": "Ouvrir la comparaison : {title}",
@@ -987,5 +986,8 @@
     "linkSettingsHint": "Mot de passe et autres paramètres du lien",
     "moreSettings": "Plus de paramètres",
     "advancedSettings": "Paramètres avancés"
+  },
+  "column": {
+    "resize": "Redimensionner l’artefact"
   }
 }

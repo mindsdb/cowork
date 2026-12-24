@@ -141,6 +141,15 @@ describe('NewTaskPanel project folder availability', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  it('explains a project folder the Windows sandbox never reads', async () => {
+    const warning = "Windows keeps the sandbox out of .config, so Code tasks can't work in a project there.";
+    projectFolders.mockResolvedValue({ items: [{
+      ...present.items[0], inspection: { ...present.items[0].inspection, warning },
+    }] });
+    renderComposer();
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+  });
+
   it('does not create a task when the folder has gone missing by the time Start is pressed', async () => {
     const user = userEvent.setup();
     const onCreate = renderComposer();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countNonEmptyMemory, groupMemoryItems, scopeToApi } from './memoryTransform';
+import { countNonEmptyMemory, groupMemoryItems, scopeToApi, memorySummary } from './memoryTransform';
 
 describe('groupMemoryItems shared-resource metadata', () => {
   it('retains attribution and capabilities on grouped memory entries', () => {
@@ -84,4 +84,19 @@ describe('groupMemoryItems deployment rules', () => {
 
     expect(grouped.sections.map((section) => section.scope)).toEqual(['Global']);
   });
+});
+
+describe('memorySummary', () => {
+  it('reads as one plain line', () => {
+    expect(memorySummary('# Rules\n\n- Use **US dollars**. <!-- confidence:high -->\n1. Run `make`.\n> Weeks start on Monday.'))
+      .toBe('Use US dollars. Run make. Weeks start on Monday.');
+    expect(memorySummary('')).toBe('');
+    expect(memorySummary(null)).toBe('');
+  });
+});
+
+it('lists profile, rules and lessons first, then other categories by name', () => {
+  const items = ['zebra', 'lessons', 'apples', 'rules', 'profile'].map((category) => ({ scope: 'global', category, content: 'x' }));
+  expect(groupMemoryItems(items, []).sections[0].files.map((f) => f.category))
+    .toEqual(['profile', 'rules', 'lessons', 'apples', 'zebra']);
 });

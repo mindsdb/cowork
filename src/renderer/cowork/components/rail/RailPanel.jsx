@@ -6,11 +6,12 @@ import { useTranslation } from '../../../lib/i18n';
 
 // The side panel in chat and project detail: the shared SidePanel frame
 // (sized by the view's grid track when docked), holding the rail's sections,
-// which scroll as one.
+// which scroll as one. Spaced like the sidebar opposite it: 32px between
+// sections and 28px rows.
 export function RailPanel({ children, ...rest }) {
   return (
     <SidePanel floatWidth={320} {...rest}>
-      <div className="flex-1 min-h-0 flex flex-col gap-3 pt-3 px-4 pb-3 overflow-x-hidden overflow-y-auto">
+      <div className="rail-panel flex-1 min-h-0 flex flex-col gap-8 p-5 overflow-x-hidden overflow-y-auto">
         {children}
       </div>
     </SidePanel>

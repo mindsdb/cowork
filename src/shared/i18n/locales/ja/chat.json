@@ -89,7 +89,9 @@
       "openLinkTooltip": "アーティファクトのリンクを新しいタブで開きます",
       "updatedSeeBelow": "更新されました。最新バージョンは下にあります。",
       "previewThisVersion": "このバージョンをプレビュー",
-      "hideVersionPreview": "このバージョンを隠す"
+      "hideVersionPreview": "このバージョンを隠す",
+      "showing": "表示中",
+      "kindOpen": "{kind} · チャットの横に表示中"
     },
     "kinds": {
       "provider": "プロバイダー",
@@ -362,7 +364,6 @@
       "browserOff": "このタスクのブラウザをオフにする",
       "browserOn": "このタスクのブラウザをオンにする",
       "connectors": "コネクタ",
-      "connectorsHint": "オフにすると、このチャットの次のメッセージから適用されます。",
       "noConnectors": "コネクタはまだありません。{link}から追加できます。",
       "connectAppsAndData": "アプリとデータを接続",
       "enableConnector": "このチャットで{name}を有効にする",
@@ -506,14 +507,17 @@
     "duration": "所要時間：",
     "arguments": "引数",
     "code": "コード",
-    "args": "引数",
     "packages": "パッケージ：",
     "output": "出力",
     "stderr": "Stderr",
-    "hideArgs": "引数を非表示",
-    "showArgs": "引数を表示",
-    "hideCode": "コードを非表示",
-    "showCode": "コードを表示"
+    "showMore": "もっと見る",
+    "showLess": "折りたたむ",
+    "copyCode": "コードをコピー",
+    "copyArguments": "引数をコピー",
+    "copyOutput": "出力をコピー",
+    "copyStderr": "Stderrをコピー",
+    "copied": "コピーしました",
+    "copyFailed": "コピーできませんでした"
   },
   "figure": {
     "kinds": {
@@ -813,7 +817,6 @@
     "webPaneNote": "このペインに表示される内容と、ここで入力する内容（パスワードを含む）は、サイトとの送受信の際にCloudflareとMindsDBのブラウザサービスを経由します。{agent}が読み取ったページ内容とスクリーンショットは、このターンを処理するモデルプロバイダーに送信されます。",
     "unexpectedAddress": "ブラウザから予期しないアドレスが返されました。",
     "couldNotOpen": "ブラウザを開けませんでした。",
-    "hint": "このブラウザはあなたと{agent}で共有しています。クリックすると操作を引き継げます。",
     "reload": "ブラウザの表示を再読み込み",
     "tryAgain": "再試行",
     "slowTitle": "ブラウザの起動にいつもより時間がかかっています",
@@ -1039,7 +1042,8 @@
     "sent": "報告を受け付けました。",
     "failed": "報告を送信できませんでした。もう一度お試しください。",
     "rateLimited": "1日の報告上限に達しました。後でもう一度お試しください。",
-    "retryAt": "1日の報告上限に達しました。{when, date, short} {when, time, short} 以降にもう一度お試しください。"
+    "retryAt": "1日の報告上限に達しました。{when, date, short} {when, time, short} 以降にもう一度お試しください。",
+    "confirmTitle": "このコンテンツを報告しますか？"
   },
   "voiceFeed": {
     "title": "音声のアクティビティ",

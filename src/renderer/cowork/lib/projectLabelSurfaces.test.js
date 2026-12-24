@@ -47,7 +47,7 @@ const SURFACES = [
   // project object to hand `projectLabel`. `projectLabelByName` resolves them.
   ['skills scope picker + row + detail', 'cowork/views/SkillsView.jsx'],
   ['rail context card heading', 'cowork/components/rail/ContextCard.jsx'],
-  ['utilities / memory headings', 'cowork/views/UtilitiesView.jsx'],
+  ['memory headings', 'cowork/views/MemoriesView.jsx'],
   // Found only by running the rules across the whole renderer rather than
   // across the list itself.
   ['schedule task modal picker', 'cowork/components/schedule/ScheduleTaskModal.jsx'],

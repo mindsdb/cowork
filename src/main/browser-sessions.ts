@@ -89,7 +89,8 @@ export interface TabView {
   /** Waits for the page to react to the step `act` just ran. Never throws;
       abortInput ends it. */
   settleAfterStep(): Promise<void>;
-  screenshot(annotate: boolean, quality: number): Promise<Screenshot>;
+  /** With `element`, a close-up of that element. */
+  screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
@@ -465,9 +466,9 @@ export class BrowserSessions {
     });
   }
 
-  screenshot(id: string, annotate: boolean, quality: number): Promise<Screenshot> {
+  screenshot(id: string, annotate: boolean, quality: number, element?: number): Promise<Screenshot> {
     const session = this.ensure(id);
-    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality)));
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality, element)));
   }
 
   /** POST /sessions/{id}/control: the agent hands the browser to the person,

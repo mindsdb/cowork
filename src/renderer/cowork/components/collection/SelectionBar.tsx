@@ -1,13 +1,14 @@
-// The bar a collection shows in select mode (ENG-4937):
+// The bar a collection shows in select mode (ENG-4937), in place of its
+// toolbar's controls:
 //
-//   [☐] 3 selected · Clear  ……………  [Move to project] [Delete] [Done]
+//   [☐] 3 selected · Clear  ……………  [Move to project] [Delete] | Done
 //
 // The box selects every item shown, or clears when all are; it reads
 // indeterminate while only some are. Actions get the selected ids; an action
 // with nothing selected is disabled rather than hidden, so the bar keeps its
-// shape. It sticks to the top of the page's scroll area, so it stays in reach
-// while the person scrolls a long list. Pages pass their margins in
-// `className`, matching the list below it.
+// shape. It is a plain row the height of the toolbar it replaces, not a card
+// of its own, so entering select mode doesn't stack a third box above the
+// list. Pages pass their margins in `className`.
 
 import type { ReactNode } from 'react';
 import Button from '../ui/Button';
@@ -40,8 +41,7 @@ export function SelectionBar({ selection, actions, className }: SelectionBarProp
       role="toolbar"
       aria-label={t('ui.selection.toolbar')}
       className={cn(
-        'sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-card border border-solid border-line bg-surface px-3 py-2',
-        '[box-shadow:var(--sh-1,0_1px_2px_rgba(0,0,0,0.06))]',
+        'flex min-h-[34px] flex-wrap items-center gap-2',
         className,
       )}
     >
@@ -53,7 +53,7 @@ export function SelectionBar({ selection, actions, className }: SelectionBarProp
         onCheckedChange={() => selection.toggleAll()}
         aria-label={state === 'all' ? t('ui.selection.clearAll') : t('ui.selection.selectAll')}
       />
-      <span className="font-body text-sm text-ink" aria-live="polite">
+      <span className="font-body text-base font-medium text-ink" aria-live="polite">
         {t('ui.selection.count', { count: selection.count })}
       </span>
       {!none && (
@@ -71,6 +71,7 @@ export function SelectionBar({ selection, actions, className }: SelectionBarProp
           {action.icon}{action.label}
         </Button>
       ))}
+      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
       <Button size="sm" variant="subtle" onClick={selection.stop}>{t('ui.selection.done')}</Button>
     </div>
   );

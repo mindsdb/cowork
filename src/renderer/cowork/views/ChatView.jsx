@@ -49,12 +49,18 @@ import { ScratchpadModal } from '../components/thinking/ScratchpadModal';
 import ContextFileModal from '../components/project/ContextFileModal';
 import { ProgressBox, WorkingFolderBox, ContextBox, RailPanel, RailToggle } from '../components/rail';
 import { ArtifactViewer } from '../components/artifact';
+import ArtifactColumn from '../components/artifact/ArtifactColumn';
+import { isSameArtifact } from '../components/artifact/artifactSameness';
+import { useArtifactBesideChat } from '../components/artifact/useArtifactBesideChat';
+import { useDeckCopies } from '../components/artifact/export/useDeckCopies';
 import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePreview';
 import DocCard from '../components/doc/DocCard';
 import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
+import { useDockedPanelOpen } from '../lib/dockedPanels';
 import { docGridColumns } from '../components/doc/docLayout';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
+import { useSideColumnLayout } from '../components/layout/useSideColumnLayout';
 import SkillCard, { SkillModal } from '../components/SkillCard';
 import ConnectorDraftCard from '../components/ConnectorDraftCard';
 import AskUserCard from '../components/AskUserCard';
@@ -673,7 +679,7 @@ export function artifactStepToCard(step, projectPath) {
 //
 // `latestInline` and `messageIndex` fold an inline card a later one shows
 // again (latestInlineArtifactByKey): one live frame per artifact.
-function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, activeDocId = null, latestInline = null, messageIndex = null, onInlineSubmit = null }) {
+function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, activeDocId = null, activeArtifact = null, latestInline = null, messageIndex = null, onInlineSubmit = null }) {
   const artifacts = steps?.filter((s) => s.badge === 'Artifact') || [];
   if (artifacts.length === 0) return null;
   return (
@@ -691,6 +697,7 @@ function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, acti
             onOpen={onOpen}
             onShare={onShare}
             live={live}
+            active={isSameArtifact(card, activeArtifact)}
             inlineSuperseded={isSupersededInline(latestInline, s.data, messageIndex, s.id)}
             onInlineSubmit={onInlineSubmit}
           />
@@ -1159,7 +1166,7 @@ async function openArtifactCard(artifact, { orgMode, deleted, onOpen, view = nul
   return openArtifactInDefaultApp(artifact, { orgMode, deleted });
 }
 
-export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, active = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -1368,9 +1375,12 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       label: versionOpen ? t('chatView.artifactCard.hideVersionPreview') : t('chatView.artifactCard.previewThisVersion'),
       onClick: () => setVersionOpen((v) => !v),
     }
+    : !deleted && active && openTarget === 'preview'
+      ? { label: t('chatView.artifactCard.showing'), onClick: handleOpen, disabled: true }
     : !deleted && primaryAction
       ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
       : null;
+  const kindText = artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact');
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
   /*
    * A widget is a control in the conversation, not a deliverable: its live
@@ -1445,6 +1455,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           ? artifact.title
           : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
       className={cn('railed chat-artifact-card', framed && 'is-inline')}
+      data-active={active || undefined}
       data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
       data-testid={superseded ? 'artifact-inline-superseded' : undefined}
     >
@@ -1481,7 +1492,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
               >{t('chatView.artifactCard.updatedSeeBelow')}</button>
             </Tooltip>
           ) : (
-            <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
+            <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : kindText}</span>
           )}
           {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
         </span>
@@ -2816,9 +2827,10 @@ export default function ChatView({
   onAddQueuedToTask,
   onMoveAddonToQueue,
   onResendQueued,
-  // `{ artifact, tabId? }`: a doc to open beside this chat as it shows, then `onDocDocked`.
-  dockDoc = null,
-  onDocDocked,
+  // `{ artifact, tabId?, view? }`: a doc or an artifact to open beside this
+  // chat as it shows, then `onItemDocked`.
+  dockItem = null,
+  onItemDocked,
   agentLabel,
   // Conversation ids the server currently has an active producer for
   // (App.jsx's cross-client sync feed). Used to decide whether an
@@ -2856,7 +2868,7 @@ export default function ChatView({
   const scrollRef = useRef(null);
   const { isNarrow, paneFloats, isMobile } = useBreakpoint();
   // Wide: inline grid column. Narrow: fixed overlay from the right.
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, toggleRail] = useDockedPanelOpen();
   const [railNarrowOpen, setRailNarrowOpen] = useState(false);
   // Composer prefill — set by clicking Edit on a user message, or by this
   // task's entry in App.jsx's `composerRedirects` (a question appeared while
@@ -2913,52 +2925,87 @@ export default function ChatView({
   /* The project-relative path of a generated image open in the file viewer
      (ENG-4024). null = closed. */
   const [openImagePath, setOpenImagePath] = useState(null);
-  // Inline ArtifactCard → viewer. HTML artifacts open in the sandboxed
-  // iframe modal; text artifacts (.md/.txt/.csv) open the same viewer
-  // but render via the inline text path (no iframe, no OS handoff).
-  // Anything else still routes through the Electron OS handler via
-  // openPath inside the card.
+  // The artifact in the modal viewer, which only a comparison pane uses.
   const [previewArt, setPreviewArt] = useState(null);
   const isStreaming = task.messages.some((m) => m.role === '_streaming');
-  // The doc open beside the chat. A doc the agent creates in this
-  // conversation opens here the moment it exists. A comparison pane has no
-  // right-hand column, so no doc opens there.
+  // The chat's right-hand column holds a doc or an artifact, never both. A
+  // comparison pane has no column: its cards keep the modal viewer.
+  const artifactSide = useArtifactBesideChat({ taskId: task?.id, renamedFrom: task?.renamedFrom, enabled: !pane });
+  const artifactItemRef = useRef(null);
+  useInsertionEffect(() => {
+    artifactItemRef.current = artifactSide.item;
+  });
+  // A doc the agent creates or edits opens by itself, unless an artifact holds
+  // the column (it may have unsaved text).
   const docSide = useDocBesideChat({
     taskId: task?.id, projectId: project?.id, streaming: isStreaming, onSend, enabled: !pane,
+    canAutoOpen: () => !artifactItemRef.current,
   });
-  // A doc the app brought this chat up for ("Edit with agent" or Open chat on
-  // a doc from the library) opens beside it, once.
-  const openDocBeside = docSide.open;
+  const sideOpen = !!(docSide.doc || artifactSide.item);
+  const sideInGrid = sideOpen && !isNarrow;
+  const sideLayout = useSideColumnLayout({ taskId: task?.id, renamedFrom: task?.renamedFrom, occupied: sideOpen });
+  // Every doc and artifact open goes through these, so the shown artifact's
+  // unsaved-text guard runs first, and the doc closes only once it lets go.
+  // A floating rail closes too: it would cover what it put in the column.
+  const openDocInColumn = (artifact, opts) => {
+    setRailNarrowOpen(false);
+    artifactSide.leave(() => docSide.open(artifact, opts));
+  };
+  const openArtifactInColumn = (artifact, opts = {}) => {
+    setRailNarrowOpen(false);
+    artifactSide.open(artifact, {
+      ...opts,
+      onLeft: docSide.doc ? () => docSide.close({ dismiss: false }) : undefined,
+    });
+  };
+  // A doc or an artifact the app brought this chat up for ("Edit with agent",
+  // Open chat from the library) opens beside it, once.
+  const entryRef = useRef(null);
+  useInsertionEffect(() => {
+    entryRef.current = { openDocInColumn, openArtifactInColumn, closeDoc: docSide.close };
+  });
+  // Never both in one commit; should it happen, the artifact keeps the column.
   useEffect(() => {
-    if (!dockDoc) return;
-    openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
-    onDocDocked?.();
-  }, [dockDoc, openDocBeside, onDocDocked]);
+    if (artifactSide.item && docSide.doc) entryRef.current.closeDoc({ dismiss: false });
+  }, [artifactSide.item, docSide.doc]);
+  useEffect(() => {
+    if (!dockItem) return;
+    if (isDocArtifact(dockItem.artifact)) entryRef.current.openDocInColumn(dockItem.artifact, { tabId: dockItem.tabId });
+    else entryRef.current.openArtifactInColumn(dockItem.artifact, { view: dockItem.view || null });
+    onItemDocked?.();
+  }, [dockItem, onItemDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
   // per click), for the viewer to open on the same place.
   const [previewViewRequest, setPreviewViewRequest] = useState(null);
+  // The card already filters: it only calls onOpen for previewable types.
   const handleArtifactOpen = (artifact, { view = null } = {}) => {
     if (isDocArtifact(artifact)) {
-      docSide.open(artifact);
+      openDocInColumn(artifact);
       return;
     }
-    // The card already filters: it only calls onOpen for previewable
-    // types (HTML / md / txt / csv). Dispatch straight to the viewer.
-    setPreviewShare(null);
-    setPreviewViewRequest(view ? { view } : null);
-    setPreviewArt(artifact);
+    if (pane) {
+      setPreviewShare(null);
+      setPreviewViewRequest(view ? { view } : null);
+      setPreviewArt(artifact);
+      return;
+    }
+    openArtifactInColumn(artifact, { view });
   };
   const handleArtifactShare = (artifact) => {
     // A doc shares from its own pane, which knows the page follows its edits.
     if (isDocArtifact(artifact)) {
-      docSide.open(artifact);
+      openDocInColumn(artifact);
       return;
     }
-    setPreviewShare({});
-    setPreviewViewRequest(null);
-    setPreviewArt(artifact);
+    if (pane) {
+      setPreviewShare({});
+      setPreviewViewRequest(null);
+      setPreviewArt(artifact);
+      return;
+    }
+    openArtifactInColumn(artifact, { share: true, shareEntry: 'chat_card' });
   };
   // The skill draft open in its preview (a step row click). null = closed.
   const [previewSkill, setPreviewSkill] = useState(null);
@@ -3104,6 +3151,9 @@ export default function ChatView({
     return () => dropHandBack(shownBrowserRef.current);
   }, [task.id]);
   const liveBrowserId = browserSessionIdIn(streamingMsg?.steps);
+  const latestBrowserId = latestBrowserSessionIdIn(visibleMessages, streamingMsg);
+  // The browser a hand-over card, or a Done waiting for its viewer, is about.
+  const handOverBrowserId = liveBrowserId || latestBrowserId;
   /* With Only show the browser when I'm needed on (Settings, the default),
      the pane doesn't open while the agent browses: only when it's the
      person's turn, a card the browser asks them (a held step to approve, a
@@ -3111,9 +3161,7 @@ export default function ChatView({
      new one opens it again. The browser button opens it at any time. */
   const { onlyWhenNeeded } = useBrowserPrefs();
   const personsTurnId = (streamingMsg?.steps || []).find(isPersonsBrowserTurn)?.data?.question_id || null;
-  const personsTurnBrowserId = personsTurnId
-    ? (liveBrowserId || latestBrowserSessionIdIn(visibleMessages, streamingMsg))
-    : null;
+  const personsTurnBrowserId = personsTurnId ? handOverBrowserId : null;
   useEffect(() => {
     if (browserOn && liveBrowserId && !onlyWhenNeeded) setShownBrowserId(liveBrowserId);
   }, [browserOn, liveBrowserId, task.id, onlyWhenNeeded]);
@@ -3123,7 +3171,35 @@ export default function ChatView({
     setShownBrowserId(personsTurnBrowserId);
     setBrowserMinimized(false);
   }, [browserOn, onlyWhenNeeded, personsTurnId, personsTurnBrowserId, task.id]);
-  const viewable = (sessionId) => !!sessionId && (browserOn || sessionId === liveBrowserId);
+  const viewable = (sessionId) => (host.isWeb || host.supportsInAppBrowser)
+    && !!sessionId && (browserOn || sessionId === liveBrowserId);
+  /* An explicit request to see the browser takes the column, through the shown
+     artifact's unsaved-text guard. `leave` never says that the person kept
+     the text, so a hand-back waiting for a viewer ends as soon as the prompt
+     is up: nothing else would end it if they stay. If they discard the text
+     instead, the browser shows and its Done can be clicked again. */
+  const takeColumnForBrowser = (show, sessionId = handOverBrowserId) => {
+    let left = false;
+    artifactSide.leave(() => {
+      left = true;
+      if (docSide.doc) docSide.close({ dismiss: false });
+      show();
+    });
+    if (!left) dropHandBack(sessionId);
+  };
+  const showRequestedBrowser = (sessionId) => {
+    const show = () => {
+      setShownBrowserId(sessionId);
+      setBrowserRetry((n) => n + 1);
+    };
+    if (viewable(sessionId)) takeColumnForBrowser(show, sessionId);
+    else show();
+  };
+  // The latest render's functions, for the effect below and the memoized hand-over context.
+  const takeColumnRef = useRef({ takeColumnForBrowser, showRequestedBrowser });
+  useInsertionEffect(() => {
+    takeColumnRef.current = { takeColumnForBrowser, showRequestedBrowser };
+  });
   // A request (a voice call's show_browser or browser_done) applies once:
   // coming back to the task later doesn't open the pane again. Like the
   // hand-over card's, it asks a pane that gave up on its viewer to try again.
@@ -3132,19 +3208,19 @@ export default function ChatView({
     if (browserRequest?.taskId !== task.id || !browserRequest.sessionId) return;
     if (appliedBrowserRequestRef.current === browserRequest.at) return;
     appliedBrowserRequestRef.current = browserRequest.at;
-    setShownBrowserId(browserRequest.sessionId);
-    setBrowserRetry((n) => n + 1);
+    takeColumnRef.current.showRequestedBrowser(browserRequest.sessionId);
   }, [browserRequest, task.id]);
   /* Show browser on the web shows the pane at once: the start page while the
      task's browser opens (`openingBrowser`), then that browser, on the blank
      tab it opened (`blankOpenedId`). */
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
-  // A doc open beside the chat holds the right-hand column; the browser pane,
-  // in any of its states, comes back when the doc closes.
-  const docHoldsColumn = Boolean(docSide.doc);
-  const browserOpen = !pane && !docHoldsColumn && (host.isWeb || host.supportsInAppBrowser) && viewable(shownBrowserId);
-  const openingBrowserOpen = !pane && !docHoldsColumn && openingBrowser && !browserOpen && host.isWeb;
+  // A doc or an artifact beside the chat holds the right-hand column (also
+  // under the narrow sheet, where the native browser view must turn off). The
+  // browser pane comes back when it closes, or when the person asks for the
+  // browser (takeColumnForBrowser); it never takes the column by itself.
+  const browserOpen = !pane && !sideOpen && viewable(shownBrowserId);
+  const openingBrowserOpen = !pane && !sideOpen && openingBrowser && !browserOpen && host.isWeb;
   /* The top-right Show browser icon, in a task whose browser is off or could
      not open: a blank page that asks where to go. The real pane takes its
      place as soon as the turn's Browser step arrives. */
@@ -3160,7 +3236,7 @@ export default function ChatView({
     setBlankBrowser(false);
   }
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
-  const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
+  const blankBrowserOpen = !pane && !sideOpen && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
   // On the web the rail docks beside the conversation only when the
   // conversation keeps its full reading width next to it; otherwise it opens
@@ -3303,11 +3379,10 @@ export default function ChatView({
       window.visualViewport?.removeEventListener('resize', keepTop);
     };
   }, [phoneBrowserExpanded]);
-  /* The inline pane holds the right-hand column, where a docked rail would
-     go, so the rail and its Expand button step aside. A rail that floats
-     opens over the pane instead. */
-  const railHidden = browserPaneOpen && !paneFloats && !railFloats;
-  const latestBrowserId = latestBrowserSessionIdIn(visibleMessages, streamingMsg);
+  /* The inline browser pane, a doc or an artifact holds the right-hand
+     column, where a docked rail would go, so the rail and its toggle
+     step aside. A rail that floats opens over them instead. */
+  const railHidden = !railFloats && (sideOpen || (browserPaneOpen && !paneFloats));
   // Always there where a browser can show: the browser Anton last used here,
   // or the blank page.
   // Only while the shared browser is on for this task (Settings, beta, and the task's own switch).
@@ -3346,7 +3421,7 @@ export default function ChatView({
       onOpenTaskBrowser={onOpenTaskBrowser}
     />
   ) : null;
-  const openBrowserFromShortcut = () => {
+  const showTaskBrowser = () => {
     setBrowserMinimized(false);
     if (viewable(latestBrowserId)) {
       setShownBrowserId(latestBrowserId);
@@ -3369,6 +3444,7 @@ export default function ChatView({
     };
     openUrlInTask(null).then((id) => { if (!id) fallBack(); }, fallBack);
   };
+  const openBrowserFromShortcut = () => takeColumnForBrowser(showTaskBrowser);
   const closeBrowserPanel = () => {
     // A closed pane shows this browser no more: a hand-back waiting for its viewer ends.
     dropHandBack(shownBrowserId);
@@ -3485,8 +3561,10 @@ export default function ChatView({
     if (opensBrowserPane(step)) {
       const sessionId = step.data?.sessionId || latestBrowserId;
       if (viewable(sessionId)) {
-        setShownBrowserId(sessionId);
-        setBrowserMinimized(false);
+        takeColumnForBrowser(() => {
+          setShownBrowserId(sessionId);
+          setBrowserMinimized(false);
+        });
       }
       return;
     }
@@ -3702,11 +3780,6 @@ export default function ChatView({
   }, [streamingMsg]);
 
   const deleteInFlight = deletingTurnMessageId != null;
-  /* The hand-over card's browser, pane and carry-on (components/HandOverCard).
-     A turn that ended while the person held the browser carries on from the
-     card's Done, continue as from the browser's Done (onBrowserControl), and
-     only once: the flag that would send it again is cleared first. */
-  const handOverBrowserId = liveBrowserId || latestBrowserId;
   /* A Done that waits for the pane's viewer is for the hand-over open when
      it was asked for, and a voice call's browser_done has no card to end its
      wait. So the wait ends when that hand-over is answered mid-turn (the
@@ -3731,15 +3804,21 @@ export default function ChatView({
     if (before.taskId === task.id && !before.streaming && isStreaming) dropHandBack(handOverBrowserId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.id, isStreaming]);
+  /* The hand-over card's browser, pane and carry-on (components/HandOverCard).
+     A turn that ended while the person held the browser carries on from the
+     card's Done, continue as from the browser's Done (onBrowserControl), and
+     only once: the flag that would send it again is cleared first. */
   const handOverValue = useMemo(() => ({
     sessionId: handOverBrowserId,
     paneShown: browserOpen && !browserMinimized,
     openBrowser: () => {
-      setBrowserMinimized(false);
       if (viewable(handOverBrowserId)) {
-        setShownBrowserId(handOverBrowserId);
-        // A pane that already gave up on its viewer asks again, so the hand-back gets one or ends.
-        setBrowserRetry((n) => n + 1);
+        takeColumnRef.current.takeColumnForBrowser(() => {
+          setBrowserMinimized(false);
+          setShownBrowserId(handOverBrowserId);
+          // A pane that already gave up on its viewer asks again, so the hand-back gets one or ends.
+          setBrowserRetry((n) => n + 1);
+        });
       } else {
         // No pane shows this browser here: a hand-back waiting for its viewer ends.
         dropHandBack(handOverBrowserId);
@@ -3762,6 +3841,8 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  // Owned here, not by the column: a deck's copy goes on after the column closes.
+  const deckCopies = useDeckCopies({ chatTranscript });
   const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
   const mobileNavigation = connectFormNavigation
     ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
@@ -3787,9 +3868,9 @@ export default function ChatView({
       // row past the container — the scroll bar never appears. 1fr forces
       // the row to fill the container height so the inner overflowY can
       // create a real scroll context.
-      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${docSide.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
-      // A doc open beside the chat takes the right column (the rail steps aside).
-      style={docSide.doc && !isNarrow ? { gridTemplateColumns: docGridColumns(docSide.share, docSide.expanded) } : undefined}
+      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
+      // A doc or an artifact beside the chat takes the right column (the rail steps aside).
+      style={sideInGrid ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) } : undefined}
     >
       <OrbitProvider
         canvasRef={convRef}
@@ -3891,11 +3972,11 @@ export default function ChatView({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  // Match the breadcrumb links (Crumb = 13px) — this is the
+                  // Match CrumbCurrent's type and padding — this is the
                   // current crumb, so it's a CrumbCurrent sibling in every
                   // way but its interactivity (click opens the task menu,
                   // dbl-click edits), hence not the component itself.
-                  className="flex-1 min-w-0 font-sans font-medium text-13 tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-1 min-w-0 font-sans font-medium text-base tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <span
@@ -3917,7 +3998,7 @@ export default function ChatView({
                       setSettingsOpen((v) => !v);
                     }
                   }}
-                  className="font-sans font-medium text-13 tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
+                  className="sm:px-1.5 sm:py-0.5 font-sans font-medium text-base tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
                 >{task.title}</span>
               )}
               {task.pinned && !titleEditing && (
@@ -3967,7 +4048,7 @@ export default function ChatView({
             {!railHidden && (
               <RailToggle
                 open={effectiveRailOpen || railOverlayOpen}
-                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
+                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : toggleRail()}
                 className="chat-rail-toggle"
               />
             )}
@@ -4797,11 +4878,12 @@ export default function ChatView({
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
                       onOpen={handleArtifactOpen}
                       onShare={handleArtifactShare}
+                      active={isSameArtifact(normalizeArtifactRecord(m.artifact, artifactProjectPath), artifactSide.item?.artifact)}
                       inlineSuperseded={isSupersededInline(latestInlineArtifact, m.artifact, i, MESSAGE_CARD_SLOT)}
                       onInlineSubmit={handleInlineSubmit}
                     />
                   )}
-                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} latestInline={latestInlineArtifact} messageIndex={i} onInlineSubmit={handleInlineSubmit} />
+                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} activeArtifact={artifactSide.item?.artifact} latestInline={latestInlineArtifact} messageIndex={i} onInlineSubmit={handleInlineSubmit} />
                   <StepSkills steps={m.steps} latestByKey={latestSkillCardByKey} messageIndex={i} projectName={project?.name} />
                   <StepConnectorDrafts steps={m.steps} onConnect={onConnectCustomConnector} />
                   {(() => {
@@ -4933,7 +5015,7 @@ export default function ChatView({
                     <StreamCursor />
                   </div>
                 )}
-                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} live latestInline={latestInlineArtifact} messageIndex={visibleMessages.length} onInlineSubmit={handleInlineSubmit} />
+                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} activeArtifact={artifactSide.item?.artifact} live latestInline={latestInlineArtifact} messageIndex={visibleMessages.length} onInlineSubmit={handleInlineSubmit} />
                 <StepSkills steps={streamingMsg.steps} latestByKey={latestSkillCardByKey} messageIndex={visibleMessages.length} projectName={project?.name} />
                 <StepConnectorDrafts steps={streamingMsg.steps} onConnect={onConnectCustomConnector} />
               </AnswerTurn>
@@ -4967,12 +5049,12 @@ export default function ChatView({
             transcript's mask, not a gradient overlay: an overlay read as a
             dark band over the gravity field, while a mask fades the content
             itself and holds over any backdrop. */}
-        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute left-10 right-10 max-sm:left-3.5 max-sm:right-3.5 bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
+        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute inset-x-[var(--chat-gutter)] bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
           {/* Queued-messages strip — pills with each waiting prompt
               + a × to drop it. The pills cross-fade in/out so the
               transition between queue states reads as deliberate. */}
           {shownQueue.length > 0 && (
-            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] shadow-[0_8px_24px_rgba(0,0,0,0.10)] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
+            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
               <div className="section-label text-accent flex items-center gap-1.5">
                 <span className="pulse-dot w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" />
                 {t('chatView.queue.status', { count: shownQueue.length, agent: agentLabel || 'Anton' })}
@@ -5106,8 +5188,21 @@ export default function ChatView({
           }}
         />
       )}
-      {docSide.doc && (
-        <DocColumn side={docSide} narrow={isNarrow} areaRef={chatRef} />
+      {docSide.doc && !artifactSide.item && (
+        <DocColumn side={docSide} layout={sideLayout} narrow={isNarrow} areaRef={chatRef} />
+      )}
+      {artifactSide.item && (
+        <ArtifactColumn
+          side={artifactSide}
+          layout={sideLayout}
+          narrow={isNarrow}
+          areaRef={chatRef}
+          streaming={isStreaming}
+          conversationId={task?.id || null}
+          onInlineSubmit={handleInlineSubmit}
+          onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
+          deckCopies={deckCopies}
+        />
       )}
       <RailPanel
         /* Narrow: floats over the chat and slides in from the right.
@@ -5116,7 +5211,7 @@ export default function ChatView({
            screen, the docked rail steps aside rather than add a third grid
            track. A floating rail takes no track, so it still opens. */
         floating={railFloats}
-        open={effectiveRailOpen && !railHidden && !docSide.doc}
+        open={effectiveRailOpen && !railHidden}
         // `hidden` goes last, so it wins over the panel's own display.
         className={cn('chat-rail-aside', railFloats ? 'transition-transform duration-layout ease-out' : 'transition-opacity duration-layout ease-[ease]', railHidden && 'hidden')}
         style={railFloats ? {
@@ -5124,8 +5219,8 @@ export default function ChatView({
         } : {
           visibility: effectiveRailOpen ? 'visible' : 'hidden',
           opacity: effectiveRailOpen ? 1 : 0,
-          // The doc open beside the chat holds this column.
-          ...(docSide.doc ? { display: 'none' } : null),
+          // A doc or an artifact beside the chat holds this column.
+          ...(sideOpen ? { display: 'none' } : null),
         }}
       >
         {/* Close row only where no titlebar holds the panel toggle: on a
@@ -5152,7 +5247,9 @@ export default function ChatView({
           isStreaming={isStreaming}
           conversationId={task?.id || null}
           onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
-          onOpenDoc={docSide.open}
+          // A floating rail closes once it has put something in the column.
+          onOpenDoc={openDocInColumn}
+          onShowArtifact={openArtifactInColumn}
         />
         <ContextBox
           projects={projects}
@@ -5218,9 +5315,7 @@ export default function ChatView({
         onClose={() => setOpenImagePath(null)}
       />
 
-      {/* Inline ArtifactCard viewer — same modal the Live artifacts
-          page and the Working folder card use. The card only routes
-          HTML here; non-HTML opens straight in the OS via openPath. */}
+      {/* The comparison pane's cards open this modal: it has no column. */}
       <ArtifactViewer
         open={!!previewArt}
         artifact={previewArt}

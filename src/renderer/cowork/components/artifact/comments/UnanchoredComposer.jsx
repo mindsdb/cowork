@@ -68,8 +68,8 @@ export function UnanchoredComposer({
   return (
     <div
       className="relative shrink-0 flex flex-col bg-surface rounded-2xl
-        border-[0.5px] border-[rgba(39,39,42,0.15)]
-        focus-within:border-[rgba(39,39,42,0.3)] transition-colors"
+        border border-solid border-line
+        focus-within:border-line-2 transition-colors"
       {...attachments.dropHandlers}
     >
       <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
@@ -101,7 +101,7 @@ export function UnanchoredComposer({
             'w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
             'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
             canSend
-              ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
+              ? 'bg-[var(--accent-solid)] text-[var(--accent-solid-ink)] opacity-100 cursor-pointer'
               : 'bg-transparent text-ink opacity-45 cursor-default',
           ].join(' ')}
         >

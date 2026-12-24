@@ -23,7 +23,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import install_opener
+from urllib.request import install_opener, urlopen
 import zipfile
 
 from cryptography import x509
@@ -56,8 +56,8 @@ def wheel(name="cowork_server", version="1.0.0", requirements=(), contract=CONTR
     return archive.getvalue()
 
 
-def metadata(data):
-    return json.dumps({"info": {"version": "1.0.0"}, "urls": [{"filename": "cowork_server-1.0.0-py3-none-any.whl", "url": "https://files.pythonhosted.org/server.whl", "digests": {"sha256": hashlib.sha256(data).hexdigest()}}]}).encode()
+def metadata(data, version="1.0.0"):
+    return json.dumps({"info": {"version": version}, "urls": [{"filename": f"cowork_server-{version}-py3-none-any.whl", "url": "https://files.pythonhosted.org/server.whl", "digests": {"sha256": hashlib.sha256(data).hexdigest()}}]}).encode()
 
 
 def source_project(directory, name, requirements=()):
@@ -505,41 +505,88 @@ class ReleaseTests(unittest.TestCase):
 
 class TrustTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}))
         self.addCleanup(install_opener, None)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
+
+    def bundle_args(self, path):
+        return ["--ca-file", str(path), "--ca-sha256", hashlib.sha256(path.read_bytes()).hexdigest()]
 
     def test_bundled_roots_verify_a_server_the_platform_does_not_know(self):
         bundled = tls_authority(self.directory, "bundled")
         with https_server(bundled) as url:
             with self.assertRaisesRegex(URLError, "CERTIFICATE_VERIFY_FAILED"):
                 installer.download(url)
-            installer.trust_bundled_roots(bundled["root"])
+            installer.trust_bundled_roots(bundled["root"].read_bytes())
             self.assertEqual(installer.download(url), b"release bytes")
 
-    def test_platform_roots_still_verify_beside_the_bundle(self):
-        # SSL_CERT_FILE stands in for the platform's roots: OpenSSL's default
-        # paths read it everywhere, Windows included. A fix that passed the
-        # bundle as create_default_context(cafile=...) would drop it.
-        platform, bundled = tls_authority(self.directory, "platform"), tls_authority(self.directory, "bundled")
-        with patch.dict(os.environ, {"SSL_CERT_FILE": str(platform["root"])}), https_server(platform) as url:
-            installer.trust_bundled_roots(bundled["root"])
+    def test_windows_adds_the_native_store_beside_the_bundle(self):
+        native, bundled = tls_authority(self.directory, "native"), tls_authority(self.directory, "bundled")
+
+        def load_store(context):
+            context.load_verify_locations(cafile=native["root"])
+
+        with patch.object(os, "name", "nt"), patch.object(ssl.SSLContext, "load_default_certs", load_store):
+            installer.trust_bundled_roots(bundled["root"].read_bytes())
+        with https_server(native) as url:
             self.assertEqual(installer.download(url), b"release bytes")
 
     def test_an_unrelated_root_or_a_wrong_host_still_fails(self):
         trusted, unrelated = tls_authority(self.directory, "trusted"), tls_authority(self.directory, "unrelated")
         wrong_host = tls_authority(self.directory, "wrong-host", host="example.invalid")
-        for bundled, server, reason in ((trusted, unrelated, "unable to get local issuer"), (wrong_host, wrong_host, "mismatch")):
-            with self.subTest(reason=reason), https_server(server) as url:
-                installer.trust_bundled_roots(bundled["root"])
-                with self.assertRaisesRegex(URLError, f"CERTIFICATE_VERIFY_FAILED.*{reason}"):
+        # OpenSSL reports an unknown issuer (20) or an IP address mismatch (64).
+        for bundled, server, code in ((trusted, unrelated, 20), (wrong_host, wrong_host, 64)):
+            with self.subTest(verify_code=code), https_server(server) as url:
+                with patch.object(os, "name", "posix"), patch.dict(os.environ, {"SSL_CERT_FILE": str(unrelated["root"])}):
+                    installer.trust_bundled_roots(bundled["root"].read_bytes())
+                with self.assertRaises(URLError) as error:
                     installer.download(url)
+                self.assertIsInstance(error.exception.reason, ssl.SSLCertVerificationError)
+                self.assertEqual(error.exception.reason.verify_code, code)
+
+    def test_cli_rejects_an_unverified_or_replaced_bundle_before_installation(self):
+        roots = tls_authority(self.directory, "original")["root"]
+        args = self.bundle_args(roots)
+        roots.write_bytes(tls_authority(self.directory, "replacement")["root"].read_bytes())
+        for flags in (args, args[:2], args[2:]):
+            argv = ["installer", *flags, "--", "tool", "install", "cowork-server==1.0.0"]
+            with self.subTest(flags=flags), patch.object(sys, "argv", argv), patch.object(installer, "install") as install:
+                self.assertEqual(installer.main(), 1)
+                install.assert_not_called()
+
+    def test_managed_root_verifies_uncached_metadata_and_wheel_on_install_and_upgrade(self):
+        managed = tls_authority(self.directory, "managed")
+        tools = self.directory / "tools"
+        python = tools / "cowork-server" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        snapshot = json.dumps({"identity": "cowork-server==1.0.0", "contract": CONTRACT})
+        for version in ("1.0.0", "1.1.0"):
+            install_opener(None)
+            data = wheel(version=version)
+            argv = ["installer", *self.bundle_args(managed["root"]), "--", "tool", "install", "--force", "--reinstall", f"cowork-server=={version}"]
+            with self.subTest(version=version), https_server(managed, metadata(data, version)) as index, https_server(managed, data) as artifact:
+                # Route both real urllib requests to local HTTPS. Stub the uv
+                # commands and the prior interpreter's snapshot on upgrade.
+                urls = {f"https://pypi.org/pypi/cowork-server/{version}/json": index, "https://files.pythonhosted.org/server.whl": artifact}
+                with (
+                    patch.object(sys, "argv", argv),
+                    patch.dict(os.environ, {"UV_OVERRIDE": ""}),
+                    patch.object(installer, "urlopen", side_effect=lambda url, **kw: urlopen(urls[url], **kw)) as fetch,
+                    patch.object(installer.subprocess, "check_output", side_effect=[str(tools), CONTRACT, CONTRACT]),
+                    patch.object(installer.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, snapshot)),
+                    patch.object(installer, "verify") as verify,
+                ):
+                    self.assertEqual(installer.main(), 0)
+                    self.assertEqual(fetch.call_count, 2)
+                    self.assertEqual(verify.call_args.args[1].version, version)
+            python.parent.mkdir(parents=True, exist_ok=True)
+            python.touch()
 
     def test_cli_trusts_the_bundle_before_any_download(self):
         bundled = tls_authority(self.directory, "bundled")
         with https_server(bundled) as url:
-            for arguments, fetched in ((["--ca-file", str(bundled["root"])], [b"release bytes"]), ([], [])):
+            for arguments, fetched in ((self.bundle_args(bundled["root"]), [b"release bytes"]), ([], [])):
                 received = []
 
                 def fetch(*args):
@@ -574,7 +621,7 @@ class WindowsStoreTests(unittest.TestCase):
 
     def setUp(self):
         self.addCleanup(install_opener, None)
-        self.bundled = Path(os.environ["COWORK_PUBLIC_ROOTS"])
+        self.bundled = Path(os.environ["COWORK_PUBLIC_ROOTS"]).read_bytes()
 
     def test_the_store_lacks_the_roots_windows_fetches_on_demand(self):
         named = set(os.environ["COWORK_ON_DEMAND_ROOTS"].upper().split())

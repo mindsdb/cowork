@@ -11,13 +11,14 @@ import { projectEditableName, projectLabel, projectMatches } from '../lib/projec
 import Ico from '../components/Icons';
 import { AppHeader } from '../components/appHeader';
 import Composer from '../components/Composer';
+import { useDockedPanelOpen } from '../lib/dockedPanels';
 import { WorkingFolderBox, ContextBox, ScheduledBox, RailPanel, RailToggle } from '../components/rail';
 import { TaskList } from '../components/task';
 import { ProjectCard, ProjectRow } from '../components/project/ProjectCard';
 import NewProjectModal from '../components/project/NewProjectModal';
 import SharedProjectFiles from '../components/project/SharedProjectFiles';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   SearchInput,
   SortPill,
@@ -37,6 +38,7 @@ import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
+import { sharedResourceAttribution } from '../lib/sharedResourceAccess';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { useAccountUser } from '../hooks/useAccountUser';
 import {
@@ -148,8 +150,6 @@ function NewProjectButton({ onClick }) {
 
 // Page padding of the card grid and the row group, shared with their
 // loading skeletons so loading does not shift the layout.
-const GRID_CLASS = 'px-8 max-sm:px-3.5 pb-[60px]';
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
 
 // Sort options for the projects collection. Kept here (and not in
 // the kit) because the choices are page-specific. Labels translate at render.
@@ -339,7 +339,7 @@ function ProjectDetail({
   // Schedules name their project only by id.
   const projectSchedules = (scheduled || []).filter((s) => project.id && s.projectId === project.id);
 
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, toggleRail] = useDockedPanelOpen();
   const [shareOpen, setShareOpen] = useState(false);
   // The Share dialog belongs to the project it was opened on.
   const [shareProjectId, setShareProjectId] = useState(project.id);
@@ -452,7 +452,7 @@ function ProjectDetail({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  className="flex-[1_1_0] min-w-0 font-sans font-medium text-13 tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-[1_1_0] min-w-0 font-sans font-medium text-base tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <CrumbCurrent
@@ -496,7 +496,7 @@ function ProjectDetail({
             {!showMobileContext && (
               <RailToggle
                 open={railOpen}
-                onToggle={() => setRailOpen((open) => !open)}
+                onToggle={toggleRail}
                 className="project-detail-rail-toggle"
               />
             )}
@@ -518,7 +518,7 @@ function ProjectDetail({
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="titlebar-fade row-start-2 min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-7 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
@@ -567,16 +567,19 @@ function ProjectDetail({
                 placeholder={canRun
                   ? t('projectsView.composerPlaceholder', { project: projectLabel(project) })
                   : t('projectsView.viewerCantRun')}
-                // Who can see the project, as its header says (ENG-5823).
+                // The page is the project, so the row under the composer drops
+                // the project's pill. Who can see it and who made it stay when
+                // there are any; with neither, the row goes.
+                metaHideProject
+                hideMeta={!access && !sharedResourceAttribution(project)}
                 metaProjectTag={access ? (
                   <ProjectAccessTag project={project} orgName={sharing.orgName} teams={sharing.teams || []} compact testId="composer-project-access" />
                 ) : null}
-                // Who made the project, beside its name under the composer.
                 metaTrailing={(
                   <SharedResourceAttribution
                     resource={project}
                     viewerEmail={accountUser?.email}
-                    leadingSeparator
+                    leadingSeparator={!!access}
                     className="items-center"
                   />
                 )}
@@ -589,7 +592,7 @@ function ProjectDetail({
             {showMobileContext && (
               <div className="project-detail-mobile-context">
                 <ContextBox
-                  defaultOpen={false}
+                  collapsible
                   project={project}
                   onAddGoogleDriveFiles={onAddGoogleDriveProjectFiles}
                   onAddSharePointFiles={onAddSharePointFiles}
@@ -916,15 +919,15 @@ export default function ProjectsView({
         : <ProjectSharedTags project={p} ownerName={ownerNameOf(p)} orgName={orgName} teams={teams} />,
   });
   const sections = sharingOn ? groupProjectsBySection(visibleProjects) : null;
-  const renderGrid = (list, className) => (
-    <CardGrid className={className}>
+  const renderGrid = (list) => (
+    <CardGrid>
       {list.map((p) => (
         <ProjectCard key={p.id || p.name || p.path} {...itemProps(p)} isSelected={selectedProject?.id === p.id} />
       ))}
     </CardGrid>
   );
-  const renderList = (list, className, groupProps = {}) => (
-    <ListGroup className={className} {...groupProps}>
+  const renderList = (list, groupProps = {}) => (
+    <ListGroup {...groupProps}>
       {list.map((p) => (
         <ProjectRow key={p.id || p.name || p.path} {...itemProps(p)} />
       ))}
@@ -1000,7 +1003,7 @@ export default function ProjectsView({
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through. Earlier this was
     // `background: 'var(--bg)'`, which masked the field on this view.
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
+    <Page>
       <PageHeader
         title={t('projectsView.title')}
         subtitle={t('projectsView.subtitle', { agent: agentLabel ?? t('projectsView.theAgent') })}
@@ -1047,35 +1050,33 @@ export default function ProjectsView({
         onClear={() => setSearch('')}
         // The skeleton takes the loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
-        skeletonClassName={effectiveView === 'grid' ? GRID_CLASS : LIST_CLASS}
         empty={{
           icon: Ico.folder(20),
           title: t('projectsView.empty.title'),
           description: t('projectsView.empty.description'),
           // proj-new-action: hidden on phones, where the FAB is the create entry.
           action: { label: t('projectsView.empty.action'), onClick: handleNewProject, className: 'proj-new-action' },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
         {sections ? (
           // "Yours" and "Shared by others", as the Artifacts page (ENG-4943).
           effectiveView === 'grid' ? (
-            <div className={`${GRID_CLASS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
                     <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
                   </div>
-                  {renderGrid(section.projects, '')}
+                  {renderGrid(section.projects)}
                 </section>
               ))}
             </div>
           ) : (
-            <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <div key={section.id}>
-                  {renderList(section.projects, '', {
+                  {renderList(section.projects, {
                     'aria-label': section.title,
                     title: <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />,
                     description: <span data-testid="section-count">{section.projects.length}</span>,
@@ -1084,7 +1085,7 @@ export default function ProjectsView({
               ))}
             </div>
           )
-        ) : effectiveView === 'grid' ? renderGrid(visibleProjects, GRID_CLASS) : renderList(visibleProjects, LIST_CLASS)}
+        ) : effectiveView === 'grid' ? renderGrid(visibleProjects) : renderList(visibleProjects)}
       </CollectionState>
 
       <ProjectMenu
@@ -1119,6 +1120,6 @@ export default function ProjectsView({
           onCreateProject?.({ name: result?.name, _alreadyCreated: true });
         }}
       />
-    </div>
+    </Page>
   );
 }
