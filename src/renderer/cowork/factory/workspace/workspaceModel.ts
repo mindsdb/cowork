@@ -1,10 +1,15 @@
 import { HOME_TAB, tabKeyForRoute, WORKSPACE_HISTORY_LIMIT, type WorkItemTab, type WorkspaceLocation } from '../../../../shared/factory-workspace';
+import type { WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { AgentHarness, WorkItemsTab } from '../inbox/inboxModel';
 
 /** One step in a workspace tab’s history. */
 export interface WorkspaceRoute extends WorkspaceLocation {
   title?: string;
+  /** A work item's kind, for its tab's icon until the window's list holds the item. */
+  workKind?: WorkKind;
+  /** The title of the work item a page belongs to, for that item's tab until the window's list holds the item. */
+  workItemTitle?: string;
   notification?: FactoryNotificationTarget;
   listTab?: WorkItemsTab;
   /** One search visit to a row in the Agents list. Only the list itself is restored on restart. */
@@ -254,8 +259,8 @@ function resolveOwners(state: WorkspaceLayout, action: Extract<WorkspaceAction, 
     if (project) return asCoordinatorStep(route, project);
     const owner = action.owners.get(routeKey(route));
     if (owner === undefined || owner === (route.workItemId ?? null)) return route;
-    const { workItemId: _previous, ...rest } = route;
-    return owner === null ? rest : { ...route, workItemId: owner };
+    const { workItemId: _previous, workItemTitle: _title, ...rest } = route;
+    return owner === null ? rest : { ...rest, workItemId: owner };
   }
   const moves: { route: WorkspaceRoute; foreground: boolean }[] = [];
   const tabs = state.tabs.map(tab => mapHistory(tab, route => {

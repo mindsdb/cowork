@@ -132,6 +132,15 @@ it("gives a page the icon of its kind once it reports one, and a work item its p
   expect(result.current.items.describe({ kind: 'workItem', id: '12' })).toMatchObject({ icon: WorkItemGlyph });
 });
 
+it("names a page's work item from its opener until the page reports", () => {
+  const { result } = mount();
+  const finding = { kind: 'page' as const, id: 'f', workItemId: '12', workItemTitle: 'Fix login' };
+  act(() => result.current.tabs.open(finding));
+  expect(result.current.items.describe(finding).workItem).toEqual({ id: '12', title: 'Fix login' });
+  act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix the login' }, kind: 'findings' }));
+  expect(result.current.items.describe(finding).workItem).toEqual({ id: '12', title: 'Fix the login' });
+});
+
 /* The project, not the Library, comes first for a page with no work item,
    once the page names it. Until then the Library does. */
 it('names a page\'s project once it reports one with no work item', () => {

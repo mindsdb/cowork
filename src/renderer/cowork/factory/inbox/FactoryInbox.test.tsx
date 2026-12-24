@@ -100,7 +100,7 @@ function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id =>
     <nav aria-label="Test sidebar">
       <button type="button" onClick={inbox.showList}>Inbox</button>
       {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
-      {openTodo && <button type="button" onClick={() => inbox.showAdded(openTodo)}>Open captured to-do</button>}
+      {openTodo && <button type="button" onClick={() => inbox.showAdded(openTodo, 'Captured to-do')}>Open captured to-do</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
         notificationsUnavailable={notificationsUnavailable} />}
       {sidebar && <InboxReconnectingLine stale={inbox.load.stale} />}
@@ -2395,7 +2395,7 @@ it("opens the work item's page from its title in a Library page's Properties", a
   const title = within(properties).getByRole('button', { name: 'Fix login' });
   expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
-  expect(open).toHaveBeenCalledWith(workItemUuid(12));
+  expect(open).toHaveBeenCalledWith(workItemUuid(12), 'Fix login');
   expect(within(properties).getByText('Plan')).toBeVisible();
 });
 

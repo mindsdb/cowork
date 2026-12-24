@@ -5,6 +5,7 @@ import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
 import { FactoryInboxMain, InboxEntriesProvider, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
+import type { WorkItemOpen } from '../inbox/workItemOpener';
 import { FactoryAgentsView } from '../agents/FactoryAgentsView';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { CoordinatorNoProject, CoordinatorPage } from '../coordinator/CoordinatorPage';
@@ -87,7 +88,8 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
     if (isItem && itemOutcome) onOutcome(route, { outcome: itemOutcome });
   }, [isItem, itemOutcome, onOutcome, route]);
   const onPage: OpenLibraryTab = (target, detail) => {
-    const next = { ...target, kind: 'page' as const, ...(detail?.work_item_id && { workItemId: detail.work_item_id }) };
+    const next = { ...target, kind: 'page' as const, ...(detail?.work_item_id && { workItemId: detail.work_item_id }),
+      ...(detail?.work_item_title && { workItemTitle: detail.work_item_title }) };
     if (detail) requests.seedPage(next, detail, load.snapshot?.epoch);
     open(next);
   };
@@ -96,6 +98,8 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
      opens it: the Agents list's "+" opens its new Start ask this way. */
   const onItem = (id: string, askId?: string) =>
     open({ kind: 'workItem', id, ...(askId && { notification: { kind: 'work-item' as const, workItemId: id, askId } }) });
+  /* The Library names a work item the window's list can leave out, so the tab takes its name from there. */
+  const onLibraryItem: WorkItemOpen = (id, title) => open({ kind: 'workItem', id, ...(title && { title }) });
   /* A coordinator row's Open shows its project's coordinator page. */
   const onCoordinator = (sessionId: string) => {
     const row = load.snapshot?.sessions.find(agent => agent.session_id === sessionId);
@@ -135,13 +139,13 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
     // A Library page's tray reads its writer's state from the Inbox snapshot,
     // and the list's group bars each work item's standing from its entries.
     case 'library':
-      return <WorkItemOpenerProvider value={onItem}><InboxEntriesProvider value={inbox.latest}><StartCatalogProvider value={catalog}>
+      return <WorkItemOpenerProvider value={onLibraryItem}><InboxEntriesProvider value={inbox.latest}><StartCatalogProvider value={catalog}>
         <FactoryLibraryWindow key={JSON.stringify([route.projectId, route.workItemId])} initialProjectId={route.projectId ?? null}
           initialWorkItemId={route.workItemId} requests={requests} loadProjects={loadProjects}
           serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} onOpenSearch={context.openSearch} />
       </StartCatalogProvider></InboxEntriesProvider></WorkItemOpenerProvider>;
     case 'page':
-      return route.id && <WorkItemOpenerProvider value={onItem}><StartCatalogProvider value={catalog}>
+      return route.id && <WorkItemOpenerProvider value={onLibraryItem}><StartCatalogProvider value={catalog}>
         <FactoryLibraryTab pageId={route.id} title={route.title} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           fallbackHeading={route.fallbackHeading} sendId={route.sendId}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}

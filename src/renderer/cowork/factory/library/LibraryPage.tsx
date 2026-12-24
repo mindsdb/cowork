@@ -299,6 +299,8 @@ function useSwitchFocus(holder: RefObject<HTMLSpanElement | null>, editing: unkn
 // Use this field on the work-item page when its notes_page_id is populated.
 export interface LibraryTabTarget {
   workItemId?: string;
+  /* The work item's title, for its tab until the window's list holds the item. */
+  workItemTitle?: string;
   id: string;
   /* The page's title and project, as the opener knows them. A link to a
      page whose first read the sidecar refused may know only the page's id. */

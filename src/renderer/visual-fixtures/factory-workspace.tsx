@@ -581,7 +581,7 @@ if (board === 'R8-Reader') {
    Add shows. ST-Pages-Todo's load error opens the to-do once the read fails. */
 function OpenTodoBoard({ inbox }: { inbox: ReturnType<typeof useFactoryInbox> }) {
   const shown = useRef(false);
-  const showAdded = useTodoAddedToast(id => inbox.showAdded(id));
+  const showAdded = useTodoAddedToast(inbox.showAdded);
   const ready = Boolean(inbox.load.snapshot) || inbox.load.failed;
   useEffect(() => {
     if (!ready || shown.current) return;
@@ -681,7 +681,7 @@ function Fixture() {
   const view = route.kind === 'workItem' ? 'inbox'
     : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'start';
   const inbox = useFactoryInbox({ enabled: !before, storeKey: 'fixture',
-    onOpen: next => open(next.kind === 'item' ? { kind: 'workItem', id: next.id } : { kind: 'inbox' }) });
+    onOpen: next => open(next.kind === 'item' ? { kind: 'workItem', id: next.id, title: next.title } : { kind: 'inbox' }) });
   const { t } = useTranslation('factory');
   const account = useFactoryAccount();
   const requests = useLibraryRequests('fixture');
@@ -752,7 +752,7 @@ function Fixture() {
       </>}
       {todoBoard && <>
         <InboxSnapshotProvider value={inbox.load.snapshot}>
-          <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showAdded(id)} />
+          <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={inbox.showAdded} />
         </InboxSnapshotProvider>
         <OpenTodoBoard inbox={inbox} />
       </>}
