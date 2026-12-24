@@ -1,4 +1,4 @@
-/* ENG-5836 request groups, v2 on. Each request is a group (a goal, then its plan and actions). One runs in
+/* ENG-5836 request groups, on the desktop. Each request is a group (a goal, then its plan and actions). One runs in
    front; an ask that is part of it joins it (related/amend), an independent one waits in a backlog of at
    most BACKLOG_CAP; older ones overflow to the store, recallable ("what else did I ask?") and never run on
    their own. When a group finishes, the person is asked once "Next: X, or something else?", never started

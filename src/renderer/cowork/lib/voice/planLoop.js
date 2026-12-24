@@ -3,8 +3,8 @@
  * the planner's view of the computer (main's plan_given), its actions run in main (run_actions: each
  * checked, asked and confirmed as a decided step is), and what happened goes back with the next view
  * until the planner has nothing left to do, asks, can't, or hands over (escalate). Anything the v2
- * planner can't serve answers {fallback: true}: the call starts the v1 task as before. A hand-over, in
- * any round, also carries {escalated: {attempts, reason}}: the v1 task starts on its stuck ladder with it.
+ * planner can't serve answers {fallback: true}: the call starts the step task (/decide). A hand-over, in
+ * any round, also carries {escalated: {attempts, reason}}: the step task starts on its stuck ladder with it.
  */
 
 import { MAX_STEPS } from './computerNav';
@@ -46,8 +46,8 @@ export function offTable({ goal, app, given, actions }) {
 }
 export const asksNow = (goal) => ASKS_NOW.test(String(goal || '').trim()) && !WAITS.test(String(goal || ''));
 
-/** Rounds of plan → act before the loop gives up. The server's default plan path is v1's step decision
- * (one action a call, cowork-server a02855115), so the cap is v1's own step cap. */
+/** Rounds of plan → act before the loop gives up. The server's default plan path is the step task's decision
+ * (one action a call, cowork-server a02855115), so the cap is the step task's own step cap. */
 export const PLAN_ROUNDS = MAX_STEPS;
 
 /** The kinds of store event the server takes as context, and how many. */
@@ -194,7 +194,7 @@ export async function runPlan(args) {
   const out = await planGoal({ ...args, goalId });
   // Which feed card this goal is (the part of a compound request that follows it joins it there); not a result field.
   if (out && typeof out === 'object') Object.defineProperty(out, 'goalId', { value: goalId, enumerable: false });
-  // How the goal ended, for the feed: never guessed from a step. Handed to v1, it is still going.
+  // How the goal ended, for the feed: never guessed from a step. Handed to the step task, it is still going.
   const status = out?.done ? 'done' : out?.ask || out?.waiting ? 'asked' : out?.fallback || out?.agent ? null : 'failed';
   if (status) void Promise.resolve(args.nav('store_write', { kind: 'goal', by: 'planner', goal_id: goalId, status })).catch(() => {});
   return out;
@@ -238,7 +238,7 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
   }
   // What the reads found (newest last), for the result line: never sent back to the planner.
   const reads = [];
-  // Hands the goal to v1's task on its stuck ladder, with what was tried (any round): never a bare "couldn't finish".
+  // Hands the goal to the step task on its stuck ladder, with what was tried (any round): never a bare "couldn't finish".
   /* One read of the front window, its words or ''. */
   const readWindow = async () => {
     const ran = await Promise.resolve(nav('run_actions', { actions: [{ id: 'read1', kind: 'read.window', args: {} }], goal_id: goalId })).catch(() => null);
@@ -254,7 +254,7 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return round ? handOver(view?.error || "couldn't read the screen") : { fallback: true };
     // A failed single step goes to the planner: the slow way. Later rounds are the next step of the
-    // same goal (v1's step path), slow only when the server's reply says so (a replan, a consult).
+    // same goal (the step task's path), slow only when the server's reply says so (a replan, a consult).
     if (round === 0 && one?.escalate) onEvent?.({ type: 'slow', goal_id: goalId, kind: 'replan' });
     // The group's id and epoch: the server adopts a late replan only for the same group at the same epoch.
     // The person helped or corrected while this ran (draft.11 `given.help`): the next round plans with it.
@@ -270,7 +270,7 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
     }
     if (answer?.slow) onEvent?.({ type: 'slow', goal_id: goalId, kind: answer.slow_kind || 'plan', ms: answer.expected_ms ?? null });
     log?.({ intent: 'v2_plan', round, by: answer?.by || null, actions: answer?.actions?.length || 0, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot), escalate: Boolean(answer?.escalate) });
-    // The planner handed over, in any round: v1's task takes the goal from here, starting on its stuck
+    // The planner handed over, in any round: the step task takes the goal from here, starting on its stuck
     // ladder (the reasoning model's look, then the person) with what was tried. Never a silent "couldn't finish".
     // draft.9: the goal's target in plain words, for the question the ladder may ask ("the daily stats channel").
     if (answer?.escalate) return handOver(escalateReason(answer.escalate), typeof answer.escalate?.target === 'string' ? answer.escalate.target.slice(0, 60) : '');
@@ -301,8 +301,8 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
     if (!actions.length && answered) return { done: true, rounds: round, ran: doneCount(), said: answered };
     if (!actions.length) {
       // "Nothing left" is done only when something was: a plan of nothing for a goal nothing was done for
-      // is no success (the owner's smoke test: "Done" for a message never typed). Round 0: v1's task as
-      // before; later: its stuck ladder, with what failed.
+      // is no success (the owner's smoke test: "Done" for a message never typed). Round 0: the step task;
+      // later: its stuck ladder, with what failed.
       if (doneCount() || hollow) {
         // What was read answers a question: that is the proof. With no title to check, nothing is claimed either way.
         const there = reads.length ? null : await arrival();

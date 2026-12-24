@@ -28,12 +28,12 @@ describe('runPlan', () => {
     await runPlan({ goal: 'x', nav, plan, onEvent: (e) => cued.push(e.type === 'slow' ? `slow:${e.kind}` : e.type) });
     expect(cued).toEqual(['round', 'ran', 'slow:replan']);
   });
-  it('falls back to v1 when v2 can not serve the first round, and reports later failures', async () => {
+  it('falls back to the step task when the planner can not serve the first round, and reports later failures', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ unavailable: true }) })).toEqual({ fallback: true });
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ escalate: { reason: 'hard' } }) })).toEqual({ fallback: true, escalated: { attempts: [], reason: 'hard' } });
     expect(await runPlan({ goal: 'x', nav: vi.fn(async () => ({ error: 'off' })), plan: vi.fn() })).toEqual({ fallback: true });
     const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValue({ error: 'no_model' });
-    // A later round's failure goes up v1's ladder too, with what was tried.
+    // A later round's failure goes up the step task's ladder too, with what was tried.
     expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toMatchObject({ fallback: true, escalated: { reason: 'the planner failed: no_model' } });
   });
   it("sends the call's recent words and goals as items on plan and resolve (draft.8 compose context)", async () => {
@@ -52,7 +52,7 @@ describe('runPlan', () => {
     await runPlan({ goal: 'x', nav: nav2, plan: plan2, since: 100 });
     expect(plan2.mock.calls[0][0].items).toEqual([{ kind: 'goal', text: 'this call', goal_id: 'g2' }]);
   });
-  it("writes how the goal ended for the feed: done, failed, asked; nothing while v1 still has it", async () => {
+  it("writes how the goal ended for the feed: done, failed, asked; nothing while the step task still has it", async () => {
     const written = [];
     const nav = (results) => vi.fn(async (op, a) => {
       if (op === 'store_write') written.push(a);
@@ -65,7 +65,7 @@ describe('runPlan', () => {
     await runPlan({ goal: 'x', nav: nav([]), plan: async () => ({ unavailable: true }) });
     expect(statuses()).toEqual(['done', 'failed', 'asked']);
   });
-  it('hands an escalate in any round to v1 with what was tried, never a bare failure', async () => {
+  it('hands an escalate in any round to the step task with what was tried, never a bare failure', async () => {
     const plan = vi.fn()
       .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
       .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 5 } }] })
@@ -100,7 +100,7 @@ describe('runPlan', () => {
     const plan = vi.fn().mockResolvedValueOnce({ actions: [] });
     const route = async () => ({ route: 'command' });
     const resolve = async () => ({ actions: [{ id: 'a1', kind: 'element.press', target: { element_id: 9 } }] });
-    // Nothing left, but nothing was done: no "Done"; v1's task takes it.
+    // Nothing left, but nothing was done: no "Done"; the step task takes it.
     expect(await runPlan({ goal: 'press send', nav, plan, route, resolve })).toEqual({ fallback: true });
     expect(plan).toHaveBeenCalledTimes(1);
     expect(plan.mock.calls[0][0].given.attempts).toEqual([{ action: { kind: 'element.press', target: { element_id: 9 } }, status: 'failed', error: 'element_missing' }]);

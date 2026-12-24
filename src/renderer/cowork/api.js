@@ -3768,13 +3768,13 @@ export async function voiceConsult(body) {
   }
 }
 
-/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind its own
-   voice_v2_enabled flag): resolve | plan | queue | route | recall | anchor | form | method, each
-   {say, given, task, queue, items, single, answer} in and {by, ms, actions | ask | cannot |
-   escalate, op?, route?, picked?, form?, method?} out. A server without it, or with it off (404),
-   one that refuses it (403: ZDR, or Computer control off), or any failure answers
-   {unavailable: true}: the call goes the v1 way. */
-export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next', 'turn', 'think', 'confirm'];
+/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind the server's
+   voice_v2_enabled switch): resolve | plan | route | next | turn | think | confirm, each
+   {say, given, task, items, single, answer} in and {by, ms, actions | ask | cannot | escalate, op?,
+   route?, picked?} out. A server without it, or with it off (404), one that refuses it (403: ZDR,
+   or Computer control off), or any failure answers {unavailable: true}: the call takes the step
+   task (/decide) instead. */
+export const VOICE_V2_JOBS = ['resolve', 'plan', 'route', 'next', 'turn', 'think', 'confirm'];
 /* ENG-5836: a voice stop or a new epoch, for Anton's desktop tool (cowork-server POST /voice/anton/epoch):
    its pending requests end now. 404 (the tool off, or an older server): nothing to do. Never throws. */
 export async function voiceAntonEpoch(body) {

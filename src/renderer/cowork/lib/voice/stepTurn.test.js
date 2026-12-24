@@ -54,11 +54,11 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
   it('with the flag off there is no step turn and operate goes the usual way; on, a step pick answers the turn', async () => {
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [] } : { ok: true }));
     const plan = vi.fn(async () => ({ actions: [], said: 'Planned.' }));
-    const off = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const off = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan });
     await off.operate({ goal: 'scroll down' });
     expect(plan).toHaveBeenCalledTimes(1);
     const stepTurn = vi.fn(async () => 'Scrolled down. Say that in a few words.');
-    const on = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, stepTurn });
+    const on = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, stepTurn });
     expect(await on.operate({ goal: 'scroll down' })).toBe('Scrolled down. Say that in a few words.');
     expect(plan).toHaveBeenCalledTimes(1);
     // Handed back (null): the planner takes it.
@@ -95,7 +95,7 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     });
     const step = vi.fn(async ({ say }) => (/channel/i.test(say) ? { macro: 'open_place', params: { name: 'acme-daily-example' } } : { macro: 'anton', params: {} }));
     const stepTurn = createStepTurns({ nav, step });
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name: /slack/i.test(name) ? 'Slack' : name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name: /slack/i.test(name) ? 'Slack' : name } }), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn });
     expect(await tasks.operate({ goal: 'bring up Slack', app: 'Slack' })).toMatch(/^Slack's up\./);
     const line = await tasks.operate({ goal: 'Go to the Slack channel', app: 'Slack', inputs: { channel: 'acme-daily-example' } });
     expect(step.mock.calls.at(-1)[0].say).toBe('Go to the Slack channel acme-daily-example');
@@ -148,7 +148,7 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
       return { ok: true };
     });
     const step = vi.fn(async ({ say }) => ({ macro: 'open_place', params: { name: say.replace(/^Go to the (.+) channel in Slack.*$/i, '$1') } }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn: createStepTurns({ nav, step }) });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn: createStepTurns({ nav, step }) });
     const line = await tasks.operate({ goal: 'Go to the Acme Hub Payments channel in Slack', app: 'Slack', inputs: { channel: 'acme hub payments' } });
     expect(step.mock.calls[0][0].say).toBe('Go to the Acme Hub Payments channel in Slack');
     expect(typed.join('')).toMatch(/^Ac?/);
@@ -285,7 +285,7 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
       return { ok: true };
     });
     const step = vi.fn(async () => ({ macro: 'ask', params: { question: 'Which one do you mean?' } }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn: createStepTurns({ nav, step }) });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn: createStepTurns({ nav, step }) });
     await tasks.operate({ goal: "Now, create a new channel. It's right here, look. This one", app: 'Slack' });
     expect(nav.mock.calls.some(([op, a]) => op === 'attention' && a.op === 'take')).toBe(true);
     expect(step.mock.calls[0][0].context.pointed).toEqual({ name: 'Add channels', role: 'AXButton', app: 'Slack' });
@@ -441,7 +441,7 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     const stepTurn = vi.fn(async () => "I couldn't bring Example Browser up. Say that in a few words, and claim nothing beyond this.");
     const plan = vi.fn(async () => ({ actions: [], said: 'Planned.' }));
     const decide = vi.fn();
-    const tasks = createComputerTasks({ nav: vi.fn(async () => ({ ok: true })), decide, openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, stepTurn });
+    const tasks = createComputerTasks({ nav: vi.fn(async () => ({ ok: true })), decide, openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, stepTurn });
     const first = await tasks.operate({ goal: 'Open a new tab and go to example.com', app: 'Google Chrome' });
     expect(personWords(first)).toBe("I couldn't bring Example Browser up.");
     const again = await tasks.operate({ goal: 'Open a new tab and go to example.com', app: 'Chrome' });

@@ -320,9 +320,9 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null, stepLoop = null, spokeAt = null, classifyConfirm = null, graceClock = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, desktopRuntime = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null, stepLoop = null, spokeAt = null, classifyConfirm = null, graceClock = null }) {
   let task = null;
-  // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
+  // A stop also stops what main is running now (v2 kills it within a tick).
   const stopTask = (t, note, opts) => {
     t?.stop(note, opts);
     void Promise.resolve(nav('stop_actions', {})).catch(() => null);
@@ -425,12 +425,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   /* A request only about desktops, heard with no task: main moves now (or scans, after one short line);
      the operator's hand-back that follows only says where, or what is on each. */
   let desk = { at: 0, went: Promise.resolve(null) };
-  /* ENG-5836 P2, v2 only: a short command said on its own ("minimize this", "scroll down", "tile Terminal
+  /* ENG-5836 P2, on the desktop: a short command said on its own ("minimize this", "scroll down", "tile Terminal
      left") runs in main now (fast_step), no task; the operator's hand-back that follows only says it. */
   let fast = { at: 0, said: '', went: Promise.resolve(null) };
-  // A v2 plan loop going (P3): a stop ends it before its next round, and main kills its step.
+  // A plan loop going (P3): a stop ends it before its next round, and main kills its step.
   let planning = null;
-  // ENG-5836 request groups, v2 on: one group runs in front; related asks join it, independent ones wait.
+  // ENG-5836 request groups: one group runs in front; related asks join it, independent ones wait.
   // The owner's ask: one short line when a request goes the slow way and nothing was said for it yet.
   const headsUp = plan ? createHeadsUp({ say: (item) => tell(item.content, item) }) : null;
   const groups = routeV2 ? createRequestGroups({ store: (e) => { void Promise.resolve(nav('store_write', e)).catch(() => null); } }) : null;
@@ -457,7 +457,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return n;
   };
   const stopEveryLane = () => {
-    if (!fastPath?.()) return false;
+    if (!desktopRuntime?.()) return false;
     // Why it stopped, for the result line: a spoken stop. Anton's requests stop with it (and the server hears).
     if (planning) { planning.stopped = 'heard'; headsUp?.epoch(planning.heads, -1); }
     stopAnton('heard');
@@ -503,7 +503,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     if (said.length > MOVE_SAID_MAX) return null;
     if (isActive(task) && (task.wants?.() || task.get().status === 'waiting_confirm')) return null;
     // v2: words said for a running or waiting request never move the screen on their own.
-    if (fastPath?.() && plan && (planning || fresh(blocked))) return null;
+    if (desktopRuntime?.() && plan && (planning || fresh(blocked))) return null;
     const asked = appsAsked(said);
     if (asked.length !== 1) return null;
     const found = await findApp(asked[0]);
@@ -676,9 +676,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       .then(() => {
         const end = current.get();
         onFinished?.(taskResult(end), end.id);
-        // v2 (blind C-04): a task that ended blocked or failed takes a correction for BLOCKED_MS, through the plan
-        // loop (one owner). v2 off: as before.
-        if (plan && fastPath?.() && (end.status === 'blocked' || end.status === 'failed')) {
+        // Blind C-04, on the desktop: a task that ended blocked or failed takes a correction for BLOCKED_MS, through
+        // the plan loop (one owner).
+        if (plan && desktopRuntime?.() && (end.status === 'blocked' || end.status === 'failed')) {
           lastFailed = { text: end.objective?.text || text, goal: end.objective?.text || text, app: end.objective?.app || app, why: String(end.outcome || end.note || 'it did not finish').slice(0, 200), at: Date.now() };
         }
         // It went to another desktop to read: back where the person was, unless the point was to bring it
@@ -957,7 +957,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     operate(asked) {
       // W1 (the owner's 03:43: "move the widget to the desktop" went to the planner and got stuck in Chrome): a widget
       // request handed over as operate_computer goes to main's widget commands, never the planner.
-      if (plan && fastPath?.() && !isActive(task) && WIDGET_WORDS.test(String(asked?.goal || ''))) {
+      if (plan && desktopRuntime?.() && !isActive(task) && WIDGET_WORDS.test(String(asked?.goal || ''))) {
         return Promise.resolve(nav('widget_op', { text: String(asked.goal).slice(0, 200) })).catch(() => null).then(async (r) => {
           if (r?.handled) return `${r.error || r.line || 'Done.'} Say so in a few words.`;
           if (r?.reopen && reopenWidget) {
@@ -977,7 +977,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     /** operate, with nothing the router is deciding. */
     operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null, stepped = false }) {
       // "Stop" handed over as a goal is never a task to start: the running one stops (heard stopped it already, mostly).
-      if (saysStop(goal) || (fastPath?.() && heardAsStop(goal))) {
+      if (saysStop(goal) || (desktopRuntime?.() && heardAsStop(goal))) {
         if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
         stepLoop?.stop();
         return narrated(TAKEN_LINES.stop_task);
@@ -1038,7 +1038,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         }
         return stepLoop.run(text, { app: app || '' });
       }
-      if (plan && fastPath?.() && !isActive(task)) {
+      if (plan && desktopRuntime?.() && !isActive(task)) {
         const text = withInputs(goal, inputs);
         // One owner per request (ENG-5836, the owner's 18:33 call: the answer to "point me to it?" started a new
         // task). The answer to the request's question, within BLOCKED_MS, goes to it, "?" or not, unless it names
@@ -1121,8 +1121,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
             return line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true });
           });
       }
-      // ENG-5836 P3, v2 on: the server's planner first; anything it can't serve starts the v1 task below.
-      if (plan && fastPath?.() && !isActive(task) && !readFirst) {
+      // ENG-5836 P3, on the desktop: the server's planner first; anything it can't serve starts the step task below.
+      if (plan && desktopRuntime?.() && !isActive(task) && !readFirst) {
         const text = withInputs(goal, inputs);
         // A request while a group runs, or an answer to "Next:": the server's route says which group it joins.
         if (groups && (planning || groups.prompted())) return routeGroup(text, { app, inputs, announced });
@@ -1153,10 +1153,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
             : runPlan({ goal: text, app: app || '', nav, plan, route: routeV2, resolve: resolveV2, turn: turnV2, think: thinkV2, group: group ? { id: group.id, epoch: groups.epoch() } : null, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null, since: callSince?.() || 0, pending: pendingFor(text), help: help || null, incoming: () => { const h = mine.help; mine.help = null; return h; } })
               .then((out) => {
                 if (mine.stopped) return planLine({ stopped: true, why: mine.stopped }, goal);
-                // Stuck: the plan loop keeps the goal (one consult, then one question): never v1's own ladder.
+                // Stuck: the plan loop keeps the goal (one consult, then one question): never the step task's own ladder.
                 if (out?.fallback && out.escalated && !route?.background) return stuckV2({ text, goal, app, escalated: out.escalated, mine, group, asks: help ? Math.max(1, asks) : 0, answer: help?.answer || '' });
-                if (out?.fallback) mine.handedToV1 = true;
-                // The planner can't serve this at all (none, or unavailable): v1's task, as with v2 off.
+                if (out?.fallback) mine.handedToStep = true;
+                // The planner can't serve this at all (none, or unavailable): the step task (/decide), as on the web.
                 // What the person added (their answer, or their correction) goes with it: never lost on the way.
                 const asked = help?.answer ? `${goal} (The person added: ${String(help.answer).slice(0, 300)})` : goal;
                 if (out?.fallback) return Promise.resolve(start({ goal: asked, app, inputs, announced, readFirst: readFirstOf(readFirst), escalated: out.escalated || null })).then((line) => notePending(text, line));
@@ -1179,18 +1179,20 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
             headsUp?.fed(heads);
             headsUp?.end(heads);
             if (planning === mine) planning = null;
-            // The group is over (a v1 task it handed to ends it there): what waited on it, or "Next:".
-            if (group && !mine.stopped) { if (mine.handedToV1) groups.finish(group.id); else afterGroup(group); }
+            // The group is over (a step task it handed to ends it there): what waited on it, or "Next:".
+            if (group && !mine.stopped) { if (mine.handedToStep) groups.finish(group.id); else afterGroup(group); }
           });
     },
     /**
      * ENG-5836: Anton's desktop tool asks for something done on the screen. It runs as background work
-     * (lane bg: main waits while the person types, and asks before taking the screen), never v1's task,
+     * (lane bg: main waits while the person types; it asks before taking the screen only with "Ask before
+     * Anton uses the screen" on), never the step task,
      * and a spoken stop or a cancel ends it. Answers the contract's reply: {ok, result: {result, changed,
      * lane}} or {ok: false, error: {code, message}}.
      */
     async antonDo({ id, request, text = '', groupId = '' }) {
-      if (!fastPath?.() || !plan) return { ok: false, error: { code: 'computer_off', message: "Voice v2 is off on this desktop." } };
+      // Main asks this only where its runtime runs; anywhere else there is no screen to work on.
+      if (!desktopRuntime?.() || !plan) return { ok: false, error: { code: 'no_desktop', message: "This desktop can't work on the screen." } };
       const run = { stopped: null };
       antonRuns.set(id, run);
       try {
@@ -1242,7 +1244,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (said) noteSpoken(said);
       if (!said || said.length > MOVE_SAID_MAX) return;
       // v2: a stop on the partial transcript acts now, before the line ends and before any server routing.
-      if (fastPath?.() && saysStop(said)) {
+      if (desktopRuntime?.() && saysStop(said)) {
         stoppedEarly = { at: Date.now(), said };
         lastStop = { at: Date.now(), said };
         stopEveryLane();
@@ -1268,8 +1270,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (tookForGrace(said)) { log?.({ intent: 'grace_heard', local: true }); return Promise.resolve({ tool: null }); }
       // The step loop's late report keeps short once the person has moved on.
       stepLoop?.noteHeard?.();
-      // P4: the conversation on the store (v2 on): what the person said, for the planner and the feed.
-      if (fastPath?.()) void Promise.resolve(nav('store_write', { kind: 'utterance', by: 'conversation', text: said })).catch(() => null);
+      // P4: the conversation on the store (on the desktop): what the person said, for the planner and the feed.
+      if (desktopRuntime?.()) void Promise.resolve(nav('store_write', { kind: 'utterance', by: 'conversation', text: said })).catch(() => null);
       clearTimeout(partialTimer);
       const before = recent.slice();
       recent.push(said);
@@ -1277,7 +1279,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // v2: the line a partial stop was in is that stop, whole ("para, para ya, no sigas"): nothing routes it.
       const early = stoppedEarly;
       stoppedEarly = null;
-      if (fastPath?.() && (saysStop(said) || (early && Date.now() - early.at < STOP_HOLD_MS))) {
+      if (desktopRuntime?.() && (saysStop(said) || (early && Date.now() - early.at < STOP_HOLD_MS))) {
         stopEveryLane();
         if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
         log?.({ intent: 'stop_task', local: true, v2: true });
@@ -1304,8 +1306,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // routing of their whole turn (the delegation): no fragment of it moves, switches or runs anything here.
       // The answer to the request's question goes to it now (20:48), with the result said when it comes, unless
       // GPT-Live's hand-back claims it first (then the result is that delegation's answer).
-      const asked = fastPath?.() && plan && !isActive(task) && !planning ? fresh(blocked) : null;
-      const failedYet = fastPath?.() && plan && !isActive(task) && !planning ? fresh(lastFailed) : null;
+      const asked = desktopRuntime?.() && plan && !isActive(task) && !planning ? fresh(blocked) : null;
+      const failedYet = desktopRuntime?.() && plan && !isActive(task) && !planning ? fresh(lastFailed) : null;
       // "Okay" to "A or B?" (03:34): no choice made, so no answer: the question again, once, briefly; then it waits.
       if (asked && offersChoice(asked.question) && isBareAck(said)) {
         const line = reAsk(asked, 'heard');
@@ -1329,7 +1331,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         }).catch(() => {});
         return Promise.resolve({ tool: null });
       }
-      if (fastPath?.() && plan && !isActive(task) && (planning || fresh(blocked))) {
+      if (desktopRuntime?.() && plan && !isActive(task) && (planning || fresh(blocked))) {
         log?.({ intent: 'held_for_request', local: true, running: Boolean(planning) });
         return Promise.resolve({ tool: null });
       }
@@ -1342,7 +1344,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       }
       const ask = !isActive(task) ? desktopAsk(said) : null;
       if (ask) return toDesktop(ask).then(() => ({ tool: null }));
-      if (fastPath?.() && !isActive(task)) {
+      if (desktopRuntime?.() && !isActive(task)) {
         fast = { at: Date.now(), said, went: Promise.resolve(nav('fast_step', { text: said })).catch(() => null) };
         return fast.went.then((r) => {
           if (r?.handled) { log?.({ intent: 'fast_step', local: true, kind: r.kind || null, ok: Boolean(r.ok) }); return { tool: null }; }

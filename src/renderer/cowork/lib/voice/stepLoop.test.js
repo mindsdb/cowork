@@ -517,7 +517,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const { t, nav } = terminal();
       const next = server();
       const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...fakeClock() });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, fastPath: () => true });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true });
       expect(await tasks.operateNow({ goal: 'ask the chat if there is a ticket for this', app: 'Terminal' })).toBe('Send "Is there a ticket for this?" to the terminal? Say yes to go ahead.');
       // The words heard while the question waits run nothing of their own (no fast step: it failed as stale and
       // its failure answered the yes).
@@ -577,7 +577,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const next = server();
       const told = vi.fn();
       const loop = createStepLoop({ nav, next, api: true, decider: 'simple', say: told, ...clock });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, fastPath: () => true });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true });
       const actions = { operate_computer: vi.fn((args) => tasks.operateNow({ goal: args.goal, app: 'Terminal' })), ask_anton: vi.fn(async () => 'Sent to Anton in "Example task".') };
       // The model would hand a bare "Send it" to Anton's old task (what it did in the call).
       const operate = vi.fn(async (messages) => {
@@ -670,7 +670,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       });
       const told = vi.fn();
       const loop = createStepLoop({ nav, next, api: true, decider: 'simple', say: told, ...clock });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, fastPath: () => true });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true });
       const operate_computer = vi.fn((args) => tasks.operateNow({ goal: args.goal, app: args.app || '' }));
       const operate = vi.fn(async (messages) => (messages.at(-1).role === 'tool' ? { content: '', tool_calls: [] } : { content: '', route: 'llm', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: String(messages.at(-1).content), app: 'Terminal' } }] }));
       const say = (request) => runOperator({ request, history: [], snapshot: () => 'Home', actions: { operate_computer }, operate, owns: (w) => tasks.owns(w) });

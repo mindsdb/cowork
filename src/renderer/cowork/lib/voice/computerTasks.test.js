@@ -29,7 +29,7 @@ describe('a question not yet answered (draft.10 given.pending, ENG-5836 the owne
     try {
       const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
       const plan = vi.fn(async () => ({ actions: [], said: "I can't tell from the visible window." }));
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan });
       const given = () => plan.mock.calls.at(-1)[0].given;
       await tasks.operate({ goal: 'summarize what happened last week in daily stats' });
       expect(given()).not.toHaveProperty('pending');
@@ -54,14 +54,14 @@ describe('a question not yet answered (draft.10 given.pending, ENG-5836 the owne
   });
 });
 
-// ENG-5836, the owner's 18:33 call: four stuck deciders, v1's ladder after the plan's, and the answer to "point me
+// ENG-5836, the owner's 18:33 call: four stuck deciders, the step task's ladder after the plan's, and the answer to "point me
 // to it?" started a new task. Under v2 the plan loop owns the request: one consult, one question, the answer replans it.
 describe('one owner per request under v2', () => {
   const setup = ({ consult = null } = {}) => {
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', elements: [] } } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : op === 'observe' ? { observation: {} } : { ok: true }));
     const decide = vi.fn();
     const plan = vi.fn();
-    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, consult });
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, consult });
     return { nav, decide, plan, tasks };
   };
   const escalate = { escalate: { reason: 'no quick switcher here', target: 'daily stats in Slack' } };
@@ -71,7 +71,7 @@ describe('one owner per request under v2', () => {
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', elements: [] } } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
     const tell = vi.fn(() => true);
     const plan = vi.fn();
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, consult });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, consult });
     plan.mockResolvedValueOnce(escalate);
     await tasks.operate({ goal: 'go to the daily stats in Slack and summarize last week', app: 'Slack' });
     plan.mockResolvedValueOnce({ actions: [], said: 'Signups rose 12% last week.' });
@@ -89,7 +89,7 @@ describe('one owner per request under v2', () => {
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', elements: [] } } } : { ok: true }));
     const tell = vi.fn(() => true);
     const plan = vi.fn();
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, consult: vi.fn(async () => ({ confident: false })) });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, consult: vi.fn(async () => ({ confident: false })) });
     plan.mockResolvedValueOnce(escalate);
     await tasks.operate({ goal: 'go to the daily stats in Slack and summarize last week', app: 'Slack' });
     plan.mockResolvedValueOnce({ actions: [], said: 'Signups rose 12% last week.' });
@@ -97,7 +97,7 @@ describe('one owner per request under v2', () => {
     await vi.waitFor(() => expect(tell.mock.calls.some(([c, item]) => item?.source === 'v2-answer' && /Signups rose 12%/.test(c))).toBe(true));
   });
 
-  it('stuck: one consult, then one question; the answer, "?" and all, replans the same request with it; v1 never runs', async () => {
+  it('stuck: one consult, then one question; the answer, "?" and all, replans the same request with it; the step task never runs', async () => {
     const consult = vi.fn(async () => ({ confident: false }));
     const { nav, decide, plan, tasks } = setup({ consult });
     plan.mockResolvedValueOnce(escalate);
@@ -182,7 +182,7 @@ describe('one owner per request under v2', () => {
     const rows = [{ role: 'row', label: 'acme_daily_stats' }, { role: 'row', label: 'general' }];
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', window: 'general - Slack', elements: rows } } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : op === 'observe' ? { observation: {} } : { ok: true }));
     const plan = vi.fn();
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan });
     plan.mockResolvedValue({ escalate: { reason: 'no step fits' } });
     const first = words(await tasks.operate({ goal: 'Read the updates from last week in the Day Map area and summarize them', app: 'Slack' }));
     expect(first).toMatch(/Where should I go\?|Do you mean/);
@@ -196,11 +196,11 @@ describe('one owner per request under v2', () => {
     expect(new Set(plan.mock.calls.map((c) => c[0].say))).toEqual(new Set(['Read the updates from last week in the Day Map area and summarize them']));
   });
 
-  it('v2: a correction after a v1 task ended blocked goes to it, through the plan loop (blind C-04)', async () => {
+  it('a correction after a step task ended blocked goes to it, through the plan loop (blind C-04)', async () => {
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', elements: [] } } } : op === 'observe' ? { observation: OBS, window_title: 'Slack', read_ms: 10 } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
     const plan = vi.fn().mockResolvedValueOnce({ unavailable: true });
     const decide = vi.fn(async () => call('ask_person', { question: 'Where is the team channel?' }));
-    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan });
     await tasks.operate({ goal: 'post the weekly numbers in the team channel', app: 'Slack' });
     await vi.waitFor(() => expect(['blocked', 'failed']).toContain(tasks.current()?.get().status));
     await new Promise((r) => setTimeout(r, 0));
@@ -235,7 +235,7 @@ describe('createComputerTasks', () => {
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
     const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'app.open', args: { app: 'Slack' } }] }).mockResolvedValueOnce({ actions: [] });
     const onStop = vi.fn();
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, onStop });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, onStop });
     const done = await tasks.antonDo({ id: 'd-1', request: 'open Slack' });
     expect(done).toEqual({ ok: true, result: { result: 'Done: open Slack.', changed: ['1 step ran on the screen'], lane: 'background' } });
     // Main decides whether to ask (the "Ask before Anton uses the screen" switch): the renderer never says it consented.
@@ -278,7 +278,7 @@ describe('createComputerTasks', () => {
     it('with no call: it takes the screen (the guards still apply) and answers Anton with the real result', async () => {
       const nav = lane();
       const tell = vi.fn(() => false);
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan: steps() });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan: steps() });
       expect(await tasks.antonDo(request)).toEqual({ ok: true, result: { result: `Done: ${request.request}. Signups rose 12% last week.`, changed: ['2 steps ran on the screen'], lane: 'background' } });
       expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: false, anton: true }));
       expect(tell).not.toHaveBeenCalled();
@@ -286,14 +286,14 @@ describe('createComputerTasks', () => {
 
     it('during a call: the same work and the same answer to Anton', async () => {
       const nav = lane();
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: steps(), callSince: () => Date.now() - 5000 });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan: steps(), callSince: () => Date.now() - 5000 });
       expect(await tasks.antonDo(request)).toMatchObject({ ok: true, result: { result: `Done: ${request.request}. Signups rose 12% last week.` } });
     });
 
     it('while the person types: nothing on the screen, and Anton hears they are busy', async () => {
       const nav = lane({ typing: true });
       const log = vi.fn();
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), fastPath: () => true, plan: steps(), log });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), desktopRuntime: () => true, plan: steps(), log });
       expect(await tasks.antonDo(request)).toEqual({ ok: false, error: { code: 'busy_typing', message: 'The person is using the screen.' } });
       expect(log).toHaveBeenCalledWith(expect.objectContaining({ intent: 'anton_do', done: false, why: 'busy' }));
     });
@@ -302,7 +302,7 @@ describe('createComputerTasks', () => {
       const nav = lane();
       let release;
       const plan = vi.fn(() => new Promise((r) => { release = r; }));
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, onStop: vi.fn() });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, onStop: vi.fn() });
       const going = tasks.antonDo(request);
       await vi.waitFor(() => expect(plan).toHaveBeenCalled());
       expect((await tasks.heard('stop')).tool).toBe('stop_task');
@@ -328,7 +328,7 @@ describe('createComputerTasks', () => {
       const turnV2 = vi.fn(async (body) => (body.say === parts[0].goal ? { route: 'goal', tier: 'act' } : { route: 'goal', tier: 'act', parts }));
       const plan = vi.fn(async (body) => (body.given.attempts?.length ? { actions: [], said: read } : { actions: [{ id: 'a1', kind: 'read.window' }] }));
       const askAnton = vi.fn(async () => "Sent to Anton in a new task. Tell the user in a few words that Anton is on it.");
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, turnV2, askAnton });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, turnV2, askAnton });
       return { nav, turnV2, plan, askAnton, tasks };
     };
     it('runs the computer part as the goal, then hands the agent part to Anton with the data read, never to the screen', async () => {
@@ -347,25 +347,25 @@ describe('createComputerTasks', () => {
     });
   });
 
-  it("Anton's do with v2 off: computer_off, nothing run", async () => {
+  it("Anton's do where main's runtime isn't (the web, an older shell): no_desktop, nothing run", async () => {
     const nav = vi.fn(async () => ({ ok: true }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), fastPath: () => false, plan: vi.fn() });
-    expect((await tasks.antonDo({ id: 'd-1', request: 'open Slack' })).error.code).toBe('computer_off');
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), desktopRuntime: () => false, plan: vi.fn() });
+    expect((await tasks.antonDo({ id: 'd-1', request: 'open Slack' })).error.code).toBe('no_desktop');
     expect(nav).not.toHaveBeenCalledWith('run_actions', expect.anything());
   });
 
-  // ENG-5836 P3: the server's planner first, with v2 on; v1's task when it can't serve the goal.
-  it('with v2 on, a goal goes to the planner loop; unavailable starts the v1 task; a stop ends the loop', async () => {
+  // ENG-5836 P3: the server's planner first, on the desktop; the step task when it can't serve the goal.
+  it('on the desktop, a goal goes to the planner loop; unavailable starts the step task; a stop ends the loop', async () => {
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true }));
     const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press', args: { combo: 'return' } }] }).mockResolvedValueOnce({ actions: [] });
-    const tasks = createComputerTasks({ nav, decide: vi.fn(async () => call('done')), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(async () => call('done')), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan });
     expect(words(await tasks.operate({ goal: 'press enter in the form', app: 'Google Chrome' }))).toMatch(/^Done: press enter in the form/);
     plan.mockResolvedValueOnce({ unavailable: true });
     expect(words(await tasks.operate({ goal: 'turn on dark mode', app: 'System Settings' }))).toMatch(/^Started on the computer/);
     tasks.end();
     let release;
     const slow = vi.fn(() => new Promise((r) => { release = r; }));
-    const again = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: slow });
+    const again = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan: slow });
     const going = again.operate({ goal: 'fill the form', app: 'Google Chrome' });
     await vi.waitFor(() => expect(slow).toHaveBeenCalled());
     expect((await again.heard('stop')).tool).toBe('stop_task');
@@ -375,8 +375,8 @@ describe('createComputerTasks', () => {
   });
 
   // ENG-5836: an escalate in any round of the v2 plan loop: one consult (the window's picture and what was tried),
-  // then one question to the person. The plan loop keeps the request (the owner's 18:33 call): v1 never starts.
-  it.each([0, 3])('with v2 on, an escalate in round %i consults once, then asks the person', async (round) => {
+  // then one question to the person. The plan loop keeps the request (the owner's 18:33 call): the step task never starts.
+  it.each([0, 3])('on the desktop, an escalate in round %i consults once, then asks the person', async (round) => {
     const nav = vi.fn(async (op, args) => (op === 'plan_given' ? { given: { stage: {} } }
       : op === 'run_actions' ? { results: [{ id: 'a1', status: 'failed', error: 'not_found' }] }
       : op === 'observe' && args?.window ? { observation: { frame: { seq: 2, jpeg_b64: 'QUJD' }, elements: null } }
@@ -388,7 +388,7 @@ describe('createComputerTasks', () => {
     const consult = vi.fn(async () => ({ plan: [], confident: false }));
     const decide = vi.fn(async () => call('done'));
     const tell = vi.fn(() => true);
-    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, consult });
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, consult });
     const said = words(await tasks.operate({ goal: 'press meet in zoom', app: 'zoom.us' }));
     expect(said).toMatch(/I'm stuck in zoom\.us\. Where should I go\?/);
     expect(plan).toHaveBeenCalledTimes(round + 1);
@@ -401,14 +401,14 @@ describe('createComputerTasks', () => {
   });
 
   // The owner's heads-up: a request going the slow way, with nothing said for it yet, gets one short line.
-  it('with v2 on, a slow request gets one heads-up before its result; an acknowledged one gets none', async () => {
+  it('on the desktop, a slow request gets one heads-up before its result; an acknowledged one gets none', async () => {
     vi.useFakeTimers();
     try {
       let release;
       const plan = vi.fn(() => new Promise((r) => { release = r; }));
       const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [] } : { ok: true }));
       const tell = vi.fn(() => true);
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan });
       const going = tasks.operate({ goal: 'tidy my inbox', app: 'Mail' });
       await vi.advanceTimersByTimeAsync(2_000);
       const heads = tell.mock.calls.filter(([, item]) => item?.source === 'v2-heads-up');
@@ -429,7 +429,7 @@ describe('createComputerTasks', () => {
 
   // ENG-5836 request groups: an ask while a group runs goes to the server's route with the groups; an
   // independent one waits; when the group ends "Next: X, or something else?" is asked once; a yes starts it.
-  it('with v2 on, request groups: route with the groups, the backlog, "Next:" once, a yes starts it', async () => {
+  it('on the desktop, request groups: route with the groups, the backlog, "Next:" once, a yes starts it', async () => {
     let release;
     const plan = vi.fn()
       .mockImplementationOnce(() => new Promise((r) => { release = r; }))
@@ -440,7 +440,7 @@ describe('createComputerTasks', () => {
       : { route: 'goal' }));
     const nextV2 = vi.fn(async () => ({ unavailable: true }));
     const tell = vi.fn(() => true);
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, routeV2, nextV2 });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, routeV2, nextV2 });
     const going = tasks.operate({ goal: 'reply to Sofia', app: 'Mail' });
     await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
     expect(words(await tasks.operate({ goal: 'archive the invoices', app: 'Finder' }))).toBe('Added to the list: archive the invoices. Say that in a few words.');
@@ -455,13 +455,13 @@ describe('createComputerTasks', () => {
     expect(plan.mock.calls[2][0]).toMatchObject({ say: 'archive the invoices' });
   });
 
-  it('with v2 on and the turn job, an ask while a group runs goes to /turn with the groups; /route only when it gives no group', async () => {
+  it('on the desktop with the turn job, an ask while a group runs goes to /turn with the groups; /route only when it gives no group', async () => {
     let release;
     const plan = vi.fn().mockImplementationOnce(() => new Promise((r) => { release = r; })).mockResolvedValue({ actions: [] });
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Mail' } } } : op === 'run_actions' ? { results: [] } : { ok: true }));
     const turnV2 = vi.fn(async (body) => (body.groups ? { route: 'goal', slow: false, expected_ms: 0, group: { decision: 'independent' } } : { route: 'goal', slow: false, expected_ms: 0 }));
     const routeV2 = vi.fn(async () => ({ group: { decision: 'independent' } }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, routeV2, turnV2 });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, routeV2, turnV2 });
     const going = tasks.operate({ goal: 'reply to Sofia', app: 'Mail' });
     await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
     expect(words(await tasks.operate({ goal: 'archive the invoices', app: 'Finder' }))).toMatch(/^Added to the list/);
@@ -476,12 +476,12 @@ describe('createComputerTasks', () => {
 
   // ENG-5836 v2 stop: blind-2 found stops with words around them routed wrong on the server. The client's
   // own match runs on the partial transcript first and kills every lane; the server's route can't undo it.
-  it('with v2 on, a stop on the partial transcript kills every lane before any routing, and holds its line', async () => {
+  it('on the desktop, a stop on the partial transcript kills every lane before any routing, and holds its line', async () => {
     let release;
     const plan = vi.fn(() => new Promise((r) => { release = r; }));
     const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
     const decide = vi.fn();
-    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan });
     const going = tasks.operate({ goal: 'fill the form', app: 'Google Chrome' });
     await vi.waitFor(() => expect(plan).toHaveBeenCalled());
     tasks.partial('para, para ya');
@@ -503,12 +503,12 @@ describe('createComputerTasks', () => {
     expect(words(await tasks.operate({ goal: 'open the form', app: 'Google Chrome' }))).toMatch(/^Done/);
   });
 
-  it("v1's stop rows give the same answer on the v2 path: each stop kills every lane, partial or heard; nothing else does", async () => {
+  it("the step task's stop rows give the same answer on the plan path: each stop kills every lane, partial or heard; nothing else does", async () => {
     const stops = ['Stop.', 'stop', 'No, stop it.', 'Okay, cancel that', 'never mind', 'Fill the form. Stop!', 'wait, stop now', 'Para.', 'arrête', 'Hör auf', 'やめて', '그만', '停止', 'Enough.'];
     const notStops = ['stop the timer', "don't stop", 'Stop. Then open Slack', 'cancel my meeting', 'that is not enough', 'Go to Slack.'];
     const make = () => {
       const nav = vi.fn(async (op) => (op === 'fast_step' ? { handled: false } : { ok: true }));
-      return { nav, tasks: createComputerTasks({ nav, decide: vi.fn(async () => ({ tool_calls: [] })), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn() }) };
+      return { nav, tasks: createComputerTasks({ nav, decide: vi.fn(async () => ({ tool_calls: [] })), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan: vi.fn() }) };
     };
     for (const said of stops) {
       const a = make();
@@ -527,21 +527,21 @@ describe('createComputerTasks', () => {
   });
 
   // ENG-5836 Phase 6: background work a connector can do goes to Anton, never to the screen.
-  it('with v2 on, a background goal for a connector is handed to ask_anton; one that needs the screen plans as background', async () => {
+  it('on the desktop, a background goal for a connector is handed to ask_anton; one that needs the screen plans as background', async () => {
     const nav = vi.fn(async (op, a) => (op === 'background_route' ? { background: true, connector: /inbox/.test(a.goal), consented: false } : op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [], waiting: true } : { ok: true }));
     const plan = vi.fn(async () => ({ actions: [{ id: 'a1', kind: 'element.press', target: { element_id: 3 } }] }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan });
     expect(words(await tasks.operate({ goal: 'summarize my inbox in the background' }))).toBe(BACKGROUND_TO_ANTON);
     expect(plan).not.toHaveBeenCalled();
     expect(words(await tasks.operate({ goal: 'in the background, send the form', app: 'Google Chrome' }))).toMatch(/is waiting/);
     expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: false }));
   });
 
-  // ENG-5836 P2: main's fast path, with v2 on.
-  it('with v2 on, a short command heard runs in main now and the hand-back only says it; v2 off, nothing changes', async () => {
+  // ENG-5836 P2: main's fast path, on the desktop.
+  it('on the desktop, a short command heard runs in main now and the hand-back only says it; on the web, nothing changes', async () => {
     const answers = { fast_step: { handled: true, ok: true, kind: 'window.minimize', line: 'Minimized it.' } };
     const nav = vi.fn(async (op) => answers[op] ?? { ok: true });
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true });
     expect(await tasks.heard('minimize this')).toEqual({ tool: null });
     expect(nav).toHaveBeenCalledWith('fast_step', { text: 'minimize this' });
     expect(words(await tasks.operate({ goal: 'Minimize the window' }))).toBe('Minimized it. Say only that, in a few words.');
@@ -549,7 +549,7 @@ describe('createComputerTasks', () => {
     answers.fast_step = { handled: false };
     expect(await tasks.heard('hello there')).toEqual({ tool: null });
     const off = vi.fn(async () => ({ ok: true }));
-    const old = createComputerTasks({ nav: off, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => false });
+    const old = createComputerTasks({ nav: off, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => false });
     await old.heard('minimize this');
     expect(off.mock.calls.some((c) => c[0] === 'fast_step')).toBe(false);
   });
@@ -557,7 +557,7 @@ describe('createComputerTasks', () => {
   it('"Can you open the widget again" (the owner\'s 22:07 call): no widget shown this run in main, so the call\'s own work\'s widget floats again; the hand-back only says so', async () => {
     const nav = vi.fn(async (op) => (op === 'fast_step' ? { handled: false, reopen: { name: '' } } : { ok: true }));
     const reopenWidget = vi.fn(async () => ({ card_id: 't1:/w/weekly.html', title: 'Weekly numbers' }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, reopenWidget });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, reopenWidget });
     expect(await tasks.heard('Can you open the widget again')).toEqual({ tool: null });
     expect(reopenWidget).toHaveBeenCalledWith('');
     expect(words(await tasks.operate({ goal: 'Open the widget again' }))).toBe("The widget's back on screen. Say only that, in a few words.");
@@ -872,7 +872,7 @@ describe('a hand-back of noise while it waits for help', () => {
 describe('a short command main ran from the transcript', () => {
   it("is the operator's answer: its line (or its failure), once; other words get none", async () => {
     const nav = vi.fn(async (op) => (op === 'fast_step' ? { handled: true, error: 'Cowork is in the way of that window.' } : { ok: true }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), fastPath: () => true });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), desktopRuntime: () => true });
     await tasks.heard('Scroll down');
     expect(tasks.fastAnswer('write an email to Ana')).toBeNull();
     expect(await tasks.fastAnswer('Scroll down')).toBe("That didn't work: Cowork is in the way of that window. Say so in a few words.");
@@ -1491,7 +1491,7 @@ describe('a widget request handed over as operate_computer', () => {
     const nav = vi.fn(async (op) => (op === 'widget_op' ? widget : op === 'plan_given' ? { given: { stage: { app: 'Google Chrome', elements: [] } } } : { ok: true }));
     const plan = vi.fn(async () => ({ actions: [], said: 'x' }));
     const reopenWidget = vi.fn(async () => ({ card_id: 'c' }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, reopenWidget });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, reopenWidget });
     return { tasks, nav, plan, reopenWidget };
   };
   it("goes to main's widget commands, never the planner", async () => {

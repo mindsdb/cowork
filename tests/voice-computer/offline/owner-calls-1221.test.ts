@@ -39,7 +39,7 @@ function call(plans: Plan[]) {
   const decide = vi.fn();
   const consult = vi.fn(async () => ({ confident: false }));
   const tell = vi.fn((content: unknown) => { told.push(typeof content === 'function' ? String(content('')) : String(content)); return true; });
-  const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, consult });
+  const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, consult });
   // One request: every plan call is for the goal the person first gave.
   const goals = () => new Set((plan.mock.calls as unknown as Call[]).map((c) => c[0].say));
   return { plan, nav, decide, consult, tasks, told, goals };
@@ -154,7 +154,7 @@ describe("the owner's calls, 2026-12-21", () => {
       if (op === 'observe') return { observation: {} };
       return { ok: true };
     });
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, consult: vi.fn(async () => ({ confident: null, plan: [] })) });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan, consult: vi.fn(async () => ({ confident: null, plan: [] })) });
     const asked = words(await tasks.operate({ goal, app: 'Slack' }));
     expect(asked).toMatch(/Where should I go\?/);
     const answer = words(await tasks.operate({ goal: 'Open the channel named Daily stats in Slack.' }));
@@ -204,7 +204,7 @@ describe("the owner's calls, 2026-12-21", () => {
     const nav = vi.fn(async (op: string) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', window: 'general - Acme - Slack', elements: rows } } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
     const tell = vi.fn<(content: string, item?: { silent?: boolean }) => boolean>(() => true);
     const plan = vi.fn();
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, consult: vi.fn(async () => ({ confident: null, plan: [] })) });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, consult: vi.fn(async () => ({ confident: null, plan: [] })) });
     plan.mockResolvedValueOnce({ escalate: { reason: 'the last step changed nothing', target: 'acme daily stats' } });
     const asked = words(await tasks.operate({ goal, app: 'Slack' }));
     expect(asked).toMatch(/Do you mean acme daily stats/);
@@ -255,7 +255,7 @@ describe("the owner's calls, 2026-12-21", () => {
   it('20:51: "Can you plot it" (the widget\'s chart) is Anton\'s by the server\'s tier: handed to ask_anton, never the screen', async () => {
     const c = call([]);
     const turnV2 = vi.fn(async () => ({ route: 'goal', tier: 'agent', group: { decision: 'new' } }));
-    const tasks = createComputerTasks({ nav: c.nav, decide: c.decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: c.plan, consult: c.consult, turnV2, thinkV2: vi.fn() });
+    const tasks = createComputerTasks({ nav: c.nav, decide: c.decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), desktopRuntime: () => true, plan: c.plan, consult: c.consult, turnV2, thinkV2: vi.fn() });
     expect(words(await tasks.operate({ goal: 'Can you plot it' }))).toBe(AGENT_TIER_LINE);
     expect(c.plan).not.toHaveBeenCalled();
     expect(c.nav).not.toHaveBeenCalledWith('run_actions', expect.anything());
@@ -294,7 +294,7 @@ describe("the owner's calls, 2026-12-21 evening", () => {
     });
     const plan = vi.fn(async (body: { given: { attempts?: unknown[] } }) => (body.given.attempts?.length ? { actions: [], said: READ } : { actions: [{ id: 'a1', kind: 'app.front', args: { name: 'Slack' } }, { id: 'a2', kind: 'read.window' }] }));
     // No call: tell reaches no one.
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => false), endCall: vi.fn(), fastPath: () => true, plan });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => false), endCall: vi.fn(), desktopRuntime: () => true, plan });
     const out = await tasks.antonDo({ id: 'd-1', request: 'open the acme_daily_stats channel in Slack and read the weekly summary' });
     expect(out).toMatchObject({ ok: true, result: { result: expect.stringContaining(READ), lane: 'background' } });
   });

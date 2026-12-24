@@ -543,8 +543,8 @@ export function openPendingTab(): PendingTab | null {
    is on: the voice call's steps run on its helper. Kept from main's status. */
 let computerControlOn = false;
 if (supportsComputerControl) {
-  void computerControl.getStatus().then((status) => { computerControlOn = status.enabled === true; }).catch(() => {});
-  computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
+  void computerControl.getStatus().then((status) => { computerControlOn = status.enabled === true; readVoiceRuntime(); }).catch(() => {});
+  computerControl.onStatus((status) => { computerControlOn = status.enabled === true; readVoiceRuntime(); });
 }
 
 /** Whether this is a desktop shell with a computer host (an OS with the helper, the computerNav call and Computer
@@ -552,6 +552,37 @@ if (supportsComputerControl) {
  *  False on the web and on shells without them. */
 export function computerHostHere(): boolean {
   return isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl;
+}
+
+/* Whether main runs the voice runtime (voice-v2.ts: v2's steps, the floating widgets, the feed, the planner's
+   lanes): every main from ENG-5836 on, on a computer host. Asked of main directly, whatever Computer control says
+   (main answers v2_state with it off), at load and again on each of Computer control's statuses, until it says
+   yes: main may not take calls yet when the window first loads. An older main, which has no v2, never says yes. */
+let voiceRuntimeOn = false;
+const voiceRuntimeListeners = new Set<() => void>();
+function readVoiceRuntime(): void {
+  if (voiceRuntimeOn || !computerHostHere()) return;
+  void Promise.resolve(bridge.computerNav('v2_state', {}))
+    .then((answer: { on?: unknown } | null) => {
+      if (answer?.on !== true || voiceRuntimeOn) return;
+      voiceRuntimeOn = true;
+      voiceRuntimeListeners.forEach((fn) => fn());
+    })
+    .catch(() => {});
+}
+readVoiceRuntime();
+
+/** Whether the voice call works on the screen through main's runtime here: a desktop shell with a computer host
+ *  whose main runs v2. False on the web and on older shells. */
+export function voiceRuntimeHere(): boolean {
+  return voiceRuntimeOn;
+}
+
+/** Calls `fn` once main's runtime is known to be here (at once if it already is); returns the unsubscribe. */
+export function onVoiceRuntime(fn: () => void): () => void {
+  if (voiceRuntimeOn) { fn(); return () => {}; }
+  voiceRuntimeListeners.add(fn);
+  return () => { voiceRuntimeListeners.delete(fn); };
 }
 
 /* Whether the voice call's steps can run here: a shell with the helper and
@@ -574,14 +605,12 @@ export function computerScreenReady(): boolean {
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
-/* W1 (ENG-5836): the floating widgets' tools, offered only with voice v2 on (its canvas makes them); the app sets it. */
+/* W1 (ENG-5836): the floating widgets' tools, offered where main's runtime runs (its canvas makes them). */
 export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore'];
-let voiceWidgetTools = false;
-export function setVoiceWidgetTools(on: boolean): void { voiceWidgetTools = Boolean(on); }
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null) return [];
   const base = computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
-  return voiceWidgetTools ? [...base, ...VOICE_WIDGET_TOOLS] : base;
+  return voiceRuntimeOn ? [...base, ...VOICE_WIDGET_TOOLS] : base;
 }
 
 /** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
@@ -2775,7 +2804,8 @@ export const host = {
   onWidgetFill,
   onWidgetFold,
   onWidgetProgress,
-  setVoiceWidgetTools,
+  voiceRuntimeHere,
+  onVoiceRuntime,
   openPath,
   showItemInFolder,
   pickCodeFolder,

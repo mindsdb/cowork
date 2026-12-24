@@ -68,7 +68,7 @@ describe("the owner's call, 2026-12-22 03:33", () => {
     const tell = vi.fn<Tell>(() => true);
     const plan = vi.fn();
     const log = vi.fn();
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, log, consult: vi.fn(async () => ({ confident: null, plan: [] })) });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, log, consult: vi.fn(async () => ({ confident: null, plan: [] })) });
     plan.mockResolvedValueOnce({ escalate: { reason: "I couldn't confirm I got to the slack channel", target: 'acme hub daily stats' } });
     const asked = words(await tasks.operate({ goal: GOAL, app: 'Slack' }));
     expect(asked).toMatch(/Do you mean acmehub daily stats or acmehub payments\?/);
@@ -101,7 +101,7 @@ describe("the owner's call, 2026-12-22 03:33", () => {
     const tell = vi.fn<Tell>(() => true);
     const plan = vi.fn();
     const log = vi.fn();
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, log });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), desktopRuntime: () => true, plan, log });
     plan.mockResolvedValueOnce({ cannot: { reason: "I couldn't find Acme Hub daily stats in Slack" } });
     expect(words(await tasks.operate({ goal: GOAL, app: 'Slack' }))).toMatch(/can't be done/);
 

@@ -820,8 +820,6 @@ function AppCore() {
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
-  // ENG-5836: main has voice v2 on (v2_state); off, or an older main: everything as before.
-  const voiceV2Ref = useRef(false);
   // When the call that runs started (ms): the feed and the planner's context are that call's.
   const callStartRef = useRef(0);
   const callActionsRef = useRef(null);
@@ -943,7 +941,7 @@ function AppCore() {
   const [callDetail, setCallDetail] = useState('');
   // Whether the detail is what a read found (shown a little longer, then gone: it was said).
   const [callDetailRead, setCallDetailRead] = useState(false);
-  // ENG-5836: the voice feed (main's, v2 on), shown on the call's card and, with no call up, on its own.
+  // ENG-5836: the voice feed (main's, on the desktop), shown on the call's card and, with no call up, on its own.
   const voiceFeed = useVoiceFeed();
   const callFeed = voiceFeed.cards.filter((c) => typeof c?.t === 'number' && c.t >= callStartRef.current);
   const callDetailRef = useRef('');
@@ -1011,13 +1009,11 @@ function AppCore() {
     } : undefined,
   });
   if (!computerTasksRef.current) {
-    // ENG-5836 P2: main's fast path, when main has v2 on (an older main has no v2_state: off).
-    let fastPathOn = false;
-    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; voiceV2Ref.current = fastPathOn; host.setVoiceWidgetTools?.(fastPathOn); }).catch(() => {});
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
-      fastPath: () => fastPathOn,
-      // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), with v2 on.
+      // ENG-5836: main's runtime runs the call's screen work here (the desktop; never the web or an older shell).
+      desktopRuntime: () => host.voiceRuntimeHere(),
+      // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), on the desktop.
       plan: (body) => voiceV2('plan', body),
       // Single step first: a one-command ask is resolved, never planned, unless it fails (ENG-5836).
       routeV2: (body) => voiceV2('route', body),
@@ -5933,11 +5929,11 @@ function AppCore() {
   /* Work the voice call gave Anton finished: said on the call while it is up,
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
-  // v2 only (main shows nothing otherwise), and each widget once.
+  // On the desktop only (main's runtime shows them), and each widget once.
   // Settings > Voice, "Show widgets as floating windows" off: the widget stays in the app only, as before.
   // Each version once: its path and version (the message it came in, its mtime). `fresh`: read the session, not the
   // list. `onNew(card)` hears only of a version not floated before.
-  const floatWidget = (work, { fresh = false, onNew = null } = {}) => (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
+  const floatWidget = (work, { fresh = false, onNew = null } = {}) => (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
     listed: fresh ? null : tasksRef.current.find((t) => t.id === work.taskId),
     read: fetchSession,
     show: (card) => {
@@ -5952,7 +5948,7 @@ function AppCore() {
     // Its feed card (a compound request's agent part): how it ended.
     if (work.feedId) void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, status: error ? 'failed' : 'done' })?.catch?.(() => {});
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
-    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on). A task
+    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main's runtime shows it). A task
     // the call made may not have its messages in the list yet when its turn ends: then its session is read.
     // W4: its generating window swaps in place to the widget, or shows why there is none.
     const generating = work.taskId && generatingRef.current.has(String(work.taskId));
@@ -6044,7 +6040,7 @@ function AppCore() {
   };
   /* A widget tool's answer: main's line, or why not; "show" with none shown this run looks in the call's work. */
   reopenWorkWidgetRef.current = async (name = '') => {
-    if (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return null;
+    if (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return null;
     const ids = widgetTaskCandidates({ name, callTaskId: callTaskIdRef.current, workTaskIds: callWorkRef.current.all().map((w) => w.taskId), tasks: tasksRef.current });
     for (const taskId of ids) {
       const card = await floatWorkWidget({ taskId, request: '' }, { listed: tasksRef.current.find((t) => t.id === taskId), read: fetchSession, show: (c) => host.computerNav?.('widget_show', { card: c }) }).catch(() => null);
@@ -6059,7 +6055,7 @@ function AppCore() {
       const card = await reopenWorkWidgetRef.current(r.reopen.name || '').catch(() => null);
       return card ? "The widget's back on screen." : 'No widget from this call to show again.';
     }
-    return 'The floating widgets need voice computer control v2.';
+    return "The floating widgets aren't available here.";
   };
   showCoworkRef.current = async () => {
     const goals = [...new Set([...callWorkRef.current.all().map((w) => w.taskId), callTaskIdRef.current, ...generatingRef.current.keys()].filter(Boolean))];
@@ -6072,16 +6068,16 @@ function AppCore() {
   // The person's connections (names and kinds; connected or not) and whether widgets float, for the operator.
   coworkContextRef.current = () => ({
     connectors: composerConnectors.slice(0, 80).map((c) => ({ name: String(c.name || ''), kind: String(c.engine || ''), connected: !c.status || c.status === 'connected' })),
-    widgets: Boolean(voiceV2Ref.current && getVoicePrefs().floatingWidgets),
+    widgets: Boolean(host.voiceRuntimeHere() && getVoicePrefs().floatingWidgets),
   });
   startWidgetUpdateRef.current = (taskId, change) => {
-    if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return;
+    if (!taskId || !host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return;
     updatingWidgetRef.current.add(String(taskId));
     generatingRef.current.set(String(taskId), new Map());
     void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: updatingTitle(change) })).catch(() => {});
   };
   refreshFloatingWidgetsRef.current = async (ids, error) => {
-    if (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return;
+    if (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return;
     for (const id of new Set((ids || []).map(String))) {
       const updating = updatingWidgetRef.current.has(id);
       // Call work has its own end (reportCallWork); a task with no floating widget has nothing to follow.
@@ -6102,7 +6098,7 @@ function AppCore() {
   };
   /* W4: a request that will make a widget opens its window now, a generating HUD streaming the task's progress. */
   const startGenerating = (taskId, request, produces) => {
-    if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets || !makesWidget(request, produces)) return;
+    if (!taskId || !host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets || !makesWidget(request, produces)) return;
     generatingRef.current.set(String(taskId), new Map());
     void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: generatingTitle(request, produces) })).catch(() => {});
   };
@@ -6110,8 +6106,8 @@ function AppCore() {
     ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }, { produces = null } = {}) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
-      // v2 off (or an older main): "new" is a new task, as before.
-      const target = voiceV2Ref.current
+      // On the web (or an older shell): "new" is a new task.
+      const target = host.voiceRuntimeHere()
         ? callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn })
         : { taskId: askedTask && askedTask !== 'new' ? askedTask : null, queue: false };
       if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
@@ -6595,11 +6591,10 @@ function AppCore() {
     const off = host.computerControl.onStatus(take);
     return () => { live = false; off?.(); };
   }, []);
-  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest. v2 only.
+  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest.
   useEffect(() => {
     if (!host.supportsComputerControl || !host.computerControl.onAntonRequest) return undefined;
     return host.computerControl.onAntonRequest((request, answer) => {
-      if (!voiceV2Ref.current) { answer({ ok: false, error: { code: 'computer_off', message: 'Voice v2 is off on this desktop.' } }); return; }
       const tell = (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item);
       void answerAntonRequest(request, { tell, tasks: computerTasksRef.current })
         .then(answer, () => answer({ ok: false, error: { code: 'no_desktop', message: 'The desktop failed to answer.' } }));
