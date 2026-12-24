@@ -1,6 +1,6 @@
 /*
  * The Agents list, in Linear's layout at full width: the pills row with the
- * Open, Ended and All views and their counts, then Stop all, the filter
+ * Open, Ended and All views and their counts, then Pause all, the filter
  * button and the display options at its right end. With a filter set, the
  * filter bar sits under it, and with Show cost on, the day's total. Under
  * them, the coordinators' group, then one group per work item that has an
@@ -8,10 +8,10 @@
  * item. A work item's bar shows its state dot, its title, which opens the
  * work item, where it stands in words ("Needs you"), and at its right end a
  * mark per step of its kind with its current step in words. Under it, its
- * agents are dense rows in the order of its kind's steps, one row per step,
+ * agents are one-line rows in the order of its kind's steps, one row per step,
  * and a step that ran more than once lists its earlier attempts under its
- * row once the user opens them (workItemGroups). In All, an ended agent is a
- * quiet row in its step's place, and a finished work item is a group of its
+ * row once the user opens them (workItemGroups). In All, an ended agent
+ * keeps its step's place, and a finished work item is a group of its
  * own after the open ones. An open work item's bar ends in a "+" whose menu
  * starts the next step or runs the current one again (AddMenu); a finished
  * one's has none. Every bar folds, and a fold lasts until the list closes. A
@@ -33,7 +33,7 @@
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
+import { Check, ListTodo, Pause, SlidersHorizontal, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
@@ -68,7 +68,7 @@ import { agentArtifacts, useProjectArtifacts } from './agentArtifacts';
 import { agentWork, type AgentWork } from '../inbox/stageState';
 import { AgentRow, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot } from './AgentRow';
 import {
-  agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
+  agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, askBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
   workItemGroups, workItemOptions, workItemTitles, type AgentsAttempt, type AgentsPreferences, type AgentsRow, type AgentsView,
   type WorkItemGroup,
 } from './agentsModel';
@@ -346,7 +346,7 @@ export function FactoryAgentsView({
   const [openAttempts, setOpenAttempts] = useState<ReadonlySet<string>>(new Set());
   const [ending, setEnding] = useState<InboxAgent | null>(null);
   const [deleting, setDeleting] = useState<InboxAgent | null>(null);
-  const [stoppingAll, setStoppingAll] = useState(false);
+  const [pausingAll, setPausingAll] = useState(false);
   const starts = useAgentStarts(load.live, onOpenWorkItem);
   /* The sidecar asks every stream to read the snapshot again after a delete.
      The list also reads it at once, so the row reads "records deleted"
@@ -370,7 +370,7 @@ export function FactoryAgentsView({
   const entries: InboxEntry[] = useMemo(() => (snapshot ? movedEntries(snapshot, pendingMoves, now) : []), [snapshot, pendingMoves, now]);
   const titles = workItemTitles(snapshot);
   const costs = costsBySession(snapshot?.session_costs ?? []);
-  const asks = openAsksBySession(snapshot?.open_asks ?? []);
+  const asks = askBySession(snapshot?.open_asks ?? NO_ASKS);
   const artifacts = useProjectArtifacts(rows, serverOnline);
   const disableFilters = !serverOnline || !prefs.ready;
   const countsReady = !load.loading && !prefs.loading && snapshot !== null;
@@ -413,9 +413,9 @@ export function FactoryAgentsView({
         <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} work={workOf(agent)}
           mindsHubAccess={mindsHubAccess.get(agent.session_id)} step={row.step} attempts={attempts} quiet={row.quiet} attemptsOpen={attemptsOpen}
           onToggleAttempts={() => { setDismissed(revealAgent); toggleAttempts(key); }} listId={listId}
-          cost={costs.get(agent.session_id)} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
+          cost={costs.get(agent.session_id)} showCost={showCost} ask={asks.get(agent.session_id)} now={now} models={models}
           artifacts={agentArtifacts(artifacts, agent)} onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent}
-          onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} />,
+          onOpenWorkItem={onOpenWorkItem} onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} />,
         attemptsOpen && group.workItemId !== null && attempts.length > 0 && <AttemptRows
           key={[agent.session_id, ...attempts.map(attempt => attempt.agent.session_id)].join(' ')}
           workItemId={group.workItemId} attempts={attempts} workOf={workOf} stepTitle={agentTitle(t, agent)} listId={listId}
@@ -472,7 +472,7 @@ export function FactoryAgentsView({
   return <section aria-label={t('title')} className="factory-agents w-full min-w-0 overflow-y-auto pb-9">
     <Tabs value={view} onValueChange={value => pick(value as AgentsView)}>
       <PillsRow label={t('views.label')} actions={<>
-        <Button size="sm" onClick={() => setStoppingAll(true)}><Icon of={Square} size={12} />{t('stopAll.action')}</Button>
+        <Button size="sm" onClick={() => setPausingAll(true)}><Icon of={Pause} size={12} fill="currentColor" />{t('stopAll.action')}</Button>
         <FilterMenu menu={menu} disabled={disableFilters} {...filters} />
         {display}
       </>}>
@@ -513,7 +513,7 @@ export function FactoryAgentsView({
           agent={agent} asks={snapshot?.open_asks ?? NO_ASKS} changeWaits={changeWaits.has(agent.session_id)} mindsHubAccess={mindsHubAccess.get(agent.session_id)}
           projectName={projectName} now={now} models={models}
           onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
-          onOpenAgent={onOpenAgent} />)}
+          onOpenAgent={onOpenAgent} onEnd={setEnding} onDeleteRecords={setDeleting} />)}
       </AgentsGroup>}
       <CollectionState loading={load.loading || prefs.loading} total={list.total} shown={list.shown} skeleton="group"
         noMatchTitle={t('load.noMatch')} clearLabel={t('load.clearFilters')}
@@ -531,13 +531,13 @@ export function FactoryAgentsView({
         })}
       </CollectionState>
     </div>}
-    {stoppingAll && <StopAllDialog onClose={() => setStoppingAll(false)} />}
+    {pausingAll && <StopAllDialog onClose={() => setPausingAll(false)} />}
     {ending && <EndAgentConfirm key={ending.session_id} sessionId={ending.session_id} name={agentTitle(t, ending)}
-      handle={ending.name} onClose={() => setEnding(null)} />}
+      handle={ending.name} coordinator={isCoordinator(ending)} onClose={() => setEnding(null)} />}
     {/* Closing the confirm also forgets the failure it showed, so the list
         names only a failure that answered after the confirm closed. */}
     {deleting && <DeleteRecordsConfirm key={deleting.session_id} sessionId={deleting.session_id}
-      name={agentTitle(t, deleting)} deletes={deletes} onClose={() => {
+      name={agentTitle(t, deleting)} coordinator={isCoordinator(deleting)} deletes={deletes} onClose={() => {
         deletes.dismiss(deleting.session_id);
         setDeleting(null);
       }} />}

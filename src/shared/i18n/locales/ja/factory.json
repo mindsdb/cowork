@@ -778,7 +778,7 @@
         "timeout": "エージェントは、回答する前に待機をやめました。"
       },
       "refusals": {
-        "agent_stopped": "このエージェントは停止されています。チャットでメッセージを送って再開してから、もう一度お試しください。",
+        "agent_stopped": "このエージェントは一時停止または停止されています。チャットでメッセージを送って再開してから、もう一度お試しください。",
         "folder_moved": "別のエージェントがこのエージェントのフォルダーを使用しています。このエージェントのチャットを開いてフォルダーを取り戻してから、もう一度お試しください。",
         "queue_full": "このエージェントのメッセージキューがいっぱいです。空きができたら、もう一度お試しください。"
       },
@@ -1281,7 +1281,7 @@
         "telemetry": "チャットビューは利用不可: テレメトリから監視しています"
       },
       "lines": {
-        "wrapUp": "停止により{agent}にメモの作成を依頼しました",
+        "wrapUp": "「一時停止」により{agent}にメモの作成を依頼しました",
         "unseenPrompt": "Coworkがプロンプトなしで検知したターン",
         "mail": "メールがこのターンを開始しました",
         "peerMessage": "別のエージェントのメッセージがこのターンを開始しました",
@@ -1333,7 +1333,7 @@
     "body": "{count, plural, other {#個のエージェントが開いています。Coworkを再び開くと戻ります。}}",
     "cancel": "キャンセル",
     "quit": "終了",
-    "stopped": "{count, plural, other {停止済みのエージェント#個は停止したままです。}}",
+    "stopped": "{count, plural, other {一時停止中または停止済みのエージェント#個はそのままです。}}",
     "keptPlans": "{count, plural, other {プラン#件}}",
     "keptQuestions": "{count, plural, other {質問#件}}",
     "keptRequests": "{count, plural, other {ドラフト PR または Linear のリクエスト#件}}",
@@ -1522,6 +1522,7 @@
       "running": "実行中 {value}",
       "idle": "待機中 {value}",
       "stopped": "停止 {value}",
+      "paused": "一時停止 {value}",
       "due": "期限 {value}",
       "dueToday": "今日が期限",
       "done": "完了 {value}",
@@ -1549,40 +1550,42 @@
   },
   "stop": {
     "actions": {
-      "stop_now": "今すぐ停止",
-      "force_stop": "強制停止"
+      "stop_now": "停止",
+      "force_stop": "停止"
     },
     "requested": "停止を要求しました",
+    "pauseRequested": "一時停止を要求しました",
     "requestFailed": "Coworkが停止を要求できませんでした。もう一度お試しください。",
+    "pauseFailed": "Coworkが一時停止を要求できませんでした。もう一度お試しください。",
     "lines": {
-      "stopping_now": "停止中…",
+      "stopping_now": "ターンを終了しています…",
       "stop_no_row": "エージェントのターミナルでEscキーを押して停止してください",
       "stop_dialog": "エージェントのターミナルでダイアログを閉じて停止してください",
-      "stop_force_offered": "停止中… Escキーでターンを停止できませんでした",
+      "stop_force_offered": "Escキーでターンを停止できませんでした",
       "stop_unconfirmed": "エージェントから停止の確認が届いていません。",
       "stop_codex_unconfirmed": "Codexから停止の確認が届いていません。Codexタブでダイアログが開いていないか確認してください。",
       "stop_pending_ask": "このツールの完了後に停止します",
       "stop_pending_limit": "停止待ちです。ターミナルに「Continuing automatically」と表示されたら、そこでEscキーを押してキャンセルしてください。",
       "stopped_then_sent": "停止後、次のメッセージを送信しました",
       "stopped_then_peer_message": "停止後、別のセッションからメッセージが届きました",
-      "stopped": "停止済み",
-      "stopping_wrap_up": "停止中… メモを書いています",
-      "stop_wrap_up_waits_ask": "締めくくりはこのリクエストを待っています",
-      "stop_wrap_up_waits_limit": "締めくくりは使用上限の解除を待っています",
-      "stop_wrap_up_unfinished": "締めくくりが完了していません",
-      "stop_wrap_up_waits_draft": "締めくくりはターミナル内の未送信のテキストを待っています",
-      "stop_wrap_up_typed_not_sent": "締めくくりを入力しましたが、送信されていません。エージェントのターミナルでEnterキーを押すか、「今すぐ停止」を使ってください。",
-      "stop_wrap_up_waits_outside": "待機が終わるとメモを書いて停止します",
-      "stopped_wrote_note": "{time}に停止 · メモを書きました",
-      "stopped_no_note": "停止済み、メモなし"
+      "stopped": "一時停止が完了しないまま停止しました",
+      "stopping_wrap_up": "メモを書いています",
+      "stop_wrap_up_waits_ask": "回答後に一時停止します",
+      "stop_wrap_up_waits_limit": "使用上限の解除後に一時停止します",
+      "stop_wrap_up_unfinished": "一時停止が完了していません",
+      "stop_wrap_up_waits_draft": "一時停止はターミナル内の未送信のテキストを待っています",
+      "stop_wrap_up_typed_not_sent": "メモの依頼を入力しましたが、送信されていません。エージェントのターミナルでEnterキーを押すか、「停止」を使ってください。",
+      "stop_wrap_up_waits_outside": "待機が終わるとメモを書いて一時停止します",
+      "stopped_wrote_note": "メモを書きました",
+      "stopped_no_note": "メモを書く前に停止しました"
     },
     "wrapUpCauses": {
-      "background_tasks": "締めくくりが完了していません: メモを書く前にバックグラウンドタスクを実行したままにしました",
-      "recurring_crons": "締めくくりが完了していません: メモを書く前に定期タスクを予定しました",
-      "waiting_set": "締めくくりが完了していません: メモを書く前に待機を設定しました",
-      "dialog": "締めくくりが完了していません: エージェントのターミナルでダイアログが開いているため、Cowork がメモを依頼できません",
-      "no_row": "締めくくりが完了していません: Cowork がエージェントのターミナルを見つけられず、メモを依頼できません",
-      "not_typed": "締めくくりが完了していません: Cowork がエージェントにメモを依頼できませんでした"
+      "background_tasks": "一時停止が完了していません: メモを書く前にバックグラウンドタスクを実行したままにしました",
+      "recurring_crons": "一時停止が完了していません: メモを書く前に定期タスクを予定しました",
+      "waiting_set": "一時停止が完了していません: メモを書く前に待機を設定しました",
+      "dialog": "一時停止が完了していません: エージェントのターミナルでダイアログが開いているため、Cowork がメモを依頼できません",
+      "no_row": "一時停止が完了していません: Cowork がエージェントのターミナルを見つけられず、メモを依頼できません",
+      "not_typed": "一時停止が完了していません: Cowork がエージェントにメモを依頼できませんでした"
     }
   },
   "tray": {
@@ -1629,8 +1632,8 @@
       "needs_you": "未送信: {agent}への対応が必要です。リクエストに回答してから、メモを送り直してください。",
       "unsent_text": "{agent} に未送信のテキストか開いたメニューがある可能性があります",
       "input_not_clear": "未送信: {agent} でメニューやダイアログを閉じ、Ctrl+U を 1 回以上、入力が空になるまで押し、Backspace を 1 回押して、メッセージを送ってください。vim では G、A の後すべて挿入モードで行います。その後メモを送り直してください。",
-      "stopped": "未送信: {agent} は停止しています",
-      "no_input_state": "未送信: {agent} は今は入力を受け付けられません。起動中、停止中、作業中、または利用上限に達している可能性があります。待機中になったら、メモを送り直してください。",
+      "stopped": "未送信: {agent} は一時停止中または停止済みです",
+      "no_input_state": "未送信: {agent} は今は入力を受け付けられません。起動、一時停止、停止の途中か、作業中、または利用上限に達している可能性があります。待機中になったら、メモを送り直してください。",
       "tab_gone": "未送信: {agent} のターミナルはもうありません",
       "not_delivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。タブが開いていればまず確認し、メッセージがない場合だけメモを送り直してください。",
       "taken_back": "{agent} は Cowork のメッセージを読んでいない可能性があります。メッセージが入力に戻ったか、{agent} が対応する前にターンが止まりました。メモはトレイに戻りました。",
@@ -1698,7 +1701,7 @@
           "needs_you": "{agent} であなたの応答を待っています",
           "no_input_state": "{agent} がテキストを受け取れるようになるまで待ちます",
           "stopped": "{agent} が再開するまで待ちます",
-          "writer_paused": "Factory が {agent} を一時停止している間は待ちます"
+          "writer_paused": "Factory が {agent} を待機させている間は待ちます"
         }
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
@@ -1743,7 +1746,7 @@
       "needs_you": "{agent} であなたの応答を待っています。",
       "no_input_state": "{agent} がテキストを受け取れるようになるまで待ちます。",
       "stopped": "{agent} が再開するまで待ちます。",
-      "writer_paused": "Factory が {agent} を一時停止している間は待ちます。",
+      "writer_paused": "Factory が {agent} を待機させている間は待ちます。",
       "writer_working": "{agent} のターンが終わるまで待ちます。",
       "unsent_text": "{agent} に未送信のテキストか開いたメニューがある可能性があります: 「このまま送信」するか、「Markdownとしてコピー」してください。",
       "input_not_clear": "{agent} の入力欄にメニュー、コマンド、または貼り付けた内容があります。空になったら入力されます。または「Markdownとしてコピー」してください。",
@@ -1812,6 +1815,7 @@
   },
   "coordinator": {
     "afterStopped": "停止した後",
+    "afterPaused": "一時停止した後",
     "contextFull": "応答できないか、コンテキストがいっぱいのとき",
     "replaceReasons": {
       "compacted": "コンテキストがいっぱいになり、圧縮されました。",
@@ -1821,7 +1825,9 @@
     "waitsOnYou": "コーディネーター、対応が必要",
     "restartTitle": "メモからコーディネーターを再開しますか？",
     "restartBody": "{time} に停止しました。再開すると最後のメモから作業を続けます。",
+    "restartBodyPaused": "{time} に一時停止しました。再開すると最後のメモから作業を続けます。",
     "stoppedAt": "{time} に停止",
+    "pausedAt": "{time} に一時停止",
     "replaceTitle": "コーディネーターを交代しますか？",
     "replaceBody": "新しいコーディネーターが前任のメモを引き継ぎ、前任は終了します。作業項目は変わりません。",
     "replace": "交代",
@@ -1829,6 +1835,7 @@
     "openNote": "メモを開く",
     "noNote": "メモはまだありません",
     "leaveStopped": "停止したままにする",
+    "leavePaused": "一時停止したままにする",
     "reviewNote": "メモを確認",
     "writing": "コーディネーターがメモを書いて停止するのを待っています。",
     "actionFailed": "操作を完了できませんでした。最新のカードを確認して、もう一度お試しください。",
@@ -2081,7 +2088,7 @@
       "waitingAll": "すべて対応が必要",
       "openHarness": "{harness}: {line}。エージェント一覧でこれらのエージェントを表示",
       "memory": "メモリプレッシャー: {level}",
-      "note": "作業中または対応が必要なエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
+      "note": "作業中または対応が必要なエージェントを数えます。待機中・一時停止中・停止済みのエージェントとコーディネーターは数えません。"
     },
     "properties": {
       "title": "プロパティ",

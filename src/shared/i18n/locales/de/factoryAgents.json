@@ -7,10 +7,10 @@
     "withOthers": "{sender} und {count, plural, one {# weiteren Agenten} other {# weiteren Agenten}}",
     "heading": "Nachrichten zwischen {agent} und den anderen Agenten",
     "empty": "Noch keine Nachrichten.",
-    "emptyDescription": "Hier kannst du Nachrichten zwischen {agent} und den anderen Agenten lesen.",
+    "emptyDescription": "Hier können Sie Nachrichten zwischen {agent} und den anderen Agenten lesen.",
     "failed": "Die Nachrichten von {agent} konnten nicht geladen werden.",
     "stale": "Verbindung wird wiederhergestellt… Nachrichten von {time}",
-    "foot": "Hier kannst du Nachrichten lesen. Sie erteilen niemals eine Freigabe für dich.",
+    "foot": "Hier können Sie Nachrichten lesen. Eine Nachricht erteilt niemals eine Freigabe für Sie.",
     "from": "Von",
     "to": "An",
     "read": "gelesen",
@@ -21,9 +21,9 @@
     "wakeAnsweredDetail": "Diese Nachricht hat {agent} geweckt, und {agent} hat sie in seinem Chat beantwortet.",
     "openChat": "Chat von {agent} öffnen",
     "stopped": "{count, plural, one {# Nachricht wartet auf die Fortsetzung} other {# Nachrichten warten auf die Fortsetzung}}",
-    "unchecked": "Die Nachrichten kommen ungeprüft von deinen anderen Agenten.",
+    "unchecked": "Die Nachrichten kommen ungeprüft von Ihren anderen Agenten.",
     "blocked": "{count, plural, one {# Nachricht zurückgehalten · eine Regel hat das Aufwecken verhindert} other {# Nachrichten zurückgehalten · eine Regel hat das Aufwecken verhindert}}",
-    "no_wait": "{count, plural, one {# ungelesen: Der Agent liest die Nachricht, wenn du seinen Zug startest} other {# ungelesen: Der Agent liest sie, wenn du seinen Zug startest}}",
+    "no_wait": "{count, plural, one {# ungelesen: Der Agent liest die Nachricht, wenn Sie seinen Zug starten} other {# ungelesen: Der Agent liest sie, wenn Sie seinen Zug starten}}",
     "loop": "{agent} und {sender} haben sich dreimal hintereinander geschrieben. Der Nachrichtenaustausch wurde angehalten.",
     "deliver": "Jetzt zustellen",
     "continue": "Fortsetzen",
@@ -77,18 +77,24 @@
     "openPage": "{title} öffnen",
     "artifacts": "Artefakte:",
     "separator": " · ",
+    "effort": "Aufwand: {level}",
     "menu": "Weitere Aktionen für {agent}",
-    "actions": "Agentenaktionen",
     "tabLater": "Dieser Agent öffnet sich in seinem Agenten-Tab, sobald Factory Tabs hat.",
     "deleteRecords": "Einträge löschen…",
-    "deleteRecordsOnceStopped": "Einträge löschen… (sobald er gestoppt ist)",
+    "deleteRecordsOnceStopped": "Einträge löschen… (sobald er pausiert oder gestoppt ist)",
+    "pause": "Pausieren",
+    "pauseHint": "Schreibt eine Notiz zum aktuellen Stand und pausiert dann. Sie können ihn jederzeit fortsetzen.",
     "stop": "Stoppen",
-    "stopHint": "Schreibt eine Notiz zum aktuellen Stand und stoppt dann. Sie können ihn jederzeit fortsetzen.",
-    "signedOff": "Freigegeben"
+    "stopHint": "Beendet ihn sofort, ohne Notiz.",
+    "signedOff": "Freigegeben",
+    "answer": "Antworten",
+    "answerLabel": "{agent} antworten",
+    "startNew": "Starten",
+    "pauseLabel": "{agent} pausieren",
+    "stopLabel": "{agent} stoppen"
   },
   "time": {
-    "noNewsSince": "keine Neuigkeiten seit {day}",
-    "recordsDeleted": "Einträge gelöscht"
+    "noNewsSince": "Keine Neuigkeiten seit {day}"
   },
   "line": {
     "codexMayRetry": "Modellanfrage fehlgeschlagen, Codex versucht es möglicherweise erneut",
@@ -121,7 +127,23 @@
     "chatDeleted": "Sein Chat wurde gelöscht",
     "archived": "Seine Aufgabe wurde archiviert",
     "recordsDeleted": "Einträge gelöscht · seine Ergebnisse und PRs bleiben",
-    "trayWorking": "Arbeitet an Ihren Notizen aus der Ablage · {time}"
+    "trayWorking": "Arbeitet an Ihren Notizen aus der Ablage · {time}",
+    "turnEnded": "Sein Durchgang endete, bevor der Schritt erledigt war",
+    "endedEarly": "Er endete, bevor seine Arbeit erledigt war",
+    "pausesAfterAnswer": "{ask} · pausiert nach Ihrer Antwort",
+    "stopsAfterAnswer": "{ask} · stoppt nach Ihrer Antwort",
+    "asks": {
+      "question": "Stellt Ihnen eine Frage",
+      "plan_review": "Sein Plan ist fertig",
+      "permission": "Bittet um Ihre Erlaubnis",
+      "sign_off": "Bittet um Ihre Freigabe",
+      "skill_stop": "Bittet Sie, einen Schritt zu genehmigen",
+      "reaches_people": "Fragt, bevor er Personen kontaktiert",
+      "repository_add": "Möchte ein Repository hinzufügen",
+      "kept_ask": "Eine Anfrage wurde unterbrochen",
+      "change": "Schlägt eine Änderung vor",
+      "other": "Wartet auf Ihre Antwort"
+    }
   },
   "watch": {
     "trustCodexHooks": "Codex vertraut den Hooks von Cowork noch nicht; vertrauen Sie ihnen in /hooks",
@@ -148,7 +170,8 @@
     "servedBy": "bedient von {models}",
     "unpriced": "{count, plural, one {# Anfrage hat keinen Preis} other {# Anfragen haben keinen Preis}}",
     "noCost": "{count, plural, one {# Agent hat keine Kosten} other {# Agenten haben keine Kosten}}",
-    "unavailable": "Kosten nicht verfügbar"
+    "unavailable": "Kosten nicht verfügbar",
+    "none": "nicht verfügbar"
   },
   "attempts": {
     "button": "{count, plural, one {# früherer Versuch} other {# frühere Versuche}}",
@@ -169,8 +192,8 @@
     "stopsNow": "Er stoppt sofort, ohne eine Notiz zu schreiben. Seine Ergebnisse bleiben bei diesem Arbeitselement.",
     "stopsNowAskCloses": "{count, plural, one {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offene Anfrage wird geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.} other {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offenen Anfragen werden geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.}}",
     "stopsNowAnyAskCloses": "Er stoppt sofort, ohne eine Notiz zu schreiben, und jede offene Anfrage wird geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.",
-    "keepsGoing": "Das Arbeitselement läuft weiter. Sie können auf seiner Seite einen neuen {name}-Agenten starten. Um ihn zu stoppen und später fortzusetzen, verwenden Sie stattdessen Stoppen.",
-    "runsAgain": "Das Arbeitselement läuft weiter: Seine Seite öffnet sich beim Start des neuen {name}-Agenten, und der neue {name}-Agent beginnt, wenn Sie darauf klicken. Um ihn zu stoppen und später fortzusetzen, verwenden Sie stattdessen Stoppen.",
+    "keepsGoing": "Das Arbeitselement läuft weiter. Sie können auf seiner Seite einen neuen {name}-Agenten starten. Um ihn zu pausieren und später fortzusetzen, verwenden Sie stattdessen „Pausieren“.",
+    "runsAgain": "Das Arbeitselement läuft weiter: Seine Seite öffnet sich beim Start des neuen {name}-Agenten, und der neue {name}-Agent beginnt, wenn Sie darauf klicken. Um ihn zu pausieren und später fortzusetzen, verwenden Sie stattdessen „Pausieren“.",
     "closesQuestion": "Die Frage wird ebenfalls geschlossen, sofern auf dem Arbeitselement nichts anderes mehr offen ist.",
     "coordinatorStopsNow": "Er stoppt sofort, ohne eine Notiz zu schreiben.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offene Anfrage wird geschlossen.} other {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offenen Anfragen werden geschlossen.}}",
@@ -194,10 +217,11 @@
   "deleteRecords": {
     "title": "Einträge von {name} löschen?",
     "removes": "Dadurch werden die Chatansicht von {name}, seine Zeit und Kosten und die Kopie seines Transkripts in Cowork gelöscht. Das Arbeitselement, seine Ergebnisse, seine Notizen und seine PRs bleiben.",
-    "onlyStopped": "Nur die Einträge eines gestoppten oder beendeten Agenten können gelöscht werden. Ein laufender Agent bittet Sie, ihn zuerst zu stoppen.",
+    "removesCoordinator": "Dadurch werden die Chatansicht von {name}, seine Zeit und Kosten und die Kopie seines Transkripts in Cowork gelöscht. Seine Notizen und die Arbeitselemente seines Projekts bleiben.",
+    "onlyStopped": "Nur die Einträge eines pausierten, gestoppten oder beendeten Agenten können gelöscht werden. Ein laufender Agent bittet Sie, ihn zuerst zu pausieren oder zu stoppen.",
     "confirm": "Einträge löschen",
     "deleting": "Wird gelöscht…",
-    "running": "{name} läuft. Stoppen Sie ihn zuerst und löschen Sie dann seine Einträge.",
+    "running": "{name} läuft. Pausieren oder stoppen Sie ihn zuerst und löschen Sie dann seine Einträge.",
     "notFound": "Cowork konnte {name} nicht finden.",
     "failed": "Die Einträge von {name} konnten nicht gelöscht werden. Versuchen Sie es erneut.",
     "cleanupFailed": "Cowork hat die Einträge von {name} gelöscht, konnte ihre Kopien aber nicht vollständig entfernen. Versuchen Sie es erneut.",
@@ -208,11 +232,12 @@
     "recordsDeleted": "Die Einträge von {name} wurden gelöscht, daher kann es nicht weitermachen. Starten Sie einen neuen Agenten."
   },
   "stopAll": {
-    "action": "Alle stoppen",
-    "title": "Alle Agenten stoppen?",
-    "body": "Jeder Agent schreibt eine Notiz zum aktuellen Stand und stoppt dann, und auch der Koordinator stoppt. Wenn Sie einen Agenten fortsetzen, kommt zuerst der Koordinator zurück.",
-    "stopNowCaption": "Stoppt jeden Agenten sofort, ohne die Notizen.",
-    "failed": "Cowork konnte die Agenten nicht stoppen. Versuchen Sie es erneut."
+    "action": "Alle pausieren",
+    "title": "Alle Agenten pausieren?",
+    "body": "Jeder arbeitende Agent, auch der Koordinator, schreibt eine Notiz zum aktuellen Stand und pausiert dann. Inaktive Agenten stoppen, wie sie sind. Wenn Sie einen Agenten fortsetzen, kommt zuerst der Koordinator zurück.",
+    "stopNowCaption": "Stoppt jeden Agenten sofort, ohne die Notizen. Ein Agent, der bereits pausiert wird, schreibt seine Notiz noch fertig.",
+    "failed": "Cowork konnte die Agenten nicht pausieren. Versuchen Sie es erneut.",
+    "stopFailed": "Cowork konnte die Agenten nicht stoppen. Versuchen Sie es erneut."
   },
   "views": {
     "label": "Agent-Ansichten",
@@ -234,14 +259,16 @@
   },
   "resumeNote": {
     "stopped": "{agent} wurde gestoppt ({time})",
+    "paused": "{agent} wurde pausiert ({time})",
     "coordinatorStopped": "Der Koordinator wurde gestoppt ({time})",
+    "coordinatorPaused": "Der Koordinator wurde pausiert ({time})",
     "interrupted": "{agent} wurde unterbrochen ({time})",
     "ended": "{agent} wurde beendet ({time})",
     "writtenBy": "Geschrieben von {writer}",
     "outside": "Außerhalb von Cowork bearbeitet",
     "byYou": "Von Ihnen bearbeitet",
     "version": "Version {version}",
-    "changed": "Seit dem Stopp geändert",
+    "changed": "Seitdem geändert",
     "noNote": "Keine Notiz",
     "edit": "Bearbeiten",
     "editLabel": "Notiz von {agent} bearbeiten",

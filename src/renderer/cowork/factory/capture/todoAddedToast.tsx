@@ -18,7 +18,7 @@ function TodoAddedActions({ onOpen, onUndo }: { onOpen: () => void; onUndo: () =
 
 /** Shows the toast for an added to-do. `onOpenItem` opens a work item's page
     in the active pane, as a side bar row does. */
-export function useTodoAddedToast(onOpenItem: (id: string) => void): (item: WorkItemWithoutRepositories) => void {
+export function useTodoAddedToast(onOpenItem: (id: string, title: string) => void): (item: WorkItemWithoutRepositories) => void {
   const { t } = useTranslation('factory');
   const toast = useToastManager();
   async function undo(item: WorkItemWithoutRepositories) {
@@ -38,7 +38,7 @@ export function useTodoAddedToast(onOpenItem: (id: string) => void): (item: Work
       id,
       title: t('capture.toast.added', { title: item.title }),
       description: <TodoAddedActions
-        onOpen={() => { toast.close(id); onOpenItem(item.id); }}
+        onOpen={() => { toast.close(id); onOpenItem(item.id, item.title); }}
         onUndo={() => { toast.close(id); void undo(item); }} />,
     });
   };

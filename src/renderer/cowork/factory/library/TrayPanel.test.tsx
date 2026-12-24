@@ -178,7 +178,7 @@ const NOT_CLEAR = 'Not sent: in Build’s tab, close any menu or dialog, press C
   + 'empty, Backspace once, and send a message. In vim, do it all in insert mode, after G then A. Then send your notes again.';
 /* The no_input_state reason, for a writer Cowork watches in full or below
    full with no named cause. */
-const NO_INPUT_STATE = 'Not sent: Build can’t take input right now. It may be starting, stopping, busy, or at a usage limit. '
+const NO_INPUT_STATE = 'Not sent: Build can’t take input right now. It may be starting, pausing, stopping, busy, or at a usage limit. '
   + 'Send your notes again when it’s idle.';
 /* The needs_you reason, from the sidecar or desktop main's agent list. */
 const NEEDS_YOU = 'Not sent: Build needs you. Answer its ask, then send your notes again.';
@@ -2001,7 +2001,7 @@ describe('Send', () => {
     ['unsent_text', 'Build may have your unsent text or an open menu'],
     ['input_not_clear', NOT_CLEAR],
     ['not_delivered', LOST],
-    ['stopped', 'Not sent: Build is stopped'],
+    ['stopped', 'Not sent: Build is paused or stopped'],
     ['no_input_state', NO_INPUT_STATE],
     ['tab_gone', TAB_GONE],
     ['writer_paused', PAUSED],
@@ -2420,13 +2420,13 @@ describe('Send', () => {
     });
     await show();
     const panel = await openTray();
-    expect(panel.getByText('Not sent: Build is stopped')).toBeInTheDocument();
+    expect(panel.getByText('Not sent: Build is paused or stopped')).toBeInTheDocument();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(state.reads.notes).toBeGreaterThan(1);
     foldSent();
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
-    expect(panel.queryByText('Not sent: Build is stopped')).toBeNull();
+    expect(panel.queryByText('Not sent: Build is paused or stopped')).toBeNull();
   });
 
   const UNSENT = 'Build may have your unsent text or an open menu';
@@ -2613,10 +2613,10 @@ describe('Send', () => {
     });
     await show();
     const panel = await openTray();
-    expect(panel.getByText('Not sent: Build is stopped')).toBeInTheDocument();
+    expect(panel.getByText('Not sent: Build is paused or stopped')).toBeInTheDocument();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
-    expect(panel.queryByText('Not sent: Build is stopped')).toBeNull();
+    expect(panel.queryByText('Not sent: Build is paused or stopped')).toBeNull();
     expect(panel.getByText(/^Not sent: in Build’s tab, close any menu/)).toBeInTheDocument();
   });
 
@@ -2661,7 +2661,7 @@ describe('Send', () => {
     state.returned = { send_id: 's2', agent_name: 'build-1', reason: 'stopped', returned_at: new Date().toISOString(), note_count: 1 };
     view.again({ changed: 1 });
     await settle();
-    expect(panel.getByText('Not sent: Build is stopped')).toBeInTheDocument();
+    expect(panel.getByText('Not sent: Build is paused or stopped')).toBeInTheDocument();
     expect(panel.queryByText('Build may have your unsent text or an open menu')).toBeNull();
     expect(panel.queryByRole('button', { name: 'Send anyway' })).toBeNull();
   });
@@ -2679,11 +2679,11 @@ describe('Send', () => {
       traySend.mockResolvedValue(outcome);
       await show();
       const panel = await openTray();
-      expect(panel.getByText('Not sent: Build is stopped')).toBeInTheDocument();
+      expect(panel.getByText('Not sent: Build is paused or stopped')).toBeInTheDocument();
       fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
       await settle();
       expect(panel.getByText(words)).toBeInTheDocument();
-      expect(panel.queryByText('Not sent: Build is stopped')).toBeNull();
+      expect(panel.queryByText('Not sent: Build is paused or stopped')).toBeNull();
     });
 
   it('hides the notes list’s reason while a send from the page is in flight', async () => {
@@ -2695,11 +2695,11 @@ describe('Send', () => {
     traySend.mockReturnValue(typing.promise);
     await show();
     const panel = await openTray();
-    expect(panel.getByText('Not sent: Build is stopped')).toBeInTheDocument();
+    expect(panel.getByText('Not sent: Build is paused or stopped')).toBeInTheDocument();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(panel.getByRole('button', { name: 'Sending…' })).toBeDisabled();
-    expect(panel.queryByText('Not sent: Build is stopped')).toBeNull();
+    expect(panel.queryByText('Not sent: Build is paused or stopped')).toBeNull();
     await act(async () => { typing.settle({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' }); });
     await settle();
   });
@@ -2904,7 +2904,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     vim: 'In vim, do it all in insert mode, after G then A.', again: 'Then send your notes again.', atLeastOnce: /at least once/,
     modeOrder: ['Press Ctrl+U at least once and until the input is empty', 'then Backspace once'],
     needsYou: ['Answer its ask, then send your notes again.'],
-    noInputState: ['can’t take input right now', 'starting, stopping, busy, or at a usage limit', 'Send your notes again when it’s idle.'],
+    noInputState: ['can’t take input right now', 'starting, pausing, stopping, busy, or at a usage limit', 'Send your notes again when it’s idle.'],
     screen: {
       menuOrDialog: ['Cowork saw a menu or dialog', 'Close it', 'press Ctrl+U until the input is empty',
         'send your notes again', 'If none shows, Cowork can’t read this tab yet.'],
@@ -2957,7 +2957,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     vim: 'in vim alles nach G und A im Einfügemodus', again: 'Neu senden.', atLeastOnce: /mindestens ein(?:mal|em)\b/,
     modeOrder: ['Leeren Sie sie mit mindestens einem Ctrl+U', 'dann einmal die Rücktaste'],
     needsYou: ['Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.'],
-    noInputState: ['kann gerade keine Eingabe annehmen', 'startet vielleicht, stoppt, ist beschäftigt oder am Nutzungslimit',
+    noInputState: ['kann gerade keine Eingabe annehmen', 'startet vielleicht, pausiert, stoppt, ist beschäftigt oder am Nutzungslimit',
       'Senden Sie die Notizen neu, wenn er inaktiv ist.'],
     screen: {
       menuOrDialog: ['ein Menü oder einen Dialog', 'Schließen Sie, was offen ist', 'leeren Sie die Eingabe mit Ctrl+U',
@@ -3015,7 +3015,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     atLeastOnce: /al menos una vez/,
     modeOrder: ['Pulsa Ctrl+U al menos una vez y hasta vaciarla', 'y luego un Retroceso'],
     needsYou: ['Responde a su solicitud y luego reenvía tus notas.'],
-    noInputState: ['no puede recibir entradas ahora', 'iniciándose, deteniéndose, ocupado o en un límite de uso',
+    noInputState: ['no puede recibir entradas ahora', 'iniciándose, pausándose, deteniéndose, ocupado o en un límite de uso',
       'Reenvía tus notas cuando esté inactivo.'],
     screen: {
       menuOrDialog: ['Cowork vio un menú o un diálogo', 'Ciérralo', 'pulsa Ctrl+U hasta vaciar la entrada', 'reenvía tus notas',
@@ -3070,7 +3070,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     vim: 'Dans vim, tout en mode insertion après G et A.', again: 'Puis renvoyez vos notes.', atLeastOnce: /au moins une fois/,
     modeOrder: ['Videz-la avec Ctrl+U, au moins une fois', 'puis faites un Retour arrière'],
     needsYou: ['Répondez à sa demande, puis renvoyez vos notes.'],
-    noInputState: ['ne peut pas recevoir de saisie', 'démarre peut-être, s’arrête, est occupé ou a atteint une limite d’usage',
+    noInputState: ['ne peut pas recevoir de saisie', 'démarre peut-être, se met en pause, s’arrête, est occupé ou a atteint une limite d’usage',
       'Renvoyez vos notes quand il sera inactif.'],
     screen: {
       menuOrDialog: ['Cowork a vu un menu ou un dialogue', 'Fermez-le', 'appuyez sur Ctrl+U jusqu’à vider la saisie',
@@ -3125,7 +3125,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     vim: 'In vim, dopo G e A, tutto in modalità inserimento.', again: 'Poi reinvia le note.', atLeastOnce: /almeno una volta/,
     modeOrder: ['Premi Ctrl+U almeno una volta e finché è vuoto', 'poi Backspace una volta'],
     needsYou: ['Rispondi alla sua richiesta, poi reinvia le note.'],
-    noInputState: ['non può ricevere input adesso', 'si sta avviando, si sta fermando, è occupato o ha raggiunto un limite d’uso',
+    noInputState: ['non può ricevere input adesso', 'si sta avviando, sta andando in pausa, si sta fermando, è occupato o ha raggiunto un limite d’uso',
       'Reinvia le note quando è inattivo.'],
     screen: {
       menuOrDialog: ['Cowork ha visto un menu o un dialogo', 'Chiudilo', 'premi Ctrl+U finché l’input è vuoto', 'reinvia le note',
@@ -3178,7 +3178,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     atLeastOnce: /1 回以上/,
     modeOrder: ['Ctrl+U を 1 回以上、入力が空になるまで押し', 'Backspace を 1 回押します'],
     needsYou: ['リクエストに回答してから、メモを送り直してください。'],
-    noInputState: ['今は入力を受け付けられません', '起動中、停止中、作業中、または利用上限', '待機中になったら、メモを送り直してください。'],
+    noInputState: ['今は入力を受け付けられません', '起動、一時停止、停止の途中か、作業中、または利用上限', '待機中になったら、メモを送り直してください。'],
     screen: {
       menuOrDialog: ['メニューかダイアログを検出しました', 'それを閉じ', '入力が空になるまで Ctrl+U を押して', 'メモを送り直してください。',
         '何も表示されていない場合、Cowork はまだこのタブを読み取れません。'],
@@ -3229,7 +3229,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     atLeastOnce: /한 번 이상/,
     modeOrder: ['Ctrl+U를 한 번 이상 입력이 빌 때까지 누른 뒤', 'Backspace를 한 번 누르세요'],
     needsYou: ['요청에 응답한 뒤 메모를 다시 보내세요.'],
-    noInputState: ['지금 입력을 받을 수 없습니다', '시작 중이거나 멈추는 중이거나 바쁘거나 사용 한도에', '유휴 상태가 되면 메모를 다시 보내세요.'],
+    noInputState: ['지금 입력을 받을 수 없습니다', '시작하거나 일시 중지하거나 중지하는 중이거나, 바쁘거나, 사용 한도에', '유휴 상태가 되면 메모를 다시 보내세요.'],
     screen: {
       menuOrDialog: ['메뉴나 대화 상자를 보았습니다', '닫고', '입력이 빌 때까지 Ctrl+U를 누른', '메모를 다시 보내세요.',
         '아무것도 없다면 Cowork가 아직 이 탭을 읽을 수 없습니다.'],
@@ -3281,7 +3281,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     atLeastOnce: /ao menos uma vez/,
     modeOrder: ['Aperte Ctrl+U ao menos uma vez e até esvaziá-la', 'e depois Backspace uma vez'],
     needsYou: ['Responda à solicitação dele e depois reenvie as notas.'],
-    noInputState: ['não pode receber entradas agora', 'iniciando, parando, ocupado ou num limite de uso',
+    noInputState: ['não pode receber entradas agora', 'iniciando, pausando, parando, ocupado ou num limite de uso',
       'Reenvie as notas quando ele estiver ocioso.'],
     screen: {
       menuOrDialog: ['o Cowork viu um menu ou diálogo', 'Feche-o', 'pressione Ctrl+U até esvaziar a entrada', 'reenvie as notas',
@@ -3334,7 +3334,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     again: '之后再发送你的笔记。', atLeastOnce: /至少一次/,
     modeOrder: ['按 Ctrl+U 至少一次、直到输入为空', '再按一次 Backspace 键'],
     needsYou: ['请先答复它的请求，再重新发送你的笔记。'],
-    noInputState: ['现在无法接收输入', '正在启动、停止、忙碌，或已达到用量上限', '等它空闲后，再重新发送你的笔记。'],
+    noInputState: ['现在无法接收输入', '正在启动、暂停、停止、忙碌，或已达到用量上限', '等它空闲后，再重新发送你的笔记。'],
     screen: {
       menuOrDialog: ['看到了菜单或对话框', '请关闭它', '反复按 Ctrl+U 直到输入为空', '重新发送你的笔记',
         '如果什么也没有显示，说明 Cowork 还读不懂这个标签页。'],
@@ -4815,7 +4815,7 @@ describe('a queued send in the Sent tab', () => {
   it.each([
     ['no_input_state', 'waits until Build can take text', ['Send now', 'Edit', 'Remove'], true],
     ['stopped', 'waits until Build resumes', ['Send now', 'Edit', 'Remove'], false],
-    ['writer_paused', 'waits while Factory pauses Build', ['Send now', 'Edit', 'Remove'], false],
+    ['writer_paused', 'waits while Factory holds Build back', ['Send now', 'Edit', 'Remove'], false],
     ['unsent_text', 'Build may have your unsent text or an open menu: Send anyway, or Copy as Markdown.',
       ['Send anyway', 'Copy as Markdown', 'Edit', 'Remove'], null],
     ['input_not_clear', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.',
@@ -5196,7 +5196,7 @@ describe('a send that stalled after it left the tray', () => {
     ['typed_not_sent', 'typed, not sent'],
     ['queued_too_long', 'queued for 10 minutes'],
     ['tab_gone', 'its terminal is gone'],
-    ['writer_stopped', 'Build was stopped'],
+    ['writer_stopped', 'Build was paused or stopped'],
     ['writer_interrupted', 'Build was interrupted'],
     ['writer_failed', 'Build failed'],
     ['writer_limited', 'Build hit a usage limit'],

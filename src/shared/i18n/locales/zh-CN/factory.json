@@ -714,7 +714,7 @@
         "timeout": "你回答之前，智能体已不再等待。"
       },
       "refusals": {
-        "agent_stopped": "此智能体已停止。请在它的聊天中发送一条消息以恢复它，然后重试。",
+        "agent_stopped": "此智能体已暂停或已停止。请在它的聊天中发送一条消息以恢复它，然后重试。",
         "folder_moved": "另一个智能体正在使用此智能体的文件夹。请打开此智能体的聊天以取回文件夹，然后重试。",
         "queue_full": "此智能体的消息队列已满。请在队列有空位后重试。"
       },
@@ -1217,7 +1217,7 @@
         "telemetry": "聊天视图不可用：正通过遥测查看"
       },
       "lines": {
-        "wrapUp": "“停止”已让 {agent} 写下它的笔记",
+        "wrapUp": "“暂停”已让 {agent} 写备注",
         "unseenPrompt": "Cowork 看到了这一轮，但没有看到它的提示词",
         "mail": "一封邮件开启了这一轮",
         "peerMessage": "另一个智能体的消息开启了这一轮",
@@ -1269,7 +1269,7 @@
     "body": "{count, plural, other {有 # 个智能体处于打开状态。重新打开 Cowork 后会恢复。}}",
     "cancel": "取消",
     "quit": "退出",
-    "stopped": "{count, plural, other {有 # 个已停止的智能体，将保持停止状态。}}",
+    "stopped": "{count, plural, other {有 # 个已暂停或已停止的智能体，将保持现状。}}",
     "keptPlans": "{count, plural, other {# 个计划}}",
     "keptQuestions": "{count, plural, other {# 个问题}}",
     "keptRequests": "{count, plural, other {# 个草稿 PR 或 Linear 请求}}",
@@ -1458,6 +1458,7 @@
       "running": "运行 {value}",
       "idle": "空闲 {value}",
       "stopped": "已停止 {value}",
+      "paused": "已暂停 {value}",
       "due": "截止 {value}",
       "dueToday": "今天截止",
       "done": "完成 {value}",
@@ -1485,40 +1486,42 @@
   },
   "stop": {
     "actions": {
-      "stop_now": "立即停止",
-      "force_stop": "强制停止"
+      "stop_now": "停止",
+      "force_stop": "停止"
     },
     "requested": "已请求停止",
+    "pauseRequested": "已请求暂停",
     "requestFailed": "Cowork 无法请求停止。请重试。",
+    "pauseFailed": "Cowork 无法请求暂停。请重试。",
     "lines": {
-      "stopping_now": "正在停止…",
+      "stopping_now": "正在结束本轮…",
       "stop_no_row": "在智能体的终端中按 Esc 键以停止",
       "stop_dialog": "关闭智能体终端中的对话框以停止",
-      "stop_force_offered": "正在停止… Esc 键未能停止本轮运行",
+      "stop_force_offered": "Esc 键未能停止本轮运行",
       "stop_unconfirmed": "智能体尚未确认停止。",
       "stop_codex_unconfirmed": "Codex 尚未确认停止。请检查其标签页中是否有打开的对话框。",
       "stop_pending_ask": "此工具运行结束后停止",
       "stop_pending_limit": "正在等待停止。如果终端显示“Continuing automatically”，请在该终端中按 Esc 键取消。",
       "stopped_then_sent": "已停止，随后发送了你的下一条消息",
       "stopped_then_peer_message": "已停止，随后收到另一个会话发来的消息",
-      "stopped": "已停止",
-      "stopping_wrap_up": "正在停止… 正在写备注",
-      "stop_wrap_up_waits_ask": "收尾正在等待此请求",
-      "stop_wrap_up_waits_limit": "收尾正在等待使用限额结束",
-      "stop_wrap_up_unfinished": "收尾未完成",
-      "stop_wrap_up_waits_draft": "收尾正在等待其终端中你未发送的文本",
-      "stop_wrap_up_typed_not_sent": "收尾已输入但未发送。请在智能体的终端中按 Enter 键，或使用“立即停止”。",
-      "stop_wrap_up_waits_outside": "等待结束后写备注并停止",
-      "stopped_wrote_note": "已于 {time} 停止 · 已写备注",
-      "stopped_no_note": "已停止，无备注"
+      "stopped": "未完成暂停便已停止",
+      "stopping_wrap_up": "正在写备注",
+      "stop_wrap_up_waits_ask": "你答复后暂停",
+      "stop_wrap_up_waits_limit": "使用限额结束后暂停",
+      "stop_wrap_up_unfinished": "暂停未完成",
+      "stop_wrap_up_waits_draft": "暂停正在等待其终端中你未发送的文本",
+      "stop_wrap_up_typed_not_sent": "写备注的请求已输入但未发送。请在智能体的终端中按 Enter 键，或使用“停止”。",
+      "stop_wrap_up_waits_outside": "等待结束后写备注并暂停",
+      "stopped_wrote_note": "已写备注",
+      "stopped_no_note": "写备注前已停止"
     },
     "wrapUpCauses": {
-      "background_tasks": "收尾未完成：它在写备注前留下了仍在运行的后台任务",
-      "recurring_crons": "收尾未完成：它在写备注前安排了一个周期性任务",
-      "waiting_set": "收尾未完成：它在写备注前设置了一个等待",
-      "dialog": "收尾未完成：智能体终端中的对话框使 Cowork 无法请它写备注",
-      "no_row": "收尾未完成：Cowork 找不到智能体的终端，无法请它写备注",
-      "not_typed": "收尾未完成：Cowork 未能请它写备注"
+      "background_tasks": "暂停未完成：它在写备注前留下了仍在运行的后台任务",
+      "recurring_crons": "暂停未完成：它在写备注前安排了一个周期性任务",
+      "waiting_set": "暂停未完成：它在写备注前设置了一个等待",
+      "dialog": "暂停未完成：智能体终端中的对话框使 Cowork 无法请它写备注",
+      "no_row": "暂停未完成：Cowork 找不到智能体的终端，无法请它写备注",
+      "not_typed": "暂停未完成：Cowork 未能请它写备注"
     }
   },
   "tray": {
@@ -1565,8 +1568,8 @@
       "needs_you": "未发送：{agent} 需要你处理。请先答复它的请求，再重新发送你的笔记。",
       "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单",
       "input_not_clear": "未发送：请在 {agent} 中关闭菜单或对话框，按 Ctrl+U 至少一次、直到输入为空，再按一次 Backspace 键，然后发一条消息。在 vim 中，先按 G 再按 A，全程保持插入模式。之后再发送你的笔记。",
-      "stopped": "未发送：{agent} 已停止",
-      "no_input_state": "未发送：{agent} 现在无法接收输入。它可能正在启动、停止、忙碌，或已达到用量上限。等它空闲后，再重新发送你的笔记。",
+      "stopped": "未发送：{agent} 已暂停或已停止",
+      "no_input_state": "未发送：{agent} 现在无法接收输入。它可能正在启动、暂停、停止、忙碌，或已达到用量上限。等它空闲后，再重新发送你的笔记。",
       "tab_gone": "未发送：{agent} 的终端已不存在",
       "not_delivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。如果它的标签页还开着，请先在那里查看，只有找不到这条消息时才重新发送你的笔记。",
       "taken_back": "{agent} 可能没有读到 Cowork 的消息：消息回到了输入中，或本轮运行在 {agent} 处理前停止了。你的笔记已回到托盘。",
@@ -1634,7 +1637,7 @@
           "needs_you": "等待你在 {agent} 中回应",
           "no_input_state": "等待 {agent} 可以接收文本",
           "stopped": "等待 {agent} 恢复",
-          "writer_paused": "Factory 暂停 {agent} 期间等待"
+          "writer_paused": "Factory 让 {agent} 暂缓期间等待"
         }
       },
       "notDelivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。你的笔记已回到托盘。",
@@ -1679,7 +1682,7 @@
       "needs_you": "等待你在 {agent} 中回应。",
       "no_input_state": "等待 {agent} 可以接收文本。",
       "stopped": "等待 {agent} 恢复。",
-      "writer_paused": "Factory 暂停 {agent} 期间等待。",
+      "writer_paused": "Factory 让 {agent} 暂缓期间等待。",
       "writer_working": "等待 {agent} 的这一轮结束。",
       "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单：可选择“仍然发送”，或“复制为 Markdown”。",
       "input_not_clear": "{agent} 的输入框中有菜单、命令或粘贴的内容。输入框清空后会输入，也可以“复制为 Markdown”。",
@@ -1748,6 +1751,7 @@
   },
   "coordinator": {
     "afterStopped": "停止后",
+    "afterPaused": "暂停后",
     "contextFull": "卡住或上下文已满时",
     "replaceReasons": {
       "compacted": "它的上下文已满，已被压缩。",
@@ -1757,7 +1761,9 @@
     "waitsOnYou": "协调员，需要你处理",
     "restartTitle": "从笔记重新启动协调员？",
     "restartBody": "协调员已于 {time} 停止。重新启动后会从它的最新笔记继续。",
+    "restartBodyPaused": "协调员已于 {time} 暂停。重新启动后会从它的最新笔记继续。",
     "stoppedAt": "已于 {time} 停止",
+    "pausedAt": "已于 {time} 暂停",
     "replaceTitle": "替换协调员？",
     "replaceBody": "新协调员将从旧协调员的笔记接手，旧协调员随即结束。你的工作项不会改变。",
     "replace": "替换",
@@ -1765,6 +1771,7 @@
     "openNote": "打开笔记",
     "noNote": "还没有笔记",
     "leaveStopped": "保持停止",
+    "leavePaused": "保持暂停",
     "reviewNote": "查看笔记",
     "writing": "正在等待协调员写好笔记并停止。",
     "actionFailed": "无法完成此操作。请查看最新卡片并重试。",
@@ -2081,7 +2088,7 @@
       "waitingAll": "全部需要你处理",
       "openHarness": "{harness}：{line}。在智能体列表中显示这些智能体",
       "memory": "内存压力：{level}",
-      "note": "统计正在工作或需要你处理的智能体。空闲和已停止的智能体以及协调者不计入。"
+      "note": "统计正在工作或需要你处理的智能体。空闲、已暂停和已停止的智能体以及协调者不计入。"
     },
     "properties": {
       "title": "属性",

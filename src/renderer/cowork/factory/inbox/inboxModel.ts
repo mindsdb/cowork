@@ -217,9 +217,8 @@ export interface InboxAgent {
   codex_telemetry_missing: boolean;
   /* Set when the agent started without Cowork's skills and tools. */
   tools_cause: ToolsCause | null;
-  /* The user's Stop that waits on the row's ask, tool or usage limit, or
-     that a finished turn left on an idle row (SessionRow.stop_pending):
-     Stop now, or a Stop with a wrap-up. */
+  /* The user's Pause or Stop that waits on the row's ask, tool or usage limit, or
+     that a finished turn left on an idle row (SessionRow.stop_pending). */
   stop_pending: StopPending | null;
   line_code: LineCode | null;
   line_args: LineArgs;

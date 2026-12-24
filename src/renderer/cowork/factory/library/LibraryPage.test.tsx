@@ -850,7 +850,7 @@ it('lists the page\'s work item, kind, writer, version and update time in Proper
   expect(properties.querySelector('time')).toHaveAttribute('dateTime', summary.updated_at);
   expect(properties.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Friday, December 4, 2026(?:,| at) 10:41\sPM$/));
   fireEvent.click(within(properties).getByRole('button', { name: 'Add retry to the sync job' }));
-  expect(openItem).toHaveBeenCalledExactlyOnceWith(page.work_item_id);
+  expect(openItem).toHaveBeenCalledExactlyOnceWith(page.work_item_id, 'Add retry to the sync job');
   fireEvent.click(within(properties).getByRole('button', { name: 'Build' }));
   expect(openFactoryAgentPage).toHaveBeenCalledExactlyOnceWith('build-12a');
 

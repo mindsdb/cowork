@@ -23,6 +23,7 @@ const QUESTION = 'Retry the login test 3 or 5 times in CI?';
 const ANSWERS = <div data-testid="answers">The ask cards</div>;
 
 const working = agent('build', ID, { line_code: null });
+const pausing = agent('build', ID, { state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' });
 const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
 const question = ask('q1', { kind: 'question', session_id: 'build', work_item_id: ID, summary: QUESTION });
 /* Build's own question with two picks, as Claude Code's hook asks it. */
@@ -49,6 +50,8 @@ const answers = () => screen.queryByRole('dialog', { name: 'What Build asks' });
 const answerButton = () => within(region().querySelector<HTMLElement>('.factory-stage-row__line')!).getByRole('button', { name: 'Answer' });
 
 const region = () => screen.getByRole('region', { name: 'Stage' });
+/* The row's Pause or Stop, whichever it shows. */
+const stopControl = () => screen.queryByRole('button', { name: /^(Pause|Stop) / });
 const stepsOf = (stage: string) => within(screen.getByRole('list', { name: stage + '’s steps' })).getAllByRole('listitem');
 
 /* Saved descriptors of the sizes a fold test stubs. */
@@ -239,7 +242,7 @@ describe('the stage row before the first agent’s Start', () => {
 describe("a split Build's stage row", () => {
   const partAgent = (label: string, fields: Partial<InboxAgent>) => agent('build-' + label, ID, { part_label: label, line_code: null, ...fields });
 
-  it("reads Build's own agent while a part's agent is newer, with its dot, its state, the failed count and Stop", async () => {
+  it("reads Build's own agent while a part's agent is newer, with its dot, its state, the failed count and Pause", async () => {
     const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
     const entry = splitOf(waiting, [
       [partAgent('a', { state: 'done', group: 'ended' }), 'done'],
@@ -250,7 +253,7 @@ describe("a split Build's stage row", () => {
     show({ entry, agent: current });
     expect(region()).toHaveTextContent('Build·Code·Needs you1 failed');
     expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
-    await userEvent.click(within(region()).getByRole('button', { name: 'Stop' }));
+    await userEvent.click(within(region()).getByRole('button', { name: 'Pause Build' }));
     expect(stop).toHaveBeenCalledWith('build');
   });
 
@@ -277,26 +280,118 @@ describe('the stage row', () => {
     expect(screen.getByTestId('answers')).toBeVisible();
   });
 
-  it('shows only the stage, the step and Working while the stage works, with Stop, which stops the agent', async () => {
+  it('shows only the stage, the step and Working while the stage works, with Pause, which pauses the agent', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
     show({ entry: entryOf(working), agent: working });
     expect(region()).toHaveTextContent('Build·Code·Working');
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByRole('button', { name: /Answer/ })).toBeNull();
-    expect(within(region()).getAllByRole('button').map(button => button.textContent)).toEqual(['Stop']);
-    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(within(region()).getAllByRole('button').map(button => button.textContent)).toEqual(['Pause']);
+    await userEvent.click(screen.getByRole('button', { name: 'Pause Build' }));
     expect(stop).toHaveBeenCalledWith('build');
+    /* The agent's own state shows what the request did, so its answer is for a screen reader alone. */
+    expect(screen.getByText('Pause requested')).toHaveClass('sr-only');
   });
 
-  it('keeps Stop off until the Inbox stream is live', () => {
-    show({ entry: entryOf(working), agent: working, live: false });
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
+  it('keeps Pause, and the Stop in its place, off until the Inbox stream is live', () => {
+    const view = show({ entry: entryOf(working), agent: working, live: false });
+    expect(screen.getByRole('button', { name: 'Pause Build' })).toHaveAttribute('aria-disabled', 'true');
+    view.unmount();
+    show({ entry: entryOf(pausing), agent: pausing, live: false });
+    expect(screen.getByRole('button', { name: 'Stop Build' })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it("asks the agent's question with Answer, which opens that ask's card alone in a popover, and Stop, over the steps", async () => {
+  it.each([
+    ['stop_no_row', 'Press Esc in its terminal to stop it'],
+    ['stop_dialog', 'Close the dialog in its terminal to stop it'],
+    ['stop_unconfirmed', 'The agent hasn’t confirmed the stop.'],
+  ] as const)("says why a Stop couldn't end the turn, with Stop beside it, for %s", async (line_code, words) => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const left = { ...working, line_code } as InboxAgent;
+    const view = show({ entry: entryOf(left), agent: left });
+    expect(within(region()).getByText(words)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop Build' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('build', false, true);
+    view.unmount();
+    const idle = { ...left, group: 'idle', state: 'idle' } as InboxAgent;
+    show({ entry: entryOf(idle), agent: idle });
+    expect(screen.queryByRole('button', { name: 'Stop Build' })).toBeNull();
+  });
+
+  it("puts Stop in Pause's place while the agent pauses, which ends it at once, and keeps the stage's own word", async () => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(false);
+    show({ entry: entryOf(pausing), agent: pausing });
+    expect(region()).toHaveTextContent('Build·Code·Working');
+    expect(within(region()).getAllByRole('button').map(button => button.textContent)).toEqual(['Stop']);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop Build' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('build', false, true);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cowork couldn’t request a stop. Try again.');
+  });
+
+  it.each([
+    ['works on', pausing, []],
+    ['asks', { ...waiting, line_code: 'stop_wrap_up_waits_ask' } as InboxAgent, [question]],
+  ] as const)("sends nothing for a press on the Stop that just took Pause's place, while the agent %s", async (_case, next, asks) => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const view = show({ entry: entryOf(working), agent: working });
+    const button = screen.getByRole('button', { name: 'Pause Build' });
+    fireEvent.click(button);
+    expect(await screen.findByText('Pause requested')).toBeInTheDocument();
+    view.rerender(<WorkItemStageRow entry={{ ...entryOf(next), asks: [...asks] }} agent={next} events={[]} answers={ANSWERS} live />);
+    /* One button, which keeps the focus. */
+    expect(screen.getByRole('button', { name: 'Stop Build' })).toBe(button);
+    clock.mockReturnValue(10_900);
+    fireEvent.click(button);
+    expect(stopNow).not.toHaveBeenCalled();
+    clock.mockReturnValue(11_000);
+    fireEvent.click(button);
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('build', false, true);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(await screen.findByText('Stop requested')).toBeInTheDocument();
+  });
+
+  it('shows Stop beside Answer while a pause waits for the answer, and neither Pause nor Stop for an idle agent that asks', () => {
+    const waits = { ...waiting, line_code: 'stop_wrap_up_waits_ask' } as InboxAgent;
+    const view = show({ entry: { ...entryOf(waits), asks: [question] }, agent: waits });
+    expect(answerButton()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop Build' })).toBeEnabled();
+    view.unmount();
+    const idle = agent('build', ID, { group: 'needs_you', state: 'idle', line_code: null });
+    show({ entry: { ...entryOf(idle), asks: [question] }, agent: idle });
+    expect(answerButton()).toBeInTheDocument();
+    expect(stopControl()).toBeNull();
+  });
+
+  it('shows no button while a Stop is under way, until its line offers one', async () => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const stopping = { ...working, line_code: 'stopping_now' } as InboxAgent;
+    const view = show({ entry: entryOf(stopping), agent: stopping });
+    expect(stopControl()).toBeNull();
+    view.unmount();
+    const stuck = { ...working, line_code: 'stop_force_offered', action_code: 'force_stop' } as InboxAgent;
+    show({ entry: entryOf(stuck), agent: stuck });
+    await userEvent.click(screen.getByRole('button', { name: 'Stop Build' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('build', true, false);
+  });
+
+  it('keeps Pause, then Stop, for an agent that waits outside its turn, and shows neither for one at rest', () => {
+    const outside = agent('build', ID, { group: 'idle', state: 'waiting_outside', line_code: 'waiting_outside' });
+    const pausingOutside = { ...outside, line_code: 'stop_wrap_up_waits_outside' } as InboxAgent;
+    const idle = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
+    for (const [row, label] of [[outside, 'Pause Build'], [pausingOutside, 'Stop Build'], [idle, null], [stopped, null]] as const) {
+      const view = show({ entry: entryOf(row), agent: row });
+      expect(stopControl()?.getAttribute('aria-label') ?? null, row.line_code ?? row.state ?? '').toBe(label);
+      view.unmount();
+    }
+  });
+
+  it("asks the agent's question with Answer, which opens that ask's card alone in a popover, and Pause, over the steps", async () => {
     show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting, answers: cards([question]) });
     expect(region()).toHaveTextContent('Build asks:' + QUESTION);
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause Build' })).toBeInTheDocument();
     expect(stepsOf('Build').map(step => step.textContent)).toEqual(['Build plan', 'CodeNeeds you', 'Sign-off']);
     /* The popup stays mounted while closed, so a typed answer survives a close. */
     expect(answers()).toBeNull();
@@ -604,7 +699,7 @@ describe('the stage row', () => {
     show({ entry: entryOf(stopped), agent: stopped });
     expect(region()).toHaveTextContent('Build·Code·Stopped');
     expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(stopControl()).toBeNull();
     expect(stepsOf('Build')[1]).toHaveTextContent('CodeStopped');
     expect(stepsOf('Build')[1]).toHaveAttribute('aria-current', 'step');
   });
@@ -668,7 +763,7 @@ describe('the stage row', () => {
     const list = screen.getByRole('list', { name: 'Build’s steps' });
     expect(list.compareDocumentPosition(answers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(answers.closest('.factory-stage-row__line')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(stopControl()).toBeNull();
   });
 
   it("focuses the sign-off's card in the row from the waiting Sign-off step", async () => {

@@ -714,7 +714,7 @@
         "timeout": "L’agente ha smesso di aspettare prima della tua risposta."
       },
       "refusals": {
-        "agent_stopped": "Questo agente è fermo. Inviagli un messaggio nella sua Chat per riprenderlo, poi riprova.",
+        "agent_stopped": "Questo agente è in pausa o fermo. Inviagli un messaggio nella sua Chat per riprenderlo, poi riprova.",
         "folder_moved": "Un altro agente ha la cartella di questo agente. Apri la Chat di questo agente per riprendere la cartella, poi riprova.",
         "queue_full": "La coda dei messaggi di questo agente è piena. Riprova quando ci sarà spazio."
       },
@@ -1217,7 +1217,7 @@
         "telemetry": "vista chat non disponibile: monitoraggio dalla telemetria"
       },
       "lines": {
-        "wrapUp": "Interrompi ha chiesto a {agent} di scrivere la sua nota",
+        "wrapUp": "Pausa ha chiesto a {agent} di scrivere la sua nota",
         "unseenPrompt": "Un turno che Cowork ha visto senza il suo prompt",
         "mail": "Una mail ha aperto questo turno",
         "peerMessage": "Il messaggio di un altro agente ha aperto questo turno",
@@ -1269,7 +1269,7 @@
     "body": "{count, plural, one {# agente è aperto. Torna quando riapri Cowork.} other {# agenti sono aperti. Tornano quando riapri Cowork.}}",
     "cancel": "Annulla",
     "quit": "Esci",
-    "stopped": "{count, plural, one {# agente arrestato resta arrestato.} other {# agenti arrestati restano arrestati.}}",
+    "stopped": "{count, plural, one {# agente in pausa o arrestato resta com’è.} other {# agenti in pausa o arrestati restano come sono.}}",
     "keptPlans": "{count, plural, one {un piano} other {# piani}}",
     "keptQuestions": "{count, plural, one {una domanda} other {# domande}}",
     "keptRequests": "{count, plural, one {una richiesta di PR in bozza o Linear} other {# richieste di PR in bozza o Linear}}",
@@ -1458,6 +1458,7 @@
       "running": "In corso {value}",
       "idle": "Inattivo {value}",
       "stopped": "Arrestato {value}",
+      "paused": "In pausa {value}",
       "due": "Scadenza {value}",
       "dueToday": "Scade oggi",
       "done": "Finito {value}",
@@ -1485,40 +1486,42 @@
   },
   "stop": {
     "actions": {
-      "stop_now": "Interrompi ora",
-      "force_stop": "Forza interruzione"
+      "stop_now": "Arresta",
+      "force_stop": "Arresta"
     },
-    "requested": "Interruzione richiesta",
-    "requestFailed": "Cowork non è riuscito a richiedere l’interruzione. Riprova.",
+    "requested": "Arresto richiesto",
+    "pauseRequested": "Pausa richiesta",
+    "requestFailed": "Cowork non è riuscito a richiedere l’arresto. Riprova.",
+    "pauseFailed": "Cowork non è riuscito a richiedere la pausa. Riprova.",
     "lines": {
-      "stopping_now": "Interruzione in corso…",
-      "stop_no_row": "Premi Esc nel suo terminale per interromperlo",
-      "stop_dialog": "Chiudi la finestra di dialogo nel suo terminale per interromperlo",
-      "stop_force_offered": "Interruzione in corso… Esc non ha interrotto il turno",
-      "stop_unconfirmed": "L’agente non ha ancora confermato l’interruzione.",
-      "stop_codex_unconfirmed": "Codex non ha ancora confermato l’interruzione. Controlla se nella sua scheda è aperta una finestra di dialogo.",
-      "stop_pending_ask": "si interromperà al termine di questo strumento",
-      "stop_pending_limit": "Interruzione in attesa. Se nel terminale compare «Continuing automatically», premi Esc nel terminale per annullare.",
-      "stopped_then_sent": "Interrotto, poi è stato inviato il tuo messaggio successivo",
-      "stopped_then_peer_message": "Interrotto, poi è arrivato un messaggio da un’altra sessione",
-      "stopped": "Interrotto",
-      "stopping_wrap_up": "Interruzione in corso… scrive la sua nota",
-      "stop_wrap_up_waits_ask": "La chiusura attende questa richiesta",
-      "stop_wrap_up_waits_limit": "La chiusura attende la fine del limite di utilizzo",
-      "stop_wrap_up_unfinished": "Chiusura non completata",
-      "stop_wrap_up_waits_draft": "La chiusura attende il tuo testo non inviato nel suo terminale",
-      "stop_wrap_up_typed_not_sent": "Chiusura digitata, non inviata. Premi Invio nel suo terminale o usa Interrompi ora.",
-      "stop_wrap_up_waits_outside": "Scrive la sua nota e si interrompe al termine della sua attesa",
-      "stopped_wrote_note": "Interrotto ({time}) · ha scritto la sua nota",
-      "stopped_no_note": "Interrotto, nessuna nota"
+      "stopping_now": "Sta terminando il turno…",
+      "stop_no_row": "Premi Esc nel suo terminale per arrestarlo",
+      "stop_dialog": "Chiudi la finestra di dialogo nel suo terminale per arrestarlo",
+      "stop_force_offered": "Esc non ha arrestato il turno",
+      "stop_unconfirmed": "L’agente non ha ancora confermato l’arresto.",
+      "stop_codex_unconfirmed": "Codex non ha ancora confermato l’arresto. Controlla se nella sua scheda è aperta una finestra di dialogo.",
+      "stop_pending_ask": "Si arresterà al termine di questo strumento",
+      "stop_pending_limit": "Arresto in attesa. Se nel terminale compare «Continuing automatically», premi Esc nel terminale per annullare.",
+      "stopped_then_sent": "Arrestato, poi è stato inviato il tuo messaggio successivo",
+      "stopped_then_peer_message": "Arrestato, poi è arrivato un messaggio da un’altra sessione",
+      "stopped": "Arrestato senza una pausa completa",
+      "stopping_wrap_up": "Sta scrivendo la sua nota",
+      "stop_wrap_up_waits_ask": "Va in pausa dopo la tua risposta",
+      "stop_wrap_up_waits_limit": "Va in pausa alla fine del limite di utilizzo",
+      "stop_wrap_up_unfinished": "Pausa non completata",
+      "stop_wrap_up_waits_draft": "La pausa attende il tuo testo non inviato nel suo terminale",
+      "stop_wrap_up_typed_not_sent": "La richiesta della sua nota è digitata, non inviata. Premi Invio nel suo terminale o usa Arresta.",
+      "stop_wrap_up_waits_outside": "Scrive la sua nota e va in pausa al termine della sua attesa",
+      "stopped_wrote_note": "Ha scritto la sua nota",
+      "stopped_no_note": "Arrestato prima di scrivere la sua nota"
     },
     "wrapUpCauses": {
-      "background_tasks": "Chiusura non completata: ha lasciato attività in background in esecuzione prima di scrivere la sua nota",
-      "recurring_crons": "Chiusura non completata: ha pianificato un’attività ricorrente prima di scrivere la sua nota",
-      "waiting_set": "Chiusura non completata: ha impostato un’attesa prima di scrivere la sua nota",
-      "dialog": "Chiusura non completata: una finestra di dialogo nel suo terminale impedisce a Cowork di chiedergli la sua nota",
-      "no_row": "Chiusura non completata: Cowork non trova il suo terminale per chiedergli la sua nota",
-      "not_typed": "Chiusura non completata: Cowork non è riuscito a chiedergli la sua nota"
+      "background_tasks": "Pausa non completata: ha lasciato attività in background in esecuzione prima di scrivere la sua nota",
+      "recurring_crons": "Pausa non completata: ha pianificato un’attività ricorrente prima di scrivere la sua nota",
+      "waiting_set": "Pausa non completata: ha impostato un’attesa prima di scrivere la sua nota",
+      "dialog": "Pausa non completata: una finestra di dialogo nel suo terminale impedisce a Cowork di chiedergli la sua nota",
+      "no_row": "Pausa non completata: Cowork non trova il suo terminale per chiedergli la sua nota",
+      "not_typed": "Pausa non completata: Cowork non è riuscito a chiedergli la sua nota"
     }
   },
   "tray": {
@@ -1565,8 +1568,8 @@
       "needs_you": "Non inviato: {agent} ha bisogno di te. Rispondi alla sua richiesta, poi reinvia le note.",
       "unsent_text": "{agent} potrebbe avere tuo testo non inviato o un menu aperto",
       "input_not_clear": "Non inviato: in {agent}, chiudi menu e dialoghi, premi Ctrl+U almeno una volta e finché l’input è vuoto, poi Backspace, e invia un messaggio. In vim, dopo G e A, tutto in modalità inserimento. Poi reinvia le note.",
-      "stopped": "Non inviato: {agent} è fermo",
-      "no_input_state": "Non inviato: {agent} non può ricevere input adesso. Forse si sta avviando, si sta fermando, è occupato o ha raggiunto un limite d’uso. Reinvia le note quando è inattivo.",
+      "stopped": "Non inviato: {agent} è in pausa o fermo",
+      "no_input_state": "Non inviato: {agent} non può ricevere input adesso. Forse si sta avviando, sta andando in pausa, si sta fermando, è occupato o ha raggiunto un limite d’uso. Reinvia le note quando è inattivo.",
       "tab_gone": "Non inviato: il terminale di {agent} non c’è più",
       "not_delivered": "{agent} potrebbe non aver letto il messaggio di Cowork: la sua sessione è finita o si è riavviata, o Cowork ha perso traccia dell’invio. Guarda prima nella sua scheda, se è aperta, e reinvia le note solo se il messaggio non c’è.",
       "taken_back": "{agent} potrebbe non aver letto il messaggio di Cowork: è tornato nell’input, o il turno si è fermato prima che {agent} agisse. Le tue note sono di nuovo nel vassoio.",
@@ -1634,7 +1637,7 @@
           "needs_you": "attende la tua risposta in {agent}",
           "no_input_state": "attende finché {agent} non può ricevere testo",
           "stopped": "attende finché {agent} non riprende",
-          "writer_paused": "attende mentre Factory mette in pausa {agent}"
+          "writer_paused": "attende mentre Factory trattiene {agent}"
         }
       },
       "notDelivered": "{agent} potrebbe non aver letto il messaggio di Cowork: la sua sessione è finita o si è riavviata, o Cowork ha perso traccia dell’invio. Le tue note sono di nuovo nel vassoio.",
@@ -1679,7 +1682,7 @@
       "needs_you": "Attende la tua risposta in {agent}.",
       "no_input_state": "Attende finché {agent} non può ricevere testo.",
       "stopped": "Attende finché {agent} non riprende.",
-      "writer_paused": "Attende mentre Factory mette in pausa {agent}.",
+      "writer_paused": "Attende mentre Factory trattiene {agent}.",
       "writer_working": "Attende che finisca il turno di {agent}.",
       "unsent_text": "{agent} potrebbe avere tuo testo non inviato o un menu aperto: Invia comunque, oppure Copia come Markdown.",
       "input_not_clear": "L’input di {agent} contiene un menu, un comando o un testo incollato. Verrà digitato appena si libera, oppure Copia come Markdown.",
@@ -1748,6 +1751,7 @@
   },
   "coordinator": {
     "afterStopped": "Dopo l’arresto",
+    "afterPaused": "Dopo la pausa",
     "contextFull": "Quando è bloccato o il contesto è pieno",
     "replaceReasons": {
       "compacted": "Il suo contesto si è riempito ed è stato compattato.",
@@ -1757,7 +1761,9 @@
     "waitsOnYou": "Coordinatore, ha bisogno di te",
     "restartTitle": "Riavviare il coordinatore dalla sua nota?",
     "restartBody": "Si è fermato ({time}). Al riavvio riprenderà dalla sua ultima nota.",
+    "restartBodyPaused": "È andato in pausa ({time}). Al riavvio riprenderà dalla sua ultima nota.",
     "stoppedAt": "Si è fermato ({time})",
+    "pausedAt": "In pausa ({time})",
     "replaceTitle": "Sostituire il coordinatore?",
     "replaceBody": "Il nuovo coordinatore parte dalla nota del precedente, che viene terminato. Gli elementi di lavoro non cambiano.",
     "replace": "Sostituisci",
@@ -1765,6 +1771,7 @@
     "openNote": "Apri la sua nota",
     "noNote": "Ancora nessuna nota",
     "leaveStopped": "Lascialo fermo",
+    "leavePaused": "Lascialo in pausa",
     "reviewNote": "Rivedi la sua nota",
     "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
     "actionFailed": "Impossibile completare l’azione. Controlla la scheda attuale e riprova.",
@@ -2081,7 +2088,7 @@
       "waitingAll": "tutti hanno bisogno di te",
       "openHarness": "{harness}: {line}. Mostra questi agenti nell’elenco degli agenti",
       "memory": "Pressione della memoria: {level}",
-      "note": "Conta gli agenti che lavorano o hanno bisogno di te. Gli agenti inattivi o arrestati e il coordinatore non contano."
+      "note": "Conta gli agenti che lavorano o hanno bisogno di te. Gli agenti inattivi, in pausa o arrestati e il coordinatore non contano."
     },
     "properties": {
       "title": "Proprietà",

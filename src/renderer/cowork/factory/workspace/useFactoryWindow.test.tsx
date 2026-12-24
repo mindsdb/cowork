@@ -330,3 +330,10 @@ it('posts no read for an entry that is not New', async () => {
   act(() => result.current.tabs.open({ kind: 'workItem', id: workItemUuid(1) }));
   expect(vi.mocked(authFetch).mock.calls.some(([url]) => String(url).endsWith('/read'))).toBe(false);
 });
+
+it("gives a to-do Capture just added its name before the window's list holds it", async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.inbox.showAdded('new-todo', 'Rotate the deploy key'));
+  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: 'new-todo', title: 'Rotate the deploy key' });
+});

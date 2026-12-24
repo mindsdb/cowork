@@ -87,17 +87,17 @@ describe('QuitConfirmHost', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
     expect(dialog.getByText('3 agents are open. They come back when you reopen Cowork.')).toBeVisible();
     expect(dialog.getAllByRole('listitem')).toHaveLength(3);
-    expect(dialog.getByText('1 stopped agent stays stopped.')).toBeVisible();
+    expect(dialog.getByText('1 paused or stopped agent stays as it is.')).toBeVisible();
 
     push({ ...ASK, id: 'quit-8', stoppedCount: 2 });
-    expect(await dialog.findByText('2 stopped agents stay stopped.')).toBeVisible();
+    expect(await dialog.findByText('2 paused or stopped agents stay as they are.')).toBeVisible();
   });
 
   it('promises no return when every agent is stopped', async () => {
     render(<QuitConfirmHost />);
     push({ id: 'quit-1', agents: [], stoppedCount: 2, kept: null });
     const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
-    expect(dialog.getByText('2 stopped agents stay stopped.')).toBeVisible();
+    expect(dialog.getByText('2 paused or stopped agents stay as they are.')).toBeVisible();
     expect(dialog.queryByText(/come back/)).toBeNull();
     expect(dialog.queryByRole('list')).toBeNull();
   });

@@ -737,7 +737,7 @@ describe('an agent in the workspace', () => {
     await userEvent.click(screen.getByRole('button', { name: 'End agent' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'End Plan?' }));
     expect(dialog.getByText(
-      'The work item keeps going. You can start a new Plan from its page. To stop it and resume it later, use Stop instead.',
+      'The work item keeps going. You can start a new Plan from its page. To pause it and resume it later, use Pause instead.',
     )).toBeVisible();
     expect(await dialog.findByText('start-work-12 is mid-turn.')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'End agent' }));
@@ -1034,7 +1034,7 @@ describe("an Anton agent's tab", () => {
     await userEvent.click(screen.getByRole('button', { name: 'End agent' }));
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.getByText(
-      /^The work item keeps going\. You can start a new .+ from its page\. To stop it and resume it later, use Stop instead\.$/,
+      /^The work item keeps going\. You can start a new .+ from its page\. To pause it and resume it later, use Pause instead\.$/,
     )).toBeVisible();
   });
 
@@ -1120,6 +1120,26 @@ describe('an agent whose process exited', () => {
     view.unmount();
     await shown({ ...AGENT, running: false, exitCode: 0, resumable: false });
     expect(screen.getByText('Exited with code 0').previousElementSibling).toHaveTextContent(/^Stopped$/);
+  });
+
+  it.each<[string, Partial<InboxAgent>, string]>([
+    ['Paused once its agent wrote its note', { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' }, 'Paused'],
+    ['Paused though the agent left an ask', { group: 'needs_you', state: 'stopped', line_code: 'stopped_wrote_note' }, 'Paused'],
+    ['Stopped with no note', { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note' }, 'Stopped'],
+    ['Stopped, not Pausing, while the row still says the pause runs', { group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' }, 'Stopped'],
+  ])('reads %s', async (_name, fields, word) => {
+    const row = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, ...fields }] }));
+    await shown({ ...AGENT, running: false, exitCode: 0, resumable: false }, row);
+    const state = screen.getByText('Exited with code 0').previousElementSibling as HTMLElement;
+    expect(state).toHaveTextContent(new RegExp(`^${word}$`));
+    expect(state.querySelector('.factory-dot--pause') !== null).toBe(word === 'Paused');
+  });
+
+  it("draws the pause mark in the dot's place while a running agent pauses", async () => {
+    const row = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' }] }));
+    await shown(AGENT, row);
+    const word = screen.getByText('Pausing');
+    expect(word.querySelector('.factory-dot--pause')).toHaveAttribute('data-state', 'pausing');
   });
 
   it('offers neither Resume nor End agent once the agent was ended', async () => {

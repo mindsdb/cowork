@@ -39,9 +39,9 @@ describe('opening Factory search results in the workspace', () => {
   it('uses the original ID for a combined item and opens a to-do in its own page', () => {
     const { result } = renderHook(() => useWorkspaceTabs('account'));
     act(() => openFactorySearchResult({ ...item, state: 'combined' }, result.current.open));
-    expect(result.current.route).toEqual({ kind: 'workItem', id: item.id });
+    expect(result.current.route).toEqual({ kind: 'workItem', id: item.id, title: item.title, workKind: 'small_fix' });
     act(() => openFactorySearchResult({ ...item, id: 'todo-2', state: 'draft', item_type: 'todo' }, result.current.open));
-    expect(result.current.route).toEqual({ kind: 'workItem', id: 'todo-2' });
+    expect(result.current.route).toEqual({ kind: 'workItem', id: 'todo-2', title: item.title, workKind: 'small_fix' });
   });
 
   it.each(['codex_engine', 'anton'] as const)('opens the %s agent again after a step away, including a stopped agent', harness => {

@@ -77,18 +77,24 @@
     "openPage": "打开 {title}",
     "artifacts": "产物：",
     "separator": " · ",
+    "effort": "推理强度：{level}",
     "menu": "{agent} 的更多操作",
-    "actions": "智能体操作",
     "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",
     "deleteRecords": "删除记录…",
-    "deleteRecordsOnceStopped": "删除记录…（停止后）",
+    "deleteRecordsOnceStopped": "删除记录…（暂停或停止后）",
+    "pause": "暂停",
+    "pauseHint": "先写一条备注说明进展，然后暂停。你可以随时恢复它。",
     "stop": "停止",
-    "stopHint": "先写一条备注说明进展，然后停止。你可以随时恢复它。",
-    "signedOff": "已签核"
+    "stopHint": "立即结束它，不写备注。",
+    "signedOff": "已签核",
+    "answer": "答复",
+    "answerLabel": "答复 {agent}",
+    "startNew": "启动",
+    "pauseLabel": "暂停 {agent}",
+    "stopLabel": "停止 {agent}"
   },
   "time": {
-    "noNewsSince": "自 {day} 起无新消息",
-    "recordsDeleted": "记录已删除"
+    "noNewsSince": "自 {day} 起无新消息"
   },
   "line": {
     "codexMayRetry": "模型请求失败，Codex 可能会重试",
@@ -121,7 +127,23 @@
     "chatDeleted": "其聊天已被删除",
     "archived": "其任务已被归档",
     "recordsDeleted": "记录已删除 · 其发现和 PR 会保留",
-    "trayWorking": "正在处理托盘中的笔记 · {time}"
+    "trayWorking": "正在处理托盘中的笔记 · {time}",
+    "turnEnded": "步骤完成前本轮已结束",
+    "endedEarly": "它在工作完成前已结束",
+    "pausesAfterAnswer": "{ask} · 你答复后暂停",
+    "stopsAfterAnswer": "{ask} · 你答复后停止",
+    "asks": {
+      "question": "向你提问",
+      "plan_review": "其计划已准备好",
+      "permission": "请求你的许可",
+      "sign_off": "请求你签核",
+      "skill_stop": "请你批准一个步骤",
+      "reaches_people": "在联系他人之前征求你的同意",
+      "repository_add": "请求添加一个仓库",
+      "kept_ask": "有一个请求被中断了",
+      "change": "建议进行一项更改",
+      "other": "等待你的答复"
+    }
   },
   "watch": {
     "trustCodexHooks": "Codex 尚未信任 Cowork 的钩子；请在 /hooks 中信任它们",
@@ -148,7 +170,8 @@
     "servedBy": "响应模型：{models}",
     "unpriced": "{count, plural, other {# 个请求没有价格}}",
     "noCost": "{count, plural, other {# 个智能体没有费用}}",
-    "unavailable": "费用不可用"
+    "unavailable": "费用不可用",
+    "none": "不可用"
   },
   "attempts": {
     "button": "{count, plural, other {# 次先前尝试}}",
@@ -169,8 +192,8 @@
     "stopsNow": "它会立即停止，不写备注。它的发现会保留在此工作项中。",
     "stopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。它的发现会保留在此工作项中。}}",
     "stopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。它的发现会保留在此工作项中。",
-    "keepsGoing": "工作项会继续进行。你可以从工作项页面启动新的 {name}。如需停止并稍后恢复，请改用“停止”。",
-    "runsAgain": "工作项会继续进行：工作项页面会打开新 {name} 的“开始”，你点击后新的 {name} 才会开始。如需停止并稍后恢复，请改用“停止”。",
+    "keepsGoing": "工作项会继续进行。你可以从工作项页面启动新的 {name}。如需暂停并稍后恢复，请改用“暂停”。",
+    "runsAgain": "工作项会继续进行：工作项页面会打开新 {name} 的“开始”，你点击后新的 {name} 才会开始。如需暂停并稍后恢复，请改用“暂停”。",
     "closesQuestion": "除非工作项上还有其他未完成的内容，否则问题也会关闭。",
     "coordinatorStopsNow": "它会立即停止，不写备注。",
     "coordinatorStopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。}}",
@@ -194,10 +217,11 @@
   "deleteRecords": {
     "title": "删除 {name} 的记录？",
     "removes": "这会删除 {name} 的聊天视图、时间和费用，以及 Cowork 保存的转录副本。工作项、其发现、备注和 PR 会保留。",
-    "onlyStopped": "只能删除已停止或已结束的智能体的记录。正在运行的智能体会请你先停止它。",
+    "removesCoordinator": "这会删除 {name} 的聊天视图、时间和费用，以及 Cowork 保存的转录副本。其备注和项目的工作项会保留。",
+    "onlyStopped": "只能删除已暂停、已停止或已结束的智能体的记录。正在运行的智能体会请你先暂停或停止它。",
     "confirm": "删除记录",
     "deleting": "正在删除…",
-    "running": "{name} 正在运行。请先停止它，再删除其记录。",
+    "running": "{name} 正在运行。请先暂停或停止它，再删除其记录。",
     "notFound": "Cowork 找不到 {name}。",
     "failed": "无法删除 {name} 的记录。请重试。",
     "cleanupFailed": "Cowork 已删除 {name} 的记录，但未能移除其全部副本。请重试。",
@@ -208,11 +232,12 @@
     "recordsDeleted": "{name} 的记录已删除，因此无法继续。请启动一个新的智能体。"
   },
   "stopAll": {
-    "action": "全部停止",
-    "title": "停止所有智能体？",
-    "body": "每个智能体都会先写一条备注说明进展，然后停止，协调者也会停止。恢复任何一个智能体时，会先恢复协调者。",
-    "stopNowCaption": "立即停止所有智能体，不写备注。",
-    "failed": "Cowork 无法停止这些智能体。请重试。"
+    "action": "全部暂停",
+    "title": "暂停所有智能体？",
+    "body": "每个正在工作的智能体（包括协调者）都会先写一条备注说明进展，然后暂停。空闲的智能体会直接停止。恢复任何一个智能体时，会先恢复协调者。",
+    "stopNowCaption": "立即停止所有智能体，不写备注。已在暂停过程中的智能体会写完备注。",
+    "failed": "Cowork 无法暂停这些智能体。请重试。",
+    "stopFailed": "Cowork 无法停止这些智能体。请重试。"
   },
   "views": {
     "label": "智能体视图",
@@ -234,14 +259,16 @@
   },
   "resumeNote": {
     "stopped": "{agent} 于 {time} 停止",
+    "paused": "{agent} 于 {time} 暂停",
     "coordinatorStopped": "协调者于 {time} 停止",
+    "coordinatorPaused": "协调者于 {time} 暂停",
     "interrupted": "{agent} 于 {time} 中断",
     "ended": "{agent} 于 {time} 结束",
     "writtenBy": "撰写者：{writer}",
     "outside": "已在 Cowork 外编辑",
     "byYou": "由你编辑",
     "version": "版本 {version}",
-    "changed": "停止后有改动",
+    "changed": "此后有改动",
     "noNote": "无笔记",
     "edit": "编辑",
     "editLabel": "编辑 {agent} 的笔记",

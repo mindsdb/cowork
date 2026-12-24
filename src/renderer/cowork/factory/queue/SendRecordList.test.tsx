@@ -79,7 +79,7 @@ describe('a box’s send records', () => {
   it('draws a stalled message in amber with the attention border, with Retry then Resolve', async () => {
     await show([record('a', 'needs_attention', { reason: 'writer_stopped' })]);
     const row = screen.getByRole('listitem');
-    expect(within(row).getByText('Needs attention: Coordinator was stopped')).toHaveClass('text-warning-text');
+    expect(within(row).getByText('Needs attention: Coordinator was paused or stopped')).toHaveClass('text-warning-text');
     expect(row).toHaveAttribute('data-attention');
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Retry', 'Resolve']);
   });

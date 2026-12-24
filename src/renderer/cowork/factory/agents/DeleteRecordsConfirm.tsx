@@ -82,6 +82,8 @@ export interface DeleteRecordsConfirmProps {
   sessionId: string;
   /* The agent's kind, as agentTitle names it: "Build". */
   name: string;
+  /* The agent is a project's coordinator, which works on no work item. */
+  coordinator?: boolean;
   /* The list's deletes: the confirm sends its agent's delete through them,
      and shows whether it runs and why it failed. */
   deletes: RecordsDeletes;
@@ -92,11 +94,11 @@ export interface DeleteRecordsConfirmProps {
 /* Shown while mounted. Cancel calls nothing but onClose. The delete can take
    up to its time bound, so Cancel, the X and Escape close the confirm while
    it runs; the delete goes on, and the list reports how it ends. */
-export function DeleteRecordsConfirm({ sessionId, name, deletes, onClose }: DeleteRecordsConfirmProps) {
+export function DeleteRecordsConfirm({ sessionId, name, coordinator = false, deletes, onClose }: DeleteRecordsConfirmProps) {
   const { t } = useTranslation('factoryAgents');
   const failure = deletes.failures.get(sessionId);
   return <ConfirmModal open title={t('deleteRecords.title', { name })}
-    message={t('deleteRecords.removes', { name })} note={t('deleteRecords.onlyStopped')}
+    message={t(coordinator ? 'deleteRecords.removesCoordinator' : 'deleteRecords.removes', { name })} note={t('deleteRecords.onlyStopped')}
     confirmLabel={t('deleteRecords.confirm')} busyLabel={t('deleteRecords.deleting')} destructive
     busy={deletes.running.has(sessionId)} dismissableWhileBusy confirmDisabled={failure === 'unknown_agent'}
     error={failure ? deleteRecordsFailureLine(t, failure, name) : undefined}

@@ -8,7 +8,8 @@ import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
-import { agentPlace, agentWork, workTone, workWordKey, type AgentWork } from '../inbox/stageState';
+import { agentChip, agentChipKey, agentDot, type AgentChipState } from '../inbox/agentControl';
+import { agentPlace, agentWork, workTone } from '../inbox/stageState';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
@@ -23,7 +24,7 @@ import { useFollowPart } from '../asks/useFactoryAsks';
 import { isAntonAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks, compareAsks, namesDroppedItem, stoppedStartAgain } from '../inbox/inboxModel';
+import { agentPageAsks, compareAsks, namesDroppedItem, stoppedStartAgain, type InboxAgent } from '../inbox/inboxModel';
 import { useWorkItemMode, WorkItemModeSwitch } from '../inbox/WorkItemMode';
 import { PropertyEditorFailure } from '../inbox/WorkItemProperties';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
@@ -35,6 +36,7 @@ import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import type { StartCatalog } from '../start/StartPicks';
 import { SkillRefusal } from '../launch/LaunchChecks';
+import { StateDot } from '../parts/StateDot';
 import { PinnedAgentSkills } from '../skills/PinnedAgentSkills';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
@@ -77,6 +79,25 @@ interface Props extends StartCatalog {
   terminalAlone?: boolean;
 }
 
+/* The agent's state in its page's title row: a dot in the state's tone and
+   its word, with the pause mark in the dot's place for Pausing and Paused. */
+function AgentStateWord({ chip, row }: { chip: AgentChipState; row: InboxAgent | undefined }) {
+  const { t } = useTranslation('factoryInbox');
+  const word = t(agentChipKey(chip));
+  if (chip !== 'pausing' && chip !== 'paused') return <StatusDot tone={workTone(chip, row)}>{word}</StatusDot>;
+  return <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-ink-3">
+    <StateDot state={agentDot(chip)} />{word}
+  </span>;
+}
+
+/* The chip for an agent whose process has ended, which runs no more whatever
+   its row still says: Done once the agent's work is, else Paused when it
+   wrote its note, else Stopped. It never reads Pausing. */
+function endedChip(row: InboxAgent | undefined, done: boolean): AgentChipState {
+  if (done) return 'done';
+  return row && agentChip(row, 'stopped') === 'paused' ? 'paused' : 'stopped';
+}
+
 /* The work item's Manual | Auto switch beside End agent, as on the work
    item's page, with a failed switch's line before it. */
 function AgentItemMode({ item }: { item: WorkItemWithoutRepositories }) {
@@ -94,7 +115,6 @@ export function FactoryAgentTab(props: Props) {
 function AgentVisit({ sessionId, section = 'chat', navigation, notification, receipt, inbox, active, focused = active, onBack, onOutcome, onOpenPage, onStarted, models, modelMeta,
   terminalAlone = false }: Props) {
   const { t } = useTranslation('factory');
-  const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
   const { load } = inbox;
   const row = load.snapshot?.sessions.find(candidate => candidate.session_id === sessionId);
@@ -230,11 +250,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      (HostedAgentInfo.planRestart), the chip reads Restarting in place of
      the agent's state, with the restart line as its title. */
   const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
-  /* The agent's state (agentWork). A process that has ended runs no more,
-     whatever its row still says: it reads Stopped, or Done once the agent's
-     work is. A process with an exit code names it beside the state. */
+  /* The agent's chip (agentChip, or endedChip once its process has ended). A
+     process with an exit code names it beside the state. */
   const listed = row ? agentWork(row, agentPlace(load.snapshot, row), load.snapshot?.open_asks ?? []) : null;
-  const work: AgentWork = !ends ? listed ?? 'working' : listed === 'done' && !exitedAlone ? 'done' : 'stopped';
+  let chip: AgentChipState = 'working';
+  if (ends) chip = endedChip(row, listed === 'done' && !exitedAlone);
+  else if (row && listed) chip = agentChip(row, listed);
   const exitCode = restarting === null && ends ? hosted?.exitCode ?? null : null;
   /* A page that shows only the agent's terminal, as the coordinator's does, has no Chat or Messages. */
   const view = terminalAlone ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
@@ -286,7 +307,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
       {!terminalAlone && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
       {!terminalAlone && <span role="status" title={restarting ?? undefined}>
-        <StatusDot tone={restarting !== null ? 'accent' : workTone(work, row)}>{restarting !== null ? t('agent.restarting') : translateInbox(workWordKey(work))}</StatusDot>
+        {restarting !== null ? <StatusDot tone="accent">{t('agent.restarting')}</StatusDot> : <AgentStateWord chip={chip} row={row} />}
         {exitCode !== null && <span className="factory-agent-tab__exit">{t('agent.exited', { code: exitCode })}</span>}
       </span>}
       <div className="factory-agent-tab__actions">

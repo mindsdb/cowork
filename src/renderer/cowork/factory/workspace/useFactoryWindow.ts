@@ -60,7 +60,7 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
     else if (next.kind === 'item') {
       const target = next.notification;
       const focusExisting = !target || (target.kind === 'work-item' && !target.askId && !target.changeLine);
-      tabs.open({ kind: 'workItem', id: next.id, notification: target }, { focusExisting });
+      tabs.open({ kind: 'workItem', id: next.id, notification: target, ...(next.title && { title: next.title }) }, { focusExisting });
     } else if (next.kind === 'library-thread') {
       /* The step carries the notification, so a click from an older store drops out (expireNotifications). */
       tabs.open({ kind: 'page', id: next.notification.pageId, sendId: next.notification.sendId, notification: next.notification });
