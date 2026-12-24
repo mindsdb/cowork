@@ -50,11 +50,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/Composer.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/ArtifactInlinePreview.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

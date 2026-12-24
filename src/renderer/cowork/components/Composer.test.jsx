@@ -110,6 +110,33 @@ describe('Composer — "+ New project" (ENG-992)', () => {
 });
 
 describe('Composer — prefill selection (ENG-1137)', () => {
+  it('appends a returned draft once per bump without sending it', async () => {
+    const onSend = vi.fn();
+    const props = { onSend, projects: [], models: [] };
+    const { rerender } = render(<Composer {...props} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'draft' } });
+    rerender(<Composer {...props} prefill={{ text: 'queued', bump: 1, append: true }} />);
+    const field = screen.getByRole('textbox');
+    await waitFor(() => expect(field.value).toBe('draft\nqueued'));
+    rerender(<Composer {...props} prefill={{ text: 'queued', bump: 1, append: true }} />);
+    expect(field.value).toBe('draft\nqueued');
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('sends a prefill once with the current handler even if the text already matches', async () => {
+    const first = vi.fn();
+    const current = vi.fn();
+    const { rerender } = render(<Composer projects={[]} models={[]} onSend={first} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'send this' } });
+    const prefill = { text: 'send this', bump: 1, send: true };
+    rerender(<Composer projects={[]} models={[]} onSend={current} prefill={prefill} />);
+    await waitFor(() => expect(current).toHaveBeenCalledTimes(1));
+    rerender(<Composer projects={[]} models={[]} onSend={current} prefill={{ ...prefill }} />);
+    expect(current.mock.calls[0][0]).toBe('send this');
+    expect(current).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   it('selects the given range after a prefill with `select`', async () => {
     const text = "Plan my week. I'm working on [things]. Keep it easy.";
     const start = text.indexOf('[');

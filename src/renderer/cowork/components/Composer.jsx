@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
@@ -842,7 +842,12 @@ export default function Composer({
   }, [focusRequest]);
 
   const pendingSendRef = useRef(null);
-  const [sendTick, setSendTick] = useState(0);
+  const bump = prefill?.bump;
+  const [lastBump, setLastBump] = useState(bump);
+  if (lastBump !== bump) {
+    setLastBump(bump);
+    if (bump) setError('');
+  }
   // Edit-and-resend: when ChatView bumps `prefill`, drop the supplied
   // text into the composer and focus the textarea so the user can
   // immediately tweak + send. Guarded on `bump > 0` so the initial
@@ -857,11 +862,12 @@ export default function Composer({
   // messages were queued): that text is handed BACK to the user, so it joins
   // the current draft instead of destroying it. Edit-and-resend and the home
   // chips leave `append` unset and keep the replace semantics.
-  useEffect(() => {
+  // A bump is a command. Read the current draft and send handler without
+  // replaying the command when the parent recreates the prefill object.
+  const applyPrefill = useEffectEvent(() => {
     if (!prefill || !prefill.bump) return;
     const incoming = prefill.text || '';
     const ta = taRef.current;
-    setError('');
     if (prefill.append) {
       // The updater form rather than this effect's `value` closure (deps are
       // only `prefill?.bump`, so it can be a render behind) or `ta.value`:
@@ -894,21 +900,20 @@ export default function Composer({
     }
     // `prefill.send` sends the text as if Send were pressed, once it is the
     // composer's value and onSend is this render's, so the model and the
-    // caller's state ride along as on any send. The tick re-renders even when
-    // the text was already there.
+    // caller's state ride along as on any send. The bump triggers the send
+    // effect even when the text was already there.
     if (prefill.send && text.trim()) {
       pendingSendRef.current = text;
-      setSendTick((n) => n + 1);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill?.bump]);
+  });
+  useEffect(() => { applyPrefill(); }, [bump]);
   // handleSend is declared further down; the ref holds this render's.
   const handleSendRef = useRef(null);
   useEffect(() => {
     if (pendingSendRef.current === null || value !== pendingSendRef.current) return;
     pendingSendRef.current = null;
     handleSendRef.current();
-  }, [value, sendTick]);
+  }, [value, bump]);
 
   // Close the open meta-pill menu on any press that isn't on the menu
   // popup itself or a trigger pill. The previous version only closed on
