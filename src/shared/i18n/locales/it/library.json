@@ -238,9 +238,9 @@
       "tryInChat": "Prova in chat",
       "edit": "Modifica",
       "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza.",
-      "uninstall": "Disinstalla",
-      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza.",
-      "noResetPermission": "Non hai l’autorizzazione per ripristinare questa competenza."
+      "noResetPermission": "Non hai l’autorizzazione per ripristinare questa competenza.",
+      "remove": "Rimuovi",
+      "noRemovePermission": "Non hai l’autorizzazione per rimuovere questa competenza."
     },
     "sharedAriaLabel": "Condivisa: {name}",
     "moreActionsFor": "Altre azioni per {name}",
@@ -259,7 +259,8 @@
     },
     "remove": {
       "title": "Rimuovere la competenza «{name}»?",
-      "ownSharedNote": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa."
+      "ownSharedNote": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa.",
+      "message": "L’operazione non può essere annullata."
     },
     "disableEveryone": {
       "title": "Disattivare {name} per tutte le persone con cui è condivisa?",
@@ -421,21 +422,15 @@
     "disconnectFailed": "Impossibile disconnettere",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilità"
-  },
   "memory": {
     "draftChanged": "Questa voce è cambiata durante la modifica. Prima di salvare, confronta la bozza con il file attuale riportato qui sotto.",
     "reviewed": "Ho controllato il file attuale",
     "listingTimedOut": "Il caricamento delle memorie ha richiesto troppo tempo.",
-    "reloadFailed": "Impossibile ricaricare le tue memorie. Questa pagina potrebbe non essere aggiornata.",
     "title": "Memorie",
-    "subtitle": "Profilo, regole e lezioni che l’agente può riutilizzare tra le attività.",
     "scope": {
       "global": "Globale",
       "deployment": "Deployment",
       "projectMemory": "Memoria del progetto",
-      "project": "Progetto · {name}",
       "repository": "Repository · {name}"
     },
     "repository": {
@@ -457,15 +452,10 @@
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",
       "ownAuto": "Solo tua. {product} la salva in autonomia mentre lavori, quindi non può essere modificata. Puoi eliminarla.",
-      "ownAutoEditTitle": "{product} salva questa memoria in autonomia, quindi non può essere modificata.",
       "shared": "Sola lettura. Solo l’autore della memoria o un amministratore dell’organizzazione può modificarla."
     },
     "noEditPermission": "Non hai l’autorizzazione per modificare questa memoria condivisa.",
-    "noDeletePermission": "Non hai l’autorizzazione per eliminare questa memoria condivisa.",
-    "noCategory": "Nessuna categoria di memoria selezionata.",
-    "pickProject": "Scegli un progetto per questa memoria.",
     "saved": "Memoria {name} salvata.",
-    "saveFailed": "Impossibile salvare la memoria.",
     "delete": {
       "title": "Eliminare la memoria «{name}»?",
       "message": "Il contenuto salvato verrà cancellato.",
@@ -481,9 +471,6 @@
       "confirm": "Reimposta la mia memoria",
       "busy": "Reimpostazione…"
     },
-    "empty": "Nessuna voce di memoria trovata.",
-    "selectHint": "Scegli un elemento a sinistra per leggerlo.",
-    "active": "· attiva",
     "emptyHelp": {
       "title": "Ancora niente da ricordare",
       "body": "Mentre lavori, {product} prende appunti che lo aiutano a fare meglio la prossima volta:",
@@ -491,7 +478,10 @@
       "rules": "Regole: cose da fare sempre, o mai.",
       "lessons": "Lezioni: cosa ha funzionato e cosa no.",
       "howTo": "Non devi configurare nulla. Per insegnargli qualcosa adesso, dillo in una qualsiasi attività, per esempio: «Ricorda che le nostre settimane iniziano di lunedì». Apparirà qui."
-    }
+    },
+    "searchPlaceholder": "Cerca memorie",
+    "content": "Memoria",
+    "nothingSaved": "Ancora niente di salvato."
   },
   "publish": {
     "title": "Condividi",
@@ -509,7 +499,7 @@
     "history": "Cronologia condivisioni"
   },
   "connectionCard": {
-    "disconnectTitle": "Disconnettere {engine}/{name}?",
+    "disconnectTitle": "Disconnettere {name}?",
     "disconnectShared": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa. Una nuova connessione non può usare il suo nome finché il tuo operatore non ne interrompe la condivisione.",
     "customTitle": "{title} (connettore personalizzato)",
     "repairHint": ". Salvata da una versione precedente. Disconnettila e connettila di nuovo.",
@@ -561,7 +551,7 @@
     "passwordNote": "La password è conservata in forma crittografata dal server e non viene più mostrata. Le query vengono eseguite in sola lettura.",
     "working": "Elaborazione…",
     "tryAgain": "Riprova",
-    "removeTitle": "Rimuovere {name}?",
+    "removeTitle": "Rimuovere «{name}»?",
     "removeMessage": "Le credenziali memorizzate vengono eliminate e le conversazioni che usano questa connessione perdono l’accesso. Puoi aggiungerla di nuovo in seguito.",
     "description": "Descrizione",
     "type": "Tipo",

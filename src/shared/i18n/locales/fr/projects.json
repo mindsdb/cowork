@@ -664,7 +664,6 @@
     "deleteTitle": "Supprimer la tâche planifiée ?",
     "deleteMessage": "« {title} » sera définitivement supprimée. Cette action est irréversible.",
     "delete": "Supprimer",
-    "keep": "Conserver",
     "deleting": "Suppression…",
     "edit": "Modifier",
     "noProject": "Aucun projet",
@@ -902,7 +901,7 @@
     "couldNotSave": "Impossible d’enregistrer",
     "couldNotDelete": "Impossible de supprimer",
     "deleteConfirm": {
-      "title": "Supprimer {name} ?",
+      "title": "Supprimer « {name} » ?",
       "message": "Cette action est irréversible."
     },
     "delete": "Supprimer",

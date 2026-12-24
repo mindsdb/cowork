@@ -75,6 +75,7 @@ import CustomizeView from './views/CustomizeView';
 import SettingsView from './views/settings/SettingsView';
 import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
+import MemoriesView from './views/MemoriesView';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
 import CompareView, { startComparison } from './views/CompareView';
@@ -101,6 +102,7 @@ import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint
 import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
+import { disconnectPrompt } from './components/connector/ConnectionCard';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
 import { applyConnectorTestEvent } from './components/datavault/connectorTestStore';
 import { handleArtifactCheckEvent } from './lib/artifactCheck';
@@ -3057,18 +3059,20 @@ function AppCore() {
   // The docked sidebar collapses to its icon rail on every route, in Cowork
   // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
   const sidebarCanCollapse = !sidebarPopout;
-  // Desktop docks every right-hand panel. In a window too narrow for the
-  // sidebar, the panel and a readable page, the sidebar steps down to its
-  // rail while the panel is open, leaving the saved choice alone. Expanding it
-  // then keeps it open until the room comes back.
+  // The desktop sidebar steps down to its rail, leaving the saved choice
+  // alone, in a narrow window, and in a wider one while a docked right-hand
+  // panel leaves the page too little room. Expanding it then keeps it open
+  // until the reason changes.
   const dockedPanels = useDockedPanels();
   const panelCrowds = !host.isWeb && !isMobile && panelCrowdsSidebar(windowWidth, dockedPanels.widest);
-  const [openThoughCrowded, setOpenThoughCrowded] = useState(false);
-  if (openThoughCrowded && !panelCrowds) setOpenThoughCrowded(false);
-  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (panelCrowds && !openThoughCrowded));
+  const crowdedBy = panelCrowds ? 'panel' : (!host.isWeb && isNarrow && !isMobile ? 'window' : null);
+  const [openThoughCrowdedBy, setOpenThoughCrowdedBy] = useState(null);
+  if (openThoughCrowdedBy && openThoughCrowdedBy !== crowdedBy) setOpenThoughCrowdedBy(null);
+  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (crowdedBy && !openThoughCrowdedBy));
   const toggleSidebarCollapsed = () => {
-    if (panelCrowds && !sidebarCollapsed) {
-      setOpenThoughCrowded((open) => !open);
+    if (crowdedBy) {
+      setOpenThoughCrowdedBy(sidebarCollapsedEffective ? crowdedBy : null);
+      if (sidebarCollapsedEffective) setSidebarCollapsed(false);
       return;
     }
     setSidebarCollapsed((c) => !c);
@@ -9606,15 +9610,11 @@ function AppCore() {
             onNewComparison={() => switchToMode('compare')}
           />
         )}
-        {['memory', 'publish'].includes(route) && (
-          <UtilitiesView key={codeSkillScopeKey} factoryInbox={factoryModeEnabled ? factoryInbox : undefined}
-            projects={runnableProjects}
-            kind={route}
-            project={canRunProject(selectedProject) ? selectedProject : null}
-            onRefreshArtifacts={reloadArtifacts}
-            agentLabel={agentLabel}
-          />
+        {route === 'memory' && (
+          <MemoriesView key={codeSkillScopeKey} projects={runnableProjects}
+            factoryInbox={factoryModeEnabled ? factoryInbox : undefined} />
         )}
+        {route === 'publish' && <UtilitiesView key={codeSkillScopeKey} onRefreshArtifacts={reloadArtifacts} />}
         </div>
         </AppHeaderScope>
 
@@ -9831,8 +9831,7 @@ function AppCore() {
 
         {/* Legacy 'connect' kind removed — Connect Apps and Data is now
             the canonical surface for connector management (route
-            'customize'). UtilitiesView only carries memory / skills /
-            publish now. */}
+            'customize'). */}
         <UserTerminalDock available={terminalAvailable(factoryAvailable, host.userTerminal)} project={terminalProject} projects={runnableProjects}
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
@@ -9947,13 +9946,10 @@ function AppCore() {
 
       <ConfirmModal
         open={pendingDisconnect != null}
-        title={pendingDisconnect?.name
-          ? tApp('disconnect.title', { name: pendingDisconnect.name })
-          : tApp('disconnect.titleFallback')}
-        message={tApp('disconnect.message', { engine: pendingDisconnect?.engine || '' })}
-        confirmLabel={tApp('disconnect.confirm')}
+        {...(pendingDisconnect && disconnectPrompt(
+          connectors.find((c) => c.engine === pendingDisconnect.engine && c.name === pendingDisconnect.name) || pendingDisconnect,
+        ))}
         busyLabel={tApp('disconnect.busy')}
-        destructive
         busy={disconnectBusy}
         error={disconnectError}
         onClose={() => { setPendingDisconnect(null); setDisconnectError(''); }}
@@ -9975,7 +9971,6 @@ function AppCore() {
           </div>
         ) : null}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         confirmDisabled={pendingDeleteWork?.key === pendingDeleteTaskIds.join('\n') && Object.values(pendingDeleteWork.checks).some((check) => check === null)}
         onClose={() => { setPendingDeleteTaskIds([]); setPendingDeleteWork(null); }}
@@ -9996,7 +9991,6 @@ function AppCore() {
         title={tApp('deleteTurn.title')}
         message={tApp('deleteTurn.message', { agent: agentLabel })}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTurn(null)}
         onConfirm={async () => {
@@ -10027,7 +10021,6 @@ function AppCore() {
           />
         ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteProject(null)}
         onConfirm={async () => {
@@ -10052,7 +10045,6 @@ function AppCore() {
         title={tApp('drive.connectTitle')}
         message={tApp('drive.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmDriveConnect}
         onClose={cancelDriveConnect}
       />
@@ -10096,7 +10088,6 @@ function AppCore() {
         title={tApp('notion.connectTitle')}
         message={tApp('notion.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmNotionConnect}
         onClose={cancelNotionConnect}
       />

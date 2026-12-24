@@ -664,7 +664,6 @@
     "deleteTitle": "Delete scheduled task?",
     "deleteMessage": "\"{title}\" will be permanently deleted. This can't be undone.",
     "delete": "Delete",
-    "keep": "Keep",
     "deleting": "Deleting…",
     "edit": "Edit",
     "noProject": "No project",
@@ -902,7 +901,7 @@
     "couldNotSave": "Could not save",
     "couldNotDelete": "Could not delete",
     "deleteConfirm": {
-      "title": "Delete {name}?",
+      "title": "Delete \"{name}\"?",
       "message": "This can't be undone."
     },
     "delete": "Delete",

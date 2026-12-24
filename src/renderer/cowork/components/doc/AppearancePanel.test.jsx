@@ -413,7 +413,7 @@ describe('Save and Delete', () => {
     await tiles().findByRole('button', { name: 'Ocean' });
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Delete the theme “Ocean”?');
+    expect(dialog).toHaveTextContent('Delete the theme "Ocean"?');
     await user.click(within(dialog).getByRole('button', { name: 'Delete theme' }));
     await waitFor(() => expect(api.deleteDocTheme).toHaveBeenCalledWith('th_1'));
     await waitFor(() => expect(tiles().queryByRole('button', { name: 'Ocean' })).toBeNull());

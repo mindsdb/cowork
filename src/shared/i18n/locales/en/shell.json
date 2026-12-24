@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancel",
     "delete": "Delete",
-    "keep": "Keep",
     "remove": "Remove",
     "time": {
       "justNow": "just now",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "Remove {name} from project files",
       "loadAttachmentsFailed": "Could not load attachments",
       "uploadFailed": "Upload failed.",
-      "emptyMemories": "The agent learns as you work — memories will appear here.",
+      "emptyMemories": "Nothing yet",
       "dropToAdd": "Drop files to add to project",
       "projectFiles": "Project files",
       "addToProject": "Add files to this project",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Attach Google Drive files",
       "addDriveFilesFailed": "Could not add Google Drive files.",
       "addFromSharePoint": "Add files from SharePoint",
-      "emptyProjectFiles": "Add files to give the agent context.",
+      "emptyProjectFiles": "Add files",
       "truncated": "This folder holds more files than the list can show, so some are missing here.",
       "taskUploads": "Task uploads",
       "attachToTask": "Attach files to this task",
       "loadingAttachments": "Loading attachments…",
-      "emptyTaskUploads": "No files attached yet — click to add.",
+      "emptyTaskUploads": "Attach files",
       "open": "Open",
       "moveToProjectFiles": "Move to project files",
       "moveFailed": "Could not move file.",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork will no longer have access to this file. The file itself is not affected in Google Drive.",
       "removeFileFailed": "Could not remove file.",
       "deleteAttachmentMessage": "The file will be removed from this task's uploads. Future turns won't see it. This can't be undone.",
-      "deleteAttachmentFailed": "Could not delete attachment."
+      "deleteAttachmentFailed": "Could not delete attachment.",
+      "removeNotionPageMessage": "The agent will no longer be pointed to this page in this project. The page itself is not affected in Notion.",
+      "pageFallbackName": "page",
+      "removePageFailed": "Could not remove the page."
     },
     "progress": {
       "title": "Progress"
@@ -111,7 +113,7 @@
     },
     "scheduled": {
       "title": "Scheduled tasks",
-      "empty": "Nothing scheduled here yet."
+      "empty": "Nothing scheduled"
     },
     "artifacts": {
       "title": "Artifacts",
@@ -122,7 +124,7 @@
       "openInNewTab": "Open in new tab",
       "download": "Download",
       "deleteFailed": "Delete failed.",
-      "empty": "No artifacts yet — the agent will save dashboards, reports, and datasets here as it produces them.",
+      "empty": "Nothing yet",
       "otherInProject": "Other artifacts in this project",
       "published": "published",
       "actionsAriaLabel": "Artifact actions",
@@ -149,7 +151,7 @@
       "title": "Working folders",
       "add": "Add a folder to this chat",
       "adding": "Adding…",
-      "emptyHint": "Add a folder for the agent to work in.",
+      "emptyHint": "Add a folder",
       "loadingFiles": "Loading files…",
       "emptyFolder": "No files in this folder.",
       "showFiles": "Show files in {name}",

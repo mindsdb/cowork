@@ -102,6 +102,7 @@ import {
 } from './pending-credential-clear';
 import { processQuarantineBucketEnv, recordsDeleteState } from './pending-records-delete';
 import { devServerDir } from './dev-server-dir';
+import { htmlLintAppEnv } from './html-lint-app';
 import { getEnvPath, resolveUv, coworkServerBinCandidates } from './uv-paths';
 import {
   SERVER_START_CAP_MS,
@@ -153,7 +154,7 @@ function factoryOwnerUserId(active: ActiveAccount): string {
 // from the account root because an organization switch keeps the same account:
 // comparing account ids alone reads as unchanged across a switch, so the
 // sidecar would never be moved off the previous organization's database.
-function currentOrgStoreRoot(active?: ActiveAccount): string {
+export function currentOrgStoreRoot(active?: ActiveAccount): string {
   const account = accountDataRoot(active);
   return orgStoreRoot(account, readActiveOrg(account));
 }
@@ -1765,8 +1766,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // we already ship instead of needing its own browser install.
       // `process.execPath` is the binary currently running us — correct in
       // both dev (raw node_modules/electron) and packaged builds (the
-      // shipped product binary), with no app.isPackaged branching needed.
+      // shipped product binary). Only the first needs the app it loads named.
       ANTON_HTML_LINT_BROWSER: process.execPath,
+      ...htmlLintAppEnv(app.isPackaged, __dirname),
       // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
       // kept from Cowork's data, the OS credential store and the server's
       // environment, in every build. Launching the app with

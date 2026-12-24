@@ -664,7 +664,6 @@
     "deleteTitle": "スケジュール済みタスクを削除しますか？",
     "deleteMessage": "「{title}」は完全に削除されます。この操作は元に戻せません。",
     "delete": "削除",
-    "keep": "残す",
     "deleting": "削除中…",
     "edit": "編集",
     "noProject": "プロジェクトなし",
@@ -902,7 +901,7 @@
     "couldNotSave": "保存できませんでした",
     "couldNotDelete": "削除できませんでした",
     "deleteConfirm": {
-      "title": "{name}を削除しますか？",
+      "title": "「{name}」を削除しますか？",
       "message": "この操作は元に戻せません。"
     },
     "delete": "削除",

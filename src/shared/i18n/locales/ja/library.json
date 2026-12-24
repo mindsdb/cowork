@@ -238,9 +238,9 @@
       "tryInChat": "チャットで試す",
       "edit": "編集",
       "noEditPermission": "このスキルを編集する権限がありません。",
-      "uninstall": "アンインストール",
-      "noUninstallPermission": "このスキルをアンインストールする権限がありません。",
-      "noResetPermission": "このスキルを戻す権限がありません。"
+      "noResetPermission": "このスキルを戻す権限がありません。",
+      "remove": "削除",
+      "noRemovePermission": "このスキルを削除する権限がありません。"
     },
     "sharedAriaLabel": "共有中：{name}",
     "moreActionsFor": "{name}のその他の操作",
@@ -259,10 +259,11 @@
     },
     "remove": {
       "title": "スキル「{name}」を削除しますか？",
-      "ownSharedNote": "このスキルは共有されているため、共有先の全員も使用できなくなります。"
+      "ownSharedNote": "このスキルは共有されているため、共有先の全員も使用できなくなります。",
+      "message": "この操作は元に戻せません。"
     },
     "disableEveryone": {
-      "title": "共有先の全員に対して{name}をオフにしますか？",
+      "title": "共有先の全員に対して{name}を無効にしますか？",
       "message": "編集者が再びオンにするまで、Antonは誰のタスクでもこのスキルを使用しません。"
     },
     "adapt": {
@@ -421,21 +422,15 @@
     "disconnectFailed": "接続を解除できませんでした",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "ユーティリティ"
-  },
   "memory": {
     "draftChanged": "編集中にこの項目が変更されました。保存する前に、下書きと以下の現在のファイルを比較してください。",
     "reviewed": "現在のファイルを確認しました",
     "listingTimedOut": "メモリの読み込みに時間がかかりすぎました。",
-    "reloadFailed": "メモリを再読み込みできませんでした。このページは最新ではない可能性があります。",
     "title": "メモリ",
-    "subtitle": "エージェントがタスクをまたいで再利用できるプロフィール、ルール、教訓です。",
     "scope": {
       "global": "グローバル",
       "deployment": "デプロイメント",
       "projectMemory": "プロジェクトのメモリ",
-      "project": "プロジェクト · {name}",
       "repository": "リポジトリ · {name}"
     },
     "repository": {
@@ -457,15 +452,10 @@
     "readOnly": {
       "deployment": "読み取り専用です。これらのルールは運用担当者が全員に対して設定しており、すべての回答に適用されます。",
       "ownAuto": "あなただけのメモリです。{product}が作業中に自動的に保存するため、編集はできません。削除はできます。",
-      "ownAutoEditTitle": "このメモリは{product}が自動的に保存するため、編集できません。",
       "shared": "読み取り専用です。変更できるのは、メモリの作成者または組織の管理者だけです。"
     },
     "noEditPermission": "この共有メモリを編集する権限がありません。",
-    "noDeletePermission": "この共有メモリを削除する権限がありません。",
-    "noCategory": "メモリのカテゴリが選択されていません。",
-    "pickProject": "このメモリのプロジェクトを選択してください。",
     "saved": "{name}のメモリを保存しました。",
-    "saveFailed": "メモリを保存できませんでした。",
     "delete": {
       "title": "「{name}」のメモリを削除しますか？",
       "message": "保存されている内容が消去されます。",
@@ -481,9 +471,6 @@
       "confirm": "メモリをリセット",
       "busy": "リセット中…"
     },
-    "empty": "メモリの項目が見つかりません。",
-    "selectHint": "左の項目を選ぶと内容が表示されます。",
-    "active": "· 有効",
     "emptyHelp": {
       "title": "まだ何も記憶していません",
       "body": "作業を進めるうちに、{product} は次回に役立つメモを残します：",
@@ -491,7 +478,10 @@
       "rules": "ルール：必ずすること、絶対にしないこと。",
       "lessons": "教訓：以前うまくいったこと、いかなかったこと。",
       "howTo": "設定は不要です。今すぐ何か覚えさせたいときは、どのタスクでもそのまま伝えてください。例：「うちの週は月曜日から始まると覚えておいて」。ここに表示されます。"
-    }
+    },
+    "searchPlaceholder": "メモリを検索",
+    "content": "メモリ",
+    "nothingSaved": "まだ何も保存されていません。"
   },
   "publish": {
     "title": "共有",
@@ -509,7 +499,7 @@
     "history": "共有履歴"
   },
   "connectionCard": {
-    "disconnectTitle": "{engine}/{name}の接続を解除しますか？",
+    "disconnectTitle": "{name}の接続を解除しますか？",
     "disconnectShared": "この接続は共有されているため、共有先の全員も使用できなくなります。運用担当者が共有を停止するまで、新しい接続でこの名前は使用できません。",
     "customTitle": "{title}（カスタムコネクタ）",
     "repairHint": "。古いバージョンで保存されています。接続を解除してから、もう一度接続してください。",
@@ -561,7 +551,7 @@
     "passwordNote": "パスワードはサーバーで暗号化して保持され、再表示されることはありません。クエリは読み取り専用で実行されます。",
     "working": "処理中…",
     "tryAgain": "再試行",
-    "removeTitle": "{name}を削除しますか？",
+    "removeTitle": "「{name}」を削除しますか？",
     "removeMessage": "保存されている認証情報が削除され、この接続を使用している会話はアクセスできなくなります。後でもう一度追加できます。",
     "description": "説明",
     "type": "種類",

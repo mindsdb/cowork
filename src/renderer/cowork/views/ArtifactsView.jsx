@@ -75,7 +75,7 @@ import {
 } from '../components/artifacts/ArtifactStatus';
 import { ArtifactOwnerNamesProvider, useArtifactAuthorship } from '../hooks/useArtifactAuthorship';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   FilterMenu,
   FilterChips,
@@ -109,8 +109,6 @@ const EMPTY_ARTIFACTS = [];
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
-const GRID_INSETS = 'px-8 pb-[60px] max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
 
 // How long the page waits for what decides its sections (sharing, teams, who
 // restricted artifacts reach) before showing anyway, so a slow or failing read
@@ -1268,9 +1266,7 @@ export default function ArtifactsView({
   return (
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through.
-    <div
-      className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col [container-type:inline-size]"
-    >
+    <Page className="[container-type:inline-size]">
       <PageHeader
         title={t('artifactsView.title')}
         subtitle={t('artifactsView.subtitle', { agent: agentLabel })}
@@ -1301,7 +1297,7 @@ export default function ArtifactsView({
             showToast({ kind: 'ok', message: t('artifactsView.duplicated', { name: builtinProjectName }) });
             onRefreshArtifacts?.();
           }}
-          className="mx-8 max-sm:mx-3.5 mb-6"
+          className="mb-6"
         />
       )}
 
@@ -1341,7 +1337,6 @@ export default function ArtifactsView({
         clearLabel={filters.length > 0 ? t('artifactsView.filter.clear') : undefined}
         // Each skeleton takes its loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
-        skeletonClassName={effectiveView === 'grid' ? GRID_INSETS : LIST_CLASS}
         skeletonGridClassName="artifacts-grid"
         empty={{
           icon: Ico.fileStack(20),
@@ -1354,7 +1349,7 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 max-sm:mx-3.5 mb-6',
+          className: 'mb-6',
           // Shorter than other pages' empty state: the gallery's examples
           // sit under it (ENG-4923).
           style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
@@ -1362,7 +1357,7 @@ export default function ArtifactsView({
       >
         {effectiveView === 'grid' ? (
           sections ? (
-            <div className={`${GRID_INSETS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
@@ -1376,7 +1371,7 @@ export default function ArtifactsView({
               ))}
             </div>
           ) : (
-            <div className={`artifacts-grid ${GRID_INSETS}`}>
+            <div className="artifacts-grid">
               {/* Grid layout (display + responsive columns + gap) lives in CSS
                   (.artifacts-grid in globals.css): 2 cols, 3 when wide, 1 on
                   mobile — pure CSS media queries, no JS resize listener. */}
@@ -1385,7 +1380,7 @@ export default function ArtifactsView({
           )
         ) : (
           sections ? (
-            <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <ListGroup
                   key={section.id}
@@ -1398,7 +1393,7 @@ export default function ArtifactsView({
               ))}
             </div>
           ) : (
-            <ListGroup className={LIST_CLASS}>
+            <ListGroup>
               {visible.map(renderRow)}
             </ListGroup>
           )
@@ -1448,7 +1443,6 @@ export default function ArtifactsView({
         title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
         message={t('artifactsView.bulkDeleteMessage')}
         confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
         destructive
         onClose={() => setPendingBulkDelete([])}
         onConfirm={async () => {
@@ -1646,6 +1640,6 @@ export default function ArtifactsView({
           }));
         })()}
       />
-    </div>
+    </Page>
   );
 }

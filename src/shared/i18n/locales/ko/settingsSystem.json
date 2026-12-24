@@ -141,7 +141,6 @@
       "error": "로그인을 완료하지 못했습니다: {error}",
       "button": "MindsHub 로그인 / 가입"
     },
-    "cancel": "취소",
     "signingOut": "로그아웃하는 중…",
     "signOut": "로그아웃",
     "delete": {

@@ -664,7 +664,6 @@
     "deleteTitle": "要删除定时任务吗？",
     "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "delete": "删除",
-    "keep": "保留",
     "deleting": "正在删除…",
     "edit": "编辑",
     "noProject": "无项目",
@@ -902,7 +901,7 @@
     "couldNotSave": "无法保存",
     "couldNotDelete": "无法删除",
     "deleteConfirm": {
-      "title": "要删除 {name} 吗？",
+      "title": "删除“{name}”？",
       "message": "此操作无法撤销。"
     },
     "delete": "删除",

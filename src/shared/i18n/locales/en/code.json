@@ -98,8 +98,8 @@
     "sendToCodex": "Send to Codex",
     "discardConfirm": {
       "title": "Discard this file’s changes?",
-      "message": "{path} will return to the current task version. This cannot be undone.",
-      "messageInPlace": "{path} will go back to its last committed version in your folder, including any edits made before this task started. This cannot be undone.",
+      "message": "{path} will return to the current task version. This can't be undone.",
+      "messageInPlace": "{path} will go back to its last committed version in your folder, including any edits made before this task started. This can't be undone.",
       "confirm": "Discard changes"
     }
   },
@@ -260,7 +260,7 @@
     },
     "mergeConfirm": {
       "title": "Merge {name}?",
-      "message": "GitHub will merge this pull request using the repository’s default merge method. This cannot be undone here.",
+      "message": "GitHub will merge this pull request using the repository’s default merge method. This can't be undone here.",
       "confirm": "Merge pull request"
     },
     "resolveConfirm": {

@@ -3,7 +3,7 @@
 // wraps (happy-dom has no layout). `?view=action` or `?view=artifacts`.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { PageHeader } from '../../src/renderer/cowork/components/collection';
+import { Page, PageHeader } from '../../src/renderer/cowork/components/collection';
 import { Button } from '../../src/renderer/cowork/components/ui';
 import ArtifactsView from '../../src/renderer/cowork/views/ArtifactsView';
 import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
@@ -17,11 +17,13 @@ const view = new URLSearchParams(location.search).get('view');
 const page = view === 'artifacts'
   ? <ArtifactsView artifacts={[]} agentLabel="Anton" />
   : (
-    <PageHeader
-      title="Reports"
-      subtitle="Reports run while the app is open. If one was due while it was closed, the latest one from the last 7 days runs when it reopens."
-      actions={<Button variant="primary">New report</Button>}
-    />
+    <Page>
+      <PageHeader
+        title="Reports"
+        subtitle="Reports run while the app is open. If one was due while it was closed, the latest one from the last 7 days runs when it reopens."
+        actions={<Button variant="primary">New report</Button>}
+      />
+    </Page>
   );
 
 // The shell's <main>: a full-height flex column the view scrolls inside.

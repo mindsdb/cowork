@@ -15,24 +15,37 @@ export function awaitBootSettled(barriers: Array<Promise<unknown>>): Promise<voi
   return Promise.allSettled(barriers).then(() => undefined);
 }
 
-/** A failed server boot may need the very update that repairs it. Only the
- *  setup path skips polling and releases both gates itself in runBootAuth. */
+/** A failed server boot may need the very update that repairs it. The setup
+ *  path releases both gates itself in runBootAuth, and polling starts once
+ *  setup has installed the server. */
 export async function startUpdatesAfterBoot(deps: {
   bootServer: () => Promise<'installed' | 'not-installed'>;
   resolveBootServer: () => void;
-  startUpdates: () => void;
+  startUpdates: (options: { atLaunch: boolean }) => void;
+  /** Registers what to run when setup finishes installing the server. */
+  onSetupInstalled: (start: () => void) => void;
   bootUpdateDone: () => void;
 }): Promise<void> {
   try {
-    if (await deps.bootServer() === 'not-installed') return;
+    if (await deps.bootServer() === 'not-installed') {
+      deps.onSetupInstalled(() => startUpdates(deps, false));
+      return;
+    }
   } catch (err) {
     diagnostic("main.app", "ERROR", "server_check_and_start_failed", '[server] check-and-start failed:', err);
     deps.resolveBootServer();
   }
 
+  startUpdates(deps, true);
+}
+
+function startUpdates(
+  deps: { startUpdates: (options: { atLaunch: boolean }) => void; bootUpdateDone: () => void },
+  atLaunch: boolean,
+): void {
   // Only a successfully started poll can release the gate on completion.
   try {
-    deps.startUpdates();
+    deps.startUpdates({ atLaunch });
   } catch (err) {
     deps.bootUpdateDone();
     diagnostic("main.app", "ERROR", "updater_start_failed", '[updater] failed to start:', err);

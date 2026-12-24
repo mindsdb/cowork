@@ -44,7 +44,7 @@ export function PromptBlock({ title, text, collapsible = false, softBreaks = fal
   return (
     <ListGroup title={heading}>
       <ListNotice className="px-4 pt-4 pb-2">
-        <div className="max-w-[760px] select-text" onCopy={trimCopiedSelection} data-testid="prompt-text">
+        <div className="max-w-[760px] select-text [&_.markdown-content>:first-child]:mt-0 [&_.markdown-content>:last-child]:mb-0" onCopy={trimCopiedSelection} data-testid="prompt-text">
           <div ref={ref} {...clampProps}>
             {/* Forms and charts are for the assistant's own output. */}
             <MarkdownContent text={text} id={id} complete reader={reader} softBreaks={softBreaks} enableForms={false} enableCharts={false} />
@@ -56,7 +56,7 @@ export function PromptBlock({ title, text, collapsible = false, softBreaks = fal
               {collapsed ? t('userTurn.showMore') : t('userTurn.showLess')}
             </button>
           ) : <span />}
-          <span className="-mr-2 inline-flex"><CopyButton text={text} label={`${t('figure.copy')}: ${title}`} /></span>
+          <span className="-mr-2 inline-flex"><CopyButton className="!text-13" text={text} label={`${t('figure.copy')}: ${title}`} /></span>
         </div>
       </ListNotice>
     </ListGroup>

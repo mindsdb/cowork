@@ -1,3 +1,4 @@
+import { Page } from '../collection';
 import { host } from '../../../platform/host';
 import { downloadBlob, MOBILE_DOWNLOAD_NOTE } from '../../lib/browserDownload';
 import { useEffect, useRef, useState } from 'react';
@@ -84,7 +85,7 @@ export default function SharedProjectFiles({ project, onShowAll }) {
   };
 
   return (
-    <section className="scroll-clean titlebar-fade titlebar-fade--page flex-1 min-h-0 overflow-auto font-body text-ink-2" aria-label={t('sharedProjectFiles.ariaLabel')}>
+    <Page as="section" className="font-body text-ink-2" aria-label={t('sharedProjectFiles.ariaLabel')}>
       {/* Projects › [project], in the app titlebar as on the owner's project page. */}
       <AppHeader>
         <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
@@ -93,14 +94,14 @@ export default function SharedProjectFiles({ project, onShowAll }) {
           <CrumbCurrent label={projectLabel(project)} />
         </div>
       </AppHeader>
-      <div className="max-w-[960px] mx-auto px-7 max-sm:px-3.5 pt-3 pb-8 flex flex-col gap-5">
+      <div className="pt-3 flex flex-col gap-5">
         <div>
           <p className="text-xs font-semibold text-accent">{t('sharedProjectFiles.sharedReadOnly')}</p>
           <h1 className="s-h2 m-0 mt-2 text-ink">{projectLabel(project)}</h1>
           <SharedProjectReference project={project} />
           <p className="text-sm mt-2 text-ink-3">{t('sharedProjectFiles.intro')}</p>
         </div>
-        {error ? <p role="alert">{error}</p> : loading ? <p role="status">{t('sharedProjectFiles.loadingFiles')}</p> : (
+        {error ? <p role="alert" className="text-sm">{error}</p> : loading ? <p role="status" className="text-sm text-ink-3">{t('sharedProjectFiles.loadingFiles')}</p> : (
           <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-5">
             <div className="flex flex-col gap-1 min-w-0">
               <h2 className="text-sm font-semibold mb-2">{t('sharedProjectFiles.files')}</h2>
@@ -121,13 +122,13 @@ export default function SharedProjectFiles({ project, onShowAll }) {
                   <Button size="sm" onClick={download}>{t('sharedProjectFiles.download')}</Button>
                 </div>
                 {fileError ? <p role="alert" className="text-sm">{fileError}</p>
-                  : content === null ? <p role="status">{t('sharedProjectFiles.loadingFile')}</p>
+                  : content === null ? <p role="status" className="text-sm text-ink-3">{t('sharedProjectFiles.loadingFile')}</p>
                     : <pre className="text-xs font-mono whitespace-pre-wrap break-words">{content}</pre>}
               </> : <p className="text-sm text-ink-3">{t('sharedProjectFiles.selectFile')}</p>}
             </div>
           </div>
         )}
       </div>
-    </section>
+    </Page>
   );
 }

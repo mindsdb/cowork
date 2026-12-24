@@ -238,9 +238,9 @@
       "tryInChat": "채팅에서 사용해 보기",
       "edit": "편집",
       "noEditPermission": "이 스킬을 편집할 권한이 없습니다.",
-      "uninstall": "제거",
-      "noUninstallPermission": "이 스킬을 제거할 권한이 없습니다.",
-      "noResetPermission": "이 스킬을 재설정할 권한이 없습니다."
+      "noResetPermission": "이 스킬을 재설정할 권한이 없습니다.",
+      "remove": "제거",
+      "noRemovePermission": "이 스킬을 제거할 권한이 없습니다."
     },
     "sharedAriaLabel": "공유됨: {name}",
     "moreActionsFor": "{name} 추가 작업",
@@ -259,10 +259,11 @@
     },
     "remove": {
       "title": "‘{name}’ 스킬을 제거하시겠습니까?",
-      "ownSharedNote": "공유된 스킬이므로, 공유된 모든 사용자도 이 스킬을 더 이상 사용할 수 없습니다."
+      "ownSharedNote": "공유된 스킬이므로, 공유된 모든 사용자도 이 스킬을 더 이상 사용할 수 없습니다.",
+      "message": "이 작업은 되돌릴 수 없습니다."
     },
     "disableEveryone": {
-      "title": "공유된 모든 사용자에게 {name}을(를) 끄시겠습니까?",
+      "title": "공유된 모든 사용자에게 {name}을(를) 사용 안 함으로 설정하시겠습니까?",
       "message": "편집자가 다시 켤 때까지 Anton은 누구의 작업에서도 이 스킬을 사용하지 않습니다."
     },
     "adapt": {
@@ -421,21 +422,15 @@
     "disconnectFailed": "연결을 해제하지 못했습니다",
     "ok": "확인"
   },
-  "utilities": {
-    "title": "유틸리티"
-  },
   "memory": {
     "draftChanged": "편집하는 동안 이 항목이 변경되었습니다. 저장하기 전에 초안과 아래의 현재 파일을 비교하세요.",
     "reviewed": "현재 파일을 확인했습니다",
     "listingTimedOut": "메모리를 불러오는 데 시간이 너무 오래 걸렸습니다.",
-    "reloadFailed": "메모리를 다시 불러오지 못했습니다. 이 페이지가 최신 상태가 아닐 수 있습니다.",
     "title": "메모리",
-    "subtitle": "에이전트가 여러 작업에서 재사용할 수 있는 프로필, 규칙, 교훈입니다.",
     "scope": {
       "global": "전역",
       "deployment": "배포",
       "projectMemory": "프로젝트 메모리",
-      "project": "프로젝트 · {name}",
       "repository": "저장소 · {name}"
     },
     "repository": {
@@ -457,15 +452,10 @@
     "readOnly": {
       "deployment": "읽기 전용입니다. 운영자가 모든 사용자에게 이 규칙을 설정하며, 모든 답변이 이 규칙을 따릅니다.",
       "ownAuto": "나만 사용하는 메모리입니다. 작업하는 동안 {product}이(가) 자동으로 저장하므로 편집할 수 없습니다. 삭제는 할 수 있습니다.",
-      "ownAutoEditTitle": "이 메모리는 {product}이(가) 자동으로 저장하므로 편집할 수 없습니다.",
       "shared": "읽기 전용입니다. 메모리 작성자 또는 조직 관리자만 변경할 수 있습니다."
     },
     "noEditPermission": "이 공유 메모리를 편집할 권한이 없습니다.",
-    "noDeletePermission": "이 공유 메모리를 삭제할 권한이 없습니다.",
-    "noCategory": "선택한 메모리 범주가 없습니다.",
-    "pickProject": "이 메모리의 프로젝트를 선택하세요.",
     "saved": "{name} 메모리를 저장했습니다.",
-    "saveFailed": "메모리를 저장하지 못했습니다.",
     "delete": {
       "title": "‘{name}’ 메모리를 삭제하시겠습니까?",
       "message": "저장된 내용이 지워집니다.",
@@ -481,9 +471,6 @@
       "confirm": "내 메모리 초기화",
       "busy": "초기화 중…"
     },
-    "empty": "메모리 항목이 없습니다.",
-    "selectHint": "왼쪽에서 항목을 고르면 내용을 볼 수 있습니다.",
-    "active": "· 활성",
     "emptyHelp": {
       "title": "아직 기억한 내용이 없습니다",
       "body": "작업하는 동안 {product}은(는) 다음에 더 잘하는 데 도움이 되는 메모를 남깁니다:",
@@ -491,7 +478,10 @@
       "rules": "규칙: 항상 할 일, 또는 절대 하지 않을 일.",
       "lessons": "교훈: 전에 잘된 것과 잘 안 된 것.",
       "howTo": "따로 설정할 필요는 없습니다. 지금 무언가를 알려 주고 싶다면 아무 작업에서나 말하세요. 예: \"우리 주는 월요일에 시작한다는 걸 기억해 줘.\" 여기에 표시됩니다."
-    }
+    },
+    "searchPlaceholder": "메모리 검색",
+    "content": "메모리",
+    "nothingSaved": "아직 저장된 내용이 없습니다."
   },
   "publish": {
     "title": "공유",
@@ -509,7 +499,7 @@
     "history": "공유 기록"
   },
   "connectionCard": {
-    "disconnectTitle": "{engine}/{name} 연결을 해제하시겠습니까?",
+    "disconnectTitle": "{name} 연결을 해제하시겠습니까?",
     "disconnectShared": "공유된 연결이므로, 공유된 모든 사용자도 이 연결을 더 이상 사용할 수 없습니다. 운영자가 공유를 중지할 때까지 새 연결에서 이 이름을 사용할 수 없습니다.",
     "customTitle": "{title}(사용자 지정 커넥터)",
     "repairHint": ". 이전 버전에서 저장되었습니다. 연결을 해제한 후 다시 연결하세요.",
@@ -561,7 +551,7 @@
     "passwordNote": "암호는 서버에 암호화되어 보관되며 다시 표시되지 않습니다. 쿼리는 읽기 전용으로 실행됩니다.",
     "working": "처리 중…",
     "tryAgain": "다시 시도",
-    "removeTitle": "{name}을(를) 제거하시겠습니까?",
+    "removeTitle": "‘{name}’을(를) 제거하시겠습니까?",
     "removeMessage": "저장된 자격 증명이 삭제되며, 이 연결을 사용하는 대화는 더 이상 액세스할 수 없습니다. 나중에 다시 추가할 수 있습니다.",
     "description": "설명",
     "type": "유형",
