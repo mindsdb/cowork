@@ -527,7 +527,6 @@ button:hover > * > .code-activity-group__copy,
 .code-project-skill-picker__message { min-height: 76px; padding: var(--space-3-5); display: grid; place-items: center; color: var(--ink-3); font-size: var(--text-sm); text-align: center; }
 .code-project-skill-picker__message.code-project-skill-picker__empty { align-content: center; gap: var(--space-2); }
 .code-project-skill-picker__message.is-error { color: var(--danger); }
-.code-project-skill-picker__panel > footer { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); color: var(--ink-4); font-size: var(--text-xs); }
 
 .code-team-setup__icon { width: 28px; height: 28px; display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); }
 .code-team-setup__summary { min-height: 56px; padding: var(--space-2) var(--space-0-5); display: flex; align-items: center; gap: var(--space-2-5); border-bottom: 1px solid var(--line); }
@@ -592,8 +591,6 @@ button:hover > * > .code-activity-group__copy,
 .code-diff-file__chevron { display: inline-flex; color: var(--ink-4); transition: transform var(--dur-hover) ease; }
 .code-diff-file[open] .code-diff-file__chevron { transform: rotate(180deg); }
 .code-git-panel { display: flex; flex-direction: column; gap: var(--space-3); }
-.code-delivery-heading { padding-bottom: var(--space-3); display: grid; gap: 3px; border-bottom: 1px solid var(--line); }
-.code-delivery-heading strong { color: var(--ink-2); font-size: var(--text-sm); }
 .code-handoff-summary { display: grid; gap: var(--space-2); padding: var(--space-0-5); }
 .code-handoff-summary__folder { padding-top: var(--space-2); display: grid; gap: var(--space-1-5); border-top: 1px solid var(--line); }
 .code-handoff-summary__row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: var(--space-2); }

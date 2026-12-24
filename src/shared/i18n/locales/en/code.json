@@ -9,7 +9,6 @@
     "ariaLabel": "Review changes",
     "closeAriaLabel": "Close review panel",
     "resizeAriaLabel": "Resize review panel",
-    "eyebrow": "Task output",
     "title": "Review changes",
     "tabsAriaLabel": "Review sections",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "File changes will collect here while the agent works."
     },
     "deliver": {
-      "heading": "Deliver this task",
       "project": "Project",
       "branch": "Branch",
       "openYourFolder": "Open your folder",
@@ -66,7 +64,6 @@
       "title": "Apply locally",
       "tooltip": "Copy the reviewed changes back to the original folders",
       "applied": "Applied",
-      "appliedNotice": "These reviewed changes were applied to the source folders.",
       "nothingToApply": "This task already works in the selected folder, so there is nothing to apply."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "Task files",
     "closeAriaLabel": "Close files panel",
     "resizeAriaLabel": "Resize files panel",
-    "eyebrow": "Task context",
     "title": "Files",
     "folderMenuAriaLabel": "Project folder",
     "resourceAriaLabel": "Resource: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Live preview",
     "closeAriaLabel": "Close preview",
-    "eyebrow": "Project action",
     "title": "Preview",
     "reloadAriaLabel": "Reload preview",
     "openInBrowserAriaLabel": "Open preview in browser",
@@ -535,12 +530,10 @@
       "description": "Allow commands to reach any website without asking."
     },
     "webSearch": {
-      "title": "Web search",
-      "description": "Let the coding agent search the web when useful."
+      "title": "Web search"
     },
     "folders": {
       "title": "Additional folders",
-      "description": "Let this task work across related local folders.",
       "add": "Add folder",
       "removeAriaLabel": "Remove additional folder {path}"
     },
@@ -686,7 +679,6 @@
       "edit": "Edit",
       "delete": "Delete",
       "projectCount": "{count, plural, one {# project} other {# projects}}",
-      "available": "Available",
       "disabled": "Disabled",
       "sourceFilter": "Source",
       "itemCount": "{count, plural, one {# item} other {# items}}",
@@ -694,9 +686,7 @@
       "sourceDetails": "Source details",
       "sourceUnavailable": "Source unavailable — open for details.",
       "noItemsMatch": "No items match this search.",
-      "noSharedItems": "No shared items found.",
-      "personalDescription": "Personal skills available in Code Mode",
-      "builtInDescription": "Engineering skills maintained by MindsHub"
+      "noSharedItems": "No shared items found."
     },
     "errors": {
       "updateProjects": "Could not update project skills.",
@@ -786,11 +776,6 @@
       "included": "{count} included",
       "none": "No Code skills available"
     },
-    "footer": {
-      "selected": "{count} selected for this project",
-      "maintained": "{count, plural, one {# maintained skill included automatically} other {# maintained skills included automatically}}",
-      "default": "Choose the guidance every task should receive"
-    },
     "loadingEngineering": "Loading engineering skills…",
     "search": "Search Code skills",
     "loading": "Loading skills…",
@@ -803,10 +788,6 @@
     "title": "Connectors",
     "subtitle": "Connect developer tools once, then add them to any Code Project.",
     "ariaLabel": "Code Connectors",
-    "providers": {
-      "github": "Start from issues, create draft pull requests, and follow reviews and checks.",
-      "linear": "Start from Linear issues and post progress back to them."
-    },
     "usage": {
       "none": "Not used by a project",
       "used": "Used by {count, plural, one {# project} other {# projects}}"
@@ -829,8 +810,7 @@
       "reconnect": "{count, plural, one {# account · reconnect} other {# accounts · reconnect}}",
       "connectedCount": "{count} connected",
       "notConnected": "Not connected",
-      "reconnectNeeded": "Reconnect needed",
-      "connected": "Connected"
+      "reconnectNeeded": "Reconnect needed"
     },
     "connecting": "Connecting…",
     "addAccount": "Add account",
@@ -906,7 +886,6 @@
       "status": "Status"
     },
     "allTasks": "All tasks",
-    "projectSubtitle": "Coding tasks in this project.",
     "projectActions": "{name} actions",
     "newTask": "New task",
     "search": "Search tasks",
@@ -1138,7 +1117,6 @@
     "branchExists": "That branch already exists. Choose a new task branch name.",
     "remoteCheckFailed": "Could not check remote branches.",
     "retryApply": "{message} Apply again to retry.",
-    "newTask": "New task",
     "title": "Repositories & folders",
     "remoteNotice": "Choose this computer to set task branches and include local changes. Resource selection works on any computer.",
     "branchLabel": "New branch for this task",
@@ -1162,7 +1140,6 @@
     "refresh": "Refresh",
     "localChanges": "Local changes",
     "committedTitle": "Start from committed code",
-    "committedHint": "Leave local changes on this computer.",
     "includeTitle": "Include my local changes",
     "includeHint": "Copy them into this task. Keep originals.",
     "count": "{repositories, plural, one {# repository} other {# repositories}} · {folders, plural, one {# folder} other {# folders}}",
@@ -1421,13 +1398,11 @@
     "removeAriaLabel": "Remove queued instruction {position}"
   },
   "mentionMenu": {
-    "ariaLabel": "Task files",
-    "label": "Files and folders in this task"
+    "ariaLabel": "Task files"
   },
   "composerAddMenu": {
     "ariaLabel": "Add",
     "triggerAriaLabel": "Add to prompt",
-    "heading": "Add",
     "planMode": "Plan mode",
     "planUnavailable": "Available after the current turn finishes",
     "files": "Files and folders",

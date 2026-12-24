@@ -1,6 +1,6 @@
-/* A hand-off's Details foot: Build's picks, then a refusal's fixes, Not now
-   and Start, in a box as wide as the Details popup (`width`, 900 by
-   default). `fixes` names how many refusals show their fix (0, 1 or 2), and
+/* A hand-off's Details foot: Build's picks, then a refusal's fix or Not now,
+   Start and ⋯ with the rest, in a box as wide as the Details popup
+   (`width`, 900 by default). `fixes` names how many refusals show their fix (0, 1 or 2), and
    `kept=1` drops Not now, as a kept start's Details does. */
 import '../../src/renderer/cowork/factory/asks/ask-cards.css';
 import { RefusalCard } from '../../src/renderer/cowork/factory/launch/LaunchChecks';

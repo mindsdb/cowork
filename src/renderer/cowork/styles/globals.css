@@ -4039,11 +4039,11 @@ body[data-theme="dark"] .mshell__drawer-title {
   min-width: 0;
   max-width: 100%;
 }
-/* Long user messages clamp to ~8 lines with a soft bottom fade + a "Show
+/* Long text a person wrote (a chat message, a prompt) clamps with a soft bottom fade + a "Show
    more" toggle (Claude pattern) so a big pasted prompt doesn't dominate the
    viewport before the answer. The fade and toggle appear only when the
-   content actually overflows the clamp (measured in UserTurn). */
-.user-turn-clamp {
+   content actually overflows the clamp (measured in useClamp). */
+.text-clamp {
   overflow: hidden;
   /* Load-bearing, not cosmetic: `overflow: hidden` only clips descendants
      whose containing block sits inside this box. The markdown pipeline emits
@@ -4057,13 +4057,12 @@ body[data-theme="dark"] .mshell__drawer-title {
      message were expanded. */
   position: relative;
 }
-.user-turn-clamp--faded {
+.text-clamp--faded {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
 }
-.user-turn-more {
+.text-clamp-more {
   display: block;
-  margin-top: var(--space-2);
   padding: 0;
   background: transparent;
   border: 0;
@@ -4074,7 +4073,8 @@ body[data-theme="dark"] .mshell__drawer-title {
   cursor: pointer;
   transition: color var(--dur-hover) ease;
 }
-.user-turn-more:hover { color: var(--ink); }
+.user-turn-bubble .text-clamp-more { margin-top: var(--space-2); }
+.text-clamp-more:hover { color: var(--ink); }
 
 /* In-chat card actions are compact (`sm`, 28px) for a mouse. Touch needs a
    real target, so on a coarse pointer the control itself grows to the 44px

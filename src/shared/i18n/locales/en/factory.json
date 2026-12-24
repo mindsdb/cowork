@@ -1,4 +1,5 @@
 {
+  "actionBusy": "Waits for the last action to finish.",
   "search": {
     "label": "Search Factory",
     "hint": "Search work items, agents, Library pages, and message subjects.",
@@ -115,6 +116,7 @@
     "estimate": "{low}–{high} hours",
     "estimateOne": "{hours, plural, one {# hour} other {# hours}}",
     "noteLimit": "Use 4,000 characters or fewer.",
+    "noteFirst": "Write a note first.",
     "openWorkItem": "Open work item",
     "invalidStartLine": "Edit the start line before starting this agent.",
     "ended": "{agent} ended without a hand-off.",

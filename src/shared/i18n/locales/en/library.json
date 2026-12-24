@@ -155,7 +155,6 @@
     "shareCreateFailed": "Skill created, but it couldn't be shared: {reason}. You can share it from the skill's menu.",
     "editTitle": "Edit Skill",
     "addTitle": "Add a Skill",
-    "subtitle": "Write a name, description, and instructions for the skill.",
     "ownSharedChangeNote": "It's shared, so your changes reach everyone it's shared with at their next answer.",
     "label": "Label",
     "description": "Description",
@@ -192,14 +191,12 @@
       "noPermission": "You do not have permission to enable or disable this skill.",
       "ownSharedHint": "{label}. Turning it on or off changes it for everyone it's shared with."
     },
-    "updatedAge": "Updated {age}",
     "replacedRowName": "{name}, {line}",
     "sharedBy": "Shared by {email}",
     "sharedByPrefix": "Shared by {email}. ",
     "upload": {
       "failed": "Could not upload skill.",
       "title": "Upload Skill Files",
-      "subtitle": "Upload a .md or .skill file to import a skill.",
       "sizeKb": "{size} KB",
       "dropHint": "Drag and drop or click to upload",
       "requirements": "File requirements",
@@ -396,7 +393,6 @@
     "secretSaved": "•••••••• saved",
     "sharepoint": {
       "title": "Key and sites",
-      "intro": "Change the app key or the sites this connection may read. {product} checks the key with Microsoft before saving.",
       "edit": "Edit key and sites"
     },
     "toolAccess": {
@@ -525,7 +521,8 @@
     "legacy": "Saved by an older version. Disconnect it and connect again.",
     "activateLabel": "{action, select, view {View} reconnect {Reconnect} other {Manage}} {title}: {subtitle}{hint}",
     "removing": "Removing…",
-    "settingsLabel": "Settings for {title}: {subtitle}"
+    "reconnect": "Reconnect",
+    "actionsLabel": "More for {title}: {subtitle}"
   },
   "datasource": {
     "failed": "That did not work.",
@@ -706,8 +703,7 @@
     "formCrashed": "Form panel crashed:",
     "theProvider": "the provider",
     "hero": {
-      "authorize": "Authorize with {provider}",
-      "helper": "Opens {provider} authorization in your browser — one click to wire."
+      "authorize": "Authorize with {provider}"
     },
     "howToLink": "How to?",
     "pending": {
@@ -841,9 +837,7 @@
     "title": "Add an MCP server",
     "subtitle": "When the server asks for a login, you sign in on its own login page.",
     "name": "Name",
-    "nameHelp": "How this connection shows in Anton.",
     "url": "Server URL",
-    "urlHelp": "The server's https address.",
     "advanced": "Advanced",
     "clientId": "Client ID",
     "clientIdHelp": "Only for a server that does not register apps on its own.",

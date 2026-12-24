@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "Paramètres d’affichage",
-    "subtitle": "Thème et style, appliqués en direct",
-    "subtitleThemeOnly": "Thème, appliqué en direct",
     "theme": "Thème",
     "light": "Clair",
     "dark": "Sombre",
@@ -424,7 +422,6 @@
     "closeCreateMenu": "Fermer le menu de création",
     "createNew": "Créer",
     "chat": "Nouveau chat",
-    "chatSubtitle": "Démarrer une nouvelle conversation",
     "noProjects": "Aucun projet pour l’instant.",
     "tapToStart": "Touchez pour commencer à discuter",
     "taskCount": "{count, plural, one {# tâche} other {# tâches}}",
@@ -449,7 +446,6 @@
       "project": "Projet"
     },
     "allProjects": "Tous les projets",
-    "subtitle": "Toutes les conversations de tous vos projets. Triez, filtrez et reprenez directement.",
     "searchPlaceholder": "Rechercher des tâches",
     "countFiltered": "{shown} tâches sur {total}",
     "noMatch": "Aucune tâche ne correspond à ces filtres.",
@@ -468,7 +464,6 @@
       "startFree": "Commencer gratuitement",
       "bodyMobile": "Connectez votre propre fournisseur dans les paramètres."
     },
-    "handoffHint": "Modifiez ce prompt, puis envoyez-le quand vous êtes prêt.",
     "siteExampleHint": "Cet exemple est prêt à être lancé. Appuyez sur Envoyer : aucun fichier ni compte à connecter.",
     "signupWelcome": {
       "fromDesktop": "Votre compte est prêt. Commencez ici dans le navigateur, ou ouvrez l’application de bureau {product} et connectez-vous-y.",

@@ -155,7 +155,6 @@
     "shareCreateFailed": "Competenza creata, ma non è stato possibile condividerla: {reason}. Puoi condividerla dal menu della competenza.",
     "editTitle": "Modifica competenza",
     "addTitle": "Aggiungi una competenza",
-    "subtitle": "Scrivi un nome, una descrizione e le istruzioni per la competenza.",
     "ownSharedChangeNote": "È condivisa, quindi le tue modifiche arrivano a tutte le persone con cui è condivisa dalla loro prossima risposta.",
     "label": "Etichetta",
     "description": "Descrizione",
@@ -192,14 +191,12 @@
       "noPermission": "Non hai l’autorizzazione per attivare o disattivare questa competenza.",
       "ownSharedHint": "{label}. Attivarla o disattivarla la cambia per tutte le persone con cui è condivisa."
     },
-    "updatedAge": "Aggiornata {age}",
     "replacedRowName": "{name}, {line}",
     "sharedBy": "Condivisa da {email}",
     "sharedByPrefix": "Condivisa da {email}. ",
     "upload": {
       "failed": "Impossibile caricare la competenza.",
       "title": "Carica file di competenze",
-      "subtitle": "Carica un file .md o .skill per importare una competenza.",
       "sizeKb": "{size} KB",
       "dropHint": "Trascina qui il file o fai clic per caricarlo",
       "requirements": "Requisiti del file",
@@ -396,7 +393,6 @@
     "secretSaved": "•••••••• salvato",
     "sharepoint": {
       "title": "Chiave e siti",
-      "intro": "Cambia la chiave dell’app o i siti che questa connessione può leggere. {product} verifica la chiave con Microsoft prima di salvarla.",
       "edit": "Modifica chiave e siti"
     },
     "toolAccess": {
@@ -525,7 +521,8 @@
     "legacy": "Salvata da una versione precedente. Disconnettila e connettila di nuovo.",
     "activateLabel": "{action, select, view {Visualizza} reconnect {Riconnetti} other {Gestisci}} {title}: {subtitle}{hint}",
     "removing": "Rimozione…",
-    "settingsLabel": "Impostazioni di {title}: {subtitle}"
+    "reconnect": "Riconnetti",
+    "actionsLabel": "Altre opzioni per {title}: {subtitle}"
   },
   "datasource": {
     "failed": "Non ha funzionato.",
@@ -706,8 +703,7 @@
     "formCrashed": "Il pannello del modulo si è arrestato:",
     "theProvider": "il provider",
     "hero": {
-      "authorize": "Autorizza con {provider}",
-      "helper": "Apre l’autorizzazione di {provider} nel browser: basta un clic per collegarlo."
+      "authorize": "Autorizza con {provider}"
     },
     "howToLink": "Come fare?",
     "pending": {
@@ -841,9 +837,7 @@
     "title": "Aggiungi un server MCP",
     "subtitle": "Quando il server chiede l'accesso, accedi dalla sua pagina di accesso.",
     "name": "Nome",
-    "nameHelp": "Come appare questa connessione in Anton.",
     "url": "URL del server",
-    "urlHelp": "L'indirizzo https del server.",
     "advanced": "Avanzate",
     "clientId": "ID client",
     "clientIdHelp": "Solo per un server che non registra le app da solo.",

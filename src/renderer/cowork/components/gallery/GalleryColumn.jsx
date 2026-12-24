@@ -200,10 +200,9 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
       <div className={`px-4 py-3 border-t border-line flex flex-col gap-2 ${reserveCorner ? 'pr-12' : ''}`}>
         <ActionBar
           size="md"
-          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now) }}
+          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now), tooltip: t(now ? runNote : 'gallery.startNote') }}
           secondary={takesOwnFile(entry) && onOwnWork ? { label: t('gallery.ownFile'), onClick: onOwnWork } : null}
         />
-        <p className="m-0 text-sm text-ink-3 text-right">{t(now ? runNote : 'gallery.startNote')}</p>
       </div>
     </div>
   );

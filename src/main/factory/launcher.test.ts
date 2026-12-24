@@ -1027,6 +1027,18 @@ describe('Claude Code on MindsHub', () => {
     expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true, planRestart: null });
   });
 
+  it.each([true, false])("tells a Resume whose prompt would follow (%s) that the launch takes an approved plan's go", async promptFollows => {
+    const heldPlanGo = vi.fn();
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE, note: null } as const;
+    const h = harness({
+      relaunch: () => ({ ok: true, answer: relaunched({ permission_mode: 'plan', held_plan_go: go }) }), overrides: { heldPlanGo },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41, ...(promptFollows && { promptFollows }) }))
+      .toEqual({ ok: true, ...(promptFollows && { heldGo: true }) });
+    expect(heldPlanGo).toHaveBeenCalledOnce();
+  });
+
   it('offers no Resume after a failed restart of an agent the user ended meanwhile', async () => {
     const agentEnded = vi.fn();
     /* The relaunch's answer ends the agent through the launcher made below. */

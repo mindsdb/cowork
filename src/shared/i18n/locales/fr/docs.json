@@ -306,7 +306,6 @@
     "loadFailed": "Impossible de charger les versions. Réessayez dans un instant.",
     "current": "Version actuelle",
     "none": "Les versions précédentes s’affichent ici à mesure que le document change.",
-    "hint": "Choisissez une version pour la consulter avant de la restaurer.",
     "viewing": "Affichage : {when}",
     "changedSince": "Modifié depuis cette version",
     "older": "Version plus ancienne",

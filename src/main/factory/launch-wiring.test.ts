@@ -93,7 +93,7 @@ import {
   quitAskAgents, sumKeptOnQuit, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
   registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
   registerFactoryTrayRetryHandler,
-  spelledRealpath,
+  spelledRealpath, stopsEndingResumes,
   type RestoreCards,
 } from './launch-wiring';
 import { findTrustRoots, trustedRoots, trustRoot, type TrustRootDeps } from './claude-trust';
@@ -261,7 +261,7 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false), reopenTarget: vi.fn(async () => ({ kind: 'failed' as const })) };
+    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false), reopenTarget: vi.fn(async () => ({ kind: 'failed' as const })), cancelForStopAll: vi.fn() };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
@@ -1587,6 +1587,22 @@ describe('the launch IPC', () => {
     expect(stops.stopAll).toHaveBeenCalledOnce();
     expect(stops.stopNow).not.toHaveBeenCalled();
     expect(stops.stopAllNow).not.toHaveBeenCalled();
+  });
+
+  it.each(['stopAll', 'stopAllNow'] as const)('ends every Resume that has typed nothing before %s, and no other stop does', async (which) => {
+    const order: string[] = [];
+    const stops: AgentStops = {
+      coordinatorLifecycle: vi.fn(async () => true), stopNow: vi.fn(async () => true), stop: vi.fn(async () => true),
+      stopAll: vi.fn(async () => { order.push('stopAll'); return true; }),
+      stopAllNow: vi.fn(async () => { order.push('stopAllNow'); return true; }),
+      ready: vi.fn(async () => true), clear: vi.fn(),
+    };
+    const wrapped = stopsEndingResumes(stops, () => { order.push('resumes'); });
+    await wrapped.stop('s1');
+    await wrapped.stopNow('s1', false);
+    expect(order).toEqual([]);
+    expect(await wrapped[which]()).toBe(true);
+    expect(order).toEqual(['resumes', which]);
   });
 
   it('saves and restores the desktop layout offline, refusing account or org changes even before the first read', () => {

@@ -245,7 +245,7 @@ it('compares, restores and shows the diff of an earlier run by its latest versio
   const onCompare = vi.fn();
   render(<VersionsPanel {...panelProps} headVersion={7} onCompare={onCompare} />);
   fireEvent.click(await screen.findByRole('button', { name: /^Version 4/ }));
-  expect(actions()).toEqual(['Compare with yours', 'Restore version 4', '']);
+  expect(actions()).toEqual(['Compare', 'Restore', '']);
   await pickMore('Show diff');
   fireEvent.click(screen.getByRole('button', { name: 'Compare with yours' }));
   expect(onCompare.mock.calls).toEqual([[1, 4], [4, 7]]);
@@ -258,7 +258,7 @@ it('offers no Show diff for a version that is not a run', async () => {
   twoRuns();
   render(<VersionsPanel {...panelProps} headVersion={7} />);
   fireEvent.click(await screen.findByRole('button', { name: /^Version 5/ }));
-  expect(actions()).toEqual(['Compare with yours', 'Restore version 5']);
+  expect(actions()).toEqual(['Compare', 'Restore']);
 });
 
 it('keeps a picked run picked and focused while it grows, and offers the rest once another version lands above it', async () => {
@@ -280,7 +280,7 @@ it('keeps a picked run picked and focused while it grows, and offers the rest on
   view.rerender(<VersionsPanel {...panelProps} headVersion={9} />);
   expect(await screen.findByText('Version 9')).toBeInTheDocument();
   expect(grown).toHaveAttribute('aria-pressed', 'true');
-  expect(actions()).toEqual(['Compare with yours', 'Restore version 8', '']);
+  expect(actions()).toEqual(['Compare', 'Restore', '']);
 });
 
 it('marks the entry an open edit started from by any version in its run, but not the run the edit’s own saves add to', async () => {

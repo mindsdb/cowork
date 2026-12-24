@@ -1,4 +1,5 @@
 {
+  "actionBusy": "이전 작업이 끝날 때까지 기다립니다.",
   "search": {
     "label": "Factory 검색",
     "hint": "작업 항목, 에이전트, 라이브러리 페이지 및 메시지 제목을 검색합니다.",
@@ -179,6 +180,7 @@
     "estimate": "{low}~{high}시간",
     "estimateOne": "{hours, plural, other {#시간}}",
     "noteLimit": "4,000자 이내로 입력하세요.",
+    "noteFirst": "먼저 메모를 입력하세요.",
     "openWorkItem": "작업 항목 열기",
     "invalidStartLine": "이 에이전트를 시작하기 전에 시작 문구를 수정하세요.",
     "ended": "{agent} 에이전트가 인계 없이 종료되었습니다.",

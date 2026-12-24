@@ -251,6 +251,7 @@ import {
   MODEL_ID_PATTERN,
   OTLP_PATH,
   PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES, START_DRAFT_SIGN_OFF_REFUSALS,
+  FINDINGS_WRITE_REFUSAL,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   PLUGIN_SKILL_FILES_MAX,
@@ -675,10 +676,10 @@ describe('the factory contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's codes that refuse Start work's Sign off", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
-      'from cowork.factory.contract import START_DRAFT_SIGN_OFF_REFUSALS',
-      'print(json.dumps(sorted(START_DRAFT_SIGN_OFF_REFUSALS)))',
+      'from cowork.factory.contract import START_DRAFT_SIGN_OFF_REFUSALS, FINDINGS_WRITE_REFUSAL_STATUS, FINDINGS_WRITE_REFUSAL_DETAIL',
+      'print(json.dumps([sorted(START_DRAFT_SIGN_OFF_REFUSALS), dict(status=FINDINGS_WRITE_REFUSAL_STATUS, detail=FINDINGS_WRITE_REFUSAL_DETAIL)]))',
     ].join('\n')], { encoding: 'utf8' });
-    expect(JSON.parse(output)).toEqual([...START_DRAFT_SIGN_OFF_REFUSALS].sort());
+    expect(JSON.parse(output)).toEqual([[...START_DRAFT_SIGN_OFF_REFUSALS].sort(), FINDINGS_WRITE_REFUSAL]);
   }, 30_000);
 
   it("keeps a Start's page only while its text holds the page's library: address", () => {

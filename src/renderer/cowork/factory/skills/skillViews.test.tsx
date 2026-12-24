@@ -75,7 +75,8 @@ const views: SkillView[] = [
       // Org sharing stays off (no capabilities), so neither org hook runs.
       render(<SkillDetail skill={{ label: item.name, declarative: instructions }} enabled />);
       await diagramFrame();
-      return screen.getByTestId('skill-instructions');
+      // The page draws its instructions in a PromptBlock.
+      return screen.getByTestId('prompt-text');
     },
   },
   {

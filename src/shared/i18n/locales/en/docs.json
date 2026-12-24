@@ -306,7 +306,6 @@
     "loadFailed": "Couldn’t load the versions. Try again in a moment.",
     "current": "Current version",
     "none": "Earlier versions show here as the doc changes.",
-    "hint": "Pick a version to look at it before restoring.",
     "viewing": "Viewing {when}",
     "changedSince": "Changed since this version",
     "older": "Older version",

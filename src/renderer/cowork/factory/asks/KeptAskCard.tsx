@@ -228,7 +228,7 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   }
 
   const askAgain = kept.actions.includes('ask_again') ? { label: t('asks.kept.askAgain'), disabled: !canClick, onClick: () => sendLine({ decision: 'ask_again' }) } : null;
-  const dismissAction = open && kept.actions.includes('dismiss') ? { label: t('asks.kept.dismiss'), disabled: busy, onClick: () => answerRoute({ decision: 'dismiss' }) } : null;
+  const dismissAction = open && kept.actions.includes('dismiss') ? { label: t('asks.kept.dismiss'), disabled: busy, offReason: t('actionBusy'), onClick: () => answerRoute({ decision: 'dismiss' }) } : null;
   const actions: ActionBarProps = {};
   if (needsTab) {
     actions.secondary = dismissAction && { ...dismissAction, outlined: true };

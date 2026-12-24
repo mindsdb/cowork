@@ -183,9 +183,17 @@ function builtInRow(name) {
   return within(screen.getByRole('region', { name: 'Built-in' })).getByRole('article', { name: new RegExp(`^${name}`) });
 }
 
+/* The texts in a row's badges, in order, or null when the row draws none.
+   A library row draws them after its name, in its title line; a team row
+   draws them in its own line under the description. */
 function badges(row) {
   const holder = within(row).queryByTestId('skill-badges');
-  return holder ? [...holder.children].map((child) => child.textContent) : null;
+  if (holder) return [...holder.children].map((child) => child.textContent);
+  const texts = [];
+  for (let node = row.querySelector('[data-item-activator]')?.nextElementSibling; node; node = node.nextElementSibling) {
+    texts.push(node.textContent);
+  }
+  return texts.length ? texts : null;
 }
 
 beforeEach(() => {

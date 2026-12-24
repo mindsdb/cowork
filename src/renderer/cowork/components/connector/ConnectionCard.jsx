@@ -4,7 +4,8 @@
 
 import { useState } from 'react';
 import { Badge, Button } from '../ui';
-import { ItemActions, ItemCard, ListItem, StatusDot } from '../collection';
+import { ItemCard, ListItem } from '../collection';
+import { OverflowMenu } from '../OverflowMenu';
 import { connectionIdentity, connectorInitials, humanLabel, isLegacyEngine } from '../../lib/connectionIdentity';
 import { datasourceAudienceChoice, isDatasourceRow } from '../../lib/datasourceConnectionRows';
 import { SHARED_KIND } from '../../lib/orgSharing';
@@ -134,7 +135,7 @@ function useConnectionSlots({
     title,
     badges: connection.custom || badge || accessLabel || accessChoice ? (
       <>
-        {connection.custom && <Badge variant="accent" size="xs">{t('connectionCard.custom')}</Badge>}
+        {connection.custom && <Badge variant="muted" size="sm">{t('connectionCard.custom')}</Badge>}
         {badge && <Badge variant="muted" size="sm">{badge}</Badge>}
         {accessChoice && (
           <AccessTag
@@ -154,24 +155,33 @@ function useConnectionSlots({
       </>
     ) : undefined,
     description: subtitle,
-    children: legacy ? (
-      <>
-        {legacy && <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>}
-      </>
-    ) : undefined,
+    meta: legacy ? <span className="text-ink-4">{t('connectionCard.legacy')}</span> : undefined,
+    // Connected is the normal state, so it shows nothing.
+    state: needsReconnect ? { tone: 'warning', label: statusLabel }
+      : connected ? undefined : { tone: 'muted', label: statusLabel },
     onActivate: openDetails,
-    actions: openDetails ? (
-      <Button
-        icon
-        size="sm"
-        variant="subtle"
-        aria-label={t('connectionCard.settingsLabel', { title: describedTitle, subtitle })}
-        onClick={openDetails}
-        disabled={busy}
-      >
-        {Ico.settings(14)}
-      </Button>
-    ) : undefined,
+    // The one thing to do now, when there is one, then the rest in the menu.
+    // The row itself opens the details.
+    actions: (
+      <>
+        {needsReconnect && openDetails && !managed && (
+          <Button variant="subtle" size="sm" onClick={openDetails} disabled={busy}>{t('connectionCard.reconnect')}</Button>
+        )}
+        {!managed && (
+          <OverflowMenu
+            size="sm"
+            disabled={busy}
+            label={t('connectionCard.actionsLabel', { title: describedTitle, subtitle })}
+            items={[
+              onShare && { id: 'share', icon: Ico.userPlus(14), label: t('datasourceShare.share'), onClick: () => onShare(connection) },
+              onShare && { divider: true },
+              { id: 'disconnect', icon: Ico.trash(14), label: t('connectionCard.disconnect'), danger: true, onClick: handleRemove },
+            ].filter(Boolean)}
+          />
+        )}
+        {confirmModal}
+      </>
+    ),
     /* The details of a managed connection open read-only, with no Reconnect,
        so its name says View. */
     activateLabel: t('connectionCard.activateLabel', {
@@ -183,32 +193,12 @@ function useConnectionSlots({
     busy,
     // Just connected, back from the connect flow (ENG-5106): a brief glow.
     'data-just-connected': justConnected ? '' : undefined,
-    className: needsReconnect ? 'bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface))]' : undefined,
-    meta: (
-      <>
-        <StatusDot tone={needsReconnect ? 'warning' : connected ? 'success' : 'muted'}>{statusLabel}</StatusDot>
-        {/* Shown at rest, above the item's click area, so Disconnect never
-            opens the details. */}
-        {!managed && (
-          <ItemActions className="ml-auto">
-            {onShare && (
-              <Button variant="subtle" size="sm" onClick={() => onShare(connection)} disabled={busy}>
-                {t('datasourceShare.share')}
-              </Button>
-            )}
-            <Button variant="subtle" size="sm" onClick={handleRemove} disabled={busy}>
-              {busy ? t('connectionCard.removing') : t('connectionCard.disconnect')}
-            </Button>
-          </ItemActions>
-        )}
-        {confirmModal}
-      </>
-    ),
   };
 }
 
 export default function ConnectionCard(props) {
-  return <ItemCard as="article" {...useConnectionSlots(props)} />;
+  // Two lines of content: the card fits them rather than the grid's taller default.
+  return <ItemCard as="article" className="min-h-0" {...useConnectionSlots(props)} />;
 }
 
 export function ConnectionRow(props) {

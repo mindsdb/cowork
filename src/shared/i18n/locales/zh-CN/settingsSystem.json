@@ -6,7 +6,6 @@
     },
     "currentVersion": {
       "title": "当前版本",
-      "subtitle": "当前运行的版本。服务器和界面更新会在启动时自动应用；底层组件详见“详细信息”。",
       "releaseWeek": "发布周：{range}",
       "outOfSyncHint": "底层组件的版本相差 {days} 天，有组件版本落后。请查看详细信息。",
       "outOfSync": "⚠ 版本不一致",

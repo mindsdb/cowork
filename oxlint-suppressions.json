@@ -342,7 +342,7 @@
   },
   "src/renderer/cowork/views/ScheduleDetailView.jsx": {
     "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 3
+      "count": 2
     }
   },
   "src/renderer/cowork/views/SkillsView.jsx": {
