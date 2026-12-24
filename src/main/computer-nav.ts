@@ -1937,6 +1937,8 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
+  /* What the pill asks with "Ask before Anton uses the screen" on. */
+  const ANTON_SCREEN_ASK = 'Your agent needs the screen for a moment. Go ahead?';
   /* ENG-5836 P3: the planner's actions, in order. Keys, pointer and element steps go through actBody on
      the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
@@ -1957,8 +1959,16 @@ export function createComputerNav(deps: NavDeps) {
         await new Promise((r) => setTimeout(r, 500));
       }
       // Anton's desktop work (the owner's decision): no question once the person is quiet, unless "Ask before Anton
-      // uses the screen" is on. The person's own background requests ask unless they already allowed it.
-      if (!consented && (!anton || askAntonScreen())) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
+      // uses the screen" is on: then main asks on screen itself (the confirm pill, with or without a call) and goes on
+      // a yes; anything else ends it as the person's stop. The person's own background requests ask unless they
+      // already allowed it.
+      if (!consented && anton && askAntonScreen()) {
+        const answer = await confirm(ANTON_SCREEN_ASK);
+        if (!answer.approved) return { results, stopped: true, declined: true };
+        if (stops !== began) return { results, stopped: true };
+      } else if (!consented && !anton) {
+        return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
+      }
     }
     const tools = { bringToFront, goToWindow, windowStep, carryWindow, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look, ...(deps.system ? { system: deps.system } : {}) } as unknown as MainKindNav;
     let aimed = false;

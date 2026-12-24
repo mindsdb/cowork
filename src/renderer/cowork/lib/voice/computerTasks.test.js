@@ -290,6 +290,13 @@ describe('createComputerTasks', () => {
       expect(await tasks.antonDo(request)).toMatchObject({ ok: true, result: { result: `Done: ${request.request}. Signups rose 12% last week.` } });
     });
 
+    // "Ask before Anton uses the screen" on and the person says no on main's pill: main ends it as their stop.
+    it('a no on main\'s pill (the switch on): nothing on the screen, and Anton hears the person stopped it', async () => {
+      const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Slack' }, windows: [] } } : op === 'run_actions' ? { results: [], stopped: true, declined: true } : { ok: true }));
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), desktopRuntime: () => true, plan: steps() });
+      expect(await tasks.antonDo(request)).toEqual({ ok: false, error: { code: 'stopped', message: 'Stopped by the person.' } });
+    });
+
     it('while the person types: nothing on the screen, and Anton hears they are busy', async () => {
       const nav = lane({ typing: true });
       const log = vi.fn();

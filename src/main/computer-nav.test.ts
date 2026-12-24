@@ -1568,10 +1568,17 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.runActions(press, 'g', { background: true, anton: true })).toMatchObject({ results: [{ id: 'p1', status: 'done' }] });
     // The person's own background request still asks.
     expect(await nav.runActions(press, 'g', { background: true })).toMatchObject({ ask: 'That needs your screen for a moment. Shall I take it now?' });
-    // Switched on: Anton's asks too.
+    // Switched on: main asks on screen itself (the confirm pill) and goes on a yes; a no ends it as a stop, nothing run.
     expect(nav.setAskAntonScreen(true)).toBe(true);
     expect(saved).toEqual([true]);
-    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toMatchObject({ ask: 'That needs your screen for a moment. Shall I take it now?' });
+    ops.act.mockClear();
+    ops.confirm.mockResolvedValueOnce({ ok: true, approved: true, reason: 'approve' } as never);
+    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toMatchObject({ results: [{ id: 'p1', status: 'done' }] });
+    expect(ops.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ summary: 'Your agent needs the screen for a moment. Go ahead?' }));
+    expect(ops.act).toHaveBeenCalledTimes(1);
+    ops.confirm.mockResolvedValueOnce({ ok: true, approved: false, reason: 'cancel' } as never);
+    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toEqual({ results: [], stopped: true, declined: true });
+    expect(ops.act).toHaveBeenCalledTimes(1);
     // While the person types it still waits, whatever the switch says.
     nav.setAskAntonScreen(false);
     idle = 0;
