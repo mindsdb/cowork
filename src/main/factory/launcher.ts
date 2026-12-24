@@ -42,7 +42,8 @@ import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales
 import type { ClaudeProcess } from './agent-list';
 import type { ProcessRow } from '../server-os';
 import type { AgentProcesses } from './agent-processes';
-import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StoppedCoordinator, type StoppedProcessEnd, type StopTerminal } from './agent-stop';
+import { terminalHold } from './terminal-hold';
 import { claudeAsks, gateHolds } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight, ShellRead } from './launch-checks';
@@ -548,6 +549,10 @@ export interface FactoryLauncher {
   stopTerminal(sessionId: string): StopTerminal | null;
   /** While the exact stopped writer is frozen, let its closed item give up the checkout. False asks for a retry. */
   releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
+  /* Ends the process of a coordinator that stopped, and answers once it is
+     gone. Its launch, queued sends and conversation stay, and its page offers
+     Resume. The user's unsent text in its terminal keeps the process. */
+  endStopped(coordinator: StoppedCoordinator): Promise<StoppedProcessEnd>;
   /* A hook the session's Claude Code ran, as the hook relay saw it. A
      UserPromptSubmit goes on to the tab's restore watch. */
   claudeHook(sessionId: string, hook: ClaudeHookSeen): void;
@@ -3890,6 +3895,34 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return error instanceof WorktreeBusy || (error instanceof LaunchStepFailed &&
           process.platform !== 'darwin' && process.platform !== 'linux');
       }
+    },
+    async endStopped({ session_id: sessionId, launch_seq: launchSeq }) {
+      const scope = deps.currentScope();
+      const tab = currentTab(sessionId);
+      if (!scope || stopping || deps.quitting()) return 'later';
+      if (!tab?.host || tab.exit || tab.launchSeq !== launchSeq) {
+        /* An exit under way, as after a Restart, still counts as running. */
+        await stopsBySession.get(sessionId);
+        return 'gone';
+      }
+      /* An Enter may start a turn the sidecar hasn't heard of, whether it came
+         before the stop or after it. */
+      const maySubmit = () => deps.redirects.submitHeld(sessionId)
+        || (tab.lastEnterAt !== undefined && now() - tab.lastEnterAt < ENTER_SETTLE_MS);
+      if (maySubmit()) return 'later';
+      const signal = await deps.client.resumeSignal(sessionId);
+      if (signal?.launch_seq !== launchSeq || signal.state !== 'stopped') return 'later';
+      const terminal = launcher.typingTerminal(sessionId);
+      const hold = terminal && await terminalHold(terminal);
+      if (hold) return hold === 'unsent_text' ? 'kept' : 'later';
+      /* No await between these checks and the end, so nothing the user does
+         in between is cut. */
+      if (currentTab(sessionId) !== tab || !tab.host || tab.exit || maySubmit() || relaunches.has(sessionId) || preparing.has(sessionId)
+        || stopping || deps.quitting() || deps.currentScope() !== scope) return 'later';
+      markPlanRestart(tab, null);
+      await ended(tab, null, 'relaunch');
+      offerResume(tab);
+      return 'ended';
     },
     async worktreeAuthority(sessionId) {
       const scope = deps.currentScope();

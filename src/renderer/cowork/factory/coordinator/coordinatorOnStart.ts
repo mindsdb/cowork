@@ -11,9 +11,10 @@
  * launch warning still waits for the user's Start anyway: it leaves the
  * bring's go held (heldStart) for the page's start card.
  *
- * A Stopped coordinator whose process still runs in this app, as right after
- * the user's Stop, which only wraps its turn up, is there to take the user's
- * words, so a bring leaves it alone.
+ * A Stop ends a Claude Code coordinator's process before the coordinator
+ * reads Stopped. A Stopped coordinator whose process still runs in this app,
+ * as one that keeps the user's unsent text in its Terminal or one that runs
+ * Codex, is there to take the user's words, so a bring leaves it alone.
  */
 import { useCallback, useEffect, useState } from 'react';
 import {

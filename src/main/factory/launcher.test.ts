@@ -1,5 +1,6 @@
 import type { GitRoots, TrustWrite } from './claude-trust';
 import type { ResumeSignal } from '../../shared/factory-resume';
+import { inputScreen } from '../../../tests/helpers/claudeScreens';
 import type { ClaudeTrust } from '../../shared/factory-contract';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -945,6 +946,69 @@ describe('Claude Code on MindsHub', () => {
     expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
     expect(flagValue(h.hosts[0].started[0].args, '--permission-mode')).toBe('plan');
     expect(heldPlanGo).not.toHaveBeenCalled();
+  });
+
+  describe("ends a stopped coordinator's process", () => {
+    const STOPPED = { session_id: SESSION, attempt_id: 'attempt-1', launch_seq: 41 };
+    const signal = (fields: Partial<ResumeSignal> = {}): ResumeSignal => ({
+      launch_seq: 41, turn_seq: 50, state: 'stopped', harness_session_id: 'conversation', hook_ready: true, ...fields,
+    });
+    async function stoppedTab(options: HarnessOptions = {}, screen = inputScreen('')) {
+      const agentEnded = vi.fn();
+      const h = harness({ signal: () => signal(), ...options, overrides: { agentEnded, ...options.overrides } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect((await launcher.launch('ask_1')).ok).toBe(true);
+      h.hosts[0].screen = screen;
+      return { h, launcher, host: h.hosts[0], agentEnded };
+    }
+
+    it('answers once the process is gone, keeps its launch and folders for a Resume, and resumes its conversation', async () => {
+      const { h, launcher, host, agentEnded } = await stoppedTab({
+        relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1 }) }),
+      });
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+      expect(host.hangUps).toBe(1);
+      expect(launcher.agents()[0]).toMatchObject({ launchSeq: 41, running: false, resumable: true });
+      expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ quitting: true, relaunching: true }), 41);
+      expect(h.client.endSession).not.toHaveBeenCalled();
+      expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+      expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+      expect(await launcher.endStopped(STOPPED)).toBe('gone');
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+      expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true });
+      expect(await launcher.endStopped(STOPPED)).toBe('gone');
+      expect(h.hosts[1].hangUps).toBe(0);
+    });
+
+    it('keeps the process while the terminal holds text the user has not sent', async () => {
+      const { launcher, host } = await stoppedTab({}, inputScreen('ask the build agent'));
+      expect(await launcher.endStopped(STOPPED)).toBe('kept');
+      expect(host.hangUps).toBe(0);
+      expect(launcher.agents()[0].running).toBe(true);
+    });
+
+    it.each<[string, HarnessOptions]>([
+      ['the sidecar no longer reads it stopped', { signal: () => signal({ state: 'working' }) }],
+      ['the sidecar names a newer launch', { signal: () => signal({ launch_seq: 42 }) }],
+      ['the sidecar does not answer', { signal: () => null }],
+    ])('waits when %s', async (_name, options) => {
+      const { launcher, host } = await stoppedTab(options);
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      expect(host.hangUps).toBe(0);
+    });
+
+    it("waits after the user's Enter until its turn would have shown, and during one the window holds", async () => {
+      let at = 1_000_000;
+      const { h, launcher, host } = await stoppedTab({ overrides: { now: () => at } });
+      launcher.write(SESSION, 'go on\r', 41);
+      await vi.waitFor(() => expect(host.written).toContain('go on\r'));
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      at += 10_000;
+      vi.mocked(h.deps.redirects.submitHeld).mockReturnValueOnce(true);
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      expect(host.hangUps).toBe(0);
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+    });
   });
 
   it('refuses to restart an agent this store does not run, and a launch its tab is not on', async () => {

@@ -1731,6 +1731,13 @@ export function factoryWorkItemClosed(): void {
   void agentStops?.ready();
 }
 
+/* A coordinator stopped. A pause whose text was typed leaves the Stop poll
+   nothing to wait for, so the poll starts again here and learns whose process
+   to end. */
+export function factoryCoordinatorStopped(): void {
+  void agentStops?.ready();
+}
+
 /* The newest agent-list read of a Claude Code agent this app launched, or
    null. A fresh read starts a poll and waits for the first poll after the call
    that reads the agent's config folder. */
