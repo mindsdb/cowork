@@ -381,7 +381,7 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * Save folder… asks first in a dialog, and only that dialog's Save folder
  * saves it: desktop main checks it against the agent config folders the login
  * shell names, and the sidecar copies the project's earlier pages into it and
- * lists its Markdown files as pages. Before the dialog opens, the row asks the
+ * lists its Markdown files and images. Before the dialog opens, the row asks the
  * sidecar's plan which of the folder's own README.md, context.md, state.md
  * and log.md the Save may make the project's pages, and the dialog lists
  * each one to make or keep (LibraryFolderProjectPageFiles). The Save sends

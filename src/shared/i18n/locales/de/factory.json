@@ -884,11 +884,11 @@
       "final": "Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
       "confirm": {
         "title": "Diesen Bibliotheksordner speichern?",
-        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien als Seiten auf und speichert neue Seiten dort. Die Agenten dieses Projekts können die Dateien in diesem Ordner lesen und ändern.",
+        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien und Bilder auf und speichert neue Seiten dort. Die Agenten dieses Projekts können die Dateien in diesem Ordner lesen und ändern.",
         "final": "Lassen Sie den Ordner unter diesem Pfad, denn Cowork findet ihn dort. Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
         "save": "Ordner speichern"
       },
-      "hint": "Cowork führt die Markdown-Dateien dieses Ordners als Seiten auf und speichert neue Seiten hier. Cowork überspringt, was die Dateien .gitignore und .coworkignore des Ordners nennen. Cowork committet und pusht den Ordner nie.",
+      "hint": "Cowork führt die Markdown-Dateien und Bilder dieses Ordners auf und speichert neue Seiten hier. Cowork überspringt, was die Dateien .gitignore und .coworkignore des Ordners nennen. Cowork committet und pusht den Ordner nie.",
       "look": "Nach neuen Dateien suchen",
       "looking": "Suche läuft…",
       "listed": "{count, plural, =0 {Keine neuen Dateien.} one {# neue Datei aufgeführt.} other {# neue Dateien aufgeführt.}}",

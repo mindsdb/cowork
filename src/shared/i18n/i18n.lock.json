@@ -160787,36 +160787,36 @@
   },
   "factory:projectSettings.libraryFolder.confirm.message": {
     "de": {
-      "from": "cc0552927ed3",
-      "text": "37ea1b398f52"
+      "from": "88e63ce48a7a",
+      "text": "3c2509d93f75"
     },
     "es": {
-      "from": "cc0552927ed3",
-      "text": "0e89f0c30dc2"
+      "from": "88e63ce48a7a",
+      "text": "82370b608af0"
     },
     "fr": {
-      "from": "cc0552927ed3",
-      "text": "cf52971ce422"
+      "from": "88e63ce48a7a",
+      "text": "184911d2883c"
     },
     "it": {
-      "from": "cc0552927ed3",
-      "text": "0cae6be228af"
+      "from": "88e63ce48a7a",
+      "text": "a2ed9d316756"
     },
     "ja": {
-      "from": "cc0552927ed3",
-      "text": "9a812e213deb"
+      "from": "88e63ce48a7a",
+      "text": "597e29a3916b"
     },
     "ko": {
-      "from": "cc0552927ed3",
-      "text": "c97d0be4acee"
+      "from": "88e63ce48a7a",
+      "text": "673f43f05d2e"
     },
     "pt-BR": {
-      "from": "cc0552927ed3",
-      "text": "cdbc2cd1c6c1"
+      "from": "88e63ce48a7a",
+      "text": "331444a3a5de"
     },
     "zh-CN": {
-      "from": "cc0552927ed3",
-      "text": "a80e4b1c5bfe"
+      "from": "88e63ce48a7a",
+      "text": "842c9814b45e"
     }
   },
   "factory:projectSettings.libraryFolder.confirm.save": {
@@ -160991,36 +160991,36 @@
   },
   "factory:projectSettings.libraryFolder.hint": {
     "de": {
-      "from": "1f9c5bab1b3c",
-      "text": "66fcf4d3b2f2"
+      "from": "d8e9b8bdeb30",
+      "text": "7e1519962b06"
     },
     "es": {
-      "from": "1f9c5bab1b3c",
-      "text": "7c66a03333e9"
+      "from": "d8e9b8bdeb30",
+      "text": "5791b49d6870"
     },
     "fr": {
-      "from": "1f9c5bab1b3c",
-      "text": "133362c44d25"
+      "from": "d8e9b8bdeb30",
+      "text": "c37c603549f5"
     },
     "it": {
-      "from": "1f9c5bab1b3c",
-      "text": "ea7a72df0abc"
+      "from": "d8e9b8bdeb30",
+      "text": "ac121c336df1"
     },
     "ja": {
-      "from": "1f9c5bab1b3c",
-      "text": "8e241eab8093"
+      "from": "d8e9b8bdeb30",
+      "text": "661b0204bec7"
     },
     "ko": {
-      "from": "1f9c5bab1b3c",
-      "text": "8f368077582d"
+      "from": "d8e9b8bdeb30",
+      "text": "bf88d1187d99"
     },
     "pt-BR": {
-      "from": "1f9c5bab1b3c",
-      "text": "ba3952130eea"
+      "from": "d8e9b8bdeb30",
+      "text": "a49ae0248e3d"
     },
     "zh-CN": {
-      "from": "1f9c5bab1b3c",
-      "text": "612e9e38e278"
+      "from": "d8e9b8bdeb30",
+      "text": "b3e83ae57cf6"
     }
   },
   "factory:projectSettings.libraryFolder.listed": {

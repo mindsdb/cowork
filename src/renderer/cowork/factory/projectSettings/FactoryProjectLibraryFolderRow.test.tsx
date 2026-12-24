@@ -53,7 +53,7 @@ const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.r
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
 const PLAN_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
-const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.';
+const HINT = 'Cowork lists this folder’s Markdown files and images, and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.';
 /* The row's own Save folder… and Saving…, named apart from Project settings' Save changes. */
 const SAVE = 'Save folder… · Library folder';
 const SAVING = 'Saving… · Library folder';
@@ -989,7 +989,7 @@ describe('the Save dialog', () => {
 
     const dialog = screen.getByRole('dialog', { name: DIALOG });
     expect(dialog).toHaveTextContent(
-      'Cowork copies this project’s pages into ~/auth-docs, lists the Markdown files already there as pages, and saves new pages there. This project’s agents can read and change the files in this folder.');
+      'Cowork copies this project’s pages into ~/auth-docs, lists the Markdown files and images already there, and saves new pages there. This project’s agents can read and change the files in this folder.');
     expect(dialog).toHaveTextContent(
       'Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.');
     const path = within(dialog).getByText('~/auth-docs');
