@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TabPanel, Tabs } from '../../components/ui/Tabs';
 import { PillsRow, ViewPill } from './ViewPill';
 
@@ -41,6 +41,28 @@ describe('ViewPill', () => {
     expect(screen.getByRole('tab', { name: 'Open 8' })).toHaveFocus();
     await userEvent.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Done 14' })).toHaveFocus();
+  });
+
+  it('tells a press of a pill, the one that shows and Enter included, from a move onto it with the arrow keys', async () => {
+    const press = vi.fn();
+    const pills = (disabled: boolean) => <Tabs defaultValue="open">
+      <PillsRow label="Work items">
+        <ViewPill value="open">Open</ViewPill>
+        <ViewPill value="done" disabled={disabled} onPress={press}>Done</ViewPill>
+      </PillsRow>
+    </Tabs>;
+    const view = render(pills(false));
+    await userEvent.tab();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Done' })).toHaveFocus();
+    expect(press).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Enter}');
+    expect(press).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('tab', { name: 'Done' }));
+    expect(press).toHaveBeenCalledTimes(2);
+    view.rerender(pills(true));
+    await userEvent.click(screen.getByRole('tab', { name: 'Done' }));
+    expect(press).toHaveBeenCalledTimes(2);
   });
 
   it('dims a disabled pill, which a press doesn\'t open', async () => {
