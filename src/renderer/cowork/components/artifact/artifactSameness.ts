@@ -3,7 +3,9 @@
 // `stableId`, so raw ids are not compared.
 import { artifactIdentity } from '../../lib/artifactIdentity';
 
-export function isSameArtifact(a, b) {
+export type ViewerArtifact = { id?: string | null; stableId?: string | null; path?: string | null };
+
+export function isSameArtifact(a?: ViewerArtifact | null, b?: ViewerArtifact | null) {
   if (!a || !b) return false;
   const left = artifactIdentity(a);
   const right = artifactIdentity(b);

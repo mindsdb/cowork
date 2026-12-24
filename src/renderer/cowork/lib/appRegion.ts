@@ -4,6 +4,6 @@
 // open, so clicks reach it, and sets nothing while closed: a closed `drag`
 // would come after the titlebar and turn every titlebar button into a drag
 // handle, and a closed `no-drag` would cancel the titlebar's drag region.
-export function overlayAppRegion(open) {
+export function overlayAppRegion(open: boolean) {
   return open ? 'no-drag' : undefined;
 }

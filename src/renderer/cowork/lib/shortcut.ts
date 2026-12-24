@@ -7,6 +7,6 @@ export const IS_MAC = host.isMac()
   || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
 
 // "N" → "⌘N" on a Mac, "Ctrl+N" elsewhere.
-export function shortcutLabel(key) {
+export function shortcutLabel(key: string) {
   return `${IS_MAC ? '⌘' : 'Ctrl+'}${key}`;
 }
