@@ -452,6 +452,9 @@ function focusRefused(id: number, reason: Extract<FocusFieldResult, { ok: false 
 /* How long a step waits for the page to settle after scrolling to its
    element: a sticky header or lazy content can land on it. */
 const SCROLLED_QUIET_MS = 1_000;
+/* The same wait after a scroll inside a block, kept short so the click lands
+   before a block that snaps to its own stops jumps (Google's months: 1.3–1.9 s). */
+const BLOCK_SCROLLED_QUIET_MS = 500;
 /* Then the step reads the element this often until its box is the same
    twice in a row, at most this many times (1 s): a strip that slides on
    loses the click to the day that slides in. */
@@ -815,8 +818,8 @@ async function untilSuggestionsChange(host: StepHost, id: number, before: string
 
 /* After a step scrolled to element `id`: waits for the page to settle, then
    reads the element until its box holds still, and returns the last read. */
-async function afterScroll(host: StepHost, id: number): Promise<LocateResult> {
-  await host.page.quiet(SCROLLED_QUIET_MS);
+async function afterScroll(host: StepHost, id: number, quietMs = SCROLLED_QUIET_MS): Promise<LocateResult> {
+  await host.page.quiet(quietMs);
   return untilStill(host, id, await host.page.locate(id, false));
 }
 
@@ -843,6 +846,7 @@ async function elementPoint(
 ): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   let located = await host.page.locate(id, false);
   let scrolled = false;
+  let inBlock = false;
   const outOfView = (read: LocateResult) => read.found && read.shown && !read.inViewport;
   for (let round = 0; round < WHEEL_ROUNDS && located.found && outOfView(located) && !located.scroller; round += 1) {
     const { box, viewport } = located;
@@ -862,13 +866,14 @@ async function elementPoint(
       : { x: 0, y: reach(box.y + box.height / 2 - center.y, block.height) };
     await input.wheel(center, delta.x, delta.y);
     scrolled = true;
+    inBlock = true;
     located = await untilStill(host, id, await host.page.locate(id, false));
   }
   if (located.found && located.shown && !located.inViewport) {
     located = await host.page.locate(id, true);
     scrolled = true;
   }
-  if (scrolled) located = await afterScroll(host, id);
+  if (scrolled) located = await afterScroll(host, id, inBlock ? BLOCK_SCROLLED_QUIET_MS : SCROLLED_QUIET_MS);
   // A covered element would take the click on whatever lies over it. One under a
   // fixed bar may come clear at the centre of the view, so it gets that scroll first.
   if (centreCovered && located.found && located.covered && !scrolled) {

@@ -588,6 +588,15 @@ describe('runStep', () => {
       expect(pressed(dbg.sent)).toMatchObject({ x: 520, y: 400 });
     });
 
+    it('waits for the page at most half a second after scrolling a block, a second after scrolling the page', async () => {
+      const inBlock = host({ locate: vi.fn().mockResolvedValueOnce(day(900)).mockResolvedValue(shown) });
+      await runStep(inBlock.stepHost, step({ action: 'click', element: 4 }));
+      expect(inBlock.page.quiet).toHaveBeenCalledWith(500);
+      const onPage = host({ locate: vi.fn().mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false })).mockResolvedValue(located()) });
+      await runStep(onPage.stepHost, step({ action: 'click', element: 4 }));
+      expect(onPage.page.quiet).toHaveBeenCalledWith(1_000);
+    });
+
     it('refuses a day still past the strip\'s edge as outside the view, not covered by what lies under the strip', async () => {
       const { dbg, stepHost } = host({ locate: vi.fn(async () => ({ ...day(40), covered: true })) });
       await expect(runStep(stepHost, step({ action: 'click', element: 4 }))).rejects.toMatchObject({
