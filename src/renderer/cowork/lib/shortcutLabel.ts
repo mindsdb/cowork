@@ -11,3 +11,11 @@ export function usesMacShortcuts(): boolean {
 export function shortcut(key: string): string {
   return `${usesMacShortcuts() ? '⌘' : 'Ctrl+'}${key}`;
 }
+/** The hint for Cmd/Ctrl and Shift plus a key: "⌘⇧H" or "Ctrl+Shift+H". */
+export function shiftShortcut(key: string): string {
+  return shortcut(`${usesMacShortcuts() ? '⇧' : 'Shift+'}${key}`);
+}
+/** The same chord as an `aria-keyshortcuts` value. */
+export function shiftShortcutAria(key: string): string {
+  return `${usesMacShortcuts() ? 'Meta' : 'Control'}+Shift+${key}`;
+}
