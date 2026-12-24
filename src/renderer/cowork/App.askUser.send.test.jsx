@@ -2768,7 +2768,7 @@ describe('attachment send that would strand at "Queued"', () => {
     await waitFor(() => expect(screen.queryByText('shot.png')).toBeNull());
   });
 
-  it('keeps the previous answer off Home if an upload fails before sending', async () => {
+  it('does not mark the previous answer finished if an upload fails before sending', async () => {
     const user = userEvent.setup();
     const composer = await openTask(user);
     let fail;
@@ -2779,7 +2779,7 @@ describe('attachment send that would strand at "Queued"', () => {
     await user.click(screen.getByRole('button', { name: /new task/i }));
     await act(async () => { fail(new Error('Upload failed')); });
     await screen.findByText(/upload failed/i);
-    expect(screen.queryByTestId('home-finished-task')).toBeNull();
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
   });
 
   it('surfaces a toast when the attachment upload fails, instead of failing silently', async () => {
