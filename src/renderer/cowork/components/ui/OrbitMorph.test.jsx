@@ -99,10 +99,10 @@ describe('OrbitMorph frame loop', () => {
     const { rerender, satLayer } = renderOrb({ state: 'idle', theme: 'light' });
     const sat = satLayer.querySelector('circle');
     const animation = satLayer.style.animation;
-    expect(sat.getAttribute('fill')).toBe('#1F9CB0');
+    expect(sat.getAttribute('fill')).toBe('#187988');
 
     rerender(<OrbitMorph state="idle" theme="dark" />);
-    expect(sat.getAttribute('fill')).toBe('rgb(34, 211, 238)');
+    expect(sat.getAttribute('fill')).toBe('#5ACBDA');
     expect(satLayer.style.animation).toBe(animation);
     expect(rafSpy).not.toHaveBeenCalled();
   });
