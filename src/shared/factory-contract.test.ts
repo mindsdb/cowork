@@ -2602,14 +2602,22 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* The marker states the whole rule (agent-list.ts's postedScreen): every
      other `unreadable` reading posts null, and only a screen the sidecar
-     accepted counts as the last one sent; and it tells a screen read that
-     found no dialog from a tab with no screen to read (screen_lost). */
-  it('states in the agent-view screen marker when desktop main sends unreadable, the agent, and screen_lost', () => {
+     accepted counts as the last one sent; it tells a screen read that found
+     no dialog from a tab with no screen to read (screen_lost); it says a
+     null agent with header_shown false is a header off the screen or one
+     whose name couldn't be read;
+     and it names the one view desktop main recognizes over a dialog, the
+     transcript view (claude-screen.ts's coveringViewShows). */
+  it('states in the agent-view screen marker when desktop main sends unreadable, the agent, header_shown, the transcript view and screen_lost', () => {
     const marker = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', 'agent-view-screen-dialog.md'), 'utf8');
     expect(marker).toContain("Desktop main sends `unreadable` only while the agent's row reads `waiting` for something other than `dialog open`, or while the "
       + "row doesn't read `waiting` for `dialog open` and the last screen the sidecar accepted for that session in its launch was a dialog of the same shape.");
-    expect(marker).toContain('It is null when desktop main read the screen and found no such dialog. When the tab has no screen to read (no mirror, a dropped '
-      + 'mirror or a host that is gone), `screen` is null and `screen_lost` is true.');
+    expect(marker).toContain('`screen` is null when desktop main read the screen and found no such dialog. When the tab has no screen to read (no mirror, a '
+      + 'dropped mirror or a host that is gone), `screen` is null and `screen_lost` is true.');
+    expect(marker).toContain("`header_shown` says whether that header was on the screen with a name desktop main could read; when it is false, `agent` is "
+      + "null because the header was off the screen or its name couldn't be read, not because the dialog is the agent's own.");
+    expect(marker).toContain('`screen` is left out when one read timed out or threw, or when the transcript view that Claude Code draws over the dialog '
+      + 'hides it, so that poll keeps the last reading.');
     expect(marker).toContain("and in `agent` the name Claude Code draws in the dialog's header for the teammate or subagent that asks, null for the agent's own dialog.");
     expect(marker.endsWith('Terminal-only ask.\n')).toBe(true);
   });
@@ -2648,6 +2656,9 @@ describe('the factory launch contract with the sidecar', () => {
     const lost: ClaudeProcess = {
       ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000005', launchSeq: 10, pid: 4246, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 4),
     };
+    const headerOff: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000006', launchSeq: 11, pid: 4247, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 5),
+    };
     /* A tool label and an agent's name at their bound, which the sidecar's
        max_length takes. */
     const label = `Claude Docs — ${'Create doc, tab, or comment '.repeat(8)}`;
@@ -2656,21 +2667,27 @@ describe('the factory launch contract with the sidecar', () => {
       polled_at: '2026-12-06T09:30:05.000Z',
       sessions: [
         agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' },
-          { dialog: { dialog: 'permission', tool: label, agent }, shape: null, lost: false }, null),
+          { dialog: { dialog: 'permission', tool: label, agent, header_shown: true }, shape: null, lost: false }, null),
         agentViewSession(unlisted, null, { dialog: null, shape: null, lost: false }, null),
         /* A dialog the session posted on its last poll, redrawn while its row lags. */
         agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null },
-          { dialog: { dialog: 'unreadable', tool: null, agent: null }, shape: { title: ' Bash command', question: null }, lost: false },
+          { dialog: { dialog: 'unreadable', tool: null, agent: null, header_shown: false }, shape: { title: ' Bash command', question: null }, lost: false },
           { title: ' Bash command', question: ' Do you want to proceed?' }),
         agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined, null),
         agentViewSession(lost, { pid: lost.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: null, shape: null, lost: true }, null),
+        /* A tall dialog whose header is off the top, so its null agent says
+           nothing of whose dialog it is. */
+        agentViewSession(headerOff, { pid: headerOff.pid, status: 'waiting', waitingFor: 'permission prompt' },
+          { dialog: { dialog: 'permission', tool: 'Bash', agent: null, header_shown: false }, shape: null, lost: false }, null),
       ],
     } satisfies AgentViewRequest;
     expect(body.sessions[0].screen?.tool).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
     expect(body.sessions[0].screen?.agent).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
-    expect(body.sessions[2].screen).toEqual({ dialog: 'unreadable', tool: null, agent: null });
+    expect(body.sessions[0].screen?.header_shown).toBe(true);
+    expect(body.sessions[2].screen).toEqual({ dialog: 'unreadable', tool: null, agent: null, header_shown: false });
     expect('screen' in body.sessions[3]).toBe(false);
-    expect(body.sessions.map(session => session.screen_lost)).toEqual([undefined, undefined, undefined, undefined, true]);
+    expect(body.sessions[5].screen).toEqual({ dialog: 'permission', tool: 'Bash', agent: null, header_shown: false });
+    expect(body.sessions.map(session => session.screen_lost)).toEqual([undefined, undefined, undefined, undefined, true, undefined]);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
@@ -2683,6 +2700,8 @@ describe('the factory launch contract with the sidecar', () => {
       'pairs += [(AgentViewRow, s["row"]) for s in body["sessions"] if s["row"] is not None]',
       'pairs += [(AgentViewScreen, s["screen"]) for s in body["sessions"] if s.get("screen") is not None]',
       'assert [s.screen.model_dump() if s.screen else None for s in poll.sessions] == [s.get("screen") for s in body["sessions"]]',
+      '# A reading without header_shown, as an older desktop sends, reads as a header on the screen.',
+      'assert AgentViewScreen.model_validate({"dialog": "permission", "tool": "Bash", "agent": None}).header_shown is True',
       '# The sidecar tells a left-out screen from a null one, and a lost screen from a read with no dialog.',
       'assert ["screen" in s.model_fields_set for s in poll.sessions] == ["screen" in s for s in body["sessions"]]',
       'assert [s.screen_lost for s in poll.sessions] == [s.get("screen_lost", False) for s in body["sessions"]]',
@@ -2697,7 +2716,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
     /* The reasons a Replace ask's proposal names, which the card and the Inbox's row say. */
     expect([...REPLACE_REASONS].sort()).toEqual(replaceReasons.sort());
-    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt, unreadable.spawnedAt, unread.spawnedAt, lost.spawnedAt]);
+    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt, unreadable.spawnedAt, unread.spawnedAt, lost.spawnedAt, headerOff.spawnedAt]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the sidecar stop protocol and every stop row label', () => {

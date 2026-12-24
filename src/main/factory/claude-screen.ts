@@ -240,10 +240,18 @@ export type { ScreenBlocker };
  *   "general-purpose" for a subagent's, or for the same header drawn in two
  *   columns at 29 columns, " Edit    · from the worker3" over " file
  *   agent", or with only its last words wrapped under the agent's column,
- *   " Edit file · from the worker3" over "           agent". A key hint the
- *   header sets off by two blanks or more is never part of the name. It is
- *   null for the agent's own dialog, and when the header is
- *   off the screen. Over a box, only this dialog reads: tray-send.ts presses
+ *   " Edit file · from the worker3" over "           agent". A title whose
+ *   column broke a word, as "comma" over "nd", reads as the header whose
+ *   words it holds with blanks dropped. A key hint beside the header is
+ *   never part of the name: the name's words end at two blanks or at a word
+ *   that starts a key hint, as "ctrl+x", even one blank from the name's
+ *   column, and the rows a one-row header's long hint wraps onto, right of
+ *   the header's own words, belong to the header. It is null for the agent's
+ *   own dialog, and when the header is off the screen. `header_shown` says
+ *   which: true when the header shows (under the dialog's rule, or as a
+ *   header Factory knows), false when it is off the screen, when it holds
+ *   " · from" but no name that reads, as one cut with "…", and always for
+ *   `unreadable`. Over a box, only this dialog reads: tray-send.ts presses
  *   Cowork's own words out from under any other over a box that holds
  *   text, and a dialog over a box that just emptied takes the box's place
  *   a moment later, where it reads as any dialog in the box's place does.
@@ -270,7 +278,11 @@ export type { ScreenBlocker };
  *   after the teammate's own dialog closed, so it reads null too.
  * The dialog's shape (readDialogShape), its first row and the row over its
  * first choice, tells agent-list.ts whether an `unreadable` reading is a
- * redraw of the dialog it last posted (sameDialogShape).
+ * redraw of the dialog it last posted (sameDialogShape). A view Claude Code
+ * draws over the whole screen, Ctrl+O's transcript view, hides any dialog
+ * under it (coveringViewShows), so agent-list.ts posts no reading of it:
+ * its rule with its banner as the only text under it, on one row or wrapped
+ * onto more in a narrow window.
  *
  * What the screen says of the writer's turn (readScreenTurn), for the send's
  * screen read (TraySendRequest.screen), only on a positive sign:
@@ -556,22 +568,40 @@ interface QuestionTool {
   readonly tool: string;
 }
 
+/* The word that starts the key hint Claude Code sets beside a dialog's
+   header, a key chord as a background subagent's "ctrl+x" in "ctrl+x r to
+   report unwanted prompt", or "ctrl+" when the row's end cut the chord
+   (PERMISSION_DIALOG.keyHint). A bare key's name, as "esc", "tab", "enter"
+   or "↑", starts no such hint and can be an agent's name, so it counts as
+   one of the agent's words. */
+const KEY_HINT_WORD = String.raw`(?:ctrl|shift)\+\S*`;
+
 /* Claude Code's tool permission dialog as 2.1.355 draws it in the box's
    place (readScreenDialog): its header one blank in, as " Tool use" or
    " Bash command", with " · from the worker3 agent" after it for a
    teammate's or a subagent's, as " · from the general-purpose agent", and
-   on the same row a key hint set off by blanks, as "ctrl+x r to report
-   unwanted prompt" (`header`, whose second group is the agent's name). A
+   on the same row a key hint set off by two blanks or more, or by one blank
+   when the hint starts with a key chord (KEY_HINT_WORD), as "ctrl+x r to report
+   unwanted prompt" (`header`, whose second group is the agent's name, its
+   third the blanks before the hint and its fourth the hint). A hint too
+   long for its row would wrap onto the rows under it, right of the
+   header's own words, and those rows belong to the header (headerOf). A
    window too narrow for that row, as 29 columns, draws the header in two
    columns instead, the title's words down the first and the agent's words
-   down the second, which starts at the same column on each row and sits two
-   blanks or more right of the title's first row (`headerColumns`, read by
-   headerOf), as " Edit    · from the worker3" over " file    agent". A
-   window a few columns too narrow keeps the title whole and wraps only the
-   agent's last words, under the column one blank right of the title
-   (`headerAgentWrap`), as " Edit file · from the worker3" over
+   down the second, which starts at the same column on each row and sits
+   two blanks or more right of the title's first row
+   (`headerColumns`, read by headerOf), as " Edit    · from the worker3"
+   over " file    agent", or " Bash   · from" over " comma  the" when the
+   agent's column is narrower still. A word too long for its column breaks
+   where the column ends, as "comma" over "nd", so a title reads as a header
+   Factory knows when its words, blanks dropped, are that header's
+   (knownTitle). A window a few columns too narrow keeps the title whole and
+   wraps only the agent's last words, under the column one blank right of
+   the title (`headerAgentWrap`), as " Edit file · from the worker3" over
    "           agent". The agent's words on each row run to the first two
-   blanks (`agentWords`), so a key hint is none of them. Then
+   blanks (`agentWords`) or to the first word of a key hint (`keyHint`), so
+   a key hint is none of them, even one blank from the agent's column, as
+   " Bash     · from the ctrl+x" over " command  general-". Then
    comes its question with its first numbered choice under it, the
    selection cursor on it or not. The question is the asking row nearest
    over that choice (questionRowOf), since a tall dialog's content rows can
@@ -623,11 +653,13 @@ interface QuestionTool {
    dialog's one blank, which tells the dialogs apart even when a tall
    AskUserQuestion's "Ask · Proceed" row went off the top. */
 const PERMISSION_DIALOG = {
-  header: /^ (\S.*?)(?: · from the (.+?) agent)?(?: {2,}\S.*)?$/u,
-  headerColumns: /^ (\S.*?) {2,}(· from the\b.*)$/u,
+  header: new RegExp(`^ (\\S.*?)(?: · from the (.+?) agent)?(?:( {2,}| (?=${KEY_HINT_WORD}(?: |$)))(\\S.*))?$`, 'u'),
+  headerColumns: /^ (\S.*?) {2,}(· from\b.*)$/u,
   headerAgentWrap: /^ (\S.*?) (· from the\b.*)$/u,
   agentWords: /^\S+(?: \S+)*/u,
+  keyHint: new RegExp(`^${KEY_HINT_WORD}$`, 'u'),
   agent: /^· from the (.+) agent$/u,
+  fromAgent: / · from\b/u,
   question: /^ Do you want to proceed\?$/u,
   toolQuestion: /^ Do you want to \S.*\?$/u,
   questionStart: /^ Do you want to\b/u,
@@ -707,6 +739,32 @@ const MCP_PANEL_VIEWS = {
     [/^ {2}\S/u, /^ {2}MCP server$/u, /^ {2}Status: +\S/u],
     [/^ {2}Tools for \S/u, /^ {2}\d+ tools?(?: · \S.*)?$/u],
   ] as readonly (readonly RegExp[])[],
+} as const;
+
+/* The banner of the view Claude Code 2.1.355 draws over the whole screen,
+   over a pending dialog too, alone under the view's rule
+   (coveringViewShows). Ctrl+O's transcript view draws the transcript, a
+   rule, and under it "  Showing detailed transcript · ctrl+o to toggle ·
+   ctrl+e to show all", with the turn's status before it, as "working · ",
+   and "verbose" set off at the row's end once the turn ends (the both-ways
+   recording r01-transcript-prose, frames 291 to 313, at 120 columns). The
+   banner's first row starts two blanks in (`first`). A window narrower than
+   the banner's 69 or 79 columns wraps it at its blanks onto the rows under
+   it, so the banner reads with its rows joined by a blank, each less the
+   word set off at its end (`mode`), as "verbose": the turn's status,
+   "Showing detailed transcript", and one key hint or more, each a key chord
+   and the words of what it does, as "ctrl+o to toggle" (`banner`), so a
+   hint that says something else, as after Ctrl+E, reads too. A dialog's
+   rows under the banner hold its question's "?" and its numbered choices,
+   which no hint's words do, and coveringViewShows also takes no row that
+   marks a dialog (DIALOG_MARKERS), as "Esc to cancel", so the banner never
+   hides a dialog readScreenDialog would read. It is the only such view the recordings pin:
+   none opens Ctrl+T's task list, and a slash command's panel needs the
+   input box to type in, which a pending dialog has taken. */
+const TRANSCRIPT_VIEW = {
+  first: /^ {2}\S/u,
+  mode: /(?<=\S) {2,}\p{L}+$/u,
+  banner: /^(?:\p{L}+ · )?Showing detailed transcript(?: · (?:ctrl|shift)\+\S+ to \p{L}+(?: \p{L}+)*)+$/u,
 } as const;
 
 /* A run of `text` with the attributes given. */
@@ -1170,10 +1228,24 @@ interface DialogHeader {
   readonly rows: number;
 }
 
-/* Whether `title` is a header Factory knows (PERMISSION_DIALOG.headerTools
-   or "Tool use"), or the first words of one. */
+/* The headers Factory knows: those PERMISSION_DIALOG.headerTools names a
+   tool for, and "Tool use". */
+const KNOWN_TITLES: readonly string[] = [...PERMISSION_DIALOG.headerTools.keys(), PERMISSION_DIALOG.toolUse];
+
+/* Whether `title` is a header Factory knows (KNOWN_TITLES), or the first
+   words of one. */
 function startsKnownTitle(title: string): boolean {
-  return [...PERMISSION_DIALOG.headerTools.keys(), PERMISSION_DIALOG.toolUse].some((known) => known === title || known.startsWith(`${title} `));
+  return KNOWN_TITLES.some((known) => known === title || known.startsWith(`${title} `));
+}
+
+/* The header Factory knows (KNOWN_TITLES) whose words, blanks dropped, are
+   `title`'s, or null. A two-column header's title column breaks a word too
+   long for it where the column ends, as " Bash   · from" over " comma  the"
+   over " nd", and columnsHeaderOf joins the title's rows with a blank, so
+   "Bash comma nd" is "Bash command". */
+function knownTitle(title: string): string | null {
+  const compact = (words: string) => words.replaceAll(' ', '');
+  return KNOWN_TITLES.find((known) => compact(known) === compact(title)) ?? null;
 }
 
 /* The header that starts a dialog's rows of text (`shown`), on one row or in
@@ -1185,11 +1257,18 @@ function startsKnownTitle(title: string): boolean {
    file · from the worker3" over "           agent" (columnsHeaderOf). That
    one-blank form counts only for a title Factory knows (startsKnownTitle)
    whose agent's words end in "agent", and otherwise the first row reads as
-   a header on one row, as it did before the agent's words wrapped. */
+   a header on one row, as it did before the agent's words wrapped. A key
+   hint on a one-row header that wraps onto the rows under it, right of the
+   header's own words (hintRows), takes those rows too, as a background
+   subagent's " Tool use · from the general-purpose agent   ctrl+x r to"
+   over "report unwanted" right of "agent", so the MCP tool's row is the
+   row after them. */
 function headerOf(shown: readonly string[]): DialogHeader {
   const first = shown[0] ?? '';
   const row = PERMISSION_DIALOG.header.exec(first);
-  const oneRow: DialogHeader = { title: row?.[1] ?? '', agent: row?.[2] ?? null, rows: 1 };
+  const [gap, hint] = [row?.[3], row?.[4]];
+  const rows = gap === undefined || hint === undefined ? 1 : 1 + hintRows(shown, first.length - gap.length - hint.length);
+  const oneRow: DialogHeader = { title: row?.[1] ?? '', agent: row?.[2] ?? null, rows };
   const columns = PERMISSION_DIALOG.headerColumns.exec(first);
   if (columns) return columnsHeaderOf(shown, columns[1], first.length - columns[2].length);
   if (oneRow.agent !== null) return oneRow;
@@ -1199,21 +1278,41 @@ function headerOf(shown: readonly string[]): DialogHeader {
   return header.agent === null ? oneRow : header;
 }
 
+/* How many rows under a one-row header hold the words its key hint wrapped
+   onto them: each row whose text starts right of the header's own words,
+   which end at column `end`, past the blank after them. A row of the
+   dialog's own starts one blank in, under the header's title. */
+function hintRows(shown: readonly string[], end: number): number {
+  let y = 1;
+  while (y < shown.length && shown[y].length > end + 1 && shown[y].slice(0, end + 1).trim() === '') y += 1;
+  return y - 1;
+}
+
 /* A header in two columns whose title starts with `title` and whose agent's
    column starts at column `at` on each row. Each row from the first holds
    the next of the title's words left of that column and the next of the
    agent's words from it on, until the agent's words end in "agent". The
    agent's words on a row start at the column and run to the first two
-   blanks (PERMISSION_DIALOG.agentWords), so a key hint the row sets off by
-   blanks, as a background subagent's "ctrl+x r to report unwanted prompt",
-   is none of them, and a row whose column starts with a blank holds none.
+   blanks (PERMISSION_DIALOG.agentWords) or to the first word of a key hint
+   (PERMISSION_DIALOG.keyHint), so a key hint the row sets off by blanks, as
+   a background subagent's "ctrl+x r to report unwanted prompt", is none of
+   them, even one blank from them, and a row whose column starts with a
+   blank holds none.
    A row whose text runs across the column, as the dialog's first row of
    content, ends the header, and so does a row with none of the agent's
-   words before they end. A row after they end that holds only a title word
-   still belongs to the header while the title it makes starts a header
-   Factory knows (startsKnownTitle). */
+   words before they end, unless it holds a title word. A row that holds
+   only a title word, before the agent's words end or after, still belongs
+   to the header while the title it makes starts a header Factory knows
+   (startsKnownTitle), as " Edit    · from the worker3" over " file" when
+   the agent's column draws no more words there. Rows under it in the
+   agent's column, as "          see notes.txt", join the agent's words,
+   which then never end in "agent" and name no agent. */
 function columnsHeaderOf(shown: readonly string[], title: string, at: number): DialogHeader {
-  const agentAt = (row: string) => PERMISSION_DIALOG.agentWords.exec(row.slice(at))?.[0] ?? '';
+  const agentAt = (row: string) => {
+    const words = (PERMISSION_DIALOG.agentWords.exec(row.slice(at))?.[0] ?? '').split(' ');
+    const hint = words.findIndex((word) => PERMISSION_DIALOG.keyHint.test(word));
+    return (hint === -1 ? words : words.slice(0, hint)).join(' ');
+  };
   const titles = [title];
   const agent = [agentAt(shown[0] ?? '')];
   let y = 1;
@@ -1223,7 +1322,8 @@ function columnsHeaderOf(shown: readonly string[], title: string, at: number): D
     const left = row.slice(0, at).trim();
     const right = agentAt(row);
     const agentEnded = PERMISSION_DIALOG.agent.test(agent.join(' '));
-    if (agentEnded ? right !== '' || !startsKnownTitle([...titles, left].join(' ')) : right === '') break;
+    const titleWord = left !== '' && startsKnownTitle([...titles, left].join(' '));
+    if (agentEnded ? right !== '' || !titleWord : right === '' && !titleWord) break;
     if (left !== '') titles.push(left);
     if (right !== '') agent.push(right);
   }
@@ -1255,22 +1355,28 @@ function mcpToolOf(row: string): string | undefined {
    rows don't show one. Each rule that reads the question reads it with its
    wrapped rows joined (questionAt). `overText` says the rows sit over an
    input box that holds text, where the header-off rules never apply. The
-   agent counts only where the header shows: under a rule, or as a header
-   that names its tool or reads "Tool use". */
-function readPermissionDialog(dialog: DialogRows, overText: boolean): AgentViewScreen | null {
+   header shows under a rule, or as a header Factory knows (knownTitle);
+   the agent counts only there. `header_shown` says the header showed and
+   its agent reads: a header row that holds " · from" (`fromAgent`) but
+   names no agent headerOf can read, as one cut with "…" or one whose
+   agent's words never end in "agent", posts it false, so its null agent
+   says the name couldn't be read, not that the dialog is the agent's
+   own. */
+function readPermissionDialog(dialog: DialogRows, overText: boolean): ScreenDialog | null {
   const { rows, ruled } = dialog;
   if (rows.some((row) => PERMISSION_DIALOG.askUserQuestion.test(row))) return null;
   const shownRows = rows.filter((row) => row !== '');
   const header = headerOf(shownRows);
-  const { title } = header;
-  const named = PERMISSION_DIALOG.headerTools.get(title) ?? null;
-  const headerShows = ruled || named !== null || title === PERMISSION_DIALOG.toolUse;
+  const title = knownTitle(header.title);
+  const named = title === null ? null : PERMISSION_DIALOG.headerTools.get(title) ?? null;
+  const headerShows = ruled || title !== null;
   const headerOff = !overText && !headerShows;
   const asks = (asked: string) => PERMISSION_DIALOG.question.test(asked)
     || (named !== null && PERMISSION_DIALOG.toolQuestion.test(asked))
     || (headerOff && PERMISSION_DIALOG.questionTools.some(({ words }) => words.test(asked)));
   const question = questionRowOf(dialog, asks);
   if (question === -1) return null;
+  const agentUnread = header.agent === null && PERMISSION_DIALOG.fromAgent.test(shownRows[0] ?? '');
   const mcpTool = title === PERMISSION_DIALOG.toolUse ? mcpToolOf(shownRows[header.rows] ?? '') : undefined;
   const shown = PERMISSION_DIALOG.thisTool.exec(rows[question - 1] ?? '')?.[1];
   const thisTool = shown === undefined ? undefined : PERMISSION_DIALOG.toolUseTools.get(shown) ?? shown;
@@ -1278,6 +1384,7 @@ function readPermissionDialog(dialog: DialogRows, overText: boolean): AgentViewS
     dialog: 'permission',
     tool: named ?? mcpTool ?? thisTool ?? (headerOff ? headerOffTool(dialog, question) : null),
     agent: headerShows ? header.agent : null,
+    header_shown: headerShows && !agentUnread,
   };
 }
 
@@ -1304,12 +1411,21 @@ function agentDialogOf(screen: ScreenSnapshot): AgentDialog | null {
   return last !== undefined && DIALOG_OVER_EMPTIED_BOX.test(last) ? { dialog, place: 'over_emptied_box' } : null;
 }
 
+/* What readScreenDialog reads: the dialog as the agent-view poll posts it,
+   always with whether its header shows (`header_shown`, false for
+   `unreadable`). */
+export interface ScreenDialog extends AgentViewScreen {
+  readonly header_shown: boolean;
+}
+
+const UNREADABLE: ScreenDialog = { dialog: 'unreadable', tool: null, agent: null, header_shown: false };
+
 /* What dialog blocks the agent on the screen, under the module header's
    rules, or null when none does. Over a box, only a permission dialog
    reads. Over a box that just emptied, a dialog whose rule went off the
    top took every row over the box, so the header-off rules apply there as
    they do with no box; over a box that holds text they never do. */
-export function readScreenDialog(screen: ScreenSnapshot): AgentViewScreen | null {
+export function readScreenDialog(screen: ScreenSnapshot): ScreenDialog | null {
   const found = agentDialogOf(screen);
   if (!found) return null;
   const { dialog, place } = found;
@@ -1321,7 +1437,22 @@ export function readScreenDialog(screen: ScreenSnapshot): AgentViewScreen | null
   const title = dialog.rows.find((row) => row !== '');
   if (dialog.ruled && title !== undefined && PANEL_TITLES.some((marker) => marker.test(title))) return null;
   if (showsMcpPanelView(dialog)) return null;
-  return dialog.rows.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row))) ? { dialog: 'unreadable', tool: null, agent: null } : null;
+  return dialog.rows.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row))) ? UNREADABLE : null;
+}
+
+/* Whether the screen shows a view Claude Code draws over the whole screen,
+   which hides any dialog that blocks the agent (TRANSCRIPT_VIEW): the rows
+   of text under the lowest rule row are the view's banner and nothing
+   else, on one row or wrapped onto more. A dialog drawn under the banner
+   adds rows of its own there, one of them a row that marks a dialog
+   (DIALOG_MARKERS), or a rule of its own under it, so the banner never
+   hides a dialog that shows. */
+export function coveringViewShows(screen: ScreenSnapshot): boolean {
+  const { rows, ruled } = rowsUnderLowestRule(screen.rows.map(plain), screen.cols);
+  const shown = rows.filter((row) => row !== '');
+  if (!ruled || !TRANSCRIPT_VIEW.first.test(shown[0] ?? '')) return false;
+  if (shown.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row)))) return false;
+  return TRANSCRIPT_VIEW.banner.test(shown.map((row) => row.replace(TRANSCRIPT_VIEW.mode, '').trim()).join(' '));
 }
 
 /* What tells one dialog from another across its redraws, for agent-list.ts's

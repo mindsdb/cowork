@@ -4011,6 +4011,15 @@ export interface AgentViewScreen {
      worker3 agent"; null for the agent's own dialog, when the header is off
      the screen, and always for `unreadable`. */
   readonly agent: string | null;
+  /* Whether the dialog's header row, the tool's title row that carries
+     " · from the worker3 agent" for another agent's dialog, was on the
+     screen, so `agent` was read off it. false when the header is off the
+     top, as for a dialog taller than a short window, or when it holds
+     " · from" but no name desktop main can read, as one cut with "…", where
+     a null `agent` says only that the name couldn't be read, not that the
+     dialog is the agent's own; false always for `unreadable`. Desktop main sends it on
+     every reading; the sidecar reads a reading without it as true. */
+  readonly header_shown?: boolean;
 }
 
 export interface AgentViewSession {
@@ -4033,7 +4042,9 @@ export interface AgentViewSession {
      `unreadable` reading, a dialog of another shape included, posts null.
      null: desktop main read the screen and no dialog that blocks the agent
      shows, or, with screen_lost, the tab has no screen to read. Left out:
-     this one read timed out or threw, and the sidecar keeps its last
+     this one read timed out or threw, or Claude Code's transcript view,
+     which it draws over the whole screen, hid any dialog under it
+     (claude-screen.ts's coveringViewShows), and the sidecar keeps its last
      reading. */
   readonly screen?: AgentViewScreen | null;
   /* true, with a null screen: the tab has no screen to read for as long as

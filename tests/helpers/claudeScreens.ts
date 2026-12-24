@@ -421,10 +421,18 @@ export function suggestionScreen(size: SuggestionSize, state: SuggestionState): 
    100x24, Bash dialogs taller than the screen whose rules quote " — " in
    single quotes, " … touch 'tall — 1.txt', … commands in", and offer
    Claude Code 2.1.355's newer words, " Yes, and don’t ask again for: git
-   commit *". */
+   commit *".
+
+   The both-ways measurement's recording r01-transcript-prose of 22 Dec
+   2026, cut at the frame end where the input box shows again:
+   `transcript-view`, Ctrl+O's transcript view over a turn that runs `sleep
+   8` and then answers, its banner under its rule, "  working · Showing
+   detailed transcript · ctrl+o to toggle · ctrl+e to show all", and once
+   the turn ended "  Showing detailed transcript · ctrl+o to toggle · ctrl+e
+   to show all" with "verbose" at the row's end. */
 export type DialogRecording = 'mcp-permission-held' | 'mcp-permission-write' | 'mcp-permission-rui' | 'bash-permission' | 'elicitation'
   | 'askuserquestion-proceed' | 'unknown-headers' | 'tall-write-edit' | 'tall-bash' | 'slash-panels-idle' | 'slash-panels-busy'
-  | 'overwrite' | 'mcp-panel-views' | 'narrow-wrap' | 'narrow-long-names' | 'teammate' | 'tall-bash-emdash';
+  | 'overwrite' | 'mcp-panel-views' | 'narrow-wrap' | 'narrow-long-names' | 'teammate' | 'tall-bash-emdash' | 'transcript-view';
 export type DialogSize = '120x32' | '100x24' | '60x24' | '40x30' | '29x30';
 
 /* Each case's frame end in its recording, at each size it was recorded at. */
@@ -462,6 +470,10 @@ export const DIALOG_OFFSETS = {
   },
   /* The rule that quotes " — ", and the rule in the newer words. */
   tallBashEmdash: { quoted: 18066, newerWords: 39075 },
+  /* The running turn's last frame before Ctrl+O, the view's first frame
+     over the running turn, and its last frame once the turn ended (r01
+     frames 290, 291 and 313). */
+  transcriptView: { before: 16904, working: 17577, done: 21226 },
 } as const;
 
 /* A dialog recording's bytes, and its screen at the end or at `offset`. */
