@@ -260,6 +260,18 @@ describe('ArtifactInlinePreview', () => {
     }));
   });
 
+  it('retries a failed preview when the same artifact returns to view', async () => {
+    loadHtmlPreview.mockRejectedValueOnce(new Error('Could not load the draft.'));
+    render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+    setInView(true);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the draft.');
+    setInView(false);
+    setInView(true);
+    await frameShown();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(loadHtmlPreview).toHaveBeenCalledTimes(2);
+  });
+
   it('says why when the page cannot be loaded', async () => {
     loadHtmlPreview.mockRejectedValue(Object.assign(new Error('Could not load the draft.'), { stage: 'draft' }));
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
