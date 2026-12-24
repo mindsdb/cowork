@@ -8,7 +8,7 @@ const BOARDS = [
   { name: 'Lib-FindingsDoc-Linear', view: 'library', state: 'synced', height: 920 },
   { name: 'Lib-FindingsDoc-Local', view: 'library', state: 'local', height: 920 },
   { name: 'Lib-FindingsDoc-Clash', view: 'library', state: 'conflict', height: 1300 },
-  { name: 'Lib-Linear-SyncStates', view: 'states', state: 'synced', height: 1346 },
+  { name: 'Lib-Linear-SyncStates', view: 'states', state: 'synced', height: 1868 },
 ] as const;
 
 const output = process.env.FINDINGS_SHOTS ?? resolve(__dirname, '../../test-results/findings-document');
@@ -28,19 +28,22 @@ for (const { name, view, state, height } of BOARDS) {
       await expect(card).toContainText(title);
       await expect(card).toContainText('On Linear with NW-128');
       await expect(card).toContainText('Last changed by Build, 10:52 AM');
-      await expect(card).toContainText('In step');
+      await expect(card).toContainText('Synced');
       const sections = page.locator('.factory-wi-findings__sections');
       await expect(sections.getByRole('button', { name: 'Decisions 3' })).toBeVisible();
       await expect(sections.getByRole('button', { name: 'Change log 3' })).toBeVisible();
       await expect(sections.getByRole('button', { name: 'Build’s findings 2' })).toBeVisible();
     } else if (view === 'states') {
       await expect(page.getByRole('heading', { name: 'The Linear chip' })).toBeVisible();
-      await expect(page.locator('.library-findings-sync')).toHaveCount(5);
-      await expect(page.locator('.factory-wi-findings__row')).toHaveCount(5);
-      await expect(page.locator('.library-findings-sync').filter({ hasText: 'Linear has a newer version' })).toBeVisible();
+      for (const place of ['.library-linear-sync', '.factory-wi-findings__row']) {
+        await expect(page.locator(place)).toHaveCount(6);
+        for (const word of ['Synced', 'Syncing', 'Outdated', 'Sync failed', 'Not synced']) {
+          await expect(page.locator(place).getByText(word, { exact: true })).toBeVisible();
+        }
+      }
     } else {
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible({ timeout: 35_000 });
-      await expect(page.locator('.library-findings-sync')).toContainText(state === 'local' ? 'Only in the Library' : 'NW-128');
+      await expect(page.locator('.library-linear-sync')).toContainText(state === 'local' ? 'Only in the Library' : 'NW-128');
       const link = page.getByText('Open in Linear', { exact: true });
       if (state === 'local') await expect(link).toHaveCount(0);
       else await expect(link).toBeVisible();
@@ -59,7 +62,7 @@ for (const { name, view, state, height } of BOARDS) {
     if (view === 'card') {
       await page.locator('.factory-wi-findings__row').click();
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-      await expect(page.locator('.library-findings-sync')).toContainText('NW-128');
+      await expect(page.locator('.library-linear-sync')).toContainText('NW-128');
     }
     if (!boardRoot) return;
     const current = join(boardRoot, 'round-nosw', name + '.dc.html');

@@ -83,8 +83,14 @@
 .factory-library-row .factory-row__name {
   flex: 1 1 auto;
 }
+/* Nothing here is text to cut, and a cut would take the badge's focus ring.
+   A row with neither a badge nor a button leaves no gap for them. */
 .factory-library-row .factory-row__context {
   flex: none;
+  overflow: visible;
+}
+.factory-library-row .factory-row__context:empty {
+  display: none;
 }
 .factory-library-row__text {
   display: flex;
@@ -124,6 +130,18 @@
   align-items: center;
   gap: 6px;
 }
+/* The Linear badge stands 18px from the kind chip: this and the line's gap. */
+.factory-library-row__actions:has(.factory-sync-chip) {
+  margin-right: 8px;
+}
+/* The "⋯" button's place at the row's end, above the title button. */
+.factory-library-row__menu {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  width: 28px;
+}
 /* One chip column, so every row's kind chip starts at the same x. */
 .factory-library-row .factory-row__chips {
   width: 132px;
@@ -140,6 +158,57 @@
   width: 190px;
   white-space: nowrap;
 }
+/* A narrow list. The fixed parts of a row with a badge take 404px: 44 of
+   padding, 28 for the unread dot and the book, 132 for the chip, 112 for the
+   time, 28 for the menu, and six 10px gaps. The badge and its margin take
+   about 115px in English and 235px in German, the longest, so from 720px
+   down the badge drops its word and takes 48px. The reminders view adds 78px
+   of time and about 86px of Remind now, so its limit is 880px.
+   Without the word, a row with a badge still needs 452px, 16px more for each
+   folder above it, and about 616px in the reminders view. Before its title runs out of room and the row
+   pushes its time and menu out of their columns, every row's kind chip keeps
+   only its icon, which gives 102px back. A screen reader still hears both
+   words. */
+.factory-library__groups {
+  container: factory-library-list / inline-size;
+}
+@container factory-library-list (max-width: 720px) {
+  .factory-library-row .factory-sync-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+@container factory-library-list (max-width: 880px) {
+  .factory-library-row--reminder .factory-sync-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+@container factory-library-list (max-width: 540px) {
+  .factory-library-row .factory-row__chips {
+    width: 30px;
+  }
+  .factory-library-row .factory-kind-chip > span[aria-hidden="true"] {
+    display: none;
+  }
+}
+@container factory-library-list (max-width: 700px) {
+  .factory-library-row--reminder .factory-row__chips {
+    width: 30px;
+  }
+  .factory-library-row--reminder .factory-kind-chip > span[aria-hidden="true"] {
+    display: none;
+  }
+}
+
 /* The list's top and bottom lines: the first group bar draws a line under
    the pills row, and the list's last row a line under itself, in the line
    between rows. */

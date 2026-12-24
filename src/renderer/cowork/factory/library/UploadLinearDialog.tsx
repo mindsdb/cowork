@@ -43,8 +43,9 @@ export function UploadLinearDialog({ page, onClose, onLinked }: {
       if (ctl.signal.aborted) return;
       if (state.destination && state.state !== 'needs_consent' && state.state !== 'local' && state.state !== 'stopped') afterLink.current();
       else {
-        // An approval that stopped before its first upload opens on the destination it named.
-        if (state.state === 'needs_consent') setSelected(picked => picked ?? state.destination);
+        // A stopped page opens on its earlier destination, and an approval that stopped before its first upload on the
+        // one it named.
+        if (state.destination) setSelected(picked => picked ?? state.destination);
         setReady(true);
       }
     }).catch(reason => { if (!ctl.signal.aborted) setError(uploadProblem(reason, 'dialog')); });
