@@ -35,25 +35,26 @@ export function createAskBeforeStore(file: string, io: Pick<typeof fs, 'readFile
   };
 }
 
-// "Show the orb while acting" (the action orb), kept the same way in a file of its own: off unless turned on (the
-// owner: "hide the cursor/orb"). The file is written only by the switch, so one that says on was turned on by the
-// person and stays on; no file, or anything else in it, is off. What is written is one of two fixed texts, never what
-// the window sent.
-const SHOW_ORB_ON = '{"on":true}';
-const SHOW_ORB_OFF = '{"on":false}';
+// An on/off switch kept the same way in a file of its own, off unless turned on: "Show the orb while acting" (the
+// action orb; the owner: "hide the cursor/orb") and "Ask before Anton uses the screen" (the owner: Anton's desktop work
+// waits for a quiet moment and takes the screen without asking, unless this is on). The file is written only by the
+// switch, so one that says on was turned on by the person and stays on; no file, or anything else in it, is off. What
+// is written is one of two fixed texts, never what the window sent.
+const SWITCH_ON = '{"on":true}';
+const SWITCH_OFF = '{"on":false}';
 
-export function createShowOrbStore(file: string, io: Pick<typeof fs, 'readFileSync' | 'writeFileSync'> = fs) {
+export function createSwitchStore(file: string, io: Pick<typeof fs, 'readFileSync' | 'writeFileSync'> = fs) {
   let current: boolean | null = null;
   return {
     get(): boolean {
       if (current === null) {
-        try { current = io.readFileSync(file, 'utf8').trim() === SHOW_ORB_ON; } catch { current = false; }
+        try { current = io.readFileSync(file, 'utf8').trim() === SWITCH_ON; } catch { current = false; }
       }
       return current;
     },
     set(on: boolean): void {
       current = on === true;
-      try { io.writeFileSync(file, current ? SHOW_ORB_ON : SHOW_ORB_OFF, { mode: 0o600 }); } catch { /* kept for this run */ }
+      try { io.writeFileSync(file, current ? SWITCH_ON : SWITCH_OFF, { mode: 0o600 }); } catch { /* kept for this run */ }
     },
   };
 }

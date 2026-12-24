@@ -1197,12 +1197,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         // Anton wrote the words to type; the planner only places them.
         const goal = text ? `${request}. Type exactly this text, as given: ${text}` : request;
         /* Anton is the person's agent: its desktop work never waits on a call (the owner, after the 22:01 call, where
-           three requests waited on a question with no call to ask it). Main's background lane still guards the screen:
-           never while the person types (it waits for a quiet moment, else says they're busy), one driver at a time,
-           and a stop or a new epoch ends it. Its result goes back to Anton, with or without a call. */
-        const consented = true;
-        const out = await runPlan({ goal, app: '', nav, plan, group: groupId ? { id: groupId, epoch: groups?.epoch() ?? 0 } : null, stopped: () => Boolean(run.stopped), log, background: { background: true, consented }, since: callSince?.() || 0 });
-        log?.({ intent: 'anton_do', done: Boolean(out?.done), stopped: Boolean(run.stopped || out?.stopped), consented, ...(out?.done ? {} : { why: out?.ask ? 'asked' : out?.waiting ? 'busy' : out?.cannot ? 'cannot' : out?.fallback ? 'fallback' : 'other' }) });
+           three requests waited on a question with no call to ask it). Main's background lane guards the screen: never
+           while the person types (it waits for a quiet moment, else says they're busy), one driver at a time, and a stop
+           or a new epoch ends it. It asks first only when "Ask before Anton uses the screen" is on (main reads it; the
+           owner's decision: no "take it now?" by default). Its result goes back to Anton, with or without a call. */
+        const out = await runPlan({ goal, app: '', nav, plan, group: groupId ? { id: groupId, epoch: groups?.epoch() ?? 0 } : null, stopped: () => Boolean(run.stopped), log, background: { background: true, consented: false, anton: true }, since: callSince?.() || 0 });
+        log?.({ intent: 'anton_do', done: Boolean(out?.done), stopped: Boolean(run.stopped || out?.stopped), ...(out?.done ? {} : { why: out?.ask ? 'asked' : out?.waiting ? 'busy' : out?.cannot ? 'cannot' : out?.fallback ? 'fallback' : 'other' }) });
         if (run.stopped || out?.stopped) return { ok: false, error: { code: 'stopped', message: 'Stopped by the person.' } };
         if (out?.waiting) return { ok: false, error: { code: 'busy_typing', message: 'The person is using the screen.' } };
         if (out?.ask) return { ok: false, error: { code: 'timeout', message: 'It needs the person to say something first.' } };

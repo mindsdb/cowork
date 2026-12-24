@@ -19,7 +19,7 @@ import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
-import { createAskBeforeStore, createShowOrbStore } from './computer-ask-before';
+import { createAskBeforeStore, createSwitchStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, PRESS_VERIFY_MS, registerComputerNav, voiceStepsOn } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
@@ -2033,7 +2033,8 @@ function setupIPC() {
   registerKeepAwakeHandlers();
   // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
   const computerAskBefore = createAskBeforeStore(path.join(app.getPath('userData'), 'computer-ask-before.json'));
-  const computerShowOrb = createShowOrbStore(path.join(app.getPath('userData'), 'computer-show-orb.json'));
+  const computerShowOrb = createSwitchStore(path.join(app.getPath('userData'), 'computer-show-orb.json'));
+  const computerAskAntonScreen = createSwitchStore(path.join(app.getPath('userData'), 'computer-ask-anton-screen.json'));
   // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
   const appCatalog = computerOs ? createAppCatalog(computerOs) : null;
   appCatalog?.start();
@@ -2173,6 +2174,9 @@ function setupIPC() {
     // The action orb: out of the widget orb to each voice step's target, while "Show the orb while acting" is on.
     showOrb: () => computerShowOrb.get(),
     saveShowOrb: (on) => computerShowOrb.set(on),
+    // "Ask before Anton uses the screen": off by default, Anton's desktop work waits for a quiet moment and goes.
+    askAntonScreen: () => computerAskAntonScreen.get(),
+    saveAskAntonScreen: (on) => computerAskAntonScreen.set(on),
     aim: (aim) => (computerShowOrb.get() ? computerControl.aim(aim) : Promise.resolve()),
     aimEnd: (how) => computerControl.aimEnd(how),
     // With COWORK_VOICE_STEP_MODE or COWORK_VOICE_LOOP: every press checked (the screen changed, or one pointer click

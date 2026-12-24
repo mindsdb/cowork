@@ -82,6 +82,8 @@
     "askBeforeHelp": "{agent} klickt und tippt, ohne zu fragen, außer bei dem, was du hier einschaltest. Dann fragt {agent} einmal, auf dem Bildschirm und laut.",
     "showOrbTitle": "Orb beim Handeln anzeigen",
     "showOrbHelp": "Während {agent} deinen Computer per Sprache bedient, fliegt eine kleine Kugel zu dem, was gleich angeklickt oder beschrieben wird, und zeigt, was dort passiert.",
+    "askAntonScreenTitle": "Fragen, bevor {agent} den Bildschirm nutzt",
+    "askAntonScreenHelp": "Wenn {agent} deinen Bildschirm für die eigene Arbeit braucht, wartet {agent}, bis du nicht mehr tippst, und legt dann los. Schalte dies ein, um vorher gefragt zu werden.",
     "askDelete": "Etwas löschen",
     "askBuy": "Kaufen oder bezahlen",
     "askSend": "Senden, posten oder anrufen",

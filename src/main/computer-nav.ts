@@ -205,6 +205,10 @@ export interface NavDeps {
   /** "Show the orb while acting" (Settings › Computer control), kept by main; off by default. */
   showOrb?: () => boolean;
   saveShowOrb?: (on: boolean) => void;
+  /** "Ask before Anton uses the screen" (Settings › Computer control), kept by main; off by default: Anton's desktop
+      work (run_actions with `anton`) waits for a quiet moment and takes the screen without asking. */
+  askAntonScreen?: () => boolean;
+  saveAskAntonScreen?: (on: boolean) => void;
 }
 
 /** A place the person was: the app, its front window's title, a browser's shown tab, and its desktop's Space id (contract v1.8). */
@@ -1936,7 +1940,7 @@ export function createComputerNav(deps: NavDeps) {
   /* ENG-5836 P3: the planner's actions, in order. Keys, pointer and element steps go through actBody on
      the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
-  async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false }: { background?: boolean; consented?: boolean } = {}): Promise<Record<string, unknown>> {
+  async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false, anton = false }: { background?: boolean; consented?: boolean; anton?: boolean } = {}): Promise<Record<string, unknown>> {
     const results: { id: string; status: string; error?: string; read?: string; cut?: boolean; image?: string; verified?: boolean | null; via?: string; code?: string }[] = [];
     const began = stops;
     // Phase 6, the background lane: work that needs the screen waits until the person has been idle a
@@ -1952,7 +1956,9 @@ export function createComputerNav(deps: NavDeps) {
         if (stops !== began || deps.now() >= until) return { results, waiting: true };
         await new Promise((r) => setTimeout(r, 500));
       }
-      if (!consented) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
+      // Anton's desktop work (the owner's decision): no question once the person is quiet, unless "Ask before Anton
+      // uses the screen" is on. The person's own background requests ask unless they already allowed it.
+      if (!consented && (!anton || askAntonScreen())) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
     }
     const tools = { bringToFront, goToWindow, windowStep, carryWindow, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look, ...(deps.system ? { system: deps.system } : {}) } as unknown as MainKindNav;
     let aimed = false;
@@ -2171,6 +2177,11 @@ export function createComputerNav(deps: NavDeps) {
 
   const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
   const showOrb = (): boolean => deps.showOrb?.() ?? false;
+  const askAntonScreen = (): boolean => deps.askAntonScreen?.() ?? false;
+  function setAskAntonScreen(on: boolean): boolean {
+    deps.saveAskAntonScreen?.(on);
+    return askAntonScreen();
+  }
   function setShowOrb(on: boolean): boolean {
     deps.saveShowOrb?.(on);
     return showOrb();
@@ -2318,7 +2329,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2456,6 +2467,8 @@ export function registerComputerNav(
     if (op === 'ask_before') return { ask: nav.askBefore() };
     if (op === 'show_orb') return { on: nav.showOrb() };
     if (op === 'set_show_orb') return { on: nav.setShowOrb(given.on !== false) };
+    if (op === 'ask_anton_screen') return { on: nav.askAntonScreen() };
+    if (op === 'set_ask_anton_screen') return { on: nav.setAskAntonScreen(given.on === true) };
     if (op === 'aim_stage') {
       if (given.stage === 'think' || given.stage === 'ask' || given.stage === 'look' || given.stage === 'clear') nav.aimStage(given.stage);
       return { ok: true };
@@ -2537,7 +2550,7 @@ export function registerComputerNav(
       if (!nav.v2On()) return { error: "That step wasn't one I can take." };
       const actions = (Array.isArray(given.actions) ? given.actions : []).filter((a): a is RuntimeAction => !!a && typeof a === 'object' && typeof (a as { kind?: unknown }).kind === 'string' && typeof (a as { id?: unknown }).id === 'string')
         .map((a) => ({ id: a.id.slice(0, 40), lane: 'fg' as const, kind: a.kind.slice(0, 40), ...(a.args && typeof a.args === 'object' ? { args: a.args } : {}), ...(a.target && typeof a.target === 'object' ? { target: a.target } : {}) }));
-      return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true });
+      return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true, anton: given.anton === true });
     }
     if (op === 'desktop_create') return nav.makeDesktop(typeof given.group === 'string' ? given.group.slice(0, 80) : '');
     if (op === 'desktop_remove') return nav.removeDesktop(typeof given.space === 'number' ? given.space : undefined, typeof given.group === 'string' ? given.group.slice(0, 80) : '');

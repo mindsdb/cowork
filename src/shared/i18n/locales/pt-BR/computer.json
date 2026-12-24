@@ -82,6 +82,8 @@
     "askBeforeHelp": "{agent} clica e digita sem perguntar, exceto no que você ativar aqui. Nesses casos, pergunta uma vez, na tela e em voz alta.",
     "showOrbTitle": "Mostrar o orbe ao agir",
     "showOrbHelp": "Enquanto {agent} usa seu computador por voz, um pequeno orbe voa até o que ele vai clicar ou onde vai digitar e mostra o que faz ali.",
+    "askAntonScreenTitle": "Perguntar antes de {agent} usar a tela",
+    "askAntonScreenHelp": "Quando {agent} precisa da sua tela para o próprio trabalho, ele espera você parar de digitar e então continua. Ative para que ele pergunte antes.",
     "askDelete": "Excluir algo",
     "askBuy": "Comprar ou pagar",
     "askSend": "Enviar, publicar ou ligar",

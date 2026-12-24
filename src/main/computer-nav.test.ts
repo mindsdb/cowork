@@ -1558,6 +1558,30 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await busy).toEqual({ results: [], waiting: true });
   });
 
+  it("Anton's desktop work (the owner's decision): once the person is quiet it goes without asking, unless \"Ask before Anton uses the screen\" is on", async () => {
+    let idle = 5000;
+    let askFirst = false;
+    const saved: boolean[] = [];
+    const { nav, ops } = setup(1, { idleMs: () => idle, askAntonScreen: () => askFirst, saveAskAntonScreen: (on: boolean) => { saved.push(on); askFirst = on; } });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    await nav.planGiven('Terminal');
+    const press = [{ id: 'p1', lane: 'fg' as const, kind: 'key.press', args: { combo: 'cmd+k' } }];
+    expect(nav.askAntonScreen()).toBe(false);
+    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toMatchObject({ results: [{ id: 'p1', status: 'done' }] });
+    // The person's own background request still asks.
+    expect(await nav.runActions(press, 'g', { background: true })).toMatchObject({ ask: 'That needs your screen for a moment. Shall I take it now?' });
+    // Switched on: Anton's asks too.
+    expect(nav.setAskAntonScreen(true)).toBe(true);
+    expect(saved).toEqual([true]);
+    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toMatchObject({ ask: 'That needs your screen for a moment. Shall I take it now?' });
+    // While the person types it still waits, whatever the switch says.
+    nav.setAskAntonScreen(false);
+    idle = 0;
+    const busy = nav.runActions(press, 'g', { background: true, anton: true });
+    nav.stopActions();
+    expect(await busy).toEqual({ results: [], waiting: true });
+  });
+
   it('presses a menu item by its path, in the app brought to the front', async () => {
     const { nav, ops } = setup();
     const menu = vi.fn(async (input: { path: string[] }) => (input.path[0] === 'Format' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' }));

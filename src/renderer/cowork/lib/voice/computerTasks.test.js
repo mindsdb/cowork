@@ -238,7 +238,8 @@ describe('createComputerTasks', () => {
     const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, onStop });
     const done = await tasks.antonDo({ id: 'd-1', request: 'open Slack' });
     expect(done).toEqual({ ok: true, result: { result: 'Done: open Slack.', changed: ['1 step ran on the screen'], lane: 'background' } });
-    expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: true }));
+    // Main decides whether to ask (the "Ask before Anton uses the screen" switch): the renderer never says it consented.
+    expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: false, anton: true }));
     // The words Anton wrote go to the planner as given.
     plan.mockResolvedValueOnce({ actions: [] });
     await tasks.antonDo({ id: 'd-2', request: 'reply to the thread', text: 'Friday works.' });
@@ -267,7 +268,7 @@ describe('createComputerTasks', () => {
       if (op === 'plan_given') return { given: { stage: { app: 'Slack' } } };
       if (op === 'run_actions') {
         if (typing) return { results: [], waiting: true };
-        return body.consented ? { results: body.actions.map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'read.window' ? { read: 'Weekly summary: signups +12%.' } : {}) })) } : { results: [], ask: 'That needs your screen for a moment. Shall I take it now?' };
+        return body.consented || body.anton ? { results: body.actions.map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'read.window' ? { read: 'Weekly summary: signups +12%.' } : {}) })) } : { results: [], ask: 'That needs your screen for a moment. Shall I take it now?' };
       }
       return { ok: true };
     });
@@ -279,7 +280,7 @@ describe('createComputerTasks', () => {
       const tell = vi.fn(() => false);
       const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan: steps() });
       expect(await tasks.antonDo(request)).toEqual({ ok: true, result: { result: `Done: ${request.request}. Signups rose 12% last week.`, changed: ['2 steps ran on the screen'], lane: 'background' } });
-      expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: true }));
+      expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: false, anton: true }));
       expect(tell).not.toHaveBeenCalled();
     });
 

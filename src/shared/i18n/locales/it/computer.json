@@ -82,6 +82,8 @@
     "askBeforeHelp": "{agent} fa clic e scrive senza chiedere, tranne per ciò che attivi qui. In quel caso chiede una volta, sullo schermo e a voce.",
     "showOrbTitle": "Mostra la sfera durante le azioni",
     "showOrbHelp": "Mentre {agent} usa il computer a voce, una piccola sfera vola su ciò che sta per cliccare o dove sta per scrivere, e mostra cosa fa lì.",
+    "askAntonScreenTitle": "Chiedi prima che {agent} usi lo schermo",
+    "askAntonScreenHelp": "Quando {agent} ha bisogno del tuo schermo per il proprio lavoro, aspetta che tu smetta di scrivere e poi procede. Attiva questa opzione perché ti chieda prima.",
     "askDelete": "Eliminare qualcosa",
     "askBuy": "Comprare o pagare",
     "askSend": "Inviare, pubblicare o chiamare",

@@ -27,7 +27,7 @@ vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
 import ComputerSettingsSection, { ComputerHelperNotBuilt, PermissionState, RECHECK_MS, RECHECK_TRIES, allReady } from './ComputerSettingsSection';
 import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
-import { resetShowOrbForTests } from '../../lib/voice/computerShowOrb';
+import { resetComputerSwitchesForTests } from '../../lib/voice/computerSwitches';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
 
@@ -38,7 +38,8 @@ beforeEach(() => {
   window.localStorage.removeItem('cowork.computerAskBefore');
   resetAskBeforeForTests();
   window.localStorage.removeItem('cowork.computerShowOrb');
-  resetShowOrbForTests();
+  window.localStorage.removeItem('cowork.computerAskAntonScreen');
+  resetComputerSwitchesForTests();
 });
 
 const onSettings = { computerControlEnabled: true, planningProvider: 'minds_cloud' };
@@ -85,6 +86,19 @@ describe('Settings > Computer control', () => {
     await userEvent.click(orb);
     expect(host.computerNav).toHaveBeenLastCalledWith('set_show_orb', { on: false });
     expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('off');
+  });
+
+  // The owner's decision: Anton's desktop work takes the screen once the person is quiet, without asking, unless this is on.
+  it('"Ask before Anton uses the screen" is off by default; turning it on saves at once, to main and on this device', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
+    const ask = screen.getByRole('switch', { name: 'Ask before Anton uses the screen' });
+    expect(ask).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(ask);
+    expect(ask).toHaveAttribute('aria-checked', 'true');
+    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: true });
+    expect(window.localStorage.getItem('cowork.computerAskAntonScreen')).toBe('on');
+    await userEvent.click(ask);
+    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: false });
   });
 
   it('hides "Ask before" while computer control is off', () => {

@@ -82,6 +82,8 @@
     "askBeforeHelp": "{agent}은(는) 묻지 않고 클릭하고 입력합니다. 여기서 켠 항목만 화면과 음성으로 한 번 묻습니다.",
     "showOrbTitle": "작업 중 오브 표시",
     "showOrbHelp": "{agent}이(가) 음성으로 컴퓨터를 사용하는 동안 작은 오브가 클릭하거나 입력할 곳으로 날아가 그곳에서 하는 일을 보여 줍니다.",
+    "askAntonScreenTitle": "{agent}이(가) 화면을 사용하기 전에 묻기",
+    "askAntonScreenHelp": "{agent}이(가) 자체 작업에 화면이 필요할 때는 입력을 멈출 때까지 기다린 후 진행합니다. 켜면 먼저 물어봅니다.",
     "askDelete": "무언가 삭제",
     "askBuy": "구매 또는 결제",
     "askSend": "보내기, 게시 또는 전화",

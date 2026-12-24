@@ -108663,6 +108663,74 @@
       "text": "50e8783a42e2"
     }
   },
+  "computer:settings.askAntonScreenHelp": {
+    "de": {
+      "from": "04e970aa40d6",
+      "text": "9ee2eb1ccb61"
+    },
+    "es": {
+      "from": "04e970aa40d6",
+      "text": "5dfab2325855"
+    },
+    "fr": {
+      "from": "04e970aa40d6",
+      "text": "ec8a61ee241d"
+    },
+    "it": {
+      "from": "04e970aa40d6",
+      "text": "5745afb56db5"
+    },
+    "ja": {
+      "from": "04e970aa40d6",
+      "text": "b2d36fd15a85"
+    },
+    "ko": {
+      "from": "04e970aa40d6",
+      "text": "1ec8b77c408d"
+    },
+    "pt-BR": {
+      "from": "04e970aa40d6",
+      "text": "2fc83c5240ba"
+    },
+    "zh-CN": {
+      "from": "04e970aa40d6",
+      "text": "bf6c380cd2a7"
+    }
+  },
+  "computer:settings.askAntonScreenTitle": {
+    "de": {
+      "from": "6f9d2eafd422",
+      "text": "4499d9270c2d"
+    },
+    "es": {
+      "from": "6f9d2eafd422",
+      "text": "b02f0c89d798"
+    },
+    "fr": {
+      "from": "6f9d2eafd422",
+      "text": "96cec0cc7b53"
+    },
+    "it": {
+      "from": "6f9d2eafd422",
+      "text": "deb622619f76"
+    },
+    "ja": {
+      "from": "6f9d2eafd422",
+      "text": "42a551b77121"
+    },
+    "ko": {
+      "from": "6f9d2eafd422",
+      "text": "ee10d2b2064e"
+    },
+    "pt-BR": {
+      "from": "6f9d2eafd422",
+      "text": "b8c446f089e9"
+    },
+    "zh-CN": {
+      "from": "6f9d2eafd422",
+      "text": "c0cb62c31e5a"
+    }
+  },
   "computer:settings.askBeforeHelp": {
     "de": {
       "from": "2afb2470f425",

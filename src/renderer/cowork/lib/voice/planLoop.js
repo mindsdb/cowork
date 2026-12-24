@@ -330,7 +330,7 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
     void Promise.resolve(nav('store_write', { kind: 'plan', by: 'planner', goal_id: goalId, plan: { actions: actions.map((a) => ({ id: a.id, kind: a.kind })) } })).catch(() => {});
     if (stopped()) return { stopped: true };
     onEvent?.({ type: 'round', goal_id: goalId, round, actions: actions.map((a) => ({ id: a.id, kind: a.kind })) });
-    const ran = await Promise.resolve(nav('run_actions', { actions, goal_id: goalId, ...(background?.background ? { background: true, consented: Boolean(background.consented) } : {}) })).catch(() => null);
+    const ran = await Promise.resolve(nav('run_actions', { actions, goal_id: goalId, ...(background?.background ? { background: true, consented: Boolean(background.consented), ...(background.anton ? { anton: true } : {}) } : {}) })).catch(() => null);
     if (!ran || ran.error) return round ? handOver(`the actions didn't run: ${ran?.error || 'no answer'}`) : { fallback: true };
     // Typed into a switcher or a search box: the next round plans from its suggestions once they have come and
     // settled (the owner's 15:25 call read the list before it came, then got lost).

@@ -82,6 +82,8 @@
     "askBeforeHelp": "{agent} clique et tape sans demander, sauf pour ce que vous activez ici. Il demande alors une fois, à l'écran et à voix haute.",
     "showOrbTitle": "Afficher l’orbe pendant l’action",
     "showOrbHelp": "Pendant que {agent} utilise votre ordinateur à la voix, un petit orbe vole vers ce qu’il va cliquer ou remplir, et montre ce qu’il y fait.",
+    "askAntonScreenTitle": "Demander avant que {agent} utilise l’écran",
+    "askAntonScreenHelp": "Quand {agent} a besoin de votre écran pour son propre travail, il attend que vous arrêtiez de taper, puis il continue. Activez cette option pour qu’il vous demande d’abord.",
     "askDelete": "Supprimer quelque chose",
     "askBuy": "Acheter ou payer",
     "askSend": "Envoyer, publier ou appeler",
