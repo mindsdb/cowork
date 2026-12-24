@@ -90,41 +90,44 @@ describe('the finalize IPC handler forwards the flag', () => {
   });
 });
 
-describe('the finalize IPC handler places the sidecar before it selects an organization', () => {
+describe('the finalize IPC handler moves the sidecar with the placement that waits for a start', () => {
   /*
    * Read from source for the same reason as above. A sign-in that lands while
    * the sidecar starts must wait for that start and move the sidecar onto this
    * account; a guard that answers "not placed" for any start in flight failed
    * every such sign-in, and a handler that ignores the move's data-root change
-   * left the previous account's drafts on screen.
+   * left the previous account's drafts on screen. finalizeSignIn
+   * (finalize-sign-in.ts) runs the steps in order; app.ts wires the move and
+   * the commit in, so this pins that wiring.
    */
   const src = readFileSync(resolve(__dirname, 'app.ts'), 'utf-8');
   const start = src.indexOf('ipcMain.handle(IPC.MINDSHUB_FINALIZE');
   const handler = start < 0 ? '' : src.slice(start, src.indexOf('\n  });', start));
-  /** From the running-or-starting check to the organization selection. */
-  const placement = (() => {
-    const at = handler.indexOf('if (isServerRunning() || isServerStarting())');
-    const end = handler.indexOf('selectEntitledOrg(', at);
+  const between = (from: string, to: string) => {
+    const at = handler.indexOf(from);
+    const end = handler.indexOf(to, at);
     return at < 0 || end < 0 ? '' : handler.slice(at, end);
-  })();
+  };
+  const move = between('moveSidecar:', 'awaitSignOutFlush:');
+  const commit = between('commit:', 'hasTermsConsent:');
 
-  it('locates the placement block at all, so the assertions below are not vacuous', () => {
-    expect(placement).toContain('isServerStarting()');
+  it('locates the move and the commit at all, so the assertions below are not vacuous', () => {
+    expect(handler).toContain('finalizeSignIn({');
+    expect(move).toContain('moveSidecar:');
+    expect(commit).toContain('commitMindsSignIn()');
   });
 
   it('waits on placeSidecarOnCurrentAccountRoot, not the boolean guard that refuses a start in flight', () => {
-    // Awaited through the slow-step log, which times the step and passes its answer through.
-    expect(placement).toMatch(/await logIfSlow\('[a-z_]+', \(\) => placeSidecarOnCurrentAccountRoot\(\)\)/);
-    expect(placement).not.toContain('ensureSidecarOnCurrentAccountRoot');
+    expect(move).toMatch(/await placeSidecarOnCurrentAccountRoot\(\)/);
+    expect(handler).not.toContain('ensureSidecarOnCurrentAccountRoot');
   });
 
   it('fails the sign-in only when the move fails', () => {
-    expect(placement.match(/\breturn\b/g)).toHaveLength(1);
-    expect(placement).toMatch(/if \(placement\.kind === 'move-failed'\) \{[^}]*return \{ ok: false/);
+    expect(move).toMatch(/return placement\.kind !== 'move-failed';/);
   });
 
   it('reloads the windows when the move changed the data root', () => {
-    expect(placement).toMatch(/movedDataRoot = placement\.kind === 'placed' && placement\.movedDataRoot/);
-    expect(handler).toMatch(/if \(dataRootChanged \|\| movedDataRoot\)/);
+    expect(move).toMatch(/movedDataRoot = placement\.kind === 'placed' && placement\.movedDataRoot/);
+    expect(commit).toMatch(/dataRootChanged: dataRootChanged \|\| movedDataRoot/);
   });
 });
