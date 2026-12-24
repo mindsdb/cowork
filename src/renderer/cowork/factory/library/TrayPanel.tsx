@@ -25,6 +25,7 @@ import {
   type TrayRowAnswer,
 } from './trayModel';
 import { STORE_FAILURES, TRAY_HOOKS_REFUSALS, type LibraryTray, type TrayNotice, type TrayRetryError } from './useLibraryTray';
+import { SELECTION_KEYS } from './SelectionToolbar';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
 import { queuedReason, useSendStatus } from './useSendStatus';
@@ -36,7 +37,6 @@ import { ThreadReply, TrayStartAction } from './SendThreads';
 import { libraryFolderOverlapText, namedRefusalWords } from '../launch/LaunchChecks';
 
 export { stalledLine };
-import { SELECTION_KEYS } from './SelectionToolbar';
 import './tray.css';
 
 const MINUTE = 60_000;
