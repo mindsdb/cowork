@@ -17,6 +17,14 @@ it('holds nothing at an empty box, and holds for unsent text', async () => {
   expect(await terminalHold(terminal(inputScreen('ask the build agent')))).toBe('unsent_text');
 });
 
+it("holds nothing at one of Cowork's own prompts alone in the box, and holds for the user's words beside it", async () => {
+  const own = ['continue', 'Write your resume card, then stop.'];
+  for (const text of own) expect(await terminalHold(terminal(inputScreen(text)), own), text).toBeNull();
+  expect(await terminalHold(terminal(inputScreen('continue')))).toBe('unsent_text');
+  expect(await terminalHold(terminal(inputScreen('continue with the plan')), own)).toBe('unsent_text');
+  expect(await terminalHold(terminal(inputScreen('continue'), { keyAge: 0 }), own)).toBe('terminal_busy');
+});
+
 it('holds for a key just typed, a key typed during the read and a screen it cannot read', async () => {
   expect(await terminalHold(terminal(inputScreen(''), { keyAge: TERMINAL_KEY_QUIET_MS - 1 }))).toBe('terminal_busy');
   expect(await terminalHold(terminal(inputScreen(''), { typedDuringRead: true }))).toBe('terminal_busy');

@@ -4,17 +4,18 @@ import {
   FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
   type StopRequest, type TrayPrompt, isOneOf,
 } from '../../shared/factory-contract';
-import { checkTypedBox, readBoxWritten, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
+import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
 import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
+import { ownWordsIn } from './terminal-hold';
 import type { EditorMode, NotClearCause, SendContext } from './redirects';
 import {
   clearOnceBoxShows, clearCoworkWordsNow, readRecentPrompts, recentPromptsOf, type TurnSlot, type TypingTurns,
 } from './tray-send';
 import {
-  typeMessage, type ScreenAnswer, type TerminalWriteReceipt, type TypingClock, type TypingHarness, type TypingStep, type WrittenPart, writtenParts,
+  typeMessage, type ScreenAnswer, type TerminalWriteReceipt, type TypingClock, type TypingHarness, type TypingStep, type WrittenPart,
 } from './terminal-typing';
 
 interface StopCommand {
@@ -314,9 +315,7 @@ export async function typeStopPrompt(
   const screen = claude ? screenOf(await terminal.screen()) : null;
   const verdict = claude ? readScreenVerdict(screen, editorMode) : await codexVerdict();
   const { ownTexts = [], ...context } = prompt;
-  const ownText = claude && verdict.kind === 'text'
-    ? ownTexts.map(own => writtenParts([{ kind: 'typed', text: own }], harness, 'empty')).find(words => readBoxWritten(screen, '', words) === 'whole')
-    : undefined;
+  const ownText = claude && verdict.kind === 'text' ? ownWordsIn(screen, ownTexts) : undefined;
   /* Vim's normal mode takes letters as commands. The Esc that left the box
      there counts as one of vim's keys, so going back to insert mode doesn't
      end the hold. */

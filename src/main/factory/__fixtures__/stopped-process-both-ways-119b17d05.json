@@ -20,12 +20,37 @@
   "settled": false
  },
  {
+  "cell": "Resume's prompt, put back by the stop",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "the pause's request, put back by the stop",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "the launch's start line, put back by the stop",
+  "runs": true,
+  "settled": false
+ },
+ {
   "cell": "text the user has not sent",
   "runs": true,
   "settled": false
  },
  {
   "cell": "a command the user has not sent",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "the user's own prompt, put back by the stop",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "the user's words after Resume's prompt",
   "runs": true,
   "settled": false
  },

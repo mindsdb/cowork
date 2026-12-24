@@ -12,6 +12,7 @@ import {
   type HostedTabSpawned,
   type HostedTabExit,
   type HostedTraySendAnswer,
+  WRAP_UP_TEXT,
   type CoworkTools,
   type LaunchFailedReason,
   type PermissionModeFlag,
@@ -43,6 +44,7 @@ import type { ClaudeProcess } from './agent-list';
 import type { ProcessRow } from '../server-os';
 import type { AgentProcesses } from './agent-processes';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StoppedCoordinator, type StoppedProcessEnd, type StopTerminal } from './agent-stop';
+import { RESUME_INPUTS } from '../../shared/factory-resume';
 import { terminalHold } from './terminal-hold';
 import { claudeAsks, gateHolds } from './ask-rules';
 import type { FactoryBranch } from './branch';
@@ -873,6 +875,9 @@ interface HostedTab {
      approves its plan (codexPermissionsCommand), until Cowork types it
      before the approval's line. Unset for every other tab. */
   planGo?: string;
+  /* The start line the launch gave Claude Code as its first prompt, which
+     endStopped tells from the user's words. */
+  readonly startLine?: string;
   /* The folders the go's or the relaunch's answer names for the agent to
      read and never write (GoCheckPick.read_folders): the project's Library
      `images/`. A Chat send types an image's quoted path in one of them as a
@@ -920,6 +925,8 @@ interface TabSpawn {
   readonly resources?: ReadonlyMap<string, string>;
   /* HostedTab.planGo. */
   readonly planGo?: string;
+  /* HostedTab.startLine. */
+  readonly startLine?: string;
   /* HostedTab.readFolders; none for a Codex tab. */
   readonly readFolders?: readonly string[];
 }
@@ -2347,6 +2354,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
       ...(spawn.resources !== undefined && { resources: spawn.resources }),
       ...(spawn.planGo !== undefined && { planGo: spawn.planGo }),
+      ...(spawn.startLine !== undefined && { startLine: spawn.startLine }),
       readFolders: spawn.readFolders ?? [],
     };
     deps.redirects.forget(sessionId, spawn.info.cliVersion);
@@ -2777,7 +2785,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
           assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
           resources: new Map(prepared.answer.worktrees.flatMap((entry) => (entry.resourceId === null ? [] : [[entry.path, entry.resourceId] as const]))),
-          forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
+          forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders, startLine,
           info: {
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
             ...(answer.launch_mode && { launchMode: answer.launch_mode }), cliVersion: preflight.harnessVersion, model: answer.model,
@@ -3616,6 +3624,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
         resources,
         forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
+        ...(!reopen && startLine !== null && { startLine }),
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           launchMode: answer.launch_mode, cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
@@ -3913,7 +3922,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const signal = await deps.client.resumeSignal(sessionId);
       if (signal?.launch_seq !== launchSeq || signal.state !== 'stopped') return 'later';
       const terminal = launcher.typingTerminal(sessionId);
-      const hold = terminal && await terminalHold(terminal);
+      const hold = terminal && await terminalHold(terminal, [...RESUME_INPUTS, WRAP_UP_TEXT, ...(tab.startLine === undefined ? [] : [tab.startLine])]);
       if (hold) return hold === 'unsent_text' ? 'kept' : 'later';
       /* No await between these checks and the end, so nothing the user does
          in between is cut. */

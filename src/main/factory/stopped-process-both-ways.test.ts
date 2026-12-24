@@ -11,7 +11,8 @@
    adds, so it runs unchanged at the base. The bar:
 
    - Must end: a coordinator at an empty box, whatever the user typed and
-     cleared or sent long ago.
+     cleared or sent long ago, and one whose box holds only a prompt of
+     Cowork's that Claude Code put back after a stop cut its turn.
    - Must stay: the user's unsent text, a turn, a dialog, a key or an Enter
      just pressed, a screen Cowork can't read, a coordinator the sidecar no
      longer reads Stopped, and every agent the answer doesn't list. */
@@ -54,11 +55,16 @@ const ENDS: Readonly<Record<string, Cell>> = {
   'words typed, then deleted': { steps: [{ user: 'ok' }, { user: '\x7f' }, { user: '\x7f' }, LONG_AGO] },
   'words cleared with Ctrl+C': { steps: [{ user: DRAFT }, { user: '\x03' }, LONG_AGO] },
   'a command sent a minute ago': { steps: [{ user: '/cost' }, { user: '\r' }, LONG_AGO] },
+  "Resume's prompt, put back by the stop": { box: 'continue' },
+  "the pause's request, put back by the stop": { box: 'Write your resume card, then stop.' },
+  "the launch's start line, put back by the stop": { box: 'Coordinate.' },
 };
 
 const STAYS: Readonly<Record<string, Cell>> = {
   'text the user has not sent': { steps: [{ user: DRAFT }, LONG_AGO], box: DRAFT },
   'a command the user has not sent': { steps: [{ user: '/model' }, LONG_AGO], box: '/model' },
+  "the user's own prompt, put back by the stop": { steps: [{ user: DRAFT }, { user: '\r' }, LONG_AGO], box: DRAFT },
+  "the user's words after Resume's prompt": { steps: [{ user: ' with the plan' }, LONG_AGO], box: 'continue with the plan' },
   'a key half a second ago': { steps: [{ user: 'x' }, { user: '\x7f' }, { wait: 500 }] },
   'an Enter two seconds before the end': { steps: [{ user: 'go on' }, { user: '\r' }, { wait: 2_000 }] },
   'a dialog on screen': { footer: DIALOG_FOOTER },
@@ -174,5 +180,5 @@ it('ends a stopped coordinator at an empty box, and keeps every other process as
   /* The row reads Stopped at once for an ended process and for one kept for
      the user's text. Every other listed one is asked about again. */
   expect(head.filter(outcome => outcome.settled).map(outcome => outcome.cell))
-    .toEqual([...Object.keys(ENDS), 'text the user has not sent', 'a command the user has not sent']);
+    .toEqual([...Object.keys(ENDS), ...Object.keys(STAYS).filter(cell => STAYS[cell].box !== undefined)]);
 });
