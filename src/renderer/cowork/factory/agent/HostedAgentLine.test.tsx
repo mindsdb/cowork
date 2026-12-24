@@ -130,8 +130,10 @@ describe("a running Claude Code agent's info line", () => {
     const waiting = (fields: Partial<InboxAgent>, hosted: HostedAgentInfo = HOSTED) => <WaitingRestart agent={hosted} row={row({ pick: SONNET_HIGH, runs_on: OPUS_HIGH, ...fields })} />;
     const view = render(waiting({ state: 'working' }));
     expect(screen.getByRole('status')).toHaveTextContent('Build restarts on Sonnet 5.5 · High when this turn ends.');
-    view.rerender(waiting({ state: 'idle' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Build restarts on Sonnet 5.5 · High once it has no open question, background task or scheduled wakeup, and no unsent text in its Terminal.');
+    for (const state of ['idle', 'needs_you'] as const) {
+      view.rerender(waiting({ state }));
+      expect(screen.getByRole('status')).toHaveTextContent('Build restarts on Sonnet 5.5 · High once it has no open question, background task or scheduled wakeup, and no unsent text in its Terminal.');
+    }
     for (const none of [waiting({ runs_on: null }), waiting({}, { ...HOSTED, picksRestart: true }), waiting({}, { ...HOSTED, running: false })]) {
       view.rerender(none);
       expect(screen.queryByRole('status')).toBeNull();

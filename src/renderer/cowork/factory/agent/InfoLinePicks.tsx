@@ -54,7 +54,7 @@ function PickMenu({ label, name, shown, wide = false, picks, agentName, children
 /* "Opus 5.5 · High · Ultracode", for the note that names what still runs. */
 export function picksText(picks: { model?: string | null; effort?: string | null; ultracode?: boolean | null }, t: (key: string) => string): string {
   return [
-    picks.model ? modelName(picks.model) : t('agent.defaultModel'),
+    picks.model ? modelName(picks.model) : t('startBox.defaultModel'),
     picks.effort ? effortLabel(picks.effort) : t('startBox.defaultEffort'),
     picks.ultracode ? t('startBox.ultracode') : null,
   ].filter(Boolean).join(' · ');
@@ -70,7 +70,7 @@ export function InfoLinePicks({ agentName, picks, models = [], modelMeta }: Star
   const offered = claudeMenuModelIds(models, modelMeta);
   /* The agent's own model stays in the list where the catalog dropped it. */
   const modelIds = pick.model === null ? [DEFAULT, ...offered] : offered.includes(pick.model) ? offered : [pick.model, ...offered];
-  const modelShown = pick.model ? nameOf(pick.model) : t('agent.defaultModel');
+  const modelShown = pick.model ? nameOf(pick.model) : t('startBox.defaultModel');
   const levels: readonly string[] = claudeEffortLevels(pick.model, modelMeta);
   const effortShown = (pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort')) + (pick.ultracode ? ' · ' + t('startBox.ultracode') : '');
   /* Ultracode rides on an effort, so Default effort leaves the switch on

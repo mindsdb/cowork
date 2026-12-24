@@ -72,7 +72,7 @@ export function WaitingRestart({ agent, row }: { agent: HostedAgentInfo | null |
   if (!agent?.running || agent.picksRestart || agent.planRestart || !row?.runs_on || !row.pick) return null;
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   return <p className="factory-agent__note" role="status">
-    {t(row.state === 'idle' ? 'agent.picks.waitingRest' : 'agent.picks.waitingTurn', { agent: name, picks: picksText(row.pick, t) })}
+    {t(row.state === 'idle' || row.state === 'needs_you' ? 'agent.picks.waitingRest' : 'agent.picks.waitingTurn', { agent: name, picks: picksText(row.pick, t) })}
   </p>;
 }
 
