@@ -251,7 +251,7 @@ describe('theme', () => {
     expect(read.series).toHaveLength(5);
     expect(read.dark).toBe(true);
     expect(document.body.querySelector('span[style*="display: none"]')).toBeNull();
-    expect(readChartTheme(null).accent).toBe('#1F9CB0');
+    expect(readChartTheme(null).accent).toBe('#187988');
   });
 
   it.each([

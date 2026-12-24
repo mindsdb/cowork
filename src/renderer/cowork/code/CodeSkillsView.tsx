@@ -18,7 +18,7 @@ import {
   ListGroup,
   ListItem,
   ListNotice,
-  PageHeader,
+  Page, PageHeader,
   SearchInput,
   type Filter,
 } from '../components/collection';
@@ -343,7 +343,7 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
   }];
 
   return (
-    <main className="code-skills-view titlebar-fade titlebar-fade--page">
+    <Page as="main">
       <PageHeader
         title={t('skills.view.title')}
         subtitle={t('skills.view.subtitle')}
@@ -358,8 +358,8 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
         chips={<FilterChips filters={filters} onClear={() => setFilter('all')} />}
       />
 
-      {error && <div className="mx-8 mb-4"><Alert variant="danger">{error}</Alert></div>}
-      <div className="mx-8 grid gap-6">
+      {error && <div className="mb-4"><Alert variant="danger">{error}</Alert></div>}
+      <div className="grid gap-6">
         <CollectionState
           loading={loading}
           skeleton="rows"
@@ -453,11 +453,12 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       <ConfirmModal
         open={!!removePending}
         title={t('skills.removeConfirm.title')}
-        message={removeError || (removePending ? t('skills.removeConfirm.message', { name: removePending.name }) : '')}
+        message={removePending ? t('skills.removeConfirm.message', { name: removePending.name }) : ''}
         confirmLabel={t('skills.source.remove')}
         destructive
         busy={busy}
         busyLabel={t('skills.removeConfirm.busy')}
+        error={removeError}
         onClose={() => { setRemovePending(null); setRemoveError(''); }}
         onConfirm={async () => {
           if (!removePending) return;
@@ -498,6 +499,6 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       {personalEditor && <PersonalSkillModal skillId={personalEditor.id} onClose={() => setPersonalEditor(null)} onSaved={() => {
         setPersonalEditor(null); setFilter('personal'); setQuery(''); void load();
       }} />}
-    </main>
+    </Page>
   );
 }

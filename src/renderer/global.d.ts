@@ -61,6 +61,7 @@ interface AntonTronAPI {
   applyUpdate: () => Promise<boolean>;
   onUpdateStatus: (cb: (status: { phase: string; version?: string; currentVersion?: string; downloadUrl?: string }) => void) => () => void;
   awaitBootReady: () => Promise<{ ready: boolean }>;
+  skipLaunchUpdate?: () => Promise<void>;
   drainUpdateJournal: () => Promise<import('../shared/update-journal-types').UpdatePhaseEntry[]>;
   setScheduleKeepAwake?: (active: boolean) => Promise<void>;
   ackUpdateJournal: (ids: string[]) => Promise<void>;

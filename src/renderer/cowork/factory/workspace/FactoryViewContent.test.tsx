@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEntries } from '../inbox/inboxModel';
 import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { useInboxEntries, useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { useWorkItemOpener } from '../inbox/workItemOpener';
+import type { OpenLibraryTab } from '../library/LibraryPage';
+import type { PageDetail } from '../library/pages';
 import { FactoryViewContent } from './FactoryViewContent';
 
 const agentsView = vi.hoisted(() => vi.fn<(props: { models?: unknown }) => null>(() => null));
@@ -41,16 +44,22 @@ vi.mock('../inbox/FactoryInbox', async actual => {
   return { ...rest, FactoryInboxMain: (props: ComponentProps<typeof FactoryInboxMain>) =>
     inboxDraws.current ? <FactoryInboxMain {...props} /> : <ReadsSnapshot /> };
 });
-/* The Library list, which reads the Inbox's entries for its group bars' dots. */
+/* The Library list, which reads the Inbox's entries for its group bars' dots, and opens pages and work items. */
 const libraryEntries = vi.hoisted(() => vi.fn<(entries: unknown) => void>());
 /* A Library page, which reads the send whose thread it opens in view. */
 const projectLibrary = vi.hoisted(() => vi.fn<(props: { workspacePage?: { sendId?: string; line?: number } }) => null>(() => null));
 vi.mock('../library/FactoryLibrary', () => ({
   ProjectLibrary: projectLibrary,
-  FactoryLibraryWindow: () => {
+  FactoryLibraryWindow: ({ onOpenPage }: { onOpenPage: OpenLibraryTab }) => {
     libraryEntries(useInboxEntries());
     viewSnapshot(useInboxSnapshot());
-    return null;
+    const openWorkItem = useWorkItemOpener();
+    const page = { page_id: 'pg_one', work_item_id: 'w40', work_item_title: 'Dropped work' } as PageDetail;
+    return <>
+      <button onClick={() => openWorkItem?.('w40', 'Dropped work')}>Named item</button>
+      <button onClick={() => openWorkItem?.('w41', null)}>Unnamed item</button>
+      <button onClick={() => onOpenPage({ id: 'pg_one' }, page)}>Linked page</button>
+    </>;
   },
 }));
 
@@ -76,6 +85,22 @@ it('hands a Library page step’s send to the page, so it opens with that thread
   } as unknown as ComponentProps<typeof FactoryViewContent>;
   render(<FactoryViewContent {...props} />);
   expect(projectLibrary.mock.calls.at(-1)![0].workspacePage).toMatchObject({ sendId: route.sendId });
+});
+
+it("opens a work item and its page from the Library with the item's title, which the window's list can lack", async () => {
+  const open = vi.fn();
+  const props = {
+    route: { kind: 'library' }, context: { viewKey: 'library', visible: true, active: true, back: vi.fn(), open },
+    inbox: { latest: [], load: { snapshot: null } }, keysActive: true, storeKey: 'one', serverOnline: true,
+    requests: { seedPage: vi.fn() }, projectName: () => undefined, onOutcome: vi.fn(),
+  } as unknown as ComponentProps<typeof FactoryViewContent>;
+  render(<FactoryViewContent {...props} />);
+  for (const name of ['Named item', 'Unnamed item', 'Linked page']) await userEvent.click(screen.getByRole('button', { name }));
+  expect(open.mock.calls).toEqual([
+    [{ kind: 'workItem', id: 'w40', title: 'Dropped work' }],
+    [{ kind: 'workItem', id: 'w41' }],
+    [{ kind: 'page', id: 'pg_one', workItemId: 'w40', workItemTitle: 'Dropped work' }],
+  ]);
 });
 
 it("hands the Library list the entries the Inbox already built, which its group bars' dots read", () => {

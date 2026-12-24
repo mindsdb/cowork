@@ -3893,7 +3893,7 @@ export const STOP_READY_PATH = '/api/v1/factory/agents/stop-ready';
 export const STOP_OBSERVATION_PATH = '/api/v1/factory/agents/stop-observation';
 export const STOP_SESSION_ID_MAX_CHARS = 255;
 /* Mirrored as StopHow in cowork-server's cowork/factory/contract.py. "now" is
-   Stop now, which sends the stop key at once; "wrap_up" is Stop, which lets the
+   Stop, which sends the stop key at once; "wrap_up" is Pause, which lets the
    running turn end and has the agent write its resume card before it stops. */
 export const STOP_HOWS = ['now', 'wrap_up'] as const;
 export type StopHow = typeof STOP_HOWS[number];
@@ -3923,8 +3923,8 @@ export type StopObservationOutcome = typeof STOP_OBSERVATION_OUTCOMES[number];
 export const STOP_OBSERVATION_REASONS = ['draft'] as const;
 export type StopObservationReason = typeof STOP_OBSERVATION_REASONS[number];
 
-/* Mirrored as StopRequest in cowork.factory.stop_commands: Stop now's and
-   Stop's body for one agent. A wrap-up takes neither `force` nor
+/* Mirrored as StopRequest in cowork.factory.stop_commands: Stop's and
+   Pause's body for one agent. A wrap-up takes neither `force` nor
    `interrupt_pending`. */
 export interface StopRequest {
   readonly session_id: string;
@@ -3937,7 +3937,7 @@ export interface StopRequest {
 }
 
 /* Mirrored as StopAllRequest in cowork.factory.stop_commands. An empty body
-   is Stop all's Stop now. */
+   is the Stop in Pause all's dialog. */
 export interface StopAllRequest {
   readonly how?: StopHow;
 }

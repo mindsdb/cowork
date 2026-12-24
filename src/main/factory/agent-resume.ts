@@ -296,7 +296,7 @@ export function createAgentResume(deps: ResumeDependencies) {
 
   /* The screen answers for the key log only once the last key had KEY_ECHO_MS
      to show (redirects.ts's SendContext.screenOverKeys), and a Resume can
-     come right after Stop now's own key, so it waits out the rest. A key
+     come right after Stop's own key, so it waits out the rest. A key
      that comes meanwhile ends the wait, and the check under the turn lock refuses it. */
   async function waitOutLastKey(connection: StopConnection, terminal: TypingTerminal, mark: number): Promise<void> {
     while (connection.current() && terminal.running() && !terminal.typedSince(mark)) {

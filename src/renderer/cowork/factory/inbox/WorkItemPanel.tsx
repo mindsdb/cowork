@@ -9,7 +9,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { agentTitle, dollars } from '../agents/agentsLabels';
 import { PartTime, StateDot } from '../parts';
 import { clockTime, hoursAndMinutes, partsCountWords, stepWords, type Translate } from './inboxLabels';
-import { workDot, workWordKey } from './stageState';
+import { agentChip, agentDot, type AgentChipState } from './agentControl';
+import { workWordKey } from './stageState';
 import type { CostRow, CostSummary, StageCardRow } from './workItemView';
 
 /* "Done", "Not started", or the current stage's step and state, as in "Code ·
@@ -31,14 +32,15 @@ export function StagesCard({ rows }: { rows: StageCardRow[] }) {
 }
 
 /* An agent's span: "9:52 AM to now" while it runs or waits, "9:14 to
-   9:52 AM" once its process stopped or ended, and its working time alone
+   9:52 AM" once it paused, stopped or ended, and its working time alone
    while it sits between turns. */
-function span(t: Translate, { agent, work, workSeconds }: CostRow, locale: string): { kind: 'running' | 'done' | 'stopped' | 'failed' | 'worked'; value: string } | null {
+function span(t: Translate, { agent, workSeconds }: CostRow, chip: AgentChipState, locale: string): { kind: 'running' | 'done' | 'paused' | 'stopped' | 'failed' | 'worked'; value: string } | null {
   const from = agent.launched_at;
-  const kind = agent.state === 'failed' ? 'failed' : work === 'done' ? 'done' : 'stopped';
-  if (agent.group === 'idle' && work !== 'working' && work !== 'needs_you') return { kind: 'worked', value: hoursAndMinutes(t, workSeconds) };
+  const kind = agent.state === 'failed' ? 'failed' : chip === 'done' || chip === 'paused' ? chip : 'stopped';
+  const runs = chip === 'working' || chip === 'pausing' || chip === 'needs_you';
+  if (agent.group === 'idle' && !runs) return { kind: 'worked', value: hoursAndMinutes(t, workSeconds) };
   if (!from) return null;
-  if (work === 'working' || work === 'needs_you') {
+  if (runs) {
     return { kind: 'running', value: t('workItemPage.cost.toNow', { from: clockTime(from, locale) }) };
   }
   return { kind, value: clockSpan(t, from, agent.state_since, locale) };
@@ -68,9 +70,10 @@ export function CostCard({ summary }: { summary: CostSummary }) {
     <ul className="factory-wi-cost__rows">
       {summary.rows.map(row => {
         const { agent, usd, share } = row;
-        const time = span(t, row, i18n.language);
+        const chip = agentChip(agent, row.work);
+        const time = span(t, row, chip, i18n.language);
         return <li key={agent.session_id} className="factory-wi-cost__row">
-          <StateDot state={workDot(row.work, agent)} />
+          <StateDot state={agentDot(chip, agent)} />
           <span className="factory-wi-cost__name">{agentTitle(t, agent)}</span>
           {time && <PartTime kind={time.kind} value={time.value} />}
           {usd === null

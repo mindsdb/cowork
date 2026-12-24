@@ -216,8 +216,11 @@ export function agentPlace(snapshot: InboxSnapshot | null | undefined, agent: Pi
 export function agentWork(agent: InboxAgent, place: AgentPlace | null, asks: readonly FactoryAsk[]): AgentWork {
   if (needsUser(agent, asks)) return 'needs_you';
   if (agentWorks(agent)) return 'working';
-  /* A signed-off agent that failed or stopped later says so on its own row. */
-  if (agent.group === 'stopped' || agent.state === 'failed' || endedAsk(asks, agent)) return 'stopped';
+  /* A signed-off agent that failed or was interrupted later says so on its
+     own row. One that a Stop ended reads Done still, since its work is, as
+     Pause all ends each idle agent. */
+  const stoppedDone = agent.line_code === 'stopped' && place !== null && finished(agent, place);
+  if (agent.group === 'stopped' && !stoppedDone || agent.state === 'failed' || endedAsk(asks, agent)) return 'stopped';
   const ended = agent.group === 'ended';
   if (agent.flow_agent === 'coordinator') return ended ? 'done' : 'idle';
   if (!place) return ended ? 'done' : 'stopped';

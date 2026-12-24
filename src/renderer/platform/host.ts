@@ -1207,6 +1207,11 @@ export async function awaitBootReady(): Promise<void> {
   await bootReady;
 }
 
+/** Open the app while an app update is still downloading. */
+export async function skipLaunchUpdate(): Promise<void> {
+  if (isElectron && typeof bridge.skipLaunchUpdate === 'function') await bridge.skipLaunchUpdate();
+}
+
 export async function validateProvider(
   provider: string,
   apiKey: string,
@@ -3061,6 +3066,7 @@ export const host = {
   checkInstall,
   checkConfigured,
   awaitBootReady,
+  skipLaunchUpdate,
   validateProvider,
   startInstall,
   cancelInstall,

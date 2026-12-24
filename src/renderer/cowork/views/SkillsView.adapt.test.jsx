@@ -302,7 +302,7 @@ describe('Adapting a Factory built-in in the Skills library', () => {
 });
 
 describe('Skills the adapt change leaves as they were', () => {
-  it('keeps a built-in that is no Factory skill without Adapt, Edit or Uninstall, as today', async () => {
+  it('keeps a built-in that is no Factory skill without Adapt, Edit or Remove, as today', async () => {
     const user = userEvent.setup();
     skillState.skills = [{
       label: 'pdf', description: 'Read PDFs.', declarative: 'Read them.', enabled: true, isBuiltin: true, canEdit: true, projects: [], capabilities: OWN,
@@ -314,7 +314,7 @@ describe('Skills the adapt change leaves as they were', () => {
     expect(await menuItems(user)).toEqual(['Try in chat']);
   });
 
-  it('keeps Edit and Uninstall on an own skill the server does not mark adaptable', async () => {
+  it('keeps Edit and Remove on an own skill the server does not mark adaptable', async () => {
     const user = userEvent.setup();
     skillState.skills = [{
       label: 'kickoff-ticket', description: seeded.description, declarative: BODY, enabled: true, isBuiltin: false, canEdit: true, projects: [], capabilities: OWN,
@@ -325,7 +325,7 @@ describe('Skills the adapt change leaves as they were', () => {
     expect(screen.queryByRole('button', { name: /^Adapt/ })).toBeNull();
     const items = await menuItems(user);
     expect(items).toContain('Edit');
-    expect(items).toContain('Uninstall');
+    expect(items).toContain('Remove');
     expect(items.some((item) => /Adapt|Reset/.test(item))).toBe(false);
   });
 });
@@ -335,7 +335,7 @@ describe("The user's adapted skill in the Skills library", () => {
     skillState.skills = [adapted, packaged];
   });
 
-  it('edits like any own skill, and its menu offers Reset to the built-in instead of Uninstall', async () => {
+  it('edits like any own skill, and its menu offers Reset to the built-in instead of Remove', async () => {
     const user = userEvent.setup();
     openSkill('kickoff-ticket');
 
@@ -345,7 +345,7 @@ describe("The user's adapted skill in the Skills library", () => {
     await user.click(within(actions).getByRole('button', { name: 'More actions' }));
     expect(await screen.findByRole('menuitem', { name: /Reset to the built-in/ })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /^Edit/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Uninstall|Delete/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Remove$|Delete/ })).toBeNull();
   });
 
   it('says why Reset is disabled where the caller may not drop the skill', async () => {

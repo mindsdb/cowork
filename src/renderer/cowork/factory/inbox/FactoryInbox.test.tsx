@@ -100,7 +100,7 @@ function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id =>
     <nav aria-label="Test sidebar">
       <button type="button" onClick={inbox.showList}>Inbox</button>
       {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
-      {openTodo && <button type="button" onClick={() => inbox.showAdded(openTodo)}>Open captured to-do</button>}
+      {openTodo && <button type="button" onClick={() => inbox.showAdded(openTodo, 'Captured to-do')}>Open captured to-do</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
         notificationsUnavailable={notificationsUnavailable} />}
       {sidebar && <InboxReconnectingLine stale={inbox.load.stale} />}
@@ -2337,7 +2337,7 @@ describe('Work items and the work item page', () => {
     expect(stage.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect((await openAnswers()).queryByRole('region', { name: /needs? you/ })).toBeNull();
     expect(answerCard('Run npm test?').getByRole('region', { name: 'Build 2 · Permission' })).toBeVisible();
-    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Stopped', 'Done']);
+    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Paused or stopped', 'Done']);
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
     expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
     expect(Array.from(agents[3].querySelectorAll('.factory-chip'), chip => chip.textContent))
@@ -2416,7 +2416,7 @@ it("opens the work item's page from its title in a Library page's Properties", a
   const title = within(properties).getByRole('button', { name: 'Fix login' });
   expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
-  expect(open).toHaveBeenCalledWith(workItemUuid(12));
+  expect(open).toHaveBeenCalledWith(workItemUuid(12), 'Fix login');
   expect(within(properties).getByText('Plan')).toBeVisible();
 });
 
@@ -3197,7 +3197,7 @@ describe("the coordinators' requests", () => {
     await waitFor(() => expect(row.getByRole('alert')).toHaveTextContent('The note changed. Check it and try again.'));
     expect(restart).not.toHaveBeenCalled();
     expect(row.getByText(/^Written by /)).toHaveTextContent(dayLabel(changed.written_at, Date.now(), 'en'));
-    expect(row.getByText('Changed since the stop')).toBeVisible();
+    expect(row.getByText('Changed since then')).toBeVisible();
     /* Restart now restarts from the note the row shows. */
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));

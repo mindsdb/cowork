@@ -49,6 +49,7 @@ import { useKeptTerminal } from '../agent/keptTerminals';
 import { agentExit } from '../agent/agentExit';
 import { tookHeldGo } from '../agent/sessionEvents';
 import { showSession, useHostedAgent } from '../agent/useHostedAgent';
+import type { TerminalKeyboard } from '../agent/terminalKeyboard';
 import { useRelaunch } from '../agent/useRelaunch';
 import { useSessionEvents } from '../agent/useSessionEvents';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -57,7 +58,8 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
-import { agentPlace, agentWork, workWordKey, type AgentWork } from './stageState';
+import { agentChip, agentChipKey, type AgentChipState } from './agentControl';
+import { agentPlace, agentWork } from './stageState';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { WorkItemPageProps } from './WorkItemPage';
 import './work-item-session.css';
@@ -78,10 +80,12 @@ export interface WorkItemSessionProps {
   approvedStops?: ReadonlyMap<string, string | null>;
   /* The page shows the window on a visible tab. */
   active: boolean;
-  /* The page's pane holds the user's focus, so the terminal takes focus as it
-     opens, sizes the agent's process and answers Cmd+F. In a split, the other
-     pane's view of the same agent does that. True when absent. */
+  /* The page's pane holds the user's focus, so the terminal sizes the agent's
+     process and answers Cmd+F. In a split, the other pane's view of the same
+     agent does that. True when absent. */
   focused?: boolean;
+  /* The page's, whose Terminal pill gives the terminal the keyboard. */
+  keyboard?: TerminalKeyboard;
   load: WorkItemPageProps['load'];
   models: readonly ModelPickerSource[] | undefined;
   modelMeta?: StartCatalog['modelMeta'];
@@ -123,7 +127,7 @@ function SessionInfoLine({ agent, hosted, branch, models }: {
   </p>;
 }
 
-function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, active, focused = true, keyboard, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -183,8 +187,8 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   const trustWait = waitFolder ? { projectId: agent.project_id, folder: waitFolder } : null;
   /* An agent that ended, or whose work item closed, is done with its work,
      but not with a stop nobody approved, as the stage row reads it. */
-  const work = agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []);
-  const workWord = (word: AgentWork) => (agent.state ? translateInbox(workWordKey(word)) : null);
+  const chip = agentChip(agent, agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []));
+  const chipWord = (word: AgentChipState) => (agent.state ? translateInbox(agentChipKey(word)) : null);
   let chat: JSX.Element;
   if (serviceDeleted) {
     chat = <EngineAgentRecordsDeleted />;
@@ -195,7 +199,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
     chat = <HostedAgentChat definitions={agent.stage_steps} approvedStops={approvedStops} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
       store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
-      stepState={workWord(work)} stopState={workWord(work === 'done' ? 'stopped' : work)}
+      stepState={chipWord(chip)} stopState={chipWord(chip === 'done' ? 'stopped' : chip)}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
   } else if (agent.harness === 'anton') {
@@ -212,7 +216,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   if (hostedHarness) {
     if (terminalKept && hosted) {
       terminal = <AgentTerminal key={`${recordsCleared ? 'cleared' : 'kept'}-${hosted.launchSeq}`} sessionId={sessionId} launchSeq={hosted.launchSeq}
-        focused={terminalShows && focused} projectId={agent.project_id} running={hosted.running} findable={(hosted.harness ?? 'claude_code') === 'claude_code'}
+        focused={terminalShows && focused} keyboard={keyboard} projectId={agent.project_id} running={hosted.running} findable={(hosted.harness ?? 'claude_code') === 'claude_code'}
         readOnly={readOnly} keysOff={restarting !== null} />;
     } else if (registry === 'failed') {
       terminal = <Alert role="alert" variant="danger" className="m-3"

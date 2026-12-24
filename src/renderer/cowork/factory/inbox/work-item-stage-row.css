@@ -117,6 +117,13 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
   margin-left: auto;
 }
 
+/* Pause and the Stop that takes its place share one width. */
+.factory-stage-row__pause {
+  flex: none;
+  min-width: 58px;
+}
+
+/* Why a Pause or a Stop didn't go out, beside the button. */
 .factory-stage-row__result {
   color: var(--ink-3);
   font-size: 12px;

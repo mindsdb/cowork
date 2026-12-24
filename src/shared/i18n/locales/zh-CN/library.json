@@ -238,9 +238,9 @@
       "tryInChat": "在聊天中试用",
       "edit": "编辑",
       "noEditPermission": "你无权编辑此技能。",
-      "uninstall": "卸载",
-      "noUninstallPermission": "你无权卸载此技能。",
-      "noResetPermission": "你无权恢复此技能。"
+      "noResetPermission": "你无权恢复此技能。",
+      "remove": "移除",
+      "noRemovePermission": "你无权移除此技能。"
     },
     "sharedAriaLabel": "已分享：{name}",
     "moreActionsFor": "{name} 的更多操作",
@@ -259,10 +259,11 @@
     },
     "remove": {
       "title": "移除技能“{name}”？",
-      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。"
+      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。",
+      "message": "此操作无法撤销。"
     },
     "disableEveryone": {
-      "title": "为所有分享对象关闭 {name}？",
+      "title": "为所有分享对象停用 {name}？",
       "message": "在编辑者重新开启之前，Anton 不会在任何人的任务中使用它。"
     },
     "adapt": {
@@ -421,21 +422,15 @@
     "disconnectFailed": "无法断开连接",
     "ok": "好"
   },
-  "utilities": {
-    "title": "实用工具"
-  },
   "memory": {
     "draftChanged": "编辑期间，此条目发生了更改。保存前请将草稿与下方的当前文件进行比较。",
     "reviewed": "我已查看当前文件",
     "listingTimedOut": "加载记忆的时间过长。",
-    "reloadFailed": "无法重新加载你的记忆。此页面可能不是最新的。",
     "title": "记忆",
-    "subtitle": "智能体可在各个任务中重复使用的个人资料、规则和经验。",
     "scope": {
       "global": "全局",
       "deployment": "部署",
       "projectMemory": "项目记忆",
-      "project": "项目 · {name}",
       "repository": "仓库 · {name}"
     },
     "repository": {
@@ -457,15 +452,10 @@
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",
       "ownAuto": "仅你可见。{product} 会在你工作时自动保存此内容，因此无法编辑。你可以删除它。",
-      "ownAutoEditTitle": "{product} 会自动保存此记忆，因此无法编辑。",
       "shared": "只读。只有记忆的作者或组织管理员可以更改。"
     },
     "noEditPermission": "你无权编辑此共享记忆。",
-    "noDeletePermission": "你无权删除此共享记忆。",
-    "noCategory": "未选择记忆类别。",
-    "pickProject": "请为此记忆选择一个项目。",
     "saved": "已保存“{name}”记忆。",
-    "saveFailed": "无法保存记忆。",
     "delete": {
       "title": "删除“{name}”记忆？",
       "message": "这将清除已保存的内容。",
@@ -481,9 +471,6 @@
       "confirm": "重置我的记忆",
       "busy": "正在重置…"
     },
-    "empty": "未找到记忆条目。",
-    "selectHint": "在左侧选择一项即可查看。",
-    "active": "· 生效中",
     "emptyHelp": {
       "title": "还没有记住任何内容",
       "body": "在你工作时，{product} 会记下一些笔记，帮助它下次做得更好：",
@@ -491,7 +478,10 @@
       "rules": "规则：一定要做或绝不能做的事。",
       "lessons": "经验：以前什么有效，什么无效。",
       "howTo": "你不需要做任何设置。想现在教它点什么，只需在任意任务中说出来，例如：“记住我们的一周从周一开始。”它会显示在这里。"
-    }
+    },
+    "searchPlaceholder": "搜索记忆",
+    "content": "记忆",
+    "nothingSaved": "尚未保存任何内容。"
   },
   "publish": {
     "title": "分享",
@@ -509,7 +499,7 @@
     "history": "分享历史"
   },
   "connectionCard": {
-    "disconnectTitle": "断开 {engine}/{name}？",
+    "disconnectTitle": "断开 {name}？",
     "disconnectShared": "此连接已分享，所有分享对象也将失去它。在你的运营方停止分享之前，新连接无法使用它的名称。",
     "customTitle": "{title}（自定义连接器）",
     "repairHint": "。由旧版本保存。请断开后重新连接。",
@@ -561,7 +551,7 @@
     "passwordNote": "密码由服务器加密保存，之后不会再显示。查询以只读方式运行。",
     "working": "正在处理…",
     "tryAgain": "重试",
-    "removeTitle": "移除 {name}？",
+    "removeTitle": "移除“{name}”？",
     "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。",
     "description": "描述",
     "type": "类型",

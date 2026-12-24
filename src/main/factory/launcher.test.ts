@@ -562,6 +562,17 @@ describe('Claude Code on MindsHub', () => {
     else expect(body).not.toHaveProperty('prompt_follows');
   });
 
+  it.each([[true, { quitting: true, exit_code: null, relaunching: true }], [undefined, { quitting: false, exit_code: null }]])(
+    'closes a resume whose confirmation ended before its process started (prompt follows: %s)', async (promptFollows, exit) => {
+      let current = true;
+      const h = harness({ relaunch: () => { current = false; return { ok: true, answer: relaunched() }; } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: false, confirmationCurrent: () => current, promptFollows }))
+        .toMatchObject({ ok: false });
+      expect(h.hosts).toHaveLength(0);
+      expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, exit, 42);
+    });
+
   it('asks nothing about setup on a relaunch that switches to the user\'s own sign-in', async () => {
     const setup = vi.fn(async () => true);
     const answer = { launch_mode: 'own_login', project_id: 'project-1', conversation_empty: true } as const;
@@ -6990,7 +7001,7 @@ describe('the running Claude Code processes the agent list follows', () => {
   });
 });
 
-describe('Stop now on a Claude Code tab through the agent list', () => {
+describe('Stop on a Claude Code tab through the agent list', () => {
   const HARNESS_SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
   const command = (force: boolean) => ({
     session_id: SESSION, attempt_id: 'attempt-1', harness: 'claude_code', how: 'now', turn_index: 3,

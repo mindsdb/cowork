@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 
 // A member of an organization can't change its model router, limits or Jev
 // switches: the page shows them read-only instead of failing on Save.
@@ -118,6 +118,27 @@ describe('org settings for a member', () => {
     setOrgMode(true);
     renderSettings(settingsWith({ canManageOrg: false }));
     expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
+  });
+
+  it('disables the limits and Jev switches, which a fieldset does not reach', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({ canManageOrg: false, jevDecisionsEnabled: true }));
+    fireEvent.click(screen.getByText('Advanced Settings'));
+    const switches = screen.getAllByRole('switch').filter((el) => /Limit|Jev/.test(el.getAttribute('aria-label') || ''));
+    expect(switches.length).toBeGreaterThan(0);
+    for (const el of switches) expect(el.hasAttribute('data-disabled') || el.getAttribute('aria-disabled') === 'true').toBe(true);
+  });
+
+  it('disables the budget fields and the no-limit checkbox for a member', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({ canManageOrg: false }));
+    fireEvent.click(screen.getByText('Advanced Settings'));
+    const fields = screen.getAllByRole('spinbutton');
+    expect(fields.length).toBeGreaterThan(0);
+    for (const el of fields) expect(el.disabled).toBe(true);
+    for (const el of screen.queryAllByRole('checkbox')) {
+      expect(el.hasAttribute('data-disabled') || el.getAttribute('aria-disabled') === 'true' || el.disabled).toBe(true);
+    }
   });
 
   it('keeps the flag across a payload that omits it, and follows a change', () => {

@@ -5,6 +5,7 @@ import { Icon } from '../../components/ui/Icon';
 import type { CodeComputer } from '../../code/api';
 import { codingApi } from '../../code/api';
 import { isAppVisible, subscribeAppVisibility } from '../../code/useAppVisible';
+import { ConfirmModal } from '../../components/ConfirmModal';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -57,7 +58,9 @@ export default function ComputersSettingsSection() {
   const canConnectComputers = codeControlPlaneReachable();
   const [editingId, setEditingId] = useState('');
   const [editingName, setEditingName] = useState('');
-  const [revokingId, setRevokingId] = useState('');
+  const [revoking, setRevoking] = useState<CodeComputer | null>(null);
+  const [revokeBusy, setRevokeBusy] = useState(false);
+  const [revokeError, setRevokeError] = useState('');
 
   const refresh = useCallback(async (quiet = false): Promise<boolean> => {
     if (!quiet) setLoading(true);
@@ -116,13 +119,16 @@ export default function ComputersSettingsSection() {
   };
 
   const revoke = async (computer: CodeComputer) => {
+    setRevokeBusy(true);
+    setRevokeError('');
     try {
       await codingApi.revokeComputer(computer.id);
       setComputers((items) => items.filter((item) => item.id !== computer.id));
-      setRevokingId('');
-      setError('');
+      setRevoking(null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('computers.revokeFailed'));
+      setRevokeError(reason instanceof Error ? reason.message : t('computers.revokeFailed'));
+    } finally {
+      setRevokeBusy(false);
     }
   };
 
@@ -147,7 +153,6 @@ export default function ComputersSettingsSection() {
           {computers.map((computer) => {
             const isLocal = Boolean(computer.is_local || computer.id === 'local');
             const editing = editingId === computer.id;
-            const confirming = revokingId === computer.id;
             return (
               <div key={computer.id} className="flex items-center gap-3 py-3.5">
                 <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-[9px] border border-solid border-line bg-surface-2 text-ink-3">
@@ -193,14 +198,9 @@ export default function ComputersSettingsSection() {
                     <Icon of={Pencil} size={14} />
                   </Button>
                 )}
-                {!isLocal && (confirming ? (
-                  <div className="flex items-center gap-1.5">
-                    <Button size="xs" variant="danger-solid" onClick={() => void revoke(computer)}>{t('computers.revoke')}</Button>
-                    <Button size="xs" variant="subtle" onClick={() => setRevokingId('')}>{t('computers.cancel')}</Button>
-                  </div>
-                ) : (
-                  <Button size="xs" variant="danger" onClick={() => setRevokingId(computer.id)}>{t('computers.revoke')}</Button>
-                ))}
+                {!isLocal && (
+                  <Button size="xs" variant="danger" onClick={() => setRevoking(computer)}>{t('computers.revoke')}</Button>
+                )}
               </div>
             );
           })}
@@ -222,6 +222,19 @@ export default function ComputersSettingsSection() {
           </div>
         </div>
       </SettingsGroup>
+
+      <ConfirmModal
+        open={!!revoking}
+        title={revoking ? t('computers.revokeTitle', { name: revoking.name }) : ''}
+        message={t('computers.revokeMessage')}
+        confirmLabel={t('computers.revoke')}
+        destructive
+        busy={revokeBusy}
+        busyLabel={t('computers.revoking')}
+        error={revokeError}
+        onClose={() => { setRevoking(null); setRevokeError(''); }}
+        onConfirm={() => { if (revoking) void revoke(revoking); }}
+      />
 
       {canConnectComputers && <ConnectComputerModal open={connectOpen} onClose={() => setConnectOpen(false)} />}
     </SettingsSectionPanel>

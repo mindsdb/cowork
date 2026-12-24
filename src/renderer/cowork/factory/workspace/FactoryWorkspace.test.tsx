@@ -107,6 +107,27 @@ describe('FactoryWorkspace', () => {
     expect(row.getByRole('tab', { name: 'Fix login' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it.each([
+    ['in the first tab', looseNote, ['Loose note', 'Dropped work']],
+    ["in its work item's tab", { ...looseNote, workItemId: '40' }, ['New work item', 'Dropped work']],
+  ])("names a page's work item in its tab when only the page knows the item and opens %s", async (_place, note, names) => {
+    function Page() {
+      const tabs = useWorkspaceTabs('account');
+      return <>
+        <button onClick={() => tabs.open(note)}>Open note</button>
+        <FactoryWorkspace tabs={tabs} renderRoute={route => <p>{route.kind}</p>}
+          describeRoute={route => route.kind === 'page' ? { title: 'Loose note', workItem: { id: '40', title: 'Dropped work' } } : undefined} />
+      </>;
+    }
+    render(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open note' }));
+    const shown = () => screen.getAllByRole('tab').map(tab => tab.getAttribute('aria-label'));
+    if (note.workItemId) expect(shown()).toEqual(names);
+    await userEvent.click(within(screen.getAllByRole('navigation', { name: 'Where you are' })[0]).getByRole('button', { name: 'Dropped work' }));
+    expect(shown()).toEqual(names);
+    expect(screen.getByRole('tab', { name: 'Dropped work' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('heads the workspace with the tab strip where no title bar is mounted', () => {
     const { container } = render(<Workspace />);
     expect(container.querySelector('.factory-workspace')!.firstElementChild).toContainElement(screen.getByRole('tablist'));
@@ -672,5 +693,36 @@ describe('FactoryWorkspace', () => {
     rerender({ key: 'a' });
     act(() => old.replaceLayout(old.layout));
     expect(result.current.route.kind).toBe('start');
+  });
+
+  /* The window gives the keyboard back to what held it before the user went
+     to another app, so a notification's click finds it in the Terminal. */
+  it("moves the keyboard from an agent's Terminal to its view when a notification opens that view, and from nothing else", () => {
+    const agentRoute: WorkspaceRoute = { kind: 'agent', id: 'a', title: 'Build', workItemId: '12' };
+    let asks = 0;
+    function Agent() {
+      const tabs = useWorkspaceTabs('account');
+      return <>
+        <button onClick={() => tabs.open(agentRoute)}>Open agent</button>
+        <button onClick={() => tabs.open({ ...agentRoute, notification: { kind: 'agent', sessionId: 'a', workItemId: '12', askId: `ask-${asks += 1}` } as WorkspaceRoute['notification'] })}>Notify</button>
+        <FactoryWorkspace tabs={tabs} describeRoute={describeRoute} renderRoute={route => route.kind !== 'agent' ? null
+          : <><input aria-label="Composer" /><div className="factory-agent__terminal"><textarea aria-label="Terminal input" /></div></>} />
+      </>;
+    }
+    render(<Agent />);
+    /* fireEvent's click moves no focus, as an OS notification's doesn't. */
+    const notify = () => fireEvent.click(screen.getByText('Notify'));
+    fireEvent.click(screen.getByText('Open agent'));
+    const input = screen.getByRole('textbox', { name: 'Terminal input' });
+    for (let click = 0; click < 2; click += 1) {
+      act(() => input.focus());
+      notify();
+      expect(screen.getByRole('textbox', { name: 'Terminal input' })).toBe(input);
+      expect(view('Build')).toHaveFocus();
+    }
+    const composer = screen.getByRole('textbox', { name: 'Composer' });
+    act(() => composer.focus());
+    notify();
+    expect(composer).toHaveFocus();
   });
 });

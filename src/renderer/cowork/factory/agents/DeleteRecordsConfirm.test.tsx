@@ -31,12 +31,12 @@ async function shown(name = 'Build', sessionId = 's1') {
 }
 
 describe("Delete records…'s confirm", () => {
-  it('names what goes and what stays, and that only a stopped or ended agent’s records can go', async () => {
+  it('names what goes and what stays, and that only a paused, stopped or ended agent’s records can go', async () => {
     const { dialog, remove } = await shown();
     expect(dialog.getByText('This deletes Build’s chat view, its time and cost, and Cowork’s copy of its transcript. '
       + 'The work item, its findings, its notes and its PRs stay.')).toBeVisible();
-    const note = dialog.getByText('Only a stopped or ended agent’s records can be deleted. '
-      + 'A running agent asks you to stop it first.');
+    const note = dialog.getByText('Only a paused, stopped or ended agent’s records can be deleted. '
+      + 'A running agent asks you to pause or stop it first.');
     expect(note).toBeVisible();
     // ConfirmModal's own note, as Delete all's confirm and the D-Delete board draw it: muted, 12px under the message.
     expect(note).toHaveClass('s-body', 'text-ink-3');
@@ -145,7 +145,7 @@ describe("Delete records…'s confirm", () => {
     vi.mocked(authFetch).mockResolvedValueOnce(json({ detail: 'agent_running' }, 409));
     const { dialog, remove } = await shown();
     await userEvent.click(remove);
-    expect(await dialog.findByRole('alert')).toHaveTextContent('Build is running. Stop it first, then delete its records.');
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Build is running. Pause or stop it first, then delete its records.');
     expect(onDeleted).not.toHaveBeenCalled();
     await waitFor(() => expect(remove).toBeEnabled());
     await userEvent.click(remove);

@@ -141,7 +141,6 @@
       "error": "登录未完成：{error}",
       "button": "登录或注册 MindsHub"
     },
-    "cancel": "取消",
     "signingOut": "正在退出登录…",
     "signOut": "退出登录",
     "delete": {

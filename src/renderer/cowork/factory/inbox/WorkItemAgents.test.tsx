@@ -55,7 +55,7 @@ describe("the work item page's agents", () => {
   it('puts a group bar over each state, in order, with its count', () => {
     renderAgents();
     expect(screen.getAllByRole('button', { expanded: true }).map(bar => bar.querySelector('.factory-group-bar__name')?.textContent))
-      .toEqual(['Needs you', 'Working', 'Stopped']);
+      .toEqual(['Needs you', 'Working', 'Paused or stopped']);
   });
 
   it("shows each agent's state in words in place of its step, and its chips by harness: Ultracode for Claude Code, access for Codex, no effort for Anton", () => {
@@ -88,6 +88,8 @@ describe("the work item page's agents", () => {
     [{ kind: 'working' }, 'Working'],
     [{ kind: 'signed_off', at: minutesAgo(25) }, 'Signed off today, ' + new Date(Date.parse(minutesAgo(25))).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })],
     [{ kind: 'done' }, 'Done'],
+    [{ kind: 'pausing' }, 'Pausing'],
+    [{ kind: 'paused' }, 'Paused'],
     [{ kind: 'stopped' }, 'Stopped'],
     [{ kind: 'sent_back' }, 'Sent back'],
     [{ kind: 'unknown' }, ''],
@@ -99,6 +101,13 @@ describe("the work item page's agents", () => {
     expect(column.parentElement?.nextElementSibling).toHaveClass('factory-row__time');
     expect(line.querySelector('.factory-row__chips')?.compareDocumentPosition(column)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(column.getAttribute('data-state')).toBe(state.kind);
+  });
+
+  it("draws a paused row's mark and time as a pause", () => {
+    renderAgents(vi.fn(), [{ group: 'stopped', dot: 'stopped', rows: [row(anton, { group: 'stopped', dot: 'paused', state: { kind: 'paused' }, time: 'paused' })] }]);
+    const paused = screen.getByRole('button', { name: /^Answer · .* · Paused · Paused today, / });
+    expect(paused.querySelector('.factory-dot')).toHaveAttribute('data-state', 'paused');
+    expect(paused.querySelector('.factory-time svg')).toHaveClass('lucide-factory-pause');
   });
 
   /* The row and the agent page's Sign-off step read one message, so they

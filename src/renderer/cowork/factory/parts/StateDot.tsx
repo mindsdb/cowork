@@ -1,14 +1,17 @@
 /*
  * The state dot: 7px and round. Needs you is amber, Working cyan, Idle a dim
  * ink, Done green and Failed red. Stopped is the one hollow ring, so it never
- * reads as Idle's filled dot. With a label, a screen reader hears it from
+ * reads as Idle's filled dot. Pausing and Paused draw the pause mark in the
+ * dot's place, cyan and in the ink. With a label, a screen reader hears it from
  * visually hidden text; without one, the dot is hidden from it.
  */
 import type { EntryStanding } from '../inbox/inboxModel';
 import { cn } from '../../lib/cn';
 import './parts.css';
 
-export type DotState = 'needs_you' | 'working' | 'idle' | 'done' | 'stopped' | 'failed';
+export type DotState = 'needs_you' | 'working' | 'idle' | 'done' | 'stopped' | 'failed' | 'pausing' | 'paused';
+
+const PAUSE_MARKS: ReadonlySet<DotState> = new Set(['pausing', 'paused']);
 
 /* The dot for where a work item stands, which its group bar and its rows
    carry. A to-do has no agent yet, so it reads as idle; a dropped or
@@ -39,7 +42,7 @@ export interface StateDotProps {
 
 export function StateDot({ state, label }: StateDotProps) {
   return (
-    <span className={cn('factory-dot', state === 'stopped' && 'factory-dot--hollow')} data-state={state}
+    <span className={cn('factory-dot', state === 'stopped' && 'factory-dot--hollow', PAUSE_MARKS.has(state) && 'factory-dot--pause')} data-state={state}
       aria-hidden={label ? undefined : true}>
       {label && <span className="sr-only">{label}</span>}
     </span>

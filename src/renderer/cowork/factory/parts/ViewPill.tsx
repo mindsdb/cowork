@@ -26,10 +26,13 @@ export interface ViewPillProps {
   count?: number | string;
   /* The view can't open now, as while a saved pick can't be read or saved. */
   disabled?: boolean;
+  /* The user pressed the pill, the one that shows too. A move onto it with
+     the arrow keys selects it with no press. */
+  onPress?: () => void;
 }
 
-export function ViewPill({ value, children, count, disabled = false }: ViewPillProps) {
-  return <Tab value={value} count={count} disabled={disabled}>{children}</Tab>;
+export function ViewPill({ value, children, count, disabled = false, onPress }: ViewPillProps) {
+  return <Tab value={value} count={count} disabled={disabled} onClick={onPress}>{children}</Tab>;
 }
 
 export interface PillsRowProps {

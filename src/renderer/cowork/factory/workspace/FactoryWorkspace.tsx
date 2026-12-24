@@ -236,6 +236,16 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
     if (active && active !== document.body && active.isConnected && !active.closest('[hidden]')) return;
     viewElements.current.get(routeKey(route))?.focus({ preventScroll: true });
   }, [route, keysActive]);
+  /* A notification's click shows its view in place. When an agent's Terminal
+     in that view held the keyboard before the user left the app, the window
+     gives it back, and their next key would answer a prompt they haven't
+     read. So the keyboard moves to the view itself. */
+  const { notification } = route;
+  const viewKey = routeKey(route);
+  useLayoutEffect(() => {
+    if (!notification || !document.activeElement?.closest('.factory-agent__terminal')) return;
+    viewElements.current.get(viewKey)?.focus({ preventScroll: true });
+  }, [notification, viewKey]);
 
   const [barMenuSlot, setBarMenuSlot] = useState<HTMLSpanElement | null>(null);
   const [menu, setMenu] = useState<{ tab: string; anchor: Element } | null>(null);
@@ -287,7 +297,7 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
     const hereIcon = described?.icon ?? (route.kind === 'inbox' ? FACTORY_ROW_GLYPHS.inbox : undefined);
     const parent = route.kind === 'workItem' ? undefined : described?.workItem
       ? { name: described.workItem.title ?? t('workspace.workItem'), icon: WorkItemGlyph,
-        open: () => tabs.open({ kind: 'workItem', id: described.workItem!.id }) }
+        open: () => tabs.open({ kind: 'workItem', id: described.workItem!.id, title: described.workItem!.title }) }
       : described?.project
         ? { name: described.project.name, icon: Folder,
           open: () => tabs.open({ kind: 'library', projectId: described.project!.id }) }

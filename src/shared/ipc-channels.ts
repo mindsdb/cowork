@@ -106,7 +106,7 @@ export const IPC = {
   FACTORY_END_AGENT: 'factory:end-agent',
   FACTORY_STOP_NOW: 'factory:stop-now',
   FACTORY_STOP_ALL_NOW: 'factory:stop-all-now',
-  /* Stop, which lets the running turn end and has the agent write its resume card. */
+  /* Pause and Pause all, which let the running turn end and have the agent write its resume card. */
   FACTORY_STOP: 'factory:stop',
   FACTORY_STOP_ALL: 'factory:stop-all',
   FACTORY_WORKSPACE_CAPTURE_CLOSE: 'factory:workspace-capture-close',
@@ -227,6 +227,8 @@ export const IPC = {
   // Renderer awaits this before leaving the loading screen, so a boot-time
   // update (which restarts the sidecar) can't flash the chat UI first (ENG-749).
   BOOT_AWAIT_READY: 'boot:await-ready',
+  // The launch screen's way into the app while an app update downloads.
+  BOOT_SKIP_UPDATE: 'boot:skip-update',
 
   // Auth
   AUTH_GET_ACCESS_TOKEN: 'auth:get-access-token',

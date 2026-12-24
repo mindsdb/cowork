@@ -4,8 +4,6 @@
     "untitledTask": "Tarefa sem título",
     "newTask": "Nova tarefa",
     "delete": "Excluir",
-    "keep": "Manter",
-    "cancel": "Cancelar",
     "connect": "Conectar"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Edite os valores armazenados para esta conexão."
   },
   "disconnect": {
-    "title": "Desconectar {name}?",
-    "titleFallback": "Desconectar esta conexão?",
-    "message": "A conexão {engine} salva e suas credenciais armazenadas são excluídas. Você pode conectá-la novamente depois.",
-    "confirm": "Desconectar",
     "busy": "Desconectando…"
   },
   "oauth": {
@@ -326,9 +320,11 @@
   },
   "bootStatus": {
     "downloading": "Baixando a atualização mais recente…",
+    "downloadingApp": "Baixando uma atualização. O Cowork será reaberto quando ela estiver pronta.",
     "finishing": "Finalizando…",
     "installing": "Instalando a atualização — o Cowork será reaberto…",
     "signingIn": "Entrando…",
+    "skipUpdate": "Abrir agora e atualizar depois",
     "starting": "Iniciando o motor…",
     "workspace": "Carregando seu espaço de trabalho…"
   },

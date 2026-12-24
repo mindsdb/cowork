@@ -9,7 +9,6 @@
 //     query={search}
 //     onClear={() => setSearch('')}
 //     skeleton={effectiveView === 'grid' ? 'cards' : 'rows'}
-//     skeletonClassName="pt-1.5 px-8 mt-5"
 //     empty={{ icon, title: 'No projects yet', description, action }}
 //   >
 //     {grid or list}

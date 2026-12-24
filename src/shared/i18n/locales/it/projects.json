@@ -664,7 +664,6 @@
     "deleteTitle": "Eliminare l’attività pianificata?",
     "deleteMessage": "«{title}» verrà eliminata definitivamente. L’operazione non può essere annullata.",
     "delete": "Elimina",
-    "keep": "Mantieni",
     "deleting": "Eliminazione…",
     "edit": "Modifica",
     "noProject": "Nessun progetto",
@@ -902,7 +901,7 @@
     "couldNotSave": "Impossibile salvare",
     "couldNotDelete": "Impossibile eliminare",
     "deleteConfirm": {
-      "title": "Eliminare {name}?",
+      "title": "Eliminare «{name}»?",
       "message": "L’operazione non può essere annullata."
     },
     "delete": "Elimina",

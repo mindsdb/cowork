@@ -11,6 +11,8 @@
 //   <Button size="sm">Resolve</Button>
 //   <MoreMenu items={[onTakeBack && { label: 'Back to tray', onClick: onTakeBack }]} />
 //
+// `quiet` drops the border, for a list whose every row ends with one.
+//
 // A list row's quiet ⋮, which shows on hover, is OverflowMenu's.
 
 import { Ellipsis } from 'lucide-react';
@@ -41,6 +43,8 @@ export interface MoreMenuProps {
   /** The row's button size. */
   size?: MoreMenuSize;
   side?: 'top' | 'bottom';
+  /** No border until hover. */
+  quiet?: boolean;
   /** The accessible name of the button and its menu; "More actions" by default. */
   label?: string;
   /** For a list of rows: the button's id, and the ids that name it with its row. */
@@ -85,7 +89,7 @@ export function moreMenuItems(items: MoreMenuItems): MoreMenuItem[] {
   return items.flatMap((item) => (!item ? [] : 'length' in item ? moreMenuItems(item) : [item]));
 }
 
-export function MoreMenu({ items, size = 'sm', side = 'bottom', label, id, labelledBy }: MoreMenuProps) {
+export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, label, id, labelledBy }: MoreMenuProps) {
   const { t } = useTranslation('shell');
   const shown = moreMenuItems(items).map(menuItem);
   if (shown.length === 0) return null;
@@ -93,7 +97,7 @@ export function MoreMenu({ items, size = 'sm', side = 'bottom', label, id, label
   return (
     <Menu
       trigger={(
-        <Button icon size={size} id={id} className="shrink-0" aria-label={name} aria-labelledby={labelledBy}>
+        <Button icon variant={quiet ? 'subtle' : 'default'} size={size} id={id} className="shrink-0" aria-label={name} aria-labelledby={labelledBy}>
           <Icon of={Ellipsis} size={ICON_SIZE[size]} />
         </Button>
       )}

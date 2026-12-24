@@ -314,7 +314,7 @@ describe('CustomizeView Disconnect', () => {
     render(<CustomizeView connectors={[CONNECTION]} />);
 
     await pickFromMenu(screen.getByRole('article'), 'Disconnect');
-    const confirm = await screen.findByRole('dialog', { name: 'Disconnect google_drive/google_drive-team?' });
+    const confirm = await screen.findByRole('dialog', { name: 'Disconnect Google Drive?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => expect(screen.queryByRole('article')).not.toBeInTheDocument());

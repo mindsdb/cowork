@@ -3646,7 +3646,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          pass reads the list, so a sidecar that stopped under the relaunch,
          or a restore route that got no answer, keeps the agent restorable. */
       const cut = stopping || deps.quitting() || deps.currentScope() !== scope || deps.generation() !== generation
-        || notBack?.kind === 'unreachable';
+        || notBack?.kind === 'unreachable'
+        /* Stop all ended this Resume before its process started. The agent
+           stays Stopped with Resume, as before the click. */
+        || (options.promptFollows === true && options.confirmationCurrent?.() === false);
       /* A missing extra folder is the user's to put back or take off the
          list, and a Library folder over the tab's config folders is the
          user's to change, so the agent stays restorable too. */

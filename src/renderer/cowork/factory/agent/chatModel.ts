@@ -11,7 +11,7 @@
  *   started, with only the text the user typed or pasted into the line, such
  *   as a Revise note, under it. It is an outline entry too. The Terminal
  *   still shows the whole line.
- * - Every other turn.started is a Cowork line: Stop's wrap-up, a turn seen
+ * - Every other turn.started is a Cowork line: Pause's wrap-up, a turn seen
  *   without its prompt, or the mail, message, task notification or resume
  *   that opened it, with its prompt text, if any.
  * - A tool.used is a step. An otel row is dropped when a hook row shows the

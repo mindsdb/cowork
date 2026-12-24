@@ -69,7 +69,7 @@ export function canSetDecisionModel(settings) {
 }
 
 export default function DecisionModelSettingsGroup({
-  settings, setSetting, agentLabel = 'Anton', mindsConnected, embedded = false,
+  settings, setSetting, agentLabel = 'Anton', mindsConnected, embedded = false, readOnly = false,
 }) {
   const { t } = useTranslation('settingsTools');
   const [test, setTest] = useState({ busy: false, ok: null, note: '' });
@@ -121,7 +121,7 @@ export default function DecisionModelSettingsGroup({
               value={choices.value}
               onValueChange={(v) => void pick(v)}
               options={choices.options}
-              disabled={!canSetDecisionModel(settings)}
+              disabled={readOnly || !canSetDecisionModel(settings)}
               aria-label={t('decisionModel.title')}
             />
           </label>

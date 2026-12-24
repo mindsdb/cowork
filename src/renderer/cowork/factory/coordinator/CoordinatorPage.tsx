@@ -1,7 +1,7 @@
 /*
  * A project's coordinator as a page (R6-Coordinator-Load): the title row
- * with "Coordinator" and its state once, then its section pills and the right panel's toggle. While a stop of the
- * coordinator hasn't finished, Stop now or Force stop follows the state, and the stop's line shows whole on a row of its own under the title
+ * with "Coordinator" and its state once, then its section pills and the right panel's toggle. While a pause or a
+ * Stop of the coordinator hasn't finished, Stop follows the state while the coordinator takes one, and the line shows whole on a row of its own under the title
  * row. While the coordinator waits on Claude Code's folder-trust prompt, that row names the folder as its Agents row does, with Answer
  * while the Project's trust question answers a folder it waits on, and Open Terminal. Chat is the coordinator's
  * chat (CoordinatorPanel). Terminal is the coordinator's own Terminal, which
@@ -18,18 +18,20 @@ import Button from '../../components/ui/Button';
 import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { useTerminalKeyboard } from '../agent/terminalKeyboard';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import { coordinatorOf } from '../agents/agentsModel';
-import { agentTitle, harnessModel, lineTone, stateLine, STOP_LINES, stopLineAction, trustWaitFolder } from '../agents/agentsLabels';
+import { agentTitle, harnessModel, lineTone, stateLine, trustWaitFolder } from '../agents/agentsLabels';
 import { terminalPromptText, trustAnswerLabel, trustWaitAnswer } from '../agents/terminalPromptText';
 import { ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
 import type { AgentHarness, InboxAgent } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
-import { workDot, workWordKey, type AgentWork } from '../inbox/stageState';
+import { agentButton, agentChip, agentChipKey, agentDot, STOP_LINES, type AgentChipState } from '../inbox/agentControl';
 import { useNow } from '../inbox/useNow';
 import { EffortChip, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
-import { coordinatorWork, StopLineButton, TONE_INK } from '../agents/AgentRow';
+import { coordinatorWork, TONE_INK } from '../agents/AgentRow';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
+import { PauseStopButton } from '../PauseStopButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorChat, type CoordinatorPanelProps } from './CoordinatorPanel';
@@ -75,35 +77,39 @@ export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'proje
 
 export { coordinatorOf } from '../agents/agentsModel';
 
-/* The header's state: the coordinator's group, its dot and its word. */
+/* The header's state: the coordinator's chip, which gives its word, and its
+   dot or mark. */
 interface HeaderState {
-  work: AgentWork;
+  chip: AgentChipState;
   dot: DotState;
 }
 
-/* A stop of the coordinator that hasn't finished, after the state's word:
-   Stop now or Force stop where its Agents row offers one, and the answer to
-   the request the button sent. Each is a part of the title row itself, so
+/* A pause or a Stop of the coordinator that hasn't finished, after the
+   state's word: Stop where the coordinator takes one (agentButton), and the
+   answer to the request the button sent. Each is a part of the title row itself, so
    the row sizes them with its own (coordinator-page.css). The page shows
    this only while the coordinator's line is a stop's (STOP_LINES), and keys
    it by the coordinator's session, so another project's coordinator or a
    replacement starts with no request of its own. */
 function CoordinatorStopAction({ coordinator }: { coordinator: InboxAgent }) {
-  const { state, stopNow } = useStopRequests(coordinator.session_id);
-  const action = stopLineAction(coordinator.action_code);
+  const { t } = useTranslation('factory');
+  const requests = useStopRequests(coordinator.session_id, coordinator.state);
+  /* An ask or a change card that waits on the user has its own card on this
+     page, so Stop shows whatever else the coordinator needs. */
+  const button = agentButton(coordinator, 'working');
   return <>
-    {action && <StopLineButton action={action} state={state} onStop={options => { void stopNow(options); }} />}
-    <StopNowResult state={state} className="factory-coordinator-page__stop-result" hover />
+    {button?.kind === 'stop' && <PauseStopButton button={button} name={t('workspace.coordinator')} requests={requests} className="flex-none" />}
+    <StopNowResult state={requests.state} verb={requests.verb} className="factory-coordinator-page__stop-result" hover />
   </>;
 }
 
 /* That stop's line, in the ink its Agents row gives it, on a row of its own
-   under the title row: the title row has no room for what keeps a wrap-up,
+   under the title row: the title row has no room for what keeps a pause,
    and the line says it whole, on as many lines as the pane needs. */
 function CoordinatorStopLine({ coordinator, now }: { coordinator: InboxAgent; now: number }) {
-  const { t: agents, i18n } = useTranslation('factoryAgents');
+  const { t: agents } = useTranslation('factoryAgents');
   const { t: inboxT } = useTranslation('factoryInbox');
-  const line = stateLine(agents, inboxT, coordinator, now, i18n.language);
+  const line = stateLine(agents, inboxT, coordinator, now);
   return line ? <p className={cn('factory-coordinator-page__stop-line', TONE_INK[lineTone(coordinator.line_code)])}>{line}</p> : null;
 }
 
@@ -135,6 +141,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const { t: inboxT } = useTranslation('factoryInbox');
   const now = useNow();
   const [picked, setPicked] = useState<Section>(route.section ?? 'chat');
+  const keyboard = useTerminalKeyboard();
   const [seen, setSeen] = useState(route);
   if (seen !== route) {
     setSeen(route);
@@ -161,7 +168,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const changeWaits = inbox.load.snapshot?.open_asks.some(ask => ask.project_id === projectId && isWaitingChangeCard(ask)) ?? false;
   const work = coordinator && (changeWaits || coordinator.group !== 'ended')
     ? coordinatorWork(coordinator, changeWaits, inbox.load.snapshot?.open_asks ?? []) : changeWaits ? 'needs_you' : null;
-  const header: HeaderState | null = work && { work, dot: workDot(work, coordinator) };
+  const chip = work && coordinator ? agentChip(coordinator, work) : work;
+  const header: HeaderState | null = chip && { chip, dot: agentDot(chip, coordinator) };
   /* The coordinator's note Resume shows on every pill, but on Chat only
      while its Restart card, which restarts it from its note, isn't there
      (CoordinatorPanel). */
@@ -181,8 +189,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         <h1>{t('workspace.coordinator')}</h1>
         {/* The page's project, beside its title, so a Send's start reads as this project's. */}
         <span className="factory-coordinator-page__project" title={project}>{project}</span>
-        {header && <span role="status" className="factory-coordinator-page__state" data-state={header.work}>
-          <StateDot state={header.dot} />{inboxT(workWordKey(header.work))}
+        {header && <span role="status" className="factory-coordinator-page__state" data-state={header.chip}>
+          <StateDot state={header.dot} />{inboxT(agentChipKey(header.chip))}
         </span>}
         {stopUnderWay && <CoordinatorStopAction key={stopUnderWay.session_id} coordinator={stopUnderWay} />}
         {noteResume && <NoteResumeButton agent={coordinator} name={t('workspace.coordinator')} variant="subtle" icon={Ico.refresh(12)} className="ml-auto flex-none" />}
@@ -198,7 +206,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
           <Info aria-hidden="true" size={15} />
         </Button>}>
           <ViewPill value="chat">{t('agent.chat')}</ViewPill>
-          {(hasTerminal || terminalWaits) && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}
+          {(hasTerminal || terminalWaits) && <ViewPill value="terminal" onPress={() => keyboard.press()}>{t('agent.terminal')}</ViewPill>}
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}
         </PillsRow>
         <TabPanel bare value="chat" keepMounted className="factory-coordinator-page__panel">
@@ -206,7 +214,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
             projectName={project} {...chat} active={active && section === 'chat'} openedFor={openedFor} />
         </TabPanel>
         {hasTerminal && coordinator && <TabPanel bare value="terminal" keepMounted className="factory-coordinator-page__panel">
-          <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}
+          <FactoryAgentTab terminalAlone keyboard={keyboard} sessionId={coordinator.session_id} section="terminal" navigation={route}
             notification={route.notification} active={active && section === 'terminal'} focused={focused && section === 'terminal'}
             inbox={inbox} models={chat.models} modelMeta={chat.modelMeta} onOpenPage={chat.onOpenPage} onBack={onBack} onOutcome={onOutcome} />
         </TabPanel>}

@@ -549,7 +549,7 @@ describe('The Skills library reads the layers again after a change', () => {
     mocks.deleteSkillAndSync.mockResolvedValue(undefined);
     render(<SkillsView />);
     await user.click(within(ownRow('weekly-report')).getByRole('button', { name: 'More actions for weekly-report' }));
-    await user.click(await screen.findByRole('menuitem', { name: /Uninstall/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Remove$/ }));
     const confirm = await screen.findByRole('dialog', { name: 'Remove skill "weekly-report"?' });
     expect(mocks.reloadLayers).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Remove' }));

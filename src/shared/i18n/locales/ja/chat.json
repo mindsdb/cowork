@@ -1067,7 +1067,8 @@
     "sent": "報告を受け付けました。",
     "failed": "報告を送信できませんでした。もう一度お試しください。",
     "rateLimited": "1日の報告上限に達しました。後でもう一度お試しください。",
-    "retryAt": "1日の報告上限に達しました。{when, date, short} {when, time, short} 以降にもう一度お試しください。"
+    "retryAt": "1日の報告上限に達しました。{when, date, short} {when, time, short} 以降にもう一度お試しください。",
+    "confirmTitle": "このコンテンツを報告しますか？"
   },
   "voiceFeed": {
     "title": "音声のアクティビティ",

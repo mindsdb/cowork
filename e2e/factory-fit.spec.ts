@@ -86,7 +86,7 @@ for (const width of [WIDE, SPLIT]) {
     await shot(page, `repeated-${width}`);
     const group = page.locator('.factory-asks__repeated');
     await expect(group).toContainText('3 asks are waiting.');
-    for (const name of ['Open the agent', 'Stop now']) {
+    for (const name of ['Open the agent', 'Stop']) {
       const button = group.locator('.factory-asks__agent-actions').getByRole('button', { name });
       await expect(button).toBeVisible();
       expect(await whole(button)).toBe(true);
@@ -442,33 +442,83 @@ test('dragging across an Inbox title selects its text, and a plain click opens i
   await expect(page.getByRole('heading', { name: /^Keep the nightly import/ })).toBeVisible();
 });
 
-test("the Agents list shows a limited agent's whole state, and keeps the other rows' column", async ({ page }) => {
-  await open(page, 'agents', WIDE);
-  await shot(page, 'agents-1080');
-  const limited = page.locator('.factory-agents__state', { hasText: 'no news since' });
-  expect(await whole(limited)).toBe(true);
-  const row = page.locator('.factory-row', { has: limited });
-  expect(right(await box(limited))).toBeLessThanOrEqual((await box(row.locator('.factory-agents__step'))).x);
-  const other = page.locator('.factory-agents__state:not(.factory-agents__state--limited)');
-  expect((await box(other)).width).toBe(190);
-});
+/* Each row of the Agents list: where its button sits, how tall its first line
+   and its chip are, and what doesn't fit. */
+const agentRows = (page: Page) => page.locator('.factory-agents__row').evaluateAll(rows => rows.map(row => {
+  const at = (selector: string) => row.querySelector<HTMLElement>(selector);
+  const button = at('.factory-agents__act .btn');
+  const chip = at('.factory-state-chip')!;
+  const line = at('.factory-agents__context')!;
+  const edge = row.getBoundingClientRect();
+  return {
+    id: row.getAttribute('data-session-id'),
+    line: at('.factory-row__line')!.getBoundingClientRect().height,
+    chip: chip.getBoundingClientRect().height,
+    button: button && [button.getBoundingClientRect().left - edge.left, button.offsetWidth, button.offsetHeight].map(Math.round).join(' '),
+    cut: Boolean(button && button.scrollWidth > button.clientWidth),
+    overlaps: at('.factory-agents__state')!.lastElementChild!.getBoundingClientRect().right > line.getBoundingClientRect().left
+      || chip.getBoundingClientRect().right > line.getBoundingClientRect().left,
+    past: at('.factory-agents__menu')!.getBoundingClientRect().right > edge.right,
+  };
+}));
 
-/* The longest line a stop shows: Cowork couldn't ask for the note because of a dialog. */
-const LONGEST_STOP_LINE = 'Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note';
+/* The widest pane, a split, and the smallest window's pane. */
+for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width: 720, button: '582 84 28' }, { width: 452, button: '338 72 28' }]) {
+  for (const language of ['en', 'de', 'fr', 'it']) for (const cost of ['', '&cost=1']) {
+    test(`the Agents list keeps every button in one column in a ${width}px pane, in ${language}${cost && ', with Show cost on'}`, async ({ page }) => {
+      await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+      await open(page, 'agents' + cost, width);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await expect(page.locator('.factory-agents__cost')).toHaveCount(cost ? 14 : 0);
+      await shot(page, `agents-${width}-${language}${cost && '-cost'}`);
+      const rows = await agentRows(page);
+      expect(rows.length).toBe(15);
+      expect([...new Set(rows.map(row => row.button).filter(Boolean))]).toEqual([button]);
+      for (const { id, button: _, ...row } of rows) {
+        expect.soft(row, id!).toEqual({ line: 44, chip: 22, cut: false, overlaps: false, past: false });
+      }
+      await expectInside(page.locator('.factory-agents'));
+    });
+  }
+}
+
+/* Just above each width at which the list drops a part. */
+for (const width of [970, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
+  test(`the Agents list leaves its line and its attempts link room in a ${width}px pane with Show cost on, in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await open(page, 'agents&cost=1', width);
+    await shot(page, `agents-${width}-${language}-cost`);
+    const widths = await page.locator('.factory-agents__context').evaluateAll(lines => lines.map(line => line.clientWidth));
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(100);
+    const attempts = await page.locator('.factory-agents__attempts').first().evaluate(link => [link.clientWidth, link.scrollWidth]);
+    expect(attempts[0]).toBeGreaterThanOrEqual(Math.min(80, attempts[1]));
+    await expectInside(page.locator('.factory-agents'));
+  });
+}
+
+/* The longest line a pause shows: Cowork couldn't ask for the note because of a dialog. */
+const LONGEST_PAUSE_LINE = 'Pause not finished: a dialog in its terminal keeps Cowork from asking for its note';
 
 for (const width of [WIDE, SPLIT]) {
-  test(`a stopping coordinator's row in a ${width}px Agents list keeps its longest line and Stop now inside the row`, async ({ page }) => {
-    await open(page, 'agents&coordinator=stopping', width);
-    await shot(page, `agents-coordinator-stopping-${width}`);
+  test(`a pausing coordinator's row in a ${width}px Agents list holds its longest line on its hover and Stop in the button column`, async ({ page }) => {
+    await open(page, 'agents&coordinator=pausing', width);
+    await shot(page, `agents-coordinator-pausing-${width}`);
     const row = page.locator('.factory-agents__coordinator');
-    const detail = row.locator('.factory-row__detail');
-    await expect(detail.getByText(LONGEST_STOP_LINE)).toBeVisible();
-    const button = detail.getByRole('button', { name: 'Stop now' });
+    await expect(row.locator('.factory-agents__line')).toHaveAttribute('title', LONGEST_PAUSE_LINE);
+    const button = row.getByRole('button', { name: 'Stop Coordinator' });
     await expect(button).toBeVisible();
     expect(await onOneLine(button)).toBe(true);
     await expectInside(row);
   });
 }
+
+test('an earlier attempt opens under its step with Open in the button column', async ({ page }) => {
+  await open(page, 'agents', 1376);
+  await page.getByRole('button', { name: '1 earlier attempt' }).click();
+  await shot(page, 'agents-attempt');
+  const attempt = (await agentRows(page)).find(row => row.id === 'attempt')!;
+  expect(attempt).toEqual({ id: 'attempt', line: 44, chip: 22, button: '1238 84 28', cut: false, overlaps: false, past: false });
+});
 
 test("Settings' Projects draws its 22px heading over one bordered box, and a long name stays inside it", async ({ page }) => {
   await open(page, 'projects', SPLIT);
@@ -730,19 +780,19 @@ for (const width of [WIDE, SPLIT]) {
     }
   }
 
-  /* A stop's longest line shows whole on its own row under the title row,
-     inside the main column, and Stop now, the title row's last part, shows
+  /* A pause's longest line shows whole on its own row under the title row,
+     inside the main column, and Stop, the title row's last part, shows
      whole inside the row's padding. */
-  test(`the coordinator's page in a ${width}px pane shows a stop's longest line whole under the title row, and Stop now inside that row`, async ({ page }) => {
+  test(`the coordinator's page in a ${width}px pane shows a pause's longest line whole under the title row, and Stop inside that row`, async ({ page }) => {
     await openCoordinator(page, 'state=stopping&height=800&turns=40', width);
     const title = page.locator('.factory-coordinator-page__title');
-    await expect(title.locator('.factory-coordinator-page__state')).toHaveText('Working');
+    await expect(title.locator('.factory-coordinator-page__state')).toHaveText('Pausing');
     const line = page.locator('.factory-coordinator-page__stop-line');
-    await expect(line).toHaveText(LONGEST_STOP_LINE);
+    await expect(line).toHaveText(LONGEST_PAUSE_LINE);
     expect(await whole(line)).toBe(true);
     expect((await box(line)).y).toBeGreaterThanOrEqual(bottom(await box(title)) - 0.5);
     expect(right(await box(line))).toBeLessThanOrEqual(right(await box(title)) + 0.5);
-    const button = title.getByRole('button', { name: 'Stop now' });
+    const button = title.getByRole('button', { name: 'Stop Coordinator' });
     await expect(button).toBeVisible();
     expect(await onOneLine(button)).toBe(true);
     const padding = await title.evaluate(element => parseFloat(getComputedStyle(element).paddingRight));
@@ -945,15 +995,13 @@ for (const layout of ['rows', 'cards'] as const) for (const [width, languages] o
 }
 
 for (const width of [400, 860]) for (const language of ['en', 'de']) {
-  test(`the Agents list's and the standards' buttons keep one line and one height in a ${width}px pane, in ${language}`, async ({ page }) => {
+  test(`the standards' buttons keep one line and one height in a ${width}px pane, in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, 'button-rows&layout=others', width);
     await expect(page.locator('html')).toHaveAttribute('lang', language);
     const standards = page.locator('.factory-standards__row--wide');
     await expect(standards).toHaveCount(3);
     await shot(page, `button-rows-others-${width}-${language}`);
-    const agents = page.locator('[data-row="agents"]');
-    expect.soft(await buttonRow(agents.locator('.factory-agents__buttons button'), agents)).toEqual({ answers: 2, lines: 1, heights: [24], inside: true, wrapped: [] });
     for (const row of await standards.all()) {
       expect.soft(await buttonRow(row.getByRole('button'), row)).toEqual({ answers: 2, lines: 1, heights: [28], inside: true, wrapped: [] });
       /* What the standard is keeps room to read beside the buttons, or over them. */
@@ -1018,21 +1066,42 @@ async function sessionFoot(page: Page, { items, height, width, more = '' }: { it
 async function hostTerminal(page: Page, sessionId: string, { held = false } = {}) {
   await page.addInitScript(({ sessionId, held }) => {
     const quiet = () => () => {};
-    Object.assign(window, { antontron: { ...window.antontron, factoryLaunch: {
-      agents: async () => [{
-        sessionId, launchSeq: 1, name: 'build-3b2f6a9e', flowAgent: 'build', workItemId: null,
-        harness: 'claude_code', cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'high', ultracode: false, permissionMode: null,
-        cwd: '/work/fix-flaky-login-test', commit: null, running: true, exitCode: null,
-      }],
-      page: async () => ({ items: [], firstSeq: 1, nextSeq: 1, status: 'running', exitCode: null }),
+    const agent = {
+      sessionId, launchSeq: 1, name: 'build-3b2f6a9e', flowAgent: 'build', workItemId: null,
+      harness: 'claude_code', cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'high', ultracode: false, permissionMode: null,
+      cwd: '/work/fix-flaky-login-test', commit: null, running: true, exitCode: null,
+    };
+    const opened = new Set<(next: typeof agent) => void>();
+    const agentTab: AgentTab = {
+      written: [],
+      pageDelay: 0,
+      relaunch: () => {
+        agent.launchSeq += 1;
+        for (const listener of opened) listener({ ...agent });
+      },
+    };
+    Object.assign(window, { agentTab, antontron: { ...window.antontron, factoryLaunch: {
+      agents: async () => [{ ...agent }],
+      page: async () => {
+        await new Promise(done => { setTimeout(done, agentTab.pageDelay); });
+        return { items: [], firstSeq: 1, nextSeq: 1, status: 'running', exitCode: null };
+      },
       worktreeAuthority: async () => ({ kind: 'ok', value: !held ? { authorized: true } : {
         authorized: false, held_by: 'review-3b2f6a9e', holder_session_id: 'b0000000-0000-4000-8000-000000000002', holder_busy: false,
         holder_background: false, holder_state_since: null,
       } }),
-      setVisible: async () => {}, resize: () => {}, write: () => {}, onData: quiet, onExit: quiet, onOpened: quiet, onRelaunched: quiet,
+      setVisible: async () => {}, resize: () => {}, write: (_id: string, data: string) => { agentTab.written.push(data); },
+      onData: quiet, onExit: quiet, onRelaunched: quiet,
+      onOpened: (listener: (next: typeof agent) => void) => { opened.add(listener); return () => opened.delete(listener); },
     } } });
   }, { sessionId, held });
 }
+
+/* The hosted agent's process, as a test reads and drives it: the keys that
+   reached it, how long its buffer takes to read, in ms, and a relaunch under
+   the next launch number. */
+interface AgentTab { written: string[]; pageDelay: number; relaunch(): void }
+declare global { interface Window { agentTab: AgentTab } }
 
 /* Letters this much wider wrap an ask's buttons at 400px onto one more line,
    as CI's Linux does with none. */
@@ -1067,7 +1136,7 @@ for (const height of [360, 420, 520]) {
     test(`a held item in a work item's Terminal foot shows why it waits in a ${width} by ${height}px panel`, async ({ page }) => {
       const foot = await sessionFoot(page, { items: 1, height, width });
       expect((await box(foot.locator('.factory-send-queue__text'))).height, 'the words keep three lines').toBeGreaterThanOrEqual(3 * 18.75 - 1);
-      const reason = foot.getByText('Waits while Factory pauses Build.');
+      const reason = foot.getByText('Waits while Factory holds Build back.');
       expect(bottom(await box(reason))).toBeLessThanOrEqual(bottom(await box(foot)));
       expect(bottom(await box(reason)), 'the shortest panel lets the foot run past it').toBeLessThanOrEqual(height);
     });
@@ -1124,3 +1193,161 @@ for (const { name, width, height, more, lines, whole } of [
     await expect.poll(() => words.evaluate(element => element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true);
   });
 }
+
+/* Where the keyboard goes as a page with an agent's Terminal opens. Claude
+   Code's permission prompt takes Enter as Yes, so a key pressed for the
+   window must never reach an agent the user didn't turn to. Each case
+   presses Enter once the terminal takes input, and reads what the agent's
+   process got. */
+test.describe("the keyboard and an agent's Terminal", () => {
+  const terminal = (page: Page) => page.locator('.factory-agent__terminal:visible');
+  /* The terminal draws its replay and stops being inert, which is when it may take focus. */
+  const loaded = async (page: Page) => {
+    await expect(terminal(page).locator('.xterm')).toBeVisible();
+    await expect(page.locator('.factory-agent__terminal[inert]')).toHaveCount(0);
+  };
+  const press = async (page: Page, name: string) => { await page.getByRole('navigation', { name: 'Side bar' }).getByRole('button', { name, exact: true }).click(); };
+  const pill = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+  const notify = (page: Page, target: string) => page.evaluate(detail => { window.dispatchEvent(new CustomEvent('fixture-notify', { detail })); }, target);
+  const relaunch = async (page: Page) => {
+    const before = await terminal(page).locator('.xterm').elementHandle();
+    await page.evaluate(() => { window.agentTab.relaunch(); });
+    await expect.poll(() => before!.evaluate(element => element.isConnected)).toBe(false);
+    await loaded(page);
+  };
+  /* The Enters the agent got from one press now. */
+  const enters = async (page: Page) => {
+    await page.evaluate(() => { window.agentTab.written.length = 0; });
+    await page.keyboard.press('Enter');
+    /* A submitted line waits for its receipt before the process gets it. */
+    await page.waitForTimeout(150);
+    return page.evaluate(() => window.agentTab.written.filter(data => data.includes('\r')).length);
+  };
+  const start = async (page: Page, coordinator = false) => {
+    await hostTerminal(page, 'b0000000-0000-4000-8000-000000000001');
+    await open(page, `terminal-focus${coordinator ? '&coordinator' : ''}`, 1400);
+  };
+
+  type Steps = (page: Page) => Promise<void>;
+  const STRAY: ReadonlyArray<readonly [string, Steps, boolean?]> = [
+    ["a work item's page opens on Overview", async page => { await press(page, 'Open work item'); }],
+    ["an agent's page opens on its Terminal", async page => { await press(page, "Open agent's Terminal"); }],
+    ["the coordinator's page opens on its Terminal", async page => { await press(page, "Open coordinator's Terminal"); }, true],
+    ["a notification opens an agent's Terminal", async page => { await notify(page, 'agent'); }],
+    ["a notification opens the agent's page whose Terminal held the keyboard", async page => {
+      await press(page, "Open agent's Terminal");
+      await loaded(page);
+      await terminal(page).click();
+      await notify(page, 'agent');
+    }],
+    ["a notification opens the work item's page whose Terminal held the keyboard", async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await terminal(page).click();
+      await notify(page, 'workItem');
+    }],
+    ['the agent relaunches while the keyboard is on a pill', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await relaunch(page);
+    }],
+    ['the pills are walked with the arrow keys', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await page.keyboard.press('ArrowRight');
+    }],
+    ['the user goes back to a page whose Terminal is loaded', async page => {
+      await press(page, "Open agent's Terminal");
+      await loaded(page);
+      await press(page, 'Open Agents');
+      await press(page, "Open agent's Terminal");
+    }],
+  ];
+  for (const [name, steps, coordinator] of STRAY) {
+    test(`gives the agent no Enter when ${name}`, async ({ page }) => {
+      await start(page, coordinator);
+      await steps(page);
+      await loaded(page);
+      expect(await enters(page)).toBe(0);
+    });
+  }
+
+  const WANTED: ReadonlyArray<readonly [string, Steps, boolean?]> = [
+    ['a click in the Terminal', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await terminal(page).click();
+    }],
+    ['a click in the Terminal while it loads', async page => {
+      await page.evaluate(() => { window.agentTab.pageDelay = 1200; });
+      await press(page, "Open agent's Terminal");
+      const loading = page.locator('.factory-agent__terminal[inert]');
+      await expect(loading).toBeVisible();
+      const { x, y, width, height } = (await loading.boundingBox())!;
+      await page.mouse.click(x + width / 2, y + height / 2);
+    }],
+    ["the Terminal pill on a work item's page, whose Terminal is loaded", async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill on a work item's page, back from Details", async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Details').click();
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill that already shows", async page => {
+      await press(page, "Open agent's Terminal");
+      await loaded(page);
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill on an agent's page, whose Terminal loads", async page => {
+      await press(page, 'Open agent');
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill on the coordinator's page", async page => {
+      await press(page, 'Open coordinator');
+      await pill(page, 'Terminal').click();
+    }, true],
+    ['Enter on the Terminal pill', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+    }],
+    ['a relaunch of the agent the user was typing to', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await terminal(page).click();
+      await relaunch(page);
+    }],
+  ];
+  for (const [name, steps, coordinator] of WANTED) {
+    test(`gives the agent the Enter after ${name}`, async ({ page }) => {
+      await start(page, coordinator);
+      await steps(page);
+      await loaded(page);
+      expect(await enters(page)).toBe(1);
+    });
+  }
+
+  /* The key that presses the pill moves the keyboard while it's still down, so it must stop at the pill. */
+  for (const key of ['Enter', 'Space']) {
+    test(`keeps the ${key} that presses the Terminal pill from the agent`, async ({ page }) => {
+      await start(page);
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await page.keyboard.press('ArrowRight');
+      await page.evaluate(() => { window.agentTab.written.length = 0; });
+      await page.keyboard.press(key, { delay: 60 });
+      await page.waitForTimeout(150);
+      await expect(terminal(page).locator('textarea')).toBeFocused();
+      expect(await page.evaluate(() => window.agentTab.written.filter(data => /[\r ]/.test(data)))).toEqual([]);
+    });
+  }
+});

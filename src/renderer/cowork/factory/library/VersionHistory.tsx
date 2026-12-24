@@ -123,12 +123,12 @@ export function VersionHistory({
                 <span>{t('history.version', { version: version.version })}</span>
                 <time dateTime={version.created_at} title={dateTitle(version.created_at, currentLocale())} className="shrink-0 text-[11.5px] text-ink-3">{labels.when(version, now)}</time>
               </span>
-              <span className="break-words text-xs text-ink-3">{labels.byline(entry, entry === newest)}</span>
+              <span className="break-words text-[12px] text-ink-3">{labels.byline(entry, entry === newest)}</span>
             </>;
             return <li key={first}>
               {!canPick(entry) ? <div className={rowClass}>{row}</div>
                 : <button type="button" aria-pressed={picked === entry}
-                  className={`${rowClass} cursor-pointer hover:bg-surface-2 aria-pressed:border-[color:color-mix(in_srgb,var(--accent)_35%,transparent)]`}
+                  className={`${rowClass} cursor-pointer hover:bg-surface-2 aria-pressed:border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] aria-pressed:bg-surface-2`}
                   onClick={() => setSelected(picked === entry ? null : { pageId, first })}>{row}</button>}
             </li>;
           })}
