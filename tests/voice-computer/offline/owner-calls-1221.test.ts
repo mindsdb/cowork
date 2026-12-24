@@ -285,9 +285,11 @@ describe("the owner's calls, 2026-12-21 evening", () => {
   });
 
   it("22:02: Anton's desktop requests run with the call hung up (the same guards), and answer Anton with what was read", async () => {
-    const nav = vi.fn(async (op: string, body: { consented?: boolean; actions?: { id: string; kind: string }[] }) => {
+    // Main as it is by default: Anton's own work (`anton`) takes the screen without asking ("Ask before Anton uses
+    // the screen" off); anything else asks unless the person allowed it.
+    const nav = vi.fn(async (op: string, body: { consented?: boolean; anton?: boolean; actions?: { id: string; kind: string }[] }) => {
       if (op === 'plan_given') return { given: { stage: { app: 'Slack' } } };
-      if (op === 'run_actions') return body.consented ? { results: (body.actions ?? []).map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'read.window' ? { read: READ } : {}) })) } : { results: [], ask: 'That needs your screen for a moment. Shall I take it now?' };
+      if (op === 'run_actions') return body.consented || body.anton ? { results: (body.actions ?? []).map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'read.window' ? { read: READ } : {}) })) } : { results: [], ask: 'That needs your screen for a moment. Shall I take it now?' };
       return { ok: true };
     });
     const plan = vi.fn(async (body: { given: { attempts?: unknown[] } }) => (body.given.attempts?.length ? { actions: [], said: READ } : { actions: [{ id: 'a1', kind: 'app.front', args: { name: 'Slack' } }, { id: 'a2', kind: 'read.window' }] }));
