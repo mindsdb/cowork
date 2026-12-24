@@ -385,7 +385,10 @@ export class EditorSurface implements TraySurface {
     if (!view || !selected || this.pressed) return null;
     const toolbar = this.overlay.querySelector('.library-tray-toolbar');
     const inToolbar = toolbar?.contains(document.activeElement) || toolbar?.querySelector('[aria-expanded="true"]');
-    return view.hasFocus || inToolbar ? this.sourceBox(selected) : null;
+    /* CodeMirror's own hasFocus is false while another app is in front, and
+       the reader keeps its toolbar then. */
+    const inText = view.hasFocus || (!document.hasFocus() && view.root.activeElement === view.contentDOM);
+    return inText || inToolbar ? this.sourceBox(selected) : null;
   }
 
   clearSelection(): void {

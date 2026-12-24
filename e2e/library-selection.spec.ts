@@ -72,6 +72,14 @@ test('a drag shows the toolbar once the button is up, just under the words', asy
   expect(at.y - words.bottom).toBeLessThan(12);
 });
 
+test('the toolbar shows at a selection while another app’s window is in front', async ({ page }) => {
+  await edit(page, 'login');
+  await page.evaluate(() => { document.hasFocus = () => false; });
+  await dragOver(page, line(page, 'Part b is done'), 'session store');
+  await page.mouse.up();
+  await expect(toolbar(page)).toBeVisible();
+});
+
 test('a triple-click keeps the toolbar at the paragraph it selects, and Highlight marks that paragraph alone', async ({ page }) => {
   await edit(page, 'login');
   const paragraph = line(page, 'Part b is done');
