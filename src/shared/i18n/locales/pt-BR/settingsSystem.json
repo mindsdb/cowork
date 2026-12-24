@@ -141,7 +141,6 @@
       "error": "O login não foi concluído: {error}",
       "button": "Entrar / Cadastrar-se no MindsHub"
     },
-    "cancel": "Cancelar",
     "signingOut": "Saindo…",
     "signOut": "Sair",
     "delete": {

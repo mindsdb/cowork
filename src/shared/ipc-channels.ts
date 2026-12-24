@@ -227,6 +227,8 @@ export const IPC = {
   // Renderer awaits this before leaving the loading screen, so a boot-time
   // update (which restarts the sidecar) can't flash the chat UI first (ENG-749).
   BOOT_AWAIT_READY: 'boot:await-ready',
+  // The launch screen's way into the app while an app update downloads.
+  BOOT_SKIP_UPDATE: 'boot:skip-update',
 
   // Auth
   AUTH_GET_ACCESS_TOKEN: 'auth:get-access-token',

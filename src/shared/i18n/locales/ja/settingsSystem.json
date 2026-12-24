@@ -141,7 +141,6 @@
       "error": "サインインを完了できませんでした：{error}",
       "button": "MindsHubにサインイン / 登録"
     },
-    "cancel": "キャンセル",
     "signingOut": "サインアウト中…",
     "signOut": "サインアウト",
     "delete": {

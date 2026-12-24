@@ -383,7 +383,6 @@
     "builtinNote": "Los temas integrados no se pueden sobrescribir ni eliminar.",
     "deleteTitle": "¿Eliminar el tema «{name}»?",
     "deleteLead": "Los documentos que lo usan conservan su aspecto.",
-    "cancel": "Cancelar",
     "deleteConfirm": "Eliminar tema",
     "saveFailed": "No se pudo guardar el tema.",
     "deleteFailed": "No se pudo eliminar el tema.",

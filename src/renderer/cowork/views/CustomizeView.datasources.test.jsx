@@ -89,7 +89,7 @@ describe('the connections page in cloud', () => {
 
     // The removal is behind a confirmation, so nothing is deleted on the click
     // that opens it.
-    const confirm = await screen.findByRole('dialog', { name: /Remove Analytics\?/i });
+    const confirm = await screen.findByRole('dialog', { name: /Remove "Analytics"\?/i });
     expect(api.deleteDatasourceConnection).not.toHaveBeenCalled();
     await userEvent.click(within(confirm).getByRole('button', { name: /^remove$/i }));
 
@@ -104,7 +104,7 @@ describe('the connections page in cloud', () => {
     const panel = await screen.findByRole('dialog', { name: /Analytics connection/i });
     await userEvent.click(within(panel).getByRole('button', { name: /^remove$/i }));
 
-    const confirm = await screen.findByRole('dialog', { name: /Remove Analytics\?/i });
+    const confirm = await screen.findByRole('dialog', { name: /Remove "Analytics"\?/i });
     await userEvent.click(within(confirm).getByRole('button', { name: /cancel/i }));
 
     expect(api.deleteDatasourceConnection).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ describe('the connections page in cloud', () => {
     const panel = await screen.findByRole('dialog', { name: /Analytics connection/i });
     await userEvent.click(within(panel).getByRole('button', { name: /^remove$/i }));
 
-    const confirm = await screen.findByRole('dialog', { name: /Remove Analytics\?/i });
+    const confirm = await screen.findByRole('dialog', { name: /Remove "Analytics"\?/i });
     await userEvent.click(within(confirm).getByRole('button', { name: /^remove$/i }));
 
     expect(await within(confirm).findByText('the relay refused')).toBeInTheDocument();

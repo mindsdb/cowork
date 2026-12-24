@@ -62,6 +62,7 @@ describe('startUpdatesAfterBoot', () => {
       resolveBootServer: vi.fn(),
       startUpdates: vi.fn(),
       bootUpdateDone: vi.fn(),
+      onSetupInstalled: vi.fn<(start: () => void) => void>(),
     };
   }
 
@@ -83,10 +84,12 @@ describe('startUpdatesAfterBoot', () => {
     expect(deps.bootUpdateDone).toHaveBeenCalledOnce();
   });
 
-  it('leaves setup to runBootAuth when the server is not installed', async () => {
+  it('starts polling only once setup has installed the server', async () => {
     const deps = boot();
     deps.bootServer.mockResolvedValue('not-installed');
     await startUpdatesAfterBoot(deps);
     expect(deps.startUpdates).not.toHaveBeenCalled();
+    deps.onSetupInstalled.mock.calls[0][0]();
+    expect(deps.startUpdates).toHaveBeenCalledExactlyOnceWith({ atLaunch: false });
   });
 });

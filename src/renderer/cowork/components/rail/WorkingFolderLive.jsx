@@ -25,7 +25,7 @@ import { ArtifactViewer } from '../artifact';
 import { docPageTarget, isDocArtifact } from '../doc/docArtifact';
 import DocModal from '../doc/DocModal';
 import { OverflowMenu } from '../OverflowMenu';
-import { ConfirmModal } from '../ConfirmModal';
+import { ArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
@@ -311,7 +311,7 @@ export function WorkingFolderLive({
   /* The neutral counterpart of rowError: what a click did, when it did
      something other than what a click usually does. */
   const [rowNote, setRowNote] = useState('');
-  // Pending artifact-delete payload — drives the ConfirmModal, same
+  // Pending artifact-delete payload — drives ArtifactDeleteConfirm, same
   // lifted-state pattern as the project-files / task-uploads deletes
   // in ContextCard and the task / project deletes in App.jsx.
   const [pendingDeleteArtifact, setPendingDeleteArtifact] = useState(null);
@@ -462,7 +462,7 @@ export function WorkingFolderLive({
     setRowNote('');
     // Optimistic remove — mirrors the Project Files / Task Uploads
     // deletes so the row vanishes the same frame the user confirms.
-    // Reached only after the ConfirmModal is accepted (see the
+    // Reached only after ArtifactDeleteConfirm is accepted (see the
     // menu's Delete item, which sets `pendingDeleteArtifact`).
     const previous = a;
     setArtifacts((prev) => prev.filter((r) => r.path !== a.path));
@@ -558,7 +558,7 @@ export function WorkingFolderLive({
     : 'grid-cols-[14px_minmax(0,1fr)_auto]';
 
   return (
-    <div className="pt-2">
+    <div className="pt-1">
       {rowError && (
         <p className="text-sm px-1 pb-0.5 text-danger">
           {rowError}
@@ -647,21 +647,10 @@ export function WorkingFolderLive({
                   ) : (
                     <span className="text-sm text-ink truncate">{title}</span>
                   )}
-                  {/* Trailing slot: timestamp normally, kebab on hover
-                      or while THIS row's menu is open. Shared-slot
-                      trick keeps row width stable. */}
+                  {/* Trailing slot: the kebab, shown on hover or while
+                      THIS row's menu is open. No time: the panel lists what
+                      the task made, not when. */}
                   <span className="relative inline-flex items-center justify-end flex-none min-w-[22px]">
-                    <span className={clsx(
-                      'text-sm text-ink-4 transition-opacity',
-                      'group-hover:opacity-0',
-                      menuOpen && 'opacity-0',
-                    )}>
-                      {/* Server pre-formats `updated` as a phrase like
-                          "updated 3h ago" — strip the redundant leading
-                          "updated " so the column reads as a timestamp
-                          rather than a sentence. */}
-                      {String(a.updated || '').replace(/^updated\s+/i, '')}
-                    </span>
                     {/* `contents` keeps the trigger positioned against the slot;
                         the handlers stop menu clicks and keys, which bubble
                         through the portal, from also opening the row. */}
@@ -677,11 +666,8 @@ export function WorkingFolderLive({
                         icon={Ico.moreVert(14)}
                         width={180}
                         items={menuItemsFor(a)}
-                        // `justify-end` (not center) pins the kebab to the
-                        // right edge of the trailing slot, flush with where
-                        // the project-files trash icon lands; the artifact
-                        // timestamp ("3h ago") is wider than the project-file
-                        // one ("3h"), so a centered kebab floated left.
+                        // `justify-end` pins the kebab to the right edge,
+                        // flush with the project-files trash icon.
                         triggerClassName={clsx(
                           'absolute inset-0 inline-flex items-center justify-end',
                           menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
@@ -705,18 +691,16 @@ export function WorkingFolderLive({
         <LiveAppShareDialog artifact={shareTarget} onClose={() => setShareTarget(null)} />
       )}
 
-      <ConfirmModal
-        open={!!pendingDeleteArtifact}
-        title={t('rail.artifacts.deleteTitle', { name: pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop() || t('rail.artifacts.deleteFallbackName') })}
-        message={t('rail.artifacts.deleteMessage')}
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.keep')}
-        destructive
-        onClose={() => setPendingDeleteArtifact(null)}
-        onConfirm={() => {
-          const target = pendingDeleteArtifact;
-          setPendingDeleteArtifact(null);
-          if (target) onDeleteArtifact(target);
+      <ArtifactDeleteConfirm
+        title={pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop()}
+        dialog={{
+          open: !!pendingDeleteArtifact,
+          onClose: () => setPendingDeleteArtifact(null),
+          onConfirm: () => {
+            const target = pendingDeleteArtifact;
+            setPendingDeleteArtifact(null);
+            if (target) onDeleteArtifact(target);
+          },
         }}
       />
 

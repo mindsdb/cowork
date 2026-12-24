@@ -179,7 +179,6 @@ describe('NewTaskPanel', () => {
       is_directory: true,
       is_git: false,
       dirty: false,
-      warning: 'This folder will be edited directly.',
     }));
     codingModels.mockReset();
     codingModels.mockResolvedValue({ items: ['mindshub_air', 'gpt-5.6-sol', 'fable', 'sonnet', 'gpt-codex'] });
@@ -2177,6 +2176,20 @@ describe('NewTaskPanel', () => {
       await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Build it');
       await user.click(screen.getByRole('button', { name: /start task/i }));
       await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ path })));
+    });
+
+    it('waits for another Start when the folder picked from Start has a warning', async () => {
+      const user = userEvent.setup();
+      const onCreate = renderPanel();
+      await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Build it');
+      await user.click(screen.getByRole('button', { name: /start task/i }));
+
+      expect(await screen.findByText(warning)).toBeInTheDocument();
+      expect(onCreate).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: /start task/i }));
+      await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+      expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ path, prompt: 'Build it' }));
+      expect(pickCodeFolder).toHaveBeenCalledOnce();
     });
 
     it('drops the message once another folder is chosen', async () => {

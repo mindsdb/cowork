@@ -296,7 +296,7 @@ describe("deleting a saved Claude Code task", () => {
     const user = userEvent.setup();
     await openDelete(user);
 
-    await user.click(screen.getByRole('button', { name: 'Keep' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(spies.deleteConversation).not.toHaveBeenCalled();
     expect(spies.removeCodingTask).not.toHaveBeenCalled();

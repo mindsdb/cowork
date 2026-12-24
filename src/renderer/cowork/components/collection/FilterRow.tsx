@@ -35,7 +35,7 @@ export interface FilterRowProps {
 
 export function FilterRow({ search, filter, sort, view, counts, right, chips, selecting }: FilterRowProps) {
   return (
-    <div className="flex flex-col px-8 pb-2 max-sm:px-3.5">
+    <div className="flex flex-col pb-2">
       {selecting ?? (
         <div className="flex flex-wrap items-center gap-2.5">
           {search}

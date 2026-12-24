@@ -81,6 +81,8 @@ export interface UpdateCoordinatorInput {
   otaApply: OtaApply | null;
   server: ServerStatus | null;
   shellManual: ShellManualNotice | null;
+  /** The launch screen is waiting on a shell download. */
+  launchHold?: boolean | null;
 }
 
 export type UpdateLayerStatus =
@@ -124,6 +126,9 @@ export interface UpdateCoordinatorState {
   applying: 'downloading' | 'reloading' | 'installing' | null;
   /** A check that produced no answer: nothing to retry, so no banner. */
   silentShellFailure: boolean;
+  /** Set while the launch screen waits on a shell download, which then installs
+   *  itself. Absent from shells that leave the download to the banner. */
+  launchHold?: boolean;
   /** Per-instance counter; renderers drop states older than one they hold.
    *  Absent from shells that predate it. */
   revision?: number;
@@ -312,7 +317,7 @@ export function coordinateUpdates(input: UpdateCoordinatorInput): UpdateCoordina
         ? serverLabel(server)
         : undefined;
 
-  return { ui, server, shell, action, version, applying, silentShellFailure };
+  return { ui, server, shell, action, version, applying, silentShellFailure, ...(input.launchHold ? { launchHold: true } : {}) };
 }
 
 function relaunchPending(shell: ShellLayerState): boolean {

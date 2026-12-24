@@ -635,7 +635,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   flex: 1;
   min-height: 32px; padding: var(--space-1-5) var(--space-2);
   border-radius: var(--r);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line);
   font-size: var(--doc-small); color: var(--ink);
 }
 .doc-ask__input:focus { border-color: var(--accent); box-shadow: var(--ring); }

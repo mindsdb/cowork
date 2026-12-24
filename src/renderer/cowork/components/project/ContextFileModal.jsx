@@ -276,6 +276,16 @@ export default function ContextFileModal({
   remover,         // optional async () => void. `null` disables delete; otherwise
                    //   falls back to deleteProjectFile.
   startInEditMode, // optional bool — overrides the "open in edit if empty" default.
+                   //   Cancel then closes, back to the page that showed the text.
+  /* For a file that can change while its editor is open, such as a memory
+     another window or a decision rewrote: the file's latest text. An
+     untouched draft follows it. A typed draft keeps its text, and Save waits
+     until the person marks the changed file reviewed, through the node
+     `changedNotice(current, markReviewed)` draws above the editor. The saver
+     then gets the text the draft started from as its second argument. */
+  currentContent,
+  changedNotice,
+  saveDisabled = false, // optional: the caller's own reason Save can't run yet
   placeholder,     // optional textarea placeholder
   emptyMessage,    // optional message shown when content is empty + not editing
   dense,           // pass-through to MarkdownContent — smaller type for memory previews
@@ -292,6 +302,8 @@ export default function ContextFileModal({
   const [loading, setLoading] = useState(false);
   const [content, setContent] = useState('');
   const [draft, setDraft] = useState('');
+  // The file's text the draft started from, or was last reviewed against.
+  const [base, setBase] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirm, confirmModal] = useConfirm();
@@ -408,6 +420,7 @@ export default function ContextFileModal({
        a file this viewer has not read. */
     setContent('');
     setDraft('');
+    setBase('');
     setEditing(false);
     setPreviewUrl('');
     setFromListener(false);
@@ -480,6 +493,7 @@ export default function ContextFileModal({
             } else {
               setContent(read.text);
               setDraft(read.text);
+              setBase(read.text);
             }
           })
           .catch((e) => {
@@ -563,6 +577,7 @@ export default function ContextFileModal({
       // fetch / a draft). Skip the round trip.
       setContent(initialContent);
       setDraft(initialContent);
+      setBase(initialContent);
       setEditing(editableRef.current && (startInEditMode ?? (isAnton && !initialContent.trim())));
       return undefined;
     }
@@ -577,6 +592,7 @@ export default function ContextFileModal({
         if (body && typeof body === 'object') onResourceLoadedRef.current?.(body);
         setContent(text);
         setDraft(text);
+        setBase(text);
         setEditing(editableRef.current && (startInEditMode ?? (isAnton && !text.trim())));
       })
       .catch((e) => {
@@ -609,23 +625,29 @@ export default function ContextFileModal({
     return () => cancelAnimationFrame(id);
   }, [editing]);
 
+  const watched = currentContent != null && editing;
+  const followsFile = watched && draft === base;
+  const shownDraft = followsFile ? currentContent : draft;
+  const shownBase = followsFile ? currentContent : base;
+  const needsReview = watched && currentContent !== shownBase;
+
   const save = async () => {
-    if (!canEdit) return;
+    if (!canEdit || needsReview || saveDisabled) return;
     setBusy(true);
     setError('');
     try {
       let savedResource;
       if (typeof saver === 'function') {
-        savedResource = await saver(draft);
+        savedResource = await saver(shownDraft, shownBase);
       } else {
-        savedResource = await writeProjectFile(projectName, filePath, draft);
+        savedResource = await writeProjectFile(projectName, filePath, shownDraft);
       }
       if (savedResource && typeof savedResource === 'object') {
         onResourceLoaded?.(savedResource);
       }
-      setContent(draft);
+      setContent(shownDraft);
       setEditing(false);
-      onChanged?.({ path: filePath, content: draft });
+      onChanged?.({ path: filePath, content: shownDraft });
     } catch (e) {
       setError(e?.message || t('contextFileModal.couldNotSave'));
     } finally {
@@ -783,11 +805,17 @@ export default function ContextFileModal({
               downloadedNote={noPreview?.refused === TOO_LARGE ? previewFailedDownloadedNote() : noPreviewDownloadedNote()}
             />
           )}
+          {!loading && !loadError && mode === 'text' && editing && needsReview && changedNotice?.(
+            currentContent, () => setBase(currentContent),
+          )}
           {!loading && !loadError && mode === 'text' && (editing ? (
             <textarea
               ref={textareaRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              value={shownDraft}
+              onChange={(e) => {
+                if (followsFile) setBase(currentContent);
+                setDraft(e.target.value);
+              }}
               placeholder={editorPlaceholder}
               spellCheck={false}
               disabled={busy}
@@ -832,18 +860,19 @@ export default function ContextFileModal({
             cancel={(
               <Button
                 variant="subtle"
-                onClick={() => {
+                onClick={startInEditMode ? onClose : () => {
                   // Cancel edit — restore the persisted content. If
                   // anton.md is still empty after cancel, kick the
                   // modal back to its no-content view.
                   setDraft(content);
+                  setBase(content);
                   setEditing(false);
                 }}
                 disabled={busy}
               >{t('contextFileModal.cancel')}</Button>
             )}
           >
-            <Button variant="primary" onClick={save} disabled={busy}>
+            <Button variant="primary" onClick={save} disabled={busy || needsReview || saveDisabled}>
               {busy ? t('contextFileModal.saving') : t('contextFileModal.save')}
             </Button>
           </ModalFooter>

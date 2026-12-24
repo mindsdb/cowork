@@ -141,7 +141,6 @@
       "error": "Sign-in didn't complete: {error}",
       "button": "Sign in / Sign up to MindsHub"
     },
-    "cancel": "Cancel",
     "signingOut": "Signing out…",
     "signOut": "Sign out",
     "delete": {

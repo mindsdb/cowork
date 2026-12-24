@@ -166,6 +166,7 @@ function setWidth(px) {
 }
 
 beforeEach(() => {
+  setWidth(1440); // wide enough for the panel to start open
   conv.handlers = null;
   panes.guard = null;
   panes.dirty = false;
@@ -365,7 +366,7 @@ describe('an item the app brings the chat up for', () => {
 // Only the web's rail floats on a narrow window; the desktop app docks it.
 describe('the floating rail', () => {
   beforeEach(() => { host.isWeb = true; });
-  afterEach(() => { host.isWeb = false; setWidth(1024); });
+  afterEach(() => { host.isWeb = false; setWidth(1440); });
 
   it('closes once it has put an artifact or a doc in the column', () => {
     setWidth(375);
@@ -389,7 +390,7 @@ describe('the floating rail', () => {
 
 describe('a step row in the floating rail', () => {
   beforeEach(() => { host.isWeb = true; });
-  afterEach(() => { host.isWeb = false; setWidth(1024); });
+  afterEach(() => { host.isWeb = false; setWidth(1440); });
 
   it('opens its artifact in the column and closes the rail over it', () => {
     setWidth(375);

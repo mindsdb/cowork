@@ -353,7 +353,7 @@ export function ReviewPanel({
                   </div>
                 </Collapsible>}
               </>
-            ) : session.computer_is_local !== false && <p className="code-empty-copy">{t('reviewPanel.applyLocally.nothingToApply')}</p>}
+            ) : session.computer_is_local !== false && <p className="text-xs text-ink-4">{t('reviewPanel.applyLocally.nothingToApply')}</p>}
             <SourceUpdateSection
               contexts={session.source_contexts || []}
               deliveries={session.deliveries || []}
