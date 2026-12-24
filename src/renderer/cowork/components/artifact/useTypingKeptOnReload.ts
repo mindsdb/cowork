@@ -11,14 +11,14 @@ import { isTextEntry } from '../../lib/isTextEntry';
 const SETTLE_MS = 1000;
 
 /** Returns the function to call as a reload starts. */
-export function useTypingKeptOnReload(iframeRef, iframeReady) {
-  const stopRef = useRef(/** @type {(() => void) | null} */ (null));
+export function useTypingKeptOnReload(iframeRef: React.RefObject<HTMLIFrameElement | null>, iframeReady: boolean) {
+  const stopRef = useRef<(() => void) | null>(null);
 
   const keepTyping = useCallback(() => {
     stopRef.current?.();
-    const onFocusOut = (event) => {
+    const onFocusOut = (event: FocusEvent) => {
       const field = event.target;
-      if (!isTextEntry(field)) return;
+      if (!(field instanceof HTMLElement) || !isTextEntry(field)) return;
       // activeElement settles on the frame right after the focus leaves.
       setTimeout(() => {
         if (iframeRef.current && document.activeElement === iframeRef.current) field.focus({ preventScroll: true });
