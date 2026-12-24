@@ -1192,6 +1192,23 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "default model",
     "ultracode": "ultracode",
+    "picks": {
+      "harnessFixed": "{agent} runs on Claude Code until its stage ends",
+      "model": "{agent}’s model",
+      "modelNow": "{agent}’s model: {value}",
+      "effort": "{agent}’s effort",
+      "effortNow": "{agent}’s effort: {value}",
+      "defaultEffort": "Default",
+      "rereads": "On another model, {agent}’s next turn reads the whole conversation again.",
+      "applies": "Applies from {agent}’s next turn.",
+      "restartNow": "Restart now",
+      "restartNowTitle": "Stops this turn, then {agent} goes on in the same conversation with these picks",
+      "restartFailed": "Couldn’t restart {agent}. Try again.",
+      "waitingTurn": "restarts when this turn ends",
+      "waitingRest": "restarts when {agent} is at rest",
+      "waitingTitle": "{agent} still runs on {picks}. Cowork restarts it on your picks once it has no turn, question, background task or scheduled wakeup, and its Terminal holds no unsent text.",
+      "restarting": "Restarting {agent} on your new picks."
+    },
     "permissionModes": {
       "default": "default mode",
       "acceptEdits": "accept edits",
@@ -1252,6 +1269,7 @@
       "composer": {
         "placeholder": "Message {agent}",
         "nextResume": "{agent} takes this at its next resume.",
+        "nextTurn": "{agent} takes this from its next turn.",
         "picksFailed": "Couldn’t save {agent}’s picks. Try again.",
         "picksLocked": "Cowork can’t change {agent}’s model or effort.",
         "picksHeld": "{agent} keeps its model and effort while it runs.",

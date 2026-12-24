@@ -1192,6 +1192,23 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "modelo predeterminado",
     "ultracode": "ultracode",
+    "picks": {
+      "harnessFixed": "{agent} se ejecuta en Claude Code hasta que termine su etapa",
+      "model": "Modelo de {agent}",
+      "modelNow": "Modelo de {agent}: {value}",
+      "effort": "Esfuerzo de {agent}",
+      "effortNow": "Esfuerzo de {agent}: {value}",
+      "defaultEffort": "Predeterminado",
+      "rereads": "Con otro modelo, el siguiente turno de {agent} vuelve a leer toda la conversación.",
+      "applies": "Se aplica a partir del siguiente turno de {agent}.",
+      "restartNow": "Reiniciar ahora",
+      "restartNowTitle": "Detiene este turno y luego {agent} continúa en la misma conversación con esta selección",
+      "restartFailed": "No se pudo reiniciar {agent}. Vuelve a intentarlo.",
+      "waitingTurn": "se reinicia cuando termine este turno",
+      "waitingRest": "se reinicia cuando {agent} esté en reposo",
+      "waitingTitle": "{agent} sigue ejecutándose con {picks}. Cowork lo reinicia con tu selección cuando no tenga ningún turno, pregunta, tarea en segundo plano ni activación programada, y su Terminal no contenga texto sin enviar.",
+      "restarting": "Reiniciando {agent} con tu nueva selección."
+    },
     "permissionModes": {
       "default": "modo predeterminado",
       "acceptEdits": "aceptar ediciones",
@@ -1252,6 +1269,7 @@
       "composer": {
         "placeholder": "Mensaje para {agent}",
         "nextResume": "{agent} aplicará esto la próxima vez que se reanude.",
+        "nextTurn": "{agent} aplicará esto a partir de su siguiente turno.",
         "picksFailed": "No se pudo guardar la selección de {agent}. Vuelve a intentarlo.",
         "picksLocked": "Cowork no puede cambiar el modelo ni el esfuerzo de {agent}.",
         "picksHeld": "{agent} mantiene su modelo y su esfuerzo mientras se ejecuta.",

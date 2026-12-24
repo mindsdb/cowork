@@ -27,6 +27,7 @@ import {
   readTakeBackScreen,
   readScreenVerdict,
   rewindListShows,
+  readFooterMode,
   screenClear,
   screenMessage,
   screenReadyForEnter,
@@ -101,6 +102,28 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(replayed).toHaveLength(214);
     expect({ falseClears, falseReady, falseHolds }).toEqual({ falseClears: [], falseReady: [], falseHolds: [] });
   });
+
+  it('reads the permission mode off the footer, and none where another line takes its place or no box shows', async () => {
+    const modes = new Map((await REPLAYED).map((replayed) => [replayed.label, readFooterMode(replayed.screen)]));
+    expect(Object.fromEntries([
+      'idle-empty', 'running-draft', 'vim-insert-empty', 'vim-normal-empty', 'team-listed-draft', 'auto-idle-empty', 'auto-teach-dialog',
+      'trust-dialog', 'bash-dialog', 'shell-mode', 'pasted-placeholder', 'shortcuts-help',
+    ].map((label) => [label, modes.get(label)]))).toEqual({
+      'idle-empty': 'default', 'running-draft': 'default', 'vim-insert-empty': 'default', 'vim-normal-empty': 'default',
+      'team-listed-draft': 'default', 'auto-idle-empty': 'auto', 'auto-teach-dialog': 'auto',
+      'trust-dialog': null, 'bash-dialog': null, 'shell-mode': null, 'pasted-placeholder': null, 'shortcuts-help': null,
+    });
+    /* No recording shows a mode it wasn't in. */
+    expect([...modes].filter(([label, mode]) => mode === 'auto' && !label.startsWith('auto-')).map(([label]) => label)).toEqual([]);
+    expect(readFooterMode(null)).toBeNull();
+  });
+
+  it.each([['⏸ plan mode on', 'plan'], ['⏵⏵ accept edits on', 'acceptEdits'], ['⏵⏵ bypass permissions on', 'bypassPermissions']] as const)(
+    'reads the footer "%s" as %s', async (footer, mode) => {
+      const idle = (await REPLAYED).find((replayed) => replayed.label === 'auto-idle-empty')!.screen;
+      const rows = idle.rows.map((row) => row.map((run) => ({ ...run, text: run.text.replace('⏵⏵ auto mode on', footer) })));
+      expect(readFooterMode({ ...idle, rows })).toBe(mode);
+    });
 
   it.each<[string, ScreenBlocker]>([
     ['auto-teach-dialog', 'dialog'],

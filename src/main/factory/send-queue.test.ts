@@ -1631,7 +1631,7 @@ describe('Send now on an input_not_clear hold', () => {
     h.state.lastPoll = { ...IDLE_POLL, waitingFor: 'permission prompt' };
     counter.claudeHook(SESSION, {
       event: 'Notification', notificationType: 'permission_prompt', source: null, reason: null, via: null, toolName: null, toolUseId: null,
-      toolCall: null, agentId: null, startedAt: 0, promptHead: null, peerPrompt: false,
+      toolCall: null, agentId: null, startedAt: 0, promptHead: null, permissionMode: null, peerPrompt: false,
     });
     await press('\x1b');
     await heldOnKey(h, 'text', 'dialog');

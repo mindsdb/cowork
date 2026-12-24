@@ -13,7 +13,7 @@ import { agentPlace, agentWork, workTone } from '../inbox/stageState';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
-import { planRestartingLine } from './agentPage';
+import { restartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
 import { shownStep, stepsFor } from '../agentSteps';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -249,7 +249,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      ends the process until the new launch's go typed
      (HostedAgentInfo.planRestart), the chip reads Restarting in place of
      the agent's state, with the restart line as its title. */
-  const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
+  const restarting = restartingLine(t, title, hosted);
   /* The agent's chip (agentChip, or endedChip once its process has ended). A
      process with an exit code names it beside the state. */
   const listed = row ? agentWork(row, agentPlace(load.snapshot, row), load.snapshot?.open_asks ?? []) : null;
@@ -340,7 +340,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         <Tab value="messages">{t('agent.messages')}{row && row.unread_mail > 0 && <span className="ml-1 tabular-nums">{row.unread_mail}</span>}</Tab>
         <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>}
-      {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
+      {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} row={row}
+        picksHeld={flowAgent === 'coordinator'} models={models} modelMeta={modelMeta} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
         <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards}

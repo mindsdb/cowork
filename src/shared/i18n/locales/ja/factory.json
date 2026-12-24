@@ -1256,6 +1256,23 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "既定のモデル",
     "ultracode": "ultracode",
+    "picks": {
+      "harnessFixed": "{agent}はステージが終わるまでClaude Codeで実行されます",
+      "model": "{agent}のモデル",
+      "modelNow": "{agent}のモデル: {value}",
+      "effort": "{agent}の推論の強度",
+      "effortNow": "{agent}の推論の強度: {value}",
+      "defaultEffort": "既定",
+      "rereads": "別のモデルにすると、{agent}は次のターンで会話全体を読み直します。",
+      "applies": "{agent}の次のターンから適用されます。",
+      "restartNow": "今すぐ再起動",
+      "restartNowTitle": "このターンを停止し、{agent}は同じ会話をこの選択で続けます",
+      "restartFailed": "{agent}を再起動できませんでした。もう一度お試しください。",
+      "waitingTurn": "このターンの終了時に再起動",
+      "waitingRest": "{agent}の待機時に再起動",
+      "waitingTitle": "{agent}はまだ{picks}で実行中です。ターン、質問、バックグラウンドタスク、予定された起動がなくなり、ターミナルに未送信のテキストがなくなると、Coworkが選択した内容で再起動します。",
+      "restarting": "{agent}を新しい選択で再起動しています。"
+    },
     "permissionModes": {
       "default": "既定モード",
       "acceptEdits": "編集を承認",
@@ -1316,6 +1333,7 @@
       "composer": {
         "placeholder": "{agent}にメッセージ",
         "nextResume": "{agent}は次回の再開時にこれを適用します。",
+        "nextTurn": "{agent}は次のターンからこれを適用します。",
         "picksFailed": "{agent}の選択を保存できませんでした。もう一度お試しください。",
         "picksLocked": "Coworkは{agent}のモデルと推論の強度を変更できません。",
         "picksHeld": "{agent}の実行中は、モデルと推論の強度は変わりません。",

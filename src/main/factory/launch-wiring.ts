@@ -36,7 +36,7 @@ import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, parseCoordinatorBringLog, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
-  type ClaudeTrustReading, type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
+  type ClaudeTrustReading, type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PicksRestartOutcome, type PicksRestartRequest, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
   type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
@@ -91,6 +91,7 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
+import { createPicksRestart, type PicksRestartService } from './picks-restart';
 import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestartService } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
@@ -1430,6 +1431,26 @@ export function registerFactoryPlanRestartHandler(
   });
 }
 
+/* The window's request to start a running agent again on its saved picks, or
+   null for one out of shape. */
+export function parsePicksRestartRequest(value: unknown): PicksRestartRequest | null {
+  if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
+    || !positive(value.launchSeq) || typeof value.now !== 'boolean') return null;
+  return { sessionId: value.sessionId, launchSeq: value.launchSeq, now: value.now };
+}
+
+/* Only the main window's top frame, on a document that can reach the
+   store, starts an agent again on its saved picks. */
+export function registerFactoryPicksRestartHandler(
+  restart: PicksRestartService, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  ipcMain.handle(IPC.FACTORY_PICKS_RESTART, (event, value: unknown): Promise<PicksRestartOutcome> | PicksRestartOutcome => {
+    const request = trusted(event) ? parsePicksRestartRequest(value) : null;
+    return request ? restart.request(request) : { kind: 'refused' };
+  });
+}
+
 /* Both calls are restricted to the window that showed the stopped agent.
    The preview has no typing side effects. The action reuses its bound store
    connection through each asynchronous step, including each PTY write. */
@@ -1668,6 +1689,11 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);
+  registerFactoryPicksRestartHandler(createPicksRestart({
+    restart: (sessionId, launchSeq) => currentLauncher.restartForPicks(sessionId, launchSeq),
+    terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    typingTurns,
+  }), mainWindow);
   const typing = createTrayTyping({
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,

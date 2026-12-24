@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/headless';
 import type { ScreenBlocker } from '../../shared/factory-tray';
-import type { TrayScreenTurn } from '../../shared/factory-contract';
+import type { PermissionModeFlag, TrayScreenTurn } from '../../shared/factory-contract';
 import type { EditorMode } from './redirects';
 import { skeletonOf } from './screen-skeleton';
 import type { ScreenAnswer, TypingClock, TypingStep } from './terminal-typing';
@@ -697,6 +697,26 @@ export function readInputArea(screen: ScreenSnapshot): InputArea | null {
   const texts = screen.rows.map(plain);
   const box = findInputBox(texts, screen.cols);
   return box && areaOf(screen, texts, box.first, box.bottom, box.glyph);
+}
+
+/* A footer that names the permission mode: its glyph, then the mode's words,
+   after `-- INSERT --` in vim's insert mode. */
+const MODE_FOOTER = /^\s*(?:-- [A-Z]+ -- )?\S{1,2} (manual mode|plan mode|accept edits|auto mode|bypass permissions) on\b/u;
+const FOOTER_MODES: Readonly<Record<string, PermissionModeFlag>> = {
+  'manual mode': 'default', 'plan mode': 'plan', 'accept edits': 'acceptEdits', 'auto mode': 'auto', 'bypass permissions': 'bypassPermissions',
+};
+
+/* The permission mode the footer under the input box names, or null when no
+   box shows or its footer names none, as while a notice takes its place.
+   Shift+Tab fires no hook, so this is the first to know the new mode. */
+export function readFooterMode(screen: ScreenSnapshot | null): PermissionModeFlag | null {
+  const area = screen && readInputArea(screen);
+  if (!area) return null;
+  for (const row of area.below) {
+    const named = MODE_FOOTER.exec(row);
+    if (named) return FOOTER_MODES[named[1]];
+  }
+  return null;
 }
 
 /* The footer's rows of text with the CLAUDE_CONFIG_DIR warning's rows left

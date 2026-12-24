@@ -162,6 +162,9 @@ export const IPC = {
   /* Starts a Claude Code agent again for the approval of its plan that the
      sidecar holds (FactoryLaunchBridge.restartForPlan). */
   FACTORY_PLAN_RESTART: 'factory:plan-restart',
+  /* Starts a running Claude Code agent again on the picks the window saved
+     for it (FactoryLaunchBridge.restartForPicks). */
+  FACTORY_PICKS_RESTART: 'factory:picks-restart',
   FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */
   FACTORY_START_AGAIN: 'factory:start-again',

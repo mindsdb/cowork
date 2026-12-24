@@ -214,7 +214,7 @@ describe("a hosted agent's Chat composer", () => {
 });
 
 describe("a hosted agent's picks in its Chat", () => {
-  it('saves a pick to the agent’s picks route, and says it takes it at its next resume until the agent resumes', async () => {
+  it('saves a pick to the agent’s picks route, and says it takes it from its next turn until its process runs on it', async () => {
     let answerSave!: (response: Response) => void;
     vi.mocked(authFetch).mockImplementation(() => new Promise(resolve => { answerSave = resolve; }));
     const { rerender } = renderComposer();
@@ -232,9 +232,22 @@ describe("a hosted agent's picks in its Chat", () => {
     expect(init.method).toBe('PUT');
     expect(JSON.parse(String(init.body))).toEqual({ model: 'claude-opus-5-5', effort: 'max', ultracode: false });
     expect(effort()).toHaveTextContent(/^Max$/);
-    expect(lines()).toEqual(['Build takes this at its next resume.']);
-    rerender({ hosted: { ...HOSTED, launchSeq: 3 } });
+    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    const max = { ...ROW.pick, effort: 'max' };
+    rerender({ row: { ...ROW, pick: max, runs_on: ROW.pick } });
+    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    rerender({ row: { ...ROW, pick: max }, hosted: { ...HOSTED, launchSeq: 3 } });
     expect(lines()).toEqual([]);
+  });
+
+  it('says a stopped agent takes a pick at its next resume', async () => {
+    vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'max', ultracode: false }));
+    renderComposer({ hosted: { ...HOSTED, running: false } });
+    await ready();
+    await userEvent.click(effort());
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Max' }));
+    await settle();
+    expect(lines()).toEqual(['Build takes this at its next resume.']);
   });
 
   it('saves Ultracode from its switch with the effort, and the pill reads “Xhigh” beside the switch', async () => {
@@ -266,7 +279,7 @@ describe("a hosted agent's picks in its Chat", () => {
     await userEvent.click(effort());
     expect(screen.getAllByRole('menuitemradio').map(item => [item.textContent, item.getAttribute('aria-checked')]))
       .toEqual([['Default effort', 'true']]);
-    expect(lines()).toEqual(['Build takes this at its next resume.']);
+    expect(lines()).toEqual(['Build takes this from its next turn.']);
   });
 
   /* Desktop main passes Ultracode only beside --effort, so Ultracode with
@@ -316,11 +329,12 @@ describe("a hosted agent's picks in its Chat", () => {
     await ready();
     await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
     await settle();
-    expect(lines()).toEqual(['Build takes this at its next resume.']);
-    rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } } });
+    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    const runs_on = { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false };
+    rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }, runs_on } });
     expect(effort()).toHaveTextContent(/^Xhigh$/);
     expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
-    expect(lines()).toEqual(['Build takes this at its next resume.']);
+    expect(lines()).toEqual(['Build takes this from its next turn.']);
     rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false } } });
     expect(effort()).toHaveTextContent(/^Low$/);
     expect(lines()).toEqual([]);

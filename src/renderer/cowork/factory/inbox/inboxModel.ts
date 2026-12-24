@@ -171,6 +171,14 @@ export interface InboxAgent {
      while they approved none. */
   approved_stops?: readonly string[];
   pick: AgentPick | null;
+  /* The model, effort and Ultracode a Claude Code agent's process still runs
+     on, while a pick the window saved waits for its next start
+     (SessionRow.runs_on). null while the process runs on `pick`. */
+  runs_on: AgentPick | null;
+  /* Such an agent is at rest with nothing the end of its process would cut,
+     so the window asks desktop main to start it again on its saved picks
+     (SnapshotSessionRow.picks_restart_due, usePicksRestarts). */
+  picks_restart_due: boolean;
   conversation_count: number;
   background_tasks: number;
   recurring_crons: number;
@@ -774,6 +782,8 @@ function agent(value: unknown): InboxAgent {
     ...(row.approved_stops != null && { approved_stops: texts(row.approved_stops) }),
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
+    runs_on: row.runs_on ? record(row.runs_on) as AgentPick : null,
+    picks_restart_due: row.picks_restart_due === true,
     conversation_count: optionalNumber(row.conversation_count, 0),
     background_tasks: optionalNumber(row.background_tasks, 0),
     recurring_crons: optionalNumber(row.recurring_crons, 0),
