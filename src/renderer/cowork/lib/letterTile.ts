@@ -54,7 +54,7 @@ const FILL_MIX = '20%';
 const GLYPH_MIX = '60%';
 
 /** Stable index for `key`, so the same thing keeps its colour across sessions. */
-function hueIndex(key) {
+function hueIndex(key: string | null | undefined) {
   const text = String(key || '');
   let hash = 0;
   for (let i = 0; i < text.length; i += 1) {
@@ -65,7 +65,7 @@ function hueIndex(key) {
 
 /** The hue assigned to `key`. Exported for tests and for anything that needs
  *  the raw value rather than the mixed pair. */
-export function tileHue(key) {
+export function tileHue(key: string | null | undefined) {
   return HUES[hueIndex(key)];
 }
 
@@ -75,7 +75,7 @@ export function tileHue(key) {
  * Returned as a style object rather than Tailwind classes because the hue is
  * computed at runtime, and Tailwind only ships classes it can see in the source.
  */
-export function tileStyle(key) {
+export function tileStyle(key: string | null | undefined) {
   const hue = tileHue(key);
   return {
     background: `color-mix(in srgb, ${hue} ${FILL_MIX}, var(--surface))`,
@@ -91,7 +91,7 @@ export function tileStyle(key) {
  * row with an empty name still renders a tile and stays clickable, and skips
  * leading punctuation so a name like `"_scratch"` shows `S`.
  */
-export function tileLetter(name) {
+export function tileLetter(name: string | null | undefined) {
   const match = String(name || '').match(/\p{L}|\p{N}/u);
   return match ? match[0].toUpperCase() : '?';
 }

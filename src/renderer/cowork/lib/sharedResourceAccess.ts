@@ -1,21 +1,38 @@
 import { host } from '../../platform/host';
 import i18n from '../../lib/i18n';
 
-const tr = (key, vars) => i18n.t(`messages.sharedResourceAccess.${key}`, { ns: 'projects', ...vars });
+type Project = {
+  name?: string;
+  shared?: boolean;
+  capabilities?: { canRun?: boolean; canWriteFiles?: boolean };
+  is_personal?: boolean;
+  is_default?: boolean;
+};
+type Actor = string | { email?: string; userId?: string; user_id?: string } | null;
+type Attribution = {
+  createdBy?: Actor;
+  created_by?: Actor;
+  lastModifiedBy?: Actor;
+  last_modified_by?: Actor;
+  lastModifiedAt?: string;
+  last_modified_at?: string;
+};
+
+const tr = (key: string) => i18n.t(`messages.sharedResourceAccess.${key}`, { ns: 'projects' });
 
 /**
  * Shared-resource capabilities are server decisions. Hosted Cowork fails
  * closed when a response does not carry them; desktop keeps its historical
  * local-owner behaviour so older loopback servers remain usable.
  */
-export function canUseSharedResource(resource, capability, isWeb = host.isWeb) {
+export function canUseSharedResource(resource: { capabilities?: Record<string, unknown> } | null | undefined, capability: string, isWeb = host.isWeb) {
   const decision = resource?.capabilities?.[capability];
   if (typeof decision === 'boolean') return decision;
   return !isWeb;
 }
 
 /** Older servers have no selective shares; their existing projects remain runnable. */
-export function canRunProject(project) {
+export function canRunProject(project?: Project | null) {
   return !project?.shared && project?.capabilities?.canRun !== false;
 }
 
@@ -24,7 +41,7 @@ export function canRunProject(project) {
  * viewer of a shared project (ENG-5283). Older servers send no
  * `canWriteFiles`, and their projects stay writable.
  */
-export function canWriteProjectFiles(project) {
+export function canWriteProjectFiles(project?: Project | null) {
   return project?.capabilities?.canWriteFiles !== false;
 }
 
@@ -34,7 +51,7 @@ export function canWriteProjectFiles(project) {
  * `default` is an ordinary user-created project whose server capabilities
  * remain authoritative.
  */
-export function isReservedProjectName(name, isWeb = host.isWeb) {
+export function isReservedProjectName(name: string | undefined, isWeb = host.isWeb) {
   return name === 'general' || (!isWeb && name === 'default');
 }
 
@@ -43,7 +60,7 @@ export function isReservedProjectName(name, isWeb = host.isWeb) {
  * server flags it `is_personal` and keeps its slug `_general-<id>`. An older
  * server sends no `is_personal`; there the slug says it.
  */
-export function isPersonalProject(project) {
+export function isPersonalProject(project?: Project | null) {
   if (!project) return false;
   if (typeof project.is_personal === 'boolean') return project.is_personal;
   return typeof project.name === 'string' && project.name.startsWith('_general-');
@@ -56,7 +73,7 @@ export function isPersonalProject(project) {
  * then). The org's shared `general` is never it there. Elsewhere (desktop)
  * it is the `general` row.
  */
-export function findDefaultProject(projects) {
+export function findDefaultProject<T extends Project>(projects?: T[] | null): T | null {
   const list = Array.isArray(projects) ? projects : [];
   return list.find((p) => p?.is_default)
     || list.find((p) => isPersonalProject(p))
@@ -67,7 +84,7 @@ export function findDefaultProject(projects) {
 /** The caller's built-in project ("My workspace"), where a copy of
     something shared with them goes whatever their default is; the default
     project where there is none (desktop, an older server). */
-export function findPersonalProject(projects) {
+export function findPersonalProject<T extends Project>(projects?: T[] | null): T | null {
   const list = Array.isArray(projects) ? projects : [];
   return list.find((p) => isPersonalProject(p)) || findDefaultProject(list);
 }
@@ -75,14 +92,14 @@ export function findPersonalProject(projects) {
 /** Whether a project is the org's General (or desktop's `general`): never
     renamed, deleted or shared. The caller's own built-in project can be
     renamed (ENG-5823), so it isn't reserved. */
-export function isReservedProject(project) {
+export function isReservedProject(project?: Project | null) {
   return Boolean(project && isReservedProjectName(project.name));
 }
 
 /** Whether a project can't be deleted: a reserved one, or the caller's
     built-in project (ENG-5823). Deleting the default falls back to the
     built-in project, so the default itself can be. */
-export function isUndeletableProject(project) {
+export function isUndeletableProject(project?: Project | null) {
   return isReservedProject(project) || isPersonalProject(project);
 }
 
@@ -92,7 +109,7 @@ export const otherActorLabel = () => tr('otherActor');
 
 /** A MindsHub person's name (or email) once known, else `fallback`
     ("Another member" unless given): the owner on a "Shared by …" line. */
-export function ownerDisplayName(person, fallback = otherActorLabel()) {
+export function ownerDisplayName(person: { pending?: boolean; failed?: boolean; name?: string; email?: string } | null | undefined, fallback = otherActorLabel()) {
   return (person && !person.pending && !person.failed && (person.name || person.email)) || fallback;
 }
 
@@ -107,7 +124,7 @@ export const unknownActorLabel = () => tr('unknownActor');
  * bare user id, which is a UUID no member can read and which we have no
  * directory to resolve, so it never reaches the screen.
  */
-export function actorLabel(actor) {
+export function actorLabel(actor?: Actor) {
   if (!actor) return '';
   if (typeof actor === 'string') return actor;
   if (actor.email) return actor.email;
@@ -121,7 +138,7 @@ export function actorLabel(actor) {
  * same hedge the actor branch already makes, so a payload dumped without
  * aliases still resolves instead of silently losing the creator.
  */
-export function sharedResourceAttribution(resource) {
+export function sharedResourceAttribution(resource?: { attribution?: Attribution | null } | null) {
   const attribution = resource?.attribution;
   if (!attribution) return null;
   const createdBy = actorLabel(attribution.createdBy ?? attribution.created_by);
