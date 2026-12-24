@@ -65,6 +65,8 @@ export interface SavedTextMap {
   /* Where the draft shows the saved text's `range`, or null when the draft
      holds nothing of it. A range the draft changed in part keeps the rest. */
   toDraft(range: SourceRange): SourceRange | null;
+  /* The place in the draft nearest a place of the saved text. */
+  placeInDraft(at: number): number;
 }
 
 export function mapSavedText(saved: string, draft: string): SavedTextMap {
@@ -98,5 +100,6 @@ export function mapSavedText(saved: string, draft: string): SavedTextMap {
       const end = place(to, 'end');
       return start < end ? { from: start, to: end } : null;
     },
+    placeInDraft: at => place(at, 'start'),
   };
 }

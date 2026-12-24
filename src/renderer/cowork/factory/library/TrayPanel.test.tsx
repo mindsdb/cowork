@@ -34,6 +34,15 @@ vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => 
 vi.mock('../capture/captureStore', async importOriginal => ({
   ...await importOriginal<typeof import('../capture/captureStore')>(), openCapture: vi.fn(),
 }));
+/* What the page's open edit answers a send with, or null with no edit open. */
+const openEdit = vi.hoisted(() => ({ left: null as StoredEdit | null }));
+vi.mock('./PageEditor', async importOriginal => {
+  const original = await importOriginal<typeof import('./PageEditor')>();
+  return {
+    ...original, hasOpenPageEdit: (id: string) => openEdit.left !== null || original.hasOpenPageEdit(id),
+    storeOpenPageEdit: async (id: string) => openEdit.left ?? original.storeOpenPageEdit(id),
+  };
+});
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
   authFetch: vi.fn(),
@@ -103,6 +112,7 @@ import { dateTitle } from '../inbox/inboxLabels';
 import { WATCH_CAUSES, type AgentGroup, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { createSendQueueStore, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
+import type { StoredEdit } from './PageEditor';
 import { LibraryPage } from './LibraryPage';
 import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import type { LibraryThread } from './threadModel';
@@ -544,6 +554,9 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
 });
 
+const HIGHLIGHT_KEYS = '{Meta>}{Shift>}h{/Shift}{/Meta}';
+const NOTE_KEYS = '{Meta>}{Shift>}n{/Shift}{/Meta}';
+
 describe('the Comments and notes card', () => {
   it('counts the notes beside its title and the open sends beside Sent, and lists the notes with Sent folded', async () => {
     sidecar({ notes: [RUNS, PART], sends: [sendRow('s1', 'typed', 1)] });
@@ -651,13 +664,13 @@ describe('the Comments and notes card', () => {
     expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
   });
 
-  it('hides while the page shows in Edit, and the other cards stay', async () => {
+  it('stays while the page shows in Edit, with the notes and the other cards', async () => {
     sidecar({ notes: [RUNS] });
     await show();
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await settle();
-    expect(screen.queryByRole('group', { name: 'Comments and notes' })).toBeNull();
     const panel = screen.getByRole('complementary', { name: 'Details' });
+    expect(within(within(panel).getByRole('group', { name: 'Comments and notes' })).getByText('1 note on this page')).toBeInTheDocument();
     expect(within(panel).getByRole('group', { name: 'Properties' })).toBeInTheDocument();
     expect(within(panel).getByRole('group', { name: 'Activity' })).toBeInTheDocument();
   });
@@ -682,7 +695,7 @@ describe('the Notes tab', () => {
     await show();
     const panel = await openTray();
     expect(panel.getByText('No notes yet.')).toBeInTheDocument();
-    expect(panel.getByText('Select text on the page, then press h to highlight or n to note.')).toBeInTheDocument();
+    expect(panel.getByText(/^Select text on the page, then press (⌘⇧|Ctrl\+Shift\+)H to highlight or (⌘⇧|Ctrl\+Shift\+)N to note\.$/)).toBeInTheDocument();
     expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
   });
 
@@ -786,13 +799,13 @@ describe('the Notes tab', () => {
     expect(panel.getByRole('button', { name: /^Send/ })).toBeEnabled();
   });
 
-  it('adds a highlight from the reader with h, marks it and counts it', async () => {
+  it('adds a highlight from the reader with ⌘⇧H, marks it and counts it', async () => {
     const user = userEvent.setup();
     const state = sidecar();
     const view = await show();
     readerPane(view.container).focus();
     select(view.container, 'Every failure');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(state.created).toEqual([{
       page_id: 'pg', note: null, request_id: expect.any(String),
@@ -808,7 +821,7 @@ describe('the Notes tab', () => {
     const view = await show();
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     await user.type(screen.getByRole('textbox', { name: 'Note' }), 'Make it 100, and on CI too.');
     await user.click(screen.getByRole('button', { name: 'Add note' }));
     await settle();
@@ -838,7 +851,7 @@ describe('the Notes tab', () => {
     state.notesWait = null;
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     await act(async () => { stale.settle(); });
     await settle();
@@ -915,7 +928,7 @@ describe('the Notes tab', () => {
     });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     expect(window.getSelection()?.toString()).toBe('Part b');
     await act(async () => { saving.settle(); });
     await settle();
@@ -949,8 +962,8 @@ describe('the Notes tab', () => {
       select(view.container, 'Part b');
       document.dispatchEvent(new Event('selectionchange'));
     });
-    await user.keyboard('h');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
+    await user.keyboard(HIGHLIGHT_KEYS);
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: /Highlight/ }));
     await settle();
     expect(posts).toHaveLength(1);
@@ -974,10 +987,10 @@ describe('the Notes tab', () => {
     });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(tray().getByRole('alert')).toHaveTextContent('Couldn’t save your note.');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(posts).toHaveLength(2);
     expect(posts[1].request_id).toBe(posts[0].request_id);
@@ -985,7 +998,7 @@ describe('the Notes tab', () => {
     expect(trayCounts().notes).toBe(1);
     /* Once saved, the same passage highlighted again is a new note. */
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(posts[2].request_id).not.toBe(posts[0].request_id);
   });
@@ -1008,7 +1021,7 @@ describe('the Notes tab', () => {
     const posts = loseFirstAnswer();
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(tray().getByRole('alert')).toHaveTextContent('Couldn’t save your note.');
     view.again({ connected: false });
@@ -1018,7 +1031,7 @@ describe('the Notes tab', () => {
     expect(trayCounts().notes).toBe(1);
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(posts).toHaveLength(2);
     expect(posts[1].request_id).toBe(posts[0].request_id);
@@ -1043,7 +1056,7 @@ describe('the Notes tab', () => {
     });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(tray().getByRole('alert')).toHaveTextContent('Couldn’t save your note.');
     view.again({ changed: 1 });
@@ -1052,7 +1065,7 @@ describe('the Notes tab', () => {
     await act(async () => { await late.create(); });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(posts[1].request_id).toBe(posts[0].request_id);
     expect(state.created).toHaveLength(1);
@@ -1071,7 +1084,7 @@ describe('the Notes tab', () => {
     const posts = loseFirstAnswer();
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(tray().getByRole('alert')).toHaveTextContent('Couldn’t save your note.');
     /* A tray_send.changed reads the notes again, and the note the lost answer made shows. */
@@ -1083,7 +1096,7 @@ describe('the Notes tab', () => {
     expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(posts).toHaveLength(2);
     expect(posts[1].request_id).toBe(posts[0].request_id);
@@ -1099,7 +1112,7 @@ describe('the Notes tab', () => {
     const posts = loseFirstAnswer();
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     view.again({ summary: other });
     await settle();
@@ -1107,7 +1120,7 @@ describe('the Notes tab', () => {
     await settle();
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(posts[1].request_id).toBe(posts[0].request_id);
     expect(state.created).toHaveLength(1);
@@ -1121,13 +1134,13 @@ describe('the Notes tab', () => {
     const posts = holdCreates(saving.promise);
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     view.again({ changed: 1 });
     await settle();
     expect(state.reads.notes).toBe(2);
     readerPane(view.container).focus();
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(posts).toHaveLength(1);
     await act(async () => { saving.settle(); });
@@ -1144,8 +1157,8 @@ describe('the Notes tab', () => {
     const posts = holdCreates(saving.promise);
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
-    await user.keyboard('n');
+    await user.keyboard(HIGHLIGHT_KEYS);
+    await user.keyboard(NOTE_KEYS);
     await user.type(screen.getByRole('textbox', { name: 'Note' }), 'Why only here?');
     await user.click(screen.getByRole('button', { name: 'Add note' }));
     await settle();
@@ -1176,7 +1189,7 @@ describe('the Notes tab', () => {
     const [left] = Array.from(view.container.querySelectorAll<HTMLElement>('.library-reader'));
     left.focus();
     select(view.container, 'Part b', left);
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     await settle();
     expect(trayLabels()).toEqual(['1', '1']);
   });
@@ -1849,6 +1862,65 @@ describe('the page’s writer', () => {
 });
 
 describe('Send', () => {
+  describe('while the page has an open edit', () => {
+    afterEach(() => { openEdit.left = null; });
+    const stored = (body: string): StoredEdit => ({ save: 'saved', stored: { version: 4, body } });
+
+    it('sends each note at its line in the version the save made', async () => {
+      sidecar({ notes: [RUNS] });
+      traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+      await show();
+      const panel = await openTray();
+      openEdit.left = stored('A new first line.\n\n' + BODY);
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+      await settle();
+      expect(traySend.mock.calls[0][0].notes).toEqual([{ note_id: 'n1', resolved_version: 4, line: 5, number: 1 }]);
+    });
+
+    it('keeps back a note whose words the save took away', async () => {
+      sidecar({ notes: [RUNS, PART] });
+      traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+      await show();
+      const panel = await openTray();
+      openEdit.left = stored('Part b is done.\n');
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+      await settle();
+      expect(traySend.mock.calls[0][0].notes).toEqual([{ note_id: 'n2', resolved_version: 4, line: 1, number: 2 }]);
+    });
+
+    it.each([
+      ['newer', 'A newer version of this page waits, so nothing was sent. Merge it first, then send again.'],
+      ['failed', 'The page didn’t save, so nothing was sent. Save it, then send again.'],
+    ] as const)('sends nothing when the save leaves %s, says so, and sends once the page is stored', async (save, words) => {
+      sidecar({ notes: [RUNS] });
+      traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+      await show();
+      const panel = await openTray();
+      openEdit.left = { save, stored: null };
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+      await settle();
+      expect(panel.getByText(words)).toBeInTheDocument();
+      expect(traySend).not.toHaveBeenCalled();
+      openEdit.left = stored(BODY);
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+      await settle();
+      expect(traySend).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds a Retry back with the reason on its row', async () => {
+      sidecar({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent' })] });
+      await show();
+      const panel = await openTray();
+      fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+      openEdit.left = { save: 'newer', stored: null };
+      fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
+      await settle();
+      expect(panel.getByRole('alert')).toHaveTextContent('A newer version of this page waits, so nothing was sent.');
+      expect(trayRetry).not.toHaveBeenCalled();
+      expect(panel.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    });
+  });
+
   it('sends each note the reader found on the head, holds back a changed one, and moves the sent notes and focus out', async () => {
     const user = userEvent.setup();
     const state = sidecar({ notes: [RUNS, CHANGED] });
@@ -4745,7 +4817,7 @@ describe('the tray, when its page changes', () => {
     });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     view.again({ summary: other });
     await settle();
     await act(async () => { saving.settle(); });

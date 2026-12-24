@@ -1528,7 +1528,7 @@
     "sentTab": "Gesendet",
     "countLine": "{count, plural, one {# Notiz auf dieser Seite} other {# Notizen auf dieser Seite}}",
     "emptyTitle": "Noch keine Notizen.",
-    "emptyBody": "Markieren Sie Text auf der Seite und drücken Sie h zum Hervorheben oder n für eine Notiz.",
+    "emptyBody": "Markieren Sie Text auf der Seite und drücken Sie {highlight} zum Hervorheben oder {note} für eine Notiz.",
     "loading": "Ihre Notizen werden geladen…",
     "loadError": "Ihre Notizen konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1550,7 +1550,9 @@
       "takeBack": "Die Notizen konnten nicht in die Ablage zurückgeholt werden.",
       "coordinator": "Der Koordinator ist nicht gestartet, daher bleiben Ihre Notizen in der Ablage. Öffnen Sie die Seite des Koordinators, um ihn zu starten.",
       "coordinatorStarting": "Der Koordinator startet noch, daher bleiben Ihre Notizen in der Ablage. Senden Sie erneut, sobald er bereit ist.",
-      "coordinatorReplacing": "Der Koordinator wird ersetzt, daher bleiben Ihre Notizen in der Ablage. Schließen Sie den Austausch auf der Seite des Koordinators ab und senden Sie dann erneut."
+      "coordinatorReplacing": "Der Koordinator wird ersetzt, daher bleiben Ihre Notizen in der Ablage. Schließen Sie den Austausch auf der Seite des Koordinators ab und senden Sie dann erneut.",
+      "pageNewer": "Eine neuere Version dieser Seite wartet, daher wurde nichts gesendet. Führen Sie sie zuerst zusammen und senden Sie dann erneut.",
+      "pageUnsaved": "Die Seite wurde nicht gespeichert, daher wurde nichts gesendet. Speichern Sie sie und senden Sie dann erneut."
     },
     "send": "Senden",
     "sending": "Wird gesendet…",
@@ -1671,9 +1673,16 @@
     },
     "toolbar": {
       "label": "Auswahl",
+      "style": "Textstil",
+      "text": "Text",
+      "checklist": "Checkliste",
       "highlight": "Hervorheben",
       "note": "Notiz",
       "todo": "To-do"
+    },
+    "draft": {
+      "newer": "Eine neuere Version dieser Seite wartet. Führen Sie sie zuerst zusammen und versuchen Sie es dann erneut.",
+      "failed": "Die Seite wurde nicht gespeichert, daher wurde nichts hinzugefügt. Versuchen Sie es erneut."
     }
   },
   "sendQueue": {

@@ -293,6 +293,11 @@ function sidecar(page: PageSummary, bodies: string[]): Sidecar {
   /* The version each save id made, which a save sent again answers. */
   const madeBy = new Map<string, number>();
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
+    /* The page's comments card reads its lists in Read and in Edit. */
+    const list = new URL(url).pathname.match(/\/(notes|sends|threads)$/)?.[1];
+    if (list && (options.method ?? 'GET') === 'GET') {
+      return json(list === 'notes' ? { notes: [], writer: null, coordinator: null, returned: null } : list === 'sends' ? { sends: [] } : []);
+    }
     const [, id, versions, number] = new URL(url).pathname.match(/\/pages\/([^/]+)(\/versions(?:\/(\d+))?)?$/) ?? [];
     if (id !== page.page_id) return json({ detail: 'not_found' }, 404);
     if (versions && options.method === 'POST') {

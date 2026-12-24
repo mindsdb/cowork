@@ -26,12 +26,13 @@ const columns: readonly (readonly KeyGroup[])[] = [
       ['keys.showKeys', '?'],
     ],
   }, {
-    /* A Library page's reader takes these while it has focus, and its right
-       panel takes ] too. */
+    /* A Library page takes these while its text has focus, in the reader and
+       in the editor. ] works in the reader and in the page's right panel. */
     title: 'keys.reader',
     rows: [
-      ['keys.highlight', 'h'],
-      ['keys.note', 'n'],
+      ['keys.highlight', '⌘', '⇧', 'H'],
+      ['keys.note', '⌘', '⇧', 'N'],
+      ['keys.captureText', '⌘', '⇧', 'C'],
       ['keys.togglePanel', ']'],
       ['keys.sendTray', '⌘', '↵'],
     ],

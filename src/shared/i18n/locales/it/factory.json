@@ -1528,7 +1528,7 @@
     "sentTab": "Inviati",
     "countLine": "{count, plural, one {# nota in questa pagina} other {# note in questa pagina}}",
     "emptyTitle": "Ancora nessuna nota.",
-    "emptyBody": "Seleziona del testo nella pagina, poi premi h per evidenziare o n per aggiungere una nota.",
+    "emptyBody": "Seleziona del testo nella pagina, poi premi {highlight} per evidenziare o {note} per aggiungere una nota.",
     "loading": "Caricamento delle tue note…",
     "loadError": "Impossibile caricare le tue note.",
     "retry": "Riprova",
@@ -1550,7 +1550,9 @@
       "takeBack": "Impossibile riportare le note nel vassoio.",
       "coordinator": "Il coordinatore non si è avviato, quindi le tue note restano nel vassoio. Apri la pagina del coordinatore per avviarlo.",
       "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi le tue note restano nel vassoio. Invia di nuovo appena è pronto.",
-      "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi le tue note restano nel vassoio. Completa la sostituzione nella pagina del coordinatore, poi invia di nuovo."
+      "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi le tue note restano nel vassoio. Completa la sostituzione nella pagina del coordinatore, poi invia di nuovo.",
+      "pageNewer": "È in attesa una versione più recente di questa pagina, quindi non è stato inviato nulla. Uniscila prima, poi invia di nuovo.",
+      "pageUnsaved": "La pagina non è stata salvata, quindi non è stato inviato nulla. Salvala, poi invia di nuovo."
     },
     "send": "Invia",
     "sending": "Invio in corso…",
@@ -1671,9 +1673,16 @@
     },
     "toolbar": {
       "label": "Selezione",
+      "style": "Stile del testo",
+      "text": "Testo",
+      "checklist": "Lista di controllo",
       "highlight": "Evidenzia",
       "note": "Nota",
       "todo": "Da fare"
+    },
+    "draft": {
+      "newer": "È in attesa una versione più recente di questa pagina. Uniscila prima, poi riprova.",
+      "failed": "La pagina non è stata salvata, quindi non è stato aggiunto nulla. Riprova."
     }
   },
   "sendQueue": {

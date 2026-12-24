@@ -46,6 +46,8 @@ import { FindingsSyncLine, resolveFindingsClash, useFindingsSync, useLinearClash
 import { PageOutline } from './PageOutline';
 import { useConfirm } from '../../components/ConfirmModal';
 import { useLibraryThreads } from './useLibraryThreads';
+import { usePageEditFocus } from './pageEditFocus';
+import type { ReaderTray } from './trayReader';
 import { trayAgentName } from './trayModel';
 import { TrayCardBody } from './TrayPanel';
 import { clockTime } from './versionLabels';
@@ -680,7 +682,9 @@ export function LibraryPage({
     setActivityFor(next === 'activity' ? summary.page_id : null);
   };
   const [history, setHistory] = useState<{ pageId: string; version: number } | null>(null);
-  const [threadTarget, setThreadTarget] = useState<{ pageId: string; sendId: string; seq: number } | null>(null);
+  /* The thread to bring into view. Once it was shown, a switch between Read
+     and Edit, which draws the threads anew, takes no focus to it again. */
+  const [threadTarget, setThreadTarget] = useState<{ pageId: string; sendId: string; seq: number; shown: boolean } | null>(null);
   if (history && history.pageId !== summary.page_id) setHistory(null);
   if (threadTarget && threadTarget.pageId !== summary.page_id) setThreadTarget(null);
   const [diff, setDiff] = useState<{ pageId: string; before: number; after: number } | null>(null);
@@ -689,8 +693,13 @@ export function LibraryPage({
   /* Brings a send's thread on this page into view, over the page's diff. */
   function showThread(id: string) {
     setDiff(null);
-    setThreadTarget(previous => ({ pageId: summary.page_id, sendId: id, seq: (previous?.seq ?? 0) + 1 }));
+    setThreadTarget(previous => ({ pageId: summary.page_id, sendId: id, seq: (previous?.seq ?? 0) + 1, shown: false }));
   }
+  const threadShown = useCallback(() => {
+    setThreadTarget(target => target && { ...target, shown: true });
+  }, []);
+  /* Whether the user types in an edit of the page, here or in another pane. */
+  const typing = usePageEditFocus(summary.page_id);
   /* Each visit that names a send, a new navigation in the workspace, brings
      its thread into view once (React's "adjust state when a prop changes"). */
   const [threadVisit, setThreadVisit] = useState<{ navigation?: object; sendId?: string }>({});
@@ -951,6 +960,19 @@ export function LibraryPage({
       document.removeEventListener('focusout', dropped);
     };
   }, [editShown]);
+  /* The tray the reader and the editor attach to the page. Threads place on
+     the text only while it shows the head: a newer list row means a read of
+     the page is on its way. The row of a file Cowork hadn't read says
+     version 0, which no read is older than. */
+  function pageTray(shown: PageDetail, uncovered: boolean): ReaderTray {
+    return {
+      ...tray.reader, threads: threadList.threads, holdsOrphans: typing,
+      threadTarget: threadTarget?.shown ? null : threadTarget, onThreadShown: threadShown,
+      canPlaceThreads: !error && shown.version >= summary.head_version && uncovered && visible,
+      onToggle: togglePanel, onOpenVersion: version => setHistory({ pageId: shown.page_id, version }),
+    };
+  }
+
   /* The page in Read (`edit` null) or in Edit, as R8-Reader-Linear-v3
      draws it: the title row, the Page and Activity pills, then the view, all
      on the main column's 22px edge, and the right panel beside them. The
@@ -1026,10 +1048,6 @@ export function LibraryPage({
     </div>;
 
     function readColumn(): ReactNode {
-      /* Threads place on the text only while it shows the head: a newer
-         list row means a read of the page is on its way. The row of a file
-         Cowork hadn't read says version 0, which no read is older than. */
-      const showsHead = page !== null && page.version >= summary.head_version;
       const statusLines: StatusLine[] = race ? [{
         key: `${summary.page_id}:race:${race.first}:${race.second}`,
         line: versionAlert(t('versions.raced', { first: race.first, second: race.second }), { before: race.first, after: race.second }),
@@ -1052,8 +1070,7 @@ export function LibraryPage({
         <div className="flex min-h-0 flex-1">
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version} annotations={clash.annotations}
-              tray={{ ...tray.reader, threads: threadList.threads, canPlaceThreads: !error && showsHead && !history && !diffInPage && visible, threadTarget, onToggle: togglePanel,
-                onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
+              tray={pageTray(page, !history && !diffInPage)} header={headerInReader ? header : null}
               attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
               initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
               loadRelativePage={async (path, fromPageId) => {
@@ -1119,7 +1136,7 @@ export function LibraryPage({
     /* The right panel shows beside the main column, from the view's top to
        its bottom, so opening or closing it keeps the reader in its place in
        the tree and its scroll. Its Comments and notes card holds the tray,
-       which waits for Read, as the editor boards draw it. In Edit, Cmd-S,
+       in Read and in Edit. In Edit, Cmd-S,
        or Ctrl-S off macOS, saves wherever focus is in the page, the panel
        included; the editor's own binding takes it first. A dialog or a menu
        the page opens owns its keys, as it does the workspace's, so Cmd-S
@@ -1191,7 +1208,7 @@ export function LibraryPage({
           : t('trayDelivery.' + page.writer_context, { agent })}
       </> : null}
       onSeeAll={seeAllVersions} onClose={closePanel}
-      comments={edit ? null : {
+      comments={{
         noteCount: tray.noteCount + (threadList.threads?.rows.length ?? 0),
         /* Open the thread shows the send in the text and keeps the panel
            open, so the user can go on to the next send. */
@@ -1208,7 +1225,7 @@ export function LibraryPage({
             workItem={summary.work_item_title || summary.work_item_id} onOpenThread={openMarginThread} />
         </>,
       }} />}
-    {!edit && history && history.pageId === summary.page_id && visible &&
+    {history && history.pageId === summary.page_id && visible &&
       <HistoricalPage key={history.pageId + ':' + history.version} pageId={history.pageId}
         version={history.version} title={summary.title} onClose={() => setHistory(null)} />}
     {confirmation}
@@ -1225,7 +1242,7 @@ export function LibraryPage({
   return editing
     ? <PageEditSession page={editing.page} headVersion={headVersion} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
-      initialLine={editing.line} takesImages="page" livePreview handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
+      initialLine={editing.line} takesImages="page" livePreview tray={pageTray(page ?? editing.page, diff === null)} latest={page} handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
       {layout}</PageEditSession>
     : layout(null);
 }

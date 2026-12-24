@@ -1528,7 +1528,7 @@
     "sentTab": "已发送",
     "countLine": "{count, plural, other {此页面有 # 条笔记}}",
     "emptyTitle": "还没有笔记。",
-    "emptyBody": "在页面上选择文本，然后按 h 高亮或按 n 添加笔记。",
+    "emptyBody": "在页面上选择文本，然后按 {highlight} 高亮或按 {note} 添加笔记。",
     "loading": "正在加载你的笔记…",
     "loadError": "无法加载你的笔记。",
     "retry": "重试",
@@ -1550,7 +1550,9 @@
       "takeBack": "无法将笔记退回托盘。",
       "coordinator": "协调员没有启动，所以你的笔记留在托盘中。打开协调员页面来启动它。",
       "coordinatorStarting": "协调员仍在启动，所以你的笔记留在托盘中。协调员就绪后再发送一次。",
-      "coordinatorReplacing": "协调员正在替换，所以你的笔记留在托盘中。在协调员页面完成替换，然后再发送一次。"
+      "coordinatorReplacing": "协调员正在替换，所以你的笔记留在托盘中。在协调员页面完成替换，然后再发送一次。",
+      "pageNewer": "此页面有更新的版本待合并，因此未发送任何内容。请先合并，然后重新发送。",
+      "pageUnsaved": "页面未保存，因此未发送任何内容。请保存后重新发送。"
     },
     "send": "发送",
     "sending": "正在发送…",
@@ -1671,9 +1673,16 @@
     },
     "toolbar": {
       "label": "选中内容",
+      "style": "文本样式",
+      "text": "正文",
+      "checklist": "核对清单",
       "highlight": "高亮",
       "note": "笔记",
       "todo": "待办"
+    },
+    "draft": {
+      "newer": "此页面有更新的版本待合并。请先合并，然后重试。",
+      "failed": "页面未保存，因此未添加任何内容。请重试。"
     }
   },
   "sendQueue": {

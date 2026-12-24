@@ -1528,7 +1528,7 @@
     "sentTab": "Enviados",
     "countLine": "{count, plural, one {# nota nesta página} other {# notas nesta página}}",
     "emptyTitle": "Nenhuma nota ainda.",
-    "emptyBody": "Selecione um texto na página e pressione h para destacar ou n para anotar.",
+    "emptyBody": "Selecione um texto na página e pressione {highlight} para destacar ou {note} para anotar.",
     "loading": "Carregando suas notas…",
     "loadError": "Não foi possível carregar suas notas.",
     "retry": "Tentar novamente",
@@ -1550,7 +1550,9 @@
       "takeBack": "Não foi possível devolver as notas à bandeja.",
       "coordinator": "O coordenador não iniciou, então suas notas ficam na bandeja. Abra a página do coordenador para iniciá-lo.",
       "coordinatorStarting": "O coordenador ainda está iniciando, então suas notas ficam na bandeja. Envie de novo assim que ele estiver pronto.",
-      "coordinatorReplacing": "O coordenador está sendo substituído, então suas notas ficam na bandeja. Conclua a substituição na página do coordenador e envie de novo."
+      "coordinatorReplacing": "O coordenador está sendo substituído, então suas notas ficam na bandeja. Conclua a substituição na página do coordenador e envie de novo.",
+      "pageNewer": "Há uma versão mais recente desta página aguardando, então nada foi enviado. Mescle-a primeiro e envie novamente.",
+      "pageUnsaved": "A página não foi salva, então nada foi enviado. Salve-a e envie novamente."
     },
     "send": "Enviar",
     "sending": "Enviando…",
@@ -1671,9 +1673,16 @@
     },
     "toolbar": {
       "label": "Seleção",
+      "style": "Estilo do texto",
+      "text": "Texto",
+      "checklist": "Lista de verificação",
       "highlight": "Destacar",
       "note": "Nota",
       "todo": "Afazer"
+    },
+    "draft": {
+      "newer": "Há uma versão mais recente desta página aguardando. Mescle-a primeiro e tente novamente.",
+      "failed": "A página não foi salva, então nada foi adicionado. Tente novamente."
     }
   },
   "sendQueue": {

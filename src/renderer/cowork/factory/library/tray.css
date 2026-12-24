@@ -49,8 +49,9 @@
   position: absolute;
   z-index: 5;
   box-sizing: border-box;
-  max-width: min(380px, 100%);
+  max-width: 100%;
   flex-wrap: wrap;
+  align-items: center;
   display: flex;
   gap: 2px;
   padding: 4px;
@@ -59,6 +60,12 @@
   background: var(--surface-2);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+
+/* The line between the formats and the page's own actions. */
+.library-tray-toolbar__line { flex: none; width: 1px; height: 18px; margin: 0 3px; background: var(--line-2); }
+
+/* Why an action on the selection made nothing, on a line of its own. */
+.library-tray-toolbar__alert { flex-basis: 100%; margin: 2px 6px 4px; color: var(--danger); font: 500 12px var(--font-body, inherit); }
 
 .library-tray-note {
   position: absolute;
@@ -161,6 +168,17 @@
 }
 .library-reader-thread-layout > .library-reader-column { align-self: start; width: min(640px, calc(100% - 54px)); }
 .library-thread-margin { min-width: 0; padding-block-end: 24px; }
+/* The editor's overlay takes no room in its scroller, and the threads sit in
+   the space the text leaves at its end. */
+.library-editor-tray { display: contents; }
+.library-editor-threads { padding-inline-end: calc(clamp(132px, 35%, 276px) + 20px); }
+.library-editor-tray > .library-thread-margin {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 12px;
+  width: clamp(132px, 35%, 276px);
+  font-family: var(--font-body, inherit);
+}
 .library-thread-stack, .library-thread-group { display: grid; align-content: start; gap: 8px; }
 .library-thread-group { margin-block-start: 8px; }
 .library-thread-group h3 { margin: 0; font-size: 13px; color: var(--ink-2); }

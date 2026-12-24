@@ -656,6 +656,9 @@ function MarkdownEditorBody({
     element.className = 'cm-markdown-toolbar-panel';
     return element;
   });
+  /* Live preview reads as the page does, with no bar over it: the page puts
+     its formats at the selection. */
+  const hasToolbar = !readOnly && !opened.livePreview;
   /* The store live preview's widgets render their content through, which
      WidgetPortals renders inside this component, so the contexts around the
      editor reach every widget. */
@@ -716,10 +719,10 @@ function MarkdownEditorBody({
     viewRef.current?.dispatch({
       effects: [
         readOnlyMode.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
-        toolbarPanel.reconfigure(readOnly ? [] : showPanel.of(() => ({ dom: toolbarElement, top: true }))),
+        toolbarPanel.reconfigure(hasToolbar ? showPanel.of(() => ({ dom: toolbarElement, top: true })) : []),
       ],
     });
-  }, [readOnly, toolbarElement]);
+  }, [readOnly, hasToolbar, toolbarElement]);
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: accessibleName.reconfigure(EditorView.contentAttributes.of({
@@ -775,7 +778,7 @@ function MarkdownEditorBody({
 
   return <>
     <div ref={parentRef} className={className} />
-    {!readOnly && createPortal(<MarkdownToolbar onFormat={runFormat} />, toolbarElement)}
+    {hasToolbar && createPortal(<MarkdownToolbar onFormat={runFormat} />, toolbarElement)}
     {opened.livePreview && <WidgetPortals host={widgets} />}
     {hint && <span id={hintId} hidden>{hint}</span>}
   </>;

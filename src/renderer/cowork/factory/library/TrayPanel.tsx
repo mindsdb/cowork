@@ -11,7 +11,7 @@ import { useConfirm } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { MoreMenu } from '../../components/ui/MoreMenu';
-import { shortcut } from '../../lib/shortcutLabel';
+import { shiftShortcut, shortcut } from '../../lib/shortcutLabel';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
@@ -24,7 +24,7 @@ import {
   fileName, handleSession, isOpenSend, quoteContext, trayAgentName, type TrayRecipient,
   type TrayRowAnswer,
 } from './trayModel';
-import { TRAY_HOOKS_REFUSALS, type LibraryTray, type TrayNotice, type TrayRetryError } from './useLibraryTray';
+import { STORE_FAILURES, TRAY_HOOKS_REFUSALS, type LibraryTray, type TrayNotice, type TrayRetryError } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
 import { queuedReason, useSendStatus } from './useSendStatus';
@@ -36,6 +36,7 @@ import { ThreadReply, TrayStartAction } from './SendThreads';
 import { libraryFolderOverlapText, namedRefusalWords } from '../launch/LaunchChecks';
 
 export { stalledLine };
+import { SELECTION_KEYS } from './SelectionToolbar';
 import './tray.css';
 
 const MINUTE = 60_000;
@@ -214,7 +215,9 @@ function NotesTab({ tray, path, focus }: { tray: LibraryTray; path: string; focu
   }
   return <>
     {!tray.connected && loadedAt !== null && <StaleBar>{t('tray.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>}
-    {rows.length === 0 ? <Empty title={t('tray.emptyTitle')} body={t('tray.emptyBody')} focusable /> : <>
+    {rows.length === 0 ? <Empty title={t('tray.emptyTitle')} body={t('tray.emptyBody', {
+      highlight: shiftShortcut(SELECTION_KEYS.highlight), note: shiftShortcut(SELECTION_KEYS.note),
+    })} focusable /> : <>
       <p className="m-0 font-body text-[12.5px] text-ink-3" tabIndex={-1} data-count-line="">{t('tray.countLine', { count: rows.length })}</p>
       <ol className="m-0 grid min-h-0 list-none grid-cols-1 gap-2 overflow-y-auto p-0">
         {rows.map((note, index) => <NoteRow key={note.note_id} note={note} number={index + 1} tray={tray} file={fileName(path)}
@@ -759,11 +762,13 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
       className="m-0 font-body text-[12.5px] font-medium text-danger">{library(coordinatorAlert(retryError))}</p>}
     {!returned && <TrayStartAction send={send} />}
     {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
-      {typeof retryError === 'object' ? namedLine : library(retryError === 'refused' ? 'traySent.retryRefused'
+      {typeof retryError === 'object' ? namedLine : isOneOf(STORE_FAILURES, retryError) ? t('tray.failures.' + retryError)
+        : library(retryError === 'refused' ? 'traySent.retryRefused'
         : isOneOf(COORDINATOR_ERRORS, retryError) ? coordinatorAlert(retryError) : 'traySent.retryFailed')}
     </p>}
     {proposed && retryError && retryError !== off && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
-      {typeof retryError === 'object' ? namedLine : reopenAlert(retryError, proposed.go, alone, agent, t, library)}
+      {typeof retryError === 'object' ? namedLine : isOneOf(STORE_FAILURES, retryError) ? t('tray.failures.' + retryError)
+        : reopenAlert(retryError, proposed.go, alone, agent, t, library)}
     </p>}
     {actions.length > 0 && <div className="flex min-w-0 items-center gap-1.5">
       {actions.slice(0, 2).map(({ key, label, onClick }) => <Button key={key} size="sm" className="min-w-0" {...{ [`data-${key}`]: '' }}

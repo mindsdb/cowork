@@ -47,6 +47,9 @@ import { INACTIVE_SESSION_STATES, type InboxSnapshot } from '../inbox/inboxModel
 import type { useAgentResume } from '../resume/AgentResume';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
+import { hasOpenPageEdit, storeOpenPageEdit } from './PageEditor';
+import { readRenderedSource } from './renderedSource';
+import type { StoredBody } from './usePageSave';
 import { THREAD_CHANGED } from './threadModel';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import {
@@ -61,6 +64,7 @@ import {
   type TrayPlacement,
   type TrayPlacements,
   type TrayRecipient,
+  placeTray,
 } from './trayModel';
 import { StaleTrayPreview, previewTray, createTrayNote, listTrayNotes, listTraySends, removeTrayNote, resolveTraySend, takeBackTraySend } from './trayRequests';
 
@@ -165,11 +169,27 @@ export type TrayNotice =
   }
   | { kind: 'failed'; failure: TraySendFailure };
 
+/* Why an open edit of the page kept a send back: someone else's version
+   waits to be merged (`pageNewer`), or the page didn't save (`pageUnsaved`).
+   What goes to an agent quotes a version that holds the user's words. */
+export const STORE_FAILURES = ['pageNewer', 'pageUnsaved'] as const;
+export type StoreFailure = (typeof STORE_FAILURES)[number];
+
+/* The page's newest stored text once its open edit saved, null when no edit
+   of it is open, or why the edit's words aren't stored. */
+export async function storeForSend(pageId: string): Promise<StoredBody | null | StoreFailure> {
+  const edit = await storeOpenPageEdit(pageId);
+  if (!edit) return null;
+  if (edit.save === 'saved') return edit.stored;
+  return edit.save === 'newer' ? 'pageNewer' : 'pageUnsaved';
+}
+
 /* What the tray couldn't do. Send to a coordinator that isn't running
    keeps the notes in the tray when its start didn't go (`coordinator`),
    when the started coordinator didn't show in time (`coordinatorStarting`),
-   or when a Replace card holds sends to it (`coordinatorReplacing`). */
-export type TrayFailure = 'save' | 'remove' | 'resolve' | 'takeBack' | 'coordinator' | 'coordinatorStarting' | 'coordinatorReplacing';
+   or when a Replace card holds sends to it (`coordinatorReplacing`). A
+   StoreFailure held the send back from an edit of the page. */
+export type TrayFailure = StoreFailure | 'save' | 'remove' | 'resolve' | 'takeBack' | 'coordinator' | 'coordinatorStarting' | 'coordinatorReplacing';
 
 /* The tray's failure for a send's bring that didn't come to `ready`. */
 export function bringFailure(bring: Exclude<SendBring, 'ready'>): TrayFailure {
@@ -196,9 +216,9 @@ export type TrayHooksRefusal = (typeof TRAY_HOOKS_REFUSALS)[number];
    folder and try again. `refusal`: an extra folder or a skill stopped its
    Reopen, or the reopen send route refused a skill before it wrote
    anything, and the row names it with the agent page's words and keeps
-   Reopen. */
+   Reopen. A StoreFailure held it back from an edit of the page. */
 export type TrayRetryError =
-  | 'unavailable' | 'refused' | 'coordinator' | 'coordinator_starting' | 'coordinator_replacing' | 'checkout_unavailable' | 'anton_too_old' | 'window_proof_required' | TrayHooksRefusal
+  | StoreFailure | 'unavailable' | 'refused' | 'coordinator' | 'coordinator_starting' | 'coordinator_replacing' | 'checkout_unavailable' | 'anton_too_old' | 'window_proof_required' | TrayHooksRefusal
   | { readonly overlap: LibraryFolderOverlap } | { readonly refusal: NamedLaunchRefusal };
 
 /* A Sent row's alert for a bring that didn't come to `ready`: the
@@ -424,6 +444,10 @@ function cameBack(sendId: string, sends: readonly TraySendRow[] | null): boolean
 /* Whether the user's Retry or Ask again can type the send again. */
 export function retryable(send: TraySendRow): boolean {
   return (TRAY_RETRY_STATES as readonly TraySendState[]).includes(send.state);
+}
+
+function isPlaced(placement: TrayPlacement | undefined): boolean {
+  return placement?.outcome === 'found' || placement?.outcome === 'moved';
 }
 
 /* A send's notes the reader found on the version it shows, which its Retry
@@ -692,8 +716,7 @@ export function useLibraryTray({
   const stale = staleNotes.get(pageId) ?? null;
   const isStale = (noteId: string) => Boolean(stale && placements && placements.version <= stale.version && stale.ids.has(noteId));
   const sendable = (notes.rows ?? []).filter(note => {
-    const placed = placement(note.note_id);
-    return placed && (placed.outcome === 'found' || placed.outcome === 'moved') && !isStale(note.note_id);
+    return isPlaced(placement(note.note_id)) && !isStale(note.note_id);
   });
   const noteCount = notes.rows?.length ?? 0;
   const destination = to === 'writer' ? notesList.data?.writer : notesList.data?.coordinator;
@@ -982,11 +1005,45 @@ export function useLibraryTray({
     if (stillShown(forPage)) sends.reload();
   }
 
+  /* Where the page's notes and sent passages are, once an open edit of the
+     page has saved: on the text it stored, or as the page last placed them
+     when that is still the newest. */
+  async function storedPlacements(forPage: string): Promise<TrayPlacements | null | StoreFailure> {
+    const stored = await storeForSend(forPage);
+    if (typeof stored === 'string') return stored;
+    if (!stored || placements?.version === stored.version) return placements;
+    return placeTray(forPage, stored.version, readRenderedSource(stored.body).rendered, notes.rows ?? NO_NOTES, sends.rows ?? []);
+  }
+
   async function send(sendAnyway = false): Promise<TraySendOutcome | null> {
     const forPage = pageId;
     if (!connected || !canSend || inFlight.current.has(forPage) || !placements || sendable.length === 0) return null;
-    const version = placements.version;
-    const batch = numberedBatch(notes.rows ?? NO_NOTES, sendable, placements);
+    if (!hasOpenPageEdit(forPage)) return sendFrom(placements, sendAnyway);
+    inFlight.current.add(forPage);
+    setSendingPages(pages => new Set(pages).add(forPage));
+    const placed = await storedPlacements(forPage);
+    inFlight.current.delete(forPage);
+    if (signal().aborted) return null;
+    if (placed === null || typeof placed === 'string' || !stillShown(forPage)) {
+      setSendingPages(pages => new Set([...pages].filter(id => id !== forPage)));
+      if (typeof placed === 'string') {
+        update(forPage, { failure: placed, tab: 'notes' });
+        if (stillShown(forPage)) host.current.onShowPanel();
+      }
+      return null;
+    }
+    return sendFrom(placed, sendAnyway);
+  }
+
+  async function sendFrom(placed: TrayPlacements, sendAnyway: boolean): Promise<TraySendOutcome | null> {
+    const forPage = pageId;
+    const version = placed.version;
+    /* The save may have changed a note's own words, and such a note stays. */
+    const batch = numberedBatch(notes.rows ?? NO_NOTES, sendable.filter(note => isPlaced(placed.byNote.get(note.note_id))), placed);
+    if (batch.length === 0) {
+      setSendingPages(pages => new Set([...pages].filter(id => id !== forPage)));
+      return null;
+    }
     const replaced = notesList.data?.returned?.send_id ?? null;
     const noteIds: ReadonlySet<string> = new Set(batch.map(note => note.note_id));
     let target = listedRecipient;
@@ -1138,6 +1195,14 @@ export function useLibraryTray({
     };
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]), retryErrors: withoutError(state.retryErrors) }));
     let outcome: TrayRetryOutcome;
+    const placed = hasOpenPageEdit(forPage) ? await storedPlacements(forPage) : placements;
+    if (typeof placed === 'string') {
+      retrying.current.delete(sendId);
+      if (signal().aborted) return null;
+      update(forPage, state => ({ busy: new Set([...state.busy].filter(id => id !== sendId)),
+        retryErrors: new Map(state.retryErrors).set(sendId, placed) }));
+      return null;
+    }
     /* A move to a coordinator that isn't running starts it first, and a
        Retry to a coordinator that stopped resumes it first. */
     if (transfer ? coordinatorOff : resumesCoordinatorOf(row)) {
@@ -1152,9 +1217,9 @@ export function useLibraryTray({
     }
     try {
       outcome = transfer ? await factoryTray.transfer({
-        sendId, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements), harness: notesList.data?.coordinator?.harness,
+        sendId, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placed), harness: notesList.data?.coordinator?.harness,
       }) : await factoryTray.retry({
-        sendId, sessionId: row.session_id, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements),
+        sendId, sessionId: row.session_id, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placed),
         harness: row.harness ?? [notesList.data?.writer, notesList.data?.coordinator].find(who => who?.session_id === row.session_id)?.harness
           ?? writerSession(snapshot, row.session_id)?.harness ?? undefined,
       });
@@ -1242,7 +1307,6 @@ export function useLibraryTray({
     if (!connected || !row || !go || off || go.go === 'used' || !harness || current.busy.has(sendId) || retrying.current.has(sendId)) return null;
     const lineLabel = (line: number) => sharedTranslator('factory')('sendQueue.lineLink', { line });
     const composer = harness === 'codex_engine' || harness === 'anton' ? { harness, text: reopenDraftText(row, lineLabel) } : null;
-    const notes = foundAgain(row, placements);
     const draft = composer && draftToReplace(row.session_id, composer.harness, composer.text);
     if (draft) {
       const agent = trayAgentName(sharedTranslator('factory'), snapshot, row.session_id, row.agent_name);
@@ -1260,6 +1324,13 @@ export function useLibraryTray({
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]) }));
     let outcome: TrayReopenOutcome | { readonly kind: 'composer' } = { kind: 'failed', failure: 'unavailable' };
     let error: TrayRetryError | null;
+    const placed = hasOpenPageEdit(forPage) ? await storedPlacements(forPage) : placements;
+    if (typeof placed === 'string') {
+      retrying.current.delete(sendId);
+      if (!signal().aborted) settle(placed);
+      return null;
+    }
+    const notes = foundAgain(row, placed);
     try {
       if (harness === 'claude_code' || harness === 'codex_tab') outcome = await reopenHosted(row, go, harness, notes);
       else if (composer) {

@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { hasOpenPageEdit, storeOpenPageEdit } from './PageEditor';
 import type { SendBring } from '../coordinator/coordinatorOnStart';
 import { listThreads, writeThread, type LibraryThread, type ReplyResult } from './threadModel';
 import { useLibraryThreads } from './useLibraryThreads';
@@ -9,6 +10,7 @@ import type { TraySendOutcome } from '../../../../shared/factory-tray';
 vi.mock('./threadModel', async importOriginal => ({
   ...await importOriginal<typeof import('./threadModel')>(), listThreads: vi.fn(), writeThread: vi.fn(),
 }));
+vi.mock('./PageEditor', () => ({ hasOpenPageEdit: vi.fn(() => false), storeOpenPageEdit: vi.fn(async () => null) }));
 const traySend = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryTray: { send: traySend },
@@ -101,4 +103,47 @@ it.each(['create', 'reanchor', 'reopen'] as const)('refreshes another pane when 
   source.unmount();
   await act(async () => { acknowledge(); await save; });
   await waitFor(() => expect(other.result.current.threads?.rows).toEqual(committed));
+});
+
+describe('a reply while the page has an open edit', () => {
+  const thread: LibraryThread = {
+    thread_id: 'th', page_id: 'page', revision: 1, state: 'open', to: 'writer', send_ids: [], entries: [], resolve_wait: null,
+    anchor: { page_id: 'page', version: 3, block_line: 1, quote: 'passage', prefix: '', suffix: '', end_quote: null },
+  };
+  async function replies() {
+    vi.mocked(listThreads).mockResolvedValue([]);
+    vi.mocked(hasOpenPageEdit).mockReturnValue(true);
+    onTestFinished(() => { vi.mocked(hasOpenPageEdit).mockReturnValue(false); });
+    traySend.mockReset().mockResolvedValue({ kind: 'queued', sendId: 'snd', agentName: 'Build', reason: 'no_input_state' });
+    const tray = { sends: { reload: vi.fn() }, coordinatorOff: false, coordinatorReplacing: false } as unknown as LibraryTray;
+    const hook = renderHook(() => useLibraryThreads('page', 3, true, 0, tray, 'Build', 'Coordinator', async () => true));
+    await waitFor(() => expect(hook.result.current.threads).toBeDefined());
+    return async (id = 'req') => {
+      let result: ReplyResult | undefined;
+      await act(async () => { result = await hook.result.current.threads!.reply(thread, 'writer', 'Look', 3, 1, id, false); });
+      return result;
+    };
+  }
+
+  it('names the passage on the version the save made, and keeps that place when the same reply goes again', async () => {
+    vi.mocked(storeOpenPageEdit).mockResolvedValueOnce({ save: 'saved', stored: { version: 4, body: 'New line.\n\nA passage here.\n' } })
+      .mockResolvedValue({ save: 'saved', stored: { version: 5, body: 'One.\n\nTwo.\n\nA passage here.\n' } });
+    const reply = await replies();
+    expect(await reply()).toBe('accepted');
+    expect(traySend).toHaveBeenLastCalledWith(expect.objectContaining({ threadReply: expect.objectContaining({ version: 4, line: 3 }) }));
+    await reply();
+    expect(traySend).toHaveBeenLastCalledWith(expect.objectContaining({ threadReply: expect.objectContaining({ version: 4, line: 3 }) }));
+    await reply('another');
+    expect(traySend).toHaveBeenLastCalledWith(expect.objectContaining({ threadReply: expect.objectContaining({ version: 5, line: 5 }) }));
+  });
+
+  it.each([
+    [{ save: 'newer', stored: null }, 'page_newer'], [{ save: 'failed', stored: null }, 'page_unsaved'],
+    [{ save: 'saved', stored: { version: 4, body: 'The words are gone.\n' } }, 'rejected'],
+  ] as const)('sends nothing when the save leaves %j', async (left, answer) => {
+    vi.mocked(storeOpenPageEdit).mockResolvedValueOnce(left);
+    const reply = await replies();
+    expect(await reply()).toBe(answer);
+    expect(traySend).not.toHaveBeenCalled();
+  });
 });
