@@ -157,6 +157,13 @@ function savingMark(marks: readonly ImageMark[], paste: number) {
   return marks.find((mark): mark is Extract<ImageMark, { kind: 'saving' }> => mark.kind === 'saving' && mark.paste === paste);
 }
 
+/* Whether a paste or a drop still has a link to write between `from` and
+   `to`, such as on the line where the block menu would open: a block written
+   there would share its first or last line with the link and break. */
+export function awaitsImageLink(state: EditorState, from: number, to: number): boolean {
+  return (state.field(imageMarks, false) ?? []).some(mark => mark.kind === 'saving' && mark.at >= from && mark.at <= to);
+}
+
 const imageMarks = StateField.define<readonly ImageMark[]>({
   create: () => [],
   update(marks, tr) {

@@ -173,7 +173,7 @@
   },
   "blocks": {
     "title": "Blocchi",
-    "checklist": "Lista di controllo",
+    "checklist": "Elenco di controllo",
     "codeBlock": "Blocco di codice",
     "placeholder": "Scrivi per filtrare i blocchi",
     "footer": "↑↓ per scegliere · ↵ per aggiungere · Esc per chiudere. Il Markdown a destra inizia lo stesso blocco."

@@ -14,8 +14,10 @@ import type { SyntaxNode } from '@lezer/common';
 
 import i18n, { sharedTranslator, useTranslation } from '../../../lib/i18n';
 import { Icon } from '../ui/Icon';
+import { awaitsImageLink } from '../../factory/library/pageImagePaste';
 import { mathRanges } from './livePreview/mathSpans';
 import { widgetHost } from './livePreview/widgetHost';
+import { splitLines, withoutLastLineBreak } from './markdownEditorText';
 
 /* The block menu: "/" typed on an empty line opens a list of blocks under
    the line. More typing filters the list, the arrow keys move in it, and
@@ -115,37 +117,34 @@ function startsBlock(state: EditorState, pos: number): boolean {
   return mathRanges(state, pos, pos).length === 0;
 }
 
-/* The line without the carriage return that a file with mixed line breaks
-   can leave at its end. */
-function withoutReturn(text: string): string {
-  return text.endsWith('\r') ? text.slice(0, -1) : text;
-}
-
 /* The menu a transaction opens: the one that types "/" on an empty line.
    An input method's "/" opens none, since it may still become another
-   character. */
+   character, and a line that waits for a pasted image's link opens none. */
 function openedMenu(tr: Transaction): BlockMenu | null {
   if (!tr.docChanged || !tr.isUserEvent('input.type') || tr.isUserEvent('input.type.compose')) return null;
   const { doc, selection } = tr.startState;
   const { empty, head } = selection.main;
   const line = doc.lineAt(head);
-  if (selection.ranges.length > 1 || !empty || head !== line.from || withoutReturn(line.text) !== '') return null;
+  if (selection.ranges.length > 1 || !empty || withoutLastLineBreak(line.text) !== '') return null;
   const typed = tr.newDoc.lineAt(tr.newSelection.main.head);
-  if (withoutReturn(typed.text) !== '/' || tr.newSelection.main.head !== typed.from + 1) return null;
+  if (withoutLastLineBreak(typed.text) !== '/' || tr.newSelection.main.head !== typed.from + 1) return null;
+  if (awaitsImageLink(tr.state, typed.from, typed.to)) return null;
   return startsBlock(tr.startState, line.from) ? { from: typed.from, query: '', rows: BLOCK_ROWS, active: 0 } : null;
 }
 
 /* The open menu after a transaction, or null once it closes: when the caret
    leaves the end of the "/" line, when a range is selected, when the "/"
-   goes, and when anything but typing changes that line, such as an undo or
-   a merge's replaceText. */
+   goes, when anything but typing or deleting changes that line, such as an
+   undo or a merge's replaceText, and when an image is pasted on it. */
 function keptMenu(menu: BlockMenu, tr: Transaction): BlockMenu | null {
-  if (!tr.docChanged && !tr.selection) return menu;
+  if (!tr.docChanged && !tr.selection) {
+    return awaitsImageLink(tr.state, menu.from, tr.newDoc.lineAt(menu.from).to) ? null : menu;
+  }
   const edited = tr.docChanged && tr.changes.touchesRange(menu.from, tr.startState.doc.lineAt(menu.from).to);
   if (edited && !tr.isUserEvent('input.type') && !tr.isUserEvent('delete')) return null;
   const from = tr.changes.mapPos(menu.from, -1);
   const line = tr.newDoc.lineAt(from);
-  const text = withoutReturn(line.text);
+  const text = withoutLastLineBreak(line.text);
   const { empty, head } = tr.newSelection.main;
   if (tr.newSelection.ranges.length > 1 || !empty) return null;
   if (line.from !== from || !text.startsWith('/') || head !== from + text.length) return null;
@@ -173,18 +172,19 @@ function shownMenu(state: EditorState): BlockMenu | null {
 
 /* ---------- What a row writes ---------- */
 
-const BLANK_LINE = /^[ \t\r]*$/;
-/* The line breaks a Markdown reader sees, which can sit inside one of the
-   editor's lines in a file with mixed line breaks. */
-const ANY_LINE_BREAK = /\r\n?|\n/;
+/* An editor line that shows no text. In a file with mixed line breaks, one
+   can hold line breaks other than the editor's own. */
+const BLANK_LINE = /^[ \t\r\n]*$/;
 
 /* Writes `row` over the "/" and the filter, from `from` to the caret. The
    block takes a blank line above and below where the neighbor line holds
    text, as pageImagePaste's blankLinesAround() gives a dropped image, since
-   a line right under a paragraph or a table can join it. A list item beside
-   an item of its own kind takes none, so it joins that list. A carriage
-   return left on the line would end the block's last line otherwise than
-   the lines above it, so a blank line goes before it. */
+   a line right under a paragraph or a table can join it. A bullet beside a
+   bullet and a number beside a number take none, so a list grows with no
+   gap, and one that uses another marker, such as `*`, starts a new list
+   there. A line break of another kind left on the line would end the
+   block's last line otherwise than the lines above it, so a blank line
+   goes before it. */
 export function insertBlock(state: EditorState, from: number, row: BlockRow): TransactionSpec {
   const { doc, selection } = state;
   const line = doc.lineAt(from);
@@ -192,7 +192,7 @@ export function insertBlock(state: EditorState, from: number, row: BlockRow): Tr
   const above = line.number > 1 ? doc.line(line.number - 1).text : '';
   const below = line.number < doc.lines ? doc.line(line.number + 1).text : '';
   const apart = (text: string, nearest: string) => !BLANK_LINE.test(text) && !row.joins?.test(nearest);
-  const blankAbove = apart(above, withoutReturn(above).split(ANY_LINE_BREAK).at(-1) ?? '');
+  const blankAbove = apart(above, splitLines(above).at(-1) ?? '');
   const blankBelow = to < line.to || apart(below, below);
   return {
     changes: { from, to, insert: Text.of([...(blankAbove ? [''] : []), ...row.lines, ...(blankBelow ? [''] : [])]) },
@@ -253,6 +253,15 @@ const LIST_ID = 'markdown-block-menu';
 const TITLE_ID = `${LIST_ID}-title`;
 const rowId = (index: number) => `${LIST_ID}-${index}`;
 
+/* A row's height and the gap to the next one, in pixels. The popup keeps the
+   height of all nine rows while a filter shows fewer, with an empty space
+   after the menu on the side away from its line. CodeMirror places a popup
+   by the height it first had once it had to shorten it, so one that changed
+   its height would come away from its line. */
+const ROW_HEIGHT = 32;
+const ROW_GAP = 1;
+const ROW_STEP = ROW_HEIGHT + ROW_GAP;
+
 interface BlockMenuListProps {
   rows: readonly BlockRow[];
   active: number;
@@ -260,38 +269,44 @@ interface BlockMenuListProps {
   onChoose: (row: BlockRow) => void;
 }
 
+/* Scrolls the list to its active row in a window too short for every row.
+   Element.scrollIntoView would scroll the page around the list too. */
+function showActiveRow(list: HTMLElement) {
+  const row = list.querySelector('[aria-selected="true"]');
+  if (!row) return;
+  const listRect = list.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  if (rowRect.top < listRect.top) list.scrollTop -= listRect.top - rowRect.top;
+  else if (rowRect.bottom > listRect.bottom) list.scrollTop += rowRect.bottom - listRect.bottom;
+}
+
 function BlockMenuList({ rows, active, onHover, onChoose }: BlockMenuListProps) {
   const { t } = useTranslation('docs');
   const list = useRef<HTMLDivElement>(null);
-  /* Keeps the active row in the list's view in a window too short for every
-     row. Element.scrollIntoView would scroll the page around the list too. */
   useLayoutEffect(() => {
-    const box = list.current;
-    const row = box?.children[active];
-    if (!box || !row) return;
-    const boxRect = box.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
-    if (rowRect.top < boxRect.top) box.scrollTop -= boxRect.top - rowRect.top;
-    else if (rowRect.bottom > boxRect.bottom) box.scrollTop += rowRect.bottom - boxRect.bottom;
+    if (list.current) showActiveRow(list.current);
   }, [active, rows]);
   return (
-    <div className="cm-block-menu">
-      <div id={TITLE_ID} className="cm-block-menu-title">{t('blocks.title')}</div>
-      <div ref={list} id={LIST_ID} className="cm-block-menu-list" role="listbox" aria-labelledby={TITLE_ID}>
-        {rows.map((row, index) => (
-          /* A pointer that only rests on the menu fires no mousemove, so a
-             list that opens or scrolls under it leaves the active row alone. */
-          <button key={row.label} type="button" id={rowId(index)} className="cm-block-menu-row" role="option" tabIndex={-1}
-            aria-selected={index === active} onMouseMove={() => { if (index !== active) onHover(index); }}
-            onClick={() => onChoose(row)}>
-            <Icon of={row.icon} size={16} />
-            <span>{t(row.label)}</span>
-            <kbd aria-hidden="true">{row.hint}</kbd>
-          </button>
-        ))}
+    <>
+      <div className="cm-block-menu">
+        <div id={TITLE_ID} className="cm-block-menu-title">{t('blocks.title')}</div>
+        <div ref={list} id={LIST_ID} className="cm-block-menu-list" role="listbox" aria-labelledby={TITLE_ID}>
+          {rows.map((row, index) => (
+            /* A pointer that only rests on the menu fires no mousemove, so a
+               list that opens or scrolls under it leaves the active row alone. */
+            <button key={row.label} type="button" id={rowId(index)} className="cm-block-menu-row" role="option" tabIndex={-1}
+              aria-selected={index === active} onMouseMove={() => { if (index !== active) onHover(index); }}
+              onClick={() => onChoose(row)}>
+              <Icon of={row.icon} size={16} />
+              <span>{t(row.label)}</span>
+              <kbd aria-hidden="true">{row.hint}</kbd>
+            </button>
+          ))}
+        </div>
+        <div className="cm-block-menu-footer">{t('blocks.footer')}</div>
       </div>
-      <div className="cm-block-menu-footer">{t('blocks.footer')}</div>
-    </div>
+      <div style={{ flex: '0 1000 auto', height: (BLOCK_ROWS.length - rows.length) * ROW_STEP }} />
+    </>
   );
 }
 
@@ -316,6 +331,11 @@ function menuPopup(view: EditorView): TooltipView {
     dom,
     update(update: ViewUpdate) {
       if (update.startState.field(blockMenuField) !== update.state.field(blockMenuField)) draw(update.state);
+    },
+    /* A scroll or a resize that leaves the popup less room can hide the active row. */
+    positioned() {
+      const list = dom.querySelector<HTMLElement>('[role="listbox"]');
+      if (list) showActiveRow(list);
     },
     destroy: () => host?.unmount(dom),
   };
@@ -373,7 +393,8 @@ const closeOutOfView = /*@__PURE__*/ EditorView.domEventObservers({
    surface, line and shadow. */
 const menuTheme = /*@__PURE__*/ EditorView.theme({
   /* Only the element CodeMirror places, with the menu's 6px gap from the
-     line as its padding. A menu shorter than its place sits at the line's end of it. */
+     line as its padding. The menu comes first from the line's side, and the
+     empty space of a filtered menu after it. */
   '.cm-tooltip.cm-block-menu-place': {
     display: 'flex',
     flexDirection: 'column',
@@ -382,7 +403,7 @@ const menuTheme = /*@__PURE__*/ EditorView.theme({
     backgroundColor: 'transparent',
     pointerEvents: 'none',
   },
-  '.cm-tooltip.cm-block-menu-place.cm-tooltip-above': { justifyContent: 'flex-end' },
+  '.cm-tooltip.cm-block-menu-place.cm-tooltip-above': { flexDirection: 'column-reverse' },
   '.cm-block-menu': {
     display: 'flex',
     flexDirection: 'column',
@@ -412,7 +433,7 @@ const menuTheme = /*@__PURE__*/ EditorView.theme({
   '.cm-block-menu-list': {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1px',
+    gap: `${ROW_GAP}px`,
     minHeight: '0',
     overflowY: 'auto',
     overscrollBehavior: 'contain',
@@ -422,7 +443,7 @@ const menuTheme = /*@__PURE__*/ EditorView.theme({
     flex: 'none',
     alignItems: 'center',
     gap: '10px',
-    height: '32px',
+    height: `${ROW_HEIGHT}px`,
     padding: '0 10px',
     border: '0',
     borderRadius: '7px',

@@ -611,6 +611,50 @@ test.describe('the block menu', () => {
     expect(Math.min(Math.abs(short.y - line.y - line.height), Math.abs(line.y - short.y - short.height))).toBeLessThanOrEqual(7);
   });
 
+  test('a menu shortened above its line stays beside it through a filter and a scroll, with the active row in view', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await edit(page);
+    const scroller = page.locator('.cm-live-preview .cm-scroller');
+    /* Scrolls the menu's line to `top` px from the window's top. */
+    const lineTo = async (line: Locator, top: number) => {
+      const from = (await box(line)).y;
+      await scroller.evaluate((element, by) => { element.scrollTop += by; }, from - top);
+      await frame(page);
+      await frame(page);
+      expect(Math.abs((await box(line)).y - top)).toBeLessThanOrEqual(2);
+    };
+    const blank = editorBox(page).locator('.cm-lp-block[data-lp-kind="mermaid"] + .cm-line');
+    await blank.scrollIntoViewIfNeeded();
+    const area = await box(blank);
+    await page.mouse.click(area.x + 4, area.y + area.height / 2);
+    await lineTo(blank, 400);
+    await page.keyboard.type('/');
+    await expect(rows(page)).toHaveCount(9);
+    await frame(page);
+    const line = lineWith(page, /^\//);
+    const gap = async () => {
+      const at = await box(line);
+      const popup = await box(menu(page));
+      return at.y - popup.y - popup.height;
+    };
+    const full = (await box(menu(page))).height;
+    expect(await gap()).toBeLessThanOrEqual(7);
+
+    await page.keyboard.press('ArrowUp');
+    await expect(activeRow(page)).toContainText('Image');
+    await lineTo(line, 330);
+    expect((await box(menu(page))).height).toBeLessThan(full);
+    const list = await box(page.getByRole('listbox', { name: 'Blocks' }));
+    const row = await box(activeRow(page));
+    expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 0.5);
+
+    await page.keyboard.type('quo');
+    await expect(rows(page)).toHaveCount(1);
+    await lineTo(line, 470);
+    expect(await gap()).toBeGreaterThanOrEqual(0);
+    expect(await gap()).toBeLessThanOrEqual(7);
+  });
+
   test('scrolling its line out of view closes it, and Enter is a plain line break again', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 440 });
     await edit(page);

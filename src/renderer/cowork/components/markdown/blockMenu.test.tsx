@@ -1,7 +1,7 @@
 import { createRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { redo, undo } from '@codemirror/commands';
+import { isolateHistory, redo, undo } from '@codemirror/commands';
 import * as language from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 
@@ -19,6 +19,8 @@ import { changeLocale } from '../../../lib/i18n';
 import { BLOCK_ROWS } from './blockMenu';
 import LivePreviewEditor from './livePreviewEditor';
 import { findBlocks } from './livePreview/blocks';
+import { pageImagePaste, PendingPastes } from '../../factory/library/pageImagePaste';
+import { editorImagePhrases, type PageImageUploadResult } from '../../factory/library/imageIntake';
 import MarkdownEditor, { type MarkdownEditorHandle } from './MarkdownEditor';
 import type { LineSeparator } from './markdownEditorText';
 
@@ -187,10 +189,13 @@ describe('opening the block menu', () => {
       expect(list()).toBeNull();
       act(() => view.dispatch({ changes: { from: 6, to: 7 } }));
     }
-    act(() => view.dispatch({ selection: { anchor: 0, head: 4 } }));
-    type(view, '/');
+    cleanup();
+    /* A selection made upward ends on the empty line. */
+    const { view: selected } = open('\nword');
+    act(() => selected.dispatch({ selection: { anchor: 5, head: 0 } }));
+    type(selected, '/');
     expect(list()).toBeNull();
-    expect(view.state.sliceDoc()).toBe('/\n\n');
+    expect(selected.state.sliceDoc()).toBe('/');
   });
 
   it('opens in no editor without live preview, and in no read-only one', () => {
@@ -252,6 +257,17 @@ describe('writing a block', () => {
     const { view, editor } = open(text, { frontmatter: false });
     type(view, '/');
     expect(choose(view, editor, name)).toBe(written);
+  });
+
+  it.each([
+    ['a carriage return in an LF file, with the caret before it', 'A\n‸\r\nB', '\n', 'A\n/\r\nB'],
+    ['a carriage return in an LF file, with the caret after it', 'A\n\r‸\nB', '\n', 'A\n/\r\nB'],
+    ['a line feed in a CRLF file', 'A\r\nB\r\n‸\n\r\nC', '\r\n', 'A\r\nB\r\n/\n\r\nC'],
+  ] as const)('opens on an empty line that holds %s', (_what, text, separator, typed) => {
+    const { view, editor } = open(text, { separator });
+    type(view, '/');
+    expect(editor.getText()).toBe(typed);
+    expect(rows()).toEqual(NAMES);
   });
 
   it('keeps a carriage return left on the line out of the block, which draws as a table', () => {
@@ -321,6 +337,31 @@ describe('writing a block', () => {
       }
     }
     expect(opened).toBe(neighbors.length * BLOCK_ROWS.length);
+  });
+});
+
+/* The Markdown a row shows starts the row's block with no menu. A table's
+   one row reads as a table once its alignment row follows. */
+describe('typing a row\'s Markdown', () => {
+  it.each([
+    ['## ', 'ATXHeading2'],
+    ['- ', 'BulletList'],
+    ['1. ', 'OrderedList'],
+    ['- [ ] ', 'Task'],
+    ['```\n', 'FencedCode'],
+    ['> ', 'Blockquote'],
+    ['| |\n| - |\n', 'Table'],
+    ['```mermaid\n', 'FencedCode'],
+    ['![]()', 'Image'],
+  ])('starts the block with "%s"', (markdown, node) => {
+    const { view } = open('Above\n\n');
+    type(view, `${markdown}x`);
+    expect(list()).toBeNull();
+    const tree = language.ensureSyntaxTree(view.state, view.state.doc.length, 5_000);
+    const names: string[] = [];
+    tree?.iterate({ from: 'Above\n\n'.length, enter: found => { names.push(found.name); } });
+    expect(names).toContain(node);
+    expect(BLOCK_ROWS.some(row => markdown.startsWith(row.hint))).toBe(true);
   });
 });
 
@@ -464,12 +505,21 @@ describe('closing the menu', () => {
     ['the caret leaves the line', view => view.dispatch({ selection: { anchor: 0 } })],
     ['a range is selected', view => view.dispatch({ selection: { anchor: 7, head: 10 } })],
     ['the "/" goes', view => view.dispatch({ changes: { from: 7, to: 10 }, userEvent: 'delete' })],
-    ['an undo', view => undo(view)],
     ['a paste on the line', view => view.dispatch(view.state.replaceSelection('b'), { userEvent: 'input.paste' })],
     ['a change of the line that no one typed', view => view.dispatch({ changes: { from: 10, insert: 'b' }, selection: { anchor: 11 } })],
     ['the whole text is replaced', (_view, editor) => editor.replaceText('Above\n\n/ta\n\nBelow')],
   ])('closes when %s', (_what, change) => {
     act(() => change(opened.view, opened.editor));
+    expect(list()).toBeNull();
+  });
+
+  it('closes when an undo takes back part of the filter and leaves the "/"', () => {
+    const { view } = opened;
+    act(() => view.dispatch({ annotations: isolateHistory.of('full') }));
+    type(view, 'b');
+    expect(rows()).toEqual(['Table']);
+    act(() => { undo(view); });
+    expect(view.state.sliceDoc()).toBe('Above\n\n/ta\n\nBelow');
     expect(list()).toBeNull();
   });
 
@@ -500,4 +550,53 @@ it('exempts the popup from the desktop window\'s drag region and draws it in the
   const css = Array.from(document.querySelectorAll('style'), style => style.textContent).join('\n')
     + Array.from(document.adoptedStyleSheets ?? [], sheet => Array.from(sheet.cssRules, rule => rule.cssText).join('\n')).join('\n');
   expect(css).toMatch(/\.cm-block-menu \{[^}]*-webkit-app-region: no-drag/);
+});
+
+describe('on a line that waits for a pasted image', () => {
+  /* Opens the editor with the page's image paste and one upload the test answers. */
+  function openWithPaste() {
+    let answer: (result: PageImageUploadResult) => void = () => {};
+    const upload = () => new Promise<PageImageUploadResult>((resolve) => { answer = resolve; });
+    const handle = createRef<MarkdownEditorHandle>();
+    render(<LivePreviewEditor ref={handle} initialText={'Above\n\n\n\nBelow'} separator={'\n'} docKey="pg_1" onChange={vi.fn()}
+      onSave={vi.fn()} ariaLabel="Markdown" extensions={[pageImagePaste({
+        upload, phrases: action => editorImagePhrases('page', action), pastes: new PendingPastes(), closedText: () => {},
+      })]} />);
+    const dom = document.querySelector<HTMLElement>('.cm-editor');
+    const view = dom ? EditorView.findFromDOM(dom) : null;
+    if (!view || !handle.current) throw new Error('No editor view is mounted.');
+    act(() => view.dispatch({ selection: { anchor: 'Above\n\n'.length } }));
+    const paste = () => act(() => {
+      const file = new File([new Uint8Array(8)], 'x.png', { type: 'image/png' });
+      fireEvent.paste(view.contentDOM, { clipboardData: {
+        files: [file], types: ['Files'], getData: () => '',
+        items: [{ kind: 'file', type: file.type, getAsFile: () => file, getAsString: () => {} }],
+      } });
+    });
+    const store = () => act(async () => {
+      answer({ ok: true, link: '../images/a.png' });
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    });
+    return { view, editor: handle.current, paste, store };
+  }
+
+  it('types a plain "/" while the image uploads', async () => {
+    const { view, editor, paste, store } = openWithPaste();
+    paste();
+    expect(screen.getByRole('status')).toHaveTextContent('Saving image');
+    type(view, '/code');
+    expect(list()).toBeNull();
+    await store();
+    expect(editor.getText()).toBe('Above\n\n![x](../images/a.png)/code\n\nBelow');
+  });
+
+  it('closes the open menu, so Enter breaks the line and writes no fence the link would join', () => {
+    const { view, editor, paste } = openWithPaste();
+    type(view, '/code');
+    expect(rows()).toEqual(['Code block']);
+    paste();
+    expect(list()).toBeNull();
+    press(view, 'Enter');
+    expect(editor.getText()).toBe('Above\n\n/code\n\n\nBelow');
+  });
 });
