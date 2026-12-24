@@ -825,6 +825,24 @@ describe('runStep', () => {
         expect(pressed()).not.toContain('Home');
       });
 
+      it('waits for a slider greyed while the results reload after its first move, then goes on', async () => {
+        const { stepHost, page } = kayak(5);
+        const read = page.slider;
+        let greyed = 0;
+        page.slider = vi.fn(async (id: number) => {
+          const reading = await read(id);
+          // Greyed for the two reads after the handle first reaches its start: the key's and the move's.
+          if (reading.ok && reading.now === 0 && greyed < 2) {
+            greyed += 1;
+            return { ok: false, reason: 'disabled' } as const;
+          }
+          return reading;
+        });
+        await select(stepHost, '9:00');
+        expect(page.quiet).toHaveBeenCalledWith(2_000);
+        expect(await page.slider(599)).toMatchObject({ now: 12 });
+      });
+
       it('refuses a time on a slider whose text shows none, without a key', async () => {
         const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 1440, step: 10 });
         await expect(select(stepHost, '9:00')).rejects.toMatchObject({

@@ -697,6 +697,8 @@ function shownTime(reading: Extract<SliderReading, { ok: true }>): number | null
    The look ends at this share of the budget, so the last move to the best time found still has time. */
 const SLIDER_TIME_MOVES = 6;
 const SLIDER_TIME_LOOK_SHARE = 0.75;
+/* How long a time search waits for a slider greyed after a move to come back. */
+const SLIDER_GREYED_QUIET_MS = 2_000;
 
 /* Moves slider `id` to time `wanted` (minutes into the day) by what it shows, as numbers on its scale map to
    times unevenly. The handle first goes to the lowest end it reaches: a time before that one's is the next day's,
@@ -712,7 +714,12 @@ async function sliderToTime(
   const moveTo = async (target: number, until = lookUntil): Promise<boolean> => {
     await keysToNumber(host, input, id, target, reading, until);
     moves += 1;
-    const now = await host.page.slider(id);
+    let now = await host.page.slider(id);
+    // A site can grey its filters while the results reload: the handle must not stay at the end it went to first.
+    if (!now.ok && now.reason === 'disabled') {
+      await host.page.quiet(SLIDER_GREYED_QUIET_MS);
+      now = await host.page.slider(id);
+    }
     if (!now.ok) {
       if (now.reason === 'disabled') return false;
       throw stale(id, 'is no longer a slider on the page');
