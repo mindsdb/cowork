@@ -62,6 +62,19 @@ describe('isLoopbackOrigin', () => {
 });
 
 describe('ConnectComputerModal', () => {
+  it('ignores a code that arrives after closing and reopening the dialog', async () => {
+    let finish!: (token: { registration_token: string; expires_in_seconds: number }) => void;
+    computerRegistrationToken.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const onClose = vi.fn();
+    const { rerender } = render(<ConnectComputerModal open onClose={onClose} />);
+    rerender(<ConnectComputerModal open={false} onClose={onClose} />);
+    rerender(<ConnectComputerModal open onClose={onClose} />);
+    await screen.findByText(/--code "tok-123"/);
+    await act(async () => { finish({ registration_token: 'old-code', expires_in_seconds: 5 }); });
+    expect(screen.getByText(/--code "tok-123"/)).toBeInTheDocument();
+    expect(screen.queryByText(/old-code/)).not.toBeInTheDocument();
+  });
+
   it('never lets typed shell syntax into the pasted command', async () => {
     const user = userEvent.setup();
     render(<ConnectComputerModal open onClose={vi.fn()} />);

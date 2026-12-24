@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, RotateCw } from 'lucide-react';
 import { Icon } from '../../components/ui/Icon';
 
@@ -40,48 +40,84 @@ export function shellSafeComputerName(name: string): string {
 
 
 export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useTranslation('settingsTools');
   const [platform, setPlatform] = useState('darwin');
-  const [name, setName] = useState('');
-  const [token, setToken] = useState('');
-  const [expiresIn, setExpiresIn] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
   const controlPlaneOrigin = getCodeControlPlaneOrigin();
   const controlPlaneIsLocal = isLoopbackOrigin(controlPlaneOrigin);
 
-  const createCode = useCallback(async () => {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      maxHeight="min(600px, 86vh)"
+      labelledBy="connect-computer-title"
+    >
+      {open && (
+        <RegistrationForm
+          key={controlPlaneOrigin}
+          controlPlaneOrigin={controlPlaneOrigin}
+          controlPlaneIsLocal={controlPlaneIsLocal}
+          platform={platform}
+          setPlatform={setPlatform}
+          onClose={onClose}
+        />
+      )}
+    </Modal>
+  );
+}
+
+// Keep the platform choice across opens. A late reply can only update
+// the form that requested it, never a later dialog or another server.
+function RegistrationForm({ controlPlaneOrigin, controlPlaneIsLocal, platform, setPlatform, onClose }: {
+  controlPlaneOrigin: string;
+  controlPlaneIsLocal: boolean;
+  platform: string;
+  setPlatform: (value: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('settingsTools');
+  const [name, setName] = useState('');
+  const [token, setToken] = useState('');
+  const [expiresIn, setExpiresIn] = useState(0);
+  const [loading, setLoading] = useState(!controlPlaneIsLocal);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (controlPlaneIsLocal) return;
+    let live = true;
+    async function requestCode() {
+      try {
+        const result = await codingApi.computerRegistrationToken();
+        if (!live) return;
+        setToken(result.registration_token);
+        setExpiresIn(result.expires_in_seconds);
+      } catch (reason) {
+        if (live) setError(reason instanceof Error ? reason.message : i18n.t('settingsTools:connectComputer.createFailed'));
+      } finally {
+        if (live) setLoading(false);
+      }
+    }
+    void requestCode();
+    return () => { live = false; };
+  }, [attempt, controlPlaneIsLocal]);
+
+  function createCode() {
     setLoading(true);
     setError('');
     setCopied(false);
-    try {
-      const result = await codingApi.computerRegistrationToken();
-      setToken(result.registration_token);
-      setExpiresIn(result.expires_in_seconds);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : i18n.t('settingsTools:connectComputer.createFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    setAttempt((n) => n + 1);
+  }
 
   useEffect(() => {
-    if (!open) return;
-    setName('');
-    setToken('');
-    setError('');
-    if (!controlPlaneIsLocal) void createCode();
-  }, [controlPlaneIsLocal, createCode, open]);
-
-  useEffect(() => {
-    if (!open || !token) return undefined;
+    if (!token) return undefined;
     const timer = window.setInterval(
       () => setExpiresIn((current) => Math.max(0, current - 1)),
       1000,
     );
     return () => window.clearInterval(timer);
-  }, [open, token]);
+  }, [token]);
 
   const expired = Boolean(token) && expiresIn === 0;
   const defaultName = defaultComputerName(platform);
@@ -94,13 +130,7 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
   const seconds = String(expiresIn % 60).padStart(2, '0');
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      size="sm"
-      maxHeight="min(600px, 86vh)"
-      labelledBy="connect-computer-title"
-    >
+    <>
       <ModalHeader
         id="connect-computer-title"
         title={t('connectComputer.title')}
@@ -157,7 +187,7 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
                 </div>
                 {copied && command && <div className="mt-2 text-xs text-[var(--ok)]">{t('connectComputer.copied')}</div>}
                 {!loading && expiresIn === 0 && (
-                  <Button size="sm" variant="subtle" className="mt-2" onClick={() => void createCode()}>
+                  <Button size="sm" variant="subtle" className="mt-2" onClick={createCode}>
                     <Icon of={RotateCw} size={12} /> {t('connectComputer.newCode')}
                   </Button>
                 )}
@@ -168,6 +198,6 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
         </div>
       </ModalBody>
       <ModalFooter><Button variant="primary" onClick={onClose}>{t('connectComputer.done')}</Button></ModalFooter>
-    </Modal>
+    </>
   );
 }

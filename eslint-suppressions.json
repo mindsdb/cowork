@@ -237,11 +237,6 @@
       "count": 7
     }
   },
-  "src/renderer/cowork/views/settings/ConnectComputerModal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/settings/SettingsView.jsx": {
     "react-hooks/purity": {
       "count": 1
