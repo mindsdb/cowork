@@ -1,5 +1,5 @@
 import { act, createEvent, fireEvent, render, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, TerminalChunk, TerminalPage } from '../../../../shared/factory-launch';
 
 const xterm = vi.hoisted(() => ({
@@ -157,6 +157,7 @@ vi.mock('../../../platform/host', async (importOriginal) => ({
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { AgentTerminal } from './AgentTerminal';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
+import { TerminalKeyboard } from './terminalKeyboard';
 import { terminalKeyAction } from '../../terminal/TerminalView';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
@@ -444,7 +445,8 @@ describe('AgentTerminal', () => {
     expect(search.disposed).toBe(1);
     /* The find selected its match, so closing it drops that selection. */
     expect(xterm.cleared).toBe(1);
-    expect(xterm.focused).toBe(2);
+    /* Its close gives the terminal the keyboard, which its open didn't. */
+    expect(xterm.focused).toBe(1);
     expect(launch.write).not.toHaveBeenCalled();
   });
 
@@ -798,5 +800,108 @@ describe("an image pasted or dropped into an agent's Terminal", () => {
     terminal.view.rerender(<AgentTerminal sessionId={SESSION} launchSeq={8} projectId={PROJECT} />);
     await answer();
     expect(launch.write).not.toHaveBeenCalled();
+  });
+});
+
+/* Claude Code's permission prompt takes Enter as Yes, so only the user's own
+   move to the Terminal gives it the keyboard. */
+describe("an agent's Terminal and the keyboard", () => {
+  let keyboard: TerminalKeyboard;
+  beforeEach(() => {
+    keyboard = new TerminalKeyboard();
+    launch.page.mockResolvedValue(page([], 0));
+  });
+  afterEach(() => keyboard.drop());
+
+  const tab = (launchSeq = 7, props: Partial<Parameters<typeof AgentTerminal>[0]> = {}) =>
+    <div><button type="button">Elsewhere</button>
+      <AgentTerminal key={launchSeq} sessionId={SESSION} launchSeq={launchSeq} keyboard={keyboard} {...props} /></div>;
+  const opened = async (container: HTMLElement) => {
+    await waitFor(() => expect(container.querySelector('.factory-agent__terminal:not([inert]) textarea')).not.toBeNull());
+    await act(async () => {});
+  };
+  const input = (container: HTMLElement) => container.querySelector<HTMLTextAreaElement>('.factory-agent__terminal textarea')!;
+
+  it('opens without taking the keyboard, on a page and with none', async () => {
+    const view = render(tab());
+    await opened(view.container);
+    view.rerender(<AgentTerminal sessionId={SESSION} />);
+    await opened(view.container);
+    expect(xterm.focused).toBe(0);
+  });
+
+  it('takes the keyboard on each press of the pill while it shows', async () => {
+    const view = render(tab());
+    await opened(view.container);
+    act(() => keyboard.press());
+    expect(xterm.focused).toBe(1);
+    act(() => keyboard.press());
+    expect(xterm.focused).toBe(2);
+  });
+
+  it('takes the keyboard once it has loaded after a press of the pill, and only once', async () => {
+    keyboard.press();
+    const view = render(tab());
+    await opened(view.container);
+    expect(xterm.focused).toBe(1);
+    view.rerender(tab(8));
+    await opened(view.container);
+    expect(xterm.focused).toBe(1);
+  });
+
+  it('waits for the view that hides it to go after a press of the pill', async () => {
+    const view = render(tab(7, { focused: false }));
+    await opened(view.container);
+    act(() => keyboard.press());
+    expect(xterm.focused).toBe(0);
+    view.rerender(tab(7, { focused: true }));
+    expect(xterm.focused).toBe(1);
+  });
+
+  it.each([
+    ['pressed a key', (button: HTMLElement) => { fireEvent.keyDown(button, { key: 'k' }); }],
+    ['pressed the pointer', (button: HTMLElement) => { fireEvent.pointerDown(button); }],
+    ['moved focus', (button: HTMLElement) => { button.focus(); }],
+  ])('leaves the keyboard to a user who %s after the pill and before the Terminal came', async (_name, move) => {
+    const view = render(<button type="button">Elsewhere</button>);
+    keyboard.press();
+    move(view.getByRole('button', { name: 'Elsewhere' }));
+    view.rerender(tab());
+    await opened(view.container);
+    expect(xterm.focused).toBe(0);
+  });
+
+  it('gives a relaunch the keyboard the launch before it held, through keys typed while it loads', async () => {
+    const view = render(tab());
+    await opened(view.container);
+    input(view.container).focus();
+    view.rerender(tab(8));
+    fireEvent.keyDown(document.body, { key: 'a' });
+    await opened(view.container);
+    expect(xterm.focused).toBe(1);
+  });
+
+  it('leaves the keyboard where it is on a relaunch the user was not typing to', async () => {
+    const view = render(tab());
+    await opened(view.container);
+    view.getByRole('button', { name: 'Elsewhere' }).focus();
+    view.rerender(tab(8));
+    await opened(view.container);
+    expect(xterm.focused).toBe(0);
+  });
+
+  it("gives another agent's Terminal none of the keyboard the last one held", async () => {
+    const view = render(tab());
+    await opened(view.container);
+    input(view.container).focus();
+    view.rerender(tab(8, { sessionId: 'c0000000-0000-4000-8000-000000000003' }));
+    await opened(view.container);
+    expect(xterm.focused).toBe(0);
+  });
+
+  it('forgets the pill once the page closes', () => {
+    keyboard.press();
+    keyboard.drop();
+    expect(keyboard.take(SESSION)).toBe(false);
   });
 });

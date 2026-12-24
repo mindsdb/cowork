@@ -18,6 +18,7 @@ import Button from '../../components/ui/Button';
 import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { useTerminalKeyboard } from '../agent/terminalKeyboard';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import { coordinatorOf } from '../agents/agentsModel';
 import { agentTitle, harnessModel, lineTone, stateLine, trustWaitFolder } from '../agents/agentsLabels';
@@ -140,6 +141,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const { t: inboxT } = useTranslation('factoryInbox');
   const now = useNow();
   const [picked, setPicked] = useState<Section>(route.section ?? 'chat');
+  const keyboard = useTerminalKeyboard();
   const [seen, setSeen] = useState(route);
   if (seen !== route) {
     setSeen(route);
@@ -204,7 +206,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
           <Info aria-hidden="true" size={15} />
         </Button>}>
           <ViewPill value="chat">{t('agent.chat')}</ViewPill>
-          {(hasTerminal || terminalWaits) && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}
+          {(hasTerminal || terminalWaits) && <ViewPill value="terminal" onPress={() => keyboard.press()}>{t('agent.terminal')}</ViewPill>}
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}
         </PillsRow>
         <TabPanel bare value="chat" keepMounted className="factory-coordinator-page__panel">
@@ -212,7 +214,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
             projectName={project} {...chat} active={active && section === 'chat'} openedFor={openedFor} />
         </TabPanel>
         {hasTerminal && coordinator && <TabPanel bare value="terminal" keepMounted className="factory-coordinator-page__panel">
-          <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}
+          <FactoryAgentTab terminalAlone keyboard={keyboard} sessionId={coordinator.session_id} section="terminal" navigation={route}
             notification={route.notification} active={active && section === 'terminal'} focused={focused && section === 'terminal'}
             inbox={inbox} models={chat.models} modelMeta={chat.modelMeta} onOpenPage={chat.onOpenPage} onBack={onBack} onOutcome={onOutcome} />
         </TabPanel>}

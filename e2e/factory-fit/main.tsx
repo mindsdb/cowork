@@ -25,11 +25,13 @@ import { DetailsFoot } from './details-foot';
 import { Foot, Projects, WorkItems, WorkItemTitle } from './lists';
 import { SessionFoot } from './session-foot';
 import { SideBar } from './sidebar';
+import { TerminalFocus } from './terminal-focus';
 
 const PARTS: Readonly<Record<string, ComponentType>> = {
   'ask-page': AskPage, history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
   work: WorkItems, title: WorkItemTitle, agents: AgentRows, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
   'details-foot': DetailsFoot, 'button-rows': ButtonRows, 'session-foot': SessionFoot, engine: EngineChat, 'code-task': CodeTask,
+  'terminal-focus': TerminalFocus,
 };
 
 const params = new URLSearchParams(location.search);
