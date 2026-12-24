@@ -5,7 +5,7 @@ import type { CaretRange } from './caretSpan';
 /* Where the Library reader draws math, so live preview hides no mark and no
    escape inside it: a backslash in `\(x\)` or `\{` is part of the formula,
    and `$$a_1 * b_2$$` can parse as emphasis. The reader rewrites `\( … \)`
-   and `\[ … \]` to `$$` in place (_normalizeMathDelimiters with keepLines,
+   and `\[ … \]` to `$$` in place (normalizeMathDelimiters with keepLines,
    in MarkdownContent.jsx), then remark-math reads `$$` math with single
    dollars turned off. These rules follow that function's; the patterns are
    copies of its private ones, since the module exports none of them.
