@@ -133,12 +133,7 @@
   --leading-snug:    1.4;  /* dense UI text: rows, menus, captions */
   --leading-normal:  1.5;  /* body text */
   --leading-relaxed: 1.6;  /* long-form reading: markdown, docs */
-  /* A page's side gutter. Past a 1080px column it takes the spare width, so
-     the content centres. The percentage resolves where it is used, so use it
-     on direct children of the page's scroller (px-page / mx-page). */
-  --page-gutter: max(var(--space-8), (100% - 1080px) / 2);
 }
-@media (max-width: 639.98px) { :root { --page-gutter: var(--space-3-5); } }
 @supports (width: round(down, 1.5px, 1px)) {
   :root { --sidebar-w: round(down, clamp(268px, 24vw, 344px), 1px); }
 }
@@ -555,6 +550,20 @@ input, textarea { font-family: inherit; }
    up under the titlebar's empty band, so its fade and its clip edge stay
    clear of the header's buttons and their shadows. */
 .titlebar-fade--page { --fade-top: 4px; margin-top: -8px; padding-top: 8px; }
+/* A collection or detail page (components/collection/Page.tsx). Past a 1080px
+   column the gutter takes the spare width, so the content centres. On a phone
+   the end clears the button floating over it. */
+.page {
+  flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
+  padding-inline: max(var(--space-8), (100% - 1080px) / 2);
+  padding-bottom: 60px;
+}
+@media (max-width: 639.98px) {
+  .page { padding-inline: var(--space-3-5); padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+}
+/* A breadcrumb with no titlebar to sit in takes the page's gutter, less the
+   crumb's own 6px. */
+.page > .app-header-inline { padding-inline: 0; margin-left: -6px; }
 .titlebar-fade {
   -webkit-mask-size: 100% 100%, 16px 100%;
           mask-size: 100% 100%, 16px 100%;
@@ -4754,10 +4763,10 @@ body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3-5);
 }
-@container (min-width: 1024px) {
+@container (min-width: 960px) {
   .artifacts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@container (max-width: 600px) {
+@container (max-width: 570px) {
   .artifacts-grid { grid-template-columns: 1fr; }
 }
 
@@ -4962,7 +4971,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
    Claude Cowork's "Make something new": a picture per example, its title
    under it, and a slim "+" that opens the whole gallery. Scrolls sideways
    rather than wrapping, so it stays one row. */
-.gallery-starters { margin: 0 var(--page-gutter) var(--space-10); display: flex; flex-direction: column; gap: var(--space-3); }
+.gallery-starters { display: flex; flex-direction: column; gap: var(--space-3); }
 .gallery-starters__heading { margin: 0; font: 500 13px/1.3 var(--font-body); color: var(--ink-3); }
 .gallery-starters__row { display: flex; gap: var(--space-3-5); overflow-x: auto; padding-bottom: var(--space-1); scrollbar-width: thin; }
 .gallery-starters__tile {

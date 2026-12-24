@@ -18,7 +18,7 @@ import {
   ListGroup,
   ListItem,
   ListNotice,
-  PageHeader,
+  Page, PageHeader,
   SearchInput,
   type Filter,
 } from '../components/collection';
@@ -347,7 +347,7 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
   }];
 
   return (
-    <main className="code-skills-view titlebar-fade titlebar-fade--page">
+    <Page as="main">
       <PageHeader
         title={t('skills.view.title')}
         subtitle={t('skills.view.subtitle')}
@@ -362,8 +362,8 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
         chips={<FilterChips filters={filters} onClear={() => setFilter('all')} />}
       />
 
-      {error && <div className="mx-page mb-4"><Alert variant="danger">{error}</Alert></div>}
-      <div className="mx-page grid gap-6">
+      {error && <div className="mb-4"><Alert variant="danger">{error}</Alert></div>}
+      <div className="grid gap-6">
         <CollectionState
           loading={loading}
           skeleton="rows"
@@ -503,6 +503,6 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       {personalEditor && <PersonalSkillModal skillId={personalEditor.id} onClose={() => setPersonalEditor(null)} onSaved={() => {
         setPersonalEditor(null); setFilter('personal'); setQuery(''); void load();
       }} />}
-    </main>
+    </Page>
   );
 }

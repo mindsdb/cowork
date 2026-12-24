@@ -1,6 +1,6 @@
 // Card layout of a collection item, and the grid that holds the cards.
 //
-//   <CardGrid className="px-page pt-5 pb-14">
+//   <CardGrid>
 //     {items.map((i) => <ItemCard key={i.id} {...slots(i)} />)}
 //   </CardGrid>
 //

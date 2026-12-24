@@ -429,12 +429,9 @@ button:hover > * > .code-activity-group__copy,
 .code-extension-config code { overflow: hidden; color: var(--ink-4); text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-2xs); user-select: text; }
 
 /* Code collection pages (Projects, Connectors, Skills, Tasks) share the app's
-   collection geometry: <PageHeader> owns the title, <FilterRow> the search
-   row, and the content below sits in the same page gutters. */
-.code-projects-view,
-.code-connectors-view { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding-bottom: 72px; }
-
-.code-connector-return { min-height: 42px; margin: 0 var(--page-gutter) var(--space-5); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent-bg) 44%, var(--surface-1)); color: var(--ink-3); font-size: var(--text-xs); }
+   collection kit: <Page> owns the gutters, <PageHeader> the title and
+   <FilterRow> the search row. */
+.code-connector-return { min-height: 42px; margin: 0 0 var(--space-5); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent-bg) 44%, var(--surface-1)); color: var(--ink-3); font-size: var(--text-xs); }
 .code-connector-return strong { color: var(--ink-2); font-weight: 620; }
 
 /* Project editor: the chat-side new-project modal's layout (stacked Field

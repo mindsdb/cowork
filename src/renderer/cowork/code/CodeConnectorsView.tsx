@@ -16,7 +16,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { DataVaultForm } from '../components/datavault/DataVaultForm';
 import Ico from '../components/Icons';
 import OverflowMenu from '../components/OverflowMenu';
-import { ListGroup, ListItem, ListNotice, PageHeader } from '../components/collection';
+import { ListGroup, ListItem, ListNotice, Page, PageHeader } from '../components/collection';
 import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import Modal, { ModalBody, ModalHeader } from '../components/ui/Modal';
@@ -262,7 +262,7 @@ export function CodeConnectorsView({
   };
 
   return (
-    <main className="code-connectors-view titlebar-fade titlebar-fade--page">
+    <Page as="main">
       <PageHeader
         title={t('connectors.title')}
         subtitle={t('connectors.subtitle')}
@@ -277,7 +277,7 @@ export function CodeConnectorsView({
         </div>
       )}
 
-      <div className="mx-page grid gap-4" aria-label={t('connectors.ariaLabel')}>
+      <div className="grid gap-4" aria-label={t('connectors.ariaLabel')}>
         {PROVIDERS.map((provider) => {
           const accounts = providerConnections[provider.id];
           const providerBusy = busyKey.startsWith(`${provider.id}:`);
@@ -400,6 +400,6 @@ export function CodeConnectorsView({
         onClose={() => { if (!busyKey.endsWith(':disconnect')) setDisconnecting(null); }}
         onConfirm={disconnect}
       />
-    </main>
+    </Page>
   );
 }

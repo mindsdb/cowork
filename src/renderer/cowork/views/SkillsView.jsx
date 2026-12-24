@@ -4,7 +4,7 @@ import { AccessTag } from '../components/AccessTag';
 import { projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
-  PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
+  Page, PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
   ListGroup, ListItem, useCollectionShortcut,
 } from '../components/collection';
 import { Menu, Badge, Button, Field, Select, Tooltip } from '../components/ui';
@@ -219,7 +219,6 @@ const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity dur
 
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-page mb-[60px]';
 
 /* Whether the person opened or folded the Built-in section: true, false, or
    null when they never chose (the page then decides, see builtinOpen). Storage
@@ -784,7 +783,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   );
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
+    <Page>
       {selected ? (
         // ── Detail view ────────────────────────────────────────────────────
         <SkillDetail
@@ -870,11 +869,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
               )}
             />
           )}
-          {mindsHubNotice && <div className={`${LIST_CLASS} mb-4`}>{mindsHubNotice}</div>}
+          {mindsHubNotice && <div className="mb-4">{mindsHubNotice}</div>}
           {sharingStatus === LOAD_STATUS.ERROR ? (
-            <div className={LIST_CLASS}>
-              <LoadStatus status={sharingStatus} what={t('skills.sharingSettings')} onRetry={sharing.retry} />
-            </div>
+            <LoadStatus status={sharingStatus} what={t('skills.sharingSettings')} onRetry={sharing.retry} />
           ) : (
             <CollectionState
               loading={skills === null || sharingStatus === LOAD_STATUS.LOADING}
@@ -883,17 +880,15 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
               query={search}
               onClear={() => setSearch('')}
               skeleton="group"
-              skeletonClassName={LIST_CLASS}
               empty={{
                 icon: Ico.cube(20),
                 title: t('skills.empty.title'),
                 description: t('skills.empty.description', { product: productName('Cowork') }),
                 action: { label: t('skills.empty.action'), onClick: startNew },
-                className: 'mx-page mb-8',
               }}
             >
               {orgSharingOn ? (
-                <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+                <div className="flex flex-col gap-6">
                   {/* Only the sections that hold a skill; an empty list keeps
                       CollectionState's one empty state. */}
                   {groupSkillsByOwner(sorted).map((group) => (group.id === 'builtin' ? (
@@ -912,7 +907,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                   )))}
                 </div>
               ) : (
-                <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+                <div className="flex flex-col gap-6">
                   {ownSkills.length > 0 && <ListGroup>{ownSkills.map(skillRow)}</ListGroup>}
                   {builtinSkills.length > 0 && (
                     <BuiltinSection count={builtinSkills.length} open={builtinOpen} onToggle={toggleBuiltin}>
@@ -966,6 +961,6 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
         capabilities={sharingCapabilities}
         orgName={orgName}
       />
-    </div>
+    </Page>
   );
 }

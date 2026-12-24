@@ -15,7 +15,7 @@ import { useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
-  PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
+  Page, PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
   ListGroup, useCollectionShortcut,
 } from '../components/collection';
 import { Button } from '../components/ui';
@@ -190,7 +190,7 @@ export default function ScheduledView({
   }
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
+    <Page>
       <PageHeader
         title={t('scheduledView.title')}
         // Where tasks run, for someone about to make their first; the form says
@@ -250,7 +250,7 @@ export default function ScheduledView({
           title: t('scheduledView.emptyTitle'),
           description: t('scheduledView.emptyDescription', { agent: agentLabel }),
           action: { label: t('scheduledView.emptyAction'), onClick: openCreate },
-          className: 'mx-page mb-8',
+          className: 'mb-8',
           // Shorter while the ideas sit under it, as on the empty Artifacts page.
           style: starterItems.length ? { minHeight: 0, padding: '36px 24px' } : undefined,
         }}
@@ -261,7 +261,7 @@ export default function ScheduledView({
           ['attention', t('scheduledView.needsAttention'), visible.filter(needsAttention)],
           ['rest', attentionCount ? t('scheduledView.everythingElse') : null, visible.filter((t) => !needsAttention(t))],
         ].filter(([, , rows]) => rows.length > 0).map(([key, title, rows]) => (
-          <ListGroup key={key} className="mx-page mb-8" title={title ? <h2>{title}</h2> : undefined} meta={title ? rows.length : undefined}>
+          <ListGroup key={key} className="[&+&]:mt-8" title={title ? <h2>{title}</h2> : undefined} meta={title ? rows.length : undefined}>
             {rows.map((task) => (
               <ScheduleRow
                 key={task.id}
@@ -314,6 +314,6 @@ export default function ScheduledView({
         onConfirm={confirmDelete}
         onClose={() => { if (!deleteBusy) setDeletingTask(null); }}
       />
-    </div>
+    </Page>
   );
 }

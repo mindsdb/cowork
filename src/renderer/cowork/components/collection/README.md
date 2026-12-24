@@ -1,13 +1,14 @@
 # Collection kit
 
 Shared pieces for index pages: Projects, Artifacts, Scheduled, Tasks, Skills,
-Connectors, and their Code Mode counterparts. Pages compose these pieces; no
-single shell owns a page.
+Connectors, and their Code Mode counterparts. Pages compose these pieces
+inside a `Page`, which owns only the layout around them.
 
 ## Which piece goes where
 
 | Part of the page | Use |
 |---|---|
+| The page itself: scrolling, column width, gutter, end space | `Page` |
 | Header | `PageHeader` |
 | Toolbar | `FilterRow`. Left changes what's shown: `SearchInput`, then one `FilterMenu` holding every facet, with its `FilterChips` in `chips`. Right changes how it's shown: `SortPill` (a quiet control), then `ViewToggle`. A page with no facets has no Filter. |
 | Count | `FilterRow`'s `counts`: the list's caption, "3 tasks" or "1 of 3 tasks" when filtered. |
@@ -83,6 +84,6 @@ with a Connect button per provider.
 
 ## Layout
 
-Kit parts carry no page padding. Pass it with `className`, matching the
-page's toolbar, such as `className="px-page pt-5 pb-14"` on `CardGrid` or
-`className="mx-page mt-5 mb-14"` on `ListGroup`.
+Put everything on the page directly in `Page`. It centres a 1080px column and
+sets the gutter and end space, so its children never set their own; they only
+space themselves from each other, such as `flex flex-col gap-6` around groups.

@@ -18,7 +18,7 @@ import { ProjectCard, ProjectRow } from '../components/project/ProjectCard';
 import NewProjectModal from '../components/project/NewProjectModal';
 import SharedProjectFiles from '../components/project/SharedProjectFiles';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   SearchInput,
   SortPill,
@@ -150,8 +150,6 @@ function NewProjectButton({ onClick }) {
 
 // Page padding of the card grid and the row group, shared with their
 // loading skeletons so loading does not shift the layout.
-const GRID_CLASS = 'px-page pb-[60px]';
-const LIST_CLASS = 'mx-page mb-[60px]';
 
 // Sort options for the projects collection. Kept here (and not in
 // the kit) because the choices are page-specific. Labels translate at render.
@@ -921,15 +919,15 @@ export default function ProjectsView({
         : <ProjectSharedTags project={p} ownerName={ownerNameOf(p)} orgName={orgName} teams={teams} />,
   });
   const sections = sharingOn ? groupProjectsBySection(visibleProjects) : null;
-  const renderGrid = (list, className) => (
-    <CardGrid className={className}>
+  const renderGrid = (list) => (
+    <CardGrid>
       {list.map((p) => (
         <ProjectCard key={p.id || p.name || p.path} {...itemProps(p)} isSelected={selectedProject?.id === p.id} />
       ))}
     </CardGrid>
   );
-  const renderList = (list, className, groupProps = {}) => (
-    <ListGroup className={className} {...groupProps}>
+  const renderList = (list, groupProps = {}) => (
+    <ListGroup {...groupProps}>
       {list.map((p) => (
         <ProjectRow key={p.id || p.name || p.path} {...itemProps(p)} />
       ))}
@@ -1005,7 +1003,7 @@ export default function ProjectsView({
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through. Earlier this was
     // `background: 'var(--bg)'`, which masked the field on this view.
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
+    <Page>
       <PageHeader
         title={t('projectsView.title')}
         subtitle={t('projectsView.subtitle', { agent: agentLabel ?? t('projectsView.theAgent') })}
@@ -1052,35 +1050,33 @@ export default function ProjectsView({
         onClear={() => setSearch('')}
         // The skeleton takes the loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
-        skeletonClassName={effectiveView === 'grid' ? GRID_CLASS : LIST_CLASS}
         empty={{
           icon: Ico.folder(20),
           title: t('projectsView.empty.title'),
           description: t('projectsView.empty.description'),
           // proj-new-action: hidden on phones, where the FAB is the create entry.
           action: { label: t('projectsView.empty.action'), onClick: handleNewProject, className: 'proj-new-action' },
-          className: 'mx-page mb-8',
         }}
       >
         {sections ? (
           // "Yours" and "Shared by others", as the Artifacts page (ENG-4943).
           effectiveView === 'grid' ? (
-            <div className={`${GRID_CLASS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
                     <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
                   </div>
-                  {renderGrid(section.projects, '')}
+                  {renderGrid(section.projects)}
                 </section>
               ))}
             </div>
           ) : (
-            <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <div key={section.id}>
-                  {renderList(section.projects, '', {
+                  {renderList(section.projects, {
                     'aria-label': section.title,
                     title: <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />,
                     description: <span data-testid="section-count">{section.projects.length}</span>,
@@ -1089,7 +1085,7 @@ export default function ProjectsView({
               ))}
             </div>
           )
-        ) : effectiveView === 'grid' ? renderGrid(visibleProjects, GRID_CLASS) : renderList(visibleProjects, LIST_CLASS)}
+        ) : effectiveView === 'grid' ? renderGrid(visibleProjects) : renderList(visibleProjects)}
       </CollectionState>
 
       <ProjectMenu
@@ -1124,6 +1120,6 @@ export default function ProjectsView({
           onCreateProject?.({ name: result?.name, _alreadyCreated: true });
         }}
       />
-    </div>
+    </Page>
   );
 }
