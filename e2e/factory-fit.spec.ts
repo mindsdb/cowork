@@ -1066,21 +1066,42 @@ async function sessionFoot(page: Page, { items, height, width, more = '' }: { it
 async function hostTerminal(page: Page, sessionId: string, { held = false } = {}) {
   await page.addInitScript(({ sessionId, held }) => {
     const quiet = () => () => {};
-    Object.assign(window, { antontron: { ...window.antontron, factoryLaunch: {
-      agents: async () => [{
-        sessionId, launchSeq: 1, name: 'build-3b2f6a9e', flowAgent: 'build', workItemId: null,
-        harness: 'claude_code', cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'high', ultracode: false, permissionMode: null,
-        cwd: '/work/fix-flaky-login-test', commit: null, running: true, exitCode: null,
-      }],
-      page: async () => ({ items: [], firstSeq: 1, nextSeq: 1, status: 'running', exitCode: null }),
+    const agent = {
+      sessionId, launchSeq: 1, name: 'build-3b2f6a9e', flowAgent: 'build', workItemId: null,
+      harness: 'claude_code', cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'high', ultracode: false, permissionMode: null,
+      cwd: '/work/fix-flaky-login-test', commit: null, running: true, exitCode: null,
+    };
+    const opened = new Set<(next: typeof agent) => void>();
+    const agentTab: AgentTab = {
+      written: [],
+      pageDelay: 0,
+      relaunch: () => {
+        agent.launchSeq += 1;
+        for (const listener of opened) listener({ ...agent });
+      },
+    };
+    Object.assign(window, { agentTab, antontron: { ...window.antontron, factoryLaunch: {
+      agents: async () => [{ ...agent }],
+      page: async () => {
+        await new Promise(done => { setTimeout(done, agentTab.pageDelay); });
+        return { items: [], firstSeq: 1, nextSeq: 1, status: 'running', exitCode: null };
+      },
       worktreeAuthority: async () => ({ kind: 'ok', value: !held ? { authorized: true } : {
         authorized: false, held_by: 'review-3b2f6a9e', holder_session_id: 'b0000000-0000-4000-8000-000000000002', holder_busy: false,
         holder_background: false, holder_state_since: null,
       } }),
-      setVisible: async () => {}, resize: () => {}, write: () => {}, onData: quiet, onExit: quiet, onOpened: quiet, onRelaunched: quiet,
+      setVisible: async () => {}, resize: () => {}, write: (_id: string, data: string) => { agentTab.written.push(data); },
+      onData: quiet, onExit: quiet, onRelaunched: quiet,
+      onOpened: (listener: (next: typeof agent) => void) => { opened.add(listener); return () => opened.delete(listener); },
     } } });
   }, { sessionId, held });
 }
+
+/* The hosted agent's process, as a test reads and drives it: the keys that
+   reached it, how long its buffer takes to read, in ms, and a relaunch under
+   the next launch number. */
+interface AgentTab { written: string[]; pageDelay: number; relaunch(): void }
+declare global { interface Window { agentTab: AgentTab } }
 
 /* Letters this much wider wrap an ask's buttons at 400px onto one more line,
    as CI's Linux does with none. */
@@ -1172,3 +1193,145 @@ for (const { name, width, height, more, lines, whole } of [
     await expect.poll(() => words.evaluate(element => element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true);
   });
 }
+
+/* Where the keyboard goes as a page with an agent's Terminal opens. Claude
+   Code's permission prompt takes Enter as Yes, so a key pressed for the
+   window must never reach an agent the user didn't turn to. Each case
+   presses Enter once the terminal takes input, and reads what the agent's
+   process got. */
+test.describe("the keyboard and an agent's Terminal", () => {
+  const terminal = (page: Page) => page.locator('.factory-agent__terminal:visible');
+  /* The terminal draws its replay and stops being inert, which is when it may take focus. */
+  const loaded = async (page: Page) => {
+    await expect(terminal(page).locator('.xterm')).toBeVisible();
+    await expect(page.locator('.factory-agent__terminal[inert]')).toHaveCount(0);
+  };
+  const press = async (page: Page, name: string) => { await page.getByRole('navigation', { name: 'Side bar' }).getByRole('button', { name, exact: true }).click(); };
+  const pill = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+  const notify = (page: Page, target: string) => page.evaluate(detail => { window.dispatchEvent(new CustomEvent('fixture-notify', { detail })); }, target);
+  const relaunch = async (page: Page) => {
+    const before = await terminal(page).locator('.xterm').elementHandle();
+    await page.evaluate(() => { window.agentTab.relaunch(); });
+    await expect.poll(() => before!.evaluate(element => element.isConnected)).toBe(false);
+    await loaded(page);
+  };
+  /* The Enters the agent got from one press now. */
+  const enters = async (page: Page) => {
+    await page.evaluate(() => { window.agentTab.written.length = 0; });
+    await page.keyboard.press('Enter');
+    /* A submitted line waits for its receipt before the process gets it. */
+    await page.waitForTimeout(150);
+    return page.evaluate(() => window.agentTab.written.filter(data => data.includes('\r')).length);
+  };
+  const start = async (page: Page, coordinator = false) => {
+    await hostTerminal(page, 'b0000000-0000-4000-8000-000000000001');
+    await open(page, `terminal-focus${coordinator ? '&coordinator' : ''}`, 1400);
+  };
+
+  type Steps = (page: Page) => Promise<void>;
+  const STRAY: ReadonlyArray<readonly [string, Steps, boolean?]> = [
+    ["a work item's page opens on Overview", async page => { await press(page, 'Open work item'); }],
+    ["an agent's page opens on its Terminal", async page => { await press(page, "Open agent's Terminal"); }],
+    ["the coordinator's page opens on its Terminal", async page => { await press(page, "Open coordinator's Terminal"); }, true],
+    ["a notification opens an agent's Terminal", async page => { await notify(page, 'agent'); }],
+    ["a notification opens the agent's page whose Terminal held the keyboard", async page => {
+      await press(page, "Open agent's Terminal");
+      await loaded(page);
+      await terminal(page).click();
+      await notify(page, 'agent');
+    }],
+    ["a notification opens the work item's page whose Terminal held the keyboard", async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await terminal(page).click();
+      await notify(page, 'workItem');
+    }],
+    ['the agent relaunches while the keyboard is on a pill', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await relaunch(page);
+    }],
+    ['the pills are walked with the arrow keys', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await page.keyboard.press('ArrowRight');
+    }],
+    ['the user goes back to a page whose Terminal is loaded', async page => {
+      await press(page, "Open agent's Terminal");
+      await loaded(page);
+      await press(page, 'Open Agents');
+      await press(page, "Open agent's Terminal");
+    }],
+  ];
+  for (const [name, steps, coordinator] of STRAY) {
+    test(`gives the agent no Enter when ${name}`, async ({ page }) => {
+      await start(page, coordinator);
+      await steps(page);
+      await loaded(page);
+      expect(await enters(page)).toBe(0);
+    });
+  }
+
+  const WANTED: ReadonlyArray<readonly [string, Steps, boolean?]> = [
+    ['a click in the Terminal', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await terminal(page).click();
+    }],
+    ['a click in the Terminal while it loads', async page => {
+      await page.evaluate(() => { window.agentTab.pageDelay = 1200; });
+      await press(page, "Open agent's Terminal");
+      const loading = page.locator('.factory-agent__terminal[inert]');
+      await expect(loading).toBeVisible();
+      const { x, y, width, height } = (await loading.boundingBox())!;
+      await page.mouse.click(x + width / 2, y + height / 2);
+    }],
+    ["the Terminal pill on a work item's page, whose Terminal is loaded", async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill on a work item's page, back from Details", async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Details').click();
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill that already shows", async page => {
+      await press(page, "Open agent's Terminal");
+      await loaded(page);
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill on an agent's page, whose Terminal loads", async page => {
+      await press(page, 'Open agent');
+      await pill(page, 'Terminal').click();
+    }],
+    ["the Terminal pill on the coordinator's page", async page => {
+      await press(page, 'Open coordinator');
+      await pill(page, 'Terminal').click();
+    }, true],
+    ['Enter on the Terminal pill', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await pill(page, 'Overview').click();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+    }],
+    ['a relaunch of the agent the user was typing to', async page => {
+      await press(page, 'Open work item');
+      await loaded(page);
+      await terminal(page).click();
+      await relaunch(page);
+    }],
+  ];
+  for (const [name, steps, coordinator] of WANTED) {
+    test(`gives the agent the Enter after ${name}`, async ({ page }) => {
+      await start(page, coordinator);
+      await steps(page);
+      await loaded(page);
+      expect(await enters(page)).toBe(1);
+    });
+  }
+});

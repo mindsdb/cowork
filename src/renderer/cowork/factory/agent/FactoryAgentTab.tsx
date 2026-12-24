@@ -43,6 +43,7 @@ import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTe
 import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { resumeFailedLine } from './resumeFailedLine';
+import { useTerminalKeyboard, type TerminalKeyboard } from './terminalKeyboard';
 import { useRelaunch } from './useRelaunch';
 import { agentExit } from './agentExit';
 import { showSession, useHostedAgent } from './useHostedAgent';
@@ -77,6 +78,8 @@ interface Props extends StartCatalog {
   /* The coordinator's page shows the agent's Terminal alone, under its own
      title row and pills: no title, state or section tabs here. */
   terminalAlone?: boolean;
+  /* That page's, whose own pill gives the Terminal the keyboard. */
+  keyboard?: TerminalKeyboard;
 }
 
 /* The agent's state in its page's title row: a dot in the state's tone and
@@ -113,7 +116,7 @@ export function FactoryAgentTab(props: Props) {
 }
 
 function AgentVisit({ sessionId, section = 'chat', navigation, notification, receipt, inbox, active, focused = active, onBack, onOutcome, onOpenPage, onStarted, models, modelMeta,
-  terminalAlone = false }: Props) {
+  terminalAlone = false, keyboard: pageKeyboard }: Props) {
   const { t } = useTranslation('factory');
   const { t: translateAgents } = useTranslation('factoryAgents');
   const { load } = inbox;
@@ -134,6 +137,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
   const [requested, setRequested] = useState({ section, navigation });
   const [selected, setSelected] = useState(section);
+  const ownKeyboard = useTerminalKeyboard();
+  const keyboard = pageKeyboard ?? ownKeyboard;
   const [draftSlot, setDraftSlot] = useState<HTMLDivElement | null>(null);
   /* The ask the Sign-off step opened: its card comes first until the next
      visit, such as a notification's, asks for its own. */
@@ -336,7 +341,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     }} className="flex min-h-0 flex-1 flex-col">
       {!terminalAlone && <TabList className="factory-agent-tab__sections" aria-label={title}>
         <Tab value="chat">{t('agent.chat')}</Tab>
-        {hasTerminal && <Tab value="terminal">{t('agent.terminal')}</Tab>}
+        {hasTerminal && <Tab value="terminal" onClick={() => keyboard.press()}>{t('agent.terminal')}</Tab>}
         <Tab value="messages">{t('agent.messages')}{row && row.unread_mail > 0 && <span className="ml-1 tabular-nums">{row.unread_mail}</span>}</Tab>
         <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>}
@@ -384,7 +389,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           </>}
       </TabPanel>}
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
-        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible}
+        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} keyboard={keyboard}
           projectId={projectId ?? null} />}
         {!hosted && registry === 'loading' && <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}

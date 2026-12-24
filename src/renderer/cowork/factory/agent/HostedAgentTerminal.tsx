@@ -13,6 +13,7 @@ import { AgentTerminal } from './AgentTerminal';
 import { agentFolderLine, agentTopLine, planRestartingLine } from './agentPage';
 import { startAgainFailedLine } from './resumeFailedLine';
 import { tookHeldGo } from './sessionEvents';
+import type { TerminalKeyboard } from './terminalKeyboard';
 import type { Relaunch } from './useRelaunch';
 import { useSessionEvents } from './useSessionEvents';
 import './agent-page.css';
@@ -107,8 +108,8 @@ function UntypedPlanGo({ agent, line }: { agent: string; line: string }) {
 /* `startAgain`: the trust step's Start or Resume, given while the agent's tab
    shows its trust step, which an ended agent no longer offers. The tab holds
    it, so a pending click outlives this Terminal while the tab is hidden. */
-export function HostedAgentTerminal({ agent, startAgain, focused, projectId = null }: {
-  agent: HostedAgentInfo; startAgain?: Relaunch; focused?: boolean;
+export function HostedAgentTerminal({ agent, startAgain, focused, keyboard, projectId = null }: {
+  agent: HostedAgentInfo; startAgain?: Relaunch; focused?: boolean; keyboard?: TerminalKeyboard;
   /* The agent's project, whose Library stores the images pasted or dropped
      into its Terminal; null while the page doesn't know it. */
   projectId?: string | null;
@@ -156,7 +157,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused, projectId = nu
     </div>}
     {writer && <ReclaimWorktree sessionId={agent.sessionId} name={name} call={state.call} refresh={state.refresh} />}
     {/* While Cowork can't answer, keys stay on: desktop main holds them until it does. */}
-    <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused}
+    <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused} keyboard={keyboard}
       projectId={projectId} running={agent.running}
       findable={(agent.harness ?? 'claude_code') === 'claude_code'}
       readOnly={writer && state.call?.kind !== 'unreachable' && !(state.call?.kind === 'ok' && state.call.value.authorized)}
