@@ -480,7 +480,9 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
   });
 
   it('reads a reply to a confirm: a yes, words asking for the held step even after a no, a bare no, or a no with an instruction', () => {
-    for (const w of ['yes', 'Okay. Send it', 'Okay. Send it Press enter', 'go ahead', 'just hit return', 'Yes please', 'Yeah, do it now']) expect(confirmReply(w), w).toBe('yes');
+    for (const w of ['yes', 'Okay. Send it', 'Okay. Send it Press enter', 'go ahead', 'hit return', 'Yes please', 'Yeah, do it now']) expect(confirmReply(w), w).toBe('yes');
+    // A request in the reply is no yes (the review of #2127): "can you", "could you", "you can" and "just" start one.
+    for (const w of ['Okay, can you check it', 'Okay, can you', 'Yes, could you', 'ok you can', 'Yeah just', 'just hit return']) expect(confirmReply(w), w).toBe('correction');
     // The review of #2127: a filler yes with a question, a name or more words is a correction (asked again), never a yes.
     for (const w of ['Okay, what did you type?', 'Yeah, send it to Dana not Kenzie', 'Yes, who is it going to', 'No, you just wrote a message there. Can you just press enter', 'thanks', 'ok send it?']) expect(confirmReply(w), w).toBe('correction');
     for (const w of ['no', 'No.', 'nope, leave it', 'no thanks', 'stop', "No, don't send it", 'cancel']) expect(confirmReply(w), w).toBe('no');

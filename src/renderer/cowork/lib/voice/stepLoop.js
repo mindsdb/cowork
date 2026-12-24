@@ -339,7 +339,7 @@ const EDITS = /\b(?:delete|erase|clear|remove|undo|change|edit|fix|rewrite|retyp
 const ONLY_NO = /^(?:no|nope|don'?t|stop|cancel|wait|leave it|never ?mind|forget it|thanks?|thank you|not now|not yet|please|okay|ok|[\s,.!])*$/i;
 
 // A bare yes: nothing but yes words, go-on phrases and fillers ("Okay. Send it", "just hit return", "Yes please").
-const BARE_YES = /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|alright|all right|right|correct|perfect|great|fine|cool|s[ií]|claro|dale|vale|please|thanks?|thank you|now|then|just|go(?:\s+on|\s+ahead)?|do it|send it|submit(?:\s+it)?|run it|that'?s (?:fine|good|right|it)|sounds good|you can|can you|could you|(?:press|hit|push|tap)\s+(?:the\s+)?(?:enter|return|send|it)(?:\s+key)?|click (?:it|send))[\s,.!]*)+$/i;
+const BARE_YES = /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|alright|all right|right|correct|perfect|great|fine|cool|s[ií]|claro|dale|vale|please|thanks?|thank you|now|then|go(?:\s+on|\s+ahead)?|do it|send it|submit(?:\s+it)?|run it|that'?s (?:fine|good|right|it)|sounds good|(?:press|hit|push|tap)\s+(?:the\s+)?(?:enter|return|send|it)(?:\s+key)?|click (?:it|send))[\s,.!]*)+$/i;
 // What makes a bare reply a yes at all ("thanks" or "now" alone is not one).
 const YES_CORE = /\b(?:yes|yeah|yep|yup|sure|ok(?:ay)?|alright|all right|correct|perfect|s[ií]|claro|dale|vale|go\s+(?:on|ahead)|do it|send it|submit|run it|sounds good|press|hit|push|tap|click)\b/i;
 
