@@ -1011,7 +1011,7 @@ function AppCore() {
   if (!computerTasksRef.current) {
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
-      // ENG-5836: main's runtime runs the call's screen work here (the desktop; never the web or an older shell).
+      // ENG-5836: main's runtime runs the call's screen work here (the desktop with Computer control on; never the web or an older shell).
       desktopRuntime: () => host.voiceRuntimeHere(),
       // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), on the desktop.
       plan: (body) => voiceV2('plan', body),

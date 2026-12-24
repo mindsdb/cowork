@@ -2140,8 +2140,10 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     // Main takes calls now; the next status (the switch, or its first read) asks again.
     ready = true;
     turn(false);
-    await vi.waitFor(() => expect(host.voiceRuntimeHere()).toBe(true));
-    expect(heard).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    // Known, but with Computer control off nothing of it is offered (host.computerNav refuses its ops), as on staging.
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
     off();
     // Known now: a later subscriber hears at once, and nothing asks main again.
     const later = vi.fn();
@@ -2150,8 +2152,12 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     const asked = computerNav.mock.calls.length;
     turn(true);
     expect(computerNav.mock.calls.length).toBe(asked);
+    expect(host.voiceRuntimeHere()).toBe(true);
     // The floating widgets' tools, a control set inside a widget among them (never a "Done" with nothing run).
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen', 'widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore']);
+    turn(false);
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
   });
 
   it("an older main, with no v2, never says yes: no runtime and no widget tools", async () => {

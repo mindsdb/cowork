@@ -573,12 +573,14 @@ function readVoiceRuntime(): void {
 readVoiceRuntime();
 
 /** Whether the voice call works on the screen through main's runtime here: a desktop shell with a computer host
- *  whose main runs v2. False on the web and on older shells. */
+ *  whose main runs v2, with Computer control on (main's steps, widgets and feed all go through it, as on staging).
+ *  False on the web, on older shells, and with Computer control off. */
 export function voiceRuntimeHere(): boolean {
-  return voiceRuntimeOn;
+  return voiceRuntimeOn && computerStepsReady();
 }
 
-/** Calls `fn` once main's runtime is known to be here (at once if it already is); returns the unsubscribe. */
+/** Calls `fn` once main is known to run its runtime (at once if it already is), whatever Computer control says;
+ *  returns the unsubscribe. */
 export function onVoiceRuntime(fn: () => void): () => void {
   if (voiceRuntimeOn) { fn(); return () => {}; }
   voiceRuntimeListeners.add(fn);
@@ -605,12 +607,13 @@ export function computerScreenReady(): boolean {
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
-/* W1 (ENG-5836): the floating widgets' tools, offered where main's runtime runs (its canvas makes them). */
+/* W1 (ENG-5836): the floating widgets' tools, offered where main's runtime runs with Computer control on (its canvas
+   makes them; host.computerNav refuses their ops with it off). */
 export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore'];
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null) return [];
   const base = computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
-  return voiceRuntimeOn ? [...base, ...VOICE_WIDGET_TOOLS] : base;
+  return voiceRuntimeHere() ? [...base, ...VOICE_WIDGET_TOOLS] : base;
 }
 
 /** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
