@@ -15,10 +15,14 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 
 const NS = 'http://www.w3.org/2000/svg';
 
+// The accent is drawn in currentColor, which the host sets to var(--accent),
+// so the orb follows the theme and an org's own accent. Only the faded ring
+// keeps a per-theme value here.
 const PALETTE = {
-  light: { faded: '#6B6F73', accent: '#187988' },
-  dark:  { faded: '#8A97AE', accent: '#5ACBDA' },
+  light: { faded: '#6B6F73' },
+  dark:  { faded: '#8A97AE' },
 };
+const ACCENT = 'currentColor';
 
 type Theme = keyof typeof PALETTE;
 export type OrbitState = 'idle' | 'thinking' | 'done';
@@ -161,7 +165,7 @@ export default function OrbitMorph({
       // Satellite while thinking; the idle one lives in satLayer.
       if (s === 'thinking') {
         svg.appendChild(svgEl('circle', {
-          cx: sx.toFixed(2), cy: sy.toFixed(2), r: 1.4, fill: p.accent,
+          cx: sx.toFixed(2), cy: sy.toFixed(2), r: 1.4, fill: ACCENT,
         }));
       }
 
@@ -181,7 +185,7 @@ export default function OrbitMorph({
             const inner = svgEl('path', {
               d: f.d,
               fill: 'none',
-              stroke: p.accent,
+              stroke: ACCENT,
               'stroke-width': (0.15 + g * 0.35).toFixed(3),
               'stroke-linejoin': 'round',
               'stroke-linecap': 'round',
@@ -199,14 +203,14 @@ export default function OrbitMorph({
           });
           inner.appendChild(svgEl('path', {
             d: 'M5,20 L12,15.96 M19,20 L12,15.96 M12,7.88 L12,15.96',
-            fill: 'none', stroke: p.accent,
+            fill: 'none', stroke: ACCENT,
             'stroke-opacity': 0.55,
             'stroke-width': (0.18 + g * 0.4).toFixed(3),
             'stroke-linejoin': 'round', 'stroke-linecap': 'round',
           }));
           inner.appendChild(svgEl('path', {
             d: 'M5,20 L12,7.88 L19,20 Z',
-            fill: 'none', stroke: p.accent,
+            fill: 'none', stroke: ACCENT,
             'stroke-width': (0.25 + g * 0.55).toFixed(3),
             'stroke-linejoin': 'round', 'stroke-linecap': 'round',
           }));
@@ -215,7 +219,7 @@ export default function OrbitMorph({
         } else if (shape === 'dot') {
           svg.appendChild(svgEl('circle', {
             cx: 12, cy: 12, r: dotR.toFixed(3), fill: 'none',
-            stroke: p.accent, 'stroke-width': (0.15 + g * 0.35).toFixed(3),
+            stroke: ACCENT, 'stroke-width': (0.15 + g * 0.35).toFixed(3),
           }));
         } else if (shape === 'cube') {
           const outer = svgEl('g', { transform: `rotate(${angle.toFixed(2)} 12 12)` });
@@ -239,7 +243,7 @@ export default function OrbitMorph({
               'M3.5,17 L12,22 L20.5,17',
             ].join(' '),
             fill: 'none',
-            stroke: p.accent,
+            stroke: ACCENT,
             'stroke-width': (0.25 + g * 0.55).toFixed(3),
             'stroke-linejoin': 'round',
             'stroke-linecap': 'round',
@@ -252,14 +256,14 @@ export default function OrbitMorph({
       // Done — futurist A + locked ring
       if (s === 'done') {
         const grp = svgEl('g', {
-          stroke: p.accent, 'stroke-width': 1.4,
+          stroke: ACCENT, 'stroke-width': 1.4,
           'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none',
         });
         grp.appendChild(svgEl('path', { d: 'M5 20 L12 7.88 L19 20 L9 20' }));
         svg.appendChild(grp);
         svg.appendChild(svgEl('circle', {
           cx: 12, cy: 12, r: orbitR, fill: 'none',
-          stroke: p.accent, 'stroke-width': 1, 'stroke-opacity': 0.35,
+          stroke: ACCENT, 'stroke-width': 1, 'stroke-opacity': 0.35,
         }));
       }
     }
@@ -276,7 +280,7 @@ export default function OrbitMorph({
         satOrbitDur = 0;
         return;
       }
-      sat.setAttribute('fill', (PALETTE[themeRef.current] || PALETTE.light).accent);
+      sat.setAttribute('fill', ACCENT);
       const orbitDur = orbitDurFor('idle');
       // Chrome keeps a running animation's start time when only its timing
       // changes, so a rewrite shifts the satellite. Restart it from scratch,
@@ -328,6 +332,7 @@ export default function OrbitMorph({
       aria-hidden="true"
       style={{
         display: 'inline-block',
+        color: 'var(--accent)',
         position: 'relative',
         ['--om-size']: typeof size === 'number' ? `${size}px` : size,
         ...style,
