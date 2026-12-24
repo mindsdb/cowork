@@ -80,19 +80,25 @@ export function __resetOrgSharingForTests() {
 export function useSharingCapabilities(active = true) {
   const [state, setState] = useState({ status: LOAD_STATUS.LOADING, capabilities: SHARING_OFF });
   const [attempt, setAttempt] = useState(0);
+  // A failure belongs to one open. Keep a successful answer during refresh.
+  if (!active && state.status === LOAD_STATUS.ERROR) {
+    setState({ status: LOAD_STATUS.LOADING, capabilities: SHARING_OFF });
+  }
   useEffect(() => {
     if (!active) return undefined;
     let live = true;
-    setState((current) => (current.status === LOAD_STATUS.READY
-      ? current
-      : { status: LOAD_STATUS.LOADING, capabilities: SHARING_OFF }));
     loadCapabilities().then(
       (capabilities) => { if (live) setState({ status: LOAD_STATUS.READY, capabilities }); },
       () => { if (live) setState({ status: LOAD_STATUS.ERROR, capabilities: SHARING_OFF }); },
     );
     return () => { live = false; };
   }, [active, attempt]);
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const retry = useCallback(() => {
+    setState((current) => (current.status === LOAD_STATUS.ERROR
+      ? { status: LOAD_STATUS.LOADING, capabilities: SHARING_OFF }
+      : current));
+    setAttempt((n) => n + 1);
+  }, []);
   return active ? { ...state, retry } : { status: LOAD_STATUS.IDLE, capabilities: SHARING_OFF, retry };
 }
 
@@ -102,11 +108,10 @@ export function useSharingCapabilities(active = true) {
  * no answer, and `failure` (a MINDSHUB_ERROR_CODE) says why.
  */
 export function useMindsHubTeams(active) {
-  const [state, setState] = useState({ status: LOAD_STATUS.IDLE, reachable: true, failure: null, teams: [] });
+  const [state, setState] = useState(null);
   useEffect(() => {
     if (!active) return undefined;
     let live = true;
-    setState((current) => (current.status === LOAD_STATUS.READY ? current : { ...current, status: LOAD_STATUS.LOADING }));
     loadTeams().then((result) => {
       if (!live) return;
       setState({
@@ -118,7 +123,12 @@ export function useMindsHubTeams(active) {
     });
     return () => { live = false; };
   }, [active]);
-  return state;
+  return state ?? {
+    status: active ? LOAD_STATUS.LOADING : LOAD_STATUS.IDLE,
+    reachable: true,
+    failure: null,
+    teams: [],
+  };
 }
 
 /**
@@ -183,12 +193,15 @@ export function useKnownPeople(ids) {
       && (!failed.has(id) || askAgain(id)));
     if (toAsk.length === 0) return;
     for (const id of toAsk) asked.current.add(id);
-    if (toAsk.some((id) => failed.has(id))) {
-      setFailed((current) => new Map([...current].filter(([id]) => !toAsk.includes(id))));
-    }
     // Not canceled when the ids change: an answer for an id that has since
     // been removed is harmless, and dropping it would leave the rest pending.
-    Promise.resolve().then(() => fetchMindsHubPeopleByIds(toAsk)).catch(() => null).then((result) => {
+    Promise.resolve().then(() => {
+      // Retried ids become pending when their new request starts.
+      if (live.current && toAsk.some((id) => failed.has(id))) {
+        setFailed((current) => new Map([...current].filter(([id]) => !toAsk.includes(id))));
+      }
+      return fetchMindsHubPeopleByIds(toAsk);
+    }).catch(() => null).then((result) => {
       if (!live.current) return;
       const found = new Map((result?.people || []).map((person) => [person.id, person]));
       // Only an id MindsHub answered for, or one refused as no UUID

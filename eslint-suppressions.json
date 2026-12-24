@@ -170,14 +170,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useOrgSharing.js": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/hooks/useRecipientTokens.js": {
     "react-hooks/purity": {
       "count": 1
