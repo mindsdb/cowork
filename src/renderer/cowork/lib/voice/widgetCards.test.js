@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { floatWorkWidget, generatingTitle, makesWidget, progressLines, updatingTitle, widgetCardFor, widgetTaskCandidates } from './widgetCards';
+import { floatWorkWidget, generatingTitle, makesWidget, progressLines, updatingTitle, widgetCardFor, widgetTaskCandidates, widgetsForOperator } from './widgetCards';
 
 const widget = (path, title) => ({ path, title, display: 'widget', ext: '.html' });
 
@@ -95,5 +95,16 @@ describe('the generating widget window', () => {
     const tasks = [{ id: 'a', title: 'Weekly signups' }, { id: 'b', title: "Create a widget about Acme's stock performance over the past two weeks." }];
     expect(widgetTaskCandidates({ name: 'performance', callTaskId: 'c', workTaskIds: ['a'], tasks })).toEqual(['b', 'c', 'a']);
     expect(widgetTaskCandidates({ name: '', callTaskId: 'c', workTaskIds: ['a', 'b'], tasks })).toEqual(['c', 'b', 'a']);
+  });
+});
+
+// The owner's 06:38 call: "switch tabs" went to widget_change with no widget open.
+describe("the operator's view of the floating widgets", () => {
+  it('titles only, [] when none is open, true when unread, false (and the switch off) when floating is off', () => {
+    expect(widgetsForOperator({ floating: true, listed: [{ title: 'Garden plan', minimized: true, html: '<b>secret</b>' }] })).toEqual({ widgets: [{ title: 'Garden plan' }], floating_widgets: true });
+    expect(widgetsForOperator({ floating: true, listed: [] })).toEqual({ widgets: [], floating_widgets: true });
+    expect(widgetsForOperator({ floating: true, listed: null })).toEqual({ widgets: true, floating_widgets: true });
+    expect(widgetsForOperator({ floating: false, listed: [{ title: 'Garden plan' }] })).toEqual({ widgets: false, floating_widgets: false });
+    expect(widgetsForOperator({ floating: true, listed: [{ title: '' }, { title: 'x'.repeat(300) }] }).widgets).toEqual([{ title: 'x'.repeat(120) }]);
   });
 });

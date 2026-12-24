@@ -594,6 +594,11 @@ describe('registerComputerNav', () => {
     expect(n.map).toHaveBeenLastCalledWith(1, true);
   });
 
+  it('lists no widgets with no canvas: unknown (null), never an empty list', async () => {
+    const { call, mainFrame } = setup();
+    expect(await call(mainFrame, 'widget_list', {})).toEqual({ widgets: null });
+  });
+
   it('passes a computer-api.1 call through, confirmed only when said so; refuses one without a tool', async () => {
     const { call, mainFrame, nav } = setup();
     Object.assign(nav, { apiCall: vi.fn(async () => ({ ok: true })) });
@@ -1488,6 +1493,11 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     const hud = made.at(-1)!.sent.filter((m: { channel: string }) => m.channel === 'voice:widget-progress').slice(-1);
     expect(hud).toEqual([{ channel: 'voice:widget-progress', payload: expect.objectContaining({ entry: { key: 'note-1', kind: 'message', icon: 'note', text: "I'll check", status: 'running' } }) }]);
     expect(await passed({ senderFrame: 'main' }, 'widget_shows_for', { goal_id: 't-new' })).toEqual({ shows: true });
+    // The open widgets for the operator: titles only, never their content.
+    const listed = await passed({ senderFrame: 'main' }, 'widget_list', {}) as { widgets: Array<Record<string, unknown>> };
+    expect(listed.widgets.length).toBeGreaterThan(0);
+    for (const w of listed.widgets) expect(Object.keys(w).every((k) => k === 'title' || k === 'minimized')).toBe(true);
+    expect(listed.widgets.map((w) => w.title)).toContain('ACME // COMPILING');
     expect(ops.act).not.toHaveBeenCalled();
     expect(v2.act).not.toHaveBeenCalled();
   });

@@ -2696,6 +2696,14 @@ export function registerComputerNav(
       if (status) ok = canvas.progress(goalId, { status, ...(typeof given.reason === 'string' ? { reason: given.reason.slice(0, 300) } : {}) }) || ok;
       return { ok };
     }
+    /* The floating widgets open now, by title only (minimized ones say so), for the operator's tools (the owner's 06:38
+       call: "switch tabs" went to widget_change with no widget open). Never a widget's content. Null: no canvas. */
+    if (op === 'widget_list') {
+      const canvas = nav.canvas;
+      if (!canvas) return { widgets: null };
+      const minimized = new Set(canvas.docked().map((d) => d.id));
+      return { widgets: canvas.list().slice(0, 12).map((w) => ({ title: String(w.title ?? '').slice(0, 120), ...(minimized.has(w.id) ? { minimized: true } : {}) })) };
+    }
     if (op === 'widget_shows_for') return { shows: Boolean(nav.canvas?.showsFor(typeof given.goal_id === 'string' ? given.goal_id : '')) };
     // Whether this main runs v2: every main from ENG-5836 on does. A newer window on an older main that has no
     // v2 asks this, and hears nothing.

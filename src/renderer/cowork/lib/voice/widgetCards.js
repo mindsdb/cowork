@@ -146,3 +146,15 @@ export function widgetTaskCandidates({ name = '', callTaskId = null, workTaskIds
   const named = (tasks || []).map((t, i) => ({ id: String(t.id), s: score(t.title), i })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.id);
   return [...new Set([...named, ...own])].slice(0, 6);
 }
+
+/* The operator's view of the floating widgets (/voice/operate's `cowork`; the owner's 06:38 call: "switch tabs" went
+   to widget_change with no widget open). `widgets`: the open ones by title only, never their content, or [] when none
+   is open, which lets the server drop the tools that act on an open widget; `true` when the list couldn't be read
+   (unknown: every tool stays). Floating off: `false`, as released servers read it. `floating_widgets`: the on/off
+   switch under its own key. */
+export function widgetsForOperator({ floating = false, listed = null } = {}) {
+  if (!floating) return { widgets: false, floating_widgets: false };
+  if (!Array.isArray(listed)) return { widgets: true, floating_widgets: true };
+  const widgets = listed.slice(0, 12).map((w) => ({ title: String(w?.title ?? '').slice(0, 120) })).filter((w) => w.title);
+  return { widgets, floating_widgets: true };
+}
