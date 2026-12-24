@@ -23,7 +23,9 @@ const HISTORY_MOST = 30;
 const SCROLL_PANES = /^(?:scrollarea|list|table|outline|grid|webarea|textarea|collection|browser)$/i;
 const MIN_PANE_H = 80;
 /** A control that sends, posts or deletes: its press is asked about first, with what it acts on. */
-const RISKY_LABEL = /^(?:send(?: now)?|post|reply|submit|delete(?: [\p{L} ]{1,20})?|remove|trash|discard|move to trash|empty trash|erase|enviar|eliminar|borrar)$/iu;
+// A control that sends, deletes, buys or pays, by the words its label starts with ("Send message", "Place order", "Pay
+// now", "Delete note"); a word-bounded prefix, so "Payment methods" and "Posts" are not.
+const RISKY_LABEL = /^(?:send|post|reply|submit|delete|remove|trash|discard|move to trash|empty trash|erase|place (?:your |the )?order|pay|buy|purchase|check ?out|enviar|eliminar|borrar|pagar|comprar)(?![\p{L}\p{N}])/iu;
 const TEXT_ROLE = /text|combo|search|area/i;
 /** Rows of a list, table, outline or sidebar. */
 const ROW_ROLE = /^(?:ax)?(?:row|cell|outlinerow|treeitem|listitem)$/i;

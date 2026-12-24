@@ -229,6 +229,13 @@ describe('the step loop: sends, deletes and a terminal Return are asked first', 
     expect(nav.mock.calls.filter(([op]) => op === 'run_actions')).toEqual([]);
   });
 
+  it('a click is guarded by the words its label starts with, word-bounded (the review of #2127)', () => {
+    const view = (label) => loopState({ given: { stage: { app: 'Example Shop', window: 'w', elements: [{ n: 1, role: 'button', label, x: 1, y: 1, w: 10, h: 10 }] } } });
+    const click = (v) => ({ action: 'click', target: { id: v.state.elements[0].id } });
+    for (const label of ['Send', 'Send message', 'Place order', 'Pay', 'Pay now', 'Delete note', 'Buy now', 'Checkout']) { const v = view(label); expect(guardStep(click(v), v), label).toMatchObject({ action: 'ask' }); }
+    for (const label of ['Payment methods', 'Posts', 'Sender settings', 'Open', 'Buyer guide']) { const v = view(label); expect(guardStep(click(v), v), label).toBe(null); }
+  });
+
   it('Return in a terminal, or in a message box holding text, is guarded; elsewhere it is not', () => {
     const view = (app, value) => loopState({ given: { stage: { app, window: 'w', elements: [{ n: 1, role: 'textarea', label: 'shell', value, focused: true, x: 1, y: 1, w: 10, h: 10 }] } } });
     expect(guardStep({ action: 'key', keys: 'return' }, view('Terminal', 'rm -rf build'))).toMatchObject({ action: 'ask', question: 'Run "rm -rf build" in Terminal? Say yes to go ahead.', guard: { kind: 'terminal' } });
