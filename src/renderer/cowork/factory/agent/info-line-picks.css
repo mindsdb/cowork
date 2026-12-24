@@ -43,7 +43,7 @@
   border: 1px solid var(--line-2);
   border-radius: 12px;
   background: var(--surface-raised);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--sh-popup);
   color: var(--ink);
   font-size: 13px;
   line-height: 1.5;
@@ -78,7 +78,7 @@
 
 .factory-line-picks__model:hover,
 .factory-line-picks__model[data-checked] {
-  background: var(--hover);
+  background: var(--ghost-hover);
 }
 
 .factory-line-picks__model[data-disabled] {
@@ -100,6 +100,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 28px;
   padding: 0 2px;
   color: var(--ink-2);
   font-size: 12.5px;
@@ -114,4 +115,13 @@
   border-top: 1px solid var(--line);
   color: var(--ink-3);
   font-size: 12px;
+}
+
+.factory-line-picks__foot .btn-link {
+  height: 24px;
+  font-weight: 500;
+}
+
+.factory-line-picks__foot .btn-link:disabled {
+  color: var(--ink-3);
 }
