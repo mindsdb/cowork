@@ -65,7 +65,7 @@ export default defineConfig({
         // Boot routing with the sidecar down. A branch that stops running sends
         // signed-in users to sign-in, which looks like an ordinary session loss.
         'src/main/boot-configured.ts': { statements: 100, branches: 100 },
-        'src/renderer/cowork/hooks/useLogout.js': { statements: 100, branches: 93 },
+        'src/renderer/cowork/hooks/useLogout.ts': { statements: 100, branches: 93 },
         'src/main/ui-updater.ts': { statements: 75, branches: 68 },
         'src/renderer/platform/host.ts': { statements: 38, branches: 32 },
         // What a comparison treats as the same question, a finished turn and a
@@ -76,7 +76,7 @@ export default defineConfig({
         // entries above: these exist because a stale artifact card shipped, and
         // the value is entirely in the branch table that proves each fail-open
         // guard still fires.
-        'src/renderer/cowork/lib/artifactLiveness.js': { statements: 97, branches: 91 },
+        'src/renderer/cowork/lib/artifactLiveness.ts': { statements: 97, branches: 91 },
         'src/renderer/cowork/lib/artifactsStore.js': { statements: 85, branches: 74 },
         // The MindsHub credential hand-over. Nothing about it is visible at
         // runtime — a push that silently stops happening looks exactly like a
@@ -90,8 +90,8 @@ export default defineConfig({
         // decides a colour that must not move when a workspace is renamed.
         // Neither has a visible failure mode, so the branch table is the only
         // thing that proves the guards still fire.
-        'src/renderer/cowork/hooks/useHubWorkspaces.js': { statements: 100, branches: 100 },
-        'src/renderer/cowork/lib/letterTile.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/hooks/useHubWorkspaces.ts': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/letterTile.ts': { statements: 100, branches: 100 },
         'src/renderer/cowork/components/WorkspaceSelector.jsx': { statements: 100, branches: 90 },
         // Which organization an API key is minted in. Same reasoning one level
         // up: a key in the wrong organization looks exactly like a key in the
@@ -109,7 +109,7 @@ export default defineConfig({
         /* Whether a skill offers "Who can use it". A missing server flag must
            read as no on the desktop too, and a control that wrongly appears
            looks like a working feature until its request is refused. */
-        'src/renderer/cowork/lib/skillSharing.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/skillSharing.ts': { statements: 100, branches: 100 },
         /* The desktop in-app browser's guards: the bridge's request checks,
            the profile's lockdown and destination refusals, the host's
            downloads and account moves, and the tasks' control and caps. A
@@ -129,23 +129,25 @@ export default defineConfig({
         // goes, a chart's scale and marks, and which artifacts open as docs
         // (and as which page outside the app).
         'src/renderer/cowork/components/doc/canvasOps.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/menuOps.ts': { statements: 100, branches: 100 },
         'src/renderer/cowork/components/doc/chartGeometry.js': { statements: 100, branches: 95 },
-        'src/renderer/cowork/components/doc/docArtifact.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/docArtifact.ts': { statements: 100, branches: 100 },
         // The block menu's options, as data: a slip there copies, moves or
         // deletes the wrong block, which nothing on screen flags.
-        'src/renderer/cowork/components/doc/blockMenu.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/blockMenu.ts': { statements: 100, branches: 100 },
         // The doc's op engine and its escaping, and the write queue. Their
         // failures are silent: a block shown twice, an edit dropped while
         // the doc's writer is away. Only the branch table shows the guards
         // still fire.
         'src/renderer/cowork/components/doc/docModel.js': { statements: 97, branches: 90 },
+        'src/renderer/cowork/components/doc/blockIdentity.ts': { statements: 97, branches: 90 },
         'src/renderer/cowork/components/doc/useDoc.js': { statements: 98, branches: 96 },
         // The chat's side of docs: how the area splits, and what a message
         // carries about the doc beside it. A doc_context that quietly goes
         // missing (or rides on the wrong message) looks like an agent that
         // didn't read the page.
         'src/renderer/cowork/components/doc/docLayout.js': { statements: 100, branches: 100 },
-        'src/renderer/cowork/lib/docViewContext.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/docViewContext.ts': { statements: 100, branches: 100 },
         // Which doc sits beside which chat, and what its requests send. A doc
         // left beside the next conversation, or one that never opens when the
         // agent makes it, looks like an agent that did nothing.
