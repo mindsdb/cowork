@@ -55,8 +55,9 @@ export function AppHeader({ children, className, as: Tag = 'header' }: { childre
     return (
       <Tag
         className={cn(
-          'flex items-center justify-between gap-3 shrink-0 min-w-0 overflow-hidden',
-          'py-3.5 px-7 max-sm:px-3.5',
+          'app-header-inline flex items-center justify-between gap-3 shrink-0 min-w-0 overflow-hidden',
+          // The crumb's own 6px brings its text to the page's edge.
+          'py-3.5 pl-[26px] pr-7 max-sm:pl-2 max-sm:pr-3.5',
           className,
         )}
       >

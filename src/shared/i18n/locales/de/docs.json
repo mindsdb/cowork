@@ -383,7 +383,6 @@
     "builtinNote": "Integrierte Designs können nicht überschrieben oder gelöscht werden.",
     "deleteTitle": "Design „{name}“ löschen?",
     "deleteLead": "Dokumente, die es verwenden, behalten ihr Aussehen.",
-    "cancel": "Abbrechen",
     "deleteConfirm": "Design löschen",
     "saveFailed": "Das Design konnte nicht gespeichert werden.",
     "deleteFailed": "Das Design konnte nicht gelöscht werden.",

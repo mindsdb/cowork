@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Abbrechen",
     "delete": "Löschen",
-    "keep": "Behalten",
     "remove": "Entfernen",
     "time": {
       "justNow": "gerade eben",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "{name} aus Projektdateien entfernen",
       "loadAttachmentsFailed": "Anhänge konnten nicht geladen werden",
       "uploadFailed": "Hochladen fehlgeschlagen.",
-      "emptyMemories": "Der Agent lernt, während Sie arbeiten. Erinnerungen erscheinen hier.",
+      "emptyMemories": "Noch nichts",
       "dropToAdd": "Dateien hier ablegen, um sie zum Projekt hinzuzufügen",
       "projectFiles": "Projektdateien",
       "addToProject": "Dateien zu diesem Projekt hinzufügen",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Google Drive-Dateien anhängen",
       "addDriveFilesFailed": "Google Drive-Dateien konnten nicht hinzugefügt werden.",
       "addFromSharePoint": "Dateien aus SharePoint hinzufügen",
-      "emptyProjectFiles": "Fügen Sie Dateien hinzu, um dem Agenten Kontext zu geben.",
+      "emptyProjectFiles": "Dateien hinzufügen",
       "truncated": "Dieser Ordner enthält mehr Dateien, als die Liste anzeigen kann. Einige fehlen daher hier.",
       "taskUploads": "Aufgaben-Uploads",
       "attachToTask": "Dateien an diese Aufgabe anhängen",
       "loadingAttachments": "Anhänge werden geladen…",
-      "emptyTaskUploads": "Noch keine Dateien angehängt. Klicken Sie, um welche hinzuzufügen.",
+      "emptyTaskUploads": "Dateien anhängen",
       "open": "Öffnen",
       "moveToProjectFiles": "In Projektdateien verschieben",
       "moveFailed": "Datei konnte nicht verschoben werden.",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork hat dann keinen Zugriff mehr auf diese Datei. Die Datei selbst bleibt in Google Drive unverändert.",
       "removeFileFailed": "Datei konnte nicht entfernt werden.",
       "deleteAttachmentMessage": "Die Datei wird aus den Uploads dieser Aufgabe entfernt und ist in späteren Antworten nicht mehr sichtbar. Dies kann nicht rückgängig gemacht werden.",
-      "deleteAttachmentFailed": "Anhang konnte nicht gelöscht werden."
+      "deleteAttachmentFailed": "Anhang konnte nicht gelöscht werden.",
+      "removeNotionPageMessage": "Der Agent wird in diesem Projekt nicht mehr auf diese Seite verwiesen. Die Seite selbst bleibt in Notion unverändert.",
+      "pageFallbackName": "Seite",
+      "removePageFailed": "Die Seite konnte nicht entfernt werden."
     },
     "progress": {
       "title": "Fortschritt"
@@ -111,7 +113,7 @@
     },
     "scheduled": {
       "title": "Geplante Aufgaben",
-      "empty": "Hier ist noch nichts geplant."
+      "empty": "Nichts geplant"
     },
     "artifacts": {
       "title": "Artefakte",
@@ -122,7 +124,7 @@
       "openInNewTab": "In neuem Tab öffnen",
       "download": "Herunterladen",
       "deleteFailed": "Löschen fehlgeschlagen.",
-      "empty": "Noch keine Artefakte. Der Agent speichert Dashboards, Berichte und Datensätze hier, sobald er sie erstellt.",
+      "empty": "Noch nichts",
       "otherInProject": "Weitere Artefakte in diesem Projekt",
       "published": "veröffentlicht",
       "actionsAriaLabel": "Artefaktaktionen",
@@ -149,7 +151,7 @@
       "title": "Arbeitsordner",
       "add": "Diesem Chat einen Ordner hinzufügen",
       "adding": "Wird hinzugefügt…",
-      "emptyHint": "Fügen Sie einen Ordner hinzu, in dem der Agent arbeiten kann.",
+      "emptyHint": "Ordner hinzufügen",
       "loadingFiles": "Dateien werden geladen…",
       "emptyFolder": "Dieser Ordner enthält keine Dateien.",
       "showFiles": "Dateien in {name} anzeigen",

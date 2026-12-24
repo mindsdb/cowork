@@ -57,6 +57,7 @@ import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePrev
 import DocCard from '../components/doc/DocCard';
 import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
+import { useDockedPanelOpen } from '../lib/dockedPanels';
 import { docGridColumns } from '../components/doc/docLayout';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
 import { useSideColumnLayout } from '../components/layout/useSideColumnLayout';
@@ -2878,7 +2879,7 @@ export default function ChatView({
   const scrollRef = useRef(null);
   const { isNarrow, paneFloats, isMobile } = useBreakpoint();
   // Wide: inline grid column. Narrow: fixed overlay from the right.
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, toggleRail] = useDockedPanelOpen();
   const [railNarrowOpen, setRailNarrowOpen] = useState(false);
   // Composer prefill — set by clicking Edit on a user message, or by this
   // task's entry in App.jsx's `composerRedirects` (a question appeared while
@@ -3984,11 +3985,11 @@ export default function ChatView({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  // Match the breadcrumb links (Crumb = 13px) — this is the
+                  // Match CrumbCurrent's type and padding — this is the
                   // current crumb, so it's a CrumbCurrent sibling in every
                   // way but its interactivity (click opens the task menu,
                   // dbl-click edits), hence not the component itself.
-                  className="flex-1 min-w-0 font-sans font-medium text-13 tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-1 min-w-0 font-sans font-medium text-base tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <span
@@ -4010,7 +4011,7 @@ export default function ChatView({
                       setSettingsOpen((v) => !v);
                     }
                   }}
-                  className="font-sans font-medium text-13 tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
+                  className="sm:px-1.5 sm:py-0.5 font-sans font-medium text-base tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
                 >{task.title}</span>
               )}
               {task.pinned && !titleEditing && (
@@ -4060,7 +4061,7 @@ export default function ChatView({
             {!railHidden && (
               <RailToggle
                 open={effectiveRailOpen || railOverlayOpen}
-                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
+                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : toggleRail()}
                 className="chat-rail-toggle"
               />
             )}
@@ -5068,12 +5069,12 @@ export default function ChatView({
             transcript's mask, not a gradient overlay: an overlay read as a
             dark band over the gravity field, while a mask fades the content
             itself and holds over any backdrop. */}
-        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute left-10 right-10 max-sm:left-3.5 max-sm:right-3.5 bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
+        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute inset-x-[var(--chat-gutter)] bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
           {/* Queued-messages strip — pills with each waiting prompt
               + a × to drop it. The pills cross-fade in/out so the
               transition between queue states reads as deliberate. */}
           {shownQueue.length > 0 && (
-            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] shadow-[0_8px_24px_rgba(0,0,0,0.10)] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
+            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
               <div className="section-label text-accent flex items-center gap-1.5">
                 <span className="pulse-dot w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" />
                 {t('chatView.queue.status', { count: shownQueue.length, agent: agentLabel || 'Anton' })}

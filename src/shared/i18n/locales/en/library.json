@@ -238,9 +238,9 @@
       "tryInChat": "Try in chat",
       "edit": "Edit",
       "noEditPermission": "You do not have permission to edit this skill.",
-      "uninstall": "Uninstall",
-      "noUninstallPermission": "You do not have permission to uninstall this skill.",
-      "noResetPermission": "You do not have permission to reset this skill."
+      "noResetPermission": "You do not have permission to reset this skill.",
+      "remove": "Remove",
+      "noRemovePermission": "You do not have permission to remove this skill."
     },
     "sharedAriaLabel": "Shared: {name}",
     "moreActionsFor": "More actions for {name}",
@@ -259,10 +259,11 @@
     },
     "remove": {
       "title": "Remove skill \"{name}\"?",
-      "ownSharedNote": "It's shared, so everyone it's shared with loses it too."
+      "ownSharedNote": "It's shared, so everyone it's shared with loses it too.",
+      "message": "This can't be undone."
     },
     "disableEveryone": {
-      "title": "Turn off {name} for everyone it's shared with?",
+      "title": "Disable {name} for everyone it's shared with?",
       "message": "Anton won't use it in anyone's tasks until an editor turns it back on."
     },
     "adapt": {
@@ -421,21 +422,15 @@
     "disconnectFailed": "Could not disconnect",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utility"
-  },
   "memory": {
     "draftChanged": "This slot changed while you were editing. Compare your draft with the current file below before saving.",
     "reviewed": "I reviewed the current file",
     "listingTimedOut": "Memories took too long to load.",
-    "reloadFailed": "Could not load your memories again. This page may be out of date.",
     "title": "Memories",
-    "subtitle": "Profile, rules, and lessons the agent can reuse across tasks.",
     "scope": {
       "global": "Global",
       "deployment": "Deployment",
       "projectMemory": "Project memory",
-      "project": "Project · {name}",
       "repository": "Repository · {name}"
     },
     "repository": {
@@ -457,15 +452,10 @@
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",
       "ownAuto": "Yours alone. {product} saves this on its own as you work, so it can't be edited. You can delete it.",
-      "ownAutoEditTitle": "{product} saves this memory on its own, so it can't be edited.",
       "shared": "Read only. Only the memory author or an organization admin can change it."
     },
     "noEditPermission": "You do not have permission to edit this shared memory.",
-    "noDeletePermission": "You do not have permission to delete this shared memory.",
-    "noCategory": "No memory category selected.",
-    "pickProject": "Pick a project for this memory.",
     "saved": "Saved {name} memory.",
-    "saveFailed": "Could not save memory.",
     "delete": {
       "title": "Delete \"{name}\" memory?",
       "message": "This clears the saved content.",
@@ -481,9 +471,6 @@
       "confirm": "Reset my memory",
       "busy": "Resetting…"
     },
-    "empty": "No memory entries found.",
-    "selectHint": "Pick an item on the left to read it.",
-    "active": "· active",
     "emptyHelp": {
       "title": "Nothing remembered yet",
       "body": "As you work, {product} keeps notes that help it do better next time:",
@@ -491,7 +478,10 @@
       "rules": "Rules: things to always do, or never do.",
       "lessons": "Lessons: what worked before, and what didn't.",
       "howTo": "You don't need to set anything up. To teach it something now, just say it in any task, for example: “Remember that our weeks start on Monday.” It will show up here."
-    }
+    },
+    "searchPlaceholder": "Search memories",
+    "content": "Memory",
+    "nothingSaved": "Nothing saved yet."
   },
   "publish": {
     "title": "Share",
@@ -509,7 +499,7 @@
     "history": "Share history"
   },
   "connectionCard": {
-    "disconnectTitle": "Disconnect {engine}/{name}?",
+    "disconnectTitle": "Disconnect {name}?",
     "disconnectShared": "It's shared, so everyone it's shared with loses it too. A new connection can't use its name until your operator stops sharing it.",
     "customTitle": "{title} (custom connector)",
     "repairHint": ". Saved by an older version. Disconnect it and connect again.",
@@ -561,7 +551,7 @@
     "passwordNote": "The password is held encrypted by the server and is never shown again. Queries run read only.",
     "working": "Working…",
     "tryAgain": "Try again",
-    "removeTitle": "Remove {name}?",
+    "removeTitle": "Remove \"{name}\"?",
     "removeMessage": "The stored credentials are deleted and conversations that use this connection lose access. You can add it again later.",
     "description": "Description",
     "type": "Type",

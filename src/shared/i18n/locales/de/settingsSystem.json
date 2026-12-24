@@ -141,7 +141,6 @@
       "error": "Die Anmeldung wurde nicht abgeschlossen: {error}",
       "button": "Bei MindsHub anmelden oder registrieren"
     },
-    "cancel": "Abbrechen",
     "signingOut": "Wird abgemeldet…",
     "signOut": "Abmelden",
     "delete": {

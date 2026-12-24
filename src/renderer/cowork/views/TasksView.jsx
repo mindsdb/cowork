@@ -11,7 +11,7 @@ import Ico from '../components/Icons';
 import { TaskRow, ScheduleGroupRow, chatTaskMenu, chatTaskRow, groupScheduleRuns, latestRun, orderTaskRows } from '../components/task';
 import { useTaskBulk } from '../components/task/useTaskBulk';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   SearchInput,
   SortPill,
@@ -149,7 +149,7 @@ export default function TasksView({
   }];
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
+    <Page>
       <PageHeader
         title={t('mobile.tasks')}
       />
@@ -193,10 +193,9 @@ export default function TasksView({
           icon: Ico.chats(20),
           title: t('sidebar.noTasks'),
           description: t('tasks.emptyDescription'),
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
-        <ListGroup className="mx-8 max-sm:mx-3.5 mb-8">
+        <ListGroup>
           {visible.map((row) => {
             if (row.kind === 'task') {
               return (
@@ -223,6 +222,6 @@ export default function TasksView({
           })}
         </ListGroup>
       </CollectionState>
-    </div>
+    </Page>
   );
 }

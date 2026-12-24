@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancelar",
     "delete": "Eliminar",
-    "keep": "Conservar",
     "remove": "Quitar",
     "time": {
       "justNow": "justo ahora",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "Quitar {name} de los archivos del proyecto",
       "loadAttachmentsFailed": "No se pudieron cargar los adjuntos",
       "uploadFailed": "No se pudo subir.",
-      "emptyMemories": "El agente aprende mientras trabajas: los recuerdos aparecerán aquí.",
+      "emptyMemories": "Nada todavía",
       "dropToAdd": "Suelta archivos para agregarlos al proyecto",
       "projectFiles": "Archivos del proyecto",
       "addToProject": "Agregar archivos a este proyecto",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Adjuntar archivos de Google Drive",
       "addDriveFilesFailed": "No se pudieron agregar los archivos de Google Drive.",
       "addFromSharePoint": "Agregar archivos de SharePoint",
-      "emptyProjectFiles": "Agrega archivos para darle contexto al agente.",
+      "emptyProjectFiles": "Agregar archivos",
       "truncated": "Esta carpeta tiene más archivos de los que la lista puede mostrar, así que faltan algunos.",
       "taskUploads": "Archivos de la tarea",
       "attachToTask": "Adjuntar archivos a esta tarea",
       "loadingAttachments": "Cargando adjuntos…",
-      "emptyTaskUploads": "Aún no hay archivos adjuntos: haz clic para agregar.",
+      "emptyTaskUploads": "Adjuntar archivos",
       "open": "Abrir",
       "moveToProjectFiles": "Mover a los archivos del proyecto",
       "moveFailed": "No se pudo mover el archivo.",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork ya no tendrá acceso a este archivo. El archivo en Google Drive no se modifica.",
       "removeFileFailed": "No se pudo quitar el archivo.",
       "deleteAttachmentMessage": "El archivo se quitará de los archivos de esta tarea. Los próximos turnos no lo verán. Esto no se puede deshacer.",
-      "deleteAttachmentFailed": "No se pudo eliminar el adjunto."
+      "deleteAttachmentFailed": "No se pudo eliminar el adjunto.",
+      "removeNotionPageMessage": "El agente ya no usará esta página como referencia en este proyecto. La página en Notion no se modifica.",
+      "pageFallbackName": "página",
+      "removePageFailed": "No se pudo quitar la página."
     },
     "progress": {
       "title": "Progreso"
@@ -111,7 +113,7 @@
     },
     "scheduled": {
       "title": "Tareas programadas",
-      "empty": "Aún no hay nada programado aquí."
+      "empty": "Nada programado"
     },
     "artifacts": {
       "title": "Artefactos",
@@ -122,7 +124,7 @@
       "openInNewTab": "Abrir en una pestaña nueva",
       "download": "Descargar",
       "deleteFailed": "No se pudo eliminar.",
-      "empty": "Aún no hay artefactos: el agente guardará aquí tableros, informes y conjuntos de datos a medida que los produzca.",
+      "empty": "Nada todavía",
       "otherInProject": "Otros artefactos de este proyecto",
       "published": "publicado",
       "actionsAriaLabel": "Acciones del artefacto",
@@ -149,7 +151,7 @@
       "title": "Carpetas de trabajo",
       "add": "Añadir una carpeta a este chat",
       "adding": "Añadiendo…",
-      "emptyHint": "Añade una carpeta para que el agente trabaje en ella.",
+      "emptyHint": "Añadir una carpeta",
       "loadingFiles": "Cargando archivos…",
       "emptyFolder": "No hay archivos en esta carpeta.",
       "showFiles": "Mostrar archivos de {name}",

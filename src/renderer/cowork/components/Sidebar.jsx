@@ -32,17 +32,17 @@ import { scheduleRunResolver } from '../lib/scheduleRuns';
 import { UserTerminalToggle } from '../terminal/UserTerminalToggle';
 
 // Tone → banner palette (the only place tone becomes pixels). `ready`/`progress`
-// share sage (progress is the same banner mid-download); `error` goes amber.
+// share the accent (progress is the same banner mid-download); `error` goes amber.
 const UPDATE_TONE_CLASS = {
   ready: {
-    box: 'bg-[color-mix(in_srgb,var(--sage-500)_12%,transparent)] border-[color-mix(in_srgb,var(--sage-500)_30%,transparent)] hover:bg-[color-mix(in_srgb,var(--sage-500)_22%,transparent)]',
-    dot: 'bg-[var(--sage-500,#5D9287)]',
-    action: 'text-[var(--sage-500,#5D9287)]',
+    box: 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] border-[color-mix(in_srgb,var(--accent)_30%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]',
+    dot: 'bg-[var(--accent)]',
+    action: 'text-[var(--accent)]',
   },
   progress: {
-    box: 'bg-[color-mix(in_srgb,var(--sage-500)_12%,transparent)] border-[color-mix(in_srgb,var(--sage-500)_30%,transparent)]',
-    dot: 'bg-[var(--sage-500,#5D9287)]',
-    action: 'text-[var(--sage-500,#5D9287)]',
+    box: 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] border-[color-mix(in_srgb,var(--accent)_30%,transparent)]',
+    dot: 'bg-[var(--accent)]',
+    action: 'text-[var(--accent)]',
   },
   error: {
     box: 'bg-[rgba(196,127,0,0.12)] border-[rgba(196,127,0,0.30)] hover:bg-[rgba(196,127,0,0.22)]',
@@ -310,7 +310,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           >
             {isActive ? (
               <span
-                className="pulse-dot inline-block w-[7px] h-[7px] mr-[7.5px] rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                className="pulse-dot inline-block w-[7px] h-[7px] mr-[7.5px] rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
                 title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                 aria-label={t('sidebar.active')}
               />

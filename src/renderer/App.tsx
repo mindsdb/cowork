@@ -340,7 +340,7 @@ export default function App() {
         />
       )}
 
-      {page === 'loading' && <WelcomeLoading phase={bootPhase} update={updateState} leaving={launchLeaving} />}
+      {page === 'loading' && <WelcomeLoading phase={bootPhase} update={updateState} leaving={launchLeaving} onSkipUpdate={() => { void host.skipLaunchUpdate(); }} />}
       {page === 'terminal' && <OrgSwitchTakeover mode="cover" />}
 
       {/* Too-old shell notice (ENG-1047). Mounted here, like the ownership

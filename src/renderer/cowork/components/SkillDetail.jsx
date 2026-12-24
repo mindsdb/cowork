@@ -214,8 +214,8 @@ export default function SkillDetail({
           <div role="group" aria-label={t('skillDetail.actions')} className="flex flex-wrap items-center gap-2">{actions}</div>
         )}
       />
-      <div className="flex flex-col gap-6 px-8 pb-12 max-sm:gap-4 max-sm:px-3.5">
-        {notes && <div className="empty:hidden">{notes}</div>}
+      <div className="flex flex-col gap-6 max-sm:gap-4">
+        {notes}
         <PromptBlock
           title={t('skillDetail.instructions')}
           text={skill.declarative}

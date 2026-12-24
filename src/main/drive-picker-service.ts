@@ -270,7 +270,7 @@ function pickerPage(opts: { accessToken: string; apiKey: string; appId: string; 
   h1 { font-size: 20px; font-weight: 600; margin: 0 0 10px; letter-spacing: -0.01em; }
   p { font-size: 14px; line-height: 1.5; margin: 0; color: #6B6F73; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-         background: #1F9CB0; margin-right: 8px; vertical-align: middle; }
+         background: #187988; margin-right: 8px; vertical-align: middle; }
   .err .dot { background: #d64545; }
   .err p { color: #d64545; }
 </style></head>

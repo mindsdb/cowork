@@ -1,5 +1,4 @@
 import { diagnostic } from '../shared/diagnostics';
-import { logIfSlow } from './slow-step';
 // MUST be first: sets the per-channel Electron app name (→ userData dir) before
 // any module that reads app.getPath('userData') at load time (e.g. token-store),
 // then starts the crash reporter so a native crash while the rest loads leaves
@@ -15,7 +14,7 @@ import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-clo
 import { IPC } from '../shared/ipc-channels';
 import { devServerPort } from '../shared/server-port';
 import { checkInstallStatus, runInstaller } from './installer';
-import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
+import { canEditFactoryStore, currentOrgStoreRoot, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
@@ -90,6 +89,7 @@ import {
   performSignOutCleanup,
   type SignOutDeps,
 } from './sign-out';
+import { finalizeSignIn } from './finalize-sign-in';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS, type ServerControlResult, type ServerStartOptions } from '../shared/server-status';
 import { devRendererUrl } from './dev-renderer-url';
@@ -126,7 +126,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
-import { getShellAutoUpdateSnapshot, onShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
+import { getShellAutoUpdateSnapshot, onShellAutoUpdateSnapshot, skipLaunchUpdate } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -543,6 +543,10 @@ let bootServerSettled: Promise<void> = Promise.resolve();
 // this via BOOT_AWAIT_READY before leaving the loading screen (ENG-749). Defaults
 // to resolved so paths that never start the updater don't strand the gate.
 let bootUpdateSettled: Promise<void> = Promise.resolve();
+// True once the renderer waits on the launch screen for the boot gate.
+let launchWaiting = false;
+// Starts the updater after setup installs the server; set only on that path.
+let startUpdatesAfterSetup: (() => void) | null = null;
 
 // Ask the running server for its readiness. Reads `config_ready` from /health —
 // the SAME signal the in-app chat gate uses (settings.config_status) — so
@@ -1214,7 +1218,12 @@ function setupIPC() {
     try {
       // runInstaller now also spins up the python server as its final
       // visible step (so the install screen shows "Start Cowork server").
-      return await runInstaller(mainWindow, { shouldAbort: () => state.cancelled });
+      const installed = await runInstaller(mainWindow, { shouldAbort: () => state.cancelled });
+      if (installed) {
+        startUpdatesAfterSetup?.();
+        startUpdatesAfterSetup = null;
+      }
+      return installed;
     } finally {
       if (activeInstall === state) {
         activeInstall = null;
@@ -1716,78 +1725,39 @@ function setupIPC() {
     // suppress a fallback, so anything but a real `true` off the wire must not
     // arm it. Today's renderer sends a boolean or nothing, so this is the
     // contract written down rather than a hole being closed.
-    // Before anything this session can read. The account is recorded and its
-    // root claimed at the token choke point, well before this handler, but the
-    // SIDECAR is only moved by commitMindsSignIn below — and the branches under
-    // it return early, so a failed organization selection leaves a signed-in
-    // session served by the previous account's database. The Settings sign-in
-    // treats this handler as non-gating and refreshes regardless, and the
-    // readiness check reconciles a reload rather than a live document.
-    // A sign-in that lands while the sidecar is still starting waits for that
-    // start, which read the account before this sign-in recorded it. With
-    // nothing running, commitMindsSignIn starts the sidecar on this root.
+    // A move onto this account's data root changes it before the commit looks,
+    // so the commit finds the sidecar in place and reports no change: the
+    // move's own answer says the windows reload. A sidecar that is not
+    // running after its start is no failure, since the commit starts one.
     let movedDataRoot = false;
-    if (isServerRunning() || isServerStarting()) {
-      const placement = await logIfSlow('mindshub_finalize_slow_moving_the_sidecar_onto_this_account_root', () => placeSidecarOnCurrentAccountRoot());
-      if (placement.kind === 'move-failed') {
-        diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_move_the_sidecar_onto_this_account_root", '[mindshub:finalize] could not move the sidecar onto this account root', placement.reason);
-        return { ok: false, reason: 'Could not open this account\'s data. Restart Cowork and try again.' };
-      }
-      movedDataRoot = placement.kind === 'placed' && placement.movedDataRoot;
-    }
-
-    const selected = await logIfSlow('mindshub_finalize_slow_selecting_an_organization', () => selectEntitledOrg(token, {
-      preferOrgId: organizationId,
-      chosenByUser: chosenByUser === true,
-    }));
-    if (!selected.token) {
-      diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_select_an_organization", '[mindshub:finalize] could not select an organization:', selected.error);
-      return { ok: false, reason: selected.error || 'Could not select a MindsHub organization.' };
-    }
-    /*
-     * Let a sign-out's sidecar restart land before handing this user's
-     * credential over. Signing a second user in right after the first signed
-     * out is the ordinary case (a tester, a shared machine), and since the
-     * sign-out reply no longer waits for the restart, that restart can still
-     * be running here. Its `stopServer` would take down the sidecar this
-     * credential was just pushed to, and `commitMindsSignIn` reports nothing
-     * when it bails, so sign-in would look fine and no turn would work.
-     *
-     * Bounded and non-fatal: `commitMindsSignIn` ensures a live sidecar itself
-     * and queues on the same lifecycle tail, so a start that runs to its cap
-     * costs a slower sign-in rather than a broken one.
-     */
-    const flushWait = await awaitSignOutSidecarFlush(SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS);
-    if (flushWait === 'timeout') {
-      diagnostic("main.app", "WARNING", "mindshub_finalize_sign_out_sidecar_restart_still_running_continuing", '[mindshub:finalize] sign-out sidecar restart still running; continuing');
-    }
-    try {
-      const { dataRootChanged } = await logIfSlow('mindshub_finalize_slow_committing_the_sign_in', () => commitMindsSignIn());
-      // The move above changes the data root before commitMindsSignIn looks,
-      // so it finds the sidecar in place and reports no change.
-      if (dataRootChanged || movedDataRoot) {
-        // Reload from main, the same way sign-out does. A sign-in otherwise
-        // ends by switching page in the SAME document, so React seeds the
-        // composer draft and the settings cache from the previous account
-        // during render — and the draft store's module cache then re-persists
-        // them under this account, where nothing purges them again. The purge
-        // only runs before mount, so the document has to be new. The main
-        // window loads through loadMainRenderer, so the reload runs the
-        // folder check; any other window reloads in place.
+    return finalizeSignIn({
+      selectOrganization: () => selectEntitledOrg(token, {
+        preferOrgId: organizationId,
+        chosenByUser: chosenByUser === true,
+      }),
+      sessionStoreRoot: () => currentOrgStoreRoot(),
+      isSidecarUp: () => isServerRunning() || isServerStarting(),
+      moveSidecar: async () => {
+        const placement = await placeSidecarOnCurrentAccountRoot();
+        movedDataRoot = placement.kind === 'placed' && placement.movedDataRoot;
+        return placement.kind !== 'move-failed';
+      },
+      awaitSignOutFlush: () => awaitSignOutSidecarFlush(SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS),
+      commit: async () => {
+        const { dataRootChanged } = await commitMindsSignIn();
+        return { dataRootChanged: dataRootChanged || movedDataRoot };
+      },
+      hasTermsConsent: () => readEnvFile().ANTON_TERMS_CONSENT === 'true',
+      // The main window loads through loadMainRenderer, so the reload runs the
+      // folder check; any other window reloads in place.
+      reloadWindows: () => {
         for (const win of BrowserWindow.getAllWindows()) {
           if (win.isDestroyed()) continue;
           if (win === mainWindow) loadMainRenderer(win);
           else win.webContents.reload();
         }
-      }
-    } catch (err) {
-      diagnostic("main.app", "ERROR", "mindshub_finalize_commitmindssignin_failed", '[mindshub:finalize] commitMindsSignIn failed:', err);
-      return { ok: false, reason: `Failed to save MindsHub settings: ${(err as Error | null)?.message || err}` };
-    }
-    // The organization the presented token names. The ranking asks for one and
-    // the entitlement hunt can still move it — but never past an explicit
-    // pick — so onboarding names this rather than what it requested.
-    return { ok: true, organization: selected.organization };
+      },
+    });
   });
 
   // The organizations this person belongs to, company ones first, and which
@@ -2051,9 +2021,12 @@ function setupIPC() {
   ipcMain.handle(IPC.BOOT_AWAIT_READY, async () => {
     // The renderer holds the loading screen across this await, so a boot update
     // has already reinstalled/reloaded before the UI routes into the app (ENG-749).
+    launchWaiting = true;
     await awaitBootSettled([bootServerSettled, bootUpdateSettled]);
     return { ready: true };
   });
+
+  ipcMain.handle(IPC.BOOT_SKIP_UPDATE, () => skipLaunchUpdate());
 
   ipcMain.handle(
     IPC.SETTINGS_VALIDATE,
@@ -2661,7 +2634,7 @@ app.whenReady().then(async () => {
   let resolveBootUpdate: () => void = () => {};
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
-  const startUpdates = () => {
+  const startUpdates = ({ atLaunch }: { atLaunch: boolean }) => {
     setUpdateNotifier((payload) => {
       feedServerUpdateStatus(payload);
       mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
@@ -2672,7 +2645,9 @@ app.whenReady().then(async () => {
     // reads the window through a getter, so it does not need one yet.
     const devMode = getDevMode();
     if (app.isPackaged && !devMode) {
-      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone, {
+        atLaunch, launchWaiting: () => launchWaiting,
+      });
     } else if (!app.isPackaged) {
       diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
       bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
@@ -2804,7 +2779,10 @@ app.whenReady().then(async () => {
 
     return 'installed' as const;
   };
-  void startUpdatesAfterBoot({ bootServer, resolveBootServer, startUpdates, bootUpdateDone });
+  void startUpdatesAfterBoot({
+    bootServer, resolveBootServer, startUpdates, bootUpdateDone,
+    onSetupInstalled: (start) => { startUpdatesAfterSetup = start; },
+  });
 
   // Clicking the Dock icon brings back the window that closing hid, or
   // creates one if it is gone.

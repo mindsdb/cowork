@@ -93,7 +93,7 @@ export function ArtifactHtmlComparison({
             <p>{concise(currentChange.before)}</p>
           </div>
           <div>
-            <span>{t('comparison.after')}</span>
+            <span className="section-label">{t('comparison.after')}</span>
             <p>{concise(currentChange.after)}</p>
           </div>
         </div>

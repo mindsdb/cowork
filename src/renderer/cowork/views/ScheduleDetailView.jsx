@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from '../components/Icons';
-import { Fact, Facts, ListGroup, ListItem, ListNotice, PageHeader, StatusDot } from '../components/collection';
+import { Fact, Facts, ListGroup, ListItem, ListNotice, Page, PageHeader, StatusDot } from '../components/collection';
 import { Button, Tooltip } from '../components/ui';
 import { useToastManager } from '../components/ui/Toast';
 import OverflowMenu from '../components/OverflowMenu';
@@ -183,7 +183,7 @@ export default function ScheduleDetailView({
   const shown = showAll ? runs : runs.slice(0, RUNS_SHOWN);
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col font-[family-name:var(--font-body)]">
+    <Page className="font-[family-name:var(--font-body)]">
       <PageHeader
         crumbs={[{ label: t('scheduleCommon.breadcrumb'), onClick: onBack, title: t('scheduleDetail.allScheduledTasks') }]}
         title={task.title || t('scheduleCommon.untitled')}
@@ -230,6 +230,7 @@ export default function ScheduleDetailView({
               disabled={busy}
               icon={Ico.moreVert(16)}
               size="md"
+              triggerClassName="-mr-2"
               items={[
                 { id: 'edit', label: t('scheduleCommon.edit'), icon: Ico.edit(14), onClick: () => setEditOpen(true) },
                 resumeFirst && canRun && { id: 'run', label: t('scheduleDetail.runNow'), icon: Ico.play(14), onClick: () => withBusy(() => onRunNow?.(task.id)) },
@@ -243,7 +244,7 @@ export default function ScheduleDetailView({
         )}
       />
 
-      <div className="px-8 pb-14 flex flex-col gap-6 max-sm:px-3.5 max-sm:gap-4">
+      <div className="flex flex-col gap-6 max-sm:gap-4">
         {/* How the last run went, when there is something to act on: an
             auto-pause, or a failed run, with its output to review first. */}
         <ScheduleRunAlert
@@ -351,7 +352,6 @@ export default function ScheduleDetailView({
         title={t('scheduleCommon.deleteTitle')}
         message={t('scheduleCommon.deleteMessage', { title: task.title || t('scheduleCommon.untitled') })}
         confirmLabel={t('scheduleCommon.delete')}
-        cancelLabel={t('scheduleCommon.keep')}
         destructive
         busy={busy}
         busyLabel={t('scheduleCommon.deleting')}
@@ -365,6 +365,6 @@ export default function ScheduleDetailView({
         })}
         onClose={() => { if (!busy) setConfirmDeleteOpen(false); }}
       />
-    </div>
+    </Page>
   );
 }

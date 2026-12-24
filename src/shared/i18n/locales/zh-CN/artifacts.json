@@ -515,8 +515,6 @@
     "discardTitle": "放弃此建议？",
     "discardMessage": "智能体的更改会保留在此产物的历史记录中，但该建议将被关闭，不会被应用。",
     "discardFailed": "无法放弃该建议。",
-    "deleteTitle": "删除产物？",
-    "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "changedElsewhere": "此产物已更改。重新加载",
     "changePublished": "已发布",
     "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。",

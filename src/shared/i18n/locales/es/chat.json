@@ -1067,7 +1067,8 @@
     "sent": "Denuncia recibida.",
     "failed": "No se pudo enviar la denuncia. Inténtalo de nuevo.",
     "rateLimited": "Has alcanzado el límite diario de denuncias. Inténtalo más tarde.",
-    "retryAt": "Has alcanzado el límite diario de denuncias. Inténtalo el {when, date, short} a las {when, time, short}."
+    "retryAt": "Has alcanzado el límite diario de denuncias. Inténtalo el {when, date, short} a las {when, time, short}.",
+    "confirmTitle": "¿Denunciar este contenido?"
   },
   "voiceFeed": {
     "title": "Actividad de voz",

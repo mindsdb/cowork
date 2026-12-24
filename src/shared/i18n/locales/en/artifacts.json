@@ -515,8 +515,6 @@
     "discardTitle": "Discard this suggestion?",
     "discardMessage": "The agent's change stays in this artifact's history, but the suggestion is closed and will not be applied.",
     "discardFailed": "Could not discard that suggestion.",
-    "deleteTitle": "Delete artifact?",
-    "deleteMessage": "\"{title}\" will be permanently deleted. This cannot be undone.",
     "changedElsewhere": "This artifact changed. Reload",
     "changePublished": "Published",
     "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes.",

@@ -57,8 +57,8 @@ describe.each(['list', 'grid'])('ArtifactsView single delete (%s view)', (view) 
     render(<ArtifactsView artifacts={[ARTIFACT]} />);
     const dialog = await chooseDelete(user, view);
 
-    expect(within(dialog).getByText('Delete artifact?')).toBeInTheDocument();
-    expect(within(dialog).getByText(/"Sales deck" will be permanently deleted/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Delete "Sales deck"?')).toBeInTheDocument();
+    expect(within(dialog).getByText(/The artifact will be permanently deleted/)).toBeInTheDocument();
     expect(deleteArtifactAndSync).not.toHaveBeenCalled();
   });
 

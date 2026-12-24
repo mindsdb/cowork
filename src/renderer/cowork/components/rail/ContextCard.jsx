@@ -42,7 +42,6 @@ import { ChatFoldersOffer } from './ChatFoldersOffer';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
 import { PROJECT_FILES_CHANGED } from '../sharepoint/SharePointImportModal';
 import i18n, { useTranslation } from '../../../lib/i18n';
-import { compactAge } from '../../lib/formatTime';
 
 /*
   Ticket guard for the async loads that paint shared state. Every start claims
@@ -121,9 +120,6 @@ function MemoryRow({ entry, onOpen }) {
         <span className="block truncate text-sm text-ink min-w-0">
           {labelCategory(entry.category) || entry.name}
         </span>
-        {entry.modifiedAt && (
-          <span className="text-sm text-ink-4">{compactAge(entry.modifiedAt)}</span>
-        )}
       </button>
     </Tooltip>
   );
@@ -144,7 +140,6 @@ function SessionAttachmentRow({
 }) {
   const { t } = useTranslation('shell');
   const label = item.name || item.id || t('rail.context.attachmentFallbackName');
-  const when = item.updated_at || item.created_at || item.updatedAt || item.createdAt;
   // The mime/size used to be a second visible line — moved to the
   // hover tooltip so the row is one line like Project Files. Same
   // info, half the vertical weight in the rail.
@@ -173,19 +168,9 @@ function SessionAttachmentRow({
     >
       <span className="text-ink-4 inline-flex flex-none">{attachmentSourceIcon(item)}</span>
       <span className="block truncate text-sm text-ink min-w-0">{label}</span>
-      {/* Trailing slot: age normally, kebab on hover or while the
-          row's menu is open. Same shared-slot trick as Project Files'
-          trash so the row width doesn't jump. */}
+      {/* Trailing slot: the kebab, on hover or while the row's menu is
+          open. */}
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
-        {when ? (
-          <span className={clsx(
-            'text-sm text-ink-4 transition-opacity',
-            hasMenuActions && 'group-hover:opacity-0',
-            menuOpen && 'opacity-0',
-          )}>
-            {compactAge(when)}
-          </span>
-        ) : null}
         {hasMenuActions && (
           <OverflowMenu
             open={menuOpen}
@@ -229,20 +214,9 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
       <span className="block truncate text-sm text-ink min-w-0">
         {isAnton ? t('rail.context.instructions') : (file.path || file.name)}
       </span>
-      {/* Trailing slot: age normally, trash on hover. Both share
-          the same column with relative/absolute stacking so the
-          row width doesn't change between hover states. The age
-          drives the column's intrinsic width (the trash icon is
-          ~14px wide, roughly the same as "1m"/"2h"/"3d"). */}
+      {/* Trailing slot: the trash, shown on hover. No age: the panel
+          lists what the agent can read, not when it changed. */}
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
-        {file.modified ? (
-          <span className={clsx(
-            'text-sm text-ink-4 transition-opacity',
-            canDelete && 'group-hover:opacity-0 group-focus-within:opacity-0',
-          )}>
-            {compactAge(file.modified * 1000)}
-          </span>
-        ) : null}
         {canDelete && (
           <Tooltip content={t('rail.context.deleteFile')}>
             <button
@@ -709,14 +683,17 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
 
   if (blockGlobalEmpty) {
     return (
-      <p className="text-sm text-ink-4 px-1 pt-2 pb-1">
-        {t('rail.context.emptyMemories')}
-      </p>
+      <div className="flex flex-col gap-0.5">
+        <span className="section-label px-1 mb-2">{t('rail.context.title')}</span>
+        <p className="text-sm text-ink-4 px-1 m-0">{t('rail.context.emptyMemories')}</p>
+      </div>
     );
   }
 
   return (
-    <div className="relative flex flex-col gap-3 pt-2" {...projectFileDropHandlers}>
+    // gap-8 matches the panel's space between sections: each group here
+    // reads as one of them.
+    <div className="relative flex flex-col gap-8" {...projectFileDropHandlers}>
       <FileDropOverlay active={projectFilesDragging} label={t('rail.context.dropToAdd')} />
       {/* All working-folder files. Instructions row is pinned first;
           the rest follow by most-recent-mtime. >10 files gets a
@@ -726,7 +703,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           reachable on fresh projects too. */}
       {project?.name && (
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center justify-between px-1 mb-1">
+          <div className="flex items-center justify-between px-1 mb-1.5">
             <span className="section-label">
               {t('rail.context.projectFiles')}{totalProjectFiles > 1 ? ` · ${totalProjectFiles}` : ''}
             </span>
@@ -887,7 +864,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
 
       {sessionRelevant && (
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center justify-between px-1 mb-1">
+          <div className="flex items-center justify-between px-1 mb-1.5">
             <span className="section-label">
               {t('rail.context.taskUploads')}{sessionAttachments.length > 1 ? ` · ${sessionAttachments.length}` : ''}
             </span>
@@ -1059,7 +1036,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         if (visible.length === 0) return null;
         return (
           <div key={section.scope} className="flex flex-col gap-0.5">
-            <span className="section-label px-1 mb-1">
+            <span className="section-label px-1 mb-2">
               {/* Display label spelled out — "Project" / "Global" on
                   their own read as project metadata, not memory. The
                   vault scope (`section.scope`) is still the canonical
@@ -1181,7 +1158,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         title={t('rail.context.deleteFileTitle', { name: pendingDeleteFile?.path || pendingDeleteFile?.name || t('rail.context.fileFallbackName') })}
         message={t('rail.context.deleteFileMessage')}
         confirmLabel={t('common.delete')}
-        cancelLabel={t('common.keep')}
         destructive
         onClose={() => setPendingDeleteFile(null)}
         onConfirm={async () => {
@@ -1222,7 +1198,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         title={t('rail.context.removeDriveFileTitle', { name: pendingDeleteDriveFile?.name || t('rail.context.fileFallbackName') })}
         message={t('rail.context.removeDriveFileMessage')}
         confirmLabel={t('common.remove')}
-        cancelLabel="Keep"
         destructive
         onClose={() => setPendingDeleteDriveFile(null)}
         onConfirm={async () => {
@@ -1243,10 +1218,9 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
 
       <ConfirmModal
         open={!!pendingDeleteNotionPage}
-        title={`Remove "${pendingDeleteNotionPage?.name || 'page'}" from project files?`}
-        message="The agent will no longer be pointed to this page in this project. The page itself is not affected in Notion."
-        confirmLabel="Remove"
-        cancelLabel="Keep"
+        title={t('rail.context.removeDriveFileTitle', { name: pendingDeleteNotionPage?.name || t('rail.context.pageFallbackName') })}
+        message={t('rail.context.removeNotionPageMessage')}
+        confirmLabel={t('common.remove')}
         destructive
         onClose={() => setPendingDeleteNotionPage(null)}
         onConfirm={async () => {
@@ -1256,10 +1230,10 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           setNotionPages((prev) => prev.filter((p) => !(p.id === target.id && p._connectionName === target._connectionName)));
           try {
             const res = await onRemoveNotionPage(target.id, target._connectionName, project?.name);
-            if (!res?.ok) throw new Error(res?.reason || 'Could not remove the page.');
+            if (!res?.ok) throw new Error(res?.reason || t('rail.context.removePageFailed'));
           } catch (err) {
             diagnostic("renderer.cowork.components.rail.ContextCard", "ERROR", "context_remove_notion_page_failed", '[context] remove notion page failed', err);
-            setUploadError(err?.message || 'Could not remove the page.');
+            setUploadError(err?.message || t('rail.context.removePageFailed'));
             reloadNotionPages();
           }
         }}
@@ -1270,7 +1244,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         title={t('rail.context.deleteFileTitle', { name: pendingDeleteAttachment?.name || pendingDeleteAttachment?.id || t('rail.context.attachmentFallbackLower') })}
         message={t('rail.context.deleteAttachmentMessage')}
         confirmLabel={t('common.delete')}
-        cancelLabel={t('common.keep')}
         destructive
         onClose={() => setPendingDeleteAttachment(null)}
         onConfirm={async () => {

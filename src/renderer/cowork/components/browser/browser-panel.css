@@ -138,7 +138,7 @@ body[data-skin="8bit"] .browser-panel.is-docked { border-bottom: 2px solid var(-
 .browser-panel.is-docked:not(.is-collapsed) {
   position: fixed; z-index: 70; top: 0; left: 0; right: 0; height: var(--phone-browser-h, 76dvh);
   padding-top: env(safe-area-inset-top, 0px); border-bottom: 1px solid var(--line);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .28); transition: none;
+  box-shadow: var(--sh-popup); transition: none;
 }
 /* The note stays on a phone's open pane, so the person knows where what they
    type goes before they type; only the folded bar has no room for it. */
