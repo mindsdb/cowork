@@ -847,7 +847,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       expect(sentLine({ settled: true, items: [], cleared: false, moved: false })).toBe("Sent, but I don't see a change yet.");
       const ask = vi.fn(async () => 'Sent to Anton.');
       const operate = vi.fn().mockResolvedValueOnce({ content: '', tool_calls: [{ id: 'a', name: 'ask_anton', arguments: { request: 'Send it', task_id: 't-old' } }] }).mockResolvedValueOnce({ content: "Okay, it's sent.", tool_calls: [] });
-      const said = await runOperator({ request: 'Send it', history: [], snapshot: () => 'Home', actions: { ask_anton: ask }, operate, antonAsking: () => false });
+      const said = await runOperator({ request: 'Send it', history: [], snapshot: () => 'Home', actions: { ask_anton: ask }, operate, antonAsking: () => false, canOperate: () => true });
       expect(ask).not.toHaveBeenCalled();
       expect(said).not.toMatch(/sent/i);
       // Anton asking: the yes is its; a claim backed only by Anton's work is said as passed to Anton.

@@ -6,7 +6,7 @@ vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
 import { createComputerTasks } from './computerTasks';
 import { createStepLoop } from './stepLoop';
-import { asksPerson, describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteHeard, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
+import { asksPerson, claimsOwnAction, describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteHeard, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -58,33 +58,46 @@ describe('the voice operator', () => {
     ]);
   });
 
-  it("smoke test 3: words that claim a screen step after only a look are not said; the request goes to the computer as a goal", async () => {
+  it("smoke test 3, narrowed: only the voice loop hands an unbacked first-person claim to the computer, never after a look", async () => {
     const look = { id: 'c1', name: 'look_at_screen', arguments: {} };
-    const operate = () => vi.fn()
-      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] })
-      .mockResolvedValueOnce({ content: 'Refreshing the Example page at example.org.', route: 'look', tool_calls: [] });
+    const loop = () => true;
+    const claimed = (content) => vi.fn().mockResolvedValueOnce({ content, route: 'llm', tool_calls: [] });
     const actions = { look_at_screen: vi.fn(async () => 'The frontmost Google Chrome window.'), operate_computer: vi.fn(async () => 'Reloaded: the page loaded again.') };
     const onCall = vi.fn();
-    const said = await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions, operate: operate(), onCall });
+    // The loop on, nothing called this exchange, a first-person action claimed: the request goes to the computer.
+    const said = await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions, operate: claimed('Refreshing the Example page at example.org.'), onCall, canOperate: loop });
     expect(said).toBe('Reloaded: the page loaded again.');
     expect(actions.operate_computer).toHaveBeenCalledWith({ goal: 'Can you refresh this page' }, { said: '' });
     expect(onCall).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'operate_computer', args: { goal: 'Can you refresh this page', why: 'unbacked_claim' } }));
     // A computer task that speaks for itself: nothing more said here.
     const narrating = { ...actions, operate_computer: vi.fn(async () => ({ text: 'Working on it.', narrated: true })) };
-    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: narrating, operate: operate() })).toBe('');
+    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: narrating, operate: claimed("I'm reloading it."), canOperate: loop })).toBe('');
     // No computer to hand it to: never the claim.
-    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: { look_at_screen: actions.look_at_screen }, operate: operate() })).toBe("I haven't done that yet.");
-    // On the web, or with Computer control off (canOperate false): the words are said as they are, nothing handed over.
-    const off = { ...actions, operate_computer: vi.fn() };
-    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: off, operate: operate(), canOperate: () => false })).toBe('Refreshing the Example page at example.org.');
-    expect(off.operate_computer).not.toHaveBeenCalled();
-    // An action that ran backs its words; a plain answer after a look is said as it is.
+    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: { look_at_screen: actions.look_at_screen }, operate: claimed('I clicked Reload.'), canOperate: loop })).toBe("I haven't done that yet.");
+    // With no flags (canOperate unset), on the web, with Computer control off or the loop off: the words stand.
+    for (const canOperate of [undefined, () => false]) {
+      const off = { ...actions, operate_computer: vi.fn() };
+      expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: off, operate: claimed('Refreshing the Example page at example.org.'), canOperate })).toBe('Refreshing the Example page at example.org.');
+      expect(off.operate_computer).not.toHaveBeenCalled();
+    }
+    // After a look ("what's on my screen?"): nothing started, even with the loop on, and the claim isn't said.
+    const afterLook = (content) => vi.fn().mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] }).mockResolvedValueOnce({ content, route: 'look', tool_calls: [] });
+    const looked = { look_at_screen: actions.look_at_screen, operate_computer: vi.fn() };
+    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: looked, operate: afterLook('Refreshing the Example page at example.org.'), canOperate: loop })).toBe("I haven't done that yet.");
+    // Descriptions are not claims: said as they are.
+    for (const line of ["Here's your inbox.", 'The Example doc is open on your other screen.', 'I found two emails from Dana.', 'Done.', 'All set.', 'Slack is up.']) {
+      expect(await runOperator({ request: "what's on my screen?", history: [], snapshot: () => 'Home', actions: looked, operate: afterLook(line), canOperate: loop })).toBe(line);
+      expect(await runOperator({ request: 'and now?', history: [], snapshot: () => 'Home', actions: looked, operate: claimed(line), canOperate: loop })).toBe(line);
+    }
+    expect(looked.operate_computer).not.toHaveBeenCalled();
+    // An action that ran backs its words.
     const opened = vi.fn().mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c2', name: 'open_app', arguments: { name: 'Slack' } }] }).mockResolvedValueOnce({ content: 'Opening Slack.', route: 'llm', tool_calls: [] });
-    expect(await runOperator({ request: 'open slack', history: [], snapshot: () => 'Home', actions: { open_app: vi.fn(async () => "Slack's up.") }, operate: opened })).toBe('Opening Slack.');
-    const answered = vi.fn().mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] }).mockResolvedValueOnce({ content: 'The page shows the Example pricing table.', route: 'look', tool_calls: [] });
-    const quiet = { look_at_screen: actions.look_at_screen, operate_computer: vi.fn() };
-    expect(await runOperator({ request: 'what is on this page', history: [], snapshot: () => 'Home', actions: quiet, operate: answered })).toBe('The page shows the Example pricing table.');
-    expect(quiet.operate_computer).not.toHaveBeenCalled();
+    expect(await runOperator({ request: 'open slack', history: [], snapshot: () => 'Home', actions: { open_app: vi.fn(async () => "Slack's up.") }, operate: opened, canOperate: loop })).toBe('Opening Slack.');
+  });
+
+  it('claimsOwnAction: first-person actions only', () => {
+    for (const line of ["I'm opening Slack.", 'I clicked Send.', "I've opened it.", 'I just typed it.', 'Refreshing the page.', 'Okay, reloading it.', 'I sent it.', 'Sent.', "Okay, it's sent."]) expect(claimsOwnAction(line), line).toBe(true);
+    for (const line of ["Here's your inbox.", 'Slack is open.', 'Slack is up.', 'I found two emails.', 'Done.', 'All set.', 'Should I open it?', 'Send it?', 'Going to need the file name.', 'Searching the web for that.']) expect(claimsOwnAction(line), line).toBe(false);
   });
 
   it("tells the call log each call and its answer; a log that throws changes nothing", async () => {

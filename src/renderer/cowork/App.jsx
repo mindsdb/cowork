@@ -6378,9 +6378,9 @@ function AppCore() {
     say,
     // Words for the computer run open now go to it, never to a tool the model picks (smoke test 4).
     owns: (words) => computerTasksRef.current?.owns?.(words) === true,
-    // The computer can be used now (desktop, Computer control on and allowed): only then is an unbacked screen claim
-    // handed to it; on the web, or with it off, the operator's words are said as they are.
-    canOperate: () => host.computerScreenReady(),
+    // The voice loop is on (COWORK_VOICE_LOOP) and the computer can be used now (desktop, Computer control on and
+    // allowed): only then is an unbacked screen claim handed to it; otherwise the operator's words are said as they are.
+    canOperate: () => host.voiceLoop && host.computerScreenReady() === true,
     // Anton has an open question: only then may a bare yes go to it.
     antonAsking: () => tasksRef.current.some((t) => openNeeds(liveStepsRef.current[t.id]).length > 0),
     history: voiceHistoryRef.current,

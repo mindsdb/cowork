@@ -56,8 +56,15 @@ const SCREEN_CLAIM = /\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i have|i)\s+(?:
 /** Whether a line of the voice's says it did something on the screen. */
 export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '').trim());
 /* The owner's smoke test 3: "Can you refresh this page" got look_at_screen and "Refreshing the … page", and nothing
-   was refreshed. The operator's words that claim a screen action with no action called this exchange are not said: the
-   request goes to the computer as a goal (a refresh is the front window's reload, checked by its load). */
+   was refreshed. Only the voice loop (COWORK_VOICE_LOOP; canOperate) acts on it, and only on the operator's own action
+   in the first person ("I'm opening", "I clicked", "Refreshing the page") or a send ("It's sent."): "Here's…",
+   "X is open", "I found two emails", "Done." describe, they never start a task. With no action called this exchange, the request goes to the
+   computer as a goal; after a look (look_at_screen) nothing is started and the claim isn't said. */
+const OWN_VERB = '(?:showing|open(?:ed|ing)|click(?:ed|ing)|switch(?:ed|ing)|mov(?:ed|ing)|brought|bringing|pull(?:ed|ing)|navigat(?:ed|ing)|typ(?:ed|ing)|select(?:ed|ing)|creat(?:ed|ing)|scroll(?:ed|ing)|clos(?:ed|ing)|refresh(?:ed|ing)|reload(?:ed|ing)|sent|sending|press(?:ed|ing)|submitt(?:ed|ing)|post(?:ed|ing)|hit|launch(?:ed|ing))';
+const OWN_ACTION = new RegExp(`\\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i have|i)\\s+(?:now\\s+|just\\s+)?${OWN_VERB}\\b|^(?:(?:okay|ok|alright|all right|sure|great)[\\s,.!]+)?(?:refresh|reload|open|click|press|send|switch|scroll|typ|clos|navigat|select|mov|bring|pull|submit|post|launch)ing\\b|^(?:(?:okay|ok|alright|all right|great)[\\s,.!]+)?(?:(?:it(?:'|\u2019)?s|it was|message|that(?:'|\u2019)?s)\\s+)?(?:sent|submitted|posted)[\\s.!]*$`, 'i');
+/** Whether a line of the voice's says, in the first person, that it is doing or did something on the screen. */
+export const claimsOwnAction = (line) => OWN_ACTION.test(String(line || '').trim());
+const LOOKED = new Set(['look_at_screen', 'task_steps']);
 const BARE_CONFIRM = /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|alright|go ahead|do it|send(?: it)?|sent|submit(?: it)?|confirm(?:ed)?|press enter|hit enter|please|now|that|it)[\s,.!]*){1,4}$/i;
 const LOOKS_ONLY = new Set(['look_at_screen', 'task_steps', 'show_cowork']);
 /* The computer handed a request back as not screen work (the simple decider's not_screen, or Cowork named): the
@@ -146,10 +153,12 @@ export async function runOperator({
       // computer asked (its send waits on a yes) is said as that question, never as done.
       if (words && claimsScreenAction(words) && ran.length && ran.every((n) => n === 'ask_anton' || n === 'queue_for_anton')) return settle('I passed that to Anton.');
       if (words && claimsScreenAction(words) && asked.has('operate_computer')) return settle(asked.get('operate_computer'));
-      // Only where the computer can be used (canOperate; unset: as before, the tests' operator): on the web or with
-      // Computer control off, the words stand.
-      if (words && !acted && !narrated && claimsScreenAction(words) && (!canOperate || canOperate())) {
+      // Only in the voice loop where the computer can be used (canOperate; unset or false: the words stand, as
+      // they always did on the web, with Computer control off and with the loop off).
+      if (words && !acted && !narrated && canOperate?.() === true && claimsOwnAction(words)) {
         if (handedBack) return settle(NOT_SCREEN_ASK);
+        // After a look: never a task started from it ("what's on my screen?"), and never the claim said.
+        if (ran.some((n) => LOOKED.has(n))) return settle("I haven't done that yet.");
         const run = actions.operate_computer;
         if (!run) return settle("I haven't done that yet.");
         let result;
