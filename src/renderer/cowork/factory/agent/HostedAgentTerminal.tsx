@@ -22,6 +22,14 @@ import { useRunningPicks } from './useRunningPicks';
 import { useSessionEvents } from './useSessionEvents';
 import './agent-page.css';
 
+/* What the agent's process runs on, or ran on last, where its row knows: a
+   /model or /effort typed in the Terminal reaches the row, and never the
+   launch that desktop main holds. */
+function lastRanOn(row: InboxAgent | null | undefined): Partial<Pick<HostedAgentInfo, 'model' | 'effort' | 'ultracode'>> {
+  const ran = row?.runs_on ?? row?.pick;
+  return { ...(ran?.model && { model: ran.model }), ...(ran?.effort && { effort: ran.effort, ultracode: ran.ultracode === true }) };
+}
+
 /* One line above a hosted Claude Code agent's Terminal names the version, the
    picks, the folder and the branch a writer works on. Its info button holds
    the two notes about this Terminal, on hover or focus, and a click or a key
@@ -44,7 +52,7 @@ export function HostedAgentLine({ agent, branch, row, picksHeld = false, models,
   const folder = agentFolderLine(agent, homeDir, writesCode(agent.flowAgent) ? branch : null);
   const controls = agent.running && Boolean(row) && !picksHeld && restartingLine(t, name, agent) === null;
   /* The line ends with … where it is longer than its place, so what matters less comes last. */
-  const line = controls ? [modeLabel(agent, t), folder].filter(Boolean).join(' · ') : `${agentTopLine(agent, t)} · ${folder}`;
+  const line = controls ? [modeLabel(agent, t), folder].filter(Boolean).join(' · ') : `${agentTopLine({ ...agent, ...lastRanOn(row) }, t)} · ${folder}`;
   return <div className="factory-agent__line">
     {controls && <>
       <span className="factory-agent__line-part" title={t('agent.picks.harnessFixed', { agent: name })}>

@@ -53,6 +53,16 @@ describe("a running Claude Code agent's info line", () => {
     expect(text()).not.toContain('default mode');
   });
 
+  it('names what the process last ran on where the line is text, not a pick that still waits', () => {
+    const typed = { model: 'claude-haiku-5-5', effort: 'low', ultracode: true };
+    const view = render(line({ picksHeld: true, row: row({ pick: typed }) }));
+    expect(text()).toContain('Claude Code 2.1.355 · Haiku 5.5 · low · ultracode · default mode · /work');
+    view.rerender(line({ agent: { ...HOSTED, running: false }, row: row({ pick: SONNET_HIGH, runs_on: typed }) }));
+    expect(text()).toContain('Haiku 5.5 · low · ultracode');
+    view.rerender(line({ picksHeld: true, row: row({ pick: { model: null, effort: null } as never }) }));
+    expect(text()).toContain('Opus 5.5 · high · default mode');
+  });
+
   it("names the model the row says, as after /model in the Terminal", () => {
     render(line({ row: row({ pick: SONNET_HIGH }) }));
     expect(model()).toHaveAccessibleName('Build’s model: Sonnet 5.5');
