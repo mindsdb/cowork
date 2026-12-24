@@ -1204,9 +1204,8 @@
       "restartNow": "Restart now",
       "restartNowTitle": "Stops this turn, then {agent} goes on in the same conversation with these picks",
       "restartFailed": "Couldn’t restart {agent}. Try again.",
-      "waitingTurn": "restarts when this turn ends",
-      "waitingRest": "restarts when {agent} is at rest",
-      "waitingTitle": "{agent} still runs on {picks}. Cowork restarts it on your picks once it has no turn, question, background task or scheduled wakeup, and its Terminal holds no unsent text.",
+      "waitingTurn": "{agent} restarts on {picks} when this turn ends.",
+      "waitingRest": "{agent} restarts on {picks} once it has no open question, background task or scheduled wakeup, and no unsent text in its Terminal.",
       "restarting": "Restarting {agent} on your new picks."
     },
     "permissionModes": {

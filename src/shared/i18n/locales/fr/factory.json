@@ -1204,9 +1204,8 @@
       "restartNow": "Redémarrer maintenant",
       "restartNowTitle": "Arrête ce tour, puis {agent} continue dans la même conversation avec ces choix",
       "restartFailed": "Impossible de redémarrer {agent}. Réessayez.",
-      "waitingTurn": "redémarre à la fin de ce tour",
-      "waitingRest": "redémarre quand {agent} est au repos",
-      "waitingTitle": "{agent} s’exécute encore avec {picks}. Cowork le redémarre avec vos choix dès qu’il n’a plus de tour, de question, de tâche en arrière-plan ni de réveil programmé, et que son Terminal ne contient aucun texte non envoyé.",
+      "waitingTurn": "{agent} redémarre avec {picks} à la fin de ce tour.",
+      "waitingRest": "{agent} redémarre avec {picks} dès qu’il n’a plus de question ouverte, de tâche en arrière-plan ni de réveil programmé, et que son Terminal ne contient aucun texte non envoyé.",
       "restarting": "Redémarrage de {agent} avec vos nouveaux choix."
     },
     "permissionModes": {

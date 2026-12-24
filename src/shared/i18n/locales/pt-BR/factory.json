@@ -1204,9 +1204,8 @@
       "restartNow": "Reiniciar agora",
       "restartNowTitle": "Interrompe este turno e depois {agent} continua na mesma conversa com estas escolhas",
       "restartFailed": "Não foi possível reiniciar {agent}. Tente de novo.",
-      "waitingTurn": "reinicia quando este turno terminar",
-      "waitingRest": "reinicia quando {agent} estiver em repouso",
-      "waitingTitle": "{agent} ainda está em execução com {picks}. O Cowork o reinicia com suas escolhas quando não houver turno, pergunta, tarefa em segundo plano nem ativação agendada, e o Terminal não tiver texto não enviado.",
+      "waitingTurn": "{agent} reinicia com {picks} quando este turno terminar.",
+      "waitingRest": "{agent} reinicia com {picks} quando não houver pergunta aberta, tarefa em segundo plano nem ativação agendada, e o Terminal não tiver texto não enviado.",
       "restarting": "Reiniciando {agent} com suas novas escolhas."
     },
     "permissionModes": {

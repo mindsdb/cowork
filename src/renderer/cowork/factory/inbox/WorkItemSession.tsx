@@ -44,7 +44,7 @@ import { agentFolderLine, openFactoryAgentTerminal, restartingLine } from '../ag
 import { EngineAgentChat, EngineAgentRecordsDeleted } from '../agent/EngineAgentChat';
 import { HostedAgentChat } from '../agent/HostedAgentChat';
 import { HostedAgentComposer } from '../agent/HostedAgentComposer';
-import { HostedAgentLine, TrustStep } from '../agent/HostedAgentTerminal';
+import { HostedAgentLine, TrustStep, WaitingRestart } from '../agent/HostedAgentTerminal';
 import { useKeptTerminal } from '../agent/keptTerminals';
 import { agentExit } from '../agent/agentExit';
 import { tookHeldGo } from '../agent/sessionEvents';
@@ -247,6 +247,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
         <StartLine text={pickHint} />
       </div>}
       {restarting !== null && <p className="factory-agent__note" role="status">{restarting}</p>}
+      <WaitingRestart agent={hosted} row={agent} />
       {untypedGo !== null && !prompted && <div className="factory-agent__pick-hint">
         <p className="factory-agent__note" role="status">{t('agent.planGoNotTyped', { agent: title })}</p>
         <StartLine text={untypedGo} />

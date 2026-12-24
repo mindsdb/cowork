@@ -385,7 +385,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           </>}
       </TabPanel>}
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
-        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible}
+        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} row={row} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible}
           projectId={projectId ?? null} />}
         {!hosted && registry === 'loading' && <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}

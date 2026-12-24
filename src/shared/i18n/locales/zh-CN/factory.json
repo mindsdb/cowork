@@ -1204,9 +1204,8 @@
       "restartNow": "立即重启",
       "restartNowTitle": "停止本轮，然后 {agent} 以这些选择在同一对话中继续",
       "restartFailed": "无法重启 {agent}。请重试。",
-      "waitingTurn": "本轮结束时重启",
-      "waitingRest": "{agent} 空闲时重启",
-      "waitingTitle": "{agent} 仍以 {picks} 运行。当它没有进行中的轮次、问题、后台任务或预定唤醒，且终端中没有未发送的文本时，Cowork 会以你的选择重启它。",
+      "waitingTurn": "本轮结束时，{agent} 会以 {picks} 重启。",
+      "waitingRest": "当 {agent} 没有未回答的问题、后台任务或预定唤醒，且其终端中没有未发送的文本时，会以 {picks} 重启。",
       "restarting": "正在以你的新选择重启 {agent}。"
     },
     "permissionModes": {

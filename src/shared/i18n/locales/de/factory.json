@@ -1204,9 +1204,8 @@
       "restartNow": "Jetzt neu starten",
       "restartNowTitle": "Stoppt diesen Zug, dann macht {agent} in derselben Unterhaltung mit dieser Auswahl weiter",
       "restartFailed": "{agent} konnte nicht neu gestartet werden. Versuchen Sie es erneut.",
-      "waitingTurn": "startet neu, wenn dieser Zug endet",
-      "waitingRest": "startet neu, wenn {agent} ruht",
-      "waitingTitle": "{agent} läuft noch mit {picks}. Cowork startet {agent} mit Ihrer Auswahl neu, sobald kein Zug, keine Frage, keine Hintergrundaufgabe und kein geplantes Aufwachen mehr offen ist und das Terminal keinen ungesendeten Text enthält.",
+      "waitingTurn": "{agent} startet mit {picks} neu, wenn dieser Zug endet.",
+      "waitingRest": "{agent} startet mit {picks} neu, sobald keine Frage, keine Hintergrundaufgabe und kein geplantes Aufwachen mehr offen ist und das Terminal keinen ungesendeten Text enthält.",
       "restarting": "{agent} wird mit Ihrer neuen Auswahl neu gestartet."
     },
     "permissionModes": {

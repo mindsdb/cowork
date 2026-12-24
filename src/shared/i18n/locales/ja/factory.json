@@ -1268,9 +1268,8 @@
       "restartNow": "今すぐ再起動",
       "restartNowTitle": "このターンを停止し、{agent}は同じ会話をこの選択で続けます",
       "restartFailed": "{agent}を再起動できませんでした。もう一度お試しください。",
-      "waitingTurn": "このターンの終了時に再起動",
-      "waitingRest": "{agent}の待機時に再起動",
-      "waitingTitle": "{agent}はまだ{picks}で実行中です。ターン、質問、バックグラウンドタスク、予定された起動がなくなり、ターミナルに未送信のテキストがなくなると、Coworkが選択した内容で再起動します。",
+      "waitingTurn": "このターンが終わると、{agent}は{picks}で再起動します。",
+      "waitingRest": "未回答の質問、バックグラウンドタスク、予定された起動がなくなり、ターミナルに未送信のテキストがなくなると、{agent}は{picks}で再起動します。",
       "restarting": "{agent}を新しい選択で再起動しています。"
     },
     "permissionModes": {

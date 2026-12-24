@@ -1268,9 +1268,8 @@
       "restartNow": "지금 다시 시작",
       "restartNowTitle": "이번 차례를 중지한 다음 {agent}이(가) 같은 대화에서 이 선택으로 계속합니다",
       "restartFailed": "{agent}을(를) 다시 시작하지 못했습니다. 다시 시도하세요.",
-      "waitingTurn": "이번 차례가 끝나면 다시 시작",
-      "waitingRest": "{agent}이(가) 쉬는 상태가 되면 다시 시작",
-      "waitingTitle": "{agent}은(는) 아직 {picks}(으)로 실행 중입니다. 진행 중인 차례, 질문, 백그라운드 작업, 예약된 깨우기가 없고 터미널에 보내지 않은 텍스트가 없으면 Cowork가 선택한 설정으로 다시 시작합니다.",
+      "waitingTurn": "이번 차례가 끝나면 {agent}이(가) {picks}(으)로 다시 시작합니다.",
+      "waitingRest": "열린 질문, 백그라운드 작업, 예약된 깨우기가 없고 터미널에 보내지 않은 텍스트가 없으면 {agent}이(가) {picks}(으)로 다시 시작합니다.",
       "restarting": "{agent}을(를) 새 선택으로 다시 시작하는 중입니다."
     },
     "permissionModes": {

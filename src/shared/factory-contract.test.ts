@@ -1736,7 +1736,7 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
       '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation),',
-      '    set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "start_line_without_plugin", "worktree_resources"}',
+      '    set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "permission_pick_holds", "start_line_without_plugin", "worktree_resources"}',
       '    and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
       '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude], relaunch_fields]))',

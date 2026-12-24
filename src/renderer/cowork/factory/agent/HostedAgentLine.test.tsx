@@ -12,7 +12,7 @@ vi.mock('../../api', async importActual => ({ ...await importActual<typeof impor
 import { authFetch } from '../../api';
 import { agent } from '../inbox/inboxFixtures';
 import type { InboxAgent } from '../inbox/inboxModel';
-import { HostedAgentLine } from './HostedAgentTerminal';
+import { HostedAgentLine, WaitingRestart } from './HostedAgentTerminal';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 const HOSTED: HostedAgentInfo = {
@@ -41,7 +41,7 @@ beforeEach(() => {
 describe("a running Claude Code agent's info line", () => {
   it('names the harness as text, and the model and effort as controls, then the mode and the folder', () => {
     render(line());
-    expect(text()).toContain('Claude Code 2.1.355·Opus 5.5·High·default mode·/work');
+    expect(text()).toContain('Claude Code 2.1.355·Opus 5.5·High·default mode · /work');
     expect(model()).toHaveAccessibleName('Build’s model: Opus 5.5');
     expect(effort()).toHaveAccessibleName('Build’s effort: High');
     expect(screen.queryByRole('button', { name: /Claude Code/ })).toBeNull();
@@ -49,7 +49,7 @@ describe("a running Claude Code agent's info line", () => {
 
   it('names the mode the agent is in now over the one it started in', () => {
     render(line({ agent: { ...HOSTED, currentMode: 'auto' } }));
-    expect(text()).toContain('·auto mode·');
+    expect(text()).toContain('·auto mode · /work');
     expect(text()).not.toContain('default mode');
   });
 
@@ -67,8 +67,8 @@ describe("a running Claude Code agent's info line", () => {
     expect(text()).toContain('Claude Code 2.1.355 · Opus 5.5 · high · default mode · /work');
   });
 
-  it('says before a model pick that the next turn reads the conversation again, saves the pick at once, and says what still runs', async () => {
-    const view = render(line());
+  it('says before a model pick that the next turn reads the conversation again, and saves the pick at once', async () => {
+    render(line());
     await userEvent.click(model());
     const menu = screen.getByRole('dialog', { name: 'Build’s model' });
     expect(within(menu).getByText('On another model, Build’s next turn reads the whole conversation again.')).toBeVisible();
@@ -79,14 +79,6 @@ describe("a running Claude Code agent's info line", () => {
     await settle();
     expect(bodies()).toEqual([SONNET_HIGH]);
     expect(model()).toHaveAccessibleName('Build’s model: Sonnet 5.5');
-    const waits = screen.getByText('restarts when this turn ends');
-    expect(waits).toHaveAttribute('title', expect.stringContaining('Build still runs on Opus 5.5 · High.'));
-    /* The row then says the same, and once the turn ended with a question open, that Build isn't at rest. */
-    view.rerender(line({ row: row({ pick: SONNET_HIGH, runs_on: OPUS_HIGH, state: 'idle' }) }));
-    expect(screen.getByText('restarts when Build is at rest')).toBeInTheDocument();
-    /* The new process runs on the pick. */
-    view.rerender(line({ agent: { ...HOSTED, launchSeq: 44 }, row: row({ pick: SONNET_HIGH, launch_seq: 44 }) }));
-    expect(screen.queryByText(/^restarts when/)).toBeNull();
     /* Nothing restarted on its own from here: the window's asker does that. */
     expect(host.restartForPicks).not.toHaveBeenCalled();
   });
@@ -132,5 +124,17 @@ describe("a running Claude Code agent's info line", () => {
     await userEvent.click(restart());
     await settle();
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t restart Build. Try again.');
+  });
+
+  it('says what the agent restarts on and when, until its process runs on the pick', () => {
+    const waiting = (fields: Partial<InboxAgent>, hosted: HostedAgentInfo = HOSTED) => <WaitingRestart agent={hosted} row={row({ pick: SONNET_HIGH, runs_on: OPUS_HIGH, ...fields })} />;
+    const view = render(waiting({ state: 'working' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Build restarts on Sonnet 5.5 · High when this turn ends.');
+    view.rerender(waiting({ state: 'idle' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Build restarts on Sonnet 5.5 · High once it has no open question, background task or scheduled wakeup, and no unsent text in its Terminal.');
+    for (const none of [waiting({ runs_on: null }), waiting({}, { ...HOSTED, picksRestart: true }), waiting({}, { ...HOSTED, running: false })]) {
+      view.rerender(none);
+      expect(screen.queryByRole('status')).toBeNull();
+    }
   });
 });

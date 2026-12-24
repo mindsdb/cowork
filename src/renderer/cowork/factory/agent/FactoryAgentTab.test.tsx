@@ -1582,7 +1582,7 @@ describe("a hosted Claude Code agent's page", () => {
     const branched = inboxWith(snapshot({ work_items: [{ ...item, branch: 'fix/flaky-login' }], sessions: [agentRow] }));
     render(<FactoryAgentTab {...props} inbox={branched} receipt={startWork} section="terminal" />);
     const line = (await screen.findByRole('button', { name: 'About this Terminal' })).closest('.factory-agent__line')!;
-    expect(line).toHaveTextContent(/·\/Users\/me\/\.cowork\/worktrees\/wt_1 \(abc1234\)Background/);
+    expect(line).toHaveTextContent(/ · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(abc1234\)Background/);
   });
 
   it("names the version, picks, folder and a writer's branch on one line, with both notes behind its info button", async () => {
@@ -1594,7 +1594,7 @@ describe("a hosted Claude Code agent's page", () => {
     );
     expect(about).toHaveClass('btn', 'subtle', 'sm', 'icon');
     const line = about.closest('.factory-agent__line')!;
-    expect(line).toHaveTextContent(/^Claude Code 2\.1\.322·Opus 5\.5·High·plan mode·\/Users\/me\/\.cowork\/worktrees\/wt_1 \(fix\/flaky-login\)Background/);
+    expect(line).toHaveTextContent(/^Claude Code 2\.1\.322·Opus 5\.5·High·plan mode · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(fix\/flaky-login\)Background/);
     expect(screen.getAllByText(/Background sessions are off/).every(node => node.closest('[hidden]'))).toBe(true);
     /* The line sits above the cards and the Terminal. */
     expect(line.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

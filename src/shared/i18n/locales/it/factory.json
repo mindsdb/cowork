@@ -1204,9 +1204,8 @@
       "restartNow": "Riavvia ora",
       "restartNowTitle": "Ferma questo turno, poi {agent} prosegue nella stessa conversazione con queste scelte",
       "restartFailed": "Impossibile riavviare {agent}. Riprova.",
-      "waitingTurn": "si riavvia alla fine di questo turno",
-      "waitingRest": "si riavvia quando {agent} è a riposo",
-      "waitingTitle": "{agent} è ancora in esecuzione con {picks}. Cowork lo riavvia con le tue scelte quando non ha più turni, domande, attività in background o risvegli programmati e il suo Terminale non contiene testo non inviato.",
+      "waitingTurn": "{agent} si riavvia con {picks} alla fine di questo turno.",
+      "waitingRest": "{agent} si riavvia con {picks} quando non ha più domande aperte, attività in background o risvegli programmati e il suo Terminale non contiene testo non inviato.",
       "restarting": "Riavvio di {agent} con le tue nuove scelte."
     },
     "permissionModes": {

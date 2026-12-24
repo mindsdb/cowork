@@ -29,8 +29,7 @@ import './agent-page.css';
    Terminal (HostedAgentTerminal). The line keeps to one line and ends with …
    when it is longer, with the info button at its end; hover shows it whole. */
 /* While a Claude Code agent runs, its model and effort are controls
-   (InfoLinePicks) that show its picks, and a note says what still runs while
-   a pick waits. A running coordinator keeps its picks (`picksHeld`), so its
+   (InfoLinePicks) that show its picks. A running coordinator keeps its picks (`picksHeld`), so its
    line stays text, as a stopped agent's does. */
 export function HostedAgentLine({ agent, branch, row, picksHeld = false, models, modelMeta }: StartCatalog & {
   agent: HostedAgentInfo; branch?: string | null; row?: InboxAgent | null; picksHeld?: boolean;
@@ -43,9 +42,8 @@ export function HostedAgentLine({ agent, branch, row, picksHeld = false, models,
   const notes = `${t('agent.backgroundOff')} ${t('agent.messagesUnchecked')}`;
   const folder = agentFolderLine(agent, homeDir, writesCode(agent.flowAgent) ? branch : null);
   const controls = agent.running && Boolean(row) && !picksHeld && restartingLine(t, name, agent) === null;
-  const mode = modeLabel(agent, t);
-  const line = controls ? folder : `${agentTopLine(agent, t)} · ${folder}`;
-  const working = row?.state !== 'idle';
+  /* The line ends with … where it is longer than its place, so what matters less comes last. */
+  const line = controls ? [modeLabel(agent, t), folder].filter(Boolean).join(' · ') : `${agentTopLine(agent, t)} · ${folder}`;
   return <div className="factory-agent__line">
     {controls && <>
       <span className="factory-agent__line-part" title={t('agent.picks.harnessFixed', { agent: name })}>
@@ -53,13 +51,6 @@ export function HostedAgentLine({ agent, branch, row, picksHeld = false, models,
       </span>
       <span aria-hidden>·</span>
       <InfoLinePicks agentName={name} picks={picks} models={models} modelMeta={modelMeta} />
-      {mode && <><span aria-hidden>·</span><span className="factory-agent__line-part">{mode}</span></>}
-      <span aria-hidden>·</span>
-    </>}
-    {controls && picks.runsOn && <>
-      <span role="status" className="factory-agent__line-part" title={t('agent.picks.waitingTitle', { agent: name, picks: picksText(picks.runsOn, t) })}>
-        {t(working ? 'agent.picks.waitingTurn' : 'agent.picks.waitingRest', { agent: name })}
-      </span>
       <span aria-hidden>·</span>
     </>}
     <span className="factory-agent__line-text" title={line}>{line}</span>
@@ -71,6 +62,17 @@ export function HostedAgentLine({ agent, branch, row, picksHeld = false, models,
     </Tooltip>
     <span id={notesId} hidden>{notes}</span>
   </div>;
+}
+
+/* Beside a running Claude Code agent's Terminal while a saved pick waits for
+   the agent's next start (InboxAgent.runs_on): what it restarts on, and when. */
+export function WaitingRestart({ agent, row }: { agent: HostedAgentInfo | null | undefined; row: InboxAgent | null | undefined }) {
+  const { t } = useTranslation('factory');
+  if (!agent?.running || agent.picksRestart || agent.planRestart || !row?.runs_on || !row.pick) return null;
+  const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
+  return <p className="factory-agent__note" role="status">
+    {t(row.state === 'idle' ? 'agent.picks.waitingRest' : 'agent.picks.waitingTurn', { agent: name, picks: picksText(row.pick, t) })}
+  </p>;
 }
 
 /* The trust line, by why Codex didn't run Cowork's hooks or what they can't
@@ -138,8 +140,8 @@ function UntypedPlanGo({ agent, line }: { agent: string; line: string }) {
 /* `startAgain`: the trust step's Start or Resume, given while the agent's tab
    shows its trust step, which an ended agent no longer offers. The tab holds
    it, so a pending click outlives this Terminal while the tab is hidden. */
-export function HostedAgentTerminal({ agent, startAgain, focused, projectId = null }: {
-  agent: HostedAgentInfo; startAgain?: Relaunch; focused?: boolean;
+export function HostedAgentTerminal({ agent, row, startAgain, focused, projectId = null }: {
+  agent: HostedAgentInfo; row?: InboxAgent | null; startAgain?: Relaunch; focused?: boolean;
   /* The agent's project, whose Library stores the images pasted or dropped
      into its Terminal; null while the page doesn't know it. */
   projectId?: string | null;
@@ -174,6 +176,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused, projectId = nu
     {/* The picker shows only while Codex runs. */}
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
     {restarting !== null && <p className="factory-agent__note" role="status">{restarting}</p>}
+    <WaitingRestart agent={agent} row={row} />
     {untypedGo !== null && !prompted && <UntypedPlanGo agent={name} line={untypedGo} />}
     {agent.projectSkillsOff && <p className="factory-agent__top-line">{t('agent.messagesUnchecked')}</p>}
     {(codex || agent.setupOutput) && <div className="factory-agent__lines">
