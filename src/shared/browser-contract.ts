@@ -139,6 +139,8 @@ export interface PageElement {
   value?: string;
   /** A secret field (password, one-time code, card): its value is never sent. */
   value_hidden?: true;
+  /** A text field's picks shown beside it ("Krasnodar (KRR)" in a "From" field that takes several airports). */
+  chosen?: string[];
   type?: 'password';
   checked?: boolean;
   disabled?: true;

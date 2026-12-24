@@ -502,7 +502,63 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return text;
   };
 
+  /* A multi-value field (several airports in "From") shows its picks as list
+     items beside its input: in the nearest of its parents, up to CHIP_DEPTH
+     up, that holds list items and no other text field. */
+  const CHIP_DEPTH = 3;
+  const MAX_CHIPS = 5;
+  const CHIP_CHARS = 80;
+  const textField = (el: Element): boolean =>
+    tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !NOT_TEXT_INPUTS.has(inputType(el)));
+  const textFieldsIn = (el: Element): Element[] => Array.from(el.querySelectorAll('input, textarea')).filter(textField);
+  const chipsBoxOf = (field: Element): Element | null => {
+    let around = field.parentElement;
+    for (let depth = 0; around && depth < CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      if (textFieldsIn(around).length > 1) return null;
+      if (around.querySelector('[role="listitem"]')) return around;
+    }
+    return null;
+  };
+  /* A pick's words, without its remove button. */
+  const chipText = (item: Element): string => {
+    let text = '';
+    const walk = (node: Node) => {
+      if (node.nodeType === 3) text += ` ${node.textContent || ''}`;
+      if (node.nodeType !== 1 || roleOf(node as Element) === 'button' || hiddenPart(node as Element)) return;
+      node.childNodes.forEach(walk);
+    };
+    item.childNodes.forEach(walk);
+    return clean(text, CHIP_CHARS);
+  };
+  const chipsOf = (field: Element): string[] => {
+    const box = chipsBoxOf(field);
+    if (!box) return [];
+    return Array.from(box.querySelectorAll('[role="listitem"]'))
+      .filter((item) => !item.contains(field))
+      .map(chipText)
+      .filter(Boolean)
+      .slice(0, MAX_CHIPS);
+  };
+  /* The pick a button inside a field's pick belongs to, so two "Remove value" buttons differ. */
+  const chipOfButton = (button: Element): string => {
+    const item = button.closest('[role="listitem"]');
+    if (!item) return '';
+    let around = item.parentElement;
+    for (let depth = 0; around && depth <= CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      const fields = textFieldsIn(around);
+      if (fields.length > 1) return '';
+      if (fields.length === 1) return chipsBoxOf(fields[0])?.contains(item) ? chipText(item) : '';
+    }
+    return '';
+  };
+
   const nameOf = (el: Element, role: string): string => {
+    const own = ownNameOf(el, role);
+    const chip = role === 'button' ? chipOfButton(el) : '';
+    return chip && !own.includes(chip) ? clean(`${own}: ${chip}`, 120) : own;
+  };
+
+  const ownNameOf = (el: Element, role: string): string => {
     const aria = clean(el.getAttribute('aria-label'), 120);
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
@@ -637,6 +693,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     } else if (tag === 'textarea' || (tag === 'input' && role !== 'button' && role !== 'checkbox' && role !== 'radio')) {
       const value = (el as HTMLInputElement).value;
       if (value) entry.value = value.slice(0, MAX_VALUE_CHARS);
+      const chosen = textField(el) ? chipsOf(el) : [];
+      if (chosen.length) entry.chosen = chosen;
     } else if (editable(el)) {
       const value = clean(el.textContent, MAX_VALUE_CHARS);
       if (value) entry.value = value;

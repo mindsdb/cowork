@@ -331,6 +331,23 @@ describe('the isolated-world page read', () => {
     expect(JSON.stringify(page)).not.toContain('hunter2');
   });
 
+  it('lists the picks a multi-value field shows beside its input, and names each remove button after its pick', () => {
+    const pick = (text: string) => `<div role="listitem"><div>${text}</div><div role="button" data-box aria-label="Remove value"></div></div>`;
+    document.body.innerHTML = `<form>
+      <div class="field"><div><div role="list">${pick('Krasnodar (KRR)')}${pick('Berlin (BER)')}</div>
+        <input data-box role="combobox" aria-label="Origin location"></div></div>
+      <div class="field"><div><input data-box role="combobox" aria-label="Destination"></div></div>
+      <div role="list">${pick('Shared')}</div>
+    </form>`;
+    layout();
+    const page = snapshot(freshWorld());
+    const named = (name: string) => page.elements.find((e) => e.name === name);
+    expect(named('Origin location')?.chosen).toEqual(['Krasnodar (KRR)', 'Berlin (BER)']);
+    expect(named('Destination')?.chosen).toBeUndefined();
+    expect(page.elements.filter((e) => e.role === 'button').map((e) => e.name))
+      .toEqual(['Remove value: Krasnodar (KRR)', 'Remove value: Berlin (BER)', 'Remove value']);
+  });
+
   it('reads an ordinary field up to 200 characters', () => {
     document.body.innerHTML = `<textarea data-box aria-label="Note">${'n'.repeat(450)}</textarea><div data-box contenteditable aria-label="Editor">${'e'.repeat(450)}</div>`;
     layout();

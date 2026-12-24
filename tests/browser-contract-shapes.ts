@@ -73,6 +73,7 @@ const elementShape = shape(
   {
     value: nullable(str),
     value_hidden: bool,
+    chosen: list(str),
     type: str,
     checked: nullable(bool),
     disabled: bool,
