@@ -457,9 +457,11 @@ const SCROLLED_QUIET_MS = 1_000;
    loses the click to the day that slides in. */
 const STILL_RECHECK_MS = 100;
 const STILL_READS = 10;
-/* Wheel rounds a step spends on the page, then on a block, before the
-   page scrolls the element in itself. */
+/* Wheel rounds a step spends on the page before the page scrolls the
+   element in itself. */
 const WHEEL_ROUNDS = 3;
+/* After a scroll, times the step aims again when the element moved while the mouse went to it. */
+const AIM_AGAIN = 2;
 /* After typing into a field that offers suggestions, how often and how many
    times the step reads them again, waiting for the list to change: 3 s. */
 const SUGGESTIONS_RECHECK_MS = 150;
@@ -815,7 +817,11 @@ async function untilSuggestionsChange(host: StepHost, id: number, before: string
    reads the element until its box holds still, and returns the last read. */
 async function afterScroll(host: StepHost, id: number): Promise<LocateResult> {
   await host.page.quiet(SCROLLED_QUIET_MS);
-  let located = await host.page.locate(id, false);
+  return untilStill(host, id, await host.page.locate(id, false));
+}
+
+/* Reads element `id` from `located` on until its box is the same twice in a row, at most STILL_READS times. */
+async function untilStill(host: StepHost, id: number, located: LocateResult): Promise<LocateResult> {
   for (let read = 0; read < STILL_READS && located.found; read += 1) {
     await host.pacing.sleep(STILL_RECHECK_MS);
     const now = await host.page.locate(id, false);
@@ -829,20 +835,14 @@ function sameBox(a: Box, b: Box): boolean {
   return Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
 }
 
-/* Which side of the block's part in view the element's centre is on, along
-   the block's axis: -1 before it, 1 past it. */
-function sideOf(box: Box, scroller: { box: Box; axis: 'x' | 'y' }): number {
-  const [at, from, size] = scroller.axis === 'x'
-    ? [box.x + box.width / 2, scroller.box.x, scroller.box.width]
-    : [box.y + box.height / 2, scroller.box.y, scroller.box.height];
-  return Math.sign(at - (from + size / 2));
-}
-
 /* A point inside the element, scrolled into view first. The scroll is wheel
    ticks as a person scrolls: over the page for an element past the page's
-   edge, then over the block that cuts it off (a strip of months, a filter
-   list), at most a block's view at a time. When a wheel leaves the block
-   still or carries the element past it, the page scrolls it in itself. */
+   edge, then once over the block that cuts it off (a strip of months, a filter
+   list), at most a block's view. An element still out of view is scrolled in
+   by the page itself: a second wheel over a block that still slides, or that
+   snaps to its own stops (a strip of months), would carry it past. After a
+   scroll the point is checked again once the mouse is there, since such a
+   block can still snap. */
 async function elementPoint(
   host: StepHost, input: AgentInput, id: number, refuseCovered = false, centreCovered = refuseCovered,
 ): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
@@ -857,7 +857,7 @@ async function elementPoint(
     await host.pacing.sleep(150);
     located = await host.page.locate(id, false);
   }
-  for (let round = 0; round < WHEEL_ROUNDS && located.found && outOfView(located) && located.scroller; round += 1) {
+  if (located.found && outOfView(located) && located.scroller) {
     const { box, scroller } = located;
     const block = scroller.box;
     const center = { x: block.x + block.width / 2, y: block.y + block.height / 2 };
@@ -867,11 +867,7 @@ async function elementPoint(
       : { x: 0, y: reach(box.y + box.height / 2 - center.y, block.height) };
     await input.wheel(center, delta.x, delta.y);
     scrolled = true;
-    await host.pacing.sleep(150);
-    const before = located;
-    located = await host.page.locate(id, false);
-    if (!located.found || !outOfView(located)) break;
-    if (sameBox(located.box, before.box) || sideOf(located.box, scroller) !== sideOf(before.box, scroller)) break;
+    located = await untilStill(host, id, await host.page.locate(id, false));
   }
   if (located.found && located.shown && !located.inViewport) {
     located = await host.page.locate(id, true);
@@ -884,8 +880,24 @@ async function elementPoint(
     await host.page.locate(id, true);
     located = await afterScroll(host, id);
   }
+  let aimed = await pointIn(host, id, located, refuseCovered);
+  for (let again = 0; scrolled && again < AIM_AGAIN; again += 1) {
+    await input.moveTo(aimed.at);
+    const now = await host.page.locate(id, false);
+    if (!now.found || sameBox(now.box, aimed.located.box)) break;
+    aimed = await pointIn(host, id, now, refuseCovered);
+  }
+  return aimed;
+}
+
+/* A point inside element `id` as `located` reads it, or the refusal when the step can't press it there. */
+async function pointIn(
+  host: StepHost, id: number, located: LocateResult, refuseCovered: boolean,
+): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
+  // Still past a block's edge after the scrolls: what the hit test finds there is whatever lies under the block.
+  if (!located.inViewport && located.scroller) throw stale(id, 'is outside the view');
   if (refuseCovered && located.covered) {
     // A point of the box inside the view; only a control there gets named (a button on a panel).
     const { box, viewport } = located;

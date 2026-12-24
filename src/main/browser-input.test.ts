@@ -560,38 +560,55 @@ describe('runStep', () => {
     // A strip of months 600 px wide in view; the day sits past its right edge.
     const strip = { box: { x: 100, y: 300, width: 600, height: 200 }, axis: 'x' as const };
     const day = (x: number) => located({ box: { x, y: 380, width: 40, height: 40 }, inViewport: false, scroller: strip });
+    const shown = located({ box: { x: 500, y: 380, width: 40, height: 40 } });
     const wheels = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseWheel');
+    const pressed = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed');
 
-    it('turns the wheel over the strip along its edge, a strip at a time, never at the centre of the screen', async () => {
-      const locate = vi.fn()
-        .mockResolvedValueOnce(day(1800))
-        .mockResolvedValueOnce(day(1300))
-        .mockResolvedValue(located({ box: { x: 500, y: 380, width: 40, height: 40 } }));
+    it('turns the wheel once over the strip along its edge, a strip at most, never at the centre of the screen', async () => {
+      const locate = vi.fn().mockResolvedValueOnce(day(900)).mockResolvedValue(shown);
       const { dbg, stepHost } = host({ locate });
       await runStep(stepHost, step({ action: 'click', element: 4 }));
       const sent = wheels(dbg.sent);
       expect(sent.every((e) => e.x === 400 && e.y === 400 && e.deltaY === 0)).toBe(true);
-      expect(sent.reduce((sum, e) => sum + Number(e.deltaX), 0)).toBeCloseTo(600 + 600);
+      expect(sent.reduce((sum, e) => sum + Number(e.deltaX), 0)).toBeCloseTo(520);
       expect(locate).not.toHaveBeenCalledWith(4, true);
-      expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(true);
+      expect(pressed(dbg.sent)).toMatchObject({ x: 520, y: 400 });
     });
 
-    it.each([
-      ['carried it past the strip', day(-300)],
-      ['left the strip still', day(1800)],
-    ])('has the page scroll it in when the wheel %s', async (_what, after) => {
-      let reads = 0;
+    it('has the page scroll it in when one wheel did not bring it in, with no second wheel over the strip', async () => {
       let revealed = false;
       const locate = vi.fn(async (_id: number, reveal: boolean) => {
         revealed ||= reveal;
-        reads += 1;
-        if (revealed) return located();
-        return reads === 1 ? day(1800) : after;
+        return revealed ? shown : day(1800);
       });
       const { dbg, stepHost } = host({ locate });
       await runStep(stepHost, step({ action: 'click', element: 4 }));
-      expect(wheels(dbg.sent).length).toBeGreaterThan(0);
-      expect(locate).toHaveBeenNthCalledWith(3, 4, true);
+      expect(wheels(dbg.sent).reduce((sum, e) => sum + Number(e.deltaX), 0)).toBeCloseTo(600);
+      expect(locate).toHaveBeenCalledWith(4, true);
+      expect(pressed(dbg.sent)).toMatchObject({ x: 520, y: 400 });
+    });
+
+    it('refuses a day still past the strip\'s edge as outside the view, not covered by what lies under the strip', async () => {
+      const { dbg, stepHost } = host({ locate: vi.fn(async () => ({ ...day(40), covered: true })) });
+      await expect(runStep(stepHost, step({ action: 'click', element: 4 }))).rejects.toMatchObject({
+        code: 'stale_element', message: 'element 4 is outside the view',
+      });
+      expect(pressed(dbg.sent)).toBeUndefined();
+    });
+
+    it('aims again when the strip snaps to its own stop while the mouse goes to the day', async () => {
+      // As Google's months: once the scroll ends, the strip jumps to a whole month and the day moves 144 px left.
+      let revealed = false;
+      let afterReveal = 0;
+      const locate = vi.fn(async (_id: number, reveal: boolean) => {
+        revealed ||= reveal;
+        if (!revealed) return day(1800);
+        afterReveal += 1;
+        return located({ box: { x: afterReveal <= 3 ? 500 : 356, y: 380, width: 40, height: 40 } });
+      });
+      const { dbg, stepHost } = host({ locate });
+      await runStep(stepHost, step({ action: 'click', element: 4 }));
+      expect(pressed(dbg.sent)).toMatchObject({ x: 376, y: 400 });
     });
   });
 
