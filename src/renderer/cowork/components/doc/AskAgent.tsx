@@ -3,12 +3,17 @@
 // (`target.mode` 'comment') is written in the same box, in the inbox's words.
 import { useState } from 'react';
 import FloatPanel from './FloatPanel';
+import type { AnchorRect } from './menuOps';
 import { useTranslation } from '../../../lib/i18n';
 
 // Where the box goes when its block could not be measured.
 const FALLBACK_RECT = { top: 120, left: 120, bottom: 140, width: 0 };
 
-export default function AskAgent({ target, onSubmit, onCancel }) {
+export default function AskAgent({ target, onSubmit, onCancel }: {
+  target: { mode: 'comment' | 'write' | 'edit'; rect?: AnchorRect; quote?: string };
+  onSubmit: (request: string) => void;
+  onCancel: () => void;
+}) {
   const { t } = useTranslation('docs');
   const { t: tArtifacts } = useTranslation('artifacts');
   const [text, setText] = useState('');

@@ -1,7 +1,7 @@
 // The options menu beside a block, decided without React: which options it
 // offers, and what each does. BlockGutter draws it, with the icons.
-import { CALLOUT_TONES, TURN_INTO } from './canvasOps';
-import { isTextBlock, newId } from './docModel';
+import { CALLOUT_TONES, TURN_INTO } from './menuOps';
+import { type DocBlock, isTextBlock, newId } from './blockIdentity';
 import { sharedTranslator } from '../../../lib/i18n';
 
 const tr = sharedTranslator('docs');
@@ -12,7 +12,7 @@ const tr = sharedTranslator('docs');
  * with `canAsk`) to open "Edit with agent" on it, or `copy` (offered only with
  * `canCopy`) to copy it as Markdown. `{ divider: true }` between groups.
  */
-export function blockMenu(blocks, i, { canAsk = false, canCopy = false } = {}) {
+export function blockMenu(blocks: DocBlock[], i: number, { canAsk = false, canCopy = false } = {}) {
   const b = blocks[i];
   const items = [];
   if (isTextBlock(b)) {

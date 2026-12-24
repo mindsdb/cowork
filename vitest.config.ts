@@ -129,16 +129,18 @@ export default defineConfig({
         // goes, a chart's scale and marks, and which artifacts open as docs
         // (and as which page outside the app).
         'src/renderer/cowork/components/doc/canvasOps.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/menuOps.ts': { statements: 100, branches: 100 },
         'src/renderer/cowork/components/doc/chartGeometry.js': { statements: 100, branches: 95 },
         'src/renderer/cowork/components/doc/docArtifact.ts': { statements: 100, branches: 100 },
         // The block menu's options, as data: a slip there copies, moves or
         // deletes the wrong block, which nothing on screen flags.
-        'src/renderer/cowork/components/doc/blockMenu.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/blockMenu.ts': { statements: 100, branches: 100 },
         // The doc's op engine and its escaping, and the write queue. Their
         // failures are silent: a block shown twice, an edit dropped while
         // the doc's writer is away. Only the branch table shows the guards
         // still fire.
         'src/renderer/cowork/components/doc/docModel.js': { statements: 97, branches: 90 },
+        'src/renderer/cowork/components/doc/blockIdentity.ts': { statements: 97, branches: 90 },
         'src/renderer/cowork/components/doc/useDoc.js': { statements: 98, branches: 96 },
         // The chat's side of docs: how the area splits, and what a message
         // carries about the doc beside it. A doc_context that quietly goes

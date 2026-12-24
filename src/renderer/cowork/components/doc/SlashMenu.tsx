@@ -4,10 +4,19 @@ import { Icon } from '../ui/Icon';
 import FloatPanel from './FloatPanel';
 import { BLOCK_ICONS } from './blockIcons';
 import { useTranslation } from '../../../lib/i18n';
+import type { SlashItem } from './menuOps';
 
-export const slashOptionId = (menuId, index) => `${menuId}-${index}`;
+export const slashOptionId = (menuId: string, index: number) => `${menuId}-${index}`;
 
-export default function SlashMenu({ id, items, query, index, rect, onHover, onPick }) {
+export default function SlashMenu({ id, items, query, index, rect, onHover, onPick }: {
+  id: string;
+  items: SlashItem[];
+  query: string;
+  index: number;
+  rect?: DOMRect;
+  onHover: (index: number) => void;
+  onPick: (item: SlashItem) => void;
+}) {
   const { t } = useTranslation('docs');
   return (
     <FloatPanel id={id} rect={rect} gap={6} className="doc-slash" role="listbox" aria-label={t('insert.label')}
