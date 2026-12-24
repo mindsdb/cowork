@@ -114,6 +114,7 @@ import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkIte
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor, WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 import { useStartingAgent } from './useStartingAgent';
 import { WorkItemSession, type SessionInbox } from './WorkItemSession';
+import { useTerminalKeyboard } from '../agent/terminalKeyboard';
 import { WorkItemStageRow, type WorkItemNotification } from './WorkItemStageRow';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
 import { TodoCommentField, useTodoComment } from './TodoCommentField';
@@ -383,6 +384,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
   const [tab, setTab] = useState<PageTab>(routeTab);
+  const keyboard = useTerminalKeyboard();
   /* While the page shows, its step keeps the tab it shows, whichever control changed it. */
   const reportTab = useEffectEvent((shown: PageTab) => onTabChange?.(shown));
   useEffect(() => {
@@ -567,7 +569,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <Reminder entry={entry} />
       <PillsRow label={t('workItemPage.views')}>
         <ViewPill value="overview">{t('workItemPage.overview')}</ViewPill>
-        <ViewPill value="terminal">{t('agent.terminal', { ns: 'factory' })}</ViewPill>
+        <ViewPill value="terminal" onPress={() => keyboard.press()}>{t('agent.terminal', { ns: 'factory' })}</ViewPill>
         <ViewPill value="chat">{t('agent.chat', { ns: 'factory' })}</ViewPill>
         <ViewPill value="details">{t('page.details')}</ViewPill>
         <ViewPill value="activity">{t('workItemPage.activity.title')}</ViewPill>
@@ -592,7 +594,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
               {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && !starting && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
               <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
-                focused={navigationActive !== false}
+                focused={navigationActive !== false} keyboard={keyboard}
                 load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} approvedStops={approvedStops} />
             </div>
             <div className="factory-wi__main">
