@@ -91,7 +91,7 @@ export default defineConfig({
         // Neither has a visible failure mode, so the branch table is the only
         // thing that proves the guards still fire.
         'src/renderer/cowork/hooks/useHubWorkspaces.ts': { statements: 100, branches: 100 },
-        'src/renderer/cowork/lib/letterTile.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/letterTile.ts': { statements: 100, branches: 100 },
         'src/renderer/cowork/components/WorkspaceSelector.jsx': { statements: 100, branches: 90 },
         // Which organization an API key is minted in. Same reasoning one level
         // up: a key in the wrong organization looks exactly like a key in the
@@ -109,7 +109,7 @@ export default defineConfig({
         /* Whether a skill offers "Who can use it". A missing server flag must
            read as no on the desktop too, and a control that wrongly appears
            looks like a working feature until its request is refused. */
-        'src/renderer/cowork/lib/skillSharing.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/skillSharing.ts': { statements: 100, branches: 100 },
         /* The desktop in-app browser's guards: the bridge's request checks,
            the profile's lockdown and destination refusals, the host's
            downloads and account moves, and the tasks' control and caps. A
