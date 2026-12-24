@@ -4293,8 +4293,10 @@ it('names images while a folder\'s next part of them loads', async () => {
     ? new Promise<Response>(() => {}) : serve(url, options));
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await waitFor(() => expect(document.querySelector('.factory-library-tree [data-row-key]')).not.toBeNull());
-  layout.scrollTo(1_000_000);
-  expect(await screen.findByText('Loading more images…')).toBeInTheDocument();
+  await waitFor(() => {
+    layout.scrollTo(1_000_000);
+    expect(screen.getByText('Loading more images…')).toBeInTheDocument();
+  });
 });
 
 it('puts an image whose reminder fell due back in its place by date once it opens', async () => {
