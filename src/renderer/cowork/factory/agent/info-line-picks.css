@@ -111,17 +111,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  box-sizing: border-box;
+  min-height: 33px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
   color: var(--ink-3);
   font-size: 12px;
-}
-
-.factory-line-picks__foot .btn-link {
-  height: 24px;
-  font-weight: 500;
-}
-
-.factory-line-picks__foot .btn-link:disabled {
-  color: var(--ink-3);
 }
