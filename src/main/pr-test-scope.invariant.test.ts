@@ -62,6 +62,16 @@ const LABEL_KEY =
   "format('label-{0}', github.event.pull_request.head.sha) || 'revision' }}";
 const LABEL_CANCEL = "${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' }}";
 const INSTALLER_LABELS = `fromJSON('["signed-macos-pkg","build-linux-deb","signed-windows-ev"]')`;
+// contract-changes skips on a release PR, so its outputs are empty there and no
+// condition that reads one can skip a job.
+const CONTRACT_GATE = "github.event_name == 'pull_request' && github.base_ref != 'main'";
+const contractClause = (output: string) => `needs.contract-changes.outputs.${output} != 'false'`;
+const FRESH_CONTRACT_JOBS: Record<string, string> = {
+  'release-server-install': 'release-install', 'nginx-logging': 'nginx', 'spa-wrapper': 'spa',
+};
+const REUSED_CONTRACT_JOBS: Record<string, string> = {
+  'windows-signing-contract': 'signing', 'locked-server-install': 'locked-install',
+};
 const SUPERSEDED_CLAUSE = "needs.evidence.outputs.superseded != 'true'";
 
 /** The arguments the evidence step passes to the verifier, one per entry. */
@@ -116,11 +126,14 @@ function reusedStagingJobs(jobs: Record<string, WorkflowJob>) {
  * jobs share the `run-unit-tests / ` prefix. This check keeps the release
  * inventory complete instead. A job condition that does not read the reuse input
  * fails here, because it could still depend on reuse through another job's output
- * or another spelling of the input, so a person must classify it first.
+ * or another spelling of the input, so a person must classify it first. The
+ * contract jobs that run fresh, and the job whose outputs they read, are classified.
  */
 function expectCompleteReleaseInventory(jobs: Record<string, WorkflowJob>, args: string[]) {
   for (const [id, job] of Object.entries(jobs)) {
-    expect(job.if === undefined || job.if.includes('inputs.reuse-staging'), `${id} uses an unrecognized condition`).toBe(true);
+    const fresh = id === 'contract-changes' ? CONTRACT_GATE
+      : id in FRESH_CONTRACT_JOBS ? '${{ !cancelled() && ' + contractClause(FRESH_CONTRACT_JOBS[id]) + ' }}' : undefined;
+    expect(job.if === fresh || job.if?.includes('inputs.reuse-staging'), `${id} uses an unrecognized condition`).toBe(true);
   }
   const reused = reusedStagingJobs(jobs);
   expect(values(args, '--group').sort()).toEqual([...reused.keys()].sort());
@@ -166,12 +179,80 @@ describe('PR tests', () => {
     expect(values(args, '--group')).toContain('run-unit-tests / test');
     expectCompleteReleaseInventory(unit, args);
     expect(values(args, '--promotion-wait-seconds')).toEqual(['0']);
-    expect(unit['release-server-install'].if).toBeUndefined();
-    expect(unit['nginx-logging'].if).toBeUndefined();
-    expect(unit['spa-wrapper'].if).toBeUndefined();
     expect(unit.lint.if).toBeUndefined();
     expect(unit.build.if).toBeUndefined();
     expect(unit['browser-fixtures'].if).toBeUndefined();
+  });
+
+  it('runs every contract job unless contract-changes says its files did not change', () => {
+    expect(unit['contract-changes'].if).toBe(CONTRACT_GATE);
+    expect(unit['contract-changes'].needs).toBeUndefined();
+    for (const [id, output] of Object.entries({ ...FRESH_CONTRACT_JOBS, ...REUSED_CONTRACT_JOBS })) {
+      expect(unit['contract-changes'].outputs![output], id).toBe('${{ steps.diff.outputs.' + output + ' }}');
+      expect(unit[id].needs, id).toBe('contract-changes');
+      // Without !cancelled(), a skipped or failed contract-changes would skip the job.
+      const reuse = id in REUSED_CONTRACT_JOBS ? '!inputs.reuse-staging && ' : '';
+      expect(unit[id].if, id).toBe('${{ !cancelled() && ' + reuse + contractClause(output) + ' }}');
+    }
+    // The diff needs the tested merge and its first parent, not the PR head.
+    expect(unit['contract-changes'].steps![0])
+      .toEqual({ uses: 'actions/checkout@v4', with: { 'fetch-depth': 2, 'persist-credentials': false } });
+    // No job but these waits for contract-changes.
+    const waiting = Object.keys(unit).filter(id => [unit[id].needs ?? []].flat().includes('contract-changes'));
+    expect(waiting.sort()).toEqual(Object.keys({ ...FRESH_CONTRACT_JOBS, ...REUSED_CONTRACT_JOBS }).sort());
+  });
+
+  it.skipIf(isWindows).each([
+    ['scripts/install_release_server.py', ['release-install', 'signing']],
+    ['scripts/test_install_release_server.py', ['release-install', 'signing']],
+    ['scripts/windows-setup-contract.mjs', ['release-install', 'signing']],
+    ['scripts/install_locked_server.py', ['locked-install', 'signing']],
+    ['scripts/test_install_locked_server_wheels.py', ['locked-install', 'signing']],
+    ['scripts/test-nginx-logging.py', ['nginx', 'signing']],
+    ['scripts/nginx-frontend.conf', ['nginx', 'signing']],
+    ['scripts/nginx-diagnostics.sh', ['nginx', 'signing']],
+    ['nginx.conf', ['nginx']],
+    ['scripts/spa_wrapper.py', ['spa', 'signing']],
+    ['scripts/test_spa_wrapper.py', ['spa', 'signing']],
+    ['src/renderer/index-web.html', ['spa']],
+    ['.github/workflows/tests-unit.yml', ['release-install', 'locked-install', 'nginx', 'spa', 'signing']],
+    ['.github/workflows/build-windows-installer.yml', ['signing']],
+    ['src/main/ui-file-protocol.ts', ['signing']],
+    ['src/shared/shell-update-feed.ts', ['signing']],
+    ['src/renderer/cowork/preview/runtime/frameEntry.ts', ['signing']],
+    ['src/renderer/cowork/factory/library/mermaid/build.mjs', ['signing']],
+    ['package.json', ['signing']],
+    ['package-lock.json', ['signing']],
+    ['build/entitlements.plist', ['signing']],
+    ['vendor/package.tgz', ['signing']],
+    ['build-config.json', ['signing']],
+    ['tsconfig.main.json', ['signing']],
+    ['vitest.config.ts', ['signing']],
+    ['electron-builder.yml', ['signing']],
+    ['assets/icon.png', ['signing']],
+    ['tests/setup-env.ts', ['signing']],
+    ['src/renderer/cowork/App.jsx', []],
+    ['docs/testing.md', []],
+    ['mobile/package.json', []],
+    ['scripts-old/nginx-frontend.conf', []],
+  ] as const)('starts a contract job when the tested merge changes a file it reads: %s', (path, changed) => {
+    const git = [
+      'git() {',
+      '  [[ "$*" == "diff --name-only --no-renames -z HEAD^1 HEAD" ]] || return 1',
+      "  printf '%s\\0' README.md \"$TEST_FILE\"",
+      '}',
+    ].join('\n');
+    const run = runStep(unit['contract-changes'].steps!.find(s => s.id === 'diff')!.run!, { TEST_FILE: path }, git);
+    expect(run.status).toBe(0);
+    const outputs = Object.fromEntries(run.output.split('\n').map(line => line.split('=')));
+    expect(Object.keys(outputs).sort()).toEqual(Object.keys(unit['contract-changes'].outputs!).sort());
+    expect(Object.keys(outputs).filter(key => outputs[key] === 'true').sort()).toEqual([...changed].sort());
+    expect(Object.values(outputs).every(value => value === 'true' || value === 'false')).toBe(true);
+  });
+
+  it.skipIf(isWindows)('starts every contract job when the changed paths are unavailable', () => {
+    const run = runStep(unit['contract-changes'].steps!.find(s => s.id === 'diff')!.run!, {}, 'git() { return 2; }');
+    expect(run).toMatchObject({ status: 0, output: '' });
   });
 
   it.skipIf(isWindows)('fails the release inventory for any reuse condition that no group names', () => {
@@ -285,7 +366,7 @@ describe('PR tests', () => {
   it('cancels the label-run checks of the previous head on a push', () => {
     const stop = pipeline['stop-label-checks'];
     const sha = '0'.repeat(40);
-    expect(stop.if).toBe("github.event.action == 'synchronize'");
+    expect(stop.if).toBe("github.event.action == 'synchronize' && github.event.pull_request.labels[0] != null");
     expect(stop.permissions).toEqual({});
     expect(stop.concurrency!['cancel-in-progress']).toBe(true);
     const labelGroup = pipeline['test-suite'].concurrency!.group.replace(LABEL_KEY, 'label-' + sha);
@@ -389,6 +470,18 @@ describe('PR tests', () => {
     }
     expect(suite['mobile-smoke'].if).toBe("${{ !cancelled() && needs.mobile-changes.outputs.changed == 'true' }}");
     expect(suite['mobile-smoke'].needs).toEqual(['mobile-changes']);
+  });
+
+  it('builds an image on a push to a PR into factory-m0 only with deploy', () => {
+    // Another PR's preview can use the image, so a PR into any other branch builds without a label.
+    expect(pipeline['build-deploy'].if!.replace(/\s+/g, ' ')).toContain(
+      "github.event.pull_request.head.repo.full_name == github.repository && " +
+      "github.head_ref != 'staging' && github.head_ref != 'main' && " +
+      "(github.event.action != 'labeled' && github.event.action != 'unlabeled' && " +
+      "(github.base_ref != 'factory-m0' || " +
+      "contains(github.event.pull_request.labels.*.name, 'deploy')) || " +
+      "github.event.action == 'labeled' && (github.event.label.name == 'deploy' || ",
+    );
   });
 
   it('rebuilds and redeploys the PR environment when redeploy joins deploy', () => {
