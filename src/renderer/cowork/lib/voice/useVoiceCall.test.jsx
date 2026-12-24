@@ -1688,3 +1688,41 @@ describe("the owner's 05:49 call: one channel, one phrasing, one floor", () => {
     expect(logged.filter((e) => e.event === 'reply_held')).toHaveLength(1);
   });
 });
+
+// The owner's 06:37 call (2026-12-24; made-up words): an old answer was retried, given up on and played 19 s late after
+// the person had asked again, and their new request was never handed over; "Hmm" joined the next request.
+describe("the owner's 06:37 call", () => {
+  it('fillers ("hmm", "uh", "um") come out of the words handed over', async () => {
+    const { withoutFillers } = await import('./useVoiceCall');
+    expect(withoutFillers('Hmm Can you switch tabs to the one second to last')).toBe('Can you switch tabs to the one second to last');
+    expect(withoutFillers('Uh, um... open the tab, hmm, the last one')).toBe('open the tab, the last one');
+    expect(withoutFillers('Summer humming umbrella')).toBe('Summer humming umbrella');
+    expect(requestFor({ pending: 'Hmm. Can you open Notes', parts: [] }, 0).request).toBe('Can you open Notes');
+    expect(requestFor({ pending: 'Hmm.', parts: [] }, 0)).toEqual({ request: 'Hmm.', repeat: false });
+    expect(undelegatedRequest([{ text: 'Hmm ', at: 5 }, { text: 'Can you open the tab', at: 6 }], 0)).toBe('Can you open the tab');
+  });
+
+  it('an answer not yet voiced is dropped once the person starts a newer request; its late replay hands that request over', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce('The Terminal window shows three tabs.').mockResolvedValueOnce('Switched to the third tab.');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Can you go to Terminal' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_o', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    // Never voiced: retried, then given up on.
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Can you open the tab that is second to last' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    // GPT-Live voices the old answer late, in place of handing the new request over.
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'The Terminal window shows three tabs.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    expect(onAsk.mock.calls[1][0]).toBe('Can you open the tab that is second to last');
+    const old = peer.channel.sent.filter((e) => String(e.content).includes('three tabs'));
+    // Sent once and retried once, never queued again after the newer request.
+    expect(old.filter((e) => e.type !== 'session.thinking.append').length).toBeLessThanOrEqual(2);
+  });
+});

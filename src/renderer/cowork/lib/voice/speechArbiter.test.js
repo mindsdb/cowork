@@ -854,3 +854,18 @@ describe("the owner's 05:49 call", () => {
     expect(sent.map((s) => s.content)).toEqual(['task-done', 'step-loop']);
   });
 });
+
+describe("the owner's 06:37 call", () => {
+  it('a line given up on and owed that goes stale is told it no longer applies, and never queued again', () => {
+    const { arbiter, sent, recalled, advance, item } = timeline();
+    let stale = false;
+    arbiter.submit(item('delegation-result', P2, { said: 'The window shows three tabs.', retry: true, stale: () => stale }));
+    advance(START_WAIT_MS * 2 + 20);
+    expect(sent).toHaveLength(2);
+    stale = true;
+    arbiter.personSpeech();
+    advance(START_WAIT_MS * 3);
+    expect(sent).toHaveLength(2);
+    expect(recalled).toEqual(['The window shows three tabs.']);
+  });
+});

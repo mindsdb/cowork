@@ -362,6 +362,8 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     queue = queue.flatMap((item) => {
       const reason = why(item);
       if (!reason) return [item];
+      // A line owed (sent, never voiced) that went stale: GPT-Live still holds it, so it is told it no longer applies.
+      if (reason === 'stale' && item.owed) recallItem(item, item.content);
       const instead = drop(item, reason);
       return instead ? [instead] : [];
     });
@@ -528,7 +530,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
         if (!owed.stale?.()) {
           if (owed.event) events.delete(owed.event);
           queue.push({ ...owed, at: t });
-        }
+        } else recallItem(owed, owed.content);
         owed = null;
       }
       // They answered: the question no longer holds progress.

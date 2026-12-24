@@ -49,7 +49,7 @@
 import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { startVoiceSession, voiceSessionHeaders } from '../../api';
 import { startPreroll } from './preroll';
-import { P1, P2, P4, SAY_NOTHING, asksAgain, createSpeechArbiter, sayLine } from './speechArbiter';
+import { P1, P2, P4, SAY_NOTHING, SIMILAR, asksAgain, createSpeechArbiter, likeness, sayLine } from './speechArbiter';
 import { createTranscriptLog } from './transcriptLog';
 import i18n from '../../../lib/i18n';
 import { callLanguage } from './callLanguage';
@@ -96,10 +96,17 @@ export function freshPending(parts, starts, at) {
   const cut = handing > 0 ? before[handing - 1] : -Infinity;
   return (parts || []).filter((p) => p.at > cut).map((p) => p.text).join('');
 }
+/* The owner's 06:38 call: "Hmm" and "Can you switch tabs…" were joined as "Hmm Can you switch tabs…", and the
+   operator took the filler for part of the request. Fillers ("hmm", "uh", "um") come out of the words handed over. */
+const FILLERS = /(?<=^|[\s.,!?;:…-])(?:h+m+|u+h+|u+m+|m+h*m+|erm)(?=$|[\s.,!?;:…-])[.,!?;:…-]*/gi;
+export function withoutFillers(text) {
+  return String(text || '').replace(FILLERS, '').replace(/\s+([.,!?;:])/g, '$1').replace(/([.,!?;:])\1+/g, '$1').replace(/\s+/g, ' ').replace(/^[\s.,!?;:…-]+/, '').trim();
+}
 export function requestFor(heard, now) {
-  const fresh = String(heard.pending || '').trim();
+  // Only a filler said: kept as it is (never read as "say that again").
+  const fresh = withoutFillers(heard.pending) || String(heard.pending || '').trim();
   if (fresh) return { request: fresh, repeat: false };
-  const last = String(heard.lastTurn || '').trim();
+  const last = withoutFillers(heard.lastTurn) || String(heard.lastTurn || '').trim();
   return { request: last, repeat: Boolean(last) && now - (heard.lastAt || 0) < REPEAT_MS };
 }
 /* A line of the voice's that says it did something on the screen (claimsScreenAction, operator.js) is backed only by a
@@ -128,7 +135,7 @@ export function asksSomething(text) {
 }
 /** The person's words heard after `since` (the last hand-over), joined; '' when none, or when they ask nothing. */
 export function undelegatedRequest(parts, since) {
-  const text = (parts || []).filter((p) => p.at > since).map((p) => p.text).join('').replace(/\s+/g, ' ').trim();
+  const text = withoutFillers((parts || []).filter((p) => p.at > since).map((p) => p.text).join(''));
   return text && asksSomething(text) ? text : '';
 }
 // Pieces of a request heard while a result was said: handed over once the voice has had this long to do it itself.
@@ -138,6 +145,8 @@ const FRAGMENT_WAIT_MS = 2500;
    only once the person's turn is over (TURN_END_MS of quiet), and not while the words hang on a word that needs more
    ("that", "the", "called", "says"…): those get DANGLING_WAIT_MS for the rest. */
 export const TURN_END_MS = 1200;
+// A line of ours given up on counts as replayed when GPT-Live voices it within this long.
+const UNVOICED_MS = 60_000;
 /* A background report (useVoiceCall's tell) waits until the person has been quiet this long and nothing is being
    answered, and is dropped past BACKGROUND_MOST_MS or once a newer request is made. */
 export const BACKGROUND_QUIET_MS = 2500;
@@ -840,7 +849,11 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     if (!onScreen() || !undelegatedRequest(heard.current.parts, delegatedAt.current)) return;
     const claim = claimsScreenAction(words);
     const ack = !claim && bareAcknowledgement(words);
-    if (!claim && !ack && !String(done.source || '').startsWith('delegation-')) return;
+    /* The owner's 06:37 call: an old answer GPT-Live had never voiced played 19 s late, after "Can you open the tab
+       that is second to last", and that request was never handed over. A response that replays a line of ours given
+       up on is no answer to the person: their request goes over from here. */
+    const replayed = !claim && !ack && (owner.unvoiced || []).some((u) => Date.now() - u.at < UNVOICED_MS && likeness(u.said, words) >= SIMILAR);
+    if (!claim && !ack && !replayed && !String(done.source || '').startsWith('delegation-')) return;
     clearTimeout(fragmentTimer.current);
     // A hand-over of the voice's own can land just after its line: given that long first.
     const armed = Date.now();
@@ -869,7 +882,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     if (keepListeningRef.current?.()) return;
     const since = Math.max(delegatedAt.current, lastAgentDelta.current);
     if (since >= heardAt.current) return;
-    const words = (heard.current.parts || []).filter((p) => p.at > since).map((p) => p.text).join('').replace(/\s+/g, ' ').trim();
+    const words = withoutFillers((heard.current.parts || []).filter((p) => p.at > since).map((p) => p.text).join(''));
     if (!anyWords(words)) return;
     // Anton is working on their last request: only a new request goes over, never small talk over the work.
     if (workingRef.current && !asksSomething(words)) return;
@@ -967,7 +980,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // A result that never started (the owner's 05:25 call: GPT-Live never spoke "I clicked it, but nothing changed", and
     // with its delegation never answered as far as it knew, it went deaf for the rest of the call): sent once more, as
     // plain instructions (speechArbiter rule 9).
-    else reply('result', words, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine, retry: true, resendContent: sayLine(words) });
+    // The person started a newer request before it played (the owner's 06:37 call: an answer retried twice and said
+    // 19 s late, after they had asked again): old news, dropped.
+    else {
+      const at = Date.now();
+      reply('result', words, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine || Boolean(undelegatedRequest(heard.current.parts, Math.max(at, delegatedAt.current))), retry: true, resendContent: sayLine(words) });
+    }
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);
@@ -1212,7 +1230,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       mine = { peer, audio, listening, timing, attached: kind === 'preview', barge: createBargeIn(), voice: asked || null };
       // The call's one speaker: everything that can make it speak goes through it.
       mine.arbiter = createSpeechArbiter({
-        log: (e) => { onSpeechLogRef.current?.(e); if (e?.event === 'response_done') { mine.transcript?.end(e.id); afterResponseRef.current?.(mine, e); } },
+        log: (e) => {
+          onSpeechLogRef.current?.(e);
+          if (e?.event === 'response_done') { mine.transcript?.end(e.id); afterResponseRef.current?.(mine, e); }
+          // A line of ours given up on, or dropped: GPT-Live may still voice it late, in place of an answer.
+          if ((e?.event === 'speech_unsaid' || e?.event === 'speech_drop') && e.said) mine.unvoiced = [...(mine.unvoiced || []).filter((u) => Date.now() - u.at < UNVOICED_MS), { said: String(e.said), at: Date.now() }].slice(-6);
+        },
         onSaid: (line) => onSaidRef.current?.(line),
         // A line sent that no longer holds, before it played: a silent note, so it isn't said (rule 10).
         // delegation_id is required (the owner's 03:34 call: without it, missing_required_parameter, and the line played).

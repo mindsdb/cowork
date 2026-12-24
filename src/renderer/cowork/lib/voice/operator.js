@@ -65,6 +65,16 @@ const OWN_ACTION = new RegExp(`\\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i hav
 /** Whether a line of the voice's says, in the first person, that it is doing or did something on the screen. */
 export const claimsOwnAction = (line) => OWN_ACTION.test(String(line || '').trim());
 const LOOKED = new Set(['look_at_screen', 'task_steps']);
+/* The owner's 06:37 call: "go to Terminal… open the tab… second to last" got look_at_screen, and the look's reply
+   said "You're in Terminal now, and I took that as the second-to-last tab…" with nothing switched. A request that
+   asks for an action on the screen goes to operate_computer even when a look was picked; a look's reply that
+   describes doing something (or being somewhere now) is never said as it is. */
+const ACTION_REQUEST = /(?:^|[.?!,;]\s*|\b(?:(?:can|could|would|will)\s+you|please|go\s+ahead\s+and|i\s+(?:want|need)\s+you\s+to)\s+(?:please\s+|just\s+|also\s+)*)(?:open|switch|go\s+to|click|type|send|press|close|select)\b/i;
+/** Whether the person's request asks for an action on the screen ("can you open the tab", "switch to Slack"). */
+export const asksAction = (request) => ACTION_REQUEST.test(String(request || '').trim());
+const LOOK_CLAIM = /\byou(?:'|\u2019)?re\s+(?:now\s+)?(?:in|on|at)\b|\byou\s+are\s+(?:now\s+)?(?:in|on|at)\b|\bi\s+(?:took|picked|chose|went\s+with)\s+(?:that|it|this)\b/i;
+/** Whether a look's reply describes doing something on the screen, or being somewhere now. */
+export const lookClaims = (line) => claimsOwnAction(line) || claimsScreenAction(line) || LOOK_CLAIM.test(String(line || ''));
 const BARE_CONFIRM = /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|alright|go ahead|do it|send(?: it)?|sent|submit(?: it)?|confirm(?:ed)?|press enter|hit enter|please|now|that|it)[\s,.!]*){1,4}$/i;
 const LOOKS_ONLY = new Set(['look_at_screen', 'task_steps', 'show_cowork']);
 /* The computer handed a request back as not screen work (the simple decider's not_screen, or Cowork named): the
@@ -142,7 +152,11 @@ export async function runOperator({
     if (extra) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState ? taskState() || undefined : undefined, extra);
     else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
-    const calls = turn?.tool_calls || [];
+    let calls = turn?.tool_calls || [];
+    // A request for an action, answered with only a look: the computer does it instead (the look tells nothing done).
+    if (calls.length && calls.every((c) => LOOKED.has(c.name)) && !acted && !handedBack && canOperate?.() === true && actions.operate_computer && asksAction(request)) {
+      calls = [{ id: `act-${round}`, name: 'operate_computer', arguments: { goal: fitRequest(request) }, why: 'action_request' }];
+    }
     // How the server routed this round and what it called (the dev log: a decided call vs a text answer).
     onRound?.({ round, route: String(turn?.route || ''), calls: calls.map((c) => c.name), words: Boolean(String(turn?.content || '').trim()) });
     if (!calls.length) {
@@ -155,10 +169,12 @@ export async function runOperator({
       if (words && claimsScreenAction(words) && asked.has('operate_computer')) return settle(asked.get('operate_computer'));
       // Only in the voice loop where the computer can be used (canOperate; unset or false: the words stand, as
       // they always did on the web, with Computer control off and with the loop off).
-      if (words && !acted && !narrated && canOperate?.() === true && claimsOwnAction(words)) {
+      const looked = ran.some((n) => LOOKED.has(n));
+      if (words && !acted && !narrated && canOperate?.() === true && (claimsOwnAction(words) || (looked && asksAction(request) && lookClaims(words)))) {
         if (handedBack) return settle(NOT_SCREEN_ASK);
-        // After a look: never a task started from it ("what's on my screen?"), and never the claim said.
-        if (ran.some((n) => LOOKED.has(n))) return settle("I haven't done that yet.");
+        // After a look, with no action asked for: never a task started from it ("what's on my screen?"), and never the
+        // claim said.
+        if (ran.some((n) => LOOKED.has(n)) && !asksAction(request)) return settle("I haven't done that yet.");
         const run = actions.operate_computer;
         if (!run) return settle("I haven't done that yet.");
         let result;
@@ -207,7 +223,7 @@ export async function runOperator({
         result = `That failed: ${err?.message || err}`;
       }
       // The dev call log: each call and what it answered (onCall redacts what was typed).
-      try { onCall?.({ round, name: call.name, args: call.arguments || {}, result }); } catch { /* a log never breaks the call */ }
+      try { onCall?.({ round, name: call.name, args: call.why ? { ...(call.arguments || {}), why: call.why } : call.arguments || {}, result }); } catch { /* a log never breaks the call */ }
       if (isNotScreen(result)) {
         handedBack = true;
         result = notScreenNote(result);

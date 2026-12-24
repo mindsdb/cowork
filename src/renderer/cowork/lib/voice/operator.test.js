@@ -95,6 +95,43 @@ describe('the voice operator', () => {
     expect(await runOperator({ request: 'open slack', history: [], snapshot: () => 'Home', actions: { open_app: vi.fn(async () => "Slack's up.") }, operate: opened, canOperate: loop })).toBe('Opening Slack.');
   });
 
+  // The owner's 06:37 call (made-up words): "go to Terminal, open the second-to-last tab" got a look, and the look said
+  // "You're in Terminal now, and I took that as the second-to-last tab…" with nothing switched.
+  it("06:37: a request for an action goes to the computer even when a look was picked; a look's claim is never said", async () => {
+    const REQUEST = 'Can you go to Terminal Can you open the tab second to last';
+    const look = { id: 'c1', name: 'look_at_screen', arguments: { app: 'Terminal' } };
+    const loop = () => true;
+    const actions = () => ({ look_at_screen: vi.fn(async () => 'The frontmost Terminal window.'), operate_computer: vi.fn(async () => 'Switched to the second-to-last tab.') });
+    // (b) The model picks a look: the computer does it instead.
+    const a = actions();
+    const onCall = vi.fn();
+    const picked = vi.fn().mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] }).mockResolvedValueOnce({ content: 'Switched to the second-to-last tab.', route: 'llm', tool_calls: [] });
+    expect(await runOperator({ request: REQUEST, history: [], snapshot: () => 'Home', actions: a, operate: picked, onCall, canOperate: loop })).toBe('Switched to the second-to-last tab.');
+    expect(a.look_at_screen).not.toHaveBeenCalled();
+    expect(a.operate_computer).toHaveBeenCalledWith({ goal: REQUEST }, expect.anything());
+    expect(onCall).toHaveBeenCalledWith(expect.objectContaining({ name: 'operate_computer', args: { goal: REQUEST, why: 'action_request' } }));
+    // (a) A look already ran and its reply describes doing it: handed to the computer, never said.
+    const b = actions();
+    // (The look picked beside another call, so (b) leaves the round as it is.)
+    const afterLook = vi.fn().mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look, { id: 'c3', name: 'show_cowork', arguments: {} }] }).mockResolvedValueOnce({ content: "You're in Terminal now, and I took that as the second-to-last tab.", route: 'look', tool_calls: [] });
+    expect(await runOperator({ request: REQUEST, history: [], snapshot: () => 'Home', actions: { ...b, show_cowork: vi.fn(async () => 'Cowork is up.') }, operate: afterLook, canOperate: loop })).toBe('Switched to the second-to-last tab.');
+    expect(b.look_at_screen).toHaveBeenCalled();
+    expect(b.operate_computer).toHaveBeenCalledTimes(1);
+    // A plain look ("where am I?") is said as it is, a look's "You're in Terminal" included.
+    for (const [request, line] of [["what's on my screen?", "You're in Terminal now, with three tabs."], ['which tab is open?', 'The second tab is open.']]) {
+      const c = actions();
+      const plain = vi.fn().mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] }).mockResolvedValueOnce({ content: line, route: 'look', tool_calls: [] });
+      expect(await runOperator({ request, history: [], snapshot: () => 'Home', actions: c, operate: plain, canOperate: loop })).toBe(line);
+      expect(c.operate_computer).not.toHaveBeenCalled();
+    }
+    // Without the loop (canOperate unset): the look runs as picked.
+    const d = actions();
+    const off = vi.fn().mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] }).mockResolvedValueOnce({ content: 'The frontmost Terminal window.', route: 'look', tool_calls: [] });
+    await runOperator({ request: REQUEST, history: [], snapshot: () => 'Home', actions: d, operate: off });
+    expect(d.look_at_screen).toHaveBeenCalled();
+    expect(d.operate_computer).not.toHaveBeenCalled();
+  });
+
   it('claimsOwnAction: first-person actions only', () => {
     for (const line of ["I'm opening Slack.", 'I clicked Send.', "I've opened it.", 'I just typed it.', 'Refreshing the page.', 'Okay, reloading it.', 'I sent it.', 'Sent.', "Okay, it's sent."]) expect(claimsOwnAction(line), line).toBe(true);
     for (const line of ["Here's your inbox.", 'Slack is open.', 'Slack is up.', 'I found two emails.', 'Done.', 'All set.', 'Should I open it?', 'Send it?', 'Going to need the file name.', 'Searching the web for that.']) expect(claimsOwnAction(line), line).toBe(false);
