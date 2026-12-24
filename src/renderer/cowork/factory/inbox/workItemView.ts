@@ -26,6 +26,7 @@ import {
 } from './inboxModel';
 import type { PartsCount } from './progress';
 import { openedHandoff } from './handoffEvents';
+import { agentChip, agentDot, type AgentChipState } from './agentControl';
 import { agentWork, wasSentBack, workDot, type AgentPlace, type AgentWork, type StageState } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
@@ -37,7 +38,8 @@ const STATE_TIMES: Readonly<Record<AgentRowGroup, PartTimeKind>> = {
 };
 
 /* The groups of a work item's agents: the four states an agent reads
-   (agentWork), in the page's order. Its coordinator joins no work item. */
+   (agentWork), in the page's order. A pausing agent lists under Working and a
+   paused one under Stopped (ROW_GROUPS). Its coordinator joins no work item. */
 export const AGENT_ROW_GROUPS = ['needs_you', 'working', 'stopped', 'done'] as const satisfies readonly AgentWork[];
 export type AgentRowGroup = (typeof AGENT_ROW_GROUPS)[number];
 
@@ -47,14 +49,21 @@ const ROW_ORDER: Readonly<Record<AgentRowGroup, AgentGroup>> = {
 };
 
 /* What an agent's row reads in its state column (WI-Linear-a6): its state in
-   one word (agentWork), `sent_back` while a stopped agent's redo waits on the
+   one word (agentChip), `sent_back` while a stopped agent's redo waits on the
    user's Start, or, on a done agent the user signed off, `signed_off`
    ("Signed off 2:16 PM"). Before the work item's history has loaded, whether
    the user signed the agent off is not known, so a done row reads `unknown`,
    with no words. */
 export type AgentRowState =
-  | { kind: AgentRowGroup | 'sent_back' | 'unknown' }
+  | { kind: AgentRowGroup | 'pausing' | 'paused' | 'sent_back' | 'unknown' }
   | { kind: 'signed_off'; at: string };
+
+/* The group each state lists under. A redo waits on the user's Start, so Sent
+   back lists under Needs you, as WI-SentBack-Strip draws it. */
+const ROW_GROUPS: Readonly<Record<AgentRowState['kind'], AgentRowGroup>> = {
+  needs_you: 'needs_you', sent_back: 'needs_you', working: 'working', pausing: 'working', stopped: 'stopped', paused: 'stopped',
+  done: 'done', signed_off: 'done', unknown: 'done',
+};
 
 export interface AgentRowView {
   agent: InboxAgent;
@@ -81,8 +90,9 @@ export interface PartRowView extends Omit<AgentRowView, 'parts'> {
   part: WorkItemPart | undefined;
   /* Why a stopped part stopped, while its row reads Stopped. */
   failure: string | null;
-  /* The row offers Run again, which starts the part's agent again on its
-     part: while the row reads Stopped. */
+  /* The row offers Run again, which starts the part's agent afresh on its
+     part: while the row reads Stopped. A paused part's agent comes back
+     through Resume on its own page. */
   runAgain: boolean;
 }
 
@@ -121,12 +131,11 @@ export function agentAskCount(asks: readonly FactoryAsk[], agent: InboxAgent): n
   return asks.filter(ask => ask.session_id === agent.session_id && ask.state === 'open' && BLOCKING_ASK_KINDS.has(ask.kind)).length;
 }
 
-/* A row's state (AgentRowState) in `group`. `events`: the work item's
-   history, or null before it has loaded. */
-function agentRowState(place: AgentPlace, agent: InboxAgent, group: AgentRowGroup, asks: readonly FactoryAsk[],
-  events: readonly WorkItemEvent[] | null): AgentRowState {
-  if (group === 'stopped' && wasSentBack(agent, place, asks)) return { kind: 'sent_back' };
-  if (group !== 'done') return { kind: group };
+/* A row's state (AgentRowState) for its `chip`, but Sent back, which agentRow
+   reads first. `events`: the work item's history, or null before it has
+   loaded. */
+function agentRowState(agent: InboxAgent, chip: AgentChipState, events: readonly WorkItemEvent[] | null): AgentRowState {
+  if (chip !== 'done') return { kind: chip === 'idle' ? 'stopped' : chip };
   if (events === null) return { kind: 'unknown' };
   const at = signedOffAt(events, agent.session_id);
   return at ? { kind: 'signed_off', at } : { kind: 'done' };
@@ -148,32 +157,35 @@ export function partParents(entry: Pick<InboxEntry, 'item' | 'agents'>): Map<str
 }
 
 /* An agent's row, before the parts of its split nest under it. A stopped
-   agent whose Send back's redo waits on the user's Start reads Sent back and
-   lists under Needs you, as WI-SentBack-Strip draws it. */
+   or paused agent whose Send back's redo waits on the user's Start reads
+   Sent back. */
 function agentRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
   const asks = snapshot?.open_asks ?? [];
   const work = agentWork(agent, place, asks);
-  const own: AgentRowGroup = work === 'idle' ? 'stopped' : work;
-  const state = agentRowState(place, agent, own, asks, events);
-  const group = state.kind === 'sent_back' ? 'needs_you' : own;
+  const chip = agentChip(agent, work);
+  const sentBack = work === 'stopped' && wasSentBack(agent, place, asks);
+  const state: AgentRowState = sentBack ? { kind: 'sent_back' } : agentRowState(agent, chip, events);
+  const group = ROW_GROUPS[state.kind];
+  let time = STATE_TIMES[group];
+  if (agent.state === 'failed') time = 'failed';
+  else if (state.kind === 'paused') time = 'paused';
   return {
-    agent, group, state,
-    dot: workDot(group, agent),
+    agent, group, state, time,
+    dot: sentBack ? workDot('sent_back') : agentDot(chip, agent),
     asks: agentAskCount(asks, agent),
-    time: agent.state === 'failed' ? 'failed' : STATE_TIMES[group],
   };
 }
 
 /* A part's agent's row. A part the work item marks failed reads Stopped
    while its agent no longer runs or waits, whatever the agent's own state,
-   so the row says why the part stopped and offers Run again; once Run again
-   starts the agent, the row reads the agent's own state again. */
+   Paused included, so the row says why the part stopped and offers Run
+   again; once Run again starts the agent, the row reads the agent's own state again. */
 function partRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): PartRowView {
   const row = agentRow(place, agent, snapshot, events);
   const part = agentPart(place.item, agent);
-  const failed = part?.state === 'failed' && row.group === 'done';
+  const failed = part?.state === 'failed' && (row.group === 'done' || row.state.kind === 'paused');
   const stopped = failed || row.state.kind === 'stopped';
   return {
     ...row,
@@ -343,12 +355,13 @@ export type ActivityEntry =
   | { type: 'ask'; key: string; at: string; ask: FactoryAsk; agent: InboxAgent | undefined }
   | { type: 'launch'; key: string; at: string; agent: EntryAgent; launched: LaunchedPick }
   | { type: 'finish'; key: string; at: string; agent: EntryAgent | undefined }
-  /* `byYou`: the window asked for the Stop, as its `stop.requested` event's
-     source says. The `stopped` event's own source says only when the Stop
+  /* A pause or a Stop. `byYou`: the window asked for it, as its
+     `stop.requested` event's source says. The `stopped` event's own source says only when the Stop
      took: `sidecar` for a Stop the sidecar held until the turn ended (a
-     Stop's wrap-up, or a Stop held while the agent waited on an ask or a
-     usage limit), whoever asked for it. */
-  | { type: 'stop'; key: string; at: string; agent: EntryAgent | undefined; byYou: boolean }
+     pause's wrap-up, or a Stop held while the agent waited on an ask or a
+     usage limit), whoever asked for it. `wroteNote`: the agent wrote its
+     note first, so the entry reads as a pause. */
+  | { type: 'stop'; key: string; at: string; agent: EntryAgent | undefined; byYou: boolean; wroteNote: boolean }
   | { type: 'end'; key: string; at: string; agent: EntryAgent | undefined }
   | { type: 'comment'; key: string; at: string; send: TraySendRow; agent: EntryAgent | undefined; page: CommentPage }
   /* A comment the user wrote on the work item while it was a to-do, which
@@ -433,8 +446,8 @@ function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly Page
   return page ? { on: 'page', title: page.title } : { on: 'other' };
 }
 
-/* The entries the work item's events add: each launch, each Stop that took,
-   the user's when the window asked for it, and each end, one per launch,
+/* The entries the work item's events add: each launch, each pause or Stop
+   that took, the user's when the window asked for it, and each end, one per launch,
    which reads as a finish unless the agent ended without a hand-off (the
    ended hand-off ask that followed it). Then
    one comment per tray send made from the work item's pages, with the page
@@ -482,7 +495,7 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
     } else if (event.kind === 'stopped') {
       const attempt = stopAttempt(event);
       entries.push({ type: 'stop', key: 'stop:' + event.seq, at: event.at, agent: agentOf(session),
-        byYou: attempt !== null && askedStops.has(attempt) });
+        byYou: attempt !== null && askedStops.has(attempt), wroteNote: event.data.wrote_note === true });
     } else if (ended) {
       if (!ends.has(ended)) ends.set(ended, entries.push({ type: 'finish', key: 'end:' + event.seq, at: event.at, agent: agentOf(ended) }) - 1);
     } else if (unhanded) {

@@ -194,7 +194,7 @@ describe('Capture', () => {
     act(() => openCapture());
     await user.type(title(), 'Fix the flaky login test');
     await user.keyboard(command());
-    await waitFor(() => expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(TODO_ID));
+    await waitFor(() => expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(TODO_ID, 'Fix the flaky login test'));
     expect(captureTodo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Fix the flaky login test', project_id: general.id }));
     expect(captureBox()).toBeNull();
     expect(await screen.findByText('To-do added: Fix the flaky login test')).toBeInTheDocument();
@@ -414,7 +414,7 @@ describe('the To-do added toast', () => {
   it('opens the to-do’s page with Open', async () => {
     const user = await add();
     await user.click(screen.getByRole('button', { name: 'Open' }));
-    expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(TODO_ID);
+    expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(TODO_ID, 'Run the login test 50 times before review');
     expect(deleteTodo).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByText('To-do added: Run the login test 50 times before review')).toBeNull());
   });

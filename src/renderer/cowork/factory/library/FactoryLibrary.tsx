@@ -831,7 +831,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   /* Opens a listed page. Focus returns to its row when the list shows again. */
   function openPage(page: PageSummary) {
     if (onOpenPage) {
-      onOpenPage({ id: page.page_id, title: page.title, projectId: page.project_id, ...(page.work_item_id && { workItemId: page.work_item_id }) });
+      onOpenPage({ id: page.page_id, title: page.title, projectId: page.project_id, ...(page.work_item_id && { workItemId: page.work_item_id }),
+        ...(page.work_item_title && { workItemTitle: page.work_item_title }) });
       return;
     }
     returnFocusId.current = page.page_id;
@@ -1084,7 +1085,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     const standing = standings.get(id);
     return {
       name, state: standing && standingDot(standing),
-      link: openWorkItem ? { onOpen: () => openWorkItem(id), label: t('groups.openWorkItem', { title: name }) } : undefined,
+      link: openWorkItem ? { onOpen: () => openWorkItem(id, itemTitles.get(id) ?? null), label: t('groups.openWorkItem', { title: name }) } : undefined,
     };
   }
 

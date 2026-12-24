@@ -77,18 +77,24 @@
     "openPage": "Ouvrir {title}",
     "artifacts": "Artefacts :",
     "separator": " · ",
+    "effort": "Effort : {level}",
     "menu": "Plus d’actions pour {agent}",
-    "actions": "Actions de l’agent",
     "tabLater": "Cet agent s’ouvrira dans son onglet d’agent quand Factory aura des onglets.",
     "deleteRecords": "Supprimer les enregistrements…",
-    "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois arrêté)",
+    "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois en pause ou arrêté)",
+    "pause": "Pause",
+    "pauseHint": "Écrit une note sur où il en est, puis se met en pause. Vous pouvez le reprendre à tout moment.",
     "stop": "Arrêter",
-    "stopHint": "Écrit une note sur où il en est, puis s’arrête. Vous pouvez le reprendre à tout moment.",
-    "signedOff": "Validé"
+    "stopHint": "Y met fin immédiatement, sans note.",
+    "signedOff": "Validé",
+    "answer": "Répondre",
+    "answerLabel": "Répondre à {agent}",
+    "startNew": "Démarrer",
+    "pauseLabel": "Mettre {agent} en pause",
+    "stopLabel": "Arrêter {agent}"
   },
   "time": {
-    "noNewsSince": "aucune nouvelle depuis {day}",
-    "recordsDeleted": "enregistrements supprimés"
+    "noNewsSince": "Aucune nouvelle depuis {day}"
   },
   "line": {
     "codexMayRetry": "Échec de la requête au modèle, Codex peut réessayer",
@@ -121,7 +127,23 @@
     "chatDeleted": "Son chat a été supprimé",
     "archived": "Sa tâche a été archivée",
     "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent",
-    "trayWorking": "Travaille sur vos notes, depuis le panier · {time}"
+    "trayWorking": "Travaille sur vos notes, depuis le panier · {time}",
+    "turnEnded": "Son tour s’est terminé avant la fin de l’étape",
+    "endedEarly": "Il s’est terminé avant la fin de son travail",
+    "pausesAfterAnswer": "{ask} · se met en pause après votre réponse",
+    "stopsAfterAnswer": "{ask} · s’arrête après votre réponse",
+    "asks": {
+      "question": "Vous pose une question",
+      "plan_review": "Son plan est prêt",
+      "permission": "Demande votre autorisation",
+      "sign_off": "Demande votre validation",
+      "skill_stop": "Vous demande d’approuver une étape",
+      "reaches_people": "Demande avant de contacter des personnes",
+      "repository_add": "Demande à ajouter un dépôt",
+      "kept_ask": "Une demande a été interrompue",
+      "change": "Suggère une modification",
+      "other": "Attend votre réponse"
+    }
   },
   "watch": {
     "trustCodexHooks": "Codex n’approuve pas encore les hooks de Cowork ; approuvez-les dans /hooks",
@@ -148,7 +170,8 @@
     "servedBy": "servi par {models}",
     "unpriced": "{count, plural, one {# requête n’a pas de prix} other {# requêtes n’ont pas de prix}}",
     "noCost": "{count, plural, one {# agent n’a pas de coût} other {# agents n’ont pas de coût}}",
-    "unavailable": "coût indisponible"
+    "unavailable": "coût indisponible",
+    "none": "indisponible"
   },
   "attempts": {
     "button": "{count, plural, one {# tentative précédente} other {# tentatives précédentes}}",
@@ -169,8 +192,8 @@
     "stopsNow": "Il s’arrête maintenant, sans écrire de note. Ses résultats restent sur cet élément de travail.",
     "stopsNowAskCloses": "{count, plural, one {Il s’arrête maintenant, sans écrire de note, et sa demande ouverte se ferme. Ses résultats restent sur cet élément de travail.} other {Il s’arrête maintenant, sans écrire de note, et ses demandes ouvertes se ferment. Ses résultats restent sur cet élément de travail.}}",
     "stopsNowAnyAskCloses": "Il s’arrête maintenant, sans écrire de note, et toute demande ouverte se ferme. Ses résultats restent sur cet élément de travail.",
-    "keepsGoing": "L’élément de travail continue. Vous pouvez lancer un nouveau {name} depuis sa page. Pour l’arrêter et le reprendre plus tard, utilisez plutôt Arrêter.",
-    "runsAgain": "L’élément de travail continue : sa page s’ouvre sur le Démarrer du nouveau {name}, et le nouveau {name} commence quand vous cliquez dessus. Pour l’arrêter et le reprendre plus tard, utilisez plutôt Arrêter.",
+    "keepsGoing": "L’élément de travail continue. Vous pouvez lancer un nouveau {name} depuis sa page. Pour le mettre en pause et le reprendre plus tard, utilisez plutôt Pause.",
+    "runsAgain": "L’élément de travail continue : sa page s’ouvre sur le Démarrer du nouveau {name}, et le nouveau {name} commence quand vous cliquez dessus. Pour le mettre en pause et le reprendre plus tard, utilisez plutôt Pause.",
     "closesQuestion": "La question est aussi fermée, sauf si quelque chose d’autre reste ouvert sur l’élément de travail.",
     "coordinatorStopsNow": "Il s’arrête maintenant, sans écrire de note.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Il s’arrête maintenant, sans écrire de note, et sa demande ouverte se ferme.} other {Il s’arrête maintenant, sans écrire de note, et ses demandes ouvertes se ferment.}}",
@@ -194,10 +217,11 @@
   "deleteRecords": {
     "title": "Supprimer les enregistrements de {name} ?",
     "removes": "Cela supprime la vue du chat de {name}, son temps et son coût, et la copie de sa transcription dans Cowork. L’élément de travail, ses résultats, ses notes et ses PR restent.",
-    "onlyStopped": "Seuls les enregistrements d’un agent arrêté ou terminé peuvent être supprimés. Un agent en cours d’exécution vous demande d’abord de l’arrêter.",
+    "removesCoordinator": "Cela supprime la vue du chat de {name}, son temps et son coût, et la copie de sa transcription dans Cowork. Ses notes et les éléments de travail de son projet restent.",
+    "onlyStopped": "Seuls les enregistrements d’un agent en pause, arrêté ou terminé peuvent être supprimés. Un agent en cours d’exécution vous demande d’abord de le mettre en pause ou de l’arrêter.",
     "confirm": "Supprimer les enregistrements",
     "deleting": "Suppression en cours…",
-    "running": "{name} est en cours d’exécution. Arrêtez-le d’abord, puis supprimez ses enregistrements.",
+    "running": "{name} est en cours d’exécution. Mettez-le en pause ou arrêtez-le d’abord, puis supprimez ses enregistrements.",
     "notFound": "Cowork n’a pas trouvé {name}.",
     "failed": "Impossible de supprimer les enregistrements de {name}. Réessayez.",
     "cleanupFailed": "Cowork a supprimé les enregistrements de {name}, mais n’a pas pu finir d’en retirer les copies. Réessayez.",
@@ -208,11 +232,12 @@
     "recordsDeleted": "Les enregistrements de {name} ont été supprimés, il ne peut donc pas continuer. Démarrez un nouvel agent."
   },
   "stopAll": {
-    "action": "Tout arrêter",
-    "title": "Arrêter tous les agents ?",
-    "body": "Chaque agent écrit une note sur où il en est, puis s’arrête, et le coordinateur s’arrête aussi. Reprendre un agent relance d’abord le coordinateur.",
-    "stopNowCaption": "Arrête tous les agents immédiatement, sans les notes.",
-    "failed": "Cowork n’a pas pu arrêter les agents. Réessayez."
+    "action": "Tout mettre en pause",
+    "title": "Mettre tous les agents en pause ?",
+    "body": "Chaque agent au travail, coordinateur compris, écrit une note sur où il en est, puis se met en pause. Les agents inactifs s’arrêtent tels quels. Reprendre un agent relance d’abord le coordinateur.",
+    "stopNowCaption": "Arrête tous les agents immédiatement, sans les notes. Un agent déjà en train de se mettre en pause termine sa note.",
+    "failed": "Cowork n’a pas pu mettre les agents en pause. Réessayez.",
+    "stopFailed": "Cowork n’a pas pu arrêter les agents. Réessayez."
   },
   "views": {
     "label": "Vues des agents",
@@ -234,14 +259,16 @@
   },
   "resumeNote": {
     "stopped": "{agent} s’est arrêté ({time})",
+    "paused": "{agent} s’est mis en pause ({time})",
     "coordinatorStopped": "Le coordinateur s’est arrêté ({time})",
+    "coordinatorPaused": "Le coordinateur s’est mis en pause ({time})",
     "interrupted": "{agent} a été interrompu ({time})",
     "ended": "{agent} s’est terminé ({time})",
     "writtenBy": "Rédigée par {writer}",
     "outside": "Modifiée en dehors de Cowork",
     "byYou": "Modifiée par vous",
     "version": "Version {version}",
-    "changed": "Modifiée depuis l’arrêt",
+    "changed": "Modifiée depuis",
     "noNote": "Aucune note",
     "edit": "Modifier",
     "editLabel": "Modifier la note de {agent}",

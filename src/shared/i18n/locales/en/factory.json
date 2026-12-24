@@ -714,7 +714,7 @@
         "timeout": "The agent stopped waiting before you answered."
       },
       "refusals": {
-        "agent_stopped": "This agent is stopped. Send it a message in its Chat to resume it, then try again.",
+        "agent_stopped": "This agent is paused or stopped. Send it a message in its Chat to resume it, then try again.",
         "folder_moved": "Another agent has this agent’s folder. Open this agent’s Chat to take the folder back, then try again.",
         "queue_full": "This agent’s message queue is full. Try again once it has room."
       },
@@ -1218,7 +1218,7 @@
         "telemetry": "chat view unavailable: watching from telemetry"
       },
       "lines": {
-        "wrapUp": "Stop asked {agent} to write its note",
+        "wrapUp": "Pause asked {agent} to write its note",
         "unseenPrompt": "A turn Cowork saw without its prompt",
         "mail": "Mail opened this turn",
         "peerMessage": "Another agent’s message opened this turn",
@@ -1270,7 +1270,7 @@
     "body": "{count, plural, one {# agent is open. It comes back when you reopen Cowork.} other {# agents are open. They come back when you reopen Cowork.}}",
     "cancel": "Cancel",
     "quit": "Quit",
-    "stopped": "{count, plural, one {# stopped agent stays stopped.} other {# stopped agents stay stopped.}}",
+    "stopped": "{count, plural, one {# paused or stopped agent stays as it is.} other {# paused or stopped agents stay as they are.}}",
     "keptPlans": "{count, plural, one {a plan} other {# plans}}",
     "keptQuestions": "{count, plural, one {a question} other {# questions}}",
     "keptRequests": "{count, plural, one {a draft PR or Linear request} other {# draft PR or Linear requests}}",
@@ -1459,6 +1459,7 @@
       "running": "Running {value}",
       "idle": "Idle {value}",
       "stopped": "Stopped {value}",
+      "paused": "Paused {value}",
       "due": "Due {value}",
       "dueToday": "Due today",
       "done": "Done {value}",
@@ -1486,40 +1487,42 @@
   },
   "stop": {
     "actions": {
-      "stop_now": "Stop now",
-      "force_stop": "Force stop"
+      "stop_now": "Stop",
+      "force_stop": "Stop"
     },
     "requested": "Stop requested",
+    "pauseRequested": "Pause requested",
     "requestFailed": "Cowork couldn’t request a stop. Try again.",
+    "pauseFailed": "Cowork couldn’t request a pause. Try again.",
     "lines": {
-      "stopping_now": "Stopping…",
+      "stopping_now": "Ending its turn…",
       "stop_no_row": "Press Esc in its terminal to stop it",
       "stop_dialog": "Close the dialog in its terminal to stop it",
-      "stop_force_offered": "Stopping… Esc didn't stop the turn",
+      "stop_force_offered": "Esc didn’t stop the turn",
       "stop_unconfirmed": "The agent hasn’t confirmed the stop.",
       "stop_codex_unconfirmed": "Codex hasn’t confirmed the stop. Check its tab for an open dialog.",
-      "stop_pending_ask": "stops after this tool finishes",
+      "stop_pending_ask": "Stops after this tool finishes",
       "stop_pending_limit": "Stop pending. If its terminal says 'Continuing automatically', press Esc there to cancel.",
       "stopped_then_sent": "Stopped, then sent your next message",
       "stopped_then_peer_message": "Stopped, then another session’s message came in",
-      "stopped": "Stopped",
-      "stopping_wrap_up": "Stopping… writing its note",
-      "stop_wrap_up_waits_ask": "Wrap-up waits for this ask",
-      "stop_wrap_up_waits_limit": "Wrap-up waits for the usage limit to end",
-      "stop_wrap_up_unfinished": "Wrap-up not finished",
-      "stop_wrap_up_waits_draft": "Wrap-up waits for your unsent text in its terminal",
-      "stop_wrap_up_typed_not_sent": "Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.",
-      "stop_wrap_up_waits_outside": "Writes its note and stops when its wait ends",
-      "stopped_wrote_note": "Stopped {time} · wrote its note",
-      "stopped_no_note": "Stopped, no note"
+      "stopped": "Stopped before a clean pause",
+      "stopping_wrap_up": "Writing its note",
+      "stop_wrap_up_waits_ask": "Pauses after you answer",
+      "stop_wrap_up_waits_limit": "Pauses when the usage limit ends",
+      "stop_wrap_up_unfinished": "Pause not finished",
+      "stop_wrap_up_waits_draft": "Pause waits for your unsent text in its terminal",
+      "stop_wrap_up_typed_not_sent": "The request for its note is typed, not sent. Press Enter in its terminal, or use Stop.",
+      "stop_wrap_up_waits_outside": "Writes its note and pauses when its wait ends",
+      "stopped_wrote_note": "Wrote its note",
+      "stopped_no_note": "Stopped before it wrote its note"
     },
     "wrapUpCauses": {
-      "background_tasks": "Wrap-up not finished: it left background tasks running before writing its note",
-      "recurring_crons": "Wrap-up not finished: it scheduled a recurring task before writing its note",
-      "waiting_set": "Wrap-up not finished: it set a wait before writing its note",
-      "dialog": "Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note",
-      "no_row": "Wrap-up not finished: Cowork can’t find its terminal to ask for its note",
-      "not_typed": "Wrap-up not finished: Cowork couldn’t ask it for its note"
+      "background_tasks": "Pause not finished: it left background tasks running before writing its note",
+      "recurring_crons": "Pause not finished: it scheduled a recurring task before writing its note",
+      "waiting_set": "Pause not finished: it set a wait before writing its note",
+      "dialog": "Pause not finished: a dialog in its terminal keeps Cowork from asking for its note",
+      "no_row": "Pause not finished: Cowork can’t find its terminal to ask for its note",
+      "not_typed": "Pause not finished: Cowork couldn’t ask it for its note"
     }
   },
   "tray": {
@@ -1566,8 +1569,8 @@
       "needs_you": "Not sent: {agent} needs you. Answer its ask, then send your notes again.",
       "unsent_text": "{agent} may have your unsent text or an open menu",
       "input_not_clear": "Not sent: in {agent}’s tab, close any menu or dialog, press Ctrl+U at least once and until the input is empty, Backspace once, and send a message. In vim, do it all in insert mode, after G then A. Then send your notes again.",
-      "stopped": "Not sent: {agent} is stopped",
-      "no_input_state": "Not sent: {agent} can’t take input right now. It may be starting, stopping, busy, or at a usage limit. Send your notes again when it’s idle.",
+      "stopped": "Not sent: {agent} is paused or stopped",
+      "no_input_state": "Not sent: {agent} can’t take input right now. It may be starting, pausing, stopping, busy, or at a usage limit. Send your notes again when it’s idle.",
       "tab_gone": "Not sent: {agent}’s terminal is gone",
       "not_delivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Check its tab first, if it’s open, and send your notes again only if the message isn’t there.",
       "taken_back": "{agent} may not have read Cowork’s message: it came back into the input, or the turn stopped before {agent} acted on it. Your notes are back in the tray.",
@@ -1635,7 +1638,7 @@
           "needs_you": "waits for your answer in {agent}",
           "no_input_state": "waits until {agent} can take text",
           "stopped": "waits until {agent} resumes",
-          "writer_paused": "waits while Factory pauses {agent}"
+          "writer_paused": "waits while Factory holds {agent} back"
         }
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
@@ -1680,7 +1683,7 @@
       "needs_you": "Waits for your answer in {agent}.",
       "no_input_state": "Waits until {agent} can take text.",
       "stopped": "Waits until {agent} resumes.",
-      "writer_paused": "Waits while Factory pauses {agent}.",
+      "writer_paused": "Waits while Factory holds {agent} back.",
       "writer_working": "Waits until {agent}’s turn ends.",
       "unsent_text": "{agent} may have your unsent text or an open menu: Send anyway, or Copy as Markdown.",
       "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.",
@@ -1749,6 +1752,7 @@
   },
   "coordinator": {
     "afterStopped": "After it stopped",
+    "afterPaused": "After it paused",
     "contextFull": "When it’s stuck or its context is full",
     "replaceReasons": {
       "compacted": "Its context filled up and was compacted.",
@@ -1758,7 +1762,9 @@
     "waitsOnYou": "Coordinator, needs you",
     "restartTitle": "Restart the coordinator from its note?",
     "restartBody": "It stopped {time}. A restart starts it again from its last note.",
+    "restartBodyPaused": "It paused {time}. A restart starts it again from its last note.",
     "stoppedAt": "Stopped {time}",
+    "pausedAt": "Paused {time}",
     "replaceTitle": "Replace the coordinator?",
     "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
     "replace": "Replace",
@@ -1766,6 +1772,7 @@
     "openNote": "Open its note",
     "noNote": "No note yet",
     "leaveStopped": "Leave it stopped",
+    "leavePaused": "Leave it paused",
     "reviewNote": "Review its note",
     "writing": "Waiting for the coordinator to write its note and stop.",
     "actionFailed": "Couldn’t complete this action. Check the latest card and try again.",
@@ -2082,7 +2089,7 @@
       "waitingAll": "all need you",
       "openHarness": "{harness}: {line}. Show these agents in the Agents list",
       "memory": "Memory pressure: {level}",
-      "note": "Counts the agents that work or need you. Idle and stopped agents and the coordinator don’t count."
+      "note": "Counts the agents that work or need you. Idle, paused and stopped agents and the coordinator don’t count."
     },
     "properties": {
       "title": "Properties",

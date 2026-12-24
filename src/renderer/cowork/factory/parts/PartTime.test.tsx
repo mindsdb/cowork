@@ -6,6 +6,7 @@ const TIMES: readonly [PartTimeKind, string, string][] = [
   ['waiting', '34 min', 'Waiting 34 min'],
   ['running', '49 min', 'Running 49 min'],
   ['idle', '3 h', 'Idle 3 h'],
+  ['paused', 'Mon', 'Paused Mon'],
   ['stopped', 'Mon', 'Stopped Mon'],
   ['due', 'Fri', 'Due Fri'],
   ['dueToday', 'Today', 'Due today'],
@@ -37,6 +38,13 @@ describe('PartTime', () => {
     expect(container.querySelector('svg')).toHaveClass('lucide-factory-stop');
     rerender(<PartTime kind="combined" value="Wed" />);
     expect(container.querySelector('svg')).toHaveClass('lucide-git-merge');
+  });
+
+  it('draws a paused time with the two bars, and a stopped one with the stop square', () => {
+    const { container, rerender } = render(<PartTime kind="paused" value="Mon" />);
+    expect(container.querySelector('svg')).toHaveClass('lucide-factory-pause');
+    rerender(<PartTime kind="stopped" value="Mon" />);
+    expect(container.querySelector('svg')).toHaveClass('lucide-factory-stop');
   });
 
   it('shows the full date on hover when the caller passes one, and no title otherwise', () => {

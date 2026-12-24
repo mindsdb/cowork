@@ -153,6 +153,16 @@ describe('an agent', () => {
     expect(read({}, [own('next_agent', { handoff: { kind: 'ended', flow_agent: 'build', report_written: false } })])).toBe('stopped');
   });
 
+  it.each<[string, Partial<InboxAgent>, string]>([
+    ['a Stop ended', { state: 'stopped', line_code: 'stopped' }, 'done'],
+    ['wrote its note', { state: 'stopped', line_code: 'stopped_wrote_note' }, 'stopped'],
+    ['was interrupted', { state: 'interrupted', line_code: 'interrupted' }, 'stopped'],
+  ])('that %s reads %o as %s once its stage is signed off, and Stopped before that', (_how, fields, signedOff) => {
+    const rested = build({ group: 'stopped', ...fields });
+    expect(agentWork(rested, item({ done_stage_session: 'build' }, [plan, rested]), [])).toBe(signedOff);
+    expect(agentWork(rested, item({}, [plan, rested]), [])).toBe('stopped');
+  });
+
   it.each<[string, Partial<InboxAgent>]>([
     ['its own wakeup', { pending_wakeups: 1 }], ['text on its way to it', { text_on_its_way: true }],
   ])('reads Working while it waits for %s, as its stage does', (_what, fields) => {

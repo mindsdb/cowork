@@ -54,13 +54,13 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
    asks that count toward other work items, or on a dialog Cowork can't name,
    gets none here, and Row says "Waiting in its terminal". A row in any other
    group has none of them, so it gets none either. */
-function waitLine(entry: InboxEntry, now: number, locale: string, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
+function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
   const ask = entry.asks.at(0);
   if (ask) {
     const agent = entry.agents.find(a => a.session_id === ask.session_id);
     return askCardHeading(ask, agent && askAgentRow(agent, entry), factory);
   }
-  if (entry.prompt) return stateLine(agents, inbox, entry.prompt, now, locale);
+  if (entry.prompt) return stateLine(agents, inbox, entry.prompt, now);
   const failed = entry.item.parts.filter(part => part.state === 'failed');
   return failed.length ? inbox('row.partFailed', { count: failed.length, label: failed[0].label }) : null;
 }
@@ -82,7 +82,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
   const { t: agentWords } = useTranslation('factoryAgents');
   const retained = entry.standing === 'in_progress' && (entry.item.state === 'done' || entry.item.state === 'dropped');
   const time = retained ? null : sideBarTimePart(t, entry, now, i18n.language);
-  const line = waitLine(entry, now, i18n.language, factory, agentWords, t);
+  const line = waitLine(entry, now, factory, agentWords, t);
   /* A wait at a dialog in its terminal that Cowork can't name has no line of its own, so the row says where it waits. */
   const waitContent = entry.standing !== 'needs_you' ? null : line ?? (entry.asks.length ? null : t('row.inTerminal'));
   const wait = waitContent ? { content: waitContent, text: nodeText(waitContent) } : null;

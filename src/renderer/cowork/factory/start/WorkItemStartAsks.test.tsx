@@ -506,7 +506,7 @@ it('reveals the clicked question in a repeated group while the first question ke
   expect(askRow(/Later question\?$/)).toBeVisible();
   expect(screen.queryByRole('group', { name: /Another question\?/ })).toBeNull();
   expect(screen.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Stop now' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
   expect((await openDetails(/First question\?$/)).getByRole('button', { name: 'Answer first' })).toBeEnabled();
   await closeDetails();
   expect((await openDetails(/Later question\?$/)).getByRole('button', { name: 'Answer later' })).toBeDisabled();

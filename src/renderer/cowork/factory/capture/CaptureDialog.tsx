@@ -57,7 +57,7 @@ export interface CaptureDialogProps {
   /** The project the box starts on: the one on screen, else the default. */
   defaultProjectId: string | null;
   /** Opens a work item's page in the active pane, as a side bar row does. */
-  onOpenItem: (id: string) => void;
+  onOpenItem: (id: string, title: string) => void;
 }
 
 /* The name a person reads for a project, as projectLabel (lib/projectLabel.js)
@@ -272,7 +272,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
         });
       }
       if (open) {
-        onOpenItem(item.id);
+        onOpenItem(item.id, item.title);
         /* The closing box first gives focus back to what had it, so the wait
            for the to-do's card starts a frame later. */
         requestAnimationFrame(() => focusAskOnceMounted(() => focusFirstAgentCard(item.id)));

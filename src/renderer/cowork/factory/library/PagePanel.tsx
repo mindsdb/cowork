@@ -113,7 +113,7 @@ function PageProperties({ summary, headVersion, writer, writerContext, linear, v
     {itemId ? <>
       <dt>{t('workItem')}</dt>
       <dd>{openWorkItem
-        ? <Button variant="link" className="library-props__link" onClick={() => openWorkItem(itemId)}>{pageWorkItemLabel(summary)}</Button>
+        ? <Button variant="link" className="library-props__link" onClick={() => openWorkItem(itemId, summary.work_item_title)}>{pageWorkItemLabel(summary)}</Button>
         : <span className="library-props__text">{pageWorkItemLabel(summary)}</span>}</dd>
     </> : <>
       <dt>{t('project')}</dt>

@@ -1,11 +1,13 @@
 import { agentWork } from '../inbox/stageState';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
-import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
+import { agent, ask, keptAsk, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import { LINE_CODES, TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import { agentChip, STOP_LINES } from '../inbox/agentControl';
+import type { AskKind } from '../asks/types';
 import {
-  agentTitle, costAlone, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, rowLabel, rowStateTime,
-  stateLine, stepText, STOP_LINES, stopLineAction, terminalPromptLine, toolsLine, trustWaitFolder, watchLine, workItemLabel, writtenPage,
+  agentTitle, costAlone, costCell, harnessLabel, lineTone, pickHover, pickLine, rowLabel, rowLine, rowStateTime,
+  stateLine, stepText, terminalPromptLine, toolsLine, trustWaitFolder, watchLine, workItemLabel, writtenPage, type RowLineContext,
 } from './agentsLabels';
 import type { ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 
@@ -106,15 +108,49 @@ describe('harnessLabel and pickLine', () => {
   });
 });
 
+describe('pickHover', () => {
+  const row = (fields: Partial<InboxAgent>) => agent('b1', '00000001-0000-4000-8000-000000000001', fields);
+  const claude = (pick: Partial<NonNullable<InboxAgent['pick']>>) => row({ pick: { model: 'claude-opus-5-5', effort: 'xhigh', ...pick } });
+
+  it('names the effort of a Claude Code agent, and Ultracode while it runs it', () => {
+    expect(pickHover(t, claude({}))).toBe('Effort: Xhigh');
+    expect(pickHover(t, claude({ ultracode: false }))).toBe('Effort: Xhigh');
+    expect(pickHover(t, claude({ ultracode: true }))).toBe('Effort: Xhigh · Ultracode');
+    expect(pickHover(t, claude({ effort: null, ultracode: true }))).toBe('Ultracode');
+  });
+
+  it('adds the access of a Codex agent on MindsHub, and names no access for any other harness', () => {
+    const codex = (harness: InboxAgent['harness'], permission_mode: string | null) =>
+      row({ harness, pick: { model: 'gpt-6-1-sol', effort: 'high' }, permission_mode });
+    expect(pickHover(t, codex('codex_engine', 'full_access'))).toBe('Effort: High · Full access');
+    expect(pickHover(t, codex('codex_engine', null))).toBe('Effort: High');
+    expect(pickHover(t, codex('codex_engine', 'a_newer_mode'))).toBe('Effort: High');
+    expect(pickHover(t, codex('codex_tab', 'full_access'))).toBe('Effort: High');
+    expect(pickHover(t, row({ permission_mode: 'full_access' }))).toBe('Effort: High');
+  });
+
+  it('names no Ultracode for a harness other than Claude Code', () => {
+    for (const harness of ['codex_engine', 'codex_tab'] as const) {
+      expect(pickHover(t, row({ harness, pick: { model: 'gpt-6-1-sol', effort: 'high', ultracode: true } })), harness).toBe('Effort: High');
+    }
+  });
+
+  it('is null where the label has nothing more to say: an Anton agent, and an agent with no effort or no pick', () => {
+    expect(pickHover(t, row({ harness: 'anton', pick: { model: 'claude-sonnet-5-5', effort: 'medium', ultracode: true }, permission_mode: 'full_access' }))).toBeNull();
+    expect(pickHover(t, claude({ effort: null }))).toBeNull();
+    expect(pickHover(t, row({ pick: null }))).toBeNull();
+  });
+});
+
 describe('stateLine for an agent whose chat was deleted', () => {
   const deleted = agent('a1', '00000001-0000-4000-8000-000000000001', {
     harness: 'anton', flow_agent: 'answer', group: 'ended', state: 'done', line_code: 'chat_deleted', state_since: minutesAgo(30),
   });
 
   it('says so in plain ink, beside how long ago it ended', () => {
-    expect(stateLine(t, inbox, deleted, NOW, 'en')).toBe('Its chat was deleted');
+    expect(stateLine(t, inbox, deleted, NOW)).toBe('Its chat was deleted');
     expect(lineTone('chat_deleted')).toBe('plain');
-    expect(rowStateTime(t, inbox, deleted, 'done', NOW, 'en')).toMatchObject({ word: 'Done', time: '30 min' });
+    expect(rowStateTime(inbox, deleted, 'done', NOW, 'en')).toMatchObject({ word: 'Done', time: '30 min' });
   });
 });
 
@@ -126,15 +162,15 @@ describe('stateLine for an agent whose transcript is gone', () => {
   });
 
   it("says an Ended row with no action can't reopen, and offers no new start it doesn't show", () => {
-    const line = stateLine(t, inbox, gone, NOW, 'en');
+    const line = stateLine(t, inbox, gone, NOW);
     expect(line).toBe('Build’s transcript is gone, so it can’t reopen.');
     expect(line).not.toContain('Start a new agent');
   });
 
   it('keeps the new start on a row that offers one', () => {
-    expect(stateLine(t, inbox, { ...gone, action_code: 'resume' }, NOW, 'en'))
+    expect(stateLine(t, inbox, { ...gone, action_code: 'resume' }, NOW))
       .toBe('The transcript is gone. Start a new agent on this work item and step.');
-    expect(stateLine(t, inbox, { ...gone, state: 'stopped', group: 'stopped' }, NOW, 'en'))
+    expect(stateLine(t, inbox, { ...gone, state: 'stopped', group: 'stopped' }, NOW))
       .toBe('The transcript is gone. Start a new agent on this work item and step.');
   });
 });
@@ -147,7 +183,7 @@ describe('stateLine for an Anton agent whose turn was cut off', () => {
   });
 
   it('says the turn was cut off and how to go on, in plain ink', () => {
-    expect(stateLine(t, inbox, cut, NOW, 'en')).toBe('Its turn was cut off before it finished. Send a message to continue.');
+    expect(stateLine(t, inbox, cut, NOW)).toBe('Its turn was cut off before it finished. Send a message to continue.');
     expect(lineTone('turn_cut')).toBe('plain');
   });
 });
@@ -158,8 +194,8 @@ describe('stateLine for an agent whose quit cut its step', () => {
   });
 
   it('asks to continue once the restored agent reads Idle, and says it was interrupted while it reads Interrupted', () => {
-    expect(stateLine(t, inbox, cut({ group: 'idle', state: 'idle' }), NOW, 'en')).toBe('It was mid-turn. Continue?');
-    expect(stateLine(t, inbox, cut({ group: 'stopped', state: 'interrupted' }), NOW, 'en'))
+    expect(stateLine(t, inbox, cut({ group: 'idle', state: 'idle' }), NOW)).toBe('It was mid-turn. Continue?');
+    expect(stateLine(t, inbox, cut({ group: 'stopped', state: 'interrupted' }), NOW))
       .toBe('Interrupted when Cowork closed, in the middle of a step');
   });
 });
@@ -168,14 +204,14 @@ describe('stateLine for a Codex tab', () => {
   const tab = agent('c1', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab' });
 
   it('says a failed model request may be retried, on a row that stays Working', () => {
-    expect(stateLine(t, inbox, { ...tab, line_code: 'model_request_failed' }, NOW, 'en')).toBe('Model request failed, Codex may retry');
+    expect(stateLine(t, inbox, { ...tab, line_code: 'model_request_failed' }, NOW)).toBe('Model request failed, Codex may retry');
   });
 
   it("gives an ended agent no line of its own, since its row's word says Done", () => {
     const ended: InboxAgent = { ...tab, group: 'ended', state: 'done', state_since: minutesAgo(5) };
-    expect(stateLine(t, inbox, { ...ended, line_code: 'ended_by_user' }, NOW, 'en')).toBeNull();
-    expect(stateLine(t, inbox, { ...ended, line_code: 'done' }, NOW, 'en')).toBeNull();
-    expect(rowStateTime(t, inbox, ended, 'done', NOW, 'en')).toMatchObject({ word: 'Done', time: '5 min' });
+    expect(stateLine(t, inbox, { ...ended, line_code: 'ended_by_user' }, NOW)).toBeNull();
+    expect(stateLine(t, inbox, { ...ended, line_code: 'done' }, NOW)).toBeNull();
+    expect(rowStateTime(inbox, ended, 'done', NOW, 'en')).toMatchObject({ word: 'Done', time: '5 min' });
   });
 });
 
@@ -258,7 +294,7 @@ describe('toolsLine', () => {
     const sideloadOff = agent('w1', '00000001-0000-4000-8000-000000000001', { tools_cause: 'sideload_flags' });
     expect(toolsLine(t, sideloadOff)).toBe('Started without Cowork’s sideload flags, so Cowork sees its terminal only');
     expect(watchLine(t, sideloadOff)).toBeNull();
-    expect(stateLine(t, inbox, sideloadOff, NOW, 'en')).toBeNull();
+    expect(stateLine(t, inbox, sideloadOff, NOW)).toBeNull();
   });
 
   it('says nothing for an agent that started with them', () => {
@@ -271,7 +307,7 @@ describe('toolsLine', () => {
 });
 
 describe('stateLine at a usage limit', () => {
-  const line = (row: InboxAgent, now = NOW) => stateLine(t, inbox, row, now, 'en');
+  const line = (row: InboxAgent, now = NOW) => stateLine(t, inbox, row, now);
 
   it('says when the limit resets, as the time alone when that is later today', () => {
     expect(line(atLimit(RESET_TONIGHT))).toBe('Hit a usage limit. Try again at 11:30 PM.');
@@ -308,7 +344,7 @@ describe('stateLine at a usage limit', () => {
 
 describe('rowStateTime', () => {
   const ITEM = '00000001-0000-4000-8000-000000000001';
-  const read = (row: InboxAgent) => rowStateTime(t, inbox, row, agentWork(row, null, []), NOW, 'en');
+  const read = (row: InboxAgent) => rowStateTime(inbox, row, agentWork(row, null, []), NOW, 'en');
 
   it('says how long the agent has been in its state, with the same meaning on every row', () => {
     expect(read(agent('w1', ITEM, { state_since: new Date(NOW - 30_000).toISOString() }))).toMatchObject({ word: 'Working', time: 'just now' });
@@ -341,27 +377,174 @@ describe('rowStateTime', () => {
       .toBe(new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(since)));
   });
 
-  it('reads "records deleted" in the time\'s place once the user deleted the agent\'s records', () => {
+  it('names the chip beside its word, with Pausing and Paused for a pause', () => {
+    expect(read(agent('w1', ITEM))).toMatchObject({ chip: 'working', word: 'Working' });
+    expect(read(agent('w1', ITEM, { state: 'stopping', line_code: 'stopping_wrap_up', state_since: minutesAgo(2) })))
+      .toMatchObject({ chip: 'pausing', word: 'Pausing', time: '2 min' });
+    expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', state_since: minutesAgo(12) })))
+      .toMatchObject({ chip: 'paused', word: 'Paused', time: '12 min' });
+    expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note', state_since: minutesAgo(12) })))
+      .toMatchObject({ chip: 'stopped', word: 'Stopped', time: '12 min' });
+  });
+
+  it("keeps a failed agent's red dot beside Stopped", () => {
+    expect(read(agent('f1', ITEM, { group: 'stopped', state: 'failed', line_code: 'failed' }))).toMatchObject({ chip: 'stopped', dot: 'failed', word: 'Stopped' });
+    expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped' }))).toMatchObject({ chip: 'stopped', dot: 'stopped' });
+  });
+
+  it("keeps the elapsed time once the user deleted the agent's records", () => {
     expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(30), records_deleted: true })))
-      .toMatchObject({ word: 'Stopped', time: 'records deleted' });
+      .toMatchObject({ word: 'Stopped', time: '30 min' });
   });
 
-  it('says when an agent at a usage limit last sent anything once an hour has passed without news', () => {
+  it('keeps the elapsed time, and its hover, for an agent at a usage limit whose last news is over an hour old', () => {
     /* An agent at a limit reads Working: it waits on no one here. */
-    expect(read(atLimit(null, { state_since: minutesAgo(12), last_signal_at: minutesAgo(12) }))).toMatchObject({ word: 'Working', time: '12 min' });
-    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(59) }))).toMatchObject({ word: 'Working', time: '1 h' });
-    for (const minutes of [60, 61]) {
-      expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(minutes) })))
-        .toMatchObject({ word: 'Working', time: `no news since ${today(minutesAgo(minutes))}` });
-    }
-    /* With no signal yet, its news is its entry into the state. */
-    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })).time).toBe(`no news since ${today(minutesAgo(90))}`);
+    const since = minutesAgo(300);
+    const quiet = read(atLimit(null, { state_since: since, last_signal_at: minutesAgo(75) }));
+    expect(quiet).toMatchObject({ word: 'Working', time: '5 h' });
+    expect(quiet.title).toBe(new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(since)));
+  });
+});
+
+/* What a row's one line says for each kind of ask. The type names every
+   kind, so a new one needs its words here. */
+const ASK_LINES: Record<AskKind, string> = {
+  question: 'Asks you a question', plan_review: 'Its plan is ready', permission: 'Asks for your permission', sign_off: 'Asks for your sign-off',
+  skill_stop: 'Asks you to approve a step', reaches_people: 'Asks before it reaches people', repository_add: 'Asks to add a repository',
+  kept_ask: 'A request was cut off', work_item_change: 'Suggests a change',
+  next_agent: 'Waits for your answer', rule_proposal: 'Waits for your answer', memory_change: 'Waits for your answer',
+  session_close: 'Waits for your answer', coordinator_replace: 'Waits for your answer', coordinator_restart: 'Waits for your answer',
+};
+
+describe('rowLine', () => {
+  const ITEM = '00000001-0000-4000-8000-000000000001';
+  const CODE: RowLineContext['step'] = { kind: 'step', step: 'code' };
+  const line = (row: InboxAgent, context: Partial<RowLineContext> = {}) => rowLine(t, inbox, row, {
+    chip: agentChip(row, agentWork(row, null, [])), ask: undefined, step: CODE, now: NOW, locale: 'en', ...context,
+  });
+  const asking = (fields: Partial<InboxAgent> = {}) => agent('n1', ITEM, { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', ...fields });
+  const resting = (fields: Partial<InboxAgent> = {}) => agent('i1', ITEM, { group: 'idle', state: 'idle', line_code: 'idle', ...fields });
+  const stopped = (fields: Partial<InboxAgent> = {}) => agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped', ...fields });
+
+  describe('for an agent that needs you', () => {
+    it.each(Object.entries(ASK_LINES))('says what a %s ask asks', (kind, words) => {
+      expect(line(asking(), { ask: ask('q1', { kind: kind as AskKind, session_id: 'n1' }) })).toBe(words);
+    });
+
+    it('says a kept ask was cut off, whatever it shows', () => {
+      expect(line(asking(), { ask: keptAsk('k1', {}, { session_id: 'n1' }) })).toBe('A request was cut off');
+    });
+
+    it('says it waits for an answer while the snapshot holds no ask of it', () => {
+      expect(line(asking())).toBe('Waits for your answer');
+    });
+
+    it('says the agent pauses or stops after the answer while a pause or a Stop waits for it', () => {
+      const plan = ask('q1', { kind: 'plan_review', session_id: 'n1' });
+      expect(line(asking({ line_code: 'stop_wrap_up_waits_ask', action_code: 'stop_now' }), { ask: plan })).toBe('Its plan is ready · pauses after you answer');
+      expect(line(asking({ line_code: 'stop_pending_ask', action_code: 'stop_now' }), { ask: plan })).toBe('Its plan is ready · stops after you answer');
+      expect(line(asking({ line_code: 'stop_wrap_up_waits_ask' }))).toBe('Waits for your answer · pauses after you answer');
+    });
+
+    it('names the prompt in its terminal before any ask', () => {
+      const permission = ask('q1', { session_id: 'n1' });
+      for (const [code, words] of [
+        ['waiting_on_trust', 'Answer the trust prompt in its terminal'],
+        ['waiting_on_setup', 'Finish Claude Code’s setup in its terminal'],
+        ['waiting_on_approval', 'Approve your organization’s managed settings in its terminal'],
+      ] as const) {
+        expect(line(asking({ state: code, line_code: code }), { ask: permission }), code).toBe(words);
+      }
+    });
+
+    it('says what it asks before that its records were deleted, and on a step the work item moved past', () => {
+      const signOff = ask('q1', { kind: 'sign_off', session_id: 'n1' });
+      expect(line(asking({ records_deleted: true }), { ask: signOff })).toBe('Asks for your sign-off');
+      expect(line(asking(), { ask: signOff, step: { kind: 'signed_off' } })).toBe('Asks for your sign-off');
+    });
   });
 
-  it('hovers the time of the last news on a "no news since" row, not the time the state began', () => {
-    const lastNews = minutesAgo(75);
-    expect(read(atLimit(null, { state_since: minutesAgo(300), last_signal_at: lastNews })).title)
-      .toBe(new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(lastNews)));
+  it('is null for an agent that works, whose chip says it all', () => {
+    expect(line(agent('w1', ITEM))).toBeNull();
+    expect(line(agent('w1', ITEM), { step: null })).toBeNull();
+  });
+
+  it("says its state's own line where it has one", () => {
+    expect(line(agent('w1', ITEM, { state: 'starting', line_code: 'starting' }))).toBe('Starting…');
+    expect(line(agent('w1', ITEM, { state: 'stopping', line_code: 'stopping_wrap_up' }))).toBe('Writing its note');
+    expect(line(stopped({ line_code: 'stopped_wrote_note' }))).toBe('Wrote its note');
+    expect(line(stopped())).toBe('Stopped before a clean pause');
+  });
+
+  it("says the records were deleted in place of the failure's line, and of every other line but an ask's", () => {
+    const failed = agent('f1', ITEM, {
+      group: 'stopped', state: 'failed', line_code: 'failed_exit',
+      line_args: {
+        exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false,
+      },
+    });
+    expect(line(failed)).toBe('Failed: it exited with code 1');
+    expect(line({ ...failed, records_deleted: true })).toBe('Records deleted · its findings and PRs stay');
+    expect(line(stopped({ line_code: 'stopped_wrote_note', records_deleted: true }))).toBe('Records deleted · its findings and PRs stay');
+    expect(line(resting({ records_deleted: true }), { step: { kind: 'signed_off' } })).toBe('Records deleted · its findings and PRs stay');
+  });
+
+  describe('at a usage limit', () => {
+    const LIMIT = 'Hit a usage limit. It may go on by itself at the reset.';
+
+    it('says the limit alone while its last news is under an hour old', () => {
+      expect(line(atLimit(null))).toBe(LIMIT);
+      expect(line(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(59) }))).toBe(LIMIT);
+    });
+
+    it('leads with when it last sent anything once an hour has passed without news', () => {
+      for (const minutes of [60, 61]) {
+        expect(line(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(minutes) })))
+          .toBe(`No news since ${today(minutesAgo(minutes))} · ${LIMIT}`);
+      }
+      expect(line(atLimit(RESET_TONIGHT, { last_signal_at: minutesAgo(75) })))
+        .toBe(`No news since ${today(minutesAgo(75))} · Hit a usage limit. Try again at 11:30 PM.`);
+    });
+
+    it('counts from its entry into the state when it sent nothing yet', () => {
+      expect(line(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null }))).toBe(`No news since ${today(minutesAgo(90))} · ${LIMIT}`);
+    });
+
+    it('says the records were deleted, with no word of its last news', () => {
+      expect(line(atLimit(null, { last_signal_at: minutesAgo(90), records_deleted: true }))).toBe('Records deleted · its findings and PRs stay');
+    });
+
+    it('keeps the words about old news to the usage limit', () => {
+      expect(line(agent('w1', ITEM, { last_signal_at: minutesAgo(90) }))).toBeNull();
+      expect(line(agent('w1', ITEM, { state: 'limit_reached', line_code: 'stop_wrap_up_waits_limit', last_signal_at: minutesAgo(90) })))
+        .toBe('Pauses when the usage limit ends');
+    });
+  });
+
+  it("says Signed off for a step the work item moved past, unless the state has a line of its own", () => {
+    expect(line(resting(), { chip: 'done', step: { kind: 'signed_off' } })).toBe('Signed off');
+    expect(line(resting({ line_code: 'interrupted_step' }), { chip: 'done', step: { kind: 'signed_off' } })).toBe('It was mid-turn. Continue?');
+  });
+
+  it('says nothing of the Stop that ended an agent whose work was done', () => {
+    expect(line(stopped(), { chip: 'done' })).toBeNull();
+    expect(line(stopped(), { chip: 'done', step: { kind: 'signed_off' } })).toBe('Signed off');
+    /* Any other end keeps its line. */
+    expect(line(stopped({ line_code: 'stopped_then_sent' }), { chip: 'done' })).toBe('Stopped, then sent your next message');
+  });
+
+  it('says why an agent rests partway: its turn ended, or it ended early', () => {
+    expect(line(resting())).toBe('Its turn ended before the step was done');
+    const ended = agent('e1', ITEM, { group: 'ended', state: 'done', line_code: 'ended_by_user' });
+    expect(line(ended, { chip: 'stopped' })).toBe('It ended before its work was done');
+    expect(line(ended, { chip: 'done' })).toBeNull();
+  });
+
+  it('says nothing of a turn that ended on a step the work was sent back from, or with no step', () => {
+    expect(line(resting(), { step: { kind: 'sent_back' } })).toBeNull();
+    expect(line(resting(), { step: null })).toBeNull();
+    /* The coordinator between turns names no step. */
+    expect(line(resting({ flow_agent: 'coordinator' }), { step: null })).toBeNull();
   });
 });
 
@@ -372,17 +555,22 @@ describe('stepText and rowLabel', () => {
     expect(stepText(t, { kind: 'step', step: 'squash_commits' })).toBe('Squash commits');
   });
 
-  it('reads Signed off for a step the work item moved past, Sent back for one it went back before, and nothing for an agent with no step', () => {
-    expect(stepText(t, { kind: 'signed_off' })).toBe('Signed off');
+  it("names a step by the label its skill declares before this build's own words", () => {
+    expect(stepText(t, { kind: 'step', step: 'fix_plan', label: 'Agree on the fix' })).toBe('Agree on the fix');
+  });
+
+  it('reads Sent back for a step the work item went back before, and nothing for one it moved past or an agent with no step', () => {
     expect(stepText(t, { kind: 'sent_back' })).toBe('Sent back');
+    expect(stepText(t, { kind: 'signed_off' })).toBeNull();
     expect(stepText(t, null)).toBeNull();
   });
 
-  it('joins the title, the state and its time, the step and the picks for a screen reader, leaving out what a row lacks', () => {
-    const state = { word: 'Needs you', time: '34 min', title: '' };
-    expect(rowLabel({ title: 'Review', state, step: 'Fix plan', picks: 'Claude Code · Opus 5.5' }))
-      .toBe('Review · Needs you · 34 min · Fix plan · Claude Code · Opus 5.5');
-    expect(rowLabel({ title: 'Answer', state: { word: 'Working', time: '4 min', title: '' }, step: null, picks: null })).toBe('Answer · Working · 4 min');
+  it('joins the title, the state and its time, the step, the line and the picks for a screen reader, leaving out what a row lacks', () => {
+    const state = { chip: 'needs_you', dot: 'needs_you', word: 'Needs you', time: '34 min', title: '' } as const;
+    expect(rowLabel({ title: 'Review', state, step: 'Fix plan', line: 'Its plan is ready', picks: 'Claude Code · Opus 5.5' }))
+      .toBe('Review · Needs you · 34 min · Fix plan · Its plan is ready · Claude Code · Opus 5.5');
+    expect(rowLabel({ title: 'Answer', state: { chip: 'working', dot: 'working', word: 'Working', time: '4 min', title: '' }, step: null, line: null, picks: null }))
+      .toBe('Answer · Working · 4 min');
   });
 });
 
@@ -400,14 +588,14 @@ describe('costCell', () => {
     expect(cell(waiting, { ...cost, usd_priced: 1_330_000, working_seconds: 1080 })).toMatchObject({ kind: 'cost', line: '$1.33' });
   });
 
-  it('says a cost Cowork can’t count once: in the watch line when it names it, else on its own line', () => {
+  it('says a cost Cowork can’t count is unavailable, whether its entry or its watch codes say so', () => {
     const unavailable = { ...cost, cost_unavailable: true };
     const starting = agent('w2', '00000001-0000-4000-8000-000000000001', {
       state: 'starting', line_code: 'starting', watch_level: 'none', watch_cause: null,
       watch_codes: ALL_WATCH_CODES, watch_action_code: 'open_terminal',
     });
     expect(watchLine(t, starting)).toContain('cost unavailable');
-    expect(cell(starting, unavailable)).toEqual({ kind: 'none' });
+    expect(cell(starting)).toEqual({ kind: 'unavailable' });
     /* A user with an external exporter has no measured cost while waiting on trust. */
     const trust = agent('n1', '00000001-0000-4000-8000-000000000001', {
       group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', watch_level: 'agent_list',
@@ -422,23 +610,6 @@ describe('costCell', () => {
     expect(cell(deleted)).toEqual({ kind: 'none' });
     expect(cell(deleted, { ...cost, usd_priced: 0, working_seconds: 0 })).toEqual({ kind: 'none' });
     expect(cell(deleted, { ...cost, cost_unavailable: true })).toEqual({ kind: 'none' });
-  });
-});
-
-describe('recordsLine', () => {
-  it('says the records were deleted and what stays, under the line that says how the agent ended', () => {
-    const failed = agent('f1', '00000001-0000-4000-8000-000000000001', {
-      group: 'stopped', state: 'failed', line_code: 'failed_exit', records_deleted: true,
-      line_args: {
-        exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false,
-      },
-    });
-    expect(stateLine(t, inbox, failed, NOW, 'en')).toBe('Failed: it exited with code 1');
-    expect(recordsLine(t, failed)).toBe('Records deleted · its findings and PRs stay');
-  });
-
-  it('says nothing for an agent that keeps its records', () => {
-    expect(recordsLine(t, agent('s1', '00000001-0000-4000-8000-000000000001', { group: 'stopped', state: 'stopped', line_code: 'stopped' }))).toBeNull();
   });
 });
 
@@ -460,7 +631,7 @@ describe('lineTone', () => {
   });
 });
 
-describe("the lines of Stop's wrap-up", () => {
+describe('the lines of a pause', () => {
   const stoppedAt = minutesAgo(30);
   const stopped = (fields: Partial<InboxAgent>) => agent('s1', '00000001-0000-4000-8000-000000000001', { group: 'stopped', state: 'stopped', state_since: stoppedAt, ...fields });
   const wrapUp = (cause: InboxAgent['line_args']['cause']) => stopped({
@@ -469,38 +640,32 @@ describe("the lines of Stop's wrap-up", () => {
       exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause, trust_folder: null, more_folders: 0, answerable_any: false,
     },
   });
-  const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW, 'en');
+  const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW);
 
-  it('says when an agent that wrote its note stopped, as the date rule writes it', () => {
-    const wrote = stopped({ line_code: 'stopped_wrote_note' });
-    expect(line(wrote)).toBe(`Stopped ${today(stoppedAt)} · wrote its note`);
+  it('says an agent wrote its note, with its day in the row\'s time alone', () => {
+    const wrote = stopped({ line_code: 'stopped_wrote_note', state_since: minutesAgo(3 * 24 * 60) });
+    expect(line(wrote)).toBe('Wrote its note');
+    expect(rowStateTime(inbox, wrote, 'stopped', NOW, 'en')).toMatchObject({ word: 'Paused', time: 'Tue, Dec 1' });
   });
 
-  it('names the day of a stop on an earlier day, as the row\'s time does', () => {
-    const monday = minutesAgo(3 * 24 * 60);
-    const wrote = stopped({ line_code: 'stopped_wrote_note', state_since: monday });
-    expect(line(wrote)).toBe('Stopped Tue, Dec 1 · wrote its note');
-    expect(rowStateTime(t, inbox, wrote, 'stopped', NOW, 'en').time).toBe('Tue, Dec 1');
+  it('says an agent stopped before it wrote its note', () => {
+    expect(line(stopped({ line_code: 'stopped_no_note' }))).toBe('Stopped before it wrote its note');
   });
 
-  it('says an agent stopped without a note', () => {
-    expect(line(stopped({ line_code: 'stopped_no_note' }))).toBe('Stopped, no note');
-  });
-
-  it('says what kept a wrap-up from finishing before the agent wrote its note', () => {
+  it('says what kept a pause from finishing before the agent wrote its note', () => {
     expect(line(wrapUp('background_tasks')))
-      .toBe('Wrap-up not finished: it left background tasks running before writing its note');
+      .toBe('Pause not finished: it left background tasks running before writing its note');
     expect(line(wrapUp('recurring_crons')))
-      .toBe('Wrap-up not finished: it scheduled a recurring task before writing its note');
-    expect(line(wrapUp('waiting_set'))).toBe('Wrap-up not finished: it set a wait before writing its note');
+      .toBe('Pause not finished: it scheduled a recurring task before writing its note');
+    expect(line(wrapUp('waiting_set'))).toBe('Pause not finished: it set a wait before writing its note');
     /* A cause this build doesn't name reads as null. */
-    expect(line(wrapUp(null))).toBe('Wrap-up not finished');
+    expect(line(wrapUp(null))).toBe('Pause not finished');
   });
 
   it("says what kept Cowork from asking the agent for its note, and names no terminal for a cause any harness can have", () => {
-    expect(line(wrapUp('dialog'))).toBe('Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note');
-    expect(line(wrapUp('no_row'))).toBe('Wrap-up not finished: Cowork can’t find its terminal to ask for its note');
-    expect(line(wrapUp('not_typed'))).toBe('Wrap-up not finished: Cowork couldn’t ask it for its note');
+    expect(line(wrapUp('dialog'))).toBe('Pause not finished: a dialog in its terminal keeps Cowork from asking for its note');
+    expect(line(wrapUp('no_row'))).toBe('Pause not finished: Cowork can’t find its terminal to ask for its note');
+    expect(line(wrapUp('not_typed'))).toBe('Pause not finished: Cowork couldn’t ask it for its note');
     expect(line(wrapUp('not_typed'))).not.toMatch(/typed|terminal/i);
   });
 
@@ -508,98 +673,45 @@ describe("the lines of Stop's wrap-up", () => {
     expect(line(wrapUp(cause))).not.toMatch(/wrapUpCauses/);
   });
 
-  it('says a wrap-up under way is writing its note, or what it waits on', () => {
+  it('says a pause under way is writing its note, or what it waits on', () => {
     const working = (line_code: InboxAgent['line_code'], state: InboxAgent['state']) => agent('w1', '00000001-0000-4000-8000-000000000001', { state, line_code });
-    expect(line(working('stopping_wrap_up', 'stopping'))).toBe('Stopping… writing its note');
-    expect(line(working('stop_wrap_up_waits_ask', 'needs_you'))).toBe('Wrap-up waits for this ask');
-    expect(line(working('stop_wrap_up_waits_limit', 'limit_reached'))).toBe('Wrap-up waits for the usage limit to end');
-    expect(line(working('stop_wrap_up_waits_draft', 'idle'))).toBe('Wrap-up waits for your unsent text in its terminal');
+    expect(line(working('stopping_wrap_up', 'stopping'))).toBe('Writing its note');
+    expect(line(working('stop_wrap_up_waits_ask', 'needs_you'))).toBe('Pauses after you answer');
+    expect(line(working('stop_wrap_up_waits_limit', 'limit_reached'))).toBe('Pauses when the usage limit ends');
+    expect(line(working('stop_wrap_up_waits_draft', 'idle'))).toBe('Pause waits for your unsent text in its terminal');
     expect(line(working('stop_wrap_up_typed_not_sent', 'idle')))
-      .toBe('Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.');
+      .toBe('The request for its note is typed, not sent. Press Enter in its terminal, or use Stop.');
   });
 
-  it('says an agent stopped while it waits outside Cowork writes its note once its wait ends', () => {
+  it('says an agent paused while it waits outside Cowork writes its note once its wait ends', () => {
     const waiting = agent('w1', '00000001-0000-4000-8000-000000000001', { state: 'waiting_outside', group: 'idle', line_code: 'stop_wrap_up_waits_outside' });
-    expect(line(waiting)).toBe('Writes its note and stops when its wait ends');
+    expect(line(waiting)).toBe('Writes its note and pauses when its wait ends');
   });
 
-  it('colors a wrap-up under way as a stop under way, and how it ended as a plain line', () => {
+  it('colors a pause that goes on by itself as progress, and one that waits outside, needs the user or ended as a plain line', () => {
     for (const code of [
       'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft',
       'stop_wrap_up_typed_not_sent',
     ] as const) {
-      expect(lineTone(code)).toBe('progress');
+      expect(lineTone(code), code).toBe('progress');
     }
-    for (const code of ['stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside', 'stopped_wrote_note', 'stopped_no_note'] as const) {
-      expect(lineTone(code)).toBe('plain');
+    for (const code of [
+      'stop_wrap_up_waits_outside', 'stop_wrap_up_unfinished', 'stop_no_row', 'stop_dialog', 'stop_unconfirmed',
+      'stopped', 'stopped_wrote_note', 'stopped_no_note',
+    ] as const) {
+      expect(lineTone(code), code).toBe('plain');
     }
   });
 });
 
-describe("the lines of a stop that hasn't finished, and the button beside one", () => {
-  it('holds every line of a stop under way, of a wrap-up that waits or did not finish, and of a Stop now Cowork could not carry out', () => {
-    expect([...STOP_LINES].sort()).toEqual([
-      'stop_codex_unconfirmed', 'stop_dialog', 'stop_force_offered', 'stop_no_row', 'stop_pending_ask', 'stop_pending_limit',
-      'stop_unconfirmed', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_unfinished', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_draft',
-      'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_outside', 'stopping_now', 'stopping_wrap_up',
-    ]);
-  });
-
-  it('holds no line of an agent that works, waits, stopped or ended', () => {
-    const others = LINE_CODES.filter(code => !STOP_LINES.has(code));
-    for (const code of ['working', 'needs_you', 'starting', 'limit_reached', 'idle', 'stopped', 'stopped_wrote_note', 'stopped_no_note',
-      'stopped_then_sent', 'stopped_then_peer_message', 'interrupted', 'interrupted_step', 'failed', 'done'] as const) {
-      expect(others, code).toContain(code);
-    }
-  });
-
+describe("the lines of a pause or a Stop that hasn't finished", () => {
   it('has a line in the catalog for each', () => {
     for (const line_code of STOP_LINES) {
-      const text = stateLine(t, inbox, agent('w1', null, { line_code }), NOW, 'en');
+      const text = stateLine(t, inbox, agent('w1', null, { line_code }), NOW);
       expect(text, line_code).toEqual(expect.any(String));
       expect(text, line_code).not.toMatch(/stop\.lines/);
     }
   });
-
-  it('maps the action to its label and what Stop now sends: Stop now interrupts a stop that waits, Force stop forces, and any other action draws none', () => {
-    expect(stopLineAction('stop_now')).toEqual({ labelKey: 'stop.actions.stop_now', options: { interruptPending: true } });
-    expect(stopLineAction('force_stop')).toEqual({ labelKey: 'stop.actions.force_stop', options: { force: true } });
-    const factory = sharedTranslator('factory');
-    expect(factory(stopLineAction('stop_now')!.labelKey)).toBe('Stop now');
-    expect(factory(stopLineAction('force_stop')!.labelKey)).toBe('Force stop');
-    for (const other of [null, 'resume', 'open_terminal', '']) expect(stopLineAction(other), String(other)).toBeNull();
-  });
-});
-
-describe('the Stop and Stop now a row offers', () => {
-  const row = (fields: Partial<InboxAgent>) => agent('w1', '00000001-0000-4000-8000-000000000001', fields);
-
-  it('offers both to a running Claude Code agent, and neither to one that stopped', () => {
-    expect([offersStop(row({})), offersStopNow(row({}))]).toEqual([true, true]);
-    const ended = row({ state: 'stopped', group: 'stopped', line_code: 'stopped' });
-    expect([offersStop(ended), offersStopNow(ended)]).toEqual([false, false]);
-  });
-
-  it('offers a running Anton agent both, since the sidecar delivers its wrap-up to its chat', () => {
-    for (const state of ['working', 'needs_you', 'idle'] as const) {
-      const anton = row({ harness: 'anton', state, line_code: state });
-      expect([offersStop(anton), offersStopNow(anton)], state).toEqual([true, true]);
-    }
-    const stopping = row({ harness: 'anton', state: 'stopping', line_code: 'stopping_wrap_up' });
-    expect([offersStop(stopping), offersStopNow(stopping)]).toEqual([false, false]);
-  });
-
-  it.each(['stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside'] as const)(
-    'offers no second Stop to a row whose wrap-up waits outside Cowork (%s), and keeps Stop now', (line_code) => {
-      const waiting = row({ state: 'waiting_outside', group: 'idle', line_code });
-      expect([offersStop(waiting), offersStopNow(waiting)]).toEqual([false, true]);
-    });
-
-  it.each(['stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent'] as const)(
-    "offers neither in the menu of a row whose wrap-up shows its own Stop now (%s)", (line_code) => {
-      const waiting = row({ state: 'idle', group: 'idle', line_code, action_code: 'stop_now' });
-      expect([offersStop(waiting), offersStopNow(waiting)]).toEqual([false, false]);
-    });
 });
 
 describe('the page an Anton row names', () => {
@@ -611,8 +723,8 @@ describe('the page an Anton row names', () => {
   it('names the latest page its session wrote in place of a working or an idle line, which say nothing of their own', () => {
     expect(writtenPage(anton({ state: 'working', line_code: 'working' }))).toEqual(page);
     expect(writtenPage(anton({ group: 'idle', state: 'idle', line_code: 'idle' }))).toEqual(page);
-    expect(stateLine(t, inbox, anton({ state: 'working', line_code: 'working' }), NOW, 'en')).toBeNull();
-    expect(stateLine(t, inbox, anton({ group: 'idle', state: 'idle', line_code: 'idle' }), NOW, 'en')).toBeNull();
+    expect(stateLine(t, inbox, anton({ state: 'working', line_code: 'working' }), NOW)).toBeNull();
+    expect(stateLine(t, inbox, anton({ group: 'idle', state: 'idle', line_code: 'idle' }), NOW)).toBeNull();
   });
 
   it('leaves every other line in its place: one that needs the user, a start, a wait, a stop, a failure or an end', () => {
@@ -646,7 +758,7 @@ describe('a Claude Code agent waiting on its folder-trust prompt', () => {
         exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder, more_folders, answerable_any: false,
       },
     });
-  const line = (row: InboxAgent) => [stateLine(t, inbox, row, NOW, 'en'), terminalPromptLine(t, row)];
+  const line = (row: InboxAgent) => [stateLine(t, inbox, row, NOW), terminalPromptLine(t, row)];
 
   it('names the first folder it waits to trust, on its row and in its Chat', () => {
     expect(line(waiting())).toEqual(['Needs you to trust mindsdb/anton', 'Needs you to trust mindsdb/anton']);

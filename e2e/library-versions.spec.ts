@@ -135,7 +135,14 @@ test('shows a run of the user’s saves as one entry, and its whole change in on
   await panel.getByRole('button', { name: /^Version 9/ }).click();
   await expect(panel.getByRole('button', { name: 'Show diff' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Compare with yours' })).toHaveCount(0);
-  await panel.getByRole('button', { name: /^Version 7/ }).click();
+  const older = panel.getByRole('button', { name: /^Version 7/ });
+  await older.click();
+  /* The picked entry has a fill of its own, once the pointer has left it. */
+  await page.mouse.move(0, 0);
+  const fill = (row: Locator) => row.evaluate(element => getComputedStyle(element).backgroundColor);
+  await expect(older).toHaveAttribute('aria-pressed', 'true');
+  expect(await fill(older)).not.toBe(await fill(panel.getByRole('button', { name: /^Version 9/ })));
+  await expect(older.getByText('You · edited the page')).toHaveCSS('font-size', '12px');
   await panel.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Show diff' }).click();
   await expect(page.getByRole('textbox', { name: 'Version 7 · You' })).toContainText('It drifts at night.');

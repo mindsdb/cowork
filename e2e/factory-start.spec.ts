@@ -702,6 +702,56 @@ test('the overflow menu lists the hidden work items and selecting one focuses it
   expect(await strip.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
+/* Records the tab strip in every frame, from now until readStrip. */
+async function recordStrip(page: Page) {
+  await page.evaluate(() => {
+    const frames: string[] = [];
+    (window as unknown as { stripFrames: string[] }).stripFrames = frames;
+    const record = () => {
+      const tabs = [...document.querySelectorAll<HTMLElement>('.factory-tabs__item')].map(tab => {
+        const { x, width } = tab.getBoundingClientRect();
+        return [tab.textContent, tab.querySelector('svg')?.getAttribute('class'), Boolean(tab.querySelector('.factory-dot')),
+          Math.round(x), Math.round(width)].join(' ');
+      });
+      const more = document.querySelector('.factory-tabs__more')?.textContent ?? '';
+      const frame = [...tabs, more].join('\n');
+      if (frames.at(-1) !== frame) frames.push(frame);
+      requestAnimationFrame(record);
+    };
+    record();
+  });
+}
+const readStrip = (page: Page) => page.evaluate(() => (window as unknown as { stripFrames: string[] }).stripFrames);
+
+test('each first open draws its tab once, up to the open that moves tabs into More', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=project');
+  const rows = page.locator('.factory-sidebar__item');
+  await expect(rows.first()).toBeVisible();
+  await recordStrip(page);
+  const count = await rows.count();
+  for (let row = 0; row < count; row += 1) {
+    const title = await rows.nth(row).locator('.factory-sidebar__item-title').textContent();
+    await rows.nth(row).click();
+    await expect(page.locator('.factory-tabs').getByRole('tab', { name: title!, exact: true })).toHaveAttribute('aria-selected', 'true');
+    await page.waitForTimeout(250);
+    /* The strip before any open, then one look per open. */
+    expect(await readStrip(page)).toHaveLength(row + 2);
+  }
+  await expect(page.getByRole('button', { name: /^\d+ more$/ })).toBeVisible();
+});
+
+test('a to-do Capture just added opens in a tab with its own name in every frame', async ({ page }) => {
+  await page.goto('/factory-workspace-fixture.html?board=R11-Capture');
+  const add = page.getByRole('button', { name: /^Add and open/ });
+  await expect(add).toBeEnabled();
+  await recordStrip(page);
+  await add.click();
+  await expect(page.locator('.factory-tabs').getByRole('tab', { name: 'Run the login test 50 times before review' })).toHaveAttribute('aria-selected', 'true');
+  await page.waitForTimeout(500);
+  expect((await readStrip(page)).filter(frame => frame.includes('Work item'))).toEqual([]);
+});
+
 test('restoring three work items and two terminals shows their counts in the restore notice', async ({ page }) => {
   await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Relaunch');
   const notice = page.getByRole('heading', { name: 'Your 3 tabs and 2 terminals are back.' });

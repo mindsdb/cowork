@@ -35,7 +35,7 @@ describe('factoryLaunchHost', () => {
     await expect(host.stopAll()).resolves.toBe(false);
   });
 
-  it("exposes the shell's Stop calls, and answers Stop with false on a shell that predates it while keeping Stop now", async () => {
+  it("exposes the shell's Pause and Stop calls, and answers Pause with false on a shell that predates it while keeping Stop", async () => {
     const members = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true };
     const full = { ...members, stop: vi.fn(), stopAll: vi.fn() } as unknown as FactoryLaunchBridge;
     expect(factoryLaunchHost(full)).toBe(full);
