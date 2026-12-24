@@ -15,7 +15,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 import { startVoiceSession } from '../../api';
 import { START_WAIT_MS } from './speechArbiter';
 import {
-  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, asksSomething, SCREEN_CLAIM_RULE, danglingEnd, continuesRequest, WATCHDOG_MS, DANGLING_WAIT_MS, TURN_END_MS,
+  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, PLAIN_AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, asksSomething, SCREEN_CLAIM_RULE, danglingEnd, continuesRequest, WATCHDOG_MS, DANGLING_WAIT_MS, TURN_END_MS,
   HOLD_CONTEXT_MS, INJECTION_INCOMPLETE, REINJECT_WAIT_MS, injectionToRetry, trimInjection,
 } from './useVoiceCall';
 
@@ -80,8 +80,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// A desktop with a computer host (screenWork) unless a test says otherwise: the call's screen rules apply.
 async function started(options) {
-  const hook = renderHook(() => useVoiceCall(options));
+  const hook = renderHook(() => useVoiceCall({ screenWork: () => true, ...options }));
   await act(() => hook.result.current.start());
   return hook;
 }
@@ -303,6 +304,28 @@ describe('a voice call', () => {
     expect(logs.some((e) => e.event === 'request_merged')).toBe(true);
     await act(async () => { first('Which channel would you like me to open?'); await vi.advanceTimersByTimeAsync(6_000); });
     expect(peer.channel.sent.some((e) => /Which channel would you like/.test(String(e.content || '')))).toBe(false);
+  });
+
+  it('without a computer host (the web; the review of #2127): no screen rule, no hand-over from here, the quick away as before', async () => {
+    const onAsk = vi.fn().mockResolvedValue('Done.');
+    const onAway = vi.fn();
+    const logs = [];
+    const { result } = await started({ onAsk, context: () => 'The user is in a task called "Q3 sales".', screenWork: () => false, busy: () => true, onAway, onSpeechLog: (e) => logs.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'In Slack, find the channel Acme daily stats' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: "I'm showing the Acme daily stats channel." });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(WATCHDOG_MS + DANGLING_WAIT_MS + 3_000); });
+    expect(onAsk).not.toHaveBeenCalled();
+    expect(logs.some((e) => e.event === 'watchdog' || e.event === 'delegation')).toBe(false);
+    expect(JSON.stringify(peer.channel.sent)).not.toContain('Never say you did, are doing, or are showing anything on the screen');
+    // Work handed to Anton and still running: the quick rule fades after PLAIN_AWAY_MS and calls back, as it always did.
+    act(() => result.current.armAway());
+    await act(async () => { await vi.advanceTimersByTimeAsync(PLAIN_AWAY_MS + 1_500); });
+    expect(result.current.lingering).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LINGER_MS + 1_000); });
+    expect(onAway).toHaveBeenCalledTimes(1);
   });
 
   it('replay 05:24: a turn nothing answers or hands over is handed over by the watchdog; the call never goes deaf', async () => {

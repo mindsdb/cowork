@@ -27,11 +27,13 @@
 //   card away (`closing`) and hangs up.
 // - A call that goes quiet (nobody speaks and Anton has no work running) for
 //   IDLE_MS stops listening: the card folds away and the call ends.
-// - While Anton work the call started still runs (`busy`), the call never goes
-//   quiet by itself: its result must come back in the call (the owner's 05:27
-//   call hung up "idle" 9 s after "Anton's on it").
-// - Once that work is done (`armAway`), and after a call-back says its news, a
-//   quiet AWAY_MS is enough. Either way the card first fades
+// - Where the call works on the screen (`screenWork`): while Anton work the
+//   call started still runs (`busy`), the call never goes quiet by itself: its
+//   result must come back in the call (the owner's 05:27 call hung up "idle"
+//   9 s after "Anton's on it").
+// - Once that work is done (`armAway`; elsewhere, right after handing it over),
+//   and after a call-back says its news, a quiet AWAY_MS (elsewhere
+//   PLAIN_AWAY_MS) is enough. Either way the card first fades
 //   out while the call still listens for LINGER_MS (`lingering`): speech
 //   brings it back, and so does the call button (`resume`), and either drops
 //   the quick rule, so the call is an ordinary one again. Then it hangs up;
@@ -206,8 +208,10 @@ export const FOLD_MS = 360;
 // A call this long with nobody speaking and no work running ends by itself.
 export const IDLE_MS = 60_000;
 // Quiet this long after the call's Anton work is done, or after a call-back's news: fade out. Never shorter
-// (the owner's 05:27 call: five seconds after "Anton's on it" was no time to answer).
+// (the owner's 05:27 call: five seconds after "Anton's on it" was no time to answer). Where the call doesn't work on
+// the screen (screenWork), the quick rule is as it was: PLAIN_AWAY_MS after handing Anton work.
 export const AWAY_MS = 20_000;
+export const PLAIN_AWAY_MS = 5_000;
 // How long a faded call still listens before it hangs up.
 export const LINGER_MS = 3_500;
 const IDLE_CHECK_MS = 1_000;
@@ -451,7 +455,7 @@ export function injectionToRetry(injected, error = {}) {
  * computer did on earlier calls, or '': known from the start, and never
  * silencing the greeting (the task's context does).
  */
-export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onPartial = null, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening, waitingOnYes = null }) {
+export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onPartial = null, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening, waitingOnYes = null, screenWork = null }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -519,14 +523,21 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // stays up and listening, however long it is quiet.
   const keepListeningRef = useRef(keepListening);
   const waitingOnYesRef = useRef(waitingOnYes);
+  // `screenWork()`: the call works on this computer's screen (a desktop with a computer host). Only then do the
+  // screen-claim rule, the hand-overs made here (an unbacked claim, a bare acknowledgement, pieces, the watchdog), the
+  // merging of pieces and the longer quiet after Anton's work apply (the review of #2127: not on the web, nor anywhere
+  // without one); elsewhere the call is as it was.
+  const screenWorkRef = useRef(screenWork);
   useInsertionEffect(() => {
     keepListeningRef.current = keepListening;
     waitingOnYesRef.current = waitingOnYes;
+    screenWorkRef.current = screenWork;
   });
   const onAwayRef = useRef(onAway);
   useInsertionEffect(() => {
     onAwayRef.current = onAway;
   });
+  const onScreen = () => screenWorkRef.current?.() === true;
   // What Anton is doing for the call, for a spoken update.
   const updateRef = useRef(update);
   useInsertionEffect(() => {
@@ -602,6 +613,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     clearTimeout(stopTimer.current);
     clearTimeout(watchdogTimer.current);
     clearTimeout(fragmentTimer.current);
+    responseWords.current.clear();
     inFlight.current = null;
     superseded.current = new Set();
     lingeringRef.current = false;
@@ -789,7 +801,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       inject('unbacked', `You said "${words.trim().slice(0, 200)}", but nothing was sent or done: the computer is waiting for the person's yes to its question. Never say it was done; say the question again if they ask.`);
       return;
     }
-    if (!undelegatedRequest(heard.current.parts, delegatedAt.current)) return;
+    if (!onScreen() || !undelegatedRequest(heard.current.parts, delegatedAt.current)) return;
     const claim = claimsScreenAction(words);
     const ack = !claim && bareAcknowledgement(words);
     if (!claim && !ack && !String(done.source || '').startsWith('delegation-')) return;
@@ -816,7 +828,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
      answered it, nor handed it over. Whatever held the call (a line sent that never started, contexts held for it) is
      let go, and their words are handed over from here. A call must never go silent. */
   const watchdog = useCallback((owner) => {
-    if (!owner || call.current !== owner || owner.ending || analyzingRef.current || lingeringRef.current) return;
+    if (!owner || call.current !== owner || owner.ending || analyzingRef.current || lingeringRef.current || !onScreen()) return;
     // A computer task hears the person itself (onUtterance), and its narrator answers.
     if (keepListeningRef.current?.()) return;
     const since = Math.max(delegatedAt.current, lastAgentDelta.current);
@@ -860,7 +872,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // A piece that carries on the request before it, still being answered, joins it: one request, one answer (the
     // owner's 05:24 call: "…the channel that" and "says Acme Hub daily stats" were two).
     const before = inFlight.current;
-    if (before && Date.now() - before.at < MERGE_MS && (!before.answered || before.asked) && !request.includes(before.request)
+    if (before && onScreen() && Date.now() - before.at < MERGE_MS && (!before.answered || before.asked) && !request.includes(before.request)
       && (danglingEnd(before.request) || continuesRequest(request))) {
       superseded.current.add(before.mine);
       onSpeechLogRef.current?.({ event: 'request_merged', request: `${before.request} ${request}` });
@@ -957,7 +969,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         // The call's language (ENG-5836, the owner's 18:33 call: a German line in an English call): named, never
         // guessed, with the context, or with the greeting when there is none.
         // The owner's 22:40 call: "I'm showing the … channel" with nothing handed over. A rule for the whole call.
-        if (about) inject('context', `${about}\n\n${languageNote()}\n\n${SCREEN_CLAIM_RULE}`);
+        const rule = onScreen() ? `\n\n${SCREEN_CLAIM_RULE}` : '';
+        if (about) inject('context', `${about}\n\n${languageNote()}${rule}`);
         const earlier = kind === 'preview' ? '' : String(recapRef.current?.() || '').slice(0, 600);
         if (earlier) inject('recap', earlier);
         const line = kind === 'call' ? (about ? OPENINGS.task : OPENINGS.fresh)
@@ -969,8 +982,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (current) {
           current.greet = () => {
             const spokeFirst = kind === 'call' && (current.timing?.preroll || 0) > 0;
-            if (line && !spokeFirst) speak(current, { kind: 'greet', content: about ? line : `${line}\n${languageNote()}\n${SCREEN_CLAIM_RULE}`, source: 'greeting', priority: P2, retry: false });
-            else if (!about && kind !== 'preview') inject('language', `${languageNote()}\n\n${SCREEN_CLAIM_RULE}`);
+            if (line && !spokeFirst) speak(current, { kind: 'greet', content: about ? line : `${line}\n${languageNote()}${rule ? `\n${SCREEN_CLAIM_RULE}` : ''}`, source: 'greeting', priority: P2, retry: false });
+            else if (!about && kind !== 'preview') inject('language', `${languageNote()}${rule}`);
             (current.pending || []).forEach((item) => speak(current, { kind: 'announce', ...item }));
             current.pending = [];
           };
@@ -1412,9 +1425,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       if (workingRef.current || !call.current || call.current.ending || lingeringRef.current || analyzingRef.current) return;
       // A computer task runs: the person may speak to it at any moment, so the call never fades or hangs up under it.
       if (keepListeningRef.current?.()) { lastActive.current = Date.now(); return; }
-      // Anton work the call started runs: its result comes back in this call, so the call never goes quiet under it.
-      if (busyRef.current?.()) { lastActive.current = Date.now(); return; }
-      const limit = awayArmed.current ? AWAY_MS : IDLE_MS;
+      // Anton work the call started runs (working on the screen): its result comes back in this call, so the call never
+      // goes quiet under it. Elsewhere it hangs up and calls back, as it always did.
+      if (onScreen() && busyRef.current?.()) { lastActive.current = Date.now(); return; }
+      const limit = awayArmed.current ? (onScreen() ? AWAY_MS : PLAIN_AWAY_MS) : IDLE_MS;
       if (Date.now() - lastActive.current < limit) return;
       lingeringRef.current = true;
       setLingering(true);

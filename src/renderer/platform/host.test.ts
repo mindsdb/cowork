@@ -2113,6 +2113,8 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
     await expect(host.computerNav('observe', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
     expect(computerNav).not.toHaveBeenCalled();
+    // A computer host all the same: the voice call works on the screen here, whatever the switch says.
+    expect(host.computerHostHere()).toBe(true);
     turn(true);
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']);
     turn(false);
@@ -2152,6 +2154,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     if (bridge) (window as unknown as Record<string, unknown>).antontron = bridge;
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual([]);
+    expect(host.computerHostHere()).toBe(false);
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac or a PC.');
     // No accessibility read, act or frame is reached: the bridge isn't called.
     for (const op of ['observe', 'act_body'] as const) {

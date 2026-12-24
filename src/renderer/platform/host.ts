@@ -547,10 +547,17 @@ if (supportsComputerControl) {
   computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
 }
 
+/** Whether this is a desktop shell with a computer host (an OS with the helper, the computerNav call and Computer
+ *  control's bridge), whether or not Computer control is on: where the voice call works on the screen (v2's runtime).
+ *  False on the web and on shells without them. */
+export function computerHostHere(): boolean {
+  return isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl;
+}
+
 /* Whether the voice call's steps can run here: a shell with the helper and
    the computerNav call, and Computer control on. */
 function computerStepsReady(): boolean {
-  return isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
+  return computerHostHere() && computerControlOn;
 }
 
 /** Whether the voice call may read the screen here: the same as its steps (Computer control on, with a helper). */
@@ -595,9 +602,8 @@ export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confir
    answer, or {error} where the shell can't or Computer control is off. */
 export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!computerStepsReady()) {
-    const here = isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl;
     return {
-      error: here
+      error: computerHostHere()
         ? 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.'
         : NOT_ON_THIS_COMPUTER,
     };
@@ -2761,6 +2767,7 @@ export const host = {
   openPendingTab,
   computerCapabilities,
   computerScreenReady,
+  computerHostHere,
   runComputerAction,
   computerNav,
   widgetWindow,
