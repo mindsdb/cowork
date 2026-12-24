@@ -21,7 +21,6 @@
 .doc-versions__look { display: inline-flex; opacity: 0; color: var(--ink-4); }
 [data-highlighted] .doc-versions__look, .doc-versions__look--on { opacity: 1; }
 .doc-versions__look--on, .doc-versions__mark { display: inline-flex; color: var(--accent-2); }
-.doc-versions__foot { font-size: var(--text-sm); font-weight: 400; color: var(--ink-4); text-transform: none; letter-spacing: 0; }
 
 /* A version being looked at */
 .doc-version-bar {
@@ -69,7 +68,7 @@
   position: absolute; left: 50%; bottom: 20px; z-index: 5; transform: translateX(-50%);
   display: flex; align-items: center; gap: var(--space-2-5); white-space: nowrap;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3-5); border-radius: var(--r-lg);
-  background: var(--surface-3); border: 1px solid var(--line-2); box-shadow: var(--sh-popup);
+  background: var(--surface-3); border: 1px solid var(--line); box-shadow: var(--sh-popup);
   font-size: var(--text-13); color: var(--ink);
   animation: doc-restored-in var(--dur-popover-in, 160ms) ease-out;
 }

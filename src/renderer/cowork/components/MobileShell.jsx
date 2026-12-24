@@ -442,7 +442,6 @@ export default function MobileShell({
             >
               <span className="mshell-row__text">
                 <span className="mshell-row__primary">{t('mobile.chat')}</span>
-                <span className="mshell-row__secondary">{t('mobile.chatSubtitle')}</span>
               </span>
               <span className="mshell-row__chev">{Ico.chevronRight(14)}</span>
             </button>
@@ -648,7 +647,6 @@ export default function MobileShell({
         title={LOGOUT_CONFIRM_COPY.title}
         message={LOGOUT_CONFIRM_COPY.message}
         confirmLabel={LOGOUT_CONFIRM_COPY.confirmLabel}
-        cancelLabel={t('common.cancel')}
         destructive
         busy={loggingOut}
         dismissableWhileBusy

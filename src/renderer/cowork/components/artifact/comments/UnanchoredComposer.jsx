@@ -68,8 +68,8 @@ export function UnanchoredComposer({
   return (
     <div
       className="relative shrink-0 flex flex-col bg-surface rounded-2xl
-        border-[0.5px] border-[rgba(39,39,42,0.15)]
-        focus-within:border-[rgba(39,39,42,0.3)] transition-colors"
+        border border-solid border-line
+        focus-within:border-line-2 transition-colors"
       {...attachments.dropHandlers}
     >
       <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />

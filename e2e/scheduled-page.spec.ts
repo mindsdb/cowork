@@ -1,15 +1,20 @@
 import { test, expect, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
 
-// A long project name must truncate inside its row, not widen the page.
-// happy-dom has no layout, so this needs a real browser.
+// A long project name must truncate inside its row, not widen the page. Below
+// 560px of list the project column drops out. happy-dom has no layout, so this
+// needs a real browser.
 
-async function checkProjectLinks(page: Page) {
+async function checkProjectLinks(page: Page, narrow: boolean) {
   const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
   expect(widths.scroll, 'page does not scroll sideways').toBeLessThanOrEqual(widths.inner);
   // One name with no spaces, one with spaces; both 120 characters.
   const buttons = page.locator('button', { hasText: /^(Q{120}|Quarterly revenue.*)$/ });
   await expect(buttons).toHaveCount(2);
+  if (narrow) {
+    for (const button of await buttons.all()) await expect(button).toBeHidden();
+    return;
+  }
   for (const button of await buttons.all()) {
     const result = await button.evaluate((el) => {
       // The item is the nearest ancestor that holds the title activator.
@@ -42,7 +47,7 @@ for (const width of WIDTHS) {
     await page.goto('/');
     await expect(page.getByText('Weekly metrics')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run', exact: true })).toHaveCount(2);
-    await checkProjectLinks(page);
+    await checkProjectLinks(page, width < 640);
   });
 
   test(`${width}px: Run and the menu are visible without hovering`, async ({ page }) => {

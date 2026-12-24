@@ -185,13 +185,16 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   --ghost-hover:  color-mix(in srgb, var(--ink) 7%, transparent);
   --ghost-press:  color-mix(in srgb, var(--ink) 11%, transparent);
 
-  --accent:       #1F9CB0;
-  --accent-2:     #115562;
+  /* One teal for every accent job: fills, text, links, dots, focus. Dark
+     enough to read as text on the page (4.9:1) and to carry white (5:1), so
+     no second, deeper shade is needed. Custom themes set the variants
+     below themselves; here they all point at the one accent. */
+  --accent:       #187988;
+  --accent-2:     var(--accent);
   --accent-3:     #0E4651;
-  --accent-bg:    #E5F4F7;
-  --accent-glow:  rgba(31, 156, 176, 0.30);
-  /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
-  --accent-solid:     color-mix(in srgb, var(--accent) 75%, black);
+  --accent-bg:    #E6F1F3;
+  --accent-glow:  rgba(24, 121, 136, 0.30);
+  --accent-solid:     var(--accent);
   --accent-solid-ink: #FFFFFF;
 
   /* Status — brandbook-aligned */
@@ -229,12 +232,16 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   --r-pill:       9999px;
 
   /* Shadows — brandbook "flat-but-physical" with 1px bottom edge */
+  /* Elevation ladder: flat (no border) → outlined (--line, no shadow) →
+     raised (--sh-1, the composer only) → floating (--sh-popup: menus,
+     popovers, toasts, floating panels) → modal (--sh-modal). Every level
+     past flat keeps the same --line hairline; only the shadow climbs. */
   --sh-1:         0 1px 0 rgba(15,16,17,0.04), 0 1px 2px rgba(15,16,17,0.05);
   --sh-2:         0 1px 0 rgba(15,16,17,0.04), 0 4px 12px rgba(15,16,17,0.06);
   --sh-3:         0 1px 0 rgba(15,16,17,0.04), 0 12px 28px rgba(15,16,17,0.08);
   --sh-popup:     0 1px 0 rgba(15,16,17,0.04), 0 8px 24px rgba(15,16,17,0.10);
   --sh-modal:     0 1px 0 rgba(15,16,17,0.04), 0 24px 60px rgba(15,16,17,0.18);
-  --ring:         0 0 0 1px rgba(31,156,176,0.22);
+  --ring:         0 0 0 1px rgba(24,121,136,0.22);
 
   /* Legacy/cowork token aliases — keep existing components working */
   /* Near-opaque so the macOS inactive traffic lights (light grey)
@@ -242,7 +249,7 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
      the inactive grey blended into the gravity field below. */
   --surface-glass:  rgba(255, 255, 255, 0.96);
   --surface-glass-blur: 14px;
-  --border-01:      var(--line-2);
+  --border-01:      var(--line);
   --border-strong:  var(--line-2);
   --text-primary:   var(--ink-2);
   --text-default:   var(--ink-2);
@@ -317,7 +324,7 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
 
 /* ─── Dark mode ──────────────────────────────────────────────────────────
    Tokens follow type-and-buttons-dark.html — deep-night surfaces, neon
-   cyan accent (#22D3EE), readable cool whites, glow on emphasis only. */
+   teal accent (#5ACBDA), readable cool whites, glow on emphasis only. */
 body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   /* Dark counterpart of the light block's color-scheme — keeps the
      Windows-drawn <select> popup on dark system chrome so options stay
@@ -355,12 +362,12 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --ghost-hover:  color-mix(in srgb, var(--ink) 8%, transparent);
   --ghost-press:  color-mix(in srgb, var(--ink) 12%, transparent);
 
-  --accent:       rgb(34, 211, 238);
-  --accent-2:     rgb(8, 178, 207);
+  /* The same teal, lifted for the navy ground: bright, not neon. */
+  --accent:       #5ACBDA;
+  --accent-2:     var(--accent);
   --accent-3:     rgb(6, 145, 170);
-  --accent-bg:    rgba(34, 211, 238, 0.10);
-  --accent-glow:  rgba(34, 211, 238, 0.45);
-  /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
+  --accent-bg:    rgba(90, 203, 218, 0.10);
+  --accent-glow:  rgba(90, 203, 218, 0.45);
   --accent-solid:     var(--accent);
   --accent-solid-ink: var(--bg);
 
@@ -393,7 +400,7 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --sh-3:         0 6px 24px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.12);
   --sh-popup:     0 8px 24px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.12);
   --sh-modal:     0 24px 60px rgba(0, 0, 0, 0.40), 0 1px 3px rgba(0, 0, 0, 0.12);
-  --ring:         0 0 0 1px rgba(34, 211, 238, 0.28);
+  --ring:         0 0 0 1px rgba(90, 203, 218, 0.28);
 
   /* Legacy/cowork aliases — onto the same surfaces as the guideline */
   --surface-glass:  rgba(14, 22, 38, 0.72);
@@ -405,7 +412,7 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --accent-soft:    var(--accent-bg);
   --glow:           0 0 0 1px var(--accent),
                     0 0 18px var(--accent-glow),
-                    0 4px 24px rgba(34, 211, 238, 0.10);
+                    0 4px 24px color-mix(in srgb, var(--accent) 10%, transparent);
 
   /* Light-only neutrals in :root — list rows, icon buttons, composer tools,
      and menus still reference --stone-* for hovers. Without remaps those
@@ -484,7 +491,8 @@ textarea,
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
 body {
   font-family: var(--font-sans);
-  font-size: 16px;
+  /* The primary body size, so text with no size of its own matches the UI. */
+  font-size: var(--text-base);
   line-height: 1.5;
   color: var(--ink-2);
   -webkit-font-smoothing: antialiased;
@@ -542,6 +550,20 @@ input, textarea { font-family: inherit; }
    up under the titlebar's empty band, so its fade and its clip edge stay
    clear of the header's buttons and their shadows. */
 .titlebar-fade--page { --fade-top: 4px; margin-top: -8px; padding-top: 8px; }
+/* A collection or detail page (components/collection/Page.tsx). Past a 1080px
+   column the gutter takes the spare width, so the content centres. On a phone
+   the end clears the button floating over it. */
+.page {
+  flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
+  padding-inline: max(var(--space-8), (100% - 1080px) / 2);
+  padding-bottom: 60px;
+}
+@media (max-width: 639.98px) {
+  .page { padding-inline: var(--space-3-5); padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+}
+/* A breadcrumb with no titlebar to sit in takes the page's gutter, less the
+   crumb's own 6px. */
+.page > .app-header-inline { padding-inline: 0; margin-left: -6px; }
 .titlebar-fade {
   -webkit-mask-size: 100% 100%, 16px 100%;
           mask-size: 100% 100%, 16px 100%;
@@ -594,7 +616,8 @@ input, textarea { font-family: inherit; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 12px 0 20px;
+  /* With a crumb's own 6px, its text starts on the page title's 32px edge. */
+  padding: 0 12px 0 26px;
   overflow: hidden;
 }
 .app-titlebar.has-drawer .app-titlebar__view { padding-left: 8px; }
@@ -613,14 +636,22 @@ input, textarea { font-family: inherit; }
   width: var(--side-panel-w, auto);
   min-width: 0;
   min-height: 0;
-  /* Docked under the titlebar: a top edge with a rounded corner closes the
-     frame, so the panel doesn't read as a stray line hanging below it. */
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-  border-top-left-radius: var(--r-xl);
   background: var(--surface);
   -webkit-app-region: no-drag;
 }
+/* Docked under the titlebar: a top edge with a rounded corner closes the
+   frame, so the panel doesn't read as a stray line hanging below it. The doc
+   or artifact beside the chat wears it too (.side-column, SideColumn.jsx);
+   expanded, it has no chat beside it to rule off. */
+.side-panel,
+.side-column :is(.doc-pane, .artifact-pane--side) {
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-top-left-radius: var(--r-xl);
+}
+/* Its header has a background of its own, which would square the corner off. */
+.side-column :is(.doc-pane, .artifact-pane--side) > :first-child { border-top-left-radius: inherit; }
+.side-column.is-expanded :is(.doc-pane, .artifact-pane--side) { border-left-color: transparent; border-top-left-radius: 0; }
 .side-panel.is-floating {
   position: fixed;
   z-index: 51;
@@ -631,7 +662,7 @@ input, textarea { font-family: inherit; }
   width: min(92vw, var(--side-panel-float-w, var(--side-panel-w, 420px)));
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
-  box-shadow: var(--sh-3);
+  box-shadow: var(--sh-popup);
   overflow: hidden;
   animation: side-panel-enter var(--dur-layout) var(--ease-out);
 }
@@ -655,10 +686,13 @@ input, textarea { font-family: inherit; }
 .side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
 .side-panel.is-floating .side-panel__resize { display: none; }
 
-.rail-section + .rail-section {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
+/* Right-panel sections read like the sidebar's groups: no rule between them,
+   space does the grouping, and a section's chevron shows only while its
+   heading is hovered or focused. */
+.rail-section .lucide-chevron-right { opacity: 0; transition: opacity var(--dur-hover) ease; }
+.rail-section > button:hover .lucide-chevron-right,
+.rail-section > button:focus-visible .lucide-chevron-right,
+.rail-section > button:not([data-panel-open]) .lucide-chevron-right { opacity: 1; }
 
 /* The brand row at the top of the sidebar: the logo and the product's name,
    with the sidebar's width to itself. A name longer than the row fades out
@@ -805,7 +839,6 @@ a[href],
   background: var(--surface);
   border: 1px solid var(--border-01);
   border-radius: var(--r-12);
-  box-shadow: var(--sh-1);
 }
 .home-connect-card__body { flex: 1; min-width: 0; }
 .home-connect-card__actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
@@ -1433,7 +1466,7 @@ button.meta-pill:active { background: var(--ghost-press); }
   background: transparent;
   color: var(--fg);
   border: 1px solid currentColor;
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   font-family: var(--font-sans);
   font-size: var(--text-13);
   font-weight: 500;
@@ -1475,17 +1508,16 @@ button.meta-pill:active { background: var(--ghost-press); }
 body:not([data-theme="dark"]) .btn.default {
   background: var(--surface);
   border-color: var(--line);
-  box-shadow: var(--sh-1);
 }
 body:not([data-theme="dark"]) .btn.default:hover {
   background: var(--surface-2);
   border-color: var(--line-2);
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   text-shadow: none;
 }
 body:not([data-theme="dark"]) .btn.default:active {
   background: color-mix(in srgb, var(--ink) 8%, var(--surface));
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   transform: translateY(0.5px);
 }
 /* Dark: the base .btn's `currentColor` border resolves to bright --ink,
@@ -1531,7 +1563,7 @@ body[data-theme="dark"] .btn.default:active {
      glow halo appears on hover, matching every other variant's hover
      signature (no inset/3d drop shadow). Dark mode overrides this with
      the luminous-glass treatment below. */
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   font-family: var(--font-sans);
   font-size: var(--text-13);
   letter-spacing: 0;
@@ -1648,9 +1680,10 @@ body[data-theme="dark"] .btn.primary:focus-visible {
 .btn.tinted:hover {
   background: color-mix(in srgb, var(--accent) 16%, var(--accent-bg));
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   text-shadow: none;
 }
+.btn.tinted:active { box-shadow: none; }
 
 /* (The former `solid` variant was retired — it had become a redundant,
    drift-prone duplicate of the filled `primary`. Use `variant="primary"`.) */
@@ -1667,16 +1700,16 @@ body:not([data-theme="dark"]) .btn.danger {
   background: var(--surface);
   border-color: var(--line);
   color: var(--danger);
-  box-shadow: var(--sh-1);
 }
 body:not([data-theme="dark"]) .btn.danger:hover {
   background: color-mix(in srgb, var(--danger) 10%, var(--surface));
   border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   text-shadow: none;
 }
 body:not([data-theme="dark"]) .btn.danger:active {
   background: color-mix(in srgb, var(--danger) 18%, var(--surface));
+  box-shadow: none;
   transform: translateY(0.5px);
 }
 body:not([data-theme="dark"]) .btn.danger:focus-visible {
@@ -1899,7 +1932,10 @@ body {
   --card-surface:       var(--surface);
   --card-border:        var(--line);
   --card-surface-hover: var(--surface-2);
-  --card-shadow-rest:   var(--sh-1);
+  /* Cards are outlined; the composer is the raised surface. A transparent
+     shadow, not none: focus rules list it after the ring, and none inside a
+     list voids the whole declaration. */
+  --card-shadow-rest:   0 0 #0000;
   --card-transition:    border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease,
                         background-color var(--dur-hover) ease;
 }
@@ -2076,19 +2112,12 @@ body.custom-bg-active .app-sidebar::before {
    crisp ring + soft drop shadow and only a whisper of top highlight. */
 .onboarding-card {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  box-shadow:
-    0 -1px 0 -0.5px rgba(0, 0, 0, 0.08) inset,
-    0 2px 2px -1px rgba(0, 0, 0, 0.06),
-    0 0 0 0.5px rgba(39, 39, 42, 0.10) inset,
-    0 1px 1px 0.5px #FFF inset;
+  box-shadow: var(--sh-popup);
 }
 body[data-theme="dark"] .onboarding-card {
   background: var(--surface-3);
-  box-shadow:
-    0 0 0 1px var(--line-2),
-    0 8px 22px rgba(0, 0, 0, 0.45),
-    0 1px 0 0 rgba(255, 255, 255, 0.05) inset;
 }
 
 /* Collapsible sidebar tracker header — hover affordance in CSS (not React
@@ -2388,7 +2417,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   min-width: 17px; height: 17px; padding: 0 var(--space-1);
   display: inline-flex; align-items: center; justify-content: center;
   border: 2px solid var(--sidebar-bg, var(--surface)); border-radius: var(--r-pill);
-  background: var(--accent); color: #fff;
+  background: var(--accent); color: var(--accent-solid-ink);
   font: 600 9.5px/1 var(--font-body); cursor: pointer;
   transition: transform 160ms var(--ease-out, ease);
 }
@@ -2402,7 +2431,7 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--sage-500, #5D9287);
+  background: var(--accent);
 }
 
 /* Section labels */
@@ -2540,14 +2569,14 @@ body[data-theme="dark"] .backend-status-control.is-on .status-text__live {
   box-shadow: 0 0 0 3px var(--accent-bg);
   flex: 0 0 auto;
 }
-/* Live "on" indicator — same neon cyan we use across the app, with two
+/* Live "on" indicator — the app's accent, with two
    glow layers (tight + soft) so it reads as an authentic power LED on
    the dark navy sidebar. */
 body[data-theme="dark"] .status-dot:not(.offline):not(.busy) {
   background: var(--accent);
   box-shadow:
-    0 0 0 3px rgba(34, 211, 238, 0.18),
-    0 0 8px rgba(34, 211, 238, 0.85),
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 0 8px color-mix(in srgb, var(--accent) 85%, transparent),
     0 0 18px var(--accent-glow);
 }
 .status-dot.offline {
@@ -2650,7 +2679,7 @@ button:focus:not(:focus-visible) { outline: none; }
 .orbit-morph { display: inline-block; line-height: 0; }
 body[data-theme="dark"] .orbit-morph[data-state="thinking"],
 body[data-theme="dark"] .orbit-morph[data-state="done"] {
-  filter: drop-shadow(0 0 calc(var(--om-size, 18px) * 0.18) rgba(34, 211, 238, 0.55));
+  filter: drop-shadow(0 0 calc(var(--om-size, 18px) * 0.18) color-mix(in srgb, var(--accent) 55%, transparent));
 }
 .orbit-morph[data-state="idle"] svg { opacity: 0.7; }
 
@@ -2928,11 +2957,11 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 }
 .chat-floating-composer .send-btn {
   width: 30px; height: 30px; border-radius: var(--r-8);
-  background: var(--accent); color: #fff;
+  background: var(--accent-solid); color: var(--accent-solid-ink);
   box-shadow: none;
 }
 .chat-floating-composer .send-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, black);
+  background: color-mix(in srgb, var(--accent-solid) 88%, var(--ink));
 }
 .chat-floating-composer .send-btn:disabled {
   /* Same dormant accent wash as the base .send-btn:disabled. */
@@ -3163,7 +3192,7 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
   width: min(86vw, 340px);
   background: var(--surface);
   border-right: 1px solid var(--line);
-  box-shadow: 4px 0 28px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--sh-modal);
   transform: translateX(-105%);
   transition: transform var(--dur-layout) var(--ease-out);
   z-index: 51;
@@ -3444,7 +3473,7 @@ body[data-theme="dark"] .mshell__drawer-title {
   align-items: center;
   justify-content: center;
   box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.22),
+    var(--sh-popup),
     0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--dur-layout) var(--ease-out), background-color var(--dur-hover) ease;
@@ -3492,9 +3521,7 @@ body[data-theme="dark"] .mshell__drawer-title {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-12);
-  box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.22),
-    0 1px 0 rgba(255, 255, 255, 0.02) inset;
+  box-shadow: var(--sh-popup);
   padding: var(--space-1-5);
   display: flex;
   flex-direction: column;
@@ -3624,21 +3651,6 @@ body[data-theme="dark"] .mshell__drawer-title {
      counters) — no value on a phone. */
   .settings-hide-mobile { display: none !important; }
 
-  /* Memories and the Skills library use fixed-width sidebars (300px or
-     360px) in a 2-col grid. Collapse to single column on phone; the list
-     stacks above the detail. */
-  .util-split {
-    grid-template-columns: 1fr !important;
-    padding: 16px 14px calc(96px + env(safe-area-inset-bottom, 0)) !important;
-    gap: var(--space-3-5) !important;
-  }
-  /* The Skills view's sidebar uses a hard right border that reads as
-     a visible divider after stacking — soften it on phone. */
-  .util-split > div:first-child {
-    border-right: none !important;
-    border-bottom: 1px solid var(--line);
-  }
-
   /* The mobile FAB menu is the single create entry on phone — hide
      the in-page "+ New project" header button so we don't show two
      "+" affordances on one screen. */
@@ -3766,12 +3778,11 @@ body[data-theme="dark"] .mshell__drawer-title {
     margin-top: 0;
     opacity: 1;
   }
-  .mshell .chat-transcript-col .turn-action-btn {
+  .mshell .chat-transcript-col .turn-actions .btn.icon {
     width: 36px;
     height: 40px;
     flex: none;
   }
-  .mshell .chat-transcript-col .turn-action-btn svg { width: 14px; height: 14px; }
   .mshell .answer-turn-footer .turn-meta {
     margin-top: 0;
     min-width: 0;
@@ -3970,11 +3981,11 @@ body[data-theme="dark"] .mshell__drawer-title {
   min-width: 0;
   max-width: 100%;
 }
-/* Long user messages clamp to ~8 lines with a soft bottom fade + a "Show
+/* Long text a person wrote (a chat message, a prompt) clamps with a soft bottom fade + a "Show
    more" toggle (Claude pattern) so a big pasted prompt doesn't dominate the
    viewport before the answer. The fade and toggle appear only when the
-   content actually overflows the clamp (measured in UserTurn). */
-.user-turn-clamp {
+   content actually overflows the clamp (measured in useClamp). */
+.text-clamp {
   overflow: hidden;
   /* Load-bearing, not cosmetic: `overflow: hidden` only clips descendants
      whose containing block sits inside this box. The markdown pipeline emits
@@ -3988,13 +3999,12 @@ body[data-theme="dark"] .mshell__drawer-title {
      message were expanded. */
   position: relative;
 }
-.user-turn-clamp--faded {
+.text-clamp--faded {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
 }
-.user-turn-more {
+.text-clamp-more {
   display: block;
-  margin-top: var(--space-2);
   padding: 0;
   background: transparent;
   border: 0;
@@ -4005,7 +4015,8 @@ body[data-theme="dark"] .mshell__drawer-title {
   cursor: pointer;
   transition: color var(--dur-hover) ease;
 }
-.user-turn-more:hover { color: var(--ink); }
+.user-turn-bubble .text-clamp-more { margin-top: var(--space-2); }
+.text-clamp-more:hover { color: var(--ink); }
 
 /* In-chat card actions are compact (`sm`, 28px) for a mouse. Touch needs a
    real target, so on a coarse pointer the control itself grows to the 44px
@@ -4116,25 +4127,15 @@ body[data-theme="dark"] .mshell__drawer-title {
   .chat-artifact-card__actions { margin: var(--space-2) var(--space-3) var(--space-2-5) 0; }
 }
 
-/* ─── Chat-view accent damping ───────────────────────────────────────────────
-   The Progress-panel done markers hard-filled the raw bright --accent and read
-   as glare in dark mode. They now follow the canonical primary logic: opaque
-   accent in light, a deeper accent in dark. */
-
-/* Progress-panel done marker: keep the brand --accent fill in light, but in
-   dark drop to the deeper --accent-3 so a column of checks reads as a quiet
-   reference instead of a string of neon dots. */
-body[data-theme="dark"] .phase-check-done {
-  background-color: var(--accent-3);
-  border-color: var(--accent-3);
-}
 /* ─── Shared turn-action toolbar ──────────────────────────────────────────
    Horizontal row of icon buttons below both user and assistant messages.
    Hidden at rest, revealed on hover of the parent turn. `.is-last` keeps
    the most recent exchange's toolbar always visible (Claude pattern). */
 .turn-actions {
   display: flex;
-  gap: var(--space-1);
+  /* The design system's 24px quiet icon buttons (TurnActionButton), set
+     close: one small cluster under the turn. */
+  gap: var(--space-0-5);
   margin-top: var(--space-1);
   color: var(--ink-4);
   opacity: 0;
@@ -4231,26 +4232,6 @@ body[data-theme="dark"] .phase-check-done {
     background-image: none;
   }
 }
-.turn-action-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r);
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-}
-.turn-action-btn:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--accent);
-}
-.turn-action-btn--danger:hover { color: var(--danger); }
-.turn-action-btn.is-done { color: var(--accent); }
-.turn-action-btn:disabled { cursor: default; }
 /* A failed copy says so beside the buttons; success is announced only. */
 .turn-actions__error {
   align-self: center;
@@ -4259,13 +4240,12 @@ body[data-theme="dark"] .phase-check-done {
   font-size: var(--text-sm);
   color: var(--danger);
 }
-/* 28px controls 4px apart put their centres 32px apart, so centred 44px
-   overlays would reach 22px either way and Delete's would cover the right
-   edge of Copy's visible box. 40px controls with an 8px gap sit 48px apart:
-   a real target, no overlap, and the same 40px the mobile shell uses. */
+/* The row's 24px buttons 2px apart would overlap their neighbours' 44px
+   touch overlays. 40px controls with an 8px gap sit 48px apart: a real
+   target, no overlap, and the same 40px the mobile shell uses. */
 @media (hover: none), (pointer: coarse) {
   .turn-actions { gap: var(--space-2); }
-  .turn-action-btn { width: 40px; height: 40px; }
+  .turn-actions .btn.icon { width: 40px; height: 40px; }
 }
 
 .user-turn-attachment {
@@ -4715,7 +4695,7 @@ body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 
 .channels-list-name { flex: 1; display: flex; flex-direction: column; gap: var(--space-0-5); font-size: var(--text-13); font-weight: 600; min-width: 0; }
 /* Brand-logo chip: a white tile keeps dark brand marks (e.g. Slack's plum)
    legible on dark themes. */
-.channels-logo { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-8); background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-4); }
+.channels-logo { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-8); background: var(--surface); border: 1px solid var(--line); color: var(--ink-4); }
 .channels-card-id { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }
 .channels-detail { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-5); }
 .channels-detail .channels-card { max-width: 640px; }
@@ -4783,10 +4763,10 @@ body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3-5);
 }
-@container (min-width: 1024px) {
+@container (min-width: 960px) {
   .artifacts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@container (max-width: 600px) {
+@container (max-width: 570px) {
   .artifacts-grid { grid-template-columns: 1fr; }
 }
 
@@ -4955,8 +4935,8 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .quick-edit-card-request { color: var(--ink-4); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-edit-card-summary { display: flex; align-items: baseline; gap: var(--space-1-5); color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
 .quick-edit-card-summary-text { min-width: 0; }
-/* Outside a turn's action row, so it takes that row's muted ink here. */
-.quick-edit-card-row .turn-action-btn { flex-shrink: 0; color: var(--ink-4); }
+/* The report button, outside a turn's action row. */
+.quick-edit-card-row .btn.icon { flex-shrink: 0; }
 .quick-edit-card-time { flex-shrink: 0; color: var(--ink-4); font-size: var(--text-xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .quick-edit-card-row.is-undone .quick-edit-card-summary-text { color: var(--ink-4); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-4) 70%, transparent); }
 .quick-edit-card-tag { flex-shrink: 0; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-3); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
@@ -4991,10 +4971,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
    Claude Cowork's "Make something new": a picture per example, its title
    under it, and a slim "+" that opens the whole gallery. Scrolls sideways
    rather than wrapping, so it stays one row. */
-.gallery-starters { margin: 0 var(--space-8) var(--space-10); display: flex; flex-direction: column; gap: var(--space-3); }
-@media (max-width: 639.98px) {
-  .gallery-starters { margin-inline: var(--space-3-5); }
-}
+.gallery-starters { display: flex; flex-direction: column; gap: var(--space-3); }
 .gallery-starters__heading { margin: 0; font: 500 13px/1.3 var(--font-body); color: var(--ink-3); }
 .gallery-starters__row { display: flex; gap: var(--space-3-5); overflow-x: auto; padding-bottom: var(--space-1); scrollbar-width: thin; }
 .gallery-starters__tile {

@@ -30,7 +30,7 @@ export default function TaskModePills({ onPick, modes = TASK_MODES, label: label
           // Stagger in behind the composer's own fade — same curve the
           // rest of the home surface uses.
           style={{ '--stagger': `calc(${3.5 + i} * var(--dur-stagger))` }}
-          className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-solid border-line-2 bg-[var(--surface)] px-3.5 py-2 [font-family:inherit] text-base font-medium text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]"
+          className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-solid border-line bg-[var(--surface)] px-3.5 py-2 [font-family:inherit] text-base font-medium text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]"
           onClick={() => onPick(mode)}
           title={mode.hint}
         >

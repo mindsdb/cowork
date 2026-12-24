@@ -4,8 +4,6 @@
     "untitledTask": "Untitled task",
     "newTask": "New task",
     "delete": "Delete",
-    "keep": "Keep",
-    "cancel": "Cancel",
     "connect": "Connect"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Edit the values stored for this connection."
   },
   "disconnect": {
-    "title": "Disconnect {name}?",
-    "titleFallback": "Disconnect this connection?",
-    "message": "The saved {engine} connection and its stored credentials are deleted. You can connect it again later.",
-    "confirm": "Disconnect",
     "busy": "Disconnecting…"
   },
   "oauth": {
@@ -288,9 +282,11 @@
   },
   "bootStatus": {
     "downloading": "Downloading the latest update…",
+    "downloadingApp": "Downloading an update. Cowork will reopen when it’s ready.",
     "finishing": "Finishing up…",
     "installing": "Installing the update — Cowork will reopen…",
     "signingIn": "Signing in…",
+    "skipUpdate": "Open now, update later",
     "starting": "Starting the engine…",
     "workspace": "Loading your workspace…"
   },

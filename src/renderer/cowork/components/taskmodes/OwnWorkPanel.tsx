@@ -57,7 +57,7 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
             <Tab
               key={g.id}
               value={g.id}
-              className="mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]"
+              className="mb-0 rounded-full border border-solid border-line px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]"
             >
               {t(`ownWork.groups.${g.id}`)}
             </Tab>

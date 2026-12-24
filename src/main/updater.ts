@@ -788,7 +788,8 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
 
 // Start update polling: a boot check (may auto-apply in auto mode) plus a
 // periodic re-check every 4h (banner only, never auto-applies). Gated by the
-// caller to packaged, non-DEV builds.
+// caller to packaged, non-DEV builds. `atLaunch: false` is a start after setup,
+// with the person already in the app: it offers updates and applies none.
 export function initUpdater(
   getWindow: GetWindow,
   rendererReady: Promise<void>,
@@ -797,6 +798,7 @@ export function initUpdater(
   // Called once the boot poll settles; the renderer's loading gate awaits it so
   // it never routes into the app mid-update (ENG-749). Idempotent.
   onBootPollComplete: () => void = () => {},
+  { atLaunch = true, launchWaiting = () => false }: { atLaunch?: boolean; launchWaiting?: () => boolean } = {},
 ) {
   windowRef = getWindow;
   configureShellAutoUpdate({
@@ -805,13 +807,16 @@ export function initUpdater(
     getMode,
   });
   onShellAutoUpdateSnapshot((snapshot) => updateCoordinator.feed({ shell: snapshot }));
-  // The loading gate also waits on the shell boot check, so a stranded update
-  // installs before the app is shown (ENG-2764). That install quits the app,
+  // The loading gate also waits on the shell boot check, so a shell update
+  // installs before the app is shown. That install quits the app,
   // so it waits for the OTA boot apply below to settle first: a shell swap
   // landing on a half-written server reinstall is worse than a later install.
   let otaBootDone!: () => void;
   const otaBootSettled = new Promise<void>(resolve => { otaBootDone = resolve; });
-  const shellBootSettled = startShellAutoUpdatePolling(rendererReady, otaBootSettled);
+  const shellBootSettled = startShellAutoUpdatePolling(rendererReady, otaBootSettled, {
+    atLaunch,
+    screen: { isWaiting: launchWaiting, onHold: (launchHold) => updateCoordinator.feed({ launchHold }) },
+  });
 
   const deps: UpdatePollDeps = {
     hasInternet,
@@ -831,13 +836,13 @@ export function initUpdater(
   rendererReady.then(async () => {
     try {
       diagnostic("main.updater", "INFO", "updater_boot_check_mode", `[updater] boot check (mode: ${getMode()})...`);
-      await poll(true).catch(err => diagnostic("main.updater", "ERROR", "updater_boot_check_failed", '[updater] boot check failed:', err));
+      await poll(atLaunch).catch(err => diagnostic("main.updater", "ERROR", "updater_boot_check_failed", '[updater] boot check failed:', err));
 
       // The boot poll has now brought the server current (server-first). Re-verify
       // a constrained OTA cache that booted bundled (fail-closed) and, if it's now
       // compatible, swap it in through the health-checked reload so a corrupt or
       // hanging bundle still self-heals.
-      await settleConstrainedCache(getWindow).catch(err => diagnostic("main.updater", "ERROR", "updater_compat_settle_failed", '[updater] compat settle failed:', err));
+      if (atLaunch) await settleConstrainedCache(getWindow).catch(err => diagnostic("main.updater", "ERROR", "updater_compat_settle_failed", '[updater] compat settle failed:', err));
     } finally {
       otaBootDone();
       await shellBootSettled.catch(err => diagnostic("main.updater", "ERROR", "updater_shell_boot_check_failed", '[updater] shell boot check failed:', err));

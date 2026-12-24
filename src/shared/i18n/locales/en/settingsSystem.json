@@ -6,7 +6,6 @@
     },
     "currentVersion": {
       "title": "Current version",
-      "subtitle": "The version currently running. Server and UI updates are applied automatically at launch; components under the hood are shown in details.",
       "releaseWeek": "Release week {range}",
       "outOfSyncHint": "Underlying components span {days} days — a component is lagging. See details.",
       "outOfSync": "⚠ out of sync",
@@ -142,7 +141,6 @@
       "error": "Sign-in didn't complete: {error}",
       "button": "Sign in / Sign up to MindsHub"
     },
-    "cancel": "Cancel",
     "signingOut": "Signing out…",
     "signOut": "Sign out",
     "delete": {

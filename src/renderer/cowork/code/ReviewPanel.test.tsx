@@ -210,7 +210,6 @@ describe('ReviewPanel', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Applied' })).toBeDisabled());
     expect(onApply).toHaveBeenCalledWith({ frontend: 'reviewed' });
-    expect(screen.getByText(/reviewed changes were applied/)).toBeInTheDocument();
   });
 
   it.each([

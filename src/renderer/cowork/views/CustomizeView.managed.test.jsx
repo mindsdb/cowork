@@ -53,6 +53,12 @@ vi.mock('../../platform/host', () => ({ host }));
 import CustomizeView from './CustomizeView';
 import { deleteDatasource, fetchConnector, fetchDatasources, fetchSavedConnection } from '../api';
 
+// Opens a connection item's ⋮ menu and picks an entry; the menu is portaled, so the entry is found page-wide.
+async function pickFromMenu(card, item) {
+  await userEvent.click(within(card).getByRole('button', { name: /^More for / }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 beforeEach(() => {
   host.isWeb = true;
   host.isElectron = false;
@@ -121,7 +127,7 @@ describe('CustomizeView managed and shared connections', () => {
     expect(within(card).getByText(badge)).toBeInTheDocument();
     expect(within(card).queryByText(otherBadge)).not.toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /^View Google Drive/ })).toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: /^More for / })).not.toBeInTheDocument();
   });
 
   it("shows the Shared badge and every control on the creator's own shared connection", async () => {
@@ -132,7 +138,7 @@ describe('CustomizeView managed and shared connections', () => {
     const card = screen.getByRole('article', { hidden: true });
     expect(within(card).getByText('Shared')).toBeInTheDocument();
     expect(within(card).queryByText('Managed')).not.toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'Disconnect', hidden: true })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /^More for /, hidden: true })).toBeInTheDocument();
     // Tool access says a change reaches everyone; nothing says read-only.
     expect(within(dialog).getByRole('note')).toHaveTextContent(OWN_SHARED_CHANGE_NOTE);
     expect(within(dialog).queryByText(READ_ONLY_NOTE)).not.toBeInTheDocument();
@@ -170,7 +176,7 @@ describe('CustomizeView managed and shared connections', () => {
     expect(within(dialog).getByRole('combobox')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Select files from Google Drive' })).toBeInTheDocument();
     const card = screen.getByRole('article', { hidden: true });
-    expect(within(card).getByRole('button', { name: 'Disconnect', hidden: true })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /^More for /, hidden: true })).toBeInTheDocument();
     expect(within(card).queryByText('Managed')).not.toBeInTheDocument();
     expect(within(card).queryByText('Shared')).not.toBeInTheDocument();
   });
@@ -307,8 +313,8 @@ describe('CustomizeView Disconnect', () => {
     state.connections = [CONNECTION];
     render(<CustomizeView connectors={[CONNECTION]} />);
 
-    await userEvent.click(within(screen.getByRole('article')).getByRole('button', { name: 'Disconnect' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Disconnect google_drive/google_drive-team?' });
+    await pickFromMenu(screen.getByRole('article'), 'Disconnect');
+    const confirm = await screen.findByRole('dialog', { name: 'Disconnect Google Drive?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => expect(screen.queryByRole('article')).not.toBeInTheDocument());
