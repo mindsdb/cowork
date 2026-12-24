@@ -182,7 +182,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     }
   }, [fetchDoc]);
 
-  const pump = useCallback(async (r) => {
+  const pump = useCallback(async function sendNext(r) {
     // A retry waiting means the server could not be reached: an edit typed
     // meanwhile waits with the rest rather than skipping the wait (and
     // leaving a second timer that retryNow could not cancel).
@@ -194,7 +194,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     const waitAndRetry = () => {
       const wait = RETRY_MS[Math.min(r.retry.n, RETRY_MS.length - 1)];
       r.retry.n += 1;
-      r.retry.timer = setTimeout(() => { r.retry.timer = null; pump(r); }, wait);
+      r.retry.timer = setTimeout(() => { r.retry.timer = null; sendNext(r); }, wait);
     };
     try {
       if (item.unsure) {
@@ -265,7 +265,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     } finally {
       r.sending = false;
       if (shown()) setSaving(r.queue.length > 0);
-      if (r.queue.length && !r.retry.timer) pump(r);
+      if (r.queue.length && !r.retry.timer) sendNext(r);
       else if (!r.queue.length) r.idle.splice(0).forEach((done) => done());
     }
   }, [clientId, rebase, resync, postDocOps, landedAlready]);

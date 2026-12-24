@@ -132,14 +132,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/doc/useDoc.js": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/doc/useDocBesideChat.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -228,9 +220,6 @@
     }
   },
   "src/renderer/cowork/views/ChatView.jsx": {
-    "react-hooks/immutability": {
-      "count": 3
-    },
     "react-hooks/purity": {
       "count": 1
     },

@@ -11,7 +11,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
+import { memo, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
@@ -3160,6 +3160,14 @@ export default function ChatView({
      sign-in, a CAPTCHA or another hand-over), keyed by that card so each
      new one opens it again. The browser button opens it at any time. */
   const { onlyWhenNeeded } = useBrowserPrefs();
+  // A manual collapse lasts until another task or a new auto-shown session.
+  const [browserMinimized, setBrowserMinimized] = useState(false);
+  const autoSession = onlyWhenNeeded ? null : liveBrowserId;
+  const [dockSource, setDockSource] = useState({ taskId: task.id, autoSession });
+  if (dockSource.taskId !== task.id || dockSource.autoSession !== autoSession) {
+    if (dockSource.taskId !== task.id || autoSession) setBrowserMinimized(false);
+    setDockSource({ taskId: task.id, autoSession });
+  }
   const personsTurnId = (streamingMsg?.steps || []).find(isPersonsBrowserTurn)?.data?.question_id || null;
   const personsTurnBrowserId = personsTurnId ? handOverBrowserId : null;
   useEffect(() => {
@@ -3252,9 +3260,6 @@ export default function ChatView({
      the screen) and minimizes to its header instead of closing. It expands
      when Anton starts using the browser, and minimizes when the turn ends so
      the answer shows. */
-  const [browserMinimized, setBrowserMinimized] = useState(false);
-  useEffect(() => { setBrowserMinimized(false); }, [task.id]);
-  useEffect(() => { if (liveBrowserId && !onlyWhenNeeded) setBrowserMinimized(false); }, [liveBrowserId, onlyWhenNeeded]);
   const wasStreamingRef = useRef(false);
   useEffect(() => {
     if (wasStreamingRef.current && !isStreaming && isMobile && browserOpen) setBrowserMinimized(true);
@@ -3408,10 +3413,6 @@ export default function ChatView({
     setOpeningBrowser(false);
     return sessionId;
   };
-  useEffect(() => {
-    if (openBrowserSignal) openBrowserFromShortcut();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openBrowserSignal]);
   // On the web, the project's browsers beside the pane's X.
   const projectBrowsers = host.isWeb && browserOn && projectTasks ? (
     <ProjectBrowsers
@@ -3445,6 +3446,10 @@ export default function ChatView({
     openUrlInTask(null).then((id) => { if (!id) fallBack(); }, fallBack);
   };
   const openBrowserFromShortcut = () => takeColumnForBrowser(showTaskBrowser);
+  const openSignaledBrowser = useEffectEvent(openBrowserFromShortcut);
+  useEffect(() => {
+    if (openBrowserSignal) openSignaledBrowser();
+  }, [openBrowserSignal]);
   const closeBrowserPanel = () => {
     // A closed pane shows this browser no more: a hand-back waiting for its viewer ends.
     dropHandBack(shownBrowserId);
@@ -3458,6 +3463,8 @@ export default function ChatView({
     message: browserWaitMessage,
     goLabel: browserWaitIsHandOver ? null : tc('browser.overlayGoToQuestion'),
   };
+  const stick = useStickToBottom(scrollRef);
+  const { scrollToBottom, follow: followEnd, anchorLastTurn } = stick;
   const browserNode = (
     <>
       {(browserOpen || openingBrowserOpen) && (
@@ -3682,8 +3689,6 @@ export default function ChatView({
     ? (artifact, { state, message }) => onSend(inlineSubmitChatPrompt(artifact, message, state), [])
     : null;
 
-  const stick = useStickToBottom(scrollRef);
-  const { scrollToBottom, follow: followEnd, anchorLastTurn } = stick;
   const dockRef = useDockInset();
   const scrollAnchorRef = useRef(null);
   useLayoutEffect(() => {
