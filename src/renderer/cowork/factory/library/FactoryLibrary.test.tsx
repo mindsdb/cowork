@@ -3565,7 +3565,7 @@ it('counts on every pill only the pages the work item filter lets in, Archived t
     { ...summary, ...sync, page_id: 'sync-source', kind: 'source', title: 'Sync source' },
     trashed('old-login', 'Old login plan', 'plan'),
     { ...trashed('old-sync', 'Old sync plan', 'plan'), ...sync },
-    { ...trashed('old-sync-notes', 'Old sync notes', 'findings'), ...sync },
+    { ...trashed('old-sync-notes', 'Old sync notes', 'findings', DAY + 60_000), ...sync },
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('tab', { name: 'All 4' });
