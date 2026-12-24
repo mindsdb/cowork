@@ -138,8 +138,8 @@ describe('safety and saying only what was seen', () => {
     expect(eventOpen({ elements: [{ role: 'textfield', name: 'Search' }] })).toBeNull();
   });
   it('joins a list name split by the typed letters, and tells a place by its title or header', () => {
-    expect(joinHighlighted(['Mi', 'ndsHub Daily Stats', 'Mi', 'randa Sample', 'Other'], 'Mi')).toEqual(['MindsHub Daily Stats', 'Miranda Sample', 'Other']);
-    expect(joinHighlighted(['Mint team', 'Other'], 'Mi')).toEqual(['Mint team', 'Other']);
+    expect(joinHighlighted(['Ac', 'me Hub daily stats', 'Ac', 'orn Sample', 'Other'], 'Ac')).toEqual(['Acme Hub daily stats', 'Acorn Sample', 'Other']);
+    expect(joinHighlighted(['Active team', 'Other'], 'Ac')).toEqual(['Active team', 'Other']);
     expect(placeShown({ window: 'acmehub-daily-stats (Channel) - Example Co - Slack', elements: [] }, 'Acme Hub daily stats channel')).toBe(true);
     expect(placeShown({ window: 'Dana Example (DM) - Example Co - Slack', elements: [] }, 'Acme Hub daily stats')).toBe(false);
   });
