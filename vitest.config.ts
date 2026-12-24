@@ -76,7 +76,7 @@ export default defineConfig({
         // entries above: these exist because a stale artifact card shipped, and
         // the value is entirely in the branch table that proves each fail-open
         // guard still fires.
-        'src/renderer/cowork/lib/artifactLiveness.js': { statements: 97, branches: 91 },
+        'src/renderer/cowork/lib/artifactLiveness.ts': { statements: 97, branches: 91 },
         'src/renderer/cowork/lib/artifactsStore.js': { statements: 85, branches: 74 },
         // The MindsHub credential hand-over. Nothing about it is visible at
         // runtime — a push that silently stops happening looks exactly like a

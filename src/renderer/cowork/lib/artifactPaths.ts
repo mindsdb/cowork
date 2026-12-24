@@ -1,27 +1,29 @@
 import i18n from '../../lib/i18n';
 
-const tr = (key, vars) => i18n.t(`messages.artifactPaths.${key}`, { ns: 'projects', ...vars });
-function textValue(value) {
+export type ArtifactPaths = { path?: string; canonicalPath?: string; file_path?: string };
+
+const tr = (key: string) => i18n.t(`messages.artifactPaths.${key}`, { ns: 'projects' });
+function textValue(value: unknown) {
   return value == null ? '' : String(value).trim();
 }
 
-export function isAbsoluteArtifactPath(value) {
+export function isAbsoluteArtifactPath(value: unknown) {
   const text = textValue(value);
   return text.startsWith('/')
     || /^[a-zA-Z]:[\\/]/.test(text)
     || text.startsWith('\\\\');
 }
 
-function pathSeparator(basePath) {
+function pathSeparator(basePath: string) {
   const text = textValue(basePath);
   return text.includes('\\') && !text.includes('/') ? '\\' : '/';
 }
 
-function trimTrailingSeparators(value) {
+function trimTrailingSeparators(value: unknown) {
   return textValue(value).replace(/[\\/]+$/, '');
 }
 
-function joinProjectPath(basePath, parts) {
+function joinProjectPath(basePath: string, parts: string[]) {
   const sep = pathSeparator(basePath);
   const base = trimTrailingSeparators(basePath);
   const cleaned = parts
@@ -41,7 +43,7 @@ const AGENT_OUTPUT_DIRS = new Set(['artifacts', 'output']);
 
 // `relative` is true only for a stored relative path, the one place the dotless
 // `anton/output` shim applies. In an absolute path `anton/` is a real folder.
-export function friendlyArtifactDisplayPath(value, { relative = false } = {}) {
+export function friendlyArtifactDisplayPath(value: unknown, { relative = false } = {}) {
   const text = textValue(value);
   const parts = text.replace(/\\/g, '/').replace(/^\.\//, '').split('/').filter(Boolean);
   for (let i = parts.length - 2; i >= 0; i -= 1) {
@@ -54,7 +56,7 @@ export function friendlyArtifactDisplayPath(value, { relative = false } = {}) {
   return text;
 }
 
-function relativeToProject(canonicalPath, projectPath) {
+function relativeToProject(canonicalPath: string, projectPath: string) {
   const canonical = textValue(canonicalPath);
   const base = trimTrailingSeparators(projectPath);
   if (!canonical || !base) return '';
@@ -65,7 +67,7 @@ function relativeToProject(canonicalPath, projectPath) {
   return canonicalCmp.slice(baseCmp.length + 1);
 }
 
-export function normalizeArtifactPath(rawPath, projectPath) {
+export function normalizeArtifactPath(rawPath: unknown, projectPath?: string | null) {
   const raw = textValue(rawPath);
   const base = textValue(projectPath);
   if (!raw) {
@@ -125,7 +127,7 @@ export function normalizeArtifactPath(rawPath, projectPath) {
   };
 }
 
-export function normalizeArtifactRecord(artifact, projectPath) {
+export function normalizeArtifactRecord<T extends ArtifactPaths>(artifact: T, projectPath?: string | null) {
   const rawPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
   const normalized = normalizeArtifactPath(rawPath, projectPath);
   return {
