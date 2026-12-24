@@ -5,9 +5,13 @@
 import { useCallback, useState } from 'react';
 
 /** `renamedFrom`: the id this chat had before the server gave it its own. */
-export function useSideColumnLayout({ taskId, renamedFrom = null, occupied }) {
+export function useSideColumnLayout({ taskId, renamedFrom = null, occupied }: {
+  taskId?: string | null;
+  renamedFrom?: string | null;
+  occupied: boolean;
+}) {
   // null until the person drags the divider (docLayout holds the default).
-  const [share, setShare] = useState(/** @type {number | null} */ (null));
+  const [share, setShare] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [seen, setSeen] = useState({ taskId, occupied });
