@@ -1,0 +1,479 @@
+import { useLayoutEffect, useRef, type ComponentType } from 'react';
+import {
+  Heading, Image, List, ListOrdered, ListTodo, SquareCode, Table, TextQuote, Workflow, type LucideProps,
+} from 'lucide-react';
+import { isolateHistory } from '@codemirror/commands';
+import { ensureSyntaxTree } from '@codemirror/language';
+import {
+  EditorState, Prec, StateEffect, StateField, Text, type Extension, type Transaction, type TransactionSpec,
+} from '@codemirror/state';
+import {
+  Decoration, EditorView, keymap, showTooltip, WidgetType, type Command, type TooltipView, type ViewUpdate,
+} from '@codemirror/view';
+import type { SyntaxNode } from '@lezer/common';
+
+import i18n, { sharedTranslator, useTranslation } from '../../../lib/i18n';
+import { Icon } from '../ui/Icon';
+import { mathRanges } from './livePreview/mathSpans';
+import { widgetHost } from './livePreview/widgetHost';
+
+/* The block menu: "/" typed on an empty line opens a list of blocks under
+   the line. More typing filters the list, the arrow keys move in it, and
+   Enter, Tab or a click writes the block's Markdown in place of the "/" and
+   what was typed after it. Each row shows the Markdown that starts the same
+   block without the menu. The focus stays in the text all along, so a menu
+   that isn't wanted costs nothing: "/" is already typed, and Escape, or
+   typing on past the last match, leaves the text as it is. */
+
+/* One block the menu writes. */
+export interface BlockRow {
+  /* The label's key in the `docs` strings. */
+  label: string;
+  icon: ComponentType<LucideProps>;
+  /* The Markdown the row shows on the right. */
+  hint: string;
+  /* The lines the row writes. */
+  lines: readonly string[];
+  /* Where the caret goes, counted from the start of `lines`, one per line break. */
+  caret: number;
+  /* More words the filter finds the row by. */
+  aliases?: readonly string[];
+  /* A line this block goes on from with no blank line between them, such as
+     a list item for one more item. */
+  joins?: RegExp;
+}
+
+const BULLET_ITEM = /^[ \t]*[-*+][ \t]/;
+const NUMBERED_ITEM = /^[ \t]*\d{1,9}[.)][ \t]/;
+
+/* The menu's rows, in the order it shows them. */
+export const BLOCK_ROWS: readonly BlockRow[] = [
+  { label: 'format.heading', icon: Heading, hint: '##', lines: ['## '], caret: 3 },
+  { label: 'insert.item.bullet', icon: List, hint: '-', lines: ['- '], caret: 2, joins: BULLET_ITEM },
+  { label: 'insert.item.numbered', icon: ListOrdered, hint: '1.', lines: ['1. '], caret: 3, joins: NUMBERED_ITEM },
+  {
+    label: 'blocks.checklist', icon: ListTodo, hint: '- [ ]', lines: ['- [ ] '], caret: 6,
+    aliases: ['task', 'to-do'], joins: BULLET_ITEM,
+  },
+  { label: 'blocks.codeBlock', icon: SquareCode, hint: '```', lines: ['```', '', '```'], caret: 4 },
+  { label: 'insert.item.quote', icon: TextQuote, hint: '>', lines: ['> '], caret: 2 },
+  { label: 'insert.item.table', icon: Table, hint: '| |', lines: ['|  |  |', '| --- | --- |'], caret: 2 },
+  {
+    label: 'insert.item.mermaid', icon: Workflow, hint: '```mermaid', lines: ['```mermaid', '', '```'], caret: 11,
+    aliases: ['mermaid'],
+  },
+  { label: 'insert.item.image', icon: Image, hint: '![]()', lines: ['![]()'], caret: 4 },
+];
+
+const translate = /*@__PURE__*/ sharedTranslator('docs');
+
+/* The rows whose name in the user's language, English name or other word
+   holds `query`. A space right after the "/" is prose, not a filter. */
+function matchingRows(query: string): readonly BlockRow[] {
+  if (query === '') return BLOCK_ROWS;
+  if (/^\s/.test(query)) return [];
+  const wanted = query.toLowerCase();
+  const english = i18n.getFixedT('en', 'docs');
+  return BLOCK_ROWS.filter(row => [translate(row.label), english(row.label), ...(row.aliases ?? [])]
+    .some(name => name.toLowerCase().includes(wanted)));
+}
+
+/* ---------- When the menu is open ---------- */
+
+/* An open menu. It has no rows while nothing matches, and then it shows
+   nothing and takes no key. */
+interface BlockMenu {
+  /* Where the "/" is, which is its line's start. */
+  from: number;
+  /* What was typed after the "/". */
+  query: string;
+  rows: readonly BlockRow[];
+  /* The index in `rows` of the row Enter writes. */
+  active: number;
+}
+
+const activateRow = /*@__PURE__*/ StateEffect.define<number>();
+const closeMenu = /*@__PURE__*/ StateEffect.define<null>();
+
+/* Blocks whose text is not Markdown, where "/" is the character alone, and
+   list items, where a block's lines would need the item's indent. */
+const PLAIN_SLASH_NODES: ReadonlySet<string> = /*@__PURE__*/ new Set([
+  'FencedCode', 'CodeBlock', 'CommentBlock', 'HTMLBlock', 'ProcessingInstructionBlock', 'Frontmatter', 'ListItem',
+]);
+/* How long a "/" may wait for the parse to reach it, in milliseconds, as
+   caretRules waits. */
+const PARSE_BUDGET_MS = 50;
+
+/* Whether a block can start at `pos`, an empty line's start. Text the parse
+   can't reach in time might be code, so no menu opens there. */
+function startsBlock(state: EditorState, pos: number): boolean {
+  const tree = ensureSyntaxTree(state, pos, PARSE_BUDGET_MS);
+  if (!tree) return false;
+  for (let node: SyntaxNode | null = tree.resolveInner(pos, -1); node; node = node.parent) {
+    if (PLAIN_SLASH_NODES.has(node.name)) return false;
+  }
+  return mathRanges(state, pos, pos).length === 0;
+}
+
+/* The line without the carriage return that a file with mixed line breaks
+   can leave at its end. */
+function withoutReturn(text: string): string {
+  return text.endsWith('\r') ? text.slice(0, -1) : text;
+}
+
+/* The menu a transaction opens: the one that types "/" on an empty line.
+   An input method's "/" opens none, since it may still become another
+   character. */
+function openedMenu(tr: Transaction): BlockMenu | null {
+  if (!tr.docChanged || !tr.isUserEvent('input.type') || tr.isUserEvent('input.type.compose')) return null;
+  const { doc, selection } = tr.startState;
+  const { empty, head } = selection.main;
+  const line = doc.lineAt(head);
+  if (selection.ranges.length > 1 || !empty || head !== line.from || withoutReturn(line.text) !== '') return null;
+  const typed = tr.newDoc.lineAt(tr.newSelection.main.head);
+  if (withoutReturn(typed.text) !== '/' || tr.newSelection.main.head !== typed.from + 1) return null;
+  return startsBlock(tr.startState, line.from) ? { from: typed.from, query: '', rows: BLOCK_ROWS, active: 0 } : null;
+}
+
+/* The open menu after a transaction, or null once it closes: when the caret
+   leaves the end of the "/" line, when a range is selected, when the "/"
+   goes, and when anything but typing changes that line, such as an undo or
+   a merge's replaceText. */
+function keptMenu(menu: BlockMenu, tr: Transaction): BlockMenu | null {
+  if (!tr.docChanged && !tr.selection) return menu;
+  const edited = tr.docChanged && tr.changes.touchesRange(menu.from, tr.startState.doc.lineAt(menu.from).to);
+  if (edited && !tr.isUserEvent('input.type') && !tr.isUserEvent('delete')) return null;
+  const from = tr.changes.mapPos(menu.from, -1);
+  const line = tr.newDoc.lineAt(from);
+  const text = withoutReturn(line.text);
+  const { empty, head } = tr.newSelection.main;
+  if (tr.newSelection.ranges.length > 1 || !empty) return null;
+  if (line.from !== from || !text.startsWith('/') || head !== from + text.length) return null;
+  const query = text.slice(1);
+  return query === menu.query ? { ...menu, from } : { from, query, rows: matchingRows(query), active: 0 };
+}
+
+const blockMenuField = /*@__PURE__*/ StateField.define<BlockMenu | null>({
+  create: () => null,
+  update(menu, tr) {
+    if (tr.state.readOnly) return null;
+    if (!menu) return openedMenu(tr);
+    if (tr.effects.some(effect => effect.is(closeMenu))) return null;
+    const kept = keptMenu(menu, tr);
+    const moved = tr.effects.find(effect => effect.is(activateRow));
+    return kept && moved ? { ...kept, active: moved.value } : kept;
+  },
+});
+
+/* The menu on screen, or null while it is closed or nothing matches. */
+function shownMenu(state: EditorState): BlockMenu | null {
+  const menu = state.field(blockMenuField);
+  return menu && menu.rows.length > 0 ? menu : null;
+}
+
+/* ---------- What a row writes ---------- */
+
+const BLANK_LINE = /^[ \t\r]*$/;
+/* The line breaks a Markdown reader sees, which can sit inside one of the
+   editor's lines in a file with mixed line breaks. */
+const ANY_LINE_BREAK = /\r\n?|\n/;
+
+/* Writes `row` over the "/" and the filter, from `from` to the caret. The
+   block takes a blank line above and below where the neighbor line holds
+   text, as pageImagePaste's blankLinesAround() gives a dropped image, since
+   a line right under a paragraph or a table can join it. A list item beside
+   an item of its own kind takes none, so it joins that list. A carriage
+   return left on the line would end the block's last line otherwise than
+   the lines above it, so a blank line goes before it. */
+export function insertBlock(state: EditorState, from: number, row: BlockRow): TransactionSpec {
+  const { doc, selection } = state;
+  const line = doc.lineAt(from);
+  const to = selection.main.head;
+  const above = line.number > 1 ? doc.line(line.number - 1).text : '';
+  const below = line.number < doc.lines ? doc.line(line.number + 1).text : '';
+  const apart = (text: string, nearest: string) => !BLANK_LINE.test(text) && !row.joins?.test(nearest);
+  const blankAbove = apart(above, withoutReturn(above).split(ANY_LINE_BREAK).at(-1) ?? '');
+  const blankBelow = to < line.to || apart(below, below);
+  return {
+    changes: { from, to, insert: Text.of([...(blankAbove ? [''] : []), ...row.lines, ...(blankBelow ? [''] : [])]) },
+    selection: { anchor: from + (blankAbove ? 1 : 0) + row.caret },
+    /* An undo step of its own, so an undo of the text typed next leaves the
+       block, and one more brings back the "/" and the filter. */
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.complete',
+    scrollIntoView: true,
+  };
+}
+
+function chooseRow(view: EditorView, row: BlockRow) {
+  const menu = shownMenu(view.state);
+  if (menu) view.dispatch(insertBlock(view.state, menu.from, row));
+}
+
+/* ---------- Keys ---------- */
+
+const chooseActive: Command = (view) => {
+  const menu = shownMenu(view.state);
+  if (!menu) return false;
+  chooseRow(view, menu.rows[menu.active]);
+  return true;
+};
+
+/* Moves the active row by `step`, around the list's ends. */
+const moveActive = (step: 1 | -1): Command => (view) => {
+  const menu = shownMenu(view.state);
+  if (!menu) return false;
+  const { rows, active } = menu;
+  view.dispatch({ effects: activateRow.of((active + step + rows.length) % rows.length) });
+  return true;
+};
+
+const dismiss: Command = (view) => {
+  if (!shownMenu(view.state)) return false;
+  view.dispatch({ effects: closeMenu.of(null) });
+  return true;
+};
+
+/* Ahead of every other key binding of the editor, since the arrows, Enter
+   and Tab each do something else in the text. Each key falls through while
+   no menu shows. Escape stops here while one does, so the page around the
+   editor doesn't close with the menu. */
+const menuKeys = /*@__PURE__*/ Prec.highest(/*@__PURE__*/ keymap.of([
+  { key: 'ArrowDown', run: /*@__PURE__*/ moveActive(1) },
+  { key: 'ArrowUp', run: /*@__PURE__*/ moveActive(-1) },
+  { key: 'Enter', run: chooseActive },
+  { key: 'Tab', run: chooseActive },
+  { key: 'Escape', run: dismiss, stopPropagation: true },
+]));
+
+/* ---------- The popup ---------- */
+
+/* A menu closes when its editor loses the focus, so one id serves every editor. */
+const LIST_ID = 'markdown-block-menu';
+const TITLE_ID = `${LIST_ID}-title`;
+const rowId = (index: number) => `${LIST_ID}-${index}`;
+
+interface BlockMenuListProps {
+  rows: readonly BlockRow[];
+  active: number;
+  onHover: (index: number) => void;
+  onChoose: (row: BlockRow) => void;
+}
+
+function BlockMenuList({ rows, active, onHover, onChoose }: BlockMenuListProps) {
+  const { t } = useTranslation('docs');
+  const list = useRef<HTMLDivElement>(null);
+  /* Keeps the active row in the list's view in a window too short for every
+     row. Element.scrollIntoView would scroll the page around the list too. */
+  useLayoutEffect(() => {
+    const box = list.current;
+    const row = box?.children[active];
+    if (!box || !row) return;
+    const boxRect = box.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    if (rowRect.top < boxRect.top) box.scrollTop -= boxRect.top - rowRect.top;
+    else if (rowRect.bottom > boxRect.bottom) box.scrollTop += rowRect.bottom - boxRect.bottom;
+  }, [active, rows]);
+  return (
+    <div className="cm-block-menu">
+      <div id={TITLE_ID} className="cm-block-menu-title">{t('blocks.title')}</div>
+      <div ref={list} id={LIST_ID} className="cm-block-menu-list" role="listbox" aria-labelledby={TITLE_ID}>
+        {rows.map((row, index) => (
+          /* A pointer that only rests on the menu fires no mousemove, so a
+             list that opens or scrolls under it leaves the active row alone. */
+          <button key={row.label} type="button" id={rowId(index)} className="cm-block-menu-row" role="option" tabIndex={-1}
+            aria-selected={index === active} onMouseMove={() => { if (index !== active) onHover(index); }}
+            onClick={() => onChoose(row)}>
+            <Icon of={row.icon} size={16} />
+            <span>{t(row.label)}</span>
+            <kbd aria-hidden="true">{row.hint}</kbd>
+          </button>
+        ))}
+      </div>
+      <div className="cm-block-menu-footer">{t('blocks.footer')}</div>
+    </div>
+  );
+}
+
+/* The popup, which renders through live preview's widget host, so it sits in
+   the editor's own React tree. CodeMirror places the outer element, on the
+   side of the line with room, and gives it a height when neither side has
+   enough. */
+function menuPopup(view: EditorView): TooltipView {
+  const dom = document.createElement('div');
+  dom.className = 'cm-block-menu-place';
+  /* A press in the menu would move the focus, and with it the caret, out of the text. */
+  dom.addEventListener('mousedown', event => event.preventDefault());
+  const host = view.state.facet(widgetHost);
+  const draw = (state: EditorState) => {
+    const menu = shownMenu(state);
+    if (!menu) return;
+    host?.mount(dom, <BlockMenuList rows={menu.rows} active={menu.active} onChoose={row => chooseRow(view, row)}
+      onHover={index => view.dispatch({ effects: activateRow.of(index) })} />);
+  };
+  draw(view.state);
+  return {
+    dom,
+    update(update: ViewUpdate) {
+      if (update.startState.field(blockMenuField) !== update.state.field(blockMenuField)) draw(update.state);
+    },
+    destroy: () => host?.unmount(dom),
+  };
+}
+
+/* The hint after a lone "/". It stays in place, hidden, once a filter is
+   typed (FILTERED), since an element that goes away beside a word an input
+   method is composing can break the composition in Chromium. */
+class FilterPlaceholder extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+
+  eq(other: FilterPlaceholder): boolean {
+    return other.text === this.text;
+  }
+
+  toDOM(): HTMLElement {
+    const el = document.createElement('span');
+    el.className = 'cm-block-menu-placeholder';
+    el.setAttribute('aria-hidden', 'true');
+    el.textContent = this.text;
+    return el;
+  }
+}
+
+const FILTERED = 'cm-block-menu-filtered';
+
+/* What a screen reader needs to follow the menu from the text box, which
+   keeps the focus. A text box takes no aria-expanded. */
+function menuAttributes(state: EditorState): Record<string, string> {
+  const menu = shownMenu(state);
+  if (!menu) return {};
+  return {
+    'aria-autocomplete': 'list',
+    'aria-haspopup': 'listbox',
+    'aria-controls': LIST_ID,
+    'aria-activedescendant': rowId(menu.active),
+  };
+}
+
+/* Closes the menu once its line scrolls out of the editor's view, where
+   Enter would write a block the user can't see. */
+const closeOutOfView = /*@__PURE__*/ EditorView.domEventObservers({
+  scroll(_event, view) {
+    const menu = view.state.field(blockMenuField);
+    if (!menu) return;
+    const line = view.coordsAtPos(menu.from);
+    const box = view.scrollDOM.getBoundingClientRect();
+    if (!line || line.bottom <= box.top || line.top >= box.bottom) view.dispatch({ effects: closeMenu.of(null) });
+  },
+});
+
+/* The Library's menu look: 300px wide, 32px rows, and the popup's own
+   surface, line and shadow. */
+const menuTheme = /*@__PURE__*/ EditorView.theme({
+  /* Only the element CodeMirror places, with the menu's 6px gap from the
+     line as its padding. A menu shorter than its place sits at the line's end of it. */
+  '.cm-tooltip.cm-block-menu-place': {
+    display: 'flex',
+    flexDirection: 'column',
+    padding: '6px 0',
+    border: '0',
+    backgroundColor: 'transparent',
+    pointerEvents: 'none',
+  },
+  '.cm-tooltip.cm-block-menu-place.cm-tooltip-above': { justifyContent: 'flex-end' },
+  '.cm-block-menu': {
+    display: 'flex',
+    flexDirection: 'column',
+    boxSizing: 'border-box',
+    width: '300px',
+    maxWidth: '100vw',
+    minHeight: '0',
+    padding: '6px',
+    border: '1px solid var(--line-2, #2A3957)',
+    borderRadius: '12px',
+    backgroundColor: 'var(--surface-raised, #131D31)',
+    boxShadow: 'var(--sh-popup, 0 8px 24px rgba(0, 0, 0, 0.35))',
+    fontFamily: 'var(--font-body, Inter, ui-sans-serif, system-ui, sans-serif)',
+    lineHeight: '1.5',
+    pointerEvents: 'auto',
+    /* The desktop shell drags the window by whatever sits under a point it
+       doesn't exempt, so a row over the title bar would take no click. */
+    WebkitAppRegion: 'no-drag',
+  },
+  '.cm-block-menu-title': {
+    flex: 'none',
+    padding: '4px 10px',
+    fontSize: '11.5px',
+    fontWeight: '600',
+    color: 'var(--ink-3, #8A97AE)',
+  },
+  '.cm-block-menu-list': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '1px',
+    minHeight: '0',
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+  },
+  '.cm-block-menu-row': {
+    display: 'flex',
+    flex: 'none',
+    alignItems: 'center',
+    gap: '10px',
+    height: '32px',
+    padding: '0 10px',
+    border: '0',
+    borderRadius: '7px',
+    backgroundColor: 'transparent',
+    fontFamily: 'inherit',
+    fontSize: '13px',
+    textAlign: 'left',
+    color: 'var(--ink, #F2F6FF)',
+    cursor: 'pointer',
+  },
+  '.cm-block-menu-row svg': { flex: 'none', color: 'var(--ink-3, #8A97AE)' },
+  '.cm-block-menu-row[aria-selected="true"]': {
+    backgroundColor: 'var(--ghost-hover, rgba(242, 246, 255, 0.07))',
+  },
+  '.cm-block-menu-row[aria-selected="true"] svg': { color: 'var(--accent, #22D3EE)' },
+  '.cm-block-menu-row kbd': {
+    marginLeft: 'auto',
+    font: '500 11px var(--font-mono, ui-monospace, monospace)',
+    color: 'var(--ink-3, #8A97AE)',
+  },
+  '.cm-block-menu-footer': {
+    flex: 'none',
+    marginTop: '5px',
+    padding: '11px 10px 2px',
+    borderTop: '1px solid var(--line, #1E2A44)',
+    fontSize: '11.5px',
+    color: 'var(--ink-3, #8A97AE)',
+  },
+  '.cm-block-menu-placeholder': { marginLeft: '6px', color: 'var(--ink-4, #5C6B85)', pointerEvents: 'none' },
+  [`&.${FILTERED} .cm-block-menu-placeholder`]: { display: 'none' },
+});
+
+/* The block menu of an editor that draws live preview, whose widget host
+   it renders through. */
+export const blockMenu: Extension = [
+  blockMenuField,
+  menuKeys,
+  /*@__PURE__*/ showTooltip.compute([blockMenuField], (state) => {
+    const menu = shownMenu(state);
+    return menu ? { pos: menu.from, create: menuPopup } : null;
+  }),
+  /*@__PURE__*/ EditorView.decorations.compute([blockMenuField], (state) => {
+    const menu = state.field(blockMenuField);
+    if (!menu) return Decoration.none;
+    const widget = new FilterPlaceholder(translate('blocks.placeholder'));
+    return Decoration.set(Decoration.widget({ widget, side: 1 }).range(menu.from + 1 + menu.query.length));
+  }),
+  /*@__PURE__*/ EditorView.contentAttributes.compute([blockMenuField], menuAttributes),
+  /*@__PURE__*/ EditorView.editorAttributes.compute([blockMenuField], (state): Record<string, string> =>
+    (state.field(blockMenuField)?.query ? { class: FILTERED } : {})),
+  /*@__PURE__*/ EditorView.focusChangeEffect.of((_state, focusing) => (focusing ? null : closeMenu.of(null))),
+  closeOutOfView,
+  menuTheme,
+];

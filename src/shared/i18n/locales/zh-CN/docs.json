@@ -171,6 +171,13 @@
       "ask": "让智能体撰写…"
     }
   },
+  "blocks": {
+    "title": "块",
+    "checklist": "核对清单",
+    "codeBlock": "代码块",
+    "placeholder": "输入以筛选块",
+    "footer": "↑↓ 选择 · ↵ 添加 · Esc 关闭。输入右侧的 Markdown 也可开始相同的块。"
+  },
   "tone": {
     "info": "信息",
     "success": "成功",

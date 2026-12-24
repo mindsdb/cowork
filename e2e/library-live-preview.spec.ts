@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import type { PageSave } from '../src/renderer/cowork/factory/library/pages';
 import { PREVIEW_FILE, PREVIEW_LINES, previewFile } from './library-reader/preview-page';
 
@@ -510,6 +510,137 @@ test('ArrowRight and ArrowLeft cross a bold word one character a press, and its 
   const left = [...right].reverse().slice(1).concat(0);
   expect(await walk('ArrowLeft', left.length)).toEqual(expected(left));
   expect(await editorText(page)).toBe(PREVIEW_FILE.slice(1));
+});
+
+test.describe('the block menu', () => {
+  const menu = (page: Page) => page.locator('.cm-block-menu');
+  const rows = (page: Page) => page.getByRole('listbox', { name: 'Blocks' }).getByRole('option');
+  const activeRow = (page: Page) => page.getByRole('option', { selected: true });
+  const box = async (locator: Locator) => {
+    const found = await locator.boundingBox();
+    if (!found) throw new Error('Nothing is drawn there');
+    return found;
+  };
+  const frame = (page: Page) => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+  /* Puts the caret on a new empty line, a blank line under the page's last
+     text. In a short window the first click scrolls that text in, and the
+     blocks that draw on the way can move it from under the click. */
+  async function newLine(page: Page) {
+    await expect(async () => {
+      await clickText(page, 'Last line.', 'end');
+      expect(await caret(page)).toEqual({ line: PREVIEW_LINES.length, column: 'Last line.'.length });
+    }).toPass();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+  }
+
+  test('"/" opens it under the line, a filter and Enter write a table in the file\'s line breaks, and the text goes in its first cell', async ({ page }) => {
+    await edit(page);
+    await newLine(page);
+    await page.keyboard.type('/');
+    await expect(rows(page)).toHaveCount(9);
+    await frame(page);
+    const line = await box(lineWith(page, /^\/Type to filter blocks$/));
+    const popup = await box(menu(page));
+    /* 6px from the line's text, whose box is a few pixels less than the line. */
+    const gap = popup.y >= line.y + line.height ? popup.y - line.y - line.height : line.y - popup.y - popup.height;
+    expect(gap).toBeGreaterThanOrEqual(2);
+    expect(gap).toBeLessThanOrEqual(6);
+    expect(Math.abs(popup.x - line.x)).toBeLessThanOrEqual(1);
+    expect(popup.width).toBe(300);
+    /* The caret stands after the "/", before the hint. */
+    const cursor = await box(page.locator('.cm-cursor-primary'));
+    const hint = await box(page.locator('.cm-block-menu-placeholder'));
+    expect(cursor.x).toBeLessThanOrEqual(hint.x + 1);
+    await page.keyboard.type('ta');
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page.locator('.cm-block-menu-placeholder')).toBeHidden();
+    await rows(page).filter({ hasText: 'Table' }).hover();
+    await expect(activeRow(page)).toContainText('Table');
+    await page.keyboard.press('Enter');
+    await expect(menu(page)).toHaveCount(0);
+    await page.keyboard.type('Try');
+    expect(await saveBody(page)).toBe(previewFile([...PREVIEW_LINES, '', '| Try |  |', '| --- | --- |']));
+  });
+
+  test('keys pressed with no wait after "/" reach the menu, and a click on a row keeps the focus in the text', async ({ page }) => {
+    await edit(page);
+    await newLine(page);
+    await page.keyboard.type('/');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('One');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/');
+    await rows(page).filter({ hasText: 'Quote' }).click();
+    await expect(editorBox(page)).toBeFocused();
+    await page.keyboard.type('Two');
+    expect((await editorLines(page)).slice(PREVIEW_LINES.length - 1)).toEqual(['Last line.', '', '- One', '', '> Two', '']);
+  });
+
+  test('a short window keeps the menu inside it, over the outline, with the active row in view', async ({ page }) => {
+    await page.setViewportSize({ width: 720, height: 440 });
+    await edit(page);
+    await newLine(page);
+    await page.keyboard.type('/');
+    await expect(rows(page)).toHaveCount(9);
+    await page.keyboard.press('ArrowUp');
+    await expect(activeRow(page)).toContainText('Image');
+    await frame(page);
+    const popup = await box(menu(page));
+    expect(popup.y).toBeGreaterThanOrEqual(0);
+    expect(popup.y + popup.height).toBeLessThanOrEqual(440);
+    const list = await box(page.getByRole('listbox', { name: 'Blocks' }));
+    const row = await box(activeRow(page));
+    expect(row.y).toBeGreaterThanOrEqual(list.y - 0.5);
+    expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 0.5);
+    /* Nothing of the page draws over the menu's corners or its middle. */
+    const covered = await page.evaluate(({ x, y, width, height }) => [
+      [x + 14, y + 14], [x + width - 14, y + 14], [x + 14, y + height - 14], [x + width - 14, y + height - 14], [x + width / 2, y + height / 2],
+    ].filter(([left, top]) => !document.elementFromPoint(left, top)?.closest('.cm-block-menu')), popup);
+    expect(covered).toEqual([]);
+    /* The filtered menu is only as tall as its rows, still beside its line. */
+    await page.keyboard.type('quo');
+    await expect(rows(page)).toHaveCount(1);
+    await frame(page);
+    const short = await box(menu(page));
+    const line = await box(lineWith(page, /^\/quo/));
+    expect(short.height).toBeLessThan(160);
+    expect(Math.min(Math.abs(short.y - line.y - line.height), Math.abs(line.y - short.y - short.height))).toBeLessThanOrEqual(7);
+  });
+
+  test('scrolling its line out of view closes it, and Enter is a plain line break again', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 440 });
+    await edit(page);
+    await newLine(page);
+    await page.keyboard.type('/');
+    await expect(rows(page)).toHaveCount(9);
+    await page.locator('.cm-live-preview .cm-scroller').evaluate(scroller => { scroller.scrollTop -= 10; });
+    await frame(page);
+    await expect(rows(page)).toHaveCount(9);
+    await page.locator('.cm-live-preview .cm-scroller').evaluate(scroller => { scroller.scrollTop = 0; });
+    await expect(menu(page)).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    expect((await editorLines(page)).slice(PREVIEW_LINES.length - 1)).toEqual(['Last line.', '', '/', '', '']);
+  });
+
+  test('an input method composes the filter, and the menu follows it', async ({ page }) => {
+    await edit(page);
+    const cdp = await page.context().newCDPSession(page);
+    await newLine(page);
+    await page.keyboard.type('/');
+    await cdp.send('Input.imeSetComposition', { text: 'q', selectionStart: 1, selectionEnd: 1 });
+    await cdp.send('Input.imeSetComposition', { text: 'quo', selectionStart: 3, selectionEnd: 3 });
+    await expect(rows(page)).toHaveCount(1);
+    await expect(lineWith(page, /^\/quo/)).toBeVisible();
+    await cdp.send('Input.insertText', { text: 'quo' });
+    await expect(rows(page)).toHaveText(/Quote/);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Three');
+    expect((await editorLines(page)).slice(PREVIEW_LINES.length - 1)).toEqual(['Last line.', '', '> Three', '']);
+  });
 });
 
 test('captures Read, Edit and Edit with the table open for review', async ({ page }) => {

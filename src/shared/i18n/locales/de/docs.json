@@ -171,6 +171,13 @@
       "ask": "Den Agenten schreiben lassen…"
     }
   },
+  "blocks": {
+    "title": "Blöcke",
+    "checklist": "Checkliste",
+    "codeBlock": "Codeblock",
+    "placeholder": "Tippen, um Blöcke zu filtern",
+    "footer": "↑↓ zum Auswählen · ↵ zum Hinzufügen · Esc zum Schließen. Das Markdown rechts beginnt denselben Block."
+  },
   "tone": {
     "info": "Info",
     "success": "Erfolg",
