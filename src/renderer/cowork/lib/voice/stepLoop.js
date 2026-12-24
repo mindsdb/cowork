@@ -610,6 +610,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     const yes = r.approved && (r.approved.standing || now() - r.approved.at < PRE_APPROVED_MS) ? r.approved : null;
     if (!yes || !ask.args?.confirm || !(SENDS_TYPED.test(String(ask.args.question || '')) || ask.args.question === SEND_ASK)) return false;
     r.approved = null;
+    await askedAbout(ask.args.confirm);
     log?.({ intent: 'step_loop_pre_approved', run: r.id });
     r.history.push({ call: ask, ...(by ? { by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: yes.text, yes: true, said_before: true } });
     return true;
@@ -728,7 +729,10 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     const read = Array.isArray(got.items) ? { items: got.items, ...(Array.isArray(got.dividers) ? { dividers: got.dividers } : {}), ...(got.reached ? { reached: String(got.reached) } : {}), ...(got.cut ? { cut: true } : {}) } : {};
     return { ok: got.ok === true, verified: got.verified === true, changed: got.changed === true, ...(got.changes ? { changes: got.changes } : {}), ...(got.error ? { error: String(got.error) } : {}), line: String(got.line || got.error || ''), ...read };
   }
+  /* Main runs a call confirmed only when it was asked about: the question is told to main as it is put. */
+  const askedAbout = (call) => (call?.tool ? Promise.resolve(nav('api_ask', { call })).catch(() => null) : Promise.resolve(null));
   function parkApi(r, ask, by, { local = false } = {}) {
+    void askedAbout(ask.args?.confirm);
     parked = { run: r, api: true, ask, ...(by ? { by } : {}), ...(local ? { local: true } : {}) };
     run = null;
     return clip(ask.args?.question || 'Which one?', 300);

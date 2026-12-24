@@ -28,6 +28,7 @@
 // - COWORK_VOICE_RECORD_DIR (unpackaged runs only): each step the executor
 //   takes is appended to steps.jsonl there, for evals/voice_agent.
 
+import { AsyncLocalStorage } from 'async_hooks';
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
@@ -762,13 +763,32 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   /* The step loop's computer-api call run confirmed (api_call with `confirmed`: the person's spoken yes to that very
-     call, after its grace): main's guard lets that call's one guarded press or key through, once, and only while the
-     call runs (the review of #2127: a confirmed send or delete was held again forever). Step mode only. */
-  let confirmedCall: { left: number } | null = null;
+     call, after its grace): main's guard lets that call's one guarded press or key through, once (the review of #2127:
+     a confirmed send or delete was held again forever). Step mode only. The pass lives in the call's own async
+     context, so nothing else running meanwhile (Anton's lane, a step the window sends) can use it up; and only a
+     call that was asked about (api_ask, or main's own ask for it) within ASKED_CALL_MS can run confirmed, so no
+     `confirmed` from the window alone turns a question off. */
+  const confirmedPass = new AsyncLocalStorage<{ left: number }>();
   function takeConfirmedCall(): boolean {
-    if (!confirmedCall || confirmedCall.left < 1) return false;
-    confirmedCall.left -= 1;
+    const pass = confirmedPass.getStore();
+    if (!pass || pass.left < 1) return false;
+    pass.left -= 1;
     return true;
+  }
+  const ASKED_CALL_MS = 180_000;
+  const askedCalls = new Map<string, number>();
+  const callKey = (call: ApiCall): string => `${call.tool}\u0000${JSON.stringify(call.args ?? {})}`;
+  function noteAskedCall(call: ApiCall): { ok: true } {
+    for (const [key, until] of askedCalls) if (until < deps.now()) askedCalls.delete(key);
+    askedCalls.set(callKey(call), deps.now() + ASKED_CALL_MS);
+    while (askedCalls.size > 8) askedCalls.delete(askedCalls.keys().next().value as string);
+    return { ok: true };
+  }
+  function takeAskedCall(call: ApiCall): boolean {
+    const key = callKey(call);
+    const until = askedCalls.get(key);
+    askedCalls.delete(key);
+    return until !== undefined && until >= deps.now();
   }
 
   /* Step-by-step voice asks about a send out loud, once ("Send 'see you at 3' to Dana?"), and the person's
@@ -1892,12 +1912,14 @@ export function createComputerNav(deps: NavDeps) {
       readWindow: () => mapReader.rawWindow({ textMax: 1000 }),
       os: onPc() ? 'win' : 'mac',
     });
-    const allowed = confirmed && deps.voiceStepMode?.() === true;
-    if (!allowed) return computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>;
-    const scope = { left: 1 };
-    confirmedCall = scope;
-    return (computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>)
-      .finally(() => { if (confirmedCall === scope) confirmedCall = null; });
+    const run = computerApi;
+    // A yes counts only for a call that was asked about; else it runs unconfirmed, and its guard asks (noted here).
+    if (!confirmed || !takeAskedCall(call)) {
+      return (run.run(call, { confirmed: false }) as unknown as Promise<Record<string, unknown>>)
+        .then((answer) => { if (answer && typeof answer === 'object' && answer.ask) noteAskedCall(call); return answer; });
+    }
+    if (deps.voiceStepMode?.() !== true) return run.run(call, { confirmed: true }) as unknown as Promise<Record<string, unknown>>;
+    return confirmedPass.run({ left: 1 }, () => run.run(call, { confirmed: true }) as unknown as Promise<Record<string, unknown>>);
   }
 
   async function planGiven(app: string): Promise<Record<string, unknown>> {
@@ -2338,7 +2360,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, apiCall, noteAskedCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2553,6 +2575,13 @@ export function registerComputerNav(
       const call = given.call && typeof given.call === 'object' ? given.call as Record<string, unknown> : null;
       if (!call || typeof call.tool !== 'string') return { error: "That step wasn't one I can take." };
       return nav.apiCall({ tool: call.tool.slice(0, 40), args: call.args && typeof call.args === 'object' ? call.args as Record<string, unknown> : {} }, given.confirmed === true);
+    }
+    // The step loop's question about a computer-api call (the server's ask, or "Want me to send it?"): only a call
+    // asked about can run confirmed.
+    if (op === 'api_ask') {
+      const call = given.call && typeof given.call === 'object' ? given.call as Record<string, unknown> : null;
+      if (!call || typeof call.tool !== 'string') return { error: "That step wasn't one I can take." };
+      return nav.noteAskedCall({ tool: call.tool.slice(0, 40), args: call.args && typeof call.args === 'object' ? call.args as Record<string, unknown> : {} });
     }
     if (op === 'plan_given') return nav.planGiven(typeof given.app === 'string' ? given.app.slice(0, 120) : '');
     if (op === 'run_actions') {
