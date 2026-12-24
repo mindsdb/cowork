@@ -75,6 +75,19 @@ describe('SkillsView shared-resource permissions', () => {
     expect(mocks.reload).toHaveBeenCalledTimes(1);
   });
 
+  it('closes a removed skill without reopening it when its label returns', () => {
+    skillState.skills = [lockedSkill];
+    const { rerender } = render(<SkillsView />);
+    fireEvent.click(screen.getByText('locked-skill'));
+    expect(screen.getByText(/Created by creator@example.com/)).toBeInTheDocument();
+    skillState.skills = [];
+    rerender(<SkillsView />);
+    expect(screen.queryByText('locked-skill')).not.toBeInTheDocument();
+    skillState.skills = [lockedSkill];
+    rerender(<SkillsView />);
+    expect(screen.queryByText(/Created by creator@example.com/)).not.toBeInTheDocument();
+  });
+
   it('keeps a shared skill readable while disabling forbidden mutations', () => {
     render(<SkillsView />);
 

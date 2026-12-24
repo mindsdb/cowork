@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { AccessTag } from '../components/AccessTag';
 import { projectLabelByName } from '../lib/projectLabel';
@@ -415,6 +415,14 @@ function CreateSkillDropdown({ onWrite, onUpload, onCowork }) {
   return <Menu trigger={trigger} items={items} align="end" width={220} />;
 }
 
+// Keep local edits until the catalogue supplies a new snapshot. A skill
+// that disappears must not fall back to its original permissions.
+function openSkill(selection, skills) {
+  if (!selection) return null;
+  if (!skills || skills === selection.source) return selection.skill;
+  return skills.find((skill) => skill.label === selection.skill.label) ?? null;
+}
+
 export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   const { t } = useTranslation('library');
   const sortOptions = [
@@ -425,7 +433,17 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   // "/" menu (and skill-card saves sync back to this page) with no reload.
   const { skills, reload, canShare }  = useSkills();
   const [projects, setProjects]       = useState([]);
-  const [selected, setSelected]       = useState(null);
+  const [selection, setSelection]     = useState(null);
+  const selected = openSkill(selection, skills);
+  if (selection && !selected) setSelection(null);
+  const setSelected = (update) => {
+    setSelection((previous) => {
+      const current = openSkill(previous, skills);
+      const skill = typeof update === 'function' ? update(current) : update;
+      if (skill === current) return previous;
+      return skill ? { skill, source: skills } : null;
+    });
+  };
   const [modalSkill, setModalSkill]   = useState(null); // null = closed, undefined = new, skill = edit
   const [uploadOpen, setUploadOpen]   = useState(false);
   const toastManager = useToastManager();
@@ -464,24 +482,17 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   } = sharing;
   const sharingStatus = sharing.status;
 
+  const reloadOnMount = useEffectEvent(() => reload());
   useEffect(() => {
     fetchProjects().then(setProjects);
-    reload();
-  }, [reload]);
-
-  // Refresh only on catalogue changes so local sharing edits survive rerenders.
-  const [previousSkills, setPreviousSkills] = useState(skills);
-  if (previousSkills !== skills) {
-    setPreviousSkills(skills);
-    const fresh = selected && skills?.find((skill) => skill.label === selected.label);
-    if (fresh && fresh !== selected) setSelected(fresh);
-  }
+    void reloadOnMount();
+  }, []);
 
   /* The open skill always mirrors the shared catalogue. Mutation endpoints
      serialize a skill separately from the list, and a response that omits
      `capabilities` reads as a denial on hosted Cowork, so adopting one would
-     lock the creator out of the skill they just saved. The catalogue change above
-     re-points `selected` at the reloaded entry; a save response only names
+     lock the creator out of the skill they just saved. The open detail follows
+     the reloaded entry; a save response only names
      the skill for the toast. */
   const onSkillSaved = (saved, {
     shared = false, stoppedSharing = false, sharedWithAudience = false, updatedSharing = false,
@@ -526,7 +537,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
 
   /* Applies on change, like the enabled switch: the control moves at once,
      and a refusal moves it back and shows the server's sentence. The reload
-     inside the write re-points the open skill through the effect above. */
+     inside the write re-points the open skill to the refreshed entry. */
   const changeSharing = async (skill, value) => {
     const targetLabel = skill.label;
     const shared = sharedFromValue(value);
@@ -585,8 +596,8 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
 
   /* Turns a skill on or off for everyone: its own `enabled`. The switch
      moves at once; a refusal moves it back and shows the server's sentence.
-     The reload inside the save re-points the open skill through the effect
-     above; adopting the response here would trade the catalog entry for a
+     The reload inside the save re-points the open skill to the latest
+     entry; adopting the response here would trade the catalog entry for a
      serializer that need not carry capabilities. True once it is saved, and
      only for the latest request on the skill. */
   const writeEnabled = async (skill, next) => {
