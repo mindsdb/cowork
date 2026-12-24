@@ -109,3 +109,10 @@ describe('pressesOnce (the review of #2127)', () => {
     }
   });
 });
+
+describe('Commit and Merge (the review of #2127)', () => {
+  it('ask like a send; merging cells or a commit history does not', () => {
+    for (const label of ['Commit', 'Commit changes', 'Commit and push', 'Commit to main', 'Merge', 'Merge pull request', 'Squash and merge', 'Rebase and merge', 'Confirm merge']) expect(riskCategory('button', label), label).toBe('send');
+    for (const label of ['Merge cells', 'Commit history', 'Commit message', 'Merge conflicts']) expect(riskCategory('button', label), label).toBeNull();
+  });
+});

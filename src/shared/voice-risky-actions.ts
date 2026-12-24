@@ -42,8 +42,12 @@ export const ASK_CATEGORIES: { id: AskCategory; first: string; anywhere?: RegExp
     id: 'send',
     // Forward sends; Reply (and Reply all) sends what its composer holds, so it is a send unless the composer is
     // empty (riskCategory's `draft`; the review of #2127).
+    // Commit and Merge publish changes to others (the review of #2127): the button alone or with what it acts on
+    // ("Merge pull request", "Squash and merge", "Commit changes"), never "Merge cells" or "Commit history".
     first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|reply|forward|post|publish|tweet|share|'
-      + 'start\\s+(?:a\\s+|the\\s+)?(?:call|meeting|video)|new\\s+meeting',
+      + 'start\\s+(?:a\\s+|the\\s+)?(?:call|meeting|video)|new\\s+meeting|'
+      + 'commit(?=\\s*$|\\s+(?:changes|all|and\\s+push|to)\\b)|merge(?=\\s*$|\\s+(?:pull\\s+request|request|branch|changes|when\\s+ready)\\b)|'
+      + '(?:squash|rebase)\\s+and\\s+merge|confirm\\s+(?:merge|squash)',
     anywhere: /\b(?:audio|video|voice|phone)\s+call\b|\bjoin\s+(?:a\s+|the\s+)?(?:meeting|call)\b/i,
     ask: true,
   },
