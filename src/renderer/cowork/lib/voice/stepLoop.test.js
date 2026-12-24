@@ -235,6 +235,14 @@ describe('the step loop: sends, deletes and a terminal Return are asked first', 
     expect(guardStep({ action: 'key', keys: 'return' }, view('Slack', 'hi'))).toMatchObject({ action: 'ask' });
     expect(guardStep({ action: 'key', keys: 'return' }, view('Chrome', 'acme pricing'))).toBe(null);
     expect(guardStep({ action: 'key', keys: 'cmd+k' }, view('Terminal', 'x'))).toBe(null);
+    // The review of #2127: a newline typed posts like Return; cmd+Return in a mail app sends.
+    expect(guardStep({ action: 'type', text: 'see you at 3\n' }, view('Slack', ''))).toMatchObject({ action: 'ask', question: 'Send "see you at 3" in Slack? Say yes to go ahead.', guard: { kind: 'press', n: 1 } });
+    expect(guardStep({ action: 'type', text: 'make test\n' }, view('Terminal', ''))).toMatchObject({ action: 'ask', guard: { kind: 'terminal' } });
+    expect(guardStep({ action: 'type', text: 'see you at 3' }, view('Slack', ''))).toBe(null);
+    expect(guardStep({ action: 'type', text: 'line one\n' }, view('Notes', ''))).toBe(null);
+    const mail = loopState({ given: { stage: { app: 'Mail', window: 'Lunch', elements: [{ n: 4, role: 'textarea', label: 'message body', value: 'Lunch Friday?', focused: true, x: 1, y: 1, w: 10, h: 10 }] } } });
+    expect(guardStep({ action: 'key', keys: 'cmd+return' }, mail)).toMatchObject({ action: 'ask', question: 'Send "Lunch Friday?" in Mail? Say yes to go ahead.', guard: { kind: 'press', n: 4 } });
+    expect(guardStep({ action: 'key', keys: 'return' }, mail)).toBe(null);
   });
 });
 

@@ -1843,6 +1843,19 @@ describe('typing into a terminal, and the clipboard', () => {
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
   });
 
+  it('a newline typed into a chat app\'s message box is a send: asked about, like Return (the review of #2127)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const box = { n: 7, role: 'textarea', name: 'Message #general', value: '', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 40, path: 'Slack', focused: true };
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Slack', items: [...TABLE, box] } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Slack');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'see you at 3\n' }] })).toEqual({ ask: 'Send "see you at 3"', label: 'Message #general', target: 'c7' });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 7, text: 'see you at 3\nthanks' }] })).toMatchObject({ ask: 'Send "see you at 3"' });
+    expect(ops.act).not.toHaveBeenCalled();
+    // No newline, or Sending switched off: just typing.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'see you at 3' }] })).toMatchObject({ ok: true });
+  });
+
   it("the classic path: main's confirm about a terminal's Return holds a yes for it (the pill's, or a spoken one), once", async () => {
     // The review of #2127 (item 5): confirm() kept a question only for c<n> targets, so a yes about 'terminal' approved nothing.
     for (const spoken of [false, true]) {

@@ -690,7 +690,20 @@ export function createComputerNav(deps: NavDeps) {
       if (takeApproval({ n: -1 } as HelperItem, 'terminal') || takeConfirmedCall()) return null;
       return { ask: `Send "${clip(typed, 60)}" to the terminal`, label: 'terminal', target: 'terminal' };
     }
-    if (typedReturn || !postsMessage(app, keys, title)) return null;
+    // A newline typed into a chat app's message box posts it like Return (the review of #2127): what it sends is the
+    // box's text and what this step types (a field step replaces the box's text). In a mail app it is a new line.
+    if (typedReturn) {
+      if (!postsMessage(app, ['return'], title)) return null;
+      const into = typeof command.n === 'number' ? last.items.get(command.n) : [...last.items.values()].find((i) => i.focused);
+      if (!into || !isMessageBox(app, into.role, String(into.name ?? ''), title)) return null;
+      const text = `${command.op === 'el_type' ? '' : String(into.value ?? '')}${typedBefore}`;
+      if (!text.trim()) return null;
+      const label = clip(into.name, MAX_LABEL_CHARS) || into.role;
+      if (deps.dryRun) return { dryRun: true, label };
+      if (takeApproval(into, label) || takeConfirmedCall()) return null;
+      return { ask: `Send "${clip(text, 60)}"`, label, target: `c${into.n}` };
+    }
+    if (!postsMessage(app, keys, title)) return null;
     const box = [...last.items.values()].find((i) => i.focused && isMessageBox(app, i.role, String(i.name ?? ''), title));
     if (!box || !String(box.value ?? '').trim()) return null;
     const label = clip(box.name, MAX_LABEL_CHARS) || box.role;

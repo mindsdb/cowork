@@ -202,14 +202,26 @@ export function guardStep(step, view) {
     const what = box?.value ? ` "${clip(box.value, 120)}"` : '';
     return { action: 'ask', question: `${label}${what}${view.state.front_app ? ` in ${view.state.front_app}` : ''}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send or delete is asked first', guard: { kind: 'press', n: t?.n ?? null } };
   }
-  if (s.action === 'key' && /^(?:return|enter)$/i.test(String(s.keys || '').trim())) {
+  // Return, a newline typed (the review of #2127: "…\n" posts like Return), or cmd/ctrl+Return in a mail app.
+  const keys = s.action === 'key' ? lower(s.keys) : '';
+  const typedReturn = s.action === 'type' && /\n/.test(String(s.text ?? ''));
+  if (/^(?:return|enter)$/.test(keys) || typedReturn) {
     const app = view.state.front_app || '';
-    const focused = (view.state.elements || []).find((e) => e.focused);
+    const into = (s.target?.id ? view.ids.get(String(s.target.id)) : null) || (view.state.elements || []).find((e) => e.focused);
     const terminal = isTerminal(app);
-    const composer = CHAT_APPS.some((a) => lower(a) === lower(app)) && focused && TEXT_ROLE.test(focused.role) && String(focused.value || '').trim();
+    const typed = typedReturn ? String(s.text).split(/\r?\n/)[0] : '';
+    const held = `${typedReturn && s.target?.id ? '' : String(into?.value || '')}${typed}`;
+    const composer = CHAT_APPS.some((a) => lower(a) === lower(app)) && into && TEXT_ROLE.test(into.role) && held.trim();
     if (!terminal && !composer) return null;
-    const text = clip(focused?.value || '', 120);
-    return { action: 'ask', question: terminal ? `Run${text ? ` "${text}"` : ' that'} in ${app}? Say yes to go ahead.` : `Send "${text}" in ${app}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send or a terminal Return is asked first', guard: { kind: terminal ? 'terminal' : 'press', n: null } };
+    const text = clip(held, 120);
+    return { action: 'ask', question: terminal ? `Run${text ? ` "${text}"` : ' that'} in ${app}? Say yes to go ahead.` : `Send "${text}" in ${app}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send or a terminal Return is asked first', guard: { kind: terminal ? 'terminal' : 'press', n: terminal ? null : view.ids.get(String(into.id))?.n ?? null } };
+  }
+  if (keys && postsMessage(view.state.front_app || '', keys, view.state.window || '')) {
+    const app = view.state.front_app || '';
+    const box = (view.state.elements || []).find((e) => e.focused && isMessageBox(app, e.role, e.label, view.state.window || ''));
+    const text = clip(box?.value || '', 120);
+    if (!text.trim()) return null;
+    return { action: 'ask', question: `Send "${text}" in ${app}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send is asked first', guard: { kind: 'press', n: view.ids.get(String(box?.id))?.n ?? null } };
   }
   return null;
 }
