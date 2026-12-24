@@ -38,7 +38,7 @@ import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type Dem
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { aimOf, type AimOf } from '../shared/voice-aim';
-import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, pressesOnce, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, pressesOnce, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
@@ -2504,7 +2504,12 @@ export function registerComputerNav(
       if (given.stage === 'think' || given.stage === 'ask' || given.stage === 'look' || given.stage === 'clear') nav.aimStage(given.stage);
       return { ok: true };
     }
-    if (op === 'set_ask_before') return { ask: nav.setAskBefore(askBeforeOf(given.ask)) };
+    // Only the switches given change (a window that hasn't read main's yet sends just the one it changed).
+    if (op === 'set_ask_before') {
+      const ask = given.ask && typeof given.ask === 'object' ? given.ask as Record<string, unknown> : {};
+      const now = nav.askBefore();
+      return { ask: nav.setAskBefore({ delete: typeof ask.delete === 'boolean' ? ask.delete : now.delete, buy: typeof ask.buy === 'boolean' ? ask.buy : now.buy, send: typeof ask.send === 'boolean' ? ask.send : now.send }) };
+    }
     if (op === 'confirm') {
       return nav.confirm(
         typeof given.summary === 'string' ? given.summary : '',

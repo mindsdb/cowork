@@ -13,7 +13,11 @@ vi.mock('../../../platform/host', () => ({
     computerOs: vi.fn(() => 'darwin'),
     computerCapabilities: () => ['open_app', 'show_cowork'],
     // Main keeps the Ask before switches: it answers its own (the defaults here) and takes each change.
-    computerNav: vi.fn(async (op, args) => (op === 'ask_before' ? { ask: { delete: true, buy: false, send: true } } : { ask: args?.ask })),
+    computerSetting: vi.fn(async (op, args) => {
+      if (op === 'ask_before') return { ask: { delete: true, buy: false, send: true } };
+      if (op === 'set_ask_before') return { ask: args?.ask };
+      return { on: op.startsWith('set_') ? args?.on === true : false };
+    }),
     computerControl: {
       getStatus: vi.fn(async () => desktop),
       onStatus: vi.fn(() => () => {}),
@@ -68,9 +72,25 @@ describe('Settings > Computer control', () => {
     await userEvent.click(del);
     expect(getAskBefore()).toEqual({ delete: false, buy: true, send: false });
     expect(JSON.parse(window.localStorage.getItem('cowork.computerAskBefore'))).toEqual({ delete: false, buy: true, send: false });
-    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: false } });
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: false } });
     expect(del).toHaveAttribute('aria-checked', 'false');
     expect(buy).toHaveAttribute('aria-checked', 'true');
+  });
+
+  // Main not answering yet (or Computer control's status not known): this device's copy shows, a change sends only the
+  // switch changed (an old send:false here never overwrites main's), and main is asked again until it answers.
+  it('before main answers, a change sends only that switch; main is read again once it answers', async () => {
+    window.localStorage.setItem('cowork.computerAskBefore', JSON.stringify({ delete: true, buy: false, send: false }));
+    let fail = () => {};
+    vi.mocked(host.computerSetting).mockImplementationOnce(() => new Promise((_ok, no) => { fail = () => no(new Error('not yet')); }));
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
+    const buy = screen.getByRole('switch', { name: 'Buying or paying' });
+    await userEvent.click(buy);
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_before', { ask: { buy: true } });
+    // That read fails; the next one reaches main, whose switches win.
+    await act(async () => { fail(); await Promise.resolve(); });
+    await act(async () => { getAskBefore(); await Promise.resolve(); });
+    await vi.waitFor(() => expect(getAskBefore()).toEqual({ delete: true, buy: false, send: true }));
   });
 
   // The action orb: off by default (the owner: "hide the cursor/orb"); the switch turns it on, saved to main at once.
@@ -81,10 +101,10 @@ describe('Settings > Computer control', () => {
     expect(screen.getByText(/While Anton uses your computer by voice, a small orb flies/)).toBeInTheDocument();
     await userEvent.click(orb);
     expect(orb).toHaveAttribute('aria-checked', 'true');
-    expect(host.computerNav).toHaveBeenLastCalledWith('set_show_orb', { on: true });
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_show_orb', { on: true });
     expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('on');
     await userEvent.click(orb);
-    expect(host.computerNav).toHaveBeenLastCalledWith('set_show_orb', { on: false });
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_show_orb', { on: false });
     expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('off');
   });
 
@@ -95,10 +115,10 @@ describe('Settings > Computer control', () => {
     expect(ask).toHaveAttribute('aria-checked', 'false');
     await userEvent.click(ask);
     expect(ask).toHaveAttribute('aria-checked', 'true');
-    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: true });
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: true });
     expect(window.localStorage.getItem('cowork.computerAskAntonScreen')).toBe('on');
     await userEvent.click(ask);
-    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: false });
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: false });
   });
 
   it('hides "Ask before" while computer control is off', () => {

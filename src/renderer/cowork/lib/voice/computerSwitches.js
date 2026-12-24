@@ -14,25 +14,28 @@ function mainSwitch(storageName, readOp, setOp) {
   const listeners = new Set();
   let current = null;
   let loaded = false;
+  let loading = false;
   const read = () => {
     try { return window.localStorage.getItem(storageName) === 'on'; } catch { return false; }
   };
   const keep = (on) => {
     try { window.localStorage.setItem(storageName, on ? 'on' : 'off'); } catch { /* shown, not kept */ }
   };
-  // Main's switch, once: it wins over this device's copy.
+  // Main's switch wins over this device's copy. Read through host.computerSetting, whatever Computer control says;
+  // `loaded` only once main has answered, so a read that failed is tried again.
   const load = () => {
-    if (loaded) return;
-    loaded = true;
-    if (!host.computerCapabilities().includes('open_app')) return;
-    void Promise.resolve(host.computerNav(readOp, {}))
+    if (loaded || loading) return;
+    loading = true;
+    void Promise.resolve(host.computerSetting(readOp, {}))
       .then((answer) => {
         if (typeof answer?.on !== 'boolean') return;
+        loaded = true;
         current = answer.on;
         keep(current);
         listeners.forEach((fn) => fn());
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { loading = false; });
   };
   const get = () => {
     if (current === null) current = read();
@@ -48,12 +51,12 @@ function mainSwitch(storageName, readOp, setOp) {
     set(on) {
       current = on === true;
       keep(current);
-      if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav(setOp, { on: current })).catch(() => {});
+      void Promise.resolve(host.computerSetting(setOp, { on: current })).catch(() => {});
       listeners.forEach((fn) => fn());
     },
     /** The switch, re-rendering when it changes. */
     use: () => useSyncExternalStore(subscribe, get, get),
-    reset() { current = null; loaded = false; },
+    reset() { current = null; loaded = false; loading = false; },
   };
 }
 

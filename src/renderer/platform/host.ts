@@ -643,6 +643,16 @@ export async function computerNav(op: ComputerNavOp, args: Record<string, unknow
   return (await bridge.computerNav(op, args)) as Record<string, unknown>;
 }
 
+/* Settings › Agent › Computer control's switches that main keeps ("Ask before", the orb, asking before Anton uses
+   the screen): read and saved in main whatever Computer control says, so a change made with it off (or before its
+   status is known) is never dropped. Only these ops; {error} off a computer host. */
+export type ComputerSettingOp = 'ask_before' | 'set_ask_before' | 'show_orb' | 'set_show_orb' | 'ask_anton_screen' | 'set_ask_anton_screen';
+const COMPUTER_SETTING_OPS = new Set<string>(['ask_before', 'set_ask_before', 'show_orb', 'set_show_orb', 'ask_anton_screen', 'set_ask_anton_screen']);
+export async function computerSetting(op: ComputerSettingOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!computerHostHere() || !COMPUTER_SETTING_OPS.has(op)) return { error: NOT_ON_THIS_COMPUTER };
+  return (await bridge.computerNav(op, args)) as Record<string, unknown>;
+}
+
 /* A floating widget's page about its own window (ENG-5836): `fit` its height to the content, `close` it, `ask`
    about it (the words go to the call, else its task), `open` its task in Cowork. {ok: false} off the desktop. */
 export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur' | 'minimize' | 'move';
@@ -2802,6 +2812,7 @@ export const host = {
   computerHostHere,
   runComputerAction,
   computerNav,
+  computerSetting,
   widgetWindow,
   onWidgetAsk,
   onWidgetFill,

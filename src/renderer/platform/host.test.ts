@@ -2114,6 +2114,11 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     await expect(host.computerNav('observe', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
     // Nothing reaches main but the question whether it runs v2.
     expect(computerNav.mock.calls.every(([op]) => op === 'v2_state')).toBe(true);
+    // Computer control's own switches are main's, read and saved whatever the switch says; nothing else goes that way.
+    await host.computerSetting('set_ask_anton_screen', { on: true });
+    expect(computerNav).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: true });
+    await expect(host.computerSetting('act_body' as never, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
+    expect(computerNav).not.toHaveBeenCalledWith('act_body', expect.anything());
     // A computer host all the same: the voice call works on the screen here, whatever the switch says.
     expect(host.computerHostHere()).toBe(true);
     turn(true);
@@ -2202,6 +2207,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     expect(host.computerCapabilities()).toEqual([]);
     expect(host.computerHostHere()).toBe(false);
     expect(host.voiceRuntimeHere()).toBe(false);
+    await expect(host.computerSetting('ask_before', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac or a PC.');
     // No accessibility read, act or frame is reached: the bridge isn't called.
     for (const op of ['observe', 'act_body'] as const) {

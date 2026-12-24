@@ -555,6 +555,15 @@ describe('registerComputerNav', () => {
     return { call: (frame: unknown, ...args: unknown[]) => handler!({ senderFrame: frame }, ...args), mainFrame, nav };
   }
 
+  // A window that hasn't read main's "Ask before" yet sends only the switch it changed: the others stay main's.
+  it('set_ask_before changes only the switches given', async () => {
+    const { call, mainFrame, nav } = setup();
+    let kept = { delete: true, buy: false, send: true };
+    Object.assign(nav, { askBefore: vi.fn(() => kept), setAskBefore: vi.fn((ask: typeof kept) => { kept = ask; return kept; }) });
+    expect(await call(mainFrame, 'set_ask_before', { ask: { buy: true } })).toEqual({ ask: { delete: true, buy: true, send: true } });
+    expect(await call(mainFrame, 'set_ask_before', { ask: { delete: false, buy: 'yes', send: false } })).toEqual({ ask: { delete: false, buy: true, send: false } });
+  });
+
   it('passes the v1.10 steps through checked, and refuses a bad one', async () => {
     const { call, mainFrame, nav } = setup();
     Object.assign(nav, { windowStep: vi.fn(async () => ({ ok: true })), menuPath: vi.fn(async () => ({ ok: true })), tabTo: vi.fn(async () => ({ ok: true })), selectOption: vi.fn(async () => ({ ok: true })), stopActions: vi.fn(() => ({ ok: true })) });
