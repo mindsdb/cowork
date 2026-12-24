@@ -10,7 +10,7 @@ import type { TurnSlot, TypingTurns } from './tray-send';
  * Ultracode the window saved for it. Claude Code takes them only as it
  * starts, and Cowork types neither /model nor /effort, which would write the
  * user's own settings. So main ends the process and resumes its conversation
- * (the launcher's restartAgent), and the sidecar's relaunch answer carries
+ * (the launcher's restartForPicks), and the sidecar's relaunch answer carries
  * the picks.
  *
  * The sidecar decides when the agent has nothing the end would cut
