@@ -5,12 +5,11 @@
  */
 import { useId, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { Radio } from '@base-ui/react/radio';
-import { RadioGroup } from '@base-ui/react/radio-group';
-import { Check, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { effortLabel } from '../../code/reasoning';
 import Button from '../../components/ui/Button';
+import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import { Switch } from '../../components/ui/Switch';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { claudeCodeModels, claudeEffortLevels, claudeMenuModelIds, supportedStartPick, type StartCatalog } from '../start/StartPicks';
@@ -81,11 +80,10 @@ export function InfoLinePicks({ agentName, picks, models = [], modelMeta }: Star
     <PickMenu label={t('agent.picks.model', { agent: agentName })} name={t('agent.picks.modelNow', { agent: agentName, value: modelShown })}
       shown={modelShown} picks={picks} agentName={agentName}>
       <RadioGroup className="factory-line-picks__models" aria-label={t('startBox.model')} value={pick.model ?? DEFAULT} disabled={saving}
-        onValueChange={(value) => { if (typeof value === 'string') change({ ...pick, model: value === DEFAULT ? null : value }); }}>
-        {modelIds.map(id => <Radio.Root key={id} value={id} className="factory-line-picks__model">
+        onValueChange={value => change({ ...pick, model: value === DEFAULT ? null : value })}>
+        {modelIds.map(id => <Radio key={id} value={id} indicator="check" className="factory-line-picks__model">
           {id === DEFAULT ? t('startBox.defaultModel') : nameOf(id)}
-          <Radio.Indicator className="factory-line-picks__check"><Check size={13} aria-hidden /></Radio.Indicator>
-        </Radio.Root>)}
+        </Radio>)}
       </RadioGroup>
       <p className="factory-line-picks__note">{t('agent.picks.rereads', { agent: agentName })}</p>
     </PickMenu>

@@ -85,12 +85,6 @@
   cursor: default;
 }
 
-.factory-line-picks__check {
-  display: inline-flex;
-  margin-inline-start: auto;
-  color: var(--ink-2);
-}
-
 .factory-line-picks__note,
 .factory-line-picks__failure {
   margin: 0;

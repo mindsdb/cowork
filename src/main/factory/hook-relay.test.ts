@@ -198,7 +198,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(await response(client)).toBe(ACCEPTED + decision);
     expect(seen).toEqual([{
       sessionId: 'one', event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: null,
-      toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null, peerPrompt: false,
+      toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null, permissionMode: null, peerPrompt: false,
     }]);
   });
 

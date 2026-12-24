@@ -86,6 +86,7 @@ export const SHARED_PART_EXCEPTIONS = [
       `${COWORK}/components/markdown/FigureMark.jsx`,
       `${COWORK}/components/onboarding/FirstArtifactTip.tsx`,
       `${COWORK}/components/usage/UsageGauge.jsx`,
+      `${COWORK}/factory/agent/InfoLinePicks.tsx`,
       `${COWORK}/factory/asks/SignOffControls.tsx`,
       `${COWORK}/factory/inbox/StartCardRepositories.tsx`,
       `${COWORK}/factory/inbox/WorkItemProperties.tsx`,

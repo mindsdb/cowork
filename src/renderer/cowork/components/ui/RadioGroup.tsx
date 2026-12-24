@@ -23,12 +23,16 @@
 //   <Radio value="include" variant="card" size="sm">
 //     <span><strong>Include my local changes</strong><small>…</small></span>
 //   </Radio>
+// `indicator="check"` draws no ring: a check at the row's end marks the chosen
+// one, as a menu's picked item does.
+//
 // Base UI radios are spans, so a surrounding `<fieldset disabled>` does not
 // reach them: pass `disabled` to the group or the radio instead.
 
 import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group';
 import { Radio as BaseRadio } from '@base-ui/react/radio';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
@@ -94,13 +98,15 @@ export interface RadioProps extends VariantProps<typeof indicatorVariants>, Vari
   disabled?: boolean;
   // Row content; omit for a bare indicator.
   children?: ReactNode;
-  indicator?: 'start' | 'end';
+  indicator?: 'start' | 'end' | 'check';
   className?: string;
   'aria-label'?: string;
 }
 
 export function Radio({ value, disabled, size, variant, indicator = 'start', children, className, ...rest }: RadioProps) {
-  const dot = (
+  const dot = indicator === 'check' ? (
+    <BaseRadio.Indicator className="ms-auto inline-flex text-ink-2"><Check size={13} aria-hidden /></BaseRadio.Indicator>
+  ) : (
     <span
       aria-hidden="true"
       className={cn(
@@ -126,7 +132,7 @@ export function Radio({ value, disabled, size, variant, indicator = 'start', chi
       )}
       {...rest}
     >
-      {indicator === 'end' ? <>{children}{dot}</> : <>{dot}{children}</>}
+      {indicator === 'start' ? <>{dot}{children}</> : <>{children}{dot}</>}
     </BaseRadio.Root>
   );
 }
