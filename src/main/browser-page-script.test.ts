@@ -196,10 +196,11 @@ describe('the isolated-world page read', () => {
             <span style="display:none">$24.30 with 10 percent savings</span><span>$24.30</span></div></span></span>
       <input data-box type="checkbox" aria-labelledby="prime"><span id="prime" hidden>Prime</span>
       <label><input data-box type="checkbox"><style>.tick { color: green; }</style>Free shipping<span hidden> (filter)</span></label>
-      <div id="qty">Quantity <select data-box aria-labelledby="qty"><option>1</option><option>2</option><option>30</option></select></div>`;
+      <div id="qty">Quantity <select data-box aria-labelledby="qty"><option>1</option><option>2</option><option>30</option></select></div>
+      <button data-box id="add" aria-labelledby="add shirt">Add to cart</button><h2 id="shirt">Blue Shirt</h2>`;
     layout();
     const names = snapshot(freshWorld()).elements.map((e) => e.name);
-    expect(names).toEqual(['Dark Blue/Navy $24.30', 'Prime', 'Free shipping', 'Quantity']);
+    expect(names).toEqual(['Dark Blue/Navy $24.30', 'Prime', 'Free shipping', 'Quantity', 'Add to cart Blue Shirt']);
   });
 
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {

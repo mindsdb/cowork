@@ -453,13 +453,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const hiddenPart = (el: Element): boolean =>
     el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
 
-  /* A label's words, not its control's, with pictures by alt and no style sheets or hidden
-     parts; the label itself is read even hidden, as aria-labelledby targets often are. */
+  /* A label's words, with pictures by alt and no style sheets, hidden parts or its control below it;
+     the label itself is read even hidden, as aria-labelledby targets often are. */
   const LABEL_TEXT_CHARS = 500;
   const labelText = (label: Element, control: Element): string => {
     let text = '';
     const walk = (node: Node, top: boolean) => {
-      if (node === control || text.length > LABEL_TEXT_CHARS) return;
+      if ((node === control && !top) || text.length > LABEL_TEXT_CHARS) return;
       if (node.nodeType === 3) {
         text += node.textContent || '';
         return;
