@@ -160,7 +160,7 @@ const PAGE_FILE_OFFERS: readonly ProjectPageFileOffer[] = [
 ];
 /* The Chat's recorded session: a start line, steps with and without their
    notes, a subagent's step, replies, a tray prompt, a compaction, the lines
-   Cowork writes for mail and Stop's wrap-up, and enough prompts after them
+   Cowork writes for mail and Pause's wrap-up, and enough prompts after them
    that the Prompts rail scrolls. Each event is a minute after the one before. */
 const chatCase = params.get('case') === 'chat';
 const CHAT_AT = Date.parse('2026-12-12T14:02:00Z');
@@ -335,7 +335,7 @@ const STATE_GROUPS: readonly { id: string; name: string; sub: string; panels: re
         { start: 0, end: START_HEAD.length, origin: 'start_line' },
         { start: START_HEAD.length + 1, end: START_LINE.length, origin: 'typed' },
       ] })] },
-    { id: 'wrap-up', title: 'Stop’s wrap-up', rule: 'turn.started · opened_by wrap_up',
+    { id: 'wrap-up', title: 'Pause’s wrap-up', rule: 'turn.started · opened_by wrap_up',
       events: [prompted(1, '14:40', null, { opened_by: 'wrap_up' })] },
     { id: 'unseen', title: 'A turn without its prompt', rule: 'turn.started with prompt null', events: [prompted(1, '14:40', null)] },
     { id: 'mail', title: 'A turn mail opened', rule: 'opened_by mail, peer_message, task_notification or resume, with the text under it',

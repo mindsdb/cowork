@@ -25,29 +25,42 @@ const RETIRED: readonly RegExp[] = [
   /\bSplit to the right\b/i,
   /\bwait(s|ing)? (on|for) you\b/i,
   /\bwait(s|ing)? to trust\b/i,
+  /\bStop now\b/,
+  /\bForce stop\b/i,
+  /\bStopping…/,
 ];
 
 /* What the retired names read in each locale before the rename: the step and
    ask kind "Your sign-off", the trust step's "Start again", the action
    "Start work", in the forms a button and a sentence give it, the "Start
-   box", its name left in English included, and "your go". Only words no
-   current string uses for another meaning are here, which leaves out each
-   locale's plain verb for starting again. */
+   box", its name left in English included, and "your go", and the buttons
+   "Stop now" and "Force stop" with the line "Stopping…", which Pause and Stop
+   replaced. Only words no current string uses for another meaning are here,
+   which leaves out each locale's plain verb for starting again, and a
+   sentence that says an agent stops now where the button read the same. */
 const RETIRED_TRANSLATIONS: Readonly<Record<SupportedLocale, readonly RegExp[]>> = {
   en: [],
   es: [/^Tu aprobación$/, /Volver a iniciar/, /[Ii]nicia de nuevo/, /\b(inici|empez|empiez|comenz|comienz)\w* (a |el |un )?trabaj/i,
-    /cuadro (de inicio|Start)/i, /autorización/, /\b(te (está )?espera(n|ndo)?|espera(n|ndo)? por ti|esperándote)(?!\p{L})/iu],
+    /cuadro (de inicio|Start)/i, /autorización/, /\b(te (está )?espera(n|ndo)?|espera(n|ndo)? por ti|esperándote)(?!\p{L})/iu,
+    /\bDetener ahora\b/, /\bForzar (la )?detención/i, /\bDeteniendo…/],
   'pt-BR': [/^Sua aprovação$/, /[Ii]nicie (de novo|novamente)/, /\b(inici|começ|comec)\w* (a |o |um )?(novo )?trabalh/i,
-    /caixa (de início|Start)/i, /autorização/, /\b(aguarda(m|ndo)?|espera(m|ndo)? por) você/i],
+    /caixa (de início|Start)/i, /autorização/, /\b(aguarda(m|ndo)?|espera(m|ndo)? por) você/i,
+    /\bParar agora\b/, /\bForçar (a )?parada\b/i, /\bParando…/],
   de: [/^Ihre Freigabe$/, /Erneut starten/, /[Ss]tarten Sie (dann )?erneut/, /(?<!\p{L})Arbeit (zu )?(starten|beginnen)/u, /mit der Arbeit (zu )?beginnen/,
-    /Start-?(dialog|feld|box)/i, /Freigabe (des|für den|für seinen) Plan/, /\bwart(et|en) (weiterhin |weiter |noch )?auf (Sie|dich)\b/i],
+    /Start-?(dialog|feld|box)/i, /Freigabe (des|für den|für seinen) Plan/, /\bwart(et|en) (weiterhin |weiter |noch )?auf (Sie|dich)\b/i,
+    /\bJetzt stoppen\b/, /\bStopp erzwingen\b/, /\bWird gestoppt…/],
   fr: [/^(Votre|Ta) validation$/, /[Dd]émarrez de nouveau/, /\b(démarr|commenc|lanc)\w* (à |le |un )?travail(?!ler)/i,
-    /zone (de démarrage|Start)/i, /votre accord/, /accord sur (le|son) plan/, /\bvous attend(ent)?\b/i, /en attente de vous\b/i],
+    /zone (de démarrage|Start)/i, /votre accord/, /accord sur (le|son) plan/, /\bvous attend(ent)?\b/i, /en attente de vous\b/i,
+    /Arrêter maintenant/, /Forcer l[’']arrêt/i, /Arrêt en cours…/],
   it: [/^La tua approvazione$/, /[Aa]vvia di nuovo/, /\b(avvi|inizi|cominci)\w* (a |il |un )?(nuovo )?lavor/i,
-    /(finestra|riquadro) (di avvio|Start)/i, /via libera/, /tua conferma/, /\bti (sta )?aspetta(no|ndo)?\b/i, /\baspetta te\b/i, /in attesa di te\b/i],
-  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業(を)?(開始|始め)/, /(開始|スタート|Start) ?ボックス/, /あなたの許可/, /あなたの対応待ち/, /あなた(の対応|の判断)?を待/, /(?<!あなたの)応答を待っています/],
-  ko: [/^(사용자|내) 승인$/, /작업(을)? 시작/, /(시작|Start) ?상자/, /(내 응답|사용자 확인) 대기/, /(사용자를|(?<!사용자의 )응답을|사용자의 결정을) 기다/],
-  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /开始(新)?工作(?!项)/, /开始处理/, /(启动|“开始”|Start) ?框/, /你同意/, /等待?你(处理|回应)/],
+    /(finestra|riquadro) (di avvio|Start)/i, /via libera/, /tua conferma/, /\bti (sta )?aspetta(no|ndo)?\b/i, /\baspetta te\b/i, /in attesa di te\b/i,
+    /^Interrompi( tutti)?$/, /\bInterrompi ora\b/, /\bForza (l[’'])?interruzione\b/i, /\bInterruzione in corso…/],
+  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業(を)?(開始|始め)/, /(開始|スタート|Start) ?ボックス/, /あなたの許可/, /あなたの対応待ち/, /あなた(の対応|の判断)?を待/, /(?<!あなたの)応答を待っています/,
+    /^今すぐ停止$/, /「今すぐ停止」/, /強制停止/, /(?<!一時)停止中…/],
+  ko: [/^(사용자|내) 승인$/, /작업(을)? 시작/, /(시작|Start) ?상자/, /(내 응답|사용자 확인) 대기/, /(사용자를|(?<!사용자의 )응답을|사용자의 결정을) 기다/,
+    /^지금 중지$/, /지금 중지[’'”]?를/, /강제 중지/, /(?<!일시 )중지 중…/],
+  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /开始(新)?工作(?!项)/, /开始处理/, /(启动|“开始”|Start) ?框/, /你同意/, /等待?你(处理|回应)/,
+    /^立即停止$/, /“立即停止”/, /强制停止/, /正在停止…/],
 };
 
 type Catalog = { [key: string]: string | Catalog };
@@ -109,6 +122,11 @@ describe('Factory names', () => {
     }
     // History's answer to a plan, apart from its answer to finished work.
     expect(value(factory, 'history.answers.plan_accepted')).not.toBe(value(factory, 'history.answers.sign_off'));
+    // An agent's Pause and Stop, and the words its chip reads while it pauses, once it paused and once it stopped.
+    const agents = catalog(locale, 'factoryAgents');
+    expect(value(agents, 'row.pause')).not.toBe(value(agents, 'row.stop'));
+    const words = [value(inbox, 'agentStates.pausing'), value(inbox, 'agentStates.paused'), value(inbox, 'workStates.stopped')];
+    expect(new Set(words).size).toBe(words.length);
   });
 
   it.each(SUPPORTED_LOCALES)('%s: one thing reads one name wherever it shows', locale => {
@@ -122,6 +140,15 @@ describe('Factory names', () => {
     // A finished stage or agent and a finished work item, and a wait on the user, wherever each shows.
     expect(value(inbox, 'workStates.done')).toBe(value(inbox, 'state.done'));
     expect(value(factory, 'asks.autoTag.waits')).toBe(value(inbox, 'workStates.needs_you'));
+    // Stop, on an agent's row and where its line offers it, with Ctrl+C included.
+    const stop = value(catalog(locale, 'factoryAgents'), 'row.stop');
+    expect(value(factory, 'stop.actions.stop_now')).toBe(stop);
+    expect(value(factory, 'stop.actions.force_stop')).toBe(stop);
+    // The sentences that send the user to Pause or Stop name the button.
+    const pause = value(catalog(locale, 'factoryAgents'), 'row.pause');
+    for (const key of ['end.keepsGoing', 'end.runsAgain']) expect(value(catalog(locale, 'factoryAgents'), key)).toContain(pause);
+    expect(value(factory, 'agent.chatView.lines.wrapUp')).toContain(pause);
+    expect(value(factory, 'stop.lines.stop_wrap_up_typed_not_sent')).toContain(stop);
     // Review's and Debug's plan step.
     expect(value(inbox, 'steps.plan_fix')).toBe(value(inbox, 'steps.fix_plan'));
     // The tray's closed-work-item line names a work item, not a task.

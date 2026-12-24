@@ -33,6 +33,7 @@ import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, Pr
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { ANTON_NAME, clockTime, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
 import { stoppedStartAgain, type InboxAgent } from './inboxModel';
+import { agentChipKey } from './agentControl';
 import { workWordKey } from './stageState';
 import type { AgentGroupView, AgentRowGroup, AgentRowState, AgentRowView, PartRowView } from './workItemView';
 import { useNow } from './useNow';
@@ -69,15 +70,16 @@ function rowTime(t: Translate, row: Pick<AgentRowView, 'agent' | 'time'>, now: n
   return row.time === 'waiting' || row.time === 'running' ? duration(t, since, now) : dayLabel(since, now, locale);
 }
 
-/* The row's state in words: "Needs you", "Working", "Stopped", "Done" or
-   "Sent back" as every screen words them (workWordKey), and "Signed off
+/* The row's state in words: "Needs you", "Working", "Pausing", "Paused",
+   "Stopped", "Done" or "Sent back" as every screen words them (agentChipKey,
+   workWordKey), and "Signed off
    2:16 PM" as the agent page's Sign-off step words it (the day, not the
    time, once the sign-off is older than today). A row whose state waits on
    the history reads nothing. */
 function stateWords(t: Translate, factoryT: Translate, state: AgentRowState, now: number, locale: string): string {
   if (state.kind === 'unknown') return '';
   if (state.kind === 'signed_off') return factoryT('agent.signOffStep.signedOff', { time: dayLabel(state.at, now, locale) });
-  return t(workWordKey(state.kind));
+  return t(state.kind === 'sent_back' ? workWordKey(state.kind) : agentChipKey(state.kind));
 }
 
 /* A row's name for a screen reader: the agent, the words its chips show,
@@ -193,6 +195,11 @@ function AgentRow({ row, models, onOpenAgent }: {
     aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(() => onOpenAgent(agent))} />;
 }
 
+/* A group bar's words. The Stopped group holds the paused agents too. */
+function groupWords(t: Translate, group: AgentRowGroup): string {
+  return t(group === 'stopped' ? 'agentStates.pausedOrStopped' : workWordKey(group));
+}
+
 export interface WorkItemAgentsProps {
   groups: AgentGroupView[];
   /* Cowork's composer catalog, which names an Anton agent's model. */
@@ -210,7 +217,7 @@ export function WorkItemAgents({ groups, models, onOpenAgent }: WorkItemAgentsPr
       const folded = folds.isFolded(group);
       const controls = id + group;
       return <div key={group} className="factory-wi-group">
-        <GroupBar state={dot} name={t(workWordKey(group))} shown={rows.length} total={rows.length}
+        <GroupBar state={dot} name={groupWords(t, group)} shown={rows.length} total={rows.length}
           folded={folded} onToggle={() => folds.toggle(group)} controls={controls} />
         <div id={controls} hidden={folded}>
           {rows.map(row => [

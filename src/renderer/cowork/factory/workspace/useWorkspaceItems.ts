@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
+import type { StatusTone } from '../../components/collection/StatusDot';
 import { useRestoredTabs } from './useRestoredTabs';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
+import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
+import { agentChip } from '../inbox/agentControl';
 import { agentPlace, agentWork, workTone } from '../inbox/stageState';
 import { pageGroup } from '../library/pages';
 import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
@@ -19,6 +22,13 @@ import type { WorkspaceTabs } from './useWorkspaceTabs';
    there. Every other launch opens on Chat. */
 function opensOnTerminal(agent: FactoryAgentInfo): boolean {
   return agent.harness === 'codex_tab' && agent.trustStep === true;
+}
+
+/* The tone of an agent's tab. A pause under way keeps Working's tone, also
+   once the agent's turn ended before its note was written. */
+function agentTone(row: InboxAgent, snapshot: InboxSnapshot): StatusTone {
+  const work = agentWork(row, agentPlace(snapshot, row), snapshot.open_asks);
+  return workTone(agentChip(row, work) === 'pausing' ? 'working' : work, row);
 }
 
 export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: FactoryInbox, restoredTabs: readonly string[] | null, active: boolean,
@@ -91,7 +101,7 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
       case 'agent': {
         const { snapshot } = inbox.load;
         const row = snapshot?.sessions.find(agent => agent.session_id === route.id);
-        const tone = row && workTone(agentWork(row, agentPlace(snapshot, row), snapshot?.open_asks ?? []), row);
+        const tone = snapshot && row ? agentTone(row, snapshot) : undefined;
         const receipt = route.id ? items.receipts.get(route.id) : undefined;
         const agent = row ?? (receipt ? { name: receipt.name ?? '', flow_agent: receipt.flowAgent } : null);
         const name = agent ? agentTitle(t, agent) : restored.title(route) ?? route.title;

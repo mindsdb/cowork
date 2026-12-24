@@ -6975,7 +6975,7 @@ describe('the running Claude Code processes the agent list follows', () => {
   });
 });
 
-describe('Stop now on a Claude Code tab through the agent list', () => {
+describe('Stop on a Claude Code tab through the agent list', () => {
   const HARNESS_SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
   const command = (force: boolean) => ({
     session_id: SESSION, attempt_id: 'attempt-1', harness: 'claude_code', how: 'now', turn_index: 3,

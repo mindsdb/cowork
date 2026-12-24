@@ -8,7 +8,7 @@ import Button from '../../components/ui/Button';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
 import type { AskAgentRow } from './askHeading';
 import { BLOCKING_ASK_KINDS } from '../inbox/inboxModel';
-import { StopNowResult, useStopNow } from '../useStopNow';
+import { StopNowResult, useStopRequests } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
 import { usePendingAgent } from '../start/HostedStartComposer';
@@ -62,7 +62,7 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
    * up within the one list, so it keeps its state. */
   extraRows?: readonly ExtraAskRow[];
   /** Whether an agent that asks repeatedly shows one of its asks under its
-   * heading, with Open the agent and Stop now. The Inbox's coordinator rows
+   * heading, with Open the agent and Stop. The Inbox's coordinator rows
    * turn it off, so each ask its count holds keeps a row of its own. */
   foldRepeated?: boolean;
   /** The work item or the agent whose Stop here failures the list shows,
@@ -134,10 +134,12 @@ function heldAfterHolders(rows: readonly FactoryAsk[], pinned: FactoryAsk | unde
 
 function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; disconnected?: boolean }) {
   const { t } = useTranslation('factory');
-  const { state, stop } = useStopNow(sessionId);
+  const { state, verb, stop } = useStopRequests(sessionId);
+  /* The ask stays open for an answer, so a second press never interrupts the
+     Stop that waits for it. */
   return <>
-    <Button size="sm" disabled={disconnected || state === 'sending'} onClick={() => stop()}>{t('stop.actions.stop_now')}</Button>
-    <StopNowResult state={state} className="factory-asks__stop-result" />
+    <Button size="sm" disabled={disconnected || state === 'sending'} onClick={() => { void stop({ interruptPending: false }); }}>{t('stop.actions.stop_now')}</Button>
+    <StopNowResult state={state} verb={verb} className="factory-asks__stop-result" />
   </>;
 }
 

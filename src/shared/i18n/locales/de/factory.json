@@ -714,7 +714,7 @@
         "timeout": "Der Agent hat aufgehört zu warten, bevor Sie geantwortet haben."
       },
       "refusals": {
-        "agent_stopped": "Dieser Agent ist gestoppt. Senden Sie ihm in seinem Chat eine Nachricht, um ihn fortzusetzen, und versuchen Sie es dann erneut.",
+        "agent_stopped": "Dieser Agent ist pausiert oder gestoppt. Senden Sie ihm in seinem Chat eine Nachricht, um ihn fortzusetzen, und versuchen Sie es dann erneut.",
         "folder_moved": "Ein anderer Agent hat den Ordner dieses Agenten. Öffnen Sie den Chat dieses Agenten, um den Ordner zurückzuholen, und versuchen Sie es dann erneut.",
         "queue_full": "Die Nachrichtenwarteschlange dieses Agenten ist voll. Versuchen Sie es erneut, sobald wieder Platz ist."
       },
@@ -1217,7 +1217,7 @@
         "telemetry": "Chatansicht nicht verfügbar: Beobachtung über Telemetrie"
       },
       "lines": {
-        "wrapUp": "Stopp hat {agent} gebeten, seine Notiz zu schreiben",
+        "wrapUp": "„Pausieren“ hat {agent} gebeten, seine Notiz zu schreiben",
         "unseenPrompt": "Ein Durchlauf, den Cowork ohne seinen Prompt gesehen hat",
         "mail": "Eine Mail hat diesen Durchlauf gestartet",
         "peerMessage": "Die Nachricht eines anderen Agenten hat diesen Durchlauf gestartet",
@@ -1269,7 +1269,7 @@
     "body": "{count, plural, one {# Agent ist geöffnet. Er ist wieder da, wenn Sie Cowork erneut öffnen.} other {# Agenten sind geöffnet. Sie sind wieder da, wenn Sie Cowork erneut öffnen.}}",
     "cancel": "Abbrechen",
     "quit": "Beenden",
-    "stopped": "{count, plural, one {# gestoppter Agent bleibt gestoppt.} other {# gestoppte Agenten bleiben gestoppt.}}",
+    "stopped": "{count, plural, one {# pausierter oder gestoppter Agent bleibt, wie er ist.} other {# pausierte oder gestoppte Agenten bleiben, wie sie sind.}}",
     "keptPlans": "{count, plural, one {ein Plan} other {# Pläne}}",
     "keptQuestions": "{count, plural, one {eine Frage} other {# Fragen}}",
     "keptRequests": "{count, plural, one {eine Draft-PR- oder Linear-Anfrage} other {# Draft-PR- oder Linear-Anfragen}}",
@@ -1458,6 +1458,7 @@
       "running": "Läuft {value}",
       "idle": "Inaktiv {value}",
       "stopped": "Gestoppt {value}",
+      "paused": "Pausiert {value}",
       "due": "Fällig {value}",
       "dueToday": "Heute fällig",
       "done": "Fertig {value}",
@@ -1485,40 +1486,42 @@
   },
   "stop": {
     "actions": {
-      "stop_now": "Jetzt stoppen",
-      "force_stop": "Stopp erzwingen"
+      "stop_now": "Stoppen",
+      "force_stop": "Stoppen"
     },
     "requested": "Stopp angefordert",
+    "pauseRequested": "Pause angefordert",
     "requestFailed": "Cowork konnte den Stopp nicht anfordern. Versuchen Sie es erneut.",
+    "pauseFailed": "Cowork konnte die Pause nicht anfordern. Versuchen Sie es erneut.",
     "lines": {
-      "stopping_now": "Wird gestoppt…",
+      "stopping_now": "Beendet seinen Durchgang…",
       "stop_no_row": "Drücken Sie Esc im Terminal des Agenten, um ihn zu stoppen",
       "stop_dialog": "Schließen Sie den Dialog im Terminal des Agenten, um ihn zu stoppen",
-      "stop_force_offered": "Wird gestoppt… Esc hat den Schritt nicht gestoppt",
+      "stop_force_offered": "Esc hat den Durchgang nicht gestoppt",
       "stop_unconfirmed": "Der Agent hat den Stopp noch nicht bestätigt.",
       "stop_codex_unconfirmed": "Codex hat den Stopp noch nicht bestätigt. Prüfen Sie, ob in seinem Tab ein Dialog offen ist.",
-      "stop_pending_ask": "stoppt, sobald dieses Werkzeug fertig ist",
+      "stop_pending_ask": "Stoppt, sobald dieses Werkzeug fertig ist",
       "stop_pending_limit": "Stopp vorgemerkt. Wenn im Terminal „Continuing automatically“ steht, drücken Sie dort Esc, um abzubrechen.",
       "stopped_then_sent": "Gestoppt und dann Ihre nächste Nachricht gesendet",
       "stopped_then_peer_message": "Gestoppt, dann kam eine Nachricht aus einer anderen Sitzung an",
-      "stopped": "Gestoppt",
-      "stopping_wrap_up": "Wird gestoppt… schreibt seine Notiz",
-      "stop_wrap_up_waits_ask": "Der Abschluss wartet auf diese Anfrage",
-      "stop_wrap_up_waits_limit": "Der Abschluss wartet, bis das Nutzungslimit endet",
-      "stop_wrap_up_unfinished": "Abschluss nicht beendet",
-      "stop_wrap_up_waits_draft": "Der Abschluss wartet auf Ihren nicht gesendeten Text im Terminal des Agenten",
-      "stop_wrap_up_typed_not_sent": "Abschluss eingegeben, nicht gesendet. Drücken Sie Enter im Terminal des Agenten oder nutzen Sie „Jetzt stoppen“.",
-      "stop_wrap_up_waits_outside": "Schreibt seine Notiz und stoppt, wenn seine Wartezeit endet",
-      "stopped_wrote_note": "Gestoppt {time} · hat seine Notiz geschrieben",
-      "stopped_no_note": "Gestoppt, keine Notiz"
+      "stopped": "Ohne abgeschlossene Pause gestoppt",
+      "stopping_wrap_up": "Schreibt seine Notiz",
+      "stop_wrap_up_waits_ask": "Pausiert nach Ihrer Antwort",
+      "stop_wrap_up_waits_limit": "Pausiert, wenn das Nutzungslimit endet",
+      "stop_wrap_up_unfinished": "Pause nicht abgeschlossen",
+      "stop_wrap_up_waits_draft": "Die Pause wartet auf Ihren nicht gesendeten Text im Terminal des Agenten",
+      "stop_wrap_up_typed_not_sent": "Die Bitte um seine Notiz ist eingegeben, aber nicht gesendet. Drücken Sie Enter im Terminal des Agenten oder nutzen Sie „Stoppen“.",
+      "stop_wrap_up_waits_outside": "Schreibt seine Notiz und pausiert, wenn seine Wartezeit endet",
+      "stopped_wrote_note": "Hat seine Notiz geschrieben",
+      "stopped_no_note": "Gestoppt, bevor er seine Notiz geschrieben hat"
     },
     "wrapUpCauses": {
-      "background_tasks": "Abschluss nicht beendet: Er hat Hintergrundaufgaben laufen lassen, bevor er seine Notiz schrieb",
-      "recurring_crons": "Abschluss nicht beendet: Er hat eine wiederkehrende Aufgabe geplant, bevor er seine Notiz schrieb",
-      "waiting_set": "Abschluss nicht beendet: Er hat eine Wartezeit gesetzt, bevor er seine Notiz schrieb",
-      "dialog": "Abschluss nicht beendet: Ein Dialog im Terminal des Agenten hindert Cowork daran, nach seiner Notiz zu fragen",
-      "no_row": "Abschluss nicht beendet: Cowork findet das Terminal des Agenten nicht, um nach seiner Notiz zu fragen",
-      "not_typed": "Abschluss nicht beendet: Cowork konnte ihn nicht nach seiner Notiz fragen"
+      "background_tasks": "Pause nicht abgeschlossen: Er hat Hintergrundaufgaben laufen lassen, bevor er seine Notiz schrieb",
+      "recurring_crons": "Pause nicht abgeschlossen: Er hat eine wiederkehrende Aufgabe geplant, bevor er seine Notiz schrieb",
+      "waiting_set": "Pause nicht abgeschlossen: Er hat eine Wartezeit gesetzt, bevor er seine Notiz schrieb",
+      "dialog": "Pause nicht abgeschlossen: Ein Dialog im Terminal des Agenten hindert Cowork daran, nach seiner Notiz zu fragen",
+      "no_row": "Pause nicht abgeschlossen: Cowork findet das Terminal des Agenten nicht, um nach seiner Notiz zu fragen",
+      "not_typed": "Pause nicht abgeschlossen: Cowork konnte ihn nicht nach seiner Notiz fragen"
     }
   },
   "tray": {
@@ -1565,8 +1568,8 @@
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü",
       "input_not_clear": "Nicht gesendet: Schließen Sie in {agent} Menüs und Dialoge, leeren Sie die Eingabe mit mindestens einem Ctrl+U, einmal Rücktaste, und schicken Sie eine Nachricht, in vim alles nach G und A im Einfügemodus. Neu senden.",
-      "stopped": "Nicht gesendet: {agent} ist gestoppt",
-      "no_input_state": "Nicht gesendet: {agent} kann gerade keine Eingabe annehmen. Er startet vielleicht, stoppt, ist beschäftigt oder am Nutzungslimit. Senden Sie die Notizen neu, wenn er inaktiv ist.",
+      "stopped": "Nicht gesendet: {agent} ist pausiert oder gestoppt",
+      "no_input_state": "Nicht gesendet: {agent} kann gerade keine Eingabe annehmen. Er startet vielleicht, pausiert, stoppt, ist beschäftigt oder am Nutzungslimit. Senden Sie die Notizen neu, wenn er inaktiv ist.",
       "tab_gone": "Nicht gesendet: Das Terminal von {agent} ist nicht mehr da",
       "not_delivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Prüfen Sie zuerst seinen Tab, falls offen, und senden Sie nur neu, wenn sie dort fehlt.",
       "taken_back": "{agent} hat die Nachricht von Cowork vielleicht nicht gelesen, weil sie zurück in die Eingabe kam oder der Schritt endete, bevor {agent} darauf reagierte. Ihre Notizen sind wieder in der Ablage.",
@@ -1634,7 +1637,7 @@
           "needs_you": "wartet auf Ihre Antwort in {agent}",
           "no_input_state": "wartet, bis {agent} Text annehmen kann",
           "stopped": "wartet, bis {agent} fortgesetzt wird",
-          "writer_paused": "wartet, solange Factory {agent} pausiert"
+          "writer_paused": "wartet, solange Factory {agent} zurückhält"
         }
       },
       "notDelivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Ihre Notizen sind wieder in der Ablage.",
@@ -1679,7 +1682,7 @@
       "needs_you": "Wartet auf Ihre Antwort in {agent}.",
       "no_input_state": "Wartet, bis {agent} Text annehmen kann.",
       "stopped": "Wartet, bis {agent} fortgesetzt wird.",
-      "writer_paused": "Wartet, solange Factory {agent} pausiert.",
+      "writer_paused": "Wartet, solange Factory {agent} zurückhält.",
       "writer_working": "Wartet, bis der Zug von {agent} endet.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü: Trotzdem senden oder Als Markdown kopieren.",
       "input_not_clear": "In der Eingabe von {agent} steht ein Menü, ein Befehl oder eingefügter Text. Dies wird eingegeben, sobald sie frei ist, oder Als Markdown kopieren.",
@@ -1748,6 +1751,7 @@
   },
   "coordinator": {
     "afterStopped": "Nach dem Anhalten",
+    "afterPaused": "Nach dem Pausieren",
     "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
     "replaceReasons": {
       "compacted": "Sein Kontext war voll und wurde komprimiert.",
@@ -1757,7 +1761,9 @@
     "waitsOnYou": "Koordinator braucht Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
     "restartBody": "Er hat angehalten ({time}). Beim Neustart macht er anhand seiner letzten Notiz weiter.",
+    "restartBodyPaused": "Er wurde pausiert ({time}). Beim Neustart macht er anhand seiner letzten Notiz weiter.",
     "stoppedAt": "Angehalten ({time})",
+    "pausedAt": "Pausiert ({time})",
     "replaceTitle": "Koordinator ersetzen?",
     "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
     "replace": "Ersetzen",
@@ -1765,6 +1771,7 @@
     "openNote": "Notiz öffnen",
     "noNote": "Noch keine Notiz",
     "leaveStopped": "Angehalten lassen",
+    "leavePaused": "Pausiert lassen",
     "reviewNote": "Notiz prüfen",
     "writing": "Warten, bis der Koordinator seine Notiz geschrieben und angehalten hat.",
     "actionFailed": "Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie die aktuelle Karte und versuchen Sie es erneut.",
@@ -2081,7 +2088,7 @@
       "waitingAll": "alle brauchen Sie",
       "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
       "memory": "Speicherdruck: {level}",
-      "note": "Zählt die Agents, die arbeiten oder Sie brauchen. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
+      "note": "Zählt die Agents, die arbeiten oder Sie brauchen. Inaktive, pausierte und gestoppte Agents sowie der Koordinator zählen nicht."
     },
     "properties": {
       "title": "Eigenschaften",

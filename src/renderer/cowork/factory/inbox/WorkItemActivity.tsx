@@ -1,6 +1,6 @@
 /*
  * A work item's Activity: one timeline, newest first, under day headings,
- * of the open asks, the agents' launches, Stops and ends, the comments sent
+ * of the open asks, the agents' launches, pauses, Stops and ends, the comments sent
  * from the work item's pages and those the user wrote while it was a to-do,
  * its findings and description notes, and its creation (activityEntries in
  * workItemView.ts). An open ended card has no entry, since its agent's end
@@ -24,7 +24,7 @@ import { cn } from '../../lib/cn';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
 import { Chip } from '../parts';
-import { NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
+import { NoteGlyph, PageGlyph, PauseGlyph, StopGlyph } from '../parts/glyphs';
 import { SendThreadCard } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { clockTime, dateTitle, dayHeading, dayLabel, dayTitle, duration, type Translate } from './inboxLabels';
@@ -39,16 +39,17 @@ const HOUR = 60 * 60_000;
 
 /* Each entry's mark: an open ask is the amber dot of a state that waits on
    you, a comment the user's avatar, a finish the green check, the rest an
-   icon in the muted ink: the terminal for a launch, the stop square for a
-   Stop and the power mark for an end without a hand-off. The avatar is the
+   icon in the muted ink: the terminal for a launch, the two bars for a
+   pause, the stop square for a Stop and the power mark for an end without a hand-off. The avatar is the
    user's initials on a disc that fills the mark's ring, as the approved
    Activity board draws it. It is hidden from screen readers, as Cowork's
    own avatar is (UserMenu), since the heading's "You" names the writer. */
-function EntryMark({ type, userInitials }: { type: ActivityEntry['type']; userInitials: string }) {
+function EntryMark({ entry, userInitials }: { entry: ActivityEntry; userInitials: string }) {
+  const { type } = entry;
   if (type === 'ask') return <span className="factory-wi-event__dot" />;
   if (type === 'comment' || type === 'todoComment') return <span className="factory-wi-event__avatar" aria-hidden="true">{userInitials}</span>;
   const icon = {
-    launch: SquareTerminal, finish: Check, stop: StopGlyph, end: Power, finding: PageGlyph, description: NoteGlyph, created: CirclePlus,
+    launch: SquareTerminal, finish: Check, stop: entry.type === 'stop' && entry.wroteNote ? PauseGlyph : StopGlyph, end: Power, finding: PageGlyph, description: NoteGlyph, created: CirclePlus,
   }[type];
   return <Icon of={icon} size={12} className={type === 'finish' ? 'factory-wi-event__done' : undefined} />;
 }
@@ -122,6 +123,13 @@ const COMMENT_WORDS: Readonly<Record<CommentPage['on'], string>> = {
   other: 'workItemPage.activity.commentedOnPage',
 };
 
+/* A stop's words: a pause's when the agent wrote its note first, and the
+   user's when the window asked for it. */
+const STOP_WORDS = {
+  pause: { own: 'workItemPage.activity.paused', byYou: 'workItemPage.activity.youPaused', byYouUnnamed: 'workItemPage.activity.youPausedAnAgent' },
+  stop: { own: 'workItemPage.activity.stopped', byYou: 'workItemPage.activity.youStopped', byYouUnnamed: 'workItemPage.activity.youStoppedAnAgent' },
+} as const;
+
 /* The entry's words, with its agent and its page title in the strong ink. */
 function entryText(t: Translate, entry: ActivityEntry): ReactNode {
   const say = (key: string, agent: string, title?: string) =>
@@ -145,11 +153,13 @@ function entryText(t: Translate, entry: ActivityEntry): ReactNode {
     }
     case 'launch': return say('workItemPage.activity.started', agentTitle(t, entry.agent));
     case 'finish': return say('workItemPage.activity.finished', agentName(t, entry.agent, null));
-    case 'stop':
+    case 'stop': {
+      const words = STOP_WORDS[entry.wroteNote ? 'pause' : 'stop'];
       /* "You stopped {agent}" names the agent mid-sentence, so an agent the
          work item no longer lists takes the sentence that names none. */
-      if (entry.byYou && !entry.agent) return t('workItemPage.activity.youStoppedAnAgent');
-      return say(entry.byYou ? 'workItemPage.activity.youStopped' : 'workItemPage.activity.stopped', agentName(t, entry.agent, null));
+      if (entry.byYou && !entry.agent) return t(words.byYouUnnamed);
+      return say(entry.byYou ? words.byYou : words.own, agentName(t, entry.agent, null));
+    }
     case 'end': return say('workItemPage.activity.endedWithoutHandoff', agentName(t, entry.agent, null));
     case 'comment': return say(COMMENT_WORDS[entry.page.on], '', entry.page.on === 'page' ? entry.page.title : undefined);
     case 'todoComment': return t('workItemPage.activity.youCommented');
@@ -210,7 +220,7 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
        it at the line's end. */
     const words = full ? text : <>{text} <span className="factory-wi-event__ago" title={title}>· {time}</span></>;
     return <li key={entry.key} className="factory-wi-event" data-type={entry.type}>
-      <span className="factory-wi-event__icon"><EntryMark type={entry.type} userInitials={userInitials} /></span>
+      <span className="factory-wi-event__icon"><EntryMark entry={entry} userInitials={userInitials} /></span>
       {entry.type === 'finding'
         ? <button type="button" className="factory-wi-event__text factory-wi-event__open"
           onClick={() => onOpenFinding(entry.page)}>{words}</button>

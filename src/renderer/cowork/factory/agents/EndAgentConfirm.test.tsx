@@ -46,11 +46,11 @@ async function shown(sessionId = 's1', name = 'Build', handle = 'build-12') {
 }
 
 describe("End agent's confirm", () => {
-  it('names the agent by its kind, says it stops now and its findings stay, without an ask line when none is open', async () => {
+  it('names the agent by its kind, says it stops now, its findings stay and Pause keeps it for later, without an ask line when none is open', async () => {
     const { dialog } = await shown();
     expect(dialog.getByText('It stops now, without writing a note. Its findings stay on this work item.')).toBeVisible();
     expect(dialog.getByText(
-      'The work item keeps going. You can start a new Build from its page. To stop it and resume it later, use Stop instead.',
+      'The work item keeps going. You can start a new Build from its page. To pause it and resume it later, use Pause instead.',
     )).toBeVisible();
     expect(dialog.queryByText(/build-12/)).toBeNull();
     expect(dialog.queryByText(/open ask/)).toBeNull();

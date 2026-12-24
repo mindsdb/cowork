@@ -1,8 +1,8 @@
 /*
  * A time: a 12px icon and the value, with no word, in the muted ink. The
  * icon says what the time measures: an hourglass for a wait on the user, a
- * still spinner arc for a run, a moon for an idle agent, a stop square for a
- * stopped one, a calendar for a due date (in amber when it is today), a
+ * still spinner arc for a run, a moon for an idle agent, two bars for a
+ * paused one, a stop square for a stopped one, a calendar for a due date (in amber when it is today), a
  * check for a finished one, a circle with an x for a failed one, the stop
  * square for a dropped work item, the merge mark for a combined one and a
  * clock for the time an agent worked in all. The failed icon keeps the muted ink, since the row's red state dot already
@@ -21,15 +21,16 @@ import { Check, CircleX, Clock, GitMerge, Hourglass, LoaderCircle, type LucideIc
 import { useTranslation } from '../../../lib/i18n';
 import { Icon } from '../../components/ui/Icon';
 import { cn } from '../../lib/cn';
-import { CalendarGlyph, MoonGlyph, StopGlyph } from './glyphs';
+import { CalendarGlyph, MoonGlyph, PauseGlyph, StopGlyph } from './glyphs';
 import './parts.css';
 
-export type PartTimeKind = 'waiting' | 'running' | 'idle' | 'stopped' | 'due' | 'dueToday' | 'done' | 'failed' | 'dropped' | 'combined' | 'worked';
+export type PartTimeKind = 'waiting' | 'running' | 'idle' | 'paused' | 'stopped' | 'due' | 'dueToday' | 'done' | 'failed' | 'dropped' | 'combined' | 'worked';
 
 const TIME_ICONS: Readonly<Record<PartTimeKind, LucideIcon>> = {
   waiting: Hourglass,
   running: LoaderCircle,
   idle: MoonGlyph,
+  paused: PauseGlyph,
   stopped: StopGlyph,
   due: CalendarGlyph,
   dueToday: CalendarGlyph,
