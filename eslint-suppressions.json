@@ -27,11 +27,6 @@
       "count": 8
     }
   },
-  "src/renderer/cowork/code/useTaskExecutionTarget.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/components/artifact/ArtifactInlinePreview.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
