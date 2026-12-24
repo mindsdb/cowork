@@ -67,12 +67,21 @@ export function isActingRole(role: string): boolean {
 // A Reply button and nothing else on it: with an empty composer it only opens the reply box.
 const REPLY_ONLY = /^[^\p{L}\p{N}]*(?:reply(?:\s+all)?|responder(?:\s+a\s+todos)?)[^\p{L}\p{N}]*$/iu;
 
+// A Forward button and nothing else on it: in a browser that is the page's history, unless a message is in view.
+const FORWARD_ONLY = /^[^\p{L}\p{N}]*(?:(?:go\s+)?forward|reenviar|avanzar)[^\p{L}\p{N}]*$/iu;
+
+/** Where a control is, when known: in a browser (`browser`), and whether a message or a share dialog is in view
+ *  (`message`). */
+export interface RiskPlace { browser?: boolean; message?: boolean }
+
 /** The category a click on this control is (deleting, buying or paying, sending), or null. `draft`, when known: the
- *  text of the composer on screen ('' when it is empty or there is none), so a bare Reply that sends nothing isn't one. */
-export function riskCategory(role: string, label: string, draft?: string): AskCategory | null {
+ *  text of the composer on screen ('' when it is empty or there is none), so a bare Reply that sends nothing isn't one.
+ *  `where`, when known: a bare Forward in a browser with no message or share dialog in view is its history, no send. */
+export function riskCategory(role: string, label: string, draft?: string, where?: RiskPlace): AskCategory | null {
   if (!isActingRole(role)) return null;
   const text = String(label ?? '').replace(/\s+/g, ' ').trim();
   if (draft !== undefined && !draft.trim() && REPLY_ONLY.test(text)) return null;
+  if (where?.browser && !where.message && FORWARD_ONLY.test(text)) return null;
   return FIRST.find((c) => c.re.test(text))?.id ?? FIRST.find((c) => c.anywhere?.test(text))?.id ?? null;
 }
 
@@ -103,8 +112,8 @@ export function askBeforeOf(value: unknown): AskBefore {
 }
 
 /** The category a click on this control asks the person about, given the switches, or null (it goes ahead). */
-export function asksBefore(role: string, label: string, ask: AskBefore = ASK_BEFORE_DEFAULTS, draft?: string): AskCategory | null {
-  const category = riskCategory(role, label, draft);
+export function asksBefore(role: string, label: string, ask: AskBefore = ASK_BEFORE_DEFAULTS, draft?: string, where?: RiskPlace): AskCategory | null {
+  const category = riskCategory(role, label, draft, where);
   return category && ask[category] ? category : null;
 }
 

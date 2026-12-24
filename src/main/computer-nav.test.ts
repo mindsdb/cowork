@@ -1930,6 +1930,23 @@ describe('typing into a terminal, and the clipboard', () => {
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
   });
 
+  // The review of #2127: a browser's Forward is its history; it is a send only with a message or a share dialog in view.
+  it("a browser's Forward goes ahead, unless a message or a share dialog is in view", async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const forward = { n: 6, role: 'button', name: 'Forward', value: null, enabled: true, layer: null, dialog: null as string | null, x: 100, y: 50, w: 40, h: 20, path: 'Example page' };
+    const nav = createComputerNav(deps);
+    const read = async (items: unknown[]) => {
+      ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Google Chrome', items } } as never);
+      await nav.observe('Google Chrome');
+    };
+    await read([forward]);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toMatchObject({ ok: true });
+    await read([{ ...forward, dialog: 'Share' }]);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
+    await read([forward, { n: 8, role: 'textfield', name: 'To', value: '', enabled: true, layer: null, dialog: null, x: 300, y: 100, w: 300, h: 20, path: 'Example page' }]);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
+  });
+
   it("the classic path: main's confirm about a terminal's Return holds a yes for it (the pill's, or a spoken one), once", async () => {
     // The review of #2127 (item 5): confirm() kept a question only for c<n> targets, so a yes about 'terminal' approved nothing.
     for (const spoken of [false, true]) {

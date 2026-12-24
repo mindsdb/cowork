@@ -47,6 +47,12 @@ describe('the "Ask before" categories', () => {
       expect(asksBefore('button', label, ASK_BEFORE_DEFAULTS, 'see you at 3'), label).toBe('send');
     }
     for (const label of ['Buy now', 'Pay']) expect(asksBefore('button', label)).toBeNull();
+    // A bare Forward in a browser is the page's history, unless a message or a share dialog is in view.
+    expect(asksBefore('button', 'Forward', ASK_BEFORE_DEFAULTS, undefined, { browser: true })).toBeNull();
+    expect(asksBefore('button', 'Go forward', ASK_BEFORE_DEFAULTS, undefined, { browser: true, message: false })).toBeNull();
+    expect(asksBefore('button', 'Forward', ASK_BEFORE_DEFAULTS, undefined, { browser: true, message: true })).toBe('send');
+    expect(asksBefore('button', 'Forward', ASK_BEFORE_DEFAULTS, undefined, { browser: false })).toBe('send');
+    expect(asksBefore('button', 'Forward message', ASK_BEFORE_DEFAULTS, undefined, { browser: true })).toBe('send');
   });
 
   it('each switch makes its own category ask, and only it', () => {

@@ -670,7 +670,14 @@ export function createComputerNav(deps: NavDeps) {
     // A Reply sends what its composer holds: with none on screen, or an empty one, it only opens the reply box.
     const draft = last ? String([...last.items.values()].find((i) => i !== item && /textarea|webarea|textfield/i.test(i.role)
       && (i.focused || /message|reply|body|compose|chat|write/i.test(String(i.name ?? ''))) && String(i.value ?? '').trim())?.value ?? '') : undefined;
-    if (asksBefore(item.role, label, ask, draft) && !takeApproval(item, label) && !takeConfirmedCall()) return { ask: label, label };
+    // A bare Forward in a browser is its history, unless a message or a share dialog is in view.
+    const items = last ? [...last.items.values()] : [];
+    const where = last ? {
+      browser: last.source === 'pane' || isBrowserApp(last.app),
+      message: Boolean(item.dialog) || items.some((i) => (i.dialog && /share|forward|message|mail|send/i.test(i.dialog))
+        || (/textarea|textfield|webarea/i.test(i.role) && /\b(?:message|body|compose|to|recipients?)\b/i.test(String(i.name ?? '')))),
+    } : undefined;
+    if (asksBefore(item.role, label, ask, draft, where) && !takeApproval(item, label) && !takeConfirmedCall()) return { ask: label, label };
     return null;
   }
 
