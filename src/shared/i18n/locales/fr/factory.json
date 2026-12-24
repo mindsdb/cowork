@@ -516,7 +516,13 @@
     "draftPr": {
       "question": "Pousser {head} et ouvrir une PR brouillon sur {repo} vers {base} ?",
       "mergesAfter": "Fusionnée après {prs}",
-      "agentLine": "{agent} a terminé ses tâches et les tests passent. Rien n’atteint GitHub tant que vous ne l’autorisez pas.",
+      "tests": {
+        "unreported": "Aucune exécution de tests n’a été signalée.",
+        "passed": "D’après « {agent} », les tests ont réussi.",
+        "not_run": "D’après « {agent} », aucun test n’a été exécuté.",
+        "failed": "D’après « {agent} », {count, plural, one {# test a échoué} other {# tests ont échoué}}."
+      },
+      "waits": "Rien n’atteint GitHub tant que vous ne l’autorisez pas.",
       "failed": {
         "connection": "Aucune PR ouverte : {repo} n’a aucune connexion GitHub. Choisissez-en une dans les paramètres du projet.",
         "sign_in": "Aucune PR ouverte : GitHub n’accepte plus la connexion GitHub de ce projet. Reconnectez GitHub dans {page}.",

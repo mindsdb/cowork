@@ -516,7 +516,13 @@
     "draftPr": {
       "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
       "mergesAfter": "在 {prs} 之后合并",
-      "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。",
+      "tests": {
+        "unreported": "未收到测试运行报告。",
+        "passed": "据“{agent}”报告，测试已通过。",
+        "not_run": "据“{agent}”报告，未运行任何测试。",
+        "failed": "据“{agent}”报告，{count, plural, other {有 # 项测试失败}}。"
+      },
+      "waits": "在你允许之前，不会有任何内容发送到 GitHub。",
       "failed": {
         "connection": "未创建 PR：{repo} 没有 GitHub 连接。请在项目设置中选择一个。",
         "sign_in": "未创建 PR：GitHub 不再接受此项目的 GitHub 连接。请在“{page}”中重新连接 GitHub。",
