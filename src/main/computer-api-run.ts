@@ -413,7 +413,7 @@ export function createComputerApi(nav: ApiNav) {
      * Runs one call. `confirmed`: the person said yes to this call's question. Returns the result, or {ask} (the
      * question to say first) when the call is guarded and not yet confirmed.
      */
-    async run(call: ApiCall, { confirmed = false }: { confirmed?: boolean } = {}): Promise<CallResult & { ask?: string; settle?: { reads: number; ms: number } }> {
+    async run(call: ApiCall, { confirmed = false, quick = false }: { confirmed?: boolean; quick?: boolean } = {}): Promise<CallResult & { ask?: string; settle?: { reads: number; ms: number }; pending?: boolean }> {
       const read = await nav.readMap();
       if ('error' in read) return { ok: false, verified: false, changed: false, error: read.error, line: read.error, digest: '' };
       const before = read;
@@ -442,6 +442,9 @@ export function createComputerApi(nav: ApiNav) {
       if (ran.ok && (call.tool === 'type' || call.tool === 'replace')) {
         lastTyped = String(call.args?.text ?? '');
         lastField = typeof call.args?.element === 'string' ? call.args.element : before.window?.elements.find((e) => e.focused)?.ref ?? '';
+        // `quick` (the voice step loop, the owner: "Done. Want me to send it?" came seconds after the typing): back as
+        // soon as the keys went in, unchecked (`pending`); the loop reads the field back while its question is said.
+        if (quick && call.tool === 'type') return { ok: true, verified: false, changed: true, line: 'Typed.', digest: before.digest, pending: true };
       }
       if (!after) { const again = await nav.readMap(); after = 'error' in again ? before : again; }
       let result = verifyCall(checked, before, after, ran);

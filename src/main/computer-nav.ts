@@ -1896,7 +1896,7 @@ export function createComputerNav(deps: NavDeps) {
      (bringToFront, goToWindow, windowStep, carryWindow, the desktops, menuPath, runActions), checked by the map
      read after it. Built lazily: those functions are declared further down. */
   let computerApi: ReturnType<typeof createComputerApi> | null = null;
-  function apiCall(call: ApiCall, confirmed: boolean): Promise<Record<string, unknown>> {
+  function apiCall(call: ApiCall, confirmed: boolean, { quick = false }: { quick?: boolean } = {}): Promise<Record<string, unknown>> {
     computerApi ??= createComputerApi({
       readMap: async () => { const m = await mapReader.read({ level: 2 }); return m; },
       keyOf: (ref) => mapReader.refs.keyOf(ref),
@@ -1922,7 +1922,7 @@ export function createComputerNav(deps: NavDeps) {
     const run = computerApi;
     // A yes counts only for a call that was asked about; else it runs unconfirmed, and its guard asks (noted here).
     if (!confirmed || !takeAskedCall(call)) {
-      return (run.run(call, { confirmed: false }) as unknown as Promise<Record<string, unknown>>)
+      return (run.run(call, { confirmed: false, quick }) as unknown as Promise<Record<string, unknown>>)
         .then((answer) => { if (answer && typeof answer === 'object' && answer.ask) noteAskedCall(call); return answer; });
     }
     if (deps.voiceStepMode?.() !== true) return run.run(call, { confirmed: true }) as unknown as Promise<Record<string, unknown>>;
@@ -2586,7 +2586,7 @@ export function registerComputerNav(
     if (op === 'api_call') {
       const call = given.call && typeof given.call === 'object' ? given.call as Record<string, unknown> : null;
       if (!call || typeof call.tool !== 'string') return { error: "That step wasn't one I can take." };
-      return nav.apiCall({ tool: call.tool.slice(0, 40), args: call.args && typeof call.args === 'object' ? call.args as Record<string, unknown> : {} }, given.confirmed === true);
+      return nav.apiCall({ tool: call.tool.slice(0, 40), args: call.args && typeof call.args === 'object' ? call.args as Record<string, unknown> : {} }, given.confirmed === true, { quick: given.quick === true });
     }
     // The step loop's question about a computer-api call (the server's ask, or "Want me to send it?"): only a call
     // asked about can run confirmed.

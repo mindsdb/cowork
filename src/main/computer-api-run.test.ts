@@ -319,6 +319,17 @@ describe('computer-api.1 DO in the window', () => {
     expect(await api.run({ tool: 'clear', args: { element: ref('Title') } })).toMatchObject({ verified: true, line: 'Title is empty.' });
   });
 
+  it('quick (the voice loop, the owner: the question came seconds after the typing): type is back once the keys went in, unchecked', async () => {
+    const { nav, ref } = form();
+    const api = createComputerApi(nav);
+    const reads = vi.mocked(nav.readMap).mock.calls.length;
+    expect(await api.run({ tool: 'type', args: { element: ref('Title'), text: 'Lunch' } }, { quick: true })).toMatchObject({ ok: true, verified: false, pending: true });
+    // One read before (the guard's), none after: the loop reads the field back itself.
+    expect(vi.mocked(nav.readMap).mock.calls.length - reads).toBe(1);
+    // Only typing is quick: a press is checked as ever.
+    expect(await api.run({ tool: 'clear', args: { element: ref('Title') } }, { quick: true })).toMatchObject({ verified: true });
+  });
+
   it("the text typed counts as a draft only while its field is on screen (a long-gone compose makes no Reply ask)", async () => {
     const { nav, ref, f } = form();
     const api = createComputerApi(nav);

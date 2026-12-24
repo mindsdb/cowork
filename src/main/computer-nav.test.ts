@@ -599,9 +599,12 @@ describe('registerComputerNav', () => {
     Object.assign(nav, { apiCall: vi.fn(async () => ({ ok: true })) });
     const n = nav as unknown as Record<string, ReturnType<typeof vi.fn>>;
     await call(mainFrame, 'api_call', { call: { tool: 'scroll', args: { area: 'S2', direction: 'down' } }, confirmed: 'yes' });
-    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'scroll', args: { area: 'S2', direction: 'down' } }, false);
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'scroll', args: { area: 'S2', direction: 'down' } }, false, { quick: false });
     await call(mainFrame, 'api_call', { call: { tool: 'app.quit', args: { app: 'A2' } }, confirmed: true });
-    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'app.quit', args: { app: 'A2' } }, true);
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'app.quit', args: { app: 'A2' } }, true, { quick: false });
+    // Quick only when said so plainly (the voice loop's typing).
+    await call(mainFrame, 'api_call', { call: { tool: 'type', args: { text: 'hi' } }, quick: true });
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'type', args: { text: 'hi' } }, false, { quick: true });
     expect(await call(mainFrame, 'api_call', { call: { args: {} } })).toEqual({ error: "That step wasn't one I can take." });
   });
 
