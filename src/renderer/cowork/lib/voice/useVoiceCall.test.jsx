@@ -442,7 +442,7 @@ describe('a voice call', () => {
     expect(logged).toContainEqual(expect.objectContaining({ event: 'speech_retry', source: 'delegation-result' }));
     const again = peer.channel.sent.filter((e) => e.type === 'session.instructions.append').at(-1);
     expect(again).toMatchObject({ delegation_id: null });
-    expect(again.content).toContain('"I clicked it, but nothing changed on screen."');
+    expect(again.content).toBe('Tell the person: I clicked it, but nothing changed on screen.');
   });
   it('a question in an answer: said is only its words; asked again plainly when something else played in its place', async () => {
     const QUESTION = "I couldn't get to Acme Hub daily stats in Slack. Do you mean acmehub daily stats or acmehub payments?";
@@ -465,7 +465,7 @@ describe('a voice call', () => {
     expect(logged).toContainEqual(expect.objectContaining({ event: 'speech_retry', why: 'not_said' }));
     const again = peer.channel.sent.filter((e) => e.type === 'session.instructions.append').at(-1);
     expect(again).toMatchObject({ delegation_id: null });
-    expect(again.content).toContain(`"${QUESTION}"`);
+    expect(again.content).toBe(`Ask the person: ${QUESTION}`);
     expect(again.content).not.toMatch(/Ask the person that, in their words/);
   });
 
@@ -1616,5 +1616,75 @@ describe('a context GPT-Live could not take', () => {
     act(() => peer.channel.emit({ type: 'session.started' }));
     act(() => peer.channel.emit({ type: 'session.closed', reason: 'close_requested' }));
     expect(logged.find((e) => e.event === 'call_end')).toMatchObject({ reason: 'server:close_requested', by: null });
+  });
+});
+
+// The owner's 05:49 call (2026-12-24): every line sent as 'Say exactly this now, once, and nothing more: "…"' came out
+// in another timbre, a yes was acknowledged five times, and a watched send's report landed mid-request.
+describe("the owner's 05:49 call: one channel, one phrasing, one floor", () => {
+  const live = async (options = {}) => {
+    const hook = await started({ context: () => '', ...options });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    return hook;
+  };
+
+  it("a line of ours while a delegation is open is that delegation's commentary; with none open, a plain instruction", async () => {
+    let finish;
+    const onAsk = vi.fn(() => new Promise((res) => { finish = res; }));
+    const hook = await live({ onAsk });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Yes, send it.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_g', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(onAsk).toHaveBeenCalled();
+    act(() => { hook.result.current.tell('Tell the person: OK, sending it.', { source: 'grace', priority: 2, said: 'OK, sending it.', line: 'OK, sending it.' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    const grace = peer.channel.sent.find((e) => e.content === 'OK, sending it.');
+    expect(grace).toMatchObject({ type: 'session.commentary.append', delegation_id: 'item_g' });
+    expect(peer.channel.sent.some((e) => /exactly|once, and nothing more/.test(String(e.content)))).toBe(false);
+    await act(async () => { finish(''); await vi.advanceTimersByTimeAsync(5_000); });
+    act(() => { hook.result.current.tell('Tell the person: Claude agreed.', { source: 'step-loop', priority: 2, said: 'Claude agreed.', line: 'Claude agreed.' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(peer.channel.sent.find((e) => String(e.content).includes('Claude agreed.'))).toMatchObject({ type: 'session.instructions.append', delegation_id: null, content: 'Tell the person: Claude agreed.' });
+  });
+
+  it('a background report waits while the person is mid-request, and drops once a newer request is made', async () => {
+    const onAsk = vi.fn(async () => 'Typed it.');
+    const hook = await live({ onAsk });
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Can you type the following as well? ' }));
+    act(() => { hook.result.current.tell('Tell the person: Claude is done.', { source: 'step-loop', priority: 2, said: 'Claude is done.', background: true }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(peer.channel.sent.some((e) => String(e.content).includes('Claude is done.'))).toBe(false);
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Bring the blue folder.' }));
+    act(() => peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_n', target: 'client' } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(onAsk).toHaveBeenCalled();
+    expect(peer.channel.sent.some((e) => String(e.content).includes('Claude is done.'))).toBe(false);
+  });
+
+  it('a background report with the floor free is said', async () => {
+    const hook = await live({ onAsk: vi.fn() });
+    act(() => { hook.result.current.tell('Tell the person: Claude is done.', { source: 'step-loop', priority: 2, said: 'Claude is done.', background: true }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.instructions.append', content: 'Tell the person: Claude is done.' });
+  });
+
+  it("while the run waits on the person's yes, GPT-Live's own reply plays unheard", async () => {
+    const logged = [];
+    let waiting = true;
+    await live({ onAsk: vi.fn(), waitingOnYes: () => waiting, onSpeechLog: (e) => logged.push(e) });
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Can you please send it' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Sure! Sending it now.' }));
+    expect(logged.filter((e) => e.event === 'reply_held')).toHaveLength(1);
+    waiting = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Thanks.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'You are welcome.' }));
+    expect(logged.filter((e) => e.event === 'reply_held')).toHaveLength(1);
   });
 });

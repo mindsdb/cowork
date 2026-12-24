@@ -43,7 +43,7 @@
 //    `said()` is the ring; `onSaid(line)` gets each line heard.
 // 9. A result or a question is never lost to silence (ENG-5836, the owner's 17:03 call: a task's result
 //    went out and GPT-Live never voiced it). A P1 or P2 that doesn't start within START_WAIT_MS is sent
-//    once more, plainly ("say this now", no "if the person isn't talking"), logged `speech_retry`; still
+//    once more, plainly (sayLine's words, no "if the person isn't talking"), logged `speech_retry`; still
 //    nothing, it is `speech_unsaid`, owed: sent once more after the person next speaks; `onUnsaid(item)` hears of it. The person spoke since
 //    it was sent: it waits for them, as its retry. A delegation's commentary (`retry: false`) is not resent.
 // 10. Turn-taking (ENG-5836, the owner's 18:33 call: a line sent while GPT-Live was still writing its reply cut it
@@ -155,9 +155,20 @@ export const BRIDGES = { change: 'Change of plan:', update: 'Quick update:', cor
  * it answers "say that again", never a repeat; `closes`: it answers a delegation, so dropped it still goes, silent).
  * `content(bridge)` may be a function; `bridge` is a BRIDGES name for a P1; `said` is the words to check for a repeat.
  */
+/* How a line of ours is put to GPT-Live as instructions, the one phrasing for everything spoken (the owner's
+   05:49 call: every 'Say exactly this now, once, and nothing more: "…"' came out in another timbre, as if someone
+   else spoke): a plain instruction, no "exactly", no quotes, no "once, and nothing more". `asks`: a question for the
+   person; `ifQuiet`: only when they aren't talking (a narrator's progress). A delegation open now takes the words as
+   its commentary instead (useVoiceCall's tell), the way its answers go. */
+export function sayLine(words, { asks = false, ifQuiet = false } = {}) {
+  const line = String(words ?? '').replace(/\s+/g, ' ').trim();
+  if (ifQuiet) return `If the person isn't talking, ${asks ? 'ask' : 'tell'} them: ${line}`;
+  return `${asks ? 'Ask' : 'Tell'} the person: ${line}`;
+}
+
 /* The same instructions, without the condition GPT-Live can take as a reason to stay quiet. */
 export function plainly(content) {
-  return String(content || '').replace(/^If the person isn't talking, say (exactly )?this now/, (m, exactly) => `Say ${exactly || ''}this now`);
+  return String(content || '').replace(/^If the person isn't talking, (tell|ask) them: /, (m, verb) => `${verb === 'ask' ? 'Ask' : 'Tell'} the person: `);
 }
 
 export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = null, onSaid = null, onUnsaid = null, recall = null } = {}) {
@@ -357,8 +368,9 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
   }
 
   function next() {
-    // Highest priority first, oldest first within it; silent updates last.
-    return [...queue].sort((a, b) => a.priority - b.priority || a.at - b.at)[0] || null;
+    // Highest priority first, oldest first within it; silent updates last. An item that waits for the floor
+    // (`wait()`: a background report while the person is mid-request) is passed over until it doesn't.
+    return queue.filter((i) => !i.wait?.()).sort((a, b) => a.priority - b.priority || a.at - b.at)[0] || null;
   }
 
   /* Whether the audio has played up to the sentence end the transcript reached
@@ -374,7 +386,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     prune();
     const t = now();
     const item = next();
-    if (!item) return;
+    if (!item) { schedule(); return; }
     // The person is speaking (or just was): they come first. A stop goes at once.
     if (t - personAt < PERSON_HOLD_MS && !item.urgent) { schedule(); return; }
     // Rule 10: GPT-Live's reply to them comes first; a line now would cut it before it plays.
@@ -401,7 +413,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     if (t - lastEndAt < GAP_MS) { schedule(); return; }
     // Progress waits after a question until the person answers, and keeps its gap.
     if (item.priority === P3 && (t - questionAt < QUESTION_HOLD_MS || t - lastProgressAt < PROGRESS_GAP_MS)) {
-      const other = queue.filter((i) => i.priority !== P3).sort((a, b) => a.priority - b.priority || a.at - b.at)[0];
+      const other = queue.filter((i) => i.priority !== P3 && !i.wait?.()).sort((a, b) => a.priority - b.priority || a.at - b.at)[0];
       if (!other) { schedule(); return; }
       queue = queue.filter((i) => i !== other);
       start(other);
@@ -523,6 +535,33 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       questionAt = -Infinity;
       schedule();
     },
+    /** The person answered the question waiting on them (the computer run took their words as its answer; the owner's
+     * 05:50 call: "Send … to the terminal?" was asked again after their "send it", then voiced a third time): a question
+     * still queued, sent and not started, or owed is dropped, and one playing is never retried. */
+    answered() {
+      const asks = (i) => Boolean(i && (i.question || i.asks) && !i.urgent);
+      const kept = [];
+      for (const i of queue) {
+        if (!asks(i)) { kept.push(i); continue; }
+        const left = drop(i, 'answered');
+        if (left) kept.push(left);
+      }
+      queue = kept;
+      if (owed && asks(owed)) owed = null;
+      if (current?.item && asks(current.item)) {
+        if (!current.started) {
+          recallItem(current.item, current.content);
+          drop(current.item, 'answered');
+          current = null;
+          if (startCheck) clearTimer(startCheck);
+          startCheck = null;
+        } else current.tries = 2;
+      }
+      questionAt = -Infinity;
+      schedule();
+    },
+    /** Whether what plays now is GPT-Live's own reply (nothing of ours sent for it). */
+    ownReply: () => Boolean(current?.started && current.source === 'gpt-live'),
     /** The barge-in muted the agent's voice (true) or gave it back: what played before the mute is what was heard of it. */
     agentMuted(on) {
       muted = Boolean(on);

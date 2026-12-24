@@ -359,6 +359,12 @@ export function confirmReply(text) {
   return ONLY_NO.test(words) || NEGATED.test(words) ? 'no' : 'correction';
 }
 
+/* The owner's 05:50 call: "Done. Want me to send it?" heard back as "Say it" (speech-to-text for "send it"), which
+   the run took as a correction and asked again. Only while a send question is open, "say it" is "send it". */
+const SAY_IT = /^(\W*(?:(?:yes|yeah|yep|ok(?:ay)?|sure|please|just)[\s,.!]+)*)say\s+it\b/i;
+/** The reply to a question that sends, with "say it" read as "send it". */
+export const sendReplyWords = (text) => String(text || '').replace(SAY_IT, '$1send it');
+
 /** Words said after a yes that hold it off: 'stop' (a no), 'change' (something to change first), or null. */
 export function heldReply(text) {
   const words = String(text || '').trim();
@@ -473,10 +479,27 @@ export const SENT_EARLY = "Sent. It's replying; I'll tell you what it says.";
 export function lateReport(line, { late = false } = {}) {
   const text = typeof line === 'string' ? line.trim() : '';
   const rest = text.replace(/^sent\b[\s.;,:!—–-]*/i, '').trim();
-  if (!rest || /^but i don'?t see a change yet\.?$/i.test(rest) || /^there'?s new output on screen\.?$/i.test(rest)) return '';
+  if (!rest || /^but i don'?t see a change yet\.?$/i.test(rest) || /^there'?s new output on screen\.?$/i.test(rest) || STEP_CAP.test(rest)) return '';
   const said = rest.charAt(0).toUpperCase() + rest.slice(1);
-  return late ? clip(said.split(/(?<=[.!?])\s+/)[0], 120) : said;
+  // Spoken whole (the owner's 05:51 call: the report was cut at 120 characters with "…"); only logs are kept short.
+  return late ? said.split(/(?<=[.!?])\s+/)[0] : said;
 }
+// A run's step or time cap ("I stopped after 4 steps."): meaningless to the person after a send, never its report.
+const STEP_CAP = /^i stopped after \d+ steps\b/i;
+/* After the grace line ("OK, sending it.") the send was said: a report never starts with "Sent" again (the owner's
+   05:50 and 05:52 calls: "OK, sending it." then "Sent. It's replying…"). */
+export const REPLYING = "It's replying, I'll tell you what it says.";
+export function withoutSent(line) {
+  const text = typeof line === 'string' ? line.trim() : '';
+  const rest = text.replace(/^sent\b[\s.;,:!—–-]*(?:but\s+)?/i, '').trim();
+  return rest === text ? text : rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+// The check of typed text runs this long after the keys went in (the field's value read back).
+const TYPED_CHECK_MS = 300;
+export const TYPED_MISSING = "Hold on: I can't see that text in the field, so I didn't send anything.";
+const squash = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+// How long a send's reply is watched for its report, at most: past this with no settle, the watch ends quietly.
+const SEND_REPORT_MOST_MS = 180_000;
 /** The plain report of a watched send, when the server's answer doesn't come (the server's own fallback words). */
 export function sentLine(after) {
   if (!after) return 'Sent.';
@@ -511,6 +534,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
   // Runs started, so two in the same millisecond still have their own ids.
   let runs = 0;
   let parked = null;
+  // When typing into a field that sends last finished (typedAt()).
+  let typedAt = 0;
   // When the person last spoke (computerTasks.heard): a late report keeps short once they've moved on.
   let heardAt = 0;
   // The last run that ended short of done, and when: a reaction to its line goes on with it.
@@ -585,7 +610,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         const held = await graced(r, call, { question: last.call.args?.question || '', yes: last.result.answer || '' });
         if (held != null) return held;
       }
-      const result = await runCall(call, confirmed);
+      // Typing comes back as soon as the keys went in (`quick`): its check runs while its line is said (checkTyped).
+      const result = await runCall(call, confirmed, { quick: call.tool === 'type' });
       if (result.ask) {
         const ask = { tool: 'ask', args: { question: result.ask, confirm: call } };
         if (await preApproved(r, ask, by)) continue;
@@ -597,7 +623,13 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const send = call.tool === 'type' && result.ok && !NO_SEND.test(r.goal) ? sendCallFor(map, call.args.element) : null;
       if (send) {
         const ask = { tool: 'ask', args: { question: SEND_ASK, confirm: send } };
-        if (!(await preApproved(r, ask, 'client'))) return parkApi(r, ask, 'client', { local: true });
+        typedAt = now();
+        if (!(await preApproved(r, ask, 'client'))) {
+          const line = parkApi(r, ask, 'client', { local: true });
+          if (result.pending) void checkTyped(r, call, result, parked);
+          return line;
+        }
+        if (result.pending && !(await checkTyped(r, call, result, null))) return finish(r, TYPED_MISSING);
         const line = await sendTyped(r, send, 'confirmed', { question: SEND_ASK, yes: r.history.at(-1)?.result?.answer || '', before: true });
         if (line != null) return line;
       }
@@ -642,6 +674,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     if (!grace) return null;
     const action = graceAction(question, call);
     const said = before ? PRE_APPROVED_LINE : GRACE_LINES[action];
+    // Said: the send's own report never says "Sent" after it.
+    r.graced = true;
     const got = await Promise.resolve(grace({ action, question: clip(question, 300), yes: clip(yes, 300), said })).catch(() => null);
     const choice = got?.choice;
     log?.({ intent: 'step_loop_grace', run: r.id, action, choice: choice || 'failed', heard: Boolean(got?.words) });
@@ -674,26 +708,33 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     ended = { run: r, at: now(), sent: true };
     const w = { started: now(), digest: sending.digest, moved: false, still: now(), map: null };
     const first = await watchSend(sending, r.typedInto, { w, early: sending.replies, gone });
-    if (gone()) return 'Sent.';
+    if (gone()) return r.graced ? '' : 'Sent.';
     const report = async (after) => { result.after = after; r.sent = after; return loopApi(r); };
     if (!first?.early) { result.after = first; r.sent = first; return null; }
     log?.({ intent: 'step_loop_sent_early', run: r.id });
     const saidAt = now();
+    /* The report (the owner's 05:53-05:55 call, "two conversations at the same time"): once, when the reply has
+       settled, never a "still running" line; a reply that doesn't settle ends the watch quietly. It's a background
+       line: it waits for the floor, and drops once the run is let go (a new request) or a newer request is made. */
     void (async () => {
-      const after = await watchSend(sending, r.typedInto, { w, gone });
+      const after = await watchSend(sending, r.typedInto, { w, gone, cap: SEND_REPORT_MOST_MS });
       if (!after || gone()) return;
+      if (!after.settled) { log?.({ intent: 'step_loop_watch_quiet', run: r.id, ms: after.ms }); return; }
+      // The report's round has its own allowance: the watch's time is no step cap.
+      r.started = now();
+      r.from = r.history.length;
       const line = lateReport(await report(after), { late: now() - saidAt > LATE_REPORT_MS && heardAt > saidAt });
       if (gone() || !line) return;
-      say?.(line);
+      say?.(line, { background: true, stale: gone });
     })().catch(() => {});
     entry.early = true;
-    return SENT_EARLY;
+    return r.graced ? REPLYING : SENT_EARLY;
   }
   /* Watches the window after a send until it settles, then reads what's new in its output area: {settled, cleared,
      moved, items, ms}. The items go to the server's planning model only (the run's history), never logged. `early`:
      back at the first change ({early: true}), the watch `w` kept to go on with; `gone`: null once the run moved on. */
-  async function watchSend(sending, typedInto, { w = { started: now(), digest: sending.digest, moved: false, still: now(), map: null }, early = false, gone = () => false } = {}) {
-    const cap = sending.streams ? SEND_STREAM_MS : SEND_WATCH_MS;
+  async function watchSend(sending, typedInto, { w = { started: now(), digest: sending.digest, moved: false, still: now(), map: null }, early = false, gone = () => false, cap: most = 0 } = {}) {
+    const cap = most || (sending.streams ? SEND_STREAM_MS : SEND_WATCH_MS);
     let settled = false;
     for (;;) {
       await sleep(SEND_POLL_MS);
@@ -719,14 +760,37 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     return got?.image && got.width > 0 && got.height > 0 ? { jpeg_b64: String(got.image), w: got.width, h: got.height, window_ref: ref } : null;
   }
   const sameCall = (a, b) => Boolean(a) && a.tool === b.tool && JSON.stringify(a.args ?? {}) === JSON.stringify(b.args ?? {});
+  /* The owner: "Done. Want me to send it?" came seconds after the typing ended. Typing comes back from main as soon as
+     the keys went in (quick: no read-back or settle there), the question is said at once, and this checks the field
+     meanwhile: the text not in it, the question is taken back ("I can't see that text…") and nothing is sent.
+     Resolves whether the text is there (true when it can't be read). `held`: the question parked for it. */
+  async function checkTyped(r, call, result, held) {
+    await sleep(TYPED_CHECK_MS);
+    const m = await readMap();
+    const elements = m?.window?.elements || [];
+    const el = elements.find((e) => e.ref === call.args.element) || elements.find((e) => e.focused);
+    const want = squash(call.args.text).slice(0, 40);
+    const there = !el || el.value == null || !want ? true : squash(el.value).includes(want);
+    result.pending = false;
+    result.verified = there;
+    if (there) return true;
+    result.line = TYPED_MISSING;
+    log?.({ intent: 'step_loop_typed_missing', run: r.id });
+    if (held && parked === held) {
+      parked = null;
+      finish(r, TYPED_MISSING);
+      say?.(TYPED_MISSING);
+    }
+    return false;
+  }
   // `confirmed`: main's guard lets this one call's guarded press or key through (its api_call scope), no pending question.
-  async function runCall(call, confirmed) {
-    const got = await Promise.resolve(nav('api_call', { call, confirmed })).catch(() => null);
+  async function runCall(call, confirmed, { quick = false } = {}) {
+    const got = await Promise.resolve(nav('api_call', { call, confirmed, ...(quick ? { quick: true } : {}) })).catch(() => null);
     if (!got || typeof got !== 'object') return { ok: false, verified: false, changed: false, error: "The step didn't run.", line: "The step didn't run." };
     if (got.ask) return { ask: String(got.ask) };
     // A read's items are the person's content: kept in the run's history for the server's planning model, never logged.
     const read = Array.isArray(got.items) ? { items: got.items, ...(Array.isArray(got.dividers) ? { dividers: got.dividers } : {}), ...(got.reached ? { reached: String(got.reached) } : {}), ...(got.cut ? { cut: true } : {}) } : {};
-    return { ok: got.ok === true, verified: got.verified === true, changed: got.changed === true, ...(got.changes ? { changes: got.changes } : {}), ...(got.error ? { error: String(got.error) } : {}), line: String(got.line || got.error || ''), ...read };
+    return { ok: got.ok === true, verified: got.verified === true, changed: got.changed === true, ...(got.pending === true ? { pending: true } : {}), ...(got.changes ? { changes: got.changes } : {}), ...(got.error ? { error: String(got.error) } : {}), line: String(got.line || got.error || ''), ...read };
   }
   /* Main runs a call confirmed only when it was asked about: the question is told to main as it is put. */
   const askedAbout = (call) => (call?.tool ? Promise.resolve(nav('api_ask', { call })).catch(() => null) : Promise.resolve(null));
@@ -755,7 +819,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const asked = step.action === 'ask' ? step : guardStep(step, view);
       if (asked) return park(r, { ...asked, ...(reply.by ? { by: String(reply.by) } : {}) }, view);
       // Each line once: a step that says what an earlier one said (the owner's 11:08 call: "Opening …" twice) is quiet.
-      if (step.say && !r.said.has(spoken(step.say))) { r.said.add(spoken(step.say)); say?.(clip(step.say, 120)); }
+      if (step.say && !r.said.has(spoken(step.say))) { r.said.add(spoken(step.say)); say?.(String(step.say).trim()); }
       const result = await execute(r, step, view);
       // Who decided it (the reply's `by`): the server keeps a run on the planning model while its steps don't land.
       r.history.push({ step, result, ...(reply.by ? { by: String(reply.by) } : {}) });
@@ -790,6 +854,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     // A run that sent and said what happened stays open: the next words go on with it (the owner: "so more work can
     // continue"); one that ended short stays open for a "yeah".
     ended = (!done || r.sent) && !r.stop && !stopped() ? { run: r, at: now(), ...(r.sent ? { sent: true } : {}) } : null;
+    if (done && r.sent && r.graced) line = withoutSent(line);
     if (done && r.sent) r.reported = line;
     log?.({ intent: 'step_loop_end', run: r.id, steps: r.history.length, done, ms: now() - r.started });
     return line;
@@ -866,7 +931,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const words = clip(text, 300);
       if (p.api) {
         // The server reads the answer: a yes to a call it asked about comes back as that call, by "confirmed".
-        const reply = p.ask.args?.confirm ? confirmReply(words) : null;
+        const sends = Boolean(p.local) || SENDS_TYPED.test(String(p.ask.args?.question || ''));
+        const reply = p.ask.args?.confirm ? confirmReply(sends ? sendReplyWords(words) : words) : null;
         const yes = reply ? reply === 'yes' : YES.test(words) && !NO.test(words);
         // The options the question named: the answer as the one it means, when it means one.
         const option = optionSaid(words, p.ask.args?.options);
@@ -922,6 +988,19 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       run = r;
       return loop(r);
     },
+    /** Whether a run only watches its send now (nothing working, nothing asked). */
+    watching: () => Boolean(ended?.sent && !run && !parked && now() - ended.at < LOOP_RESUME_MS),
+    /** A new request that isn't the watching run's (the owner's 05:53 call): its watch ends quietly, its report never
+     * said, and nothing more goes to it. */
+    letGo() {
+      if (!ended?.sent || run || parked) return false;
+      ended.run.superseded = true;
+      log?.({ intent: 'step_loop_let_go', run: ended.run.id });
+      ended = null;
+      return true;
+    },
+    /** When the last typing into a field that sends finished, once (the dev log's typed_to_speech_ms), else 0. */
+    typedAt() { const at = typedAt; typedAt = 0; return at; },
     stop() { if (run) run.stop = true; if (ended?.run) ended.run.stop = true; parked = null; ended = null; },
   };
 }

@@ -509,14 +509,14 @@ describe('the speech arbiter, review of one thing said once (ENG-5770 overnight)
 
 // ENG-5836, the owner's 17:03 call: a task's result went to GPT-Live and was never voiced.
 describe('a result is never lost to silence (rule 9)', () => {
-  const DONE = "If the person isn't talking, say this now: Tell the person what is new.";
+  const DONE = "If the person isn't talking, tell them: Here is what is new.";
   it('a result that never starts is sent once more, plainly; still nothing, it is unsaid and shown another way', () => {
     const { arbiter, sent, log, unsaid, advance, item } = timeline();
     arbiter.submit(item('task-done', P2, { content: DONE, event: 't1:end' }));
     expect(sent).toHaveLength(1);
     advance(START_WAIT_MS + 10);
     expect(sent).toHaveLength(2);
-    expect(sent[1].content).toBe('Say this now: Tell the person what is new.');
+    expect(sent[1].content).toBe('Tell the person: Here is what is new.');
     expect(log.some((e) => e.event === 'speech_retry')).toBe(true);
     advance(START_WAIT_MS + 10);
     expect(sent).toHaveLength(2);
@@ -799,5 +799,58 @@ describe('a question is heard, or asked again (rule 11)', () => {
       advance(AUDIO_END_MS + GAP_MS + 200);
     }
     expect(resent).toEqual(['again']);
+  });
+});
+
+// The owner's 05:49 call (2026-12-24): one phrasing for everything spoken; a question answered is never asked again;
+// a background report waits for the floor.
+describe("the owner's 05:49 call", () => {
+  it('sayLine: a plain instruction, no "exactly", no quotes, no "once, and nothing more"; plainly drops the condition', async () => {
+    const { sayLine } = await import('./speechArbiter');
+    expect(sayLine('OK, sending it.')).toBe('Tell the person: OK, sending it.');
+    expect(sayLine('Want me to send it?', { asks: true })).toBe('Ask the person: Want me to send it?');
+    expect(sayLine('Still looking.', { ifQuiet: true })).toBe("If the person isn't talking, tell them: Still looking.");
+    expect(plainly(sayLine('Still looking.', { ifQuiet: true }))).toBe('Tell the person: Still looking.');
+    for (const line of [sayLine('a'), sayLine('b?', { asks: true }), sayLine('c', { ifQuiet: true })]) expect(line).not.toMatch(/exactly|once, and nothing more|"/);
+  });
+
+  it('answered: a question sent and not started is dropped, never retried; one queued is dropped too', () => {
+    const { arbiter, sent, log, advance, item } = timeline();
+    arbiter.submit(item('delegation-result', P2, { said: 'Send it to the terminal?', asks: true, retry: true }));
+    expect(sent).toHaveLength(1);
+    arbiter.submit(item('step-ask', P2, { said: 'Which one?', question: true }));
+    arbiter.answered();
+    advance(START_WAIT_MS * 3);
+    expect(sent).toHaveLength(1);
+    expect(log.filter((e) => e.event === 'speech_drop' && e.why === 'answered')).toHaveLength(2);
+    expect(log.some((e) => e.event === 'speech_retry')).toBe(false);
+  });
+
+  it('answered: a question playing is never asked again after it', () => {
+    const { arbiter, sent, advance, item, speak } = timeline();
+    arbiter.submit(item('delegation-result', P2, { said: 'Send it to the terminal?', asks: true, retry: true }));
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Sure, sending it now.');
+    arbiter.answered();
+    advance(300);
+    arbiter.agentAudio(false);
+    advance(START_WAIT_MS * 3);
+    speak('', 10);
+    advance(START_WAIT_MS * 3);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('wait: an item that waits for the floor is passed over until it does not, the rest go on', () => {
+    const { arbiter, sent, advance, item } = timeline();
+    let busy = true;
+    arbiter.submit(item('step-loop', P2, { wait: () => busy }));
+    arbiter.submit(item('task-done', P2, { retry: false }));
+    advance(200);
+    expect(sent.map((s) => s.content)).toEqual(['task-done']);
+    advance(START_WAIT_MS + 500);
+    expect(sent).toHaveLength(1);
+    busy = false;
+    advance(500);
+    expect(sent.map((s) => s.content)).toEqual(['task-done', 'step-loop']);
   });
 });

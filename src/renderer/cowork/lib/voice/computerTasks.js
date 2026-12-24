@@ -19,7 +19,7 @@ import { createHeadsUp } from './headsUp';
 import { compactState, createTaskState, taskInputs } from './taskState';
 import { runComputerTask, stuckContext } from './computerNav';
 import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
-import { likeness } from './speechArbiter';
+import { likeness, sayLine } from './speechArbiter';
 import { createNarrator } from './narrator';
 import { confirmReply, heldReply } from './stepLoop';
 import { isOwnApp as isOwnWindow } from './stepMacros';
@@ -263,7 +263,7 @@ const namesCowork = (app, words = '') => {
 // Cowork's own work: connectors (connected apps and data), widgets, its settings.
 const COWORK_WORK = /\b(?:widgets?|connect(?:ed|ing|ion|ions|or|ors)?\b|integrations?|apps and data|settings|preferences)/i;
 // Something new to type or say into a field: "type X", "write X", "reply X"; never "type it again" (a correction).
-const NEW_TO_TYPE = /(?:^|[.,!?;]\s*|\b(?:all right|alright|ok(?:ay)?|now|then|so|and)\s*,?\s+)(?:type|write|reply|respond)\s*[,:]?\s+(?!(?:it|that|this|them|again|in|out|back|the same)\b)["'\p{L}\p{N}]/iu;
+const NEW_TO_TYPE = /(?:^|[.,!?;]\s*|\b(?:all right|alright|ok(?:ay)?|now|then|so|and|also|please|(?:can|could|would|will) you(?:\s+(?:also|please|just))*|you can|go ahead and|i want you to|i need you to)\s*,?\s+)(?:type|write|reply|respond)\s*[,:]?\s+(?!(?:it|that|this|them|again|in|out|back|the same)\b)["'\p{L}\p{N}]/iu;
 // Words about a run's send, misheard ones included ("sent", "Resender", "it is not sent", "press enter").
 const RUN_WORDS = /^\W*(?:(?:no|yes|yeah|okay|ok)[\s,.!]+)?(?:it(?:'s| is| was)?\s+(?:not\s+)?sent|not sent|re-?send(?:er)?|sen[dt]|(?:press|hit)\s+(?:the\s+)?(?:enter|return)|enter|return)\b/i;
 /* ENG-5836, the owner's 03:34 call: "Okay" to "Do you mean A or B?" was taken as the answer, replanned with, and
@@ -271,6 +271,20 @@ const RUN_WORDS = /^\W*(?:(?:no|yes|yeah|okay|ok)[\s,.!]+)?(?:it(?:'s| is| was)?
 const BARE_ACK = /^(?:ok(?:ay)?|okey|yes|yeah|yep|yup|sure|mm+[- ]?hm+|uh[- ]?huh|right|alright|all right|got it|cool|fine)[\s.,!]*$/i;
 /** Whether the words only acknowledge ("Okay", "Sure", "Mm-hm"): no choice made. */
 const isBareAck = (said) => BARE_ACK.test(String(said || '').trim());
+/* "Type the following (as well)" with nothing after it (the owner's 05:54 call: it got "What would you like me to
+   type?" before they said it): a dictation opens, and the next words until a pause are the text, nothing asked. */
+const DICTATE_OPEN = /\b(?:type|write)\s+(?:the\s+following|this(?:\s+(?:down|out))?|what\s+i(?:'m|\s+am)\s+(?:about|going)\s+to\s+say)(?:\s+(?:as\s+well|too|also|for\s+me|here|there|in(?:to)?\s+(?:the\s+)?[\p{L}\p{N}]+))*\s*[:,.?!]*\s*$/iu;
+export const opensDictation = (text) => DICTATE_OPEN.test(String(text || '').trim());
+/* "Type what I just said" (the owner's 05:53 call: "I don't have what you said before this"): the person's previous
+   words, from what was heard, go to the run as the text. */
+const WHAT_I_SAID = /\b(?:what|the\s+(?:thing|text|words?))\s+i\s+(?:just\s+)?(?:said|told\s+you|dictated|asked\s+(?:you\s+)?(?:to\s+(?:type|write)|for))\b/i;
+export const asksWhatWasSaid = (text) => WHAT_I_SAID.test(String(text || ''));
+// The text after a dictation's opener said in the same breath ("type the following as well? …").
+const AFTER_OPENER = /\b(?:type|write)\s+(?:the\s+following|this)(?:\s+(?:as\s+well|too|also|for\s+me|here|there))*\s*[:,.?!]+\s*/i;
+export const DICTATION_PAUSE_MS = 2_500;
+export const DICTATION_MOST_MS = 15_000;
+const DICTATION_EMPTY = 'What should I type?';
+const DICTATION_ECHO_MS = 10_000;
 /* The owner's simple-mode call: "Yeah", "Great" and "Are you sure" handed over as goals started runs of their own.
    Words that only react to what was said are never a goal. */
 const REACTION = /^(?:great|nice|perfect|awesome|thanks?|thank you|good|are you sure|really|you sure)[\s.,!?]*$/i;
@@ -320,7 +334,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, desktopRuntime = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null, stepLoop = null, spokeAt = null, classifyConfirm = null, graceClock = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, desktopRuntime = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null, stepLoop = null, spokeAt = null, classifyConfirm = null, graceClock = null, onAnswered = null, dictationClock = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick).
   const stopTask = (t, note, opts) => {
@@ -467,7 +481,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   };
   const fastLine = (r) => (r?.ok ? `${r.line} Say only that, in a few words.` : `That didn't work: ${String(r?.error || 'no answer').replace(/[.!]+$/, '')}. Say so in a few words.`);
   const toDesktop = (ask) => {
-    if (ask.scan) tell(`If the person isn't talking, say exactly this now, once, and nothing more: "${SCAN_LINE}"`, { source: 'desktop-scan', priority: 3, said: SCAN_LINE, event: `desktop-scan:${Date.now()}`, ack: true, stale: () => false });
+    if (ask.scan) tell(sayLine(SCAN_LINE, { ifQuiet: true }), { source: 'desktop-scan', priority: 3, said: SCAN_LINE, event: `desktop-scan:${Date.now()}`, ack: true, stale: () => false });
     desk = { at: Date.now(), went: Promise.resolve(nav('desktop', ask)).catch(() => null) };
     log?.({ intent: 'desktop', local: true, scan: Boolean(ask.scan) });
     return desk.went;
@@ -875,7 +889,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     graceHeard = heardNow;
     const started = graceNow();
     try {
-      tell?.(`Say exactly this now, once, and nothing more: "${said}"`, { source: 'grace', priority: 2, said, event: `grace:${started}` });
+      tell?.(sayLine(said), { source: 'grace', priority: 2, said, line: said, event: `grace:${started}` });
       // Until the line has played and GRACE_TAIL_MS of quiet after it; at most about its length, spoken.
       const cap = started + Math.min(GRACE_MOST_MS, GRACE_START_MS + said.split(/\s+/).length * GRACE_WORD_MS);
       let spoke = false;
@@ -901,6 +915,68 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     log?.({ intent: 'grace_check', choice: choice || 'failed' });
     return choice ? { choice, words } : { choice: 'failed', words };
   }
+  /* A dictation ("type the following"): the words heard from its opening until DICTATION_PAUSE_MS of quiet are its
+     text (at most DICTATION_MOST_MS waiting for the first). Memory only, never logged. */
+  const dictNow = dictationClock?.now ?? (() => Date.now());
+  const dictTimer = dictationClock?.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const dictClear = dictationClock?.clearTimer ?? ((t) => clearTimeout(t));
+  let dictation = null;
+  // The last dictation's text and when it ended: the voice's hand-over of the same words comes a moment later.
+  let dictated = null;
+  // The app of a watching run let go for a new request: that request's run starts there unless it names another.
+  let watchedApp = null;
+  const lastApp = () => (watchedApp && Date.now() - watchedApp.at < OBJECTIVE_MS ? watchedApp.app : '');
+  // The step loop's own lines just handed back (spokenAsIs).
+  const asIsLines = new Set();
+  const asIs = (going) => Promise.resolve(going).then((line) => {
+    if (typeof line === 'string' && line.trim()) asIsLines.add(line.trim());
+    if (asIsLines.size > 8) asIsLines.delete(asIsLines.values().next().value);
+    return line;
+  });
+  // What the person said lately, with when: a dictation's first words may come before it opens.
+  const heardLately = [];
+  function dictate(goal) {
+    if (dictation) dictation.end();
+    const started = dictNow();
+    const opener = squashed(goal);
+    return new Promise((resolve) => {
+      const d = { parts: [], timer: null };
+      d.end = () => {
+        dictClear(d.timer);
+        if (dictation === d) dictation = null;
+        const said = d.parts.join(' ').replace(/\s+/g, ' ').trim();
+        dictated = { text: said, at: dictNow() };
+        resolve(said);
+      };
+      d.add = (text) => { d.parts.push(text); dictClear(d.timer); d.timer = dictTimer(d.end, DICTATION_PAUSE_MS); };
+      dictation = d;
+      // Said between the opener and now, and not the opener itself.
+      for (const h of heardLately) if (started - h.at < DICTATION_PAUSE_MS && !opener.includes(squashed(h.text))) d.add(h.text);
+      if (!d.parts.length) d.timer = dictTimer(d.end, DICTATION_MOST_MS);
+      log?.({ intent: 'dictation_open', local: true });
+    });
+  }
+  /** Words heard while a dictation is open: its text, and nothing else's. The voice's hand-over of the same words
+   * (`handedOver`), during it or just after, adds nothing. */
+  const tookForDictation = (said, { handedOver = false } = {}) => {
+    const words = squashed(said);
+    if (!dictation) return Boolean(handedOver && words && dictated && dictNow() - dictated.at < DICTATION_ECHO_MS && squashed(dictated.text).includes(words));
+    if (words && !squashed(dictation.parts.join(' ')).includes(words) && !handedOver) dictation.add(said);
+    return true;
+  };
+  /* The person's words before this request (the request named "what I just said"): the last request before it, and
+     what it dictated after its opener when it said one in the same breath. */
+  function saidBefore(goal) {
+    const now = squashed(goal);
+    for (let i = requests.length - 1; i >= 0; i -= 1) {
+      const t = requests[i].text;
+      if (Date.now() - requests[i].at > OBJECTIVE_MS) break;
+      if (!t || squashed(t) === now || asksWhatWasSaid(t)) continue;
+      const m = AFTER_OPENER.exec(t);
+      return (m ? t.slice(m.index + m[0].length) : t).trim();
+    }
+    return '';
+  }
   /** Words heard while a grace line plays: the grace's, and nothing else's. */
   const tookForGrace = (said) => {
     if (!graceHeard) return false;
@@ -925,13 +1001,25 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     confirmGrace,
     /** Whether these words are a new request rather than something about the open run. */
     startsNew: (text, app = '') => startsNew(text, app),
+    /** Whether operate_computer's answer is the run's own line, said as it is: no operator round after it (the owner:
+     * "Done. Want me to send it?" waited ~2.6 s on one). Once per line. */
+    spokenAsIs(result) {
+      const line = typeof result === 'string' ? result.trim() : '';
+      if (!line || !asIsLines.has(line)) return false;
+      asIsLines.delete(line);
+      return true;
+    },
+    /** When typing into a field that sends last finished, once (the dev log's typed_to_speech_ms), else 0. */
+    typedAt: () => stepLoop?.typedAt?.() || 0,
     /** Whether the computer run waits on the person's yes (what it asks about is not done). */
     waitingOnYes: () => Boolean(stepLoop?.parked?.()),
     /** Whether these words belong to the computer run open now (working, waiting on its question, or just sent): a
      * yes, a send, Return, or a word about whether it sent. They go to the run, never to Anton or another tool. */
     owns(text) {
-      if (!stepLoop?.open?.() || isActive(task)) return false;
       const words = String(text || '').trim();
+      // A dictation's opener, or words said while one is open: the computer's, no model picks a tool for them.
+      if (stepLoop && !isActive(task) && (dictation || opensDictation(words) || tookForDictation(words, { handedOver: true }))) return true;
+      if (!stepLoop?.open?.() || isActive(task)) return false;
       if (startsNew(words)) return false;
       // "Thank you", "Great", "OK" after a run sent (smoke test 8): the voice answers them; a run takes none of them
       // unless it's working or waiting on its question.
@@ -939,12 +1027,21 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // Waiting on its question ("Want me to send it?", "Send … to the terminal?"): a reply that holds it off, changes
       // it or says more than a bare yes is the run's too (smoke test 7; the review of #2127), asked again from there.
       if ((stepLoop.asksToSend?.() || stepLoop.parked()) && words) return true;
+      // Only watching its send (the owner's 05:53 call: "Can you type the following as well? …" got "Nothing new
+      // since."): only a word about that send is its; anything else is a request of its own.
+      if (stepLoop.watching?.()) return RUN_WORDS.test(words);
       return confirmReply(words) === 'yes' || isBareAck(words) || RUN_WORDS.test(words);
     },
     /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */
     noteRequest(text) {
       const t = String(text || '').trim().slice(0, 2000);
       if (!t) return;
+      // A new request ends a run that only watches its send, quietly (its report never said): a word about the send
+      // ("did it send?") or a pleasantry leaves it.
+      if (stepLoop?.watching?.() && !RUN_WORDS.test(t) && !isReaction(t) && !dictation) {
+        watchedApp = { app: stepLoop.openApp?.() || '', at: Date.now() };
+        stepLoop.letGo?.();
+      }
       requests.push({ text: t, at: Date.now() });
       if (requests.length > 6) requests.shift();
     },
@@ -990,6 +1087,25 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         const text = withInputs(goal, inputs);
         // Said while a yes's grace line plays: the grace reads it (the voice may hand it over too).
         if (tookForGrace(String(goal || '').trim())) return narrated('');
+        // Said while a dictation is open: its text (the voice hands the words over too).
+        if (tookForDictation(String(goal || '').trim(), { handedOver: true })) return narrated('');
+        // "Type the following": the next words until a pause are the text; nothing is asked first.
+        if (opensDictation(goal) && !String(inputs && Object.values(inputs).join('') || '').trim()) {
+          const runApp = app || stepLoop.openApp?.() || lastApp();
+          return dictate(goal).then((said) => {
+            if (!said) return DICTATION_EMPTY;
+            log?.({ intent: 'dictation_done', local: true });
+            return asIs(stepLoop.run(withInputs(goal, { text: said }), { app: runApp }));
+          });
+        }
+        // "Type what I just said": the person's words before this request go with it as the text.
+        if (asksWhatWasSaid(goal)) {
+          const before = saidBefore(goal);
+          if (before) {
+            log?.({ intent: 'step_loop_said_before', local: true });
+            return asIs(stepLoop.run(withInputs(text, { text: before }), { app: app || stepLoop.openApp?.() || lastApp() }));
+          }
+        }
         // Cowork itself (this app, by its name): never a computer run, never "which window" (smoke test 5). Its own
         // work (connectors, widgets, settings) goes back to the operator, which routes it; a bring-up shows Cowork.
         if (namesCowork(app, goal)) {
@@ -1001,7 +1117,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         // its send: an open run takes only what is about it (smoke tests 5 and 6).
         if (startsNew(text, app)) {
           log?.({ intent: 'step_loop_new', local: true });
-          return stepLoop.run(text, { app: app || stepLoop.openApp?.() || '' });
+          return asIs(stepLoop.run(text, { app: app || stepLoop.openApp?.() || lastApp() }));
         }
         if (stepLoop.running()) {
           // A yes before the question (smoke test 4: "Send it" while the text was typed) answers the send it asks
@@ -1010,7 +1126,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           else stepLoop.correct(text);
           return narrated('Going on with that.');
         }
-        if (stepLoop.parked()) return stepLoop.answer(text).then((line) => line ?? 'Going on with that.');
+        if (stepLoop.parked()) return asIs(stepLoop.answer(text).then((line) => line ?? 'Going on with that.'));
         // A run that sent and said what happened: the next words go on with it, its goal kept.
         if (stepLoop.continues?.()) {
           // A pleasantry after a send ("Thank you") is no word about it: the run stays as it is, its report its own.
@@ -1018,7 +1134,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
             log?.({ intent: 'step_loop_reaction', local: true, sent: true });
             return 'Nothing is waiting on that. Answer in a few words.';
           }
-          return stepLoop.resume(text);
+          // Only a word about its send goes on with a run that watches it; anything else is a run of its own (the
+          // owner's 05:55 call: a new request got the old watch's report back as its answer).
+          if (RUN_WORDS.test(String(goal || '').trim())) return asIs(stepLoop.resume(text));
+          const runApp = app || stepLoop.openApp?.() || lastApp();
+          stepLoop.letGo?.();
+          log?.({ intent: 'step_loop_new', local: true, watched: true });
+          return asIs(stepLoop.run(text, { app: runApp }));
         }
         // Simple mode: words that steer toward the question still open ("Yes, if you scroll down") go on with its run,
         // or start one for that question with them as its correction; the question stays the goal until answered.
@@ -1032,11 +1154,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         }
         // A reaction ("Yeah", "Great", "Are you sure?") goes on with the run that just stopped short, else is no goal.
         if (isReaction(goal)) {
-          if (stepLoop.resumable?.()) return stepLoop.resume(text);
+          if (stepLoop.resumable?.()) return asIs(stepLoop.resume(text));
           log?.({ intent: 'step_loop_reaction', local: true });
           return 'Nothing is waiting on that. Answer in a few words.';
         }
-        return stepLoop.run(text, { app: app || '' });
+        return asIs(stepLoop.run(text, { app: app || lastApp() }));
       }
       if (plan && desktopRuntime?.() && !isActive(task)) {
         const text = withInputs(goal, inputs);
@@ -1269,6 +1391,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (!said) return Promise.resolve({ tool: null });
       noteSpoken(said, true);
       if (tookForGrace(said)) { log?.({ intent: 'grace_heard', local: true }); return Promise.resolve({ tool: null }); }
+      heardLately.push({ text: said, at: dictNow() });
+      if (heardLately.length > 8) heardLately.shift();
+      if (tookForDictation(said)) return Promise.resolve({ tool: null });
       // The step loop's late report keeps short once the person has moved on.
       stepLoop?.noteHeard?.();
       // P4: the conversation on the store (on the desktop): what the person said, for the planner and the feed.
@@ -1341,6 +1466,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // and its failure answered the yes meant for the run's question).
       if (stepLoop && !isActive(task) && (stepLoop.parked() || stepLoop.running())) {
         log?.({ intent: 'held_for_loop', local: true, parked: Boolean(stepLoop.parked()) });
+        // Their words answer the run's question: it isn't asked again, queued or owed (the owner's 05:50 call).
+        if (stepLoop.parked()) onAnswered?.();
         return Promise.resolve({ tool: null });
       }
       const ask = !isActive(task) ? desktopAsk(said) : null;
@@ -1374,7 +1501,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           if (verdict?.tool === 'switch_to' && working.get().objective.app) movedTo(String(working.get().objective.app));
           // ENG-5836 (the owner's 17:03 call): an answer to the task's question is answered out loud, even when
           // GPT-Live hands nothing over; an acknowledgement, so it drops if the call just said one.
-          if (verdict?.tool === 'append_to_objective') tell?.(`If the person isn't talking, say exactly this now, once, and nothing more: "${HELP_TAKEN_LINE}"`, { source: 'task-help', priority: 2, said: HELP_TAKEN_LINE, ack: true, event: `${working.get().id}:help:${Date.now()}`, stale: () => !isActive(working) });
+          if (verdict?.tool === 'append_to_objective') tell?.(sayLine(HELP_TAKEN_LINE, { ifQuiet: true }), { source: 'task-help', priority: 2, said: HELP_TAKEN_LINE, ack: true, event: `${working.get().id}:help:${Date.now()}`, stale: () => !isActive(working) });
           return verdict?.tool ? verdict : moved || verdict;
         }));
       routings.push({ at: Date.now(), said, used: false, result: routed.catch(() => ({ tool: null })) });

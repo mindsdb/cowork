@@ -83,7 +83,7 @@ export const asksPerson = (result) => /\?["'”’)\s]*$|\bSay yes to go ahead\.
 
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
-  filler = '', say = null, onRound = null, onCall = null, owns = null, antonAsking = null, canOperate = null,
+  filler = '', say = null, onRound = null, onCall = null, owns = null, antonAsking = null, canOperate = null, asIs = null,
 }) {
   // GPT-Live's own line as it handed the request over ("One moment"): the
   // operator sees it as said, so its answer doesn't say it again. It goes
@@ -221,6 +221,9 @@ export async function runOperator({
       if (typeof result === 'string' && result.trim()) lastResult = result.trim();
       if (typeof result === 'string' && asksPerson(result)) asked.set(call.name, result.trim());
       if (hangUpNow) return settle('');
+      // A line the action says as it is ("Done. Want me to send it?", the computer run's answer): said now, with no
+      // round after it to compose it again (the owner: ~2.6 s between the typing and the question).
+      if (typeof result === 'string' && result.trim() && asIs?.(call.name, result)) return settle(result.trim());
     }
     // A call the server made by rule ("srv-<n>", draft.13): a compound request's computer part, whose result the
     // server's next round hands to Anton. That round still comes, narrated or not.

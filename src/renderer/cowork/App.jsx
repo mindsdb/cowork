@@ -245,7 +245,8 @@ import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
 import { createStepTurns } from './lib/voice/stepTurn';
-import { createStepLoop } from './lib/voice/stepLoop';
+import { SEND_ASK, createStepLoop } from './lib/voice/stepLoop';
+import { sayLine } from './lib/voice/speechArbiter';
 import { createAimThinking } from './lib/voice/aimThinking';
 import { getAskBefore } from './lib/voice/computerAskPrefs';
 import {
@@ -1001,7 +1002,10 @@ function AppCore() {
     },
     // The speech arbiter's starts, cuts (by whom) and drops (dev: the console, and voice-turns.jsonl).
     // Dev also: every item with its words, and what the call said and heard (voice-text.jsonl, the voice test harness).
-    onSpeechLog: import.meta.env?.DEV ? (speech) => {
+    onSpeechLog: import.meta.env?.DEV ? (said) => {
+      // The run's question after typing: how long from the keys in to its line starting (the owner's target: 500 ms).
+      const typedAt = said.event === 'speech_start' && said.said === SEND_ASK ? computerTasksRef.current?.typedAt?.() || 0 : 0;
+      const speech = typedAt ? { ...said, typed_to_speech_ms: Date.now() - typedAt } : said;
       sendDevText(host.computerNav, speech.event, speech);
       if (DEV_TEXT_ONLY.has(speech.event)) return;
       console.debug('[voice] speech', speech);
@@ -1034,11 +1038,15 @@ function AppCore() {
          spoken as it runs, through the arbiter as a line it owes (never dropped as progress). */
       stepLoop: host.voiceLoop ? createStepLoop({
         nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext), os: host.computerOs() === 'win32' ? 'win' : 'mac', api: host.voiceComputerApi, decider: host.voiceDecider,
-        say: (line) => callNeedsSeenRef.current.voiceCall?.tell(`Say exactly this now, once, and nothing more: "${line}"`, { source: 'step-loop', priority: 2, said: line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}` }),
+        // `background`: a report the run makes on its own (a watched send's reply): it waits for the floor and drops once
+        // a newer request is made (useVoiceCall's tell); `stale`: the run let it go.
+        say: (line, { background = false, stale = null } = {}) => callNeedsSeenRef.current.voiceCall?.tell(sayLine(line), { source: 'step-loop', priority: 2, said: line, line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}`, ...(background ? { background: true } : {}), ...(stale ? { stale } : {}) }),
         log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
         // A yes's grace: "OK, sending it." said, the words heard while it plays read, before the step runs.
         grace: (asked) => computerTasksRef.current?.confirmGrace(asked) ?? { choice: 'failed' },
       }) : null,
+      // The person's words answered the run's question: the call never asks it again (the owner's 05:50 call).
+      onAnswered: () => callNeedsSeenRef.current.voiceCall?.answered?.(),
       // When the voice last spoke, and the quick check of words said after a yes (POST /voice/v2/confirm).
       spokeAt: () => callNeedsSeenRef.current.voiceCall?.spokeAt?.() ?? 0,
       classifyConfirm: (body) => voiceV2('confirm', body),
@@ -1048,7 +1056,7 @@ function AppCore() {
         nav: (op, args) => host.computerNav(op, args), step: aimThinking(voiceStep), os: host.computerOs() === 'win32' ? 'win' : 'mac', callSince: () => callStartRef.current,
         // A consult and a compose (the consult route) think on the action orb too.
         consult: aimThinking((body) => voiceConsult(body)), consultOutcome: voiceConsultOutcome,
-        say: (line) => callNeedsSeenRef.current.voiceCall?.tell(`Say exactly this now, once, and nothing more: "${line}"`, { source: 'step-consult', priority: 2, said: line, ack: true, ackWithin: 1500, event: `step-consult:${Date.now()}` }),
+        say: (line) => callNeedsSeenRef.current.voiceCall?.tell(sayLine(line), { source: 'step-consult', priority: 2, said: line, line, ack: true, ackWithin: 1500, event: `step-consult:${Date.now()}` }),
         log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
       }) : null,
       // Jev deciding: the action orb thinks.
@@ -6376,6 +6384,8 @@ function AppCore() {
     say,
     // Words for the computer run open now go to it, never to a tool the model picks (smoke test 4).
     owns: (words) => computerTasksRef.current?.owns?.(words) === true,
+    // The computer run's own line comes back said as it is: no operator round to compose it again.
+    asIs: (name, result) => name === 'operate_computer' && computerTasksRef.current?.spokenAsIs?.(result) === true,
     // The voice loop is on (COWORK_VOICE_LOOP) and the computer can be used now (desktop, Computer control on and
     // allowed): only then is an unbacked screen claim handed to it; otherwise the operator's words are said as they are.
     canOperate: () => host.voiceLoop && host.computerScreenReady() === true,
