@@ -352,6 +352,8 @@ for (const width of [WIDE, SPLIT]) {
 for (const width of [WIDE, SPLIT]) {
   for (const tab of ['open', 'done']) {
     test(`the Work items list's ${tab} rows in a ${width}px pane show each time whole`, async ({ page }) => {
+      /* 7 AM in New York, so an item added 20 minutes ago was added today. */
+      await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
       await open(page, `work&tab=${tab}`, width);
       await shot(page, `work-${tab}-${width}`);
       const times = page.locator('.factory-work-row .factory-row__time');
