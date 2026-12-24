@@ -471,6 +471,18 @@ describe('PR tests', () => {
     expect(suite['mobile-smoke'].needs).toEqual(['mobile-changes']);
   });
 
+  it('builds an image on a push to a PR into factory-m0 only with deploy', () => {
+    // Another PR's preview can use the image, so a PR into any other branch builds without a label.
+    expect(pipeline['build-deploy'].if!.replace(/\s+/g, ' ')).toContain(
+      "github.event.pull_request.head.repo.full_name == github.repository && " +
+      "github.head_ref != 'staging' && github.head_ref != 'main' && " +
+      "(github.event.action != 'labeled' && github.event.action != 'unlabeled' && " +
+      "(github.base_ref != 'factory-m0' || " +
+      "contains(github.event.pull_request.labels.*.name, 'deploy')) || " +
+      "github.event.action == 'labeled' && (github.event.label.name == 'deploy' || ",
+    );
+  });
+
   it('rebuilds and redeploys the PR environment when redeploy joins deploy', () => {
     expect(pipeline['build-deploy'].if).toContain(
       "github.event.action == 'labeled' && (github.event.label.name == 'deploy' || " +
