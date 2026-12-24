@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { openMore } from '../asks/askRowsTesting';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import type { TraySendRow } from '../../../../shared/factory-contract';
@@ -343,6 +344,11 @@ describe('passage comments and replies in the Library margin', () => {
     expect(await screen.findByRole('alert')).toBeVisible();
     rerender(reader(tray({ ...api, rows: [{ ...comment }] }), 'Different', 4));
     expect(api.change).toHaveBeenCalledTimes(1);
+    const item = (await openMore()).getByRole('menuitem', { name: /^Select new text/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('Select new textRetry first, then select new text.');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     fireEvent.click(button('Retry'));
     await waitFor(() => expect(api.change).toHaveBeenCalledTimes(2));
     const lost: LibraryThread = { ...comment, state: 'orphaned', revision: 2 };

@@ -4,6 +4,8 @@ import { expect, it, vi } from 'vitest';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { ToastProvider } from '../../components/ui/Toast';
 import { factoryLaunch } from '../../../platform/host';
+import { agent, snapshot } from '../inbox/inboxFixtures';
+import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { WorkspaceLayout } from './workspaceModel';
 import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
@@ -26,11 +28,11 @@ const next: HostedAgentInfo = {
 const auth = { id: 'auth', name: 'Auth' };
 const steps = (layout: WorkspaceLayout, key = layout.activeTab) =>
   layout.tabs.find(tab => tab.key === key)!.history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
-function mount(enabled = true) {
+function mount(enabled = true, listed: InboxSnapshot | null = null) {
   return renderHook(() => {
     const tabs = useWorkspaceTabs('account');
     const inbox = useFactoryInbox({ enabled: false, storeKey: 'account', onOpen: () => {} });
-    const items = useWorkspaceItems('account', tabs, inbox, null, true, enabled, () => {});
+    const items = useWorkspaceItems('account', tabs, listed ? { ...inbox, load: { ...inbox.load, snapshot: listed } } : inbox, null, true, enabled, () => {});
     return { tabs, items };
   }, { wrapper: ToastProvider });
 }
@@ -116,6 +118,16 @@ it('names an agent after its receipt and its work item, and a coordinator under 
   }
 });
 
+it.each<[string, Partial<InboxAgent>, string]>([
+  ['pauses', { group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' }, 'accent'],
+  ['ended its turn before its note', { group: 'idle', state: 'idle', line_code: 'stop_wrap_up_unfinished' }, 'accent'],
+  ['paused', { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' }, 'muted'],
+  ['stopped', { group: 'stopped', state: 'stopped', line_code: 'stopped' }, 'muted'],
+])("gives an agent's tab its tone while the agent %s", (_name, fields, tone) => {
+  const { result } = mount(true, snapshot({ sessions: [agent('build', null, fields)] }));
+  expect(result.current.items.describe({ kind: 'agent', id: 'build' }).tone).toBe(tone);
+});
+
 it("gives a page the icon of its kind once it reports one, and a work item its page icon", () => {
   const { result } = mount();
   const finding = { kind: 'page' as const, id: 'f' };
@@ -130,6 +142,15 @@ it("gives a page the icon of its kind once it reports one, and a work item its p
   /* A kind in no Library group has no icon of its own. */
   expect(result.current.items.describe(note)).toEqual({ title: 'Loose note', row: 'library' });
   expect(result.current.items.describe({ kind: 'workItem', id: '12' })).toMatchObject({ icon: WorkItemGlyph });
+});
+
+it("names a page's work item from its opener until the page reports", () => {
+  const { result } = mount();
+  const finding = { kind: 'page' as const, id: 'f', workItemId: '12', workItemTitle: 'Fix login' };
+  act(() => result.current.tabs.open(finding));
+  expect(result.current.items.describe(finding).workItem).toEqual({ id: '12', title: 'Fix login' });
+  act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix the login' }, kind: 'findings' }));
+  expect(result.current.items.describe(finding).workItem).toEqual({ id: '12', title: 'Fix the login' });
 });
 
 /* The project, not the Library, comes first for a page with no work item,

@@ -421,10 +421,10 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
             </ListGroup>;
           })}
           {(filter === 'all' || filter === 'personal') && personal.length > 0 && (
-            <ListGroup title={groupTitle(t('skills.origin.personal'))} description={t('skills.view.personalDescription')} meta={personal.length}>{rows(personal)}</ListGroup>
+            <ListGroup title={groupTitle(t('skills.origin.personal'))} meta={personal.length}>{rows(personal)}</ListGroup>
           )}
           {(filter === 'all' || filter === 'built_in') && builtIn.length > 0 && (
-            <ListGroup title={groupTitle('MindsHub')} description={t('skills.view.builtInDescription')} meta={builtIn.length}>{rows(builtIn)}</ListGroup>
+            <ListGroup title={groupTitle('MindsHub')} meta={builtIn.length}>{rows(builtIn)}</ListGroup>
           )}
         </CollectionState>
       </div>

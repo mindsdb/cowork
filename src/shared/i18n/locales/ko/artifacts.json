@@ -617,7 +617,6 @@
     "allModels": "모든 모델",
     "newComparison": "새 비교",
     "historyTitle": "비교",
-    "historySubtitle": "지난 모델 비교를 확인하세요.",
     "search": "프롬프트 및 모델 검색",
     "modelFilter": "모델",
     "openComparison": "비교 열기: {title}",

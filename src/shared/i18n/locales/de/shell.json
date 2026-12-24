@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "Anzeigeeinstellungen",
-    "subtitle": "Design und Stil – sofort übernommen",
-    "subtitleThemeOnly": "Design – sofort übernommen",
     "theme": "Design",
     "light": "Hell",
     "dark": "Dunkel",
@@ -424,7 +422,6 @@
     "closeCreateMenu": "Erstellen-Menü schließen",
     "createNew": "Neu erstellen",
     "chat": "Neuer Chat",
-    "chatSubtitle": "Eine neue Unterhaltung beginnen",
     "noProjects": "Noch keine Projekte.",
     "tapToStart": "Tippen, um einen Chat zu beginnen",
     "taskCount": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
@@ -449,7 +446,6 @@
       "project": "Projekt"
     },
     "allProjects": "Alle Projekte",
-    "subtitle": "Alle Unterhaltungen aus allen Projekten. Sortieren, filtern und direkt weitermachen.",
     "searchPlaceholder": "Aufgaben durchsuchen",
     "countFiltered": "{shown} von {total} Aufgaben",
     "noMatch": "Keine Aufgaben entsprechen diesen Filtern.",
@@ -468,7 +464,6 @@
       "startFree": "Kostenlos starten",
       "bodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
     },
-    "handoffHint": "Bearbeiten Sie diesen Prompt und senden Sie ihn, wenn Sie bereit sind.",
     "siteExampleHint": "Dieses Beispiel ist startbereit. Klicken Sie auf „Senden“, ganz ohne Datei oder verbundenes Konto.",
     "signupWelcome": {
       "fromDesktop": "Ihr Konto ist bereit. Legen Sie hier im Browser los, oder öffnen Sie die {product}-Desktop-App und melden Sie sich dort an.",

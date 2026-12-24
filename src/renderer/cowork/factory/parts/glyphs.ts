@@ -111,6 +111,12 @@ export const StopGlyph = createLucideIcon('factory-stop', [
   ['rect', { x: '5', y: '5', width: '14', height: '14', rx: '2', key: 'square' }],
 ]);
 
+/* Paused's time: two bars as tall as the stop square. */
+export const PauseGlyph = createLucideIcon('factory-pause', [
+  ['rect', { x: '5', y: '5', width: '4', height: '14', rx: '1', key: 'left' }],
+  ['rect', { x: '15', y: '5', width: '4', height: '14', rx: '1', key: 'right' }],
+]);
+
 /* A due date's time: the calendar whose page runs from y 4 to 22. */
 export const CalendarGlyph = createLucideIcon('factory-calendar', [
   ['rect', { x: '3', y: '4', width: '18', height: '18', rx: '2', key: 'page' }],

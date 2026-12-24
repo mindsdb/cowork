@@ -155,7 +155,6 @@
     "shareCreateFailed": "Compétence créée, mais elle n’a pas pu être partagée : {reason}. Vous pouvez la partager depuis le menu de la compétence.",
     "editTitle": "Modifier la compétence",
     "addTitle": "Ajouter une compétence",
-    "subtitle": "Saisissez un nom, une description et des instructions pour la compétence.",
     "ownSharedChangeNote": "Elle est partagée : vos modifications s’appliqueront à toutes les personnes concernées dès leur prochaine réponse.",
     "label": "Libellé",
     "description": "Description",
@@ -192,14 +191,12 @@
       "noPermission": "Vous n’êtes pas autorisé à activer ou désactiver cette compétence.",
       "ownSharedHint": "{label}. L’activer ou la désactiver s’applique à toutes les personnes avec qui elle est partagée."
     },
-    "updatedAge": "Mise à jour {age}",
     "replacedRowName": "{name}, {line}",
     "sharedBy": "Partagée par {email}",
     "sharedByPrefix": "Partagée par {email}. ",
     "upload": {
       "failed": "Impossible d’importer la compétence.",
       "title": "Importer des fichiers de compétence",
-      "subtitle": "Importez un fichier .md ou .skill pour ajouter une compétence.",
       "sizeKb": "{size} KB",
       "dropHint": "Glissez-déposez ou cliquez pour importer",
       "requirements": "Exigences relatives aux fichiers",
@@ -396,7 +393,6 @@
     "secretSaved": "•••••••• enregistré",
     "sharepoint": {
       "title": "Clé et sites",
-      "intro": "Modifiez la clé de l’application ou les sites que cette connexion peut lire. {product} vérifie la clé auprès de Microsoft avant l’enregistrement.",
       "edit": "Modifier la clé et les sites"
     },
     "toolAccess": {
@@ -707,8 +703,7 @@
     "formCrashed": "Le panneau du formulaire a planté :",
     "theProvider": "le fournisseur",
     "hero": {
-      "authorize": "Autoriser avec {provider}",
-      "helper": "Ouvre l’autorisation {provider} dans votre navigateur : un clic suffit pour connecter."
+      "authorize": "Autoriser avec {provider}"
     },
     "howToLink": "Comment faire ?",
     "pending": {
@@ -842,9 +837,7 @@
     "title": "Ajouter un serveur MCP",
     "subtitle": "Quand le serveur demande une connexion, vous vous connectez sur sa propre page de connexion.",
     "name": "Nom",
-    "nameHelp": "Le nom de cette connexion dans Anton.",
     "url": "URL du serveur",
-    "urlHelp": "L'adresse https du serveur.",
     "advanced": "Avancé",
     "clientId": "ID client",
     "clientIdHelp": "Seulement pour un serveur qui n'enregistre pas les applications lui-même.",

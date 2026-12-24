@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "Display Settings",
-    "subtitle": "Theme and style — applied live",
-    "subtitleThemeOnly": "Theme — applied live",
     "theme": "Theme",
     "light": "Light",
     "dark": "Dark",
@@ -424,7 +422,6 @@
     "closeCreateMenu": "Close create menu",
     "createNew": "Create new",
     "chat": "New Chat",
-    "chatSubtitle": "Start a new conversation",
     "noProjects": "No projects yet.",
     "tapToStart": "Tap to start chatting",
     "taskCount": "{count, plural, one {# task} other {# tasks}}",
@@ -449,7 +446,6 @@
       "project": "Project"
     },
     "allProjects": "All projects",
-    "subtitle": "Every conversation across every project. Sort, filter, and jump straight in.",
     "searchPlaceholder": "Search tasks",
     "countFiltered": "{shown} of {total} tasks",
     "noMatch": "No tasks match these filters.",
@@ -468,7 +464,6 @@
       "startFree": "Start for free",
       "bodyMobile": "Connect your own provider in Settings."
     },
-    "handoffHint": "Edit this prompt, then send when you're ready.",
     "siteExampleHint": "This example is ready to run. Press Send, no file or account to connect.",
     "signupWelcome": {
       "fromDesktop": "Your account is ready. Start here in the browser, or open the {product} Desktop app and sign in there.",

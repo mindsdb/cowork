@@ -7,7 +7,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
 import { AskCardsInFull } from './askCardsInFull';
-import { openDetails, pickMore } from './askRowsTesting';
+import { openDetails, openMore, pickMore } from './askRowsTesting';
 import type { FactoryAsk, KeptAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { agent, keptAsk, snapshot } from '../inbox/inboxFixtures';
@@ -257,6 +257,15 @@ describe('a kept card', () => {
     expect(answerKept).not.toHaveBeenCalled();
   });
 
+  it('says in the ⋯ menu that Dismiss waits while another answer goes out', async () => {
+    answerKept.mockReturnValue(new Promise(() => {}));
+    card(keptAsk('kept-q'));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    const item = (await openMore()).getByRole('menuitem', { name: /^Dismiss/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('DismissWaits for the last action to finish.');
+  });
+
   it('reads Sent while its line waits, says why, and still offers Dismiss', () => {
     card(keptAsk('kept-q', { send_hold: 'needs_you' }, { sent_at: '2026-12-16T19:30:00Z' }));
     expect(screen.getByText('Cut-off request · question · build-7 · CSV export · Sent')).toBeVisible();
@@ -317,7 +326,7 @@ describe('a kept card', () => {
     });
 
     it.each([
-      ['agent_stopped', 'This agent is stopped. Send it a message in its Chat to resume it, then try again.'],
+      ['agent_stopped', 'This agent is paused or stopped. Send it a message in its Chat to resume it, then try again.'],
       ['folder_moved', 'Another agent has this agent’s folder. Open this agent’s Chat to take the folder back, then try again.'],
       ['queue_full', 'This agent’s message queue is full. Try again once it has room.'],
       ['line_not_sent', 'Cowork could not send your answer.'],

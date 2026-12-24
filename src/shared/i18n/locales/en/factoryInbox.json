@@ -325,6 +325,11 @@
     "sent_back": "Sent back",
     "not_started": "Not started"
   },
+  "agentStates": {
+    "pausing": "Pausing",
+    "paused": "Paused",
+    "pausedOrStopped": "Paused or stopped"
+  },
   "prStates": {
     "draft": "draft",
     "open": "open",
@@ -520,8 +525,11 @@
       "started": "{agent} started",
       "finished": "{agent} finished",
       "stopped": "{agent} stopped",
+      "paused": "{agent} paused",
       "youStopped": "You stopped {agent}",
+      "youPaused": "You paused {agent}",
       "youStoppedAnAgent": "You stopped an agent",
+      "youPausedAnAgent": "You paused an agent",
       "endedWithoutHandoff": "{agent} ended without a hand-off",
       "wrote": "{agent} wrote {title}",
       "description": "{agent} added a note to the description",

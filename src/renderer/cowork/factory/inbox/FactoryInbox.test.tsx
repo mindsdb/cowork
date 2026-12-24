@@ -1,5 +1,5 @@
 import { cleanup, act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { namedBy, openDetails, pickMore } from '../asks/askRowsTesting';
+import { namedBy, openDetails, openMore, pickMore } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,7 +100,7 @@ function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id =>
     <nav aria-label="Test sidebar">
       <button type="button" onClick={inbox.showList}>Inbox</button>
       {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
-      {openTodo && <button type="button" onClick={() => inbox.showAdded(openTodo)}>Open captured to-do</button>}
+      {openTodo && <button type="button" onClick={() => inbox.showAdded(openTodo, 'Captured to-do')}>Open captured to-do</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
         notificationsUnavailable={notificationsUnavailable} />}
       {sidebar && <InboxReconnectingLine stale={inbox.load.stale} />}
@@ -761,7 +761,7 @@ describe('the side bar', () => {
       ask('writing', { kind: 'coordinator_replace', project_id: 'p3', work_item_id: null, session_id: 'coord-3', opened_seq: 42, coordinator_writing: true }),
     ];
     state = snapshot({ open_asks: offers });
-    render(<Window target={{ kind: 'inbox', needsYou: true }} />);
+    render(<Window target={{ kind: 'inbox', needsYou: true }} onOpenPage={vi.fn()} />);
     await openStream();
     await userEvent.click(screen.getByRole('button', { name: 'Notification' }));
     const restart = within(requestRow(/^Restart the coordinator from its note\?/));
@@ -2316,7 +2316,7 @@ describe('Work items and the work item page', () => {
     expect(stage.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect((await openAnswers()).queryByRole('region', { name: /needs? you/ })).toBeNull();
     expect(answerCard('Run npm test?').getByRole('region', { name: 'Build 2 · Permission' })).toBeVisible();
-    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Stopped', 'Done']);
+    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Paused or stopped', 'Done']);
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
     expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
     expect(Array.from(agents[3].querySelectorAll('.factory-chip'), chip => chip.textContent))
@@ -2395,7 +2395,7 @@ it("opens the work item's page from its title in a Library page's Properties", a
   const title = within(properties).getByRole('button', { name: 'Fix login' });
   expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
-  expect(open).toHaveBeenCalledWith(workItemUuid(12));
+  expect(open).toHaveBeenCalledWith(workItemUuid(12), 'Fix login');
   expect(within(properties).getByText('Plan')).toBeVisible();
 });
 
@@ -3176,7 +3176,7 @@ describe("the coordinators' requests", () => {
     await waitFor(() => expect(row.getByRole('alert')).toHaveTextContent('The note changed. Check it and try again.'));
     expect(restart).not.toHaveBeenCalled();
     expect(row.getByText(/^Written by /)).toHaveTextContent(dayLabel(changed.written_at, Date.now(), 'en'));
-    expect(row.getByText('Changed since the stop')).toBeVisible();
+    expect(row.getByText('Changed since then')).toBeVisible();
     /* Restart now restarts from the note the row shows. */
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));
@@ -3199,6 +3199,25 @@ describe("the coordinators' requests", () => {
     expect(row.queryByRole('button', { name: 'Leave it stopped' })).toBeNull();
     await pickMore('Leave it stopped', requestRow(/^Restart the coordinator from its note\?/));
     await waitFor(() => expect(lifecycle).toHaveBeenLastCalledWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'restart', action: 'cancel' }));
+  });
+
+  it('says in the ⋯ menu that Leave it stopped waits for the stream to reconnect', async () => {
+    state = snapshot({ sessions: [coordinator('coord-1', 'p1', { state: 'stopped' })], open_asks: [
+      ask('restart', { kind: 'coordinator_restart', session_id: 'coord-1', opened_seq: 40 })] });
+    answering({ '/factory/coordinator?project_id=p1': () => json(restartRead(NOTE)) });
+    vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockImplementation(async () => stoppedAgent(NOTE) as never);
+    vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: false, reason: 'unsent_text', session_id: 'coord-1' });
+    render(<Window />);
+    await openStream();
+    const row = within(await findRequestRow(/^Restart the coordinator from its note\?/));
+    await row.findByText(/^Written by /);
+    await userEvent.click(row.getByRole('button', { name: 'Restart' }));
+    await row.findByRole('button', { name: 'Open Terminal' });
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    await waitFor(() => expect(row.getByRole('button', { name: 'Restart' })).toBeDisabled());
+    const menu = await openMore(requestRow(/^Restart the coordinator from its note\?/));
+    /* This window opens no pages, so the menu offers no Open its note. */
+    expect(menu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Leave it stoppedReconnecting to Cowork…']);
   });
 
   it('says that an action of the row failed, without a card to check', async () => {

@@ -39,7 +39,6 @@ import {
   skillOwnerEmail,
 } from '../lib/orgSharing';
 import { LOAD_STATUS } from '../lib/sharingContract';
-import { relativeAge } from '../lib/formatTime';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import {
   canUseSharedResource,
@@ -214,8 +213,8 @@ function ReplacedLine({ labels, onOpen }) {
 }
 
 /* A kit row: tile, name, one line of description, then a row of badges (its
-   Factory skill's layer, who it reaches, Always on, who shared it). Project
-   and last update sit at the right; the switch, Share and the overflow menu
+   Factory skill's layer, who it reaches, Always on, who shared it). The
+   project sits at the right; the switch, Share and the overflow menu
    after them. Share and the menu show on hover or focus, and always on a
    touch screen. `title` and `layer` come from skillRowTitle and
    skillRowLayer. A packaged built-in that the user's own copy or the
@@ -227,7 +226,6 @@ function ReplacedLine({ labels, onOpen }) {
    `onOpenTeam` is set, "Open the team’s", which opens the team skill. */
 function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, onClick, projects = [], capabilities = null, orgName = null, teams = [], actions = null, disabled = false, disabledForEveryone = false }) {
   const { t } = useTranslation('library');
-  const age = relativeAge(skill.updatedAt);
   // Project label, not slug (ENG-1676); unscoped skills apply everywhere.
   const project = projectLabelByName(projects, skill.projects?.[0] || skill.project);
   /* Sharing in MindsHub mode is on where `capabilities`
@@ -294,7 +292,6 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, 
       description={skill.description || skill.declarative?.slice(0, 120) || '—'}
       meta={sharedBy || author ? <span className="max-w-[240px] truncate" title={sharedBy || author}>{sharedBy ? t('skills.sharedBy', { email: sharedBy }) : author}</span> : undefined}
       context={project || t('skillDetail.allProjects')}
-      time={age ? t('skills.updatedAge', { age }) : undefined}
       onActivate={() => onClick(skill)}
       actions={actions}
     />
@@ -481,7 +478,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
 
   return (
     <Modal open={open} onClose={onClose} width="min(549px, 92vw)" labelledBy="upload-skill-title" dismissible={!busy}>
-      <ModalHeader id="upload-skill-title" title={t('skills.upload.title')} subtitle={t('skills.upload.subtitle')} onClose={onClose} />
+      <ModalHeader id="upload-skill-title" title={t('skills.upload.title')} onClose={onClose} />
       <ModalBody padding="20px">
         <div className="flex flex-col gap-4">
 

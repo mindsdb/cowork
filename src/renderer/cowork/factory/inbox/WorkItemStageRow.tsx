@@ -5,17 +5,17 @@
  * Plan, Build and Review are stages; the parts inside a stage are steps.
  * Its mode comes from stageRowView:
  *
- * - Working: "● Build · Code · Working" with Stop at the right, and nothing
+ * - Working: "● Build · Code · Working" with Pause at the right, and nothing
  *   else. Where the agent's skill declares steps, the step is a button that
  *   opens the list of every step (AllSteps).
  * - Asks: "● Build asks: <question>" with Answer, which opens that ask's
- *   card alone in a popover, and Stop at the right. The steps row sits under
+ *   card alone in a popover, and Pause at the right. The steps row sits under
  *   it, and its "Code · Needs you" step opens the same popover. While the
  *   popover is closed and the Chat tab shows, the card sits at the chat's
  *   end (`chatSlot`, StageAnswer). The question never shows inside or over
  *   the terminal. The work item's other open asks show under the row.
  * - Needs you, with no ask here (a prompt in the agent's terminal):
- *   "● Build · Code · Needs you" with Stop, over the steps.
+ *   "● Build · Code · Needs you" with Pause, over the steps.
  * - Stopped: "● Build · Code · Stopped" with Resume ⌘↵, over the steps.
  * - Ended without a hand-off: "● Review · Fix plan · Stopped", then "Review
  *   ended without a hand-off.", with the ended card's Run again ⌘↵ at the
@@ -24,13 +24,14 @@
  *   back" over the steps, with no action: the redo's row in the strip holds
  *   Start.
  * - Idle or ended: "● Build · Done" once the stage is done, else
- *   "● Build · Code · Stopped", over the steps.
+ *   "● Build · Code · Stopped", over the steps. An agent that waits outside
+ *   its turn, on a background task or a wait, still takes Pause here.
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
- *   line with its hand-off controls, "Revise plan · Stop here | Claude ·
- *   Opus 5.5 · High ▾ | Start build ⌘↵", which the host's cards (`answers`)
- *   draw there (StageLine), and its Sign-off step opens its Details. Where
+ *   line with its hand-off controls, "Revise plan, Claude · Opus 5.5 ·
+ *   High ▾ | Start build ⌘↵, ⋯", which the host's cards (`answers`) draw
+ *   there (StageLine), and its Sign-off step opens its Details. Where
  *   the line has no room for the folded steps and the controls, the
  *   controls wrap under it, at its end. Any other sign-off's row sits under
  *   the line, and its Sign-off step goes to that row.
@@ -48,13 +49,15 @@
  * at a line's start fold into one "✓ 7 steps Done 10:55 AM" chip, the last
  * one's time, that opens their list with each step's time. A skill can
  * declare more steps than the row has room for. A "12 steps" button then ends
- * the line and opens the list of every step, Sign-off included. Stop is the
- * Agents row's graceful stop (useStopRequests), which writes a note so the
- * stage can resume, and Resume is the note Resume (NoteResumeButton). Both
- * wait for a live Inbox stream. ⌘↵ in the row presses its Resume.
+ * the line and opens the list of every step, Sign-off included. Pause has
+ * the agent write a note on where it is, then rest, so the stage can resume,
+ * and while it pauses Stop takes Pause's place and ends it at once, as on
+ * the Agents row (agentButton, PauseStopButton). The stage's own word stays
+ * as it is meanwhile. Resume is the note Resume (NoteResumeButton). Each
+ * waits for a live Inbox stream. ⌘↵ in the row presses its Resume.
  */
 import { createPortal } from 'react-dom';
-import { useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { firstAgentFor, type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
@@ -62,14 +65,13 @@ import type { FactoryNotificationTarget } from '../../../../shared/factory-notif
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
-import { Tooltip } from '../../components/ui/Tooltip';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { agentExit } from '../agent/agentExit';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { resumeFailedLine } from '../agent/resumeFailedLine';
 import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
-import { agentTitle, offersStop } from '../agents/agentsLabels';
+import { agentTitle } from '../agents/agentsLabels';
 import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
 import type { FactoryAsk } from '../asks/types';
 import { AskRowRefusal } from '../asks/AskRefusal';
@@ -78,9 +80,11 @@ import { focusAsk } from '../asks/focusAsk';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
 import { StateDot } from '../parts';
+import { PauseStopButton } from '../PauseStopButton';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
 import { declaredLabel } from '../agentSteps';
+import { agentButton, offersStop, STOP_LEFT_LINES, stopOptions } from './agentControl';
 import { NameFirstAgentContext } from './firstAgentName';
 import { isPreparedStart } from './PreparedStartCard';
 import type { AnswerRequest } from './WorkItemControls';
@@ -106,7 +110,7 @@ export interface WorkItemStageRowProps {
      ask's card draws in the Answer popover or the Chat tab, and a line's
      sign-off or ended card at the line's end. */
   answers: ReactNode;
-  /* The Inbox stream is live; Stop and Resume wait on it. */
+  /* The Inbox stream is live; Pause, Stop and Resume wait on it. */
   live: boolean;
   /* Where the host's cards draw: the page's strip at the top of its left
      pane. Null while that slot mounts, so the cards mount once, in the
@@ -234,7 +238,9 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
         </p>}
         <div ref={setAnswerBox} className="factory-stage-row__answer-box" />
       </AnswerPopover>
-      <div className="factory-stage-row__actions"><StopAction key={view.agent.session_id} agent={view.agent} live={live} /></div>
+      <div key="actions" className="factory-stage-row__actions">
+        <StopAction key={view.agent.session_id} agent={view.agent} name={stage} live={live} />
+      </div>
     </div>;
   } else {
     const workingSteps = view.mode === 'working' ? view.expandedSteps : undefined;
@@ -250,11 +256,12 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
       </p>
-      <div className="factory-stage-row__actions">
-        {view.mode === 'working' || view.mode === 'needs_you'
-          ? <StopAction key={view.agent.session_id} agent={view.agent} live={live} />
-          : view.mode === 'ended' ? stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />
-            : view.mode === 'sent_back' ? null : <ResumeAction agent={view.agent} name={stage} live={live} />}
+      {/* The key, which the asks line's actions share, keeps the button and
+          the time a new Stop ignores presses when the agent asks as it pauses. */}
+      <div key="actions" className="factory-stage-row__actions">
+        {STOP_MODES.has(view.mode) && <StopAction key={view.agent.session_id} agent={view.agent} name={stage} live={live} />}
+        {view.mode === 'ended' && stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
+        {(view.mode === 'stopped' || view.mode === 'resting') && <ResumeAction agent={view.agent} name={stage} live={live} />}
       </div>
     </div>;
   }
@@ -359,24 +366,25 @@ function AnswerPopover({ stage, open, onOpenChange, children }: {
   </StagePopover>;
 }
 
-/* Stop, the Agents row's graceful stop: the agent writes a note on where it
-   is, then stops, so its stage can resume. It shows while the sidecar takes
-   a stop of the agent's state (offersStop), and the request's answer shows
-   beside it. Its hint is the button's description, from a hidden copy. */
-function StopAction({ agent, live }: { agent: InboxAgent; live: boolean }) {
-  const { t } = useTranslation('factoryAgents');
-  const { state, stop } = useStopRequests(agent.session_id, agent.state);
-  const hint = useId();
+/* The modes whose agent can still take a Pause or a Stop on the stage's line. */
+const STOP_MODES: ReadonlySet<StageRowView['mode']> = new Set(['working', 'needs_you', 'resting']);
+
+/* Pause, or the Stop that takes its place while the agent pauses, with a
+   failed request's line beside it. The row has its own Answer, so the button
+   is the one the agent's row shows while the agent asks nothing, which is
+   what `working` asks agentButton for. Where a Stop couldn't end the turn,
+   the row says why and keeps Stop, since it has no menu to hold it. */
+function StopAction({ agent, name, live }: { agent: InboxAgent; name: string; live: boolean }) {
+  const { t } = useTranslation('factory');
+  const requests = useStopRequests(agent.session_id, agent.state);
+  const left = agent.line_code !== null && STOP_LEFT_LINES.has(agent.line_code) && agent.state !== 'idle' && offersStop(agent);
+  const button = left ? { kind: 'stop' as const, options: stopOptions(agent) } : agentButton(agent, 'working');
+  const why = left ? t('stop.lines.' + agent.line_code) : null;
   return <>
-    <StopNowResult state={state} className="factory-stage-row__result" />
-    {offersStop(agent) && <>
-      <Tooltip content={t('row.stopHint')}>
-        <Button size="sm" disabled={!live || state === 'sending'} aria-describedby={hint} onClick={() => { void stop(); }}>
-          {t('row.stop')}
-        </Button>
-      </Tooltip>
-      <span id={hint} hidden>{t('row.stopHint')}</span>
-    </>}
+    {why && <span className="factory-stage-row__result" title={why}>{why}</span>}
+    <StopNowResult state={requests.state} verb={requests.verb} quiet className="factory-stage-row__result" />
+    {(button?.kind === 'pause' || button?.kind === 'stop')
+      && <PauseStopButton button={button} name={name} requests={requests} disabled={!live} className="factory-stage-row__pause" />}
   </>;
 }
 

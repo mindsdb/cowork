@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "表示設定",
-    "subtitle": "テーマとスタイル（すぐに反映されます）",
-    "subtitleThemeOnly": "テーマ（すぐに反映されます）",
     "theme": "テーマ",
     "light": "ライト",
     "dark": "ダーク",
@@ -424,7 +422,6 @@
     "closeCreateMenu": "作成メニューを閉じる",
     "createNew": "新規作成",
     "chat": "新しいチャット",
-    "chatSubtitle": "新しい会話を始める",
     "noProjects": "プロジェクトはまだありません。",
     "tapToStart": "タップしてチャットを開始",
     "taskCount": "{count, plural, other {#件のタスク}}",
@@ -449,7 +446,6 @@
       "project": "プロジェクト"
     },
     "allProjects": "すべてのプロジェクト",
-    "subtitle": "すべてのプロジェクトのすべての会話です。並べ替えや絞り込みをして、すぐに再開できます。",
     "searchPlaceholder": "タスクを検索",
     "countFiltered": "{total}件中{shown}件のタスク",
     "noMatch": "これらのフィルタに一致するタスクはありません。",
@@ -468,7 +464,6 @@
       "startFree": "無料で始める",
       "bodyMobile": "設定で自分のプロバイダーを接続してください。"
     },
-    "handoffHint": "このプロンプトを編集して、準備ができたら送信してください。",
     "siteExampleHint": "この例はすぐに実行できます。送信を押すだけで、ファイルもアカウントの接続も必要ありません。",
     "signupWelcome": {
       "fromDesktop": "アカウントの準備ができました。このままブラウザで始めるか、{product} デスクトップアプリを開いてサインインしてください。",

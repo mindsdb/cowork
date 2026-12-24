@@ -26,6 +26,8 @@ interface Props {
   /* The agent's title from the button that opened the note, while no preview names it. */
   agentName?: string;
   preview: ResumePreview | null;
+  /* The sessions that rest after a pause (pausedSessions). */
+  paused: ReadonlySet<string>;
   notice?: Notice;
   held?: Held;
   busy: boolean;
@@ -71,8 +73,16 @@ function NoteFold({ headingId, editing, text, children }: {
   </>;
 }
 
-function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, onEdit, onFinish }: {
-  target: ResumeTarget; first: boolean; markdown: string; staged: boolean;
+/* The `resumeNote` key of a target's title: how it came to rest, and when. */
+function restTitle(state: ResumeTarget['state'], coordinator: boolean, paused: boolean): string {
+  if (state === 'interrupted') return 'interrupted';
+  if (state === 'done') return 'ended';
+  if (coordinator) return paused ? 'coordinatorPaused' : 'coordinatorStopped';
+  return paused ? 'paused' : 'stopped';
+}
+
+function TargetNote({ target, first, paused, markdown, staged, editing, canEdit, busy, onEdit, onFinish }: {
+  target: ResumeTarget; first: boolean; paused: boolean; markdown: string; staged: boolean;
   editing: boolean; canEdit: boolean; busy: boolean; onEdit: () => void; onFinish: (value?: string) => void;
 }) {
   const { t, i18n } = useTranslation('factoryAgents');
@@ -88,7 +98,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   const [values, setValues] = useState<string[]>([]);
   const start = target.replacement || target.state === 'done';
   const time = dayLabel(target.stopped_at, now, i18n.language);
-  const title = target.state === 'interrupted' ? 'interrupted' : target.state === 'done' ? 'ended' : first ? 'coordinatorStopped' : 'stopped';
+  const title = restTitle(target.state, first, paused);
   const closeEdit = (value?: string) => {
     onFinish(value);
     requestAnimationFrame(() => editButton.current?.focus());
@@ -138,7 +148,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   </section>;
 }
 
-export function ResumeNotePopover({ anchor, agentName, preview, notice, held, busy, onClose, onOpenTerminal, onConfirm }: Props) {
+export function ResumeNotePopover({ anchor, agentName, preview, paused, notice, held, busy, onClose, onOpenTerminal, onConfirm }: Props) {
   const { t } = useTranslation('factoryAgents');
   const headingId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -165,7 +175,7 @@ export function ResumeNotePopover({ anchor, agentName, preview, notice, held, bu
           <div className="resume-note__body">
             {status && <p className="resume-note__status" role="alert">{status}</p>}
             {!preview && !status && <p className="resume-note__status" role="status">{t('resumeNote.loading')}</p>}
-            {targets.map(target => <TargetNote key={target.session_id} target={target} first={target === preview?.coordinator}
+            {targets.map(target => <TargetNote key={target.session_id} target={target} first={target === preview?.coordinator} paused={paused.has(target.session_id)}
               markdown={edits[target.session_id] ?? target.note?.markdown ?? ''} staged={target.session_id in edits}
               editing={editing === target.session_id} busy={busy || !!editing} canEdit={!editing && !busy} onEdit={() => setEditing(target.session_id)}
               onFinish={value => {

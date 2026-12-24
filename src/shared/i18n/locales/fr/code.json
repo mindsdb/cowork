@@ -9,7 +9,6 @@
     "ariaLabel": "Revoir les modifications",
     "closeAriaLabel": "Fermer le panneau de revue",
     "resizeAriaLabel": "Redimensionner le panneau de revue",
-    "eyebrow": "Résultat de la tâche",
     "title": "Revoir les modifications",
     "tabsAriaLabel": "Sections de la revue",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "Les modifications de fichiers s’afficheront ici pendant que l’agent travaille."
     },
     "deliver": {
-      "heading": "Livrer cette tâche",
       "project": "Projet",
       "branch": "Branche",
       "openOriginalFolder": "Ouvrir le dossier d’origine",
@@ -61,7 +59,6 @@
       "title": "Appliquer en local",
       "tooltip": "Recopier les modifications revues dans les dossiers d’origine",
       "applied": "Appliqué",
-      "appliedNotice": "Ces modifications revues ont été appliquées aux dossiers source.",
       "nothingToApply": "Cette tâche travaille déjà dans le dossier sélectionné : il n’y a rien à appliquer."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "Fichiers de la tâche",
     "closeAriaLabel": "Fermer le panneau des fichiers",
     "resizeAriaLabel": "Redimensionner le panneau des fichiers",
-    "eyebrow": "Contexte de la tâche",
     "title": "Fichiers",
     "folderMenuAriaLabel": "Dossier du projet",
     "resourceAriaLabel": "Ressource : {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Aperçu en direct",
     "closeAriaLabel": "Fermer l’aperçu",
-    "eyebrow": "Action du projet",
     "title": "Aperçu",
     "reloadAriaLabel": "Recharger l’aperçu",
     "openInBrowserAriaLabel": "Ouvrir l’aperçu dans le navigateur",
@@ -535,12 +530,10 @@
       "description": "Autoriser les commandes à accéder à n’importe quel site web sans demander."
     },
     "webSearch": {
-      "title": "Recherche web",
-      "description": "Laisser l’agent de code effectuer des recherches sur le web si utile."
+      "title": "Recherche web"
     },
     "folders": {
       "title": "Dossiers supplémentaires",
-      "description": "Permettre à cette tâche de travailler dans des dossiers locaux associés.",
       "add": "Ajouter un dossier",
       "removeAriaLabel": "Retirer le dossier supplémentaire {path}"
     },
@@ -693,9 +686,7 @@
       "sourceDetails": "Détails de la source",
       "sourceUnavailable": "Source indisponible : ouvrez-la pour en savoir plus.",
       "noItemsMatch": "Aucun élément ne correspond à cette recherche.",
-      "noSharedItems": "Aucun élément partagé trouvé.",
-      "personalDescription": "Compétences personnelles disponibles en mode code",
-      "builtInDescription": "Compétences d’ingénierie maintenues par MindsHub"
+      "noSharedItems": "Aucun élément partagé trouvé."
     },
     "errors": {
       "updateProjects": "Impossible de mettre à jour les compétences du projet.",
@@ -785,11 +776,6 @@
       "included": "Incluses : {count}",
       "none": "Aucune compétence Code disponible"
     },
-    "footer": {
-      "selected": "Sélectionnées pour ce projet : {count}",
-      "maintained": "{count, plural, one {# compétence maintenue incluse automatiquement} other {# compétences maintenues incluses automatiquement}}",
-      "default": "Choisissez les consignes que chaque tâche doit recevoir"
-    },
     "loadingEngineering": "Chargement des compétences d’ingénierie…",
     "search": "Rechercher des compétences Code",
     "loading": "Chargement des compétences…",
@@ -802,10 +788,6 @@
     "title": "Connecteurs",
     "subtitle": "Connectez vos outils de développement une fois, puis ajoutez-les à n’importe quel projet Code.",
     "ariaLabel": "Connecteurs Code",
-    "providers": {
-      "github": "Lancez des tâches à partir de tickets, créez des pull requests brouillons et suivez les revues et vérifications.",
-      "linear": "Lancez des tâches à partir de tickets Linear et publiez-y l’avancement."
-    },
     "usage": {
       "none": "Utilisé par aucun projet",
       "used": "Utilisé par {count, plural, one {# projet} other {# projets}}"
@@ -1135,7 +1117,6 @@
     "branchExists": "Cette branche existe déjà. Choisissez un autre nom de branche pour la tâche.",
     "remoteCheckFailed": "Impossible de vérifier les branches distantes.",
     "retryApply": "{message} Appliquez de nouveau pour réessayer.",
-    "newTask": "Nouvelle tâche",
     "title": "Dépôts et dossiers",
     "remoteNotice": "Choisissez cet ordinateur pour définir les branches de la tâche et inclure les modifications locales. La sélection des ressources fonctionne sur n’importe quel ordinateur.",
     "branchLabel": "Nouvelle branche pour cette tâche",
@@ -1159,7 +1140,6 @@
     "refresh": "Actualiser",
     "localChanges": "Modifications locales",
     "committedTitle": "Partir du code validé",
-    "committedHint": "Laisser les modifications locales sur cet ordinateur.",
     "includeTitle": "Inclure mes modifications locales",
     "includeHint": "Les copier dans cette tâche. Conserver les originaux.",
     "count": "{repositories, plural, one {# dépôt} other {# dépôts}} · {folders, plural, one {# dossier} other {# dossiers}}",
@@ -1418,13 +1398,11 @@
     "removeAriaLabel": "Retirer l’instruction en file d’attente {position}"
   },
   "mentionMenu": {
-    "ariaLabel": "Fichiers de la tâche",
-    "label": "Fichiers et dossiers de cette tâche"
+    "ariaLabel": "Fichiers de la tâche"
   },
   "composerAddMenu": {
     "ariaLabel": "Ajouter",
     "triggerAriaLabel": "Ajouter au prompt",
-    "heading": "Ajouter",
     "planMode": "Mode plan",
     "planUnavailable": "Disponible une fois le tour en cours terminé",
     "files": "Fichiers et dossiers",

@@ -146,6 +146,12 @@ describe('Factory work-item tabs', () => {
     expect(steps(coordinator, owner)).toEqual([owner, 'page:p8']);
   });
 
+  it("drops the old work item's title from a page that moves to another item", () => {
+    const moved = run(open({ ...page, workItemTitle: 'Fix login' }),
+      { type: 'resolveOwners', owners: new Map([['page:p8', 'w13']]), coordinators: new Map() });
+    expect(activeView(moved)).toEqual({ ...page, workItemId: 'w13' });
+  });
+
   it('does not let a late owner change the next selection or reopen a closed work item', () => {
     const resolve: WorkspaceAction = { type: 'resolveOwners', owners: new Map([['page:p8', 'w12']]), coordinators: new Map() };
     const pending = run(open({ kind: 'page', id: 'p8' }), open(other));

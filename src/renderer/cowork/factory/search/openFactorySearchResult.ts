@@ -10,7 +10,8 @@ export function revealsAgentRow(result: FactorySearchHit): boolean {
 export function openFactorySearchResult(result: FactorySearchHit, open: WorkspaceTabs['open']): void {
   switch (result.type) {
     case 'work_item':
-      open({ kind: 'workItem', id: result.id }, { focusExisting: true });
+      /* The window's list can leave a dropped item out, so its tab takes its name and kind from the result. */
+      open({ kind: 'workItem', id: result.id, title: result.title, ...(result.work_kind && { workKind: result.work_kind }) }, { focusExisting: true });
       break;
     case 'page':
       open({ kind: 'page', id: result.id, title: result.title });

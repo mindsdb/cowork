@@ -9,7 +9,6 @@
     "ariaLabel": "변경 사항 검토",
     "closeAriaLabel": "검토 패널 닫기",
     "resizeAriaLabel": "검토 패널 크기 조정",
-    "eyebrow": "작업 결과",
     "title": "변경 사항 검토",
     "tabsAriaLabel": "검토 섹션",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "에이전트가 작업하는 동안 파일 변경 사항이 여기에 모입니다."
     },
     "deliver": {
-      "heading": "이 작업 전달",
       "project": "프로젝트",
       "branch": "브랜치",
       "openOriginalFolder": "원본 폴더 열기",
@@ -61,7 +59,6 @@
       "title": "로컬에 적용",
       "tooltip": "검토한 변경 사항을 원본 폴더에 다시 복사합니다",
       "applied": "적용됨",
-      "appliedNotice": "검토한 변경 사항을 원본 폴더에 적용했습니다.",
       "nothingToApply": "이 작업은 이미 선택한 폴더에서 진행되므로 적용할 내용이 없습니다."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "작업 파일",
     "closeAriaLabel": "파일 패널 닫기",
     "resizeAriaLabel": "파일 패널 크기 조정",
-    "eyebrow": "작업 컨텍스트",
     "title": "파일",
     "folderMenuAriaLabel": "프로젝트 폴더",
     "resourceAriaLabel": "리소스: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "실시간 미리 보기",
     "closeAriaLabel": "미리 보기 닫기",
-    "eyebrow": "프로젝트 작업",
     "title": "미리 보기",
     "reloadAriaLabel": "미리 보기 새로 고침",
     "openInBrowserAriaLabel": "브라우저에서 미리 보기 열기",
@@ -535,12 +530,10 @@
       "description": "명령이 묻지 않고 모든 웹사이트에 접근하도록 허용합니다."
     },
     "webSearch": {
-      "title": "웹 검색",
-      "description": "필요할 때 코딩 에이전트가 웹을 검색하도록 허용합니다."
+      "title": "웹 검색"
     },
     "folders": {
       "title": "추가 폴더",
-      "description": "이 작업이 관련된 로컬 폴더에서도 작업하도록 허용합니다.",
       "add": "폴더 추가",
       "removeAriaLabel": "추가 폴더 {path} 제거"
     },
@@ -693,9 +686,7 @@
       "sourceDetails": "소스 세부 정보",
       "sourceUnavailable": "소스를 사용할 수 없음 — 자세한 내용을 보려면 여세요.",
       "noItemsMatch": "이 검색과 일치하는 항목이 없습니다.",
-      "noSharedItems": "공유된 항목이 없습니다.",
-      "personalDescription": "코드 모드에서 사용할 수 있는 개인 스킬",
-      "builtInDescription": "MindsHub에서 관리하는 엔지니어링 스킬"
+      "noSharedItems": "공유된 항목이 없습니다."
     },
     "errors": {
       "updateProjects": "프로젝트 스킬을 업데이트하지 못했습니다.",
@@ -785,11 +776,6 @@
       "included": "{count}개 포함됨",
       "none": "사용할 수 있는 코드 스킬 없음"
     },
-    "footer": {
-      "selected": "이 프로젝트에 {count}개 선택됨",
-      "maintained": "{count, plural, other {관리형 스킬 #개가 자동으로 포함됨}}",
-      "default": "모든 작업에 제공할 지침을 선택하세요"
-    },
     "loadingEngineering": "엔지니어링 스킬을 불러오는 중…",
     "search": "코드 스킬 검색",
     "loading": "스킬을 불러오는 중…",
@@ -802,10 +788,6 @@
     "title": "커넥터",
     "subtitle": "개발자 도구를 한 번 연결하면 모든 코드 프로젝트에 추가할 수 있습니다.",
     "ariaLabel": "코드 커넥터",
-    "providers": {
-      "github": "이슈에서 작업을 시작하고, 초안 풀 리퀘스트를 만들고, 리뷰와 검사를 확인합니다.",
-      "linear": "Linear 이슈에서 작업을 시작하고 진행 상황을 해당 이슈에 게시합니다."
-    },
     "usage": {
       "none": "프로젝트에서 사용하지 않음",
       "used": "{count, plural, other {프로젝트 #개에서 사용 중}}"
@@ -1135,7 +1117,6 @@
     "branchExists": "이미 있는 브랜치입니다. 새 작업 브랜치 이름을 선택하세요.",
     "remoteCheckFailed": "원격 브랜치를 확인하지 못했습니다.",
     "retryApply": "{message} 다시 시도하려면 다시 적용하세요.",
-    "newTask": "새 작업",
     "title": "저장소 및 폴더",
     "remoteNotice": "작업 브랜치를 설정하고 로컬 변경 사항을 포함하려면 이 컴퓨터를 선택하세요. 리소스 선택은 어느 컴퓨터에서나 가능합니다.",
     "branchLabel": "이 작업의 새 브랜치",
@@ -1159,7 +1140,6 @@
     "refresh": "새로 고침",
     "localChanges": "로컬 변경 사항",
     "committedTitle": "커밋된 코드에서 시작",
-    "committedHint": "로컬 변경 사항은 이 컴퓨터에 그대로 둡니다.",
     "includeTitle": "내 로컬 변경 사항 포함",
     "includeHint": "이 작업에 복사하고 원본은 유지합니다.",
     "count": "{repositories, plural, other {저장소 #개}} · {folders, plural, other {폴더 #개}}",
@@ -1418,13 +1398,11 @@
     "removeAriaLabel": "대기 중인 지시 {position} 제거"
   },
   "mentionMenu": {
-    "ariaLabel": "작업 파일",
-    "label": "이 작업의 파일 및 폴더"
+    "ariaLabel": "작업 파일"
   },
   "composerAddMenu": {
     "ariaLabel": "추가",
     "triggerAriaLabel": "프롬프트에 추가",
-    "heading": "추가",
     "planMode": "계획 모드",
     "planUnavailable": "현재 턴이 끝난 후 사용 가능",
     "files": "파일 및 폴더",

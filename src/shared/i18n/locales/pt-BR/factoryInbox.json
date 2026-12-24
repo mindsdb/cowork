@@ -325,6 +325,11 @@
     "sent_back": "Devolvido",
     "not_started": "Não iniciado"
   },
+  "agentStates": {
+    "pausing": "Pausando",
+    "paused": "Pausado",
+    "pausedOrStopped": "Pausado ou parado"
+  },
   "prStates": {
     "draft": "rascunho",
     "open": "aberta",
@@ -520,8 +525,11 @@
       "started": "{agent} começou",
       "finished": "{agent} terminou",
       "stopped": "{agent} parou",
+      "paused": "{agent} pausou",
       "youStopped": "Você parou {agent}",
+      "youPaused": "Você pausou {agent}",
       "youStoppedAnAgent": "Você parou um agente",
+      "youPausedAnAgent": "Você pausou um agente",
       "endedWithoutHandoff": "{agent} terminou sem repassar o trabalho",
       "wrote": "{agent} escreveu {title}",
       "description": "{agent} adicionou uma nota à descrição",

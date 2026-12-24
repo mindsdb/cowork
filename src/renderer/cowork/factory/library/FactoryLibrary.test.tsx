@@ -2859,7 +2859,7 @@ it('opens a Library list row in the workspace without changing the list view', a
   const open = vi.fn();
   render(<FactoryLibrary projects={[project]} serverOnline onOpenPage={open} />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  expect(open).toHaveBeenCalledExactlyOnceWith({ id: summary.page_id, title: summary.title, projectId: summary.project_id, workItemId: FIX_LOGIN });
+  expect(open).toHaveBeenCalledExactlyOnceWith({ id: summary.page_id, title: summary.title, projectId: summary.project_id, workItemId: FIX_LOGIN, workItemTitle: 'Fix login' });
   expect(screen.getByRole('tab', { name: 'All 1' })).toBeVisible();
 });
 
@@ -3127,7 +3127,7 @@ it('opens a work item from its bar\'s name and arrow, while its caret only folds
   expect(screen.queryByRole('button', { name: 'Login plan' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Other plan' })).toBeInTheDocument();
   await user.click(link);
-  expect(open).toHaveBeenCalledExactlyOnceWith(FIX_LOGIN);
+  expect(open).toHaveBeenCalledExactlyOnceWith(FIX_LOGIN, 'Fix login');
   expect(caret).toHaveAttribute('aria-expanded', 'false');
   await user.click(caret);
   expect(screen.getByRole('button', { name: 'Login plan' })).toBeInTheDocument();

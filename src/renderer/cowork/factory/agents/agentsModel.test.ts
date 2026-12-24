@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { FactoryAsk } from '../asks/types';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
 import type { WorkItemPart } from '../workItems';
 import { AGENT_GROUPS, buildEntries, parseInboxSnapshot, type InboxAgent, type InboxWorkItem, type TodayTotals } from '../inbox/inboxModel';
 import {
-  AGENT_HARNESSES, AGENTS_VIEWS, agentsList, agentsLoad, canDeleteRecords, countActiveAgents, openAsksBySession, totalsAreToday,
+  AGENT_HARNESSES, AGENTS_VIEWS, agentsList, agentsLoad, askBySession, canDeleteRecords, countActiveAgents, totalsAreToday,
   viewCounts, viewShowsCoordinators, VIEW_GROUPS, workItemGroups, workItemOptions, workItemTitles, type AgentsFilters, type AgentsView,
   type WorkItemGroup,
 } from './agentsModel';
@@ -554,16 +554,50 @@ describe('workItemGroups', () => {
   });
 });
 
-describe('openAsksBySession', () => {
-  it('counts each agent\'s open asks, and leaves out closed asks and asks with no agent', () => {
-    const counts = openAsksBySession([
-      ask('a', { session_id: 'n1' }), ask('b', { session_id: 'n1' }), ask('c', { session_id: 'w1' }),
-      ask('d', { session_id: 'w1', state: 'answered' }), ask('e', { session_id: null }),
-    ]);
-    expect(counts.get('n1')).toBe(2);
-    expect(counts.get('w1')).toBe(1);
-    expect(counts.has('e')).toBe(false);
-    expect(counts.size).toBe(2);
+describe('askBySession', () => {
+  /* The ask each agent's row names, by ID, whichever order the asks come in. */
+  const named = (...asks: FactoryAsk[]) => {
+    const forward = Object.fromEntries([...askBySession(asks)].map(([session, first]) => [session, first.ask_id]));
+    const backward = Object.fromEntries([...askBySession([...asks].reverse())].map(([session, first]) => [session, first.ask_id]));
+    expect(backward).toEqual(forward);
+    return forward;
+  };
+
+  it('names the ask each agent has waited on longest', () => {
+    expect(named(
+      ask('new', { session_id: 'n1', opened_at: minutesAgo(2) }), ask('old', { session_id: 'n1', opened_at: minutesAgo(9) }),
+      ask('mid', { session_id: 'n1', opened_at: minutesAgo(5) }), ask('other', { session_id: 'w1', opened_at: minutesAgo(1) }),
+    )).toEqual({ n1: 'old', w1: 'other' });
+  });
+
+  it('names an ask that holds the agent before an older one that does not', () => {
+    const held = ask('held', { session_id: 'n1', opened_at: minutesAgo(2) });
+    const older = { session_id: 'n1', opened_at: minutesAgo(40) };
+    expect(named(ask('page', { ...older, kind: 'question', page_id: 'page-7' }), held)).toEqual({ n1: 'held' });
+    expect(named(ask('ahead', { ...older, kind: 'reaches_people', source: 'sidecar' }), held)).toEqual({ n1: 'held' });
+    expect(named(ask('change', { ...older, kind: 'work_item_change' }), held)).toEqual({ n1: 'held' });
+  });
+
+  it('names an ask that does not hold the agent when it has no other', () => {
+    expect(named(
+      ask('page', { session_id: 'n1', kind: 'question', page_id: 'page-7', opened_at: minutesAgo(3) }),
+      ask('change', { session_id: 'n1', kind: 'work_item_change', opened_at: minutesAgo(8) }),
+    )).toEqual({ n1: 'change' });
+  });
+
+  it('counts the wait on a kept ask from when the original opened', () => {
+    const kept = keptAsk('kept', { original_opened_at: minutesAgo(30) }, { session_id: 'n1', opened_at: minutesAgo(1) });
+    const change = ask('change', { session_id: 'n1', kind: 'work_item_change', opened_at: minutesAgo(10) });
+    expect(named(kept, change)).toEqual({ n1: 'kept' });
+    expect(named(kept, { ...change, opened_at: minutesAgo(45) })).toEqual({ n1: 'change' });
+  });
+
+  it('leaves out closed asks and asks with no agent', () => {
+    expect(named(
+      ask('open', { session_id: 'n1', opened_at: minutesAgo(1) }), ask('answered', { session_id: 'n1', state: 'answered', opened_at: minutesAgo(9) }),
+      ask('withdrawn', { session_id: 'w1', state: 'withdrawn' }), ask('expired', { session_id: 'w1', state: 'expired' }),
+      ask('nobody', { session_id: null }),
+    )).toEqual({ n1: 'open' });
   });
 });
 

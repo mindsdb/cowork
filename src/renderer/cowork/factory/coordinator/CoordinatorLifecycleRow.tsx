@@ -4,8 +4,8 @@
  * one line, and its buttons. Replace says why it is offered, with Keep this
  * one and Replace; once the old coordinator wrote its note, the one button
  * opens the Chat, whose card holds the note to review and the Start. Restart
- * says when the coordinator stopped and who wrote its note when, with Leave
- * it stopped, Restart and Open its note. The row acts through the chat
+ * says when the coordinator stopped or paused and who wrote its note when,
+ * with Leave it stopped or Leave it paused, Restart and Open its note. The row acts through the chat
  * card's own parts (useLifecycleAction, replaceReasonText,
  * CoordinatorNoteByline, openCoordinatorNote), so both places do the same
  * thing.
@@ -29,6 +29,7 @@ import type { FactoryAsk } from '../asks/types';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { usePausedAgent } from '../resume/pausedAgents';
 import { readCoordinator } from './coordinatorApi';
 import { CoordinatorNoteByline, openCoordinatorNote, OpenHeldTerminal, replaceReasonText, useLifecycleAction } from './CoordinatorLifecycleCard';
 
@@ -116,27 +117,28 @@ function RestartRow({ ask, current, readKey, agentName, onOpenPage }: Props) {
     card ?? { session_id: ask.session_id ?? '', ask_id: ask.ask_id, kind: 'coordinator_restart', stage: 'offer', stopped_at: null, note: null },
     ask.project_id, off, () => setActed(count => count + 1));
   const note = card?.note ?? null;
+  const paused = usePausedAgent(ask.session_id);
   const failed = error && (error !== 'failed' ? agents('resumeNote.held.' + error, { agent: agentName }) : triedNote !== null && card && noteKey(card.note) !== triedNote ? t('coordinator.noteChanged') : t('coordinator.rowFailed'));
   /* The Terminal took nothing, so Open Terminal takes Leave it stopped's
-     place, and that goes in the ⋯ menu. */
+     place, and that goes in the ⋯ menu, where only a reconnect turns it off. */
   const held = card !== null && error !== null && error !== 'failed';
-  const leave = { label: t('coordinator.leaveStopped'), disabled: off || busy, onClick: () => {
+  const leave = { label: t(paused ? 'coordinator.leavePaused' : 'coordinator.leaveStopped'), disabled: off || busy, offReason: t('asks.reconnecting'), onClick: () => {
     setTriedNote(null);
     void act('cancel');
   } };
   return <AskRow tone="ask" icon={<RotateCcw aria-hidden size={15} className="factory-ask-row__icon" />} kind=""
-    /* What it asks, then why: when it stopped, and who wrote its note when. */
+    /* What it asks, then why: when it stopped or paused, and who wrote its note when. */
     text={<>{t('coordinator.restartTitle')}
       {/* The stop's full date and time in the app's hint, beside it. */}
       {card?.stopped_at && <>{' '}<Tooltip content={dateTitle(card.stopped_at, currentLocale())} side="top" align="start">
-        <span className="factory-request-row__why">{t('coordinator.stoppedAt', { time: dayLabel(card.stopped_at, now, currentLocale()) })}</span>
+        <span className="factory-request-row__why">{t(paused ? 'coordinator.pausedAt' : 'coordinator.stoppedAt', { time: dayLabel(card.stopped_at, now, currentLocale()) })}</span>
       </Tooltip></>}
       {note && <>{' · '}<span className="factory-request-row__why factory-request-row__byline">
         <CoordinatorNoteByline inline note={note} projectId={ask.project_id} agentName={agentName}
           className="factory-request-row__written" changedClassName="factory-request-row__changed" />
       </span></>}</>}
     note={failed && <span role="alert" className="factory-ask-row__note factory-request-row__failed">{failed}</span>}
-    actions={{ overflow: [held && leave, { label: t('coordinator.openNote'), disabled: !note || !onOpenPage, offReason: note ? undefined : t('coordinator.noNote'),
+    actions={{ overflow: [held && leave, onOpenPage && { label: t('coordinator.openNote'), disabled: !note, offReason: t('coordinator.noNote'),
       onClick: () => openCoordinatorNote(onOpenPage, note, ask.project_id, agents('resumeNote.note')) }] }}
     data={rowData(ask)}>
     {held ? <OpenHeldTerminal sessionId={card.session_id} /> : <Button size="sm" disabled={leave.disabled} onClick={leave.onClick}>{leave.label}</Button>}

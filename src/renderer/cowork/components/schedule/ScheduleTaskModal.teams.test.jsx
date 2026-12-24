@@ -45,7 +45,6 @@ describe('ScheduleTaskModal — results to Teams', () => {
     fireEvent.change(screen.getByPlaceholderText(/Ask Anton/i), { target: { value: 'summarize sales' } });
 
     await userEvent.setup().click(await screen.findByRole('checkbox', { name: /^Send results to my Teams chat/ }));
-    expect(screen.getByText(/personal chat with Anton in Teams/)).toBeInTheDocument();
 
     expect(await submitted(onSubmit, /^Schedule$/)).toMatchObject({ deliver_to_teams: true });
   });

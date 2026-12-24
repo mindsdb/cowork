@@ -5,10 +5,13 @@
 // ActionBar draws one for its `overflow`. A row that isn't an ActionBar ends
 // with its own. An item is a Menu item or an ActionSpec: its shortcut shows at
 // the item's end, and while it is off, why (`offReason`) shows under its
-// label, whole. Nothing shows with no items.
+// label, whole. An item that can be off has to pass `offReason`, so a caller
+// says why or passes undefined on purpose. Nothing shows with no items.
 //
 //   <Button size="sm">Resolve</Button>
 //   <MoreMenu items={[onTakeBack && { label: 'Back to tray', onClick: onTakeBack }]} />
+//
+// `quiet` drops the border, for a list whose every row ends with one.
 //
 // A list row's quiet ⋮, which shows on hover, is OverflowMenu's.
 
@@ -19,16 +22,18 @@ import { Icon, type IconSize } from './Icon';
 import Menu, { type MenuItem } from './Menu';
 
 export type MoreMenuSize = 'xs' | 'sm' | 'md';
-/** A Menu item that also takes what an ActionSpec has. */
-export interface MoreMenuItem extends MenuItem {
+interface MoreMenuItemBase extends Omit<MenuItem, 'disabled'> {
   tone?: 'default' | 'danger';
-  busy?: boolean;
   /** An `aria-keyshortcuts` value, e.g. "Meta+Enter". The owning surface handles the key. */
   shortcut?: string;
-  /** Why the action is off. */
-  offReason?: string;
   describedBy?: string;
 }
+/** An action that is never off. */
+interface AlwaysOn { disabled?: false; busy?: false; offReason?: undefined }
+/** An action that can be off, and why it is while it is. */
+interface CanBeOff { disabled?: boolean; busy?: boolean; offReason: string | undefined }
+/** A Menu item that also takes what an ActionSpec has. */
+export type MoreMenuItem = MoreMenuItemBase & (AlwaysOn | CanBeOff);
 /** Falsy entries are skipped so callers can write `cond && item`, and a list
  * inside the list joins it. */
 export type MoreMenuItems = readonly (MoreMenuItem | MoreMenuItems | false | null | undefined)[];
@@ -38,6 +43,8 @@ export interface MoreMenuProps {
   /** The row's button size. */
   size?: MoreMenuSize;
   side?: 'top' | 'bottom';
+  /** No border until hover. */
+  quiet?: boolean;
   /** The accessible name of the button and its menu; "More actions" by default. */
   label?: string;
   /** For a list of rows: the button's id, and the ids that name it with its row. */
@@ -82,7 +89,7 @@ export function moreMenuItems(items: MoreMenuItems): MoreMenuItem[] {
   return items.flatMap((item) => (!item ? [] : 'length' in item ? moreMenuItems(item) : [item]));
 }
 
-export function MoreMenu({ items, size = 'sm', side = 'bottom', label, id, labelledBy }: MoreMenuProps) {
+export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, label, id, labelledBy }: MoreMenuProps) {
   const { t } = useTranslation('shell');
   const shown = moreMenuItems(items).map(menuItem);
   if (shown.length === 0) return null;
@@ -90,7 +97,7 @@ export function MoreMenu({ items, size = 'sm', side = 'bottom', label, id, label
   return (
     <Menu
       trigger={(
-        <Button icon size={size} id={id} className="shrink-0" aria-label={name} aria-labelledby={labelledBy}>
+        <Button icon variant={quiet ? 'subtle' : 'default'} size={size} id={id} className="shrink-0" aria-label={name} aria-labelledby={labelledBy}>
           <Icon of={Ellipsis} size={ICON_SIZE[size]} />
         </Button>
       )}

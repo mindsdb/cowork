@@ -325,6 +325,11 @@
     "sent_back": "Zurückgeschickt",
     "not_started": "Nicht begonnen"
   },
+  "agentStates": {
+    "pausing": "Wird pausiert",
+    "paused": "Pausiert",
+    "pausedOrStopped": "Pausiert oder gestoppt"
+  },
   "prStates": {
     "draft": "Entwurf",
     "open": "offen",
@@ -520,8 +525,11 @@
       "started": "{agent} hat begonnen",
       "finished": "{agent} ist fertig",
       "stopped": "{agent} wurde gestoppt",
+      "paused": "{agent} wurde pausiert",
       "youStopped": "Sie haben {agent} gestoppt",
+      "youPaused": "Sie haben {agent} pausiert",
       "youStoppedAnAgent": "Sie haben einen Agenten gestoppt",
+      "youPausedAnAgent": "Sie haben einen Agenten pausiert",
       "endedWithoutHandoff": "{agent} wurde ohne Übergabe beendet",
       "wrote": "{agent} hat {title} geschrieben",
       "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
@@ -760,13 +768,13 @@
         "network": "{agent} möchte {target} erreichen",
         "tool": "{agent} möchte {target} verwenden"
       },
-      "question": "{agent} hat eine Frage an dich",
+      "question": "{agent} hat eine Frage an Sie",
       "plan_review": "Der Plan von {agent} ist fertig",
       "next_agent": "{agent} ist fertig. Als Nächstes kommt {other_agent}.",
       "next_agent_final": "{agent} ist fertig",
       "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
       "next_agent_sent_back": "{agent} überarbeitet",
-      "sign_off": "{agent} bittet um deine Freigabe",
+      "sign_off": "{agent} bittet um Ihre Freigabe",
       "skill_stop": "{agent} benötigt Ihre Genehmigung, um diesen Schritt fortzusetzen",
       "reaches_people": "{agent} möchte: {target}",
       "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen",
@@ -808,8 +816,8 @@
       "loop_stopped": "{agent} und {other_agent} haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt",
       "permission_class": "{agent}: {count, plural, one {# Nachricht zurückgehalten} other {# Nachrichten zurückgehalten}} · eine Regel hat das Wecken blockiert"
     },
-    "notes_answered": "{agent} hat auf deine Notizen geantwortet",
-    "reminder_due": "Deine Erinnerung ist fällig",
+    "notes_answered": "{agent} hat auf Ihre Notizen geantwortet",
+    "reminder_due": "Ihre Erinnerung ist fällig",
     "unnamed": {
       "permission": "{agent} bittet um eine Berechtigung",
       "reachesPeople": "{agent} möchte andere Personen kontaktieren",

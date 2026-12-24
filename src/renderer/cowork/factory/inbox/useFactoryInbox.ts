@@ -99,6 +99,8 @@ export type InboxView =
     kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
     /* Capture just added the to-do, so the snapshot may not list it yet. */
     justAdded?: boolean;
+    /* Its title, for a tab that opens before the snapshot lists it. */
+    title?: string;
   };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
@@ -202,7 +204,7 @@ export interface FactoryInbox {
   showList: () => void;
   showItem: (id: string) => void;
   /* Opens the to-do Capture just added, which the snapshot may not list yet. */
-  showAdded: (id: string) => void;
+  showAdded: (id: string, title: string) => void;
   /* Clears the work item's New mark when it has one: the entry stops showing
      New at once, and the next snapshot confirms it. The workspace calls it on
      every open of the work item's page (useFactoryWindow). */
@@ -550,7 +552,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);
   const showItem = useCallback((id: string) => show({ kind: 'item', id }), [show]);
-  const showAdded = useCallback((id: string) => show({ kind: 'item', id, justAdded: true }), [show]);
+  const showAdded = useCallback((id: string, title: string) => show({ kind: 'item', id, title, justAdded: true }), [show]);
 
   const showNotification = useCallback((target: FactoryNotificationTarget) => {
     const known = latestRef.current;

@@ -325,6 +325,11 @@
     "sent_back": "Renvoyé",
     "not_started": "Pas commencé"
   },
+  "agentStates": {
+    "pausing": "Mise en pause",
+    "paused": "En pause",
+    "pausedOrStopped": "En pause ou arrêté"
+  },
   "prStates": {
     "draft": "brouillon",
     "open": "ouverte",
@@ -520,8 +525,11 @@
       "started": "{agent} a démarré",
       "finished": "{agent} a terminé",
       "stopped": "{agent} s’est arrêté",
+      "paused": "{agent} s’est mis en pause",
       "youStopped": "Vous avez arrêté {agent}",
+      "youPaused": "Vous avez mis {agent} en pause",
       "youStoppedAnAgent": "Vous avez arrêté un agent",
+      "youPausedAnAgent": "Vous avez mis un agent en pause",
       "endedWithoutHandoff": "{agent} a terminé sans passer le relais",
       "wrote": "{agent} a écrit {title}",
       "description": "{agent} a ajouté une note à la description",

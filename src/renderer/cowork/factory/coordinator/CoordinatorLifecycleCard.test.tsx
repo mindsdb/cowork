@@ -7,7 +7,7 @@ import type { ReplaceReason } from '../asks/types';
 import { agent, snapshot } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
-import { pickMore } from '../asks/askRowsTesting';
+import { openMore, pickMore } from '../asks/askRowsTesting';
 
 const host = vi.hoisted(() => ({ coordinatorLifecycle: vi.fn(), replaceCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
   supportsHostedClaude: vi.fn(), readMemory: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(),
@@ -65,6 +65,19 @@ describe('Coordinator lifecycle cards', () => {
     }));
     expect(host.previewStoppedAgent).not.toHaveBeenCalled();
     expect(host.continueStoppedAgent).not.toHaveBeenCalled();
+  });
+
+  it('names the pause, not a stop, on the Restart card of a coordinator that wrote its note', () => {
+    const paused = agent('old', null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: 'auth', group: 'stopped', state: 'stopped',
+      line_code: 'stopped_wrote_note' });
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [paused] })}>
+      {cardView({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note })}
+    </InboxSnapshotProvider>);
+    const card = screen.getByRole('region', { name: 'Restart the coordinator from its note?' });
+    expect(card).toHaveTextContent('After it paused');
+    expect(card).toHaveTextContent(/It paused .+\. A restart starts it again from its last note\./);
+    expect(screen.getByRole('button', { name: 'Leave it paused' })).toBeVisible();
+    expect(card).not.toHaveTextContent(/stopped/i);
   });
 
   it('stages independent note and start-line edits and spends the reviewed Start once', async () => {
@@ -145,6 +158,20 @@ describe('Coordinator lifecycle cards', () => {
     await waitFor(() => expect(host.coordinatorLifecycle).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'old', action: 'cancel' })));
   });
 
+  it('says in the ⋯ menu that Leave it stopped waits for the window to reconnect', async () => {
+    host.continueStoppedAgent.mockResolvedValue({ ok: false, reason: 'unsent_text', session_id: 'old' });
+    const card = { ...replace, kind: 'coordinator_restart' as const, stopped_at: note.written_at, note };
+    const view = show(card);
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    await screen.findByRole('button', { name: 'Open Terminal' });
+    view.rerender(<CoordinatorLifecycleCard card={card} projectId="auth" replaceReason={null} storeKey="store" agentName="coord-auth"
+      harness="claude_code" disabled onChanged={() => {}} />);
+    /* A window that opens no pages offers no Open its note. */
+    const items = (await openMore()).getAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual(['Leave it stoppedReconnecting to Cowork…']);
+    expect(items[0]).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('a newer note invalidates the displayed edits', async () => {
     host.previewStoppedAgent.mockResolvedValue({ agent: { ...old, note: { ...note, version: 3 } }, coordinator: null, revision: 'new' });
     show({ ...replace, stage: 'review', note });
@@ -178,10 +205,10 @@ describe('Coordinator lifecycle cards', () => {
       const panel = render(view(restart));
       expect(card()).toHaveTextContent('It stopped today, 2:30 PM. A restart starts it again from its last note.');
       expect(card()).toHaveTextContent('Written by Coordinator · today, 11:05 AM');
-      expect(card()).not.toHaveTextContent('Changed since the stop');
+      expect(card()).not.toHaveTextContent('Changed since then');
       panel.rerender(view({ ...restart, note: { ...note, version: 3, writer_kind: 'external', written_at: at(14, 45), changed_since_stop: true } }));
       expect(card()).toHaveTextContent('Edited outside Cowork · today, 2:45 PM');
-      expect(card()).toHaveTextContent('Changed since the stop');
+      expect(card()).toHaveTextContent('Changed since then');
       panel.rerender(view({ ...restart, note: { ...note, version: 4, writer_kind: 'user', written_at: at(14, 50), changed_since_stop: true } }));
       expect(card()).toHaveTextContent('Edited by you · today, 2:50 PM');
       expect(host.previewStoppedAgent).not.toHaveBeenCalled();

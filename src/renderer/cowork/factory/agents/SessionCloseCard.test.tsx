@@ -90,7 +90,7 @@ describe("the Inbox card for an agent's request to end", () => {
     const { tray } = await card([handle], { agentRow: () => ({ name: 'build-12', flow_agent: 'build' }) });
     expect(tray.getByRole('heading', { name: 'End Build?' })).toBeVisible();
     expect(tray.getByText(
-      'The work item keeps going. You can start a new Build from its page. To stop it and resume it later, use Stop instead.',
+      'The work item keeps going. You can start a new Build from its page. To pause it and resume it later, use Pause instead.',
     )).toBeVisible();
     expect(tray.getByText('build-12 is mid-turn.')).toBeVisible();
   });

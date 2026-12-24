@@ -123,17 +123,17 @@ export function VersionHistory({
                 <span>{t('history.version', { version: version.version })}</span>
                 <time dateTime={version.created_at} title={dateTitle(version.created_at, currentLocale())} className="shrink-0 text-[11.5px] text-ink-3">{labels.when(version, now)}</time>
               </span>
-              <span className="break-words text-xs text-ink-3">{labels.byline(entry, entry === newest)}</span>
+              <span className="break-words text-[12px] text-ink-3">{labels.byline(entry, entry === newest)}</span>
             </>;
             return <li key={first}>
               {!canPick(entry) ? <div className={rowClass}>{row}</div>
                 : <button type="button" aria-pressed={picked === entry}
-                  className={`${rowClass} cursor-pointer hover:bg-surface-2 aria-pressed:border-[color:color-mix(in_srgb,var(--accent)_35%,transparent)]`}
+                  className={`${rowClass} cursor-pointer hover:bg-surface-2 aria-pressed:border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] aria-pressed:bg-surface-2`}
                   onClick={() => setSelected(picked === entry ? null : { pageId, first })}>{row}</button>}
             </li>;
           })}
         </ol>
-        {picked && <div className="mt-1 flex items-center gap-1.5">
+        {picked && <div className="mt-1 flex items-center gap-1.5 [&>.btn]:whitespace-nowrap">
           <PickedActions picked={picked} head={picked === newest ? null : newest.version.version}
             connected={connected} readOnlyReason={readOnlyReason} onCompare={onCompare} onOpen={onOpen} onRestore={confirm} />
         </div>}
@@ -152,18 +152,23 @@ interface PickedActionsProps extends Pick<VersionHistoryProps, 'connected' | 're
 }
 
 /* What the picked entry offers: Compare and Restore, then its run's diff and
-   its text in the ⋯ menu. The entry that holds the head has nothing to
-   compare with it, open or restore, so its run's diff is its one button. */
+   its text in the ⋯ menu. The two labels are one word each, so the row keeps
+   one line in the 330px side panel in every language, and each button's name
+   says the rest, as "Restore version 7" does. The entry that holds the head
+   has nothing to compare with it, open or restore, so its run's diff is its
+   one button. */
 function PickedActions({ picked, head, connected, readOnlyReason, onCompare, onOpen, onRestore }: PickedActionsProps) {
   const { t } = useTranslation('factoryLibrary');
   const { run, version: { version } } = picked;
   const showDiff = run && { label: t('edit.newer.showDiff'), onClick: () => onCompare(run.base_version, run.last_version) };
+  const compare = t('history.compare');
+  const restore = t('history.restore', { version });
   if (head === null) return showDiff && <Button size="sm" onClick={showDiff.onClick}>{showDiff.label}</Button>;
   return <>
-    <Button size="sm" onClick={() => onCompare(version, head)}>{t('history.compare')}</Button>
+    <Button size="sm" aria-label={compare} title={compare} onClick={() => onCompare(version, head)}>{t('history.compareShort')}</Button>
     {readOnlyReason ? <span className="min-w-0 font-body text-[12.5px] text-ink-2">
       {t('file.readOnly', { reason: readOnlyReason })}</span>
-      : connected && <Button size="sm" onClick={() => onRestore(version)}>{t('history.restore', { version })}</Button>}
+      : connected && <Button size="sm" aria-label={restore} title={restore} onClick={() => onRestore(version)}>{t('history.restoreShort')}</Button>}
     <MoreMenu items={[showDiff, onOpen && { label: t('pageView.openVersion', { version }), onClick: () => onOpen(version) }]} />
   </>;
 }

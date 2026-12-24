@@ -84,7 +84,8 @@ const SHOTS: Shot[] = [
   {
     board: 'WI-Pick-A-StopHere-eng5777', scene: 'wi-handoff', tab: 'Overview',
     before: async page => {
-      await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Stop here' }).click();
+      await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: /^More actions/ }).click();
+      await page.getByRole('menuitem', { name: 'Stop here' }).click();
       await expect(page.getByRole('dialog', { name: 'Stop here?' })).toBeVisible();
     },
   },

@@ -294,6 +294,20 @@ describe('Your standards', () => {
     expect(within(rowOf('Writing register')).getByText('Edited in Cowork · 34 bytes')).toBeVisible();
   });
 
+  it('says in the ⋯ menu that Clear waits while a file saves', async () => {
+    const user = userEvent.setup();
+    vi.mocked(saveStandard).mockReturnValueOnce(new Promise(() => {}));
+    renderPane();
+    await screen.findByRole('heading', { name: 'Review rules' });
+    await importFile(user, 'Import a file into Review rules', 'Review rules', file('review.md', 'Read the diff.'));
+    const more = within(rowOf('Coding standards')).getByRole('button', { name: 'More for Coding standards' });
+    await waitFor(() => expect(within(rowOf('Coding standards')).getByRole('button', { name: 'Edit Coding standards' })).toBeDisabled());
+    await user.click(more);
+    const item = await screen.findByRole('menuitem', { name: /^Clear/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('ClearWaits for the last action to finish.');
+  });
+
   it('clears a standard only after the confirm', async () => {
     const user = userEvent.setup();
     vi.mocked(clearStandard).mockResolvedValue(standard('coding', '', { version: 2, source: 'edited' }));
