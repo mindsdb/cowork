@@ -48,7 +48,7 @@ export function UserTextCard({ message, id, conversationId }: { message: string;
           </div>
         </div>
         {overflowing && (
-          <button type="button" className="text-clamp-more" aria-expanded={!collapsed} onClick={toggle}>
+          <button type="button" className="text-clamp-more mt-2" aria-expanded={!collapsed} onClick={toggle}>
             {collapsed ? t('userTurn.showMore') : t('userTurn.showLess')}
           </button>
         )}
