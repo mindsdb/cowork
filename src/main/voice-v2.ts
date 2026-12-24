@@ -1,8 +1,8 @@
 /*
- * Voice computer control v2 in the call, on by default (ENG-5836; `COWORK_VOICE_V2=0` turns it off).
+ * Voice computer control v2 in the call (ENG-5836): the desktop's only voice runtime.
  *
- * With it on, the steps the call already decides (`act_body`) run through the v2 runtime and executor
- * instead of going to the helper in one go:
+ * The steps the call decides (`act_body`) run through the v2 runtime and executor instead of going to
+ * the helper in one go:
  *  - each command is checked first against the world the step was decided on: the same desktop, the
  *    same window in front showing the same page, the same element table. A changed world means the step
  *    never reaches the helper, and the call hears "the window changed" as it does today;
@@ -162,7 +162,3 @@ export function createVoiceV2(deps: VoiceV2Deps) {
 }
 
 export type VoiceV2 = ReturnType<typeof createVoiceV2>;
-
-/** Whether v2 is on for this run: on by default (ENG-5836, the hybrid path); `COWORK_VOICE_V2=0` (or false/off) turns it off. */
-export const voiceV2Enabled = (env: Record<string, string | undefined>): boolean =>
-  !['0', 'false', 'off', 'no'].includes(String(env.COWORK_VOICE_V2 ?? '').trim().toLowerCase());

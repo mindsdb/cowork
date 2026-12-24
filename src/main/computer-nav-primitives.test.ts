@@ -138,7 +138,7 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
 
   it('the app checks presses only with a step-by-step voice flag', () => {
     expect(voiceStepsOn({})).toBe(false);
-    expect(voiceStepsOn({ COWORK_VOICE_V2: '1', COWORK_VOICE_COMPUTER_API: '1' })).toBe(false);
+    expect(voiceStepsOn({ COWORK_VOICE_COMPUTER_API: '1' })).toBe(false);
     expect(voiceStepsOn({ COWORK_VOICE_LOOP: '1' })).toBe(true);
     expect(voiceStepsOn({ COWORK_VOICE_STEP_MODE: 'true' })).toBe(true);
   });

@@ -892,7 +892,7 @@ export function createComputerNav(deps: NavDeps) {
     const gate = await ready();
     if ('error' in gate) return gate;
     try {
-      // v2 (ENG-5836, on unless COWORK_VOICE_V2=0): each command checked against the world first, typing in chunks, a stop within a tick.
+      // v2 (ENG-5836): each command checked against the world first, typing in chunks, a stop within a tick.
       const answer = deps.v2 ? await deps.v2.act({ ...given, commands }) : await gate.computer.ops.act({ ...given, commands });
       const results = (answer.results as { ok?: boolean; error?: string }[] | undefined) ?? [];
       const failed = results.find((r) => !r.ok);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createVoiceV2, V2_IDLE_MS, voiceV2Enabled } from './voice-v2';
+import { createVoiceV2, V2_IDLE_MS } from './voice-v2';
 
 const attention = (over: Record<string, unknown> = {}) => ({ front: { app: 'Google Chrome', pid: 710 }, window: { id: 11, title: 'Signup form' }, space: 3, ...over });
 const windows = { everywhere: [{ id: 11, pid: 710, app: 'Google Chrome', title: 'Signup form', desktop: 1, on_screen: true }, { id: 12, pid: 710, app: 'Google Chrome', title: 'Other', desktop: 1, on_screen: true }], desktops: { current: 1, list: [] } };
@@ -21,13 +21,6 @@ describe('voice v2 in the call', () => {
     for (let i = 0; i < 100 && !done; i += 1) await vi.advanceTimersByTimeAsync(50);
     return out as T;
   }
-
-  it('is on by default, and off only when COWORK_VOICE_V2 says so', () => {
-    expect(voiceV2Enabled({})).toBe(true);
-    expect(voiceV2Enabled({ COWORK_VOICE_V2: '1' })).toBe(true);
-    expect(voiceV2Enabled({ COWORK_VOICE_V2: '' })).toBe(true);
-    for (const off of ['0', 'false', 'OFF', ' no ']) expect(voiceV2Enabled({ COWORK_VOICE_V2: off })).toBe(false);
-  });
 
   it("runs an /act body's commands one at a time on the call's table, and answers as the helper does", async () => {
     const { v2, act } = make();

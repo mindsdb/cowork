@@ -21,7 +21,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore, createSwitchStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, PRESS_VERIFY_MS, registerComputerNav, voiceStepsOn } from './computer-nav';
-import { createVoiceV2, voiceV2Enabled } from './voice-v2';
+import { createVoiceV2 } from './voice-v2';
 import { createVoiceStore } from './voice-store';
 import { createVoiceAnton } from './voice-anton';
 import { createWidgetCanvas, registerWidgetWindow, type WidgetCard } from './voice-widgets';
@@ -2054,8 +2054,8 @@ function setupIPC() {
   });
   registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
-  // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
-  const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
+  // ENG-5836 Phase 7: the call's floating widgets.
+  const widgetCanvas = createWidgetCanvas({
     create: (options) => widgetShellWindow(new BrowserWindow(options)),
     webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
     load: (win, card) => loadArtifactWidget(win, card),
@@ -2065,15 +2065,15 @@ function setupIPC() {
     typing: () => powerMonitor.getSystemIdleTime() < 1,
     // Minimized widgets go into the orb (the "Talk to your Mac" widget), its list there.
     dock: { changed: (items) => computerControl.dockChanged(items), flewIn: (id, at) => computerControl.dockFlewIn(id, at), flewOut: (id, at) => computerControl.dockFlewOut(id, at) },
-  }) : null;
-  if (widgetCanvas) computerControl.setDock((id, op) => widgetCanvas.dockOp(id, op));
-  // ENG-5836 v1.12: the desktops Cowork made, with v2 on (the only ones it may remove), kept under the home.
+  });
+  computerControl.setDock((id, op) => widgetCanvas.dockOp(id, op));
+  // ENG-5836 v1.12: the desktops Cowork made (the only ones it may remove), kept under the home.
   const desktopsFile = path.join(coworkHome(), 'memory', 'voice_v2', 'desktops.json');
-  const coworkDesktops = voiceV2Enabled(process.env) ? createDesktopRegistry({
+  const coworkDesktops = createDesktopRegistry({
     now: () => Date.now(),
     read: () => { try { return fs.readFileSync(desktopsFile, 'utf8'); } catch { return ''; } },
     write: (text) => { fs.mkdirSync(path.dirname(desktopsFile), { recursive: true }); fs.writeFileSync(desktopsFile, text, 'utf8'); },
-  }) : null;
+  });
   const computerNav = createComputerNav({
     canvas: widgetCanvas,
     // Step-by-step mode's system steps: the volume (osascript, PowerShell) and a screenshot saved where the OS keeps them.
@@ -2191,11 +2191,10 @@ function setupIPC() {
     // A task finished on one call is known on the next, for the account signed in.
     results: computerResults,
     focus: computerFocus,
-    // ENG-5836: v2's runtime runs the call's steps, on by default (COWORK_VOICE_V2=0 turns it off).
     // ENG-5836 Phase 6: how long the person has been idle (keys and pointer), for the background lane.
     idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
-    // ENG-5836 P3: the call's context store, with v2 on; dev builds also keep it as JSONL beside the call logs.
-    store: voiceV2Enabled(process.env) ? createVoiceStore({
+    // ENG-5836 P3: the call's context store; dev builds also keep it as JSONL beside the call logs.
+    store: createVoiceStore({
       now: () => Date.now(),
       append: !app.isPackaged
         ? async (line) => {
@@ -2204,13 +2203,14 @@ function setupIPC() {
           await fs.promises.appendFile(path.join(dir, `${new Date().toISOString().slice(0, 10)}.jsonl`), line, 'utf8');
         }
         : null,
-    }) : null,
-    v2: voiceV2Enabled(process.env) ? createVoiceV2({
+    }),
+    // ENG-5836: v2's runtime runs the call's steps, the only one.
+    v2: createVoiceV2({
       ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
       now: () => Date.now(),
-      ...(widgetCanvas ? { widgets: () => widgetCanvas.ids() } : {}),
-      ...(coworkDesktops ? { coworkDesktops: () => coworkDesktops.ids() } : {}),
-    }) : null,
+      widgets: () => widgetCanvas.ids(),
+      coworkDesktops: () => coworkDesktops.ids(),
+    }),
     account: () => {
       const active = readActiveAccount(coworkHome());
       return active.kind === 'signed-in' ? active.accountId : active.kind;
