@@ -6,6 +6,7 @@
  */
 import { createComputerNav, createFocusHistory, type HelperItem, type NavDeps } from '../../../src/main/computer-nav';
 import type { ComputerOps } from '../../../src/main/computer-bridge';
+import { directV2 } from './direct-v2';
 
 export interface WorldWindow { id: number; pid: number; app: string; title: string; desktop: number | null; own?: boolean; minimized?: boolean; x?: number; y?: number; width?: number; height?: number }
 export interface WorldDesktop { id: number; number: number; display: number; index: number; full_screen: boolean }
@@ -126,6 +127,7 @@ export function v1World(start: WorldState, extra: Partial<NavDeps> & { focus_his
   const deps: NavDeps = {
     supported: () => true,
     computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: () => undefined }) as never,
+    v2: directV2((body) => (ops as unknown as ComputerOps).act(body)),
     openPrivacy: () => undefined,
     downscale: async (_image, size) => ({ base64: 'QUJD', ...size(1512, 982) }),
     pane: () => null,

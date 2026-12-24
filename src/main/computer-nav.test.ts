@@ -30,6 +30,7 @@ import { readFileSync } from 'fs';
 import * as path from 'path';
 import { parseStartApps, WINDOWS_APP_MATCH } from './computer-platform-win32';
 import { createResultStore } from './computer-results';
+import { directV2 } from '../../tests/voice-computer/lib/direct-v2';
 
 describe('frameSize', () => {
   it('fits the longest side to 768 and keeps the aspect', () => {
@@ -89,6 +90,7 @@ function navDeps(overrides: Partial<NavDeps> = {}, perms = { accessibility: true
     appName: 'MindsHub Cowork',
     dryRun: false,
     now: () => { t += 5; return t; },
+    v2: directV2((body) => (ops as unknown as ComputerOps).act(body)),
     ...overrides,
   };
   return { deps, ops, dismissConfirm, openPrivacy };
@@ -1273,11 +1275,10 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.windowStep('Nope App', '', { op: 'move' })).toHaveProperty('error');
   });
 
-  it('the fast path (v2 only): a short command runs now; anything else, or v2 off, is not handled', async () => {
+  it('the fast path: a short command runs now; anything else is not handled', async () => {
     const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
     const { nav, ops } = setup(1, { v2 });
     Object.assign(ops, { windowStep: vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op })) });
-    expect(nav.v2On()).toBe(true);
     expect(await nav.fastStep('write an email to Ana')).toEqual({ handled: false });
     expect(await nav.fastStep('press enter')).toEqual({ handled: true, ok: true, kind: 'key.press', line: 'Done.' });
     // A spoken key goes to whatever is in front, never matched to a window's title (smoke test 7).
@@ -1289,9 +1290,6 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.fastStep('same for the next two')).toEqual({ handled: true, error: "I didn't see what to repeat. Show me once first." });
     v2.act.mockResolvedValueOnce({ results: [{ ok: false, error: 'stale_target' }] } as never);
     expect(await nav.fastStep('new tab')).toEqual({ handled: true, error: 'The window changed before I could act.' });
-    const off = setup();
-    expect(off.nav.v2On()).toBe(false);
-    expect(await off.nav.fastStep('press enter')).toEqual({ handled: false });
   });
 
   // ENG-5836, the harness's "scroll down": the helper refused the window's middle and the call said "the window changed".

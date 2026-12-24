@@ -7,6 +7,7 @@ import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChange,
 import type { RuntimeAction } from './voice-runtime';
 import { isStandardWindow, pickWindow, type HelperAnyWindow } from './computer-screen';
 import type { ComputerOps } from './computer-bridge';
+import { directV2 } from '../../tests/voice-computer/lib/direct-v2';
 
 type Cmd = { op: string; n?: number; x?: number; y?: number };
 
@@ -28,7 +29,7 @@ function world(app: string, items: HelperItem[], opens: (cmd: Cmd) => boolean, e
     supported: () => true,
     computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: vi.fn() }),
     openPrivacy: vi.fn(), downscale: vi.fn(), pane: () => null, record: null, appName: 'MindsHub Cowork', dryRun: false,
-    now: () => Date.now(), pressVerifyMs: 300, ...extra,
+    now: () => Date.now(), pressVerifyMs: 300, v2: directV2((body) => ops.act(body as { commands: Cmd[] })), ...extra,
   };
   return { nav: createComputerNav(deps), ops, state };
 }
@@ -223,6 +224,7 @@ describe('the window a go-to picks (the 04:35 call: an untitled Chrome window, t
       supported: () => true,
       computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: vi.fn() }),
       openPrivacy: vi.fn(), downscale: vi.fn(), pane: () => null, record: null, appName: 'MindsHub Cowork', dryRun: false, now: () => Date.now(),
+      v2: directV2((body) => (ops as unknown as ComputerOps).act(body)),
       apps: { list: async () => [{ name: 'Google Chrome', path: '/Applications/Google Chrome.app', bundle: 'com.google.Chrome' }, { name: 'Slack', path: '/Applications/Slack.app', bundle: 'com.tinyspeck.slackmacgap' }] },
     };
     const out = await createComputerNav(deps).bringToFront('Google Chrome', { settleMs: 20, pollMs: 1 });

@@ -367,6 +367,7 @@ const { ComputerHelper } = dist('computer-helper.js');
 const { createComputerOps } = dist('computer-bridge.js');
 const { createComputerNav, registerComputerNav } = dist('computer-nav.js');
 const { createDesktopRegistry } = dist('voice-desktops.js');
+const { createVoiceV2 } = dist('voice-v2.js');
 async function startNative() {
   const port = 9900 + Math.floor(Math.random() * 90);
   const exe = join(resolve(args['native-app']), 'Contents/MacOS/Ledger Lab');
@@ -410,6 +411,8 @@ function startHelper() {
     supported: () => true, computer: () => ({ ops, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: () => {} }),
     openPrivacy: () => {}, downscale: async () => { throw new Error('no frames in the live eval'); }, pane: () => null, record: null,
     appName: 'Cowork', dryRun: false, now: () => Date.now(),
+    // v2's runtime runs the steps, as in the app (each checked against the world first).
+    v2: createVoiceV2({ ops: () => ({ attention: () => ops.attention(), windows: () => ops.windows(), act: (input) => ops.act(input) }), now: () => Date.now() }),
     // Step mode on, as the call runs: a send is asked once, out loud, and the spoken yes approves it.
     voiceStepMode: () => true,
     // --trace-main <file>: main's own trace rows (bring_to_front, go_to_window, …) for the harness windows' steps.

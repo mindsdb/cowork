@@ -177,21 +177,21 @@ export interface NavDeps {
   account?: () => string;
   /** Where the person was, for "go back" (createFocusHistory): app memory only, a sign-out forgets it. */
   focus?: FocusHistory | null;
-  /** Voice computer control v2 (voice-v2.ts), when its flag is on: runs the steps. */
-  v2?: VoiceV2 | null;
-  /** Cowork's floating widgets (voice-widgets.ts), with v2 on. */
+  /** Voice computer control v2 (voice-v2.ts): runs the steps, each checked against the world first. */
+  v2: VoiceV2;
+  /** Cowork's floating widgets (voice-widgets.ts). */
   canvas?: VoiceWidgetCanvas | null;
   /** The system's own steps (voice-system.ts, app.ts): the volume and a screenshot, on a Mac or a PC. */
   system?: MainKindNav['system'];
   /** Where the mouse pointer is now, in the helper's screen points: "click there" clicks it. */
   cursor?: () => { x: number; y: number } | null;
-  /** Desktops Cowork made (voice-desktops.ts), with v2 on: the only ones it may remove. */
+  /** Desktops Cowork made (voice-desktops.ts): the only ones it may remove. */
   desktops?: DesktopRegistry | null;
   /** How long since the person last typed or moved the pointer (Electron's powerMonitor), for the background lane. */
   idleMs?: () => number;
   /** The OS (tests); process.platform by default. */
   platform?: NodeJS.Platform;
-  /** The call's context store (voice-store.ts), with v2 on. */
+  /** The call's context store (voice-store.ts). */
   store?: VoiceStore | null;
   /** The action orb (voice-aim.ts): flies to a step's target before the step runs; resolves as it lands. */
   aim?: (aim: AimOf & { label: string }) => Promise<void>;
@@ -651,7 +651,7 @@ export function createComputerNav(deps: NavDeps) {
     const appName = String(elements.app || app);
     if (!items.length) return { error: `${appName} has no window open.` };
     last = { source: 'app', app: appName, frame_seq: frame.seq, table_id: elements.table_id, items: new Map(items.map((i) => [i.n, i])) };
-    deps.v2?.noteElements({ table_id: elements.table_id, items: items as unknown as Record<string, unknown>[] });
+    deps.v2.noteElements({ table_id: elements.table_id, items: items as unknown as Record<string, unknown>[] });
     return {
       observation: { ...answer, elements: { ...elements, items } },
       window_title: windowTitle(items), read_ms: deps.now() - started,
@@ -893,7 +893,7 @@ export function createComputerNav(deps: NavDeps) {
     if ('error' in gate) return gate;
     try {
       // v2 (ENG-5836): each command checked against the world first, typing in chunks, a stop within a tick.
-      const answer = deps.v2 ? await deps.v2.act({ ...given, commands }) : await gate.computer.ops.act({ ...given, commands });
+      const answer = await deps.v2.act({ ...given, commands });
       const results = (answer.results as { ok?: boolean; error?: string }[] | undefined) ?? [];
       const failed = results.find((r) => !r.ok);
       if (failed || results.length !== commands.length) {
@@ -1767,7 +1767,7 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   async function fastStep(text: string): Promise<Record<string, unknown>> {
-    if (!deps.v2 || !deps.supported()) return { handled: false };
+    if (!deps.supported()) return { handled: false };
     // W1: "close the Acme widget", "open the widget about this performance again", "move the widget to desktop 2".
     const intent = deps.canvas ? widgetIntent(text) : null;
     if (intent) {
@@ -2322,14 +2322,13 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  const stopActions = (): { ok: true } => { stops += 1; deps.v2?.kill('stop'); deps.aimEnd?.('stopped'); return { ok: true }; };
+  const stopActions = (): { ok: true } => { stops += 1; deps.v2.kill('stop'); deps.aimEnd?.('stopped'); return { ok: true }; };
   // Phase 6: the background lane's routing, for the renderer's plan loop.
   const backgroundRoute = (goal: string) => ({ background: BACKGROUND_WORDS.test(goal), connector: BACKGROUND_WORDS.test(goal) && connectorFirst(goal), consented: /\b(?:when I'?m done|when you can)\b/i.test(goal) });
-  const v2On = (): boolean => Boolean(deps.v2);
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2547,7 +2546,6 @@ export function registerComputerNav(
     }
     if (op === 'plan_given') return nav.planGiven(typeof given.app === 'string' ? given.app.slice(0, 120) : '');
     if (op === 'run_actions') {
-      if (!nav.v2On()) return { error: "That step wasn't one I can take." };
       const actions = (Array.isArray(given.actions) ? given.actions : []).filter((a): a is RuntimeAction => !!a && typeof a === 'object' && typeof (a as { kind?: unknown }).kind === 'string' && typeof (a as { id?: unknown }).id === 'string')
         .map((a) => ({ id: a.id.slice(0, 40), lane: 'fg' as const, kind: a.kind.slice(0, 40), ...(a.args && typeof a.args === 'object' ? { args: a.args } : {}), ...(a.target && typeof a.target === 'object' ? { target: a.target } : {}) }));
       return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true, anton: given.anton === true });
@@ -2648,8 +2646,10 @@ export function registerComputerNav(
       return { ok };
     }
     if (op === 'widget_shows_for') return { shows: Boolean(nav.canvas?.showsFor(typeof given.goal_id === 'string' ? given.goal_id : '')) };
-    if (op === 'v2_state') return { on: nav.v2On() };
-    // The person's stop: v2 kills what runs within a tick; v1 runs nothing between steps.
+    // Whether this main runs v2: every main from ENG-5836 on does. A newer window on an older main that has no
+    // v2 asks this, and hears nothing.
+    if (op === 'v2_state') return { on: true };
+    // The person's stop: v2 kills what runs within a tick.
     if (op === 'stop_actions') return nav.stopActions();
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();

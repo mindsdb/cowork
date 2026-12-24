@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createStepLoop } from '../../../src/renderer/cowork/lib/voice/stepLoop.js';
 import { createComputerNav, type HelperItem, type NavDeps } from '../../../src/main/computer-nav';
 import type { ComputerOps } from '../../../src/main/computer-bridge';
+import { directV2 } from '../lib/direct-v2';
 
 const TITLE = 'Lunch on Friday - Example Mail';
 
@@ -51,6 +52,7 @@ function mail({ stepMode = true } = {}) {
     computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: vi.fn() }),
     openPrivacy: vi.fn(), downscale: vi.fn(), pane: () => null, record: null, appName: 'Cowork', dryRun: false,
     now: () => Date.now(), askBefore: () => ({ delete: true, buy: false, send: true }), voiceStepMode: () => stepMode,
+    v2: directV2((body) => (ops as unknown as ComputerOps).act(body)),
   };
   const nav = createComputerNav(deps);
   // The renderer's ops, as registerComputerNav routes them (no guard of main's stubbed).

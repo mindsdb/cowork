@@ -17,6 +17,7 @@ import { createStepMemory } from '../../../src/renderer/cowork/lib/voice/stepMac
 import { createComputerNav, type HelperItem, type NavDeps } from '../../../src/main/computer-nav';
 import type { ComputerOps } from '../../../src/main/computer-bridge';
 import type { RuntimeAction } from '../../../src/main/voice-runtime';
+import { directV2 } from '../lib/direct-v2';
 
 type Row = {
   id: string; call: string; at: string; heard: string; goal: string; app: string; pick: Record<string, unknown>; consult_pick?: Record<string, unknown>; logged: string;
@@ -53,6 +54,7 @@ function terminal() {
   const deps: NavDeps = {
     supported: () => true,
     computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: vi.fn() }),
+    v2: directV2((body) => (ops as unknown as ComputerOps).act(body)),
     openPrivacy: vi.fn(), downscale: vi.fn(), pane: () => null, record: null, appName: 'MindsHub Cowork', dryRun: false,
     now: () => Date.now(), pressVerifyMs: 250, apps: { list: async () => [{ name: 'Terminal', path: '/System/Applications/Utilities/Terminal.app', bundle: 'com.apple.Terminal' }] },
     openApp: vi.fn(async () => 'Opened.'), askBefore: () => ({ delete: true, buy: false, send: true }), voiceStepMode: () => true,
