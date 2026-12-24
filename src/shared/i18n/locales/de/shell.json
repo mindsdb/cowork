@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Abbrechen",
     "delete": "Löschen",
-    "keep": "Behalten",
     "remove": "Entfernen",
     "time": {
       "justNow": "gerade eben",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "{name} aus Projektdateien entfernen",
       "loadAttachmentsFailed": "Anhänge konnten nicht geladen werden",
       "uploadFailed": "Hochladen fehlgeschlagen.",
-      "emptyMemories": "Der Agent lernt, während Sie arbeiten. Erinnerungen erscheinen hier.",
+      "emptyMemories": "Noch nichts",
       "dropToAdd": "Dateien hier ablegen, um sie zum Projekt hinzuzufügen",
       "projectFiles": "Projektdateien",
       "addToProject": "Dateien zu diesem Projekt hinzufügen",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Google Drive-Dateien anhängen",
       "addDriveFilesFailed": "Google Drive-Dateien konnten nicht hinzugefügt werden.",
       "addFromSharePoint": "Dateien aus SharePoint hinzufügen",
-      "emptyProjectFiles": "Fügen Sie Dateien hinzu, um dem Agenten Kontext zu geben.",
+      "emptyProjectFiles": "Dateien hinzufügen",
       "truncated": "Dieser Ordner enthält mehr Dateien, als die Liste anzeigen kann. Einige fehlen daher hier.",
       "taskUploads": "Aufgaben-Uploads",
       "attachToTask": "Dateien an diese Aufgabe anhängen",
       "loadingAttachments": "Anhänge werden geladen…",
-      "emptyTaskUploads": "Noch keine Dateien angehängt. Klicken Sie, um welche hinzuzufügen.",
+      "emptyTaskUploads": "Dateien anhängen",
       "open": "Öffnen",
       "moveToProjectFiles": "In Projektdateien verschieben",
       "moveFailed": "Datei konnte nicht verschoben werden.",
@@ -110,7 +109,10 @@
       "toolsUnavailable": "Tools konnten nicht aufgelistet werden",
       "reconnectNeeded": "Erneute Verbindung erforderlich",
       "showTools": "Tools anzeigen, die {name} sendet",
-      "manageTools": "Tools verwalten"
+      "manageTools": "Tools verwalten",
+      "removeNotionPageMessage": "Der Agent wird in diesem Projekt nicht mehr auf diese Seite verwiesen. Die Seite selbst bleibt in Notion unverändert.",
+      "pageFallbackName": "Seite",
+      "removePageFailed": "Die Seite konnte nicht entfernt werden."
     },
     "progress": {
       "title": "Fortschritt"
@@ -121,7 +123,7 @@
     },
     "scheduled": {
       "title": "Geplante Aufgaben",
-      "empty": "Hier ist noch nichts geplant."
+      "empty": "Nichts geplant"
     },
     "artifacts": {
       "title": "Artefakte",
@@ -132,7 +134,7 @@
       "openInNewTab": "In neuem Tab öffnen",
       "download": "Herunterladen",
       "deleteFailed": "Löschen fehlgeschlagen.",
-      "empty": "Noch keine Artefakte. Der Agent speichert Dashboards, Berichte und Datensätze hier, sobald er sie erstellt.",
+      "empty": "Noch nichts",
       "otherInProject": "Weitere Artefakte in diesem Projekt",
       "published": "veröffentlicht",
       "actionsAriaLabel": "Artefaktaktionen",
@@ -159,7 +161,7 @@
       "title": "Arbeitsordner",
       "add": "Diesem Chat einen Ordner hinzufügen",
       "adding": "Wird hinzugefügt…",
-      "emptyHint": "Fügen Sie einen Ordner hinzu, in dem der Agent arbeiten kann.",
+      "emptyHint": "Ordner hinzufügen",
       "loadingFiles": "Dateien werden geladen…",
       "emptyFolder": "Dieser Ordner enthält keine Dateien.",
       "showFiles": "Dateien in {name} anzeigen",
@@ -192,8 +194,6 @@
   },
   "themeModal": {
     "title": "Anzeigeeinstellungen",
-    "subtitle": "Design und Stil – sofort übernommen",
-    "subtitleThemeOnly": "Design – sofort übernommen",
     "theme": "Design",
     "light": "Hell",
     "dark": "Dunkel",
@@ -430,7 +430,6 @@
     "closeCreateMenu": "Erstellen-Menü schließen",
     "createNew": "Neu erstellen",
     "chat": "Neuer Chat",
-    "chatSubtitle": "Eine neue Unterhaltung beginnen",
     "noProjects": "Noch keine Projekte.",
     "tapToStart": "Tippen, um einen Chat zu beginnen",
     "taskCount": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
@@ -455,7 +454,6 @@
       "project": "Projekt"
     },
     "allProjects": "Alle Projekte",
-    "subtitle": "Alle Unterhaltungen aus allen Projekten. Sortieren, filtern und direkt weitermachen.",
     "searchPlaceholder": "Aufgaben durchsuchen",
     "countFiltered": "{shown} von {total} Aufgaben",
     "noMatch": "Keine Aufgaben entsprechen diesen Filtern.",
@@ -474,7 +472,6 @@
       "startFree": "Kostenlos starten",
       "bodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
     },
-    "handoffHint": "Bearbeiten Sie diesen Prompt und senden Sie ihn, wenn Sie bereit sind.",
     "siteExampleHint": "Dieses Beispiel ist startbereit. Klicken Sie auf „Senden“, ganz ohne Datei oder verbundenes Konto.",
     "signupWelcome": {
       "fromDesktop": "Ihr Konto ist bereit. Legen Sie hier im Browser los, oder öffnen Sie die {product}-Desktop-App und melden Sie sich dort an.",

@@ -484,7 +484,8 @@ textarea,
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
 body {
   font-family: var(--font-sans);
-  font-size: 16px;
+  /* The primary body size, so text with no size of its own matches the UI. */
+  font-size: var(--text-base);
   line-height: 1.5;
   color: var(--ink-2);
   -webkit-font-smoothing: antialiased;
@@ -655,10 +656,13 @@ input, textarea { font-family: inherit; }
 .side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
 .side-panel.is-floating .side-panel__resize { display: none; }
 
-.rail-section + .rail-section {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
+/* Right-panel sections read like the sidebar's groups: no rule between them,
+   space does the grouping, and a section's chevron shows only while its
+   heading is hovered or focused. */
+.rail-section .lucide-chevron-right { opacity: 0; transition: opacity var(--dur-hover) ease; }
+.rail-section > button:hover .lucide-chevron-right,
+.rail-section > button:focus-visible .lucide-chevron-right,
+.rail-section > button:not([data-panel-open]) .lucide-chevron-right { opacity: 1; }
 
 /* The brand row at the top of the sidebar: the logo and the product's name,
    with the sidebar's width to itself. A name longer than the row fades out
@@ -3624,21 +3628,6 @@ body[data-theme="dark"] .mshell__drawer-title {
      counters) — no value on a phone. */
   .settings-hide-mobile { display: none !important; }
 
-  /* Memories and the Skills library use fixed-width sidebars (300px or
-     360px) in a 2-col grid. Collapse to single column on phone; the list
-     stacks above the detail. */
-  .util-split {
-    grid-template-columns: 1fr !important;
-    padding: 16px 14px calc(96px + env(safe-area-inset-bottom, 0)) !important;
-    gap: var(--space-3-5) !important;
-  }
-  /* The Skills view's sidebar uses a hard right border that reads as
-     a visible divider after stacking — soften it on phone. */
-  .util-split > div:first-child {
-    border-right: none !important;
-    border-bottom: 1px solid var(--line);
-  }
-
   /* The mobile FAB menu is the single create entry on phone — hide
      the in-page "+ New project" header button so we don't show two
      "+" affordances on one screen. */
@@ -3766,12 +3755,11 @@ body[data-theme="dark"] .mshell__drawer-title {
     margin-top: 0;
     opacity: 1;
   }
-  .mshell .chat-transcript-col .turn-action-btn {
+  .mshell .chat-transcript-col .turn-actions .btn.icon {
     width: 36px;
     height: 40px;
     flex: none;
   }
-  .mshell .chat-transcript-col .turn-action-btn svg { width: 14px; height: 14px; }
   .mshell .answer-turn-footer .turn-meta {
     margin-top: 0;
     min-width: 0;
@@ -3970,11 +3958,11 @@ body[data-theme="dark"] .mshell__drawer-title {
   min-width: 0;
   max-width: 100%;
 }
-/* Long user messages clamp to ~8 lines with a soft bottom fade + a "Show
+/* Long text a person wrote (a chat message, a prompt) clamps with a soft bottom fade + a "Show
    more" toggle (Claude pattern) so a big pasted prompt doesn't dominate the
    viewport before the answer. The fade and toggle appear only when the
-   content actually overflows the clamp (measured in UserTurn). */
-.user-turn-clamp {
+   content actually overflows the clamp (measured in useClamp). */
+.text-clamp {
   overflow: hidden;
   /* Load-bearing, not cosmetic: `overflow: hidden` only clips descendants
      whose containing block sits inside this box. The markdown pipeline emits
@@ -3988,13 +3976,12 @@ body[data-theme="dark"] .mshell__drawer-title {
      message were expanded. */
   position: relative;
 }
-.user-turn-clamp--faded {
+.text-clamp--faded {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
 }
-.user-turn-more {
+.text-clamp-more {
   display: block;
-  margin-top: var(--space-2);
   padding: 0;
   background: transparent;
   border: 0;
@@ -4005,7 +3992,8 @@ body[data-theme="dark"] .mshell__drawer-title {
   cursor: pointer;
   transition: color var(--dur-hover) ease;
 }
-.user-turn-more:hover { color: var(--ink); }
+.user-turn-bubble .text-clamp-more { margin-top: var(--space-2); }
+.text-clamp-more:hover { color: var(--ink); }
 
 /* In-chat card actions are compact (`sm`, 28px) for a mouse. Touch needs a
    real target, so on a coarse pointer the control itself grows to the 44px
@@ -4116,25 +4104,15 @@ body[data-theme="dark"] .mshell__drawer-title {
   .chat-artifact-card__actions { margin: var(--space-2) var(--space-3) var(--space-2-5) 0; }
 }
 
-/* ─── Chat-view accent damping ───────────────────────────────────────────────
-   The Progress-panel done markers hard-filled the raw bright --accent and read
-   as glare in dark mode. They now follow the canonical primary logic: opaque
-   accent in light, a deeper accent in dark. */
-
-/* Progress-panel done marker: keep the brand --accent fill in light, but in
-   dark drop to the deeper --accent-3 so a column of checks reads as a quiet
-   reference instead of a string of neon dots. */
-body[data-theme="dark"] .phase-check-done {
-  background-color: var(--accent-3);
-  border-color: var(--accent-3);
-}
 /* ─── Shared turn-action toolbar ──────────────────────────────────────────
    Horizontal row of icon buttons below both user and assistant messages.
    Hidden at rest, revealed on hover of the parent turn. `.is-last` keeps
    the most recent exchange's toolbar always visible (Claude pattern). */
 .turn-actions {
   display: flex;
-  gap: var(--space-1);
+  /* The design system's 24px quiet icon buttons (TurnActionButton), set
+     close: one small cluster under the turn. */
+  gap: var(--space-0-5);
   margin-top: var(--space-1);
   color: var(--ink-4);
   opacity: 0;
@@ -4231,26 +4209,6 @@ body[data-theme="dark"] .phase-check-done {
     background-image: none;
   }
 }
-.turn-action-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r);
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-}
-.turn-action-btn:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--accent);
-}
-.turn-action-btn--danger:hover { color: var(--danger); }
-.turn-action-btn.is-done { color: var(--accent); }
-.turn-action-btn:disabled { cursor: default; }
 /* A failed copy says so beside the buttons; success is announced only. */
 .turn-actions__error {
   align-self: center;
@@ -4259,13 +4217,12 @@ body[data-theme="dark"] .phase-check-done {
   font-size: var(--text-sm);
   color: var(--danger);
 }
-/* 28px controls 4px apart put their centres 32px apart, so centred 44px
-   overlays would reach 22px either way and Delete's would cover the right
-   edge of Copy's visible box. 40px controls with an 8px gap sit 48px apart:
-   a real target, no overlap, and the same 40px the mobile shell uses. */
+/* The row's 24px buttons 2px apart would overlap their neighbours' 44px
+   touch overlays. 40px controls with an 8px gap sit 48px apart: a real
+   target, no overlap, and the same 40px the mobile shell uses. */
 @media (hover: none), (pointer: coarse) {
   .turn-actions { gap: var(--space-2); }
-  .turn-action-btn { width: 40px; height: 40px; }
+  .turn-actions .btn.icon { width: 40px; height: 40px; }
 }
 
 .user-turn-attachment {
@@ -4955,8 +4912,8 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .quick-edit-card-request { color: var(--ink-4); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-edit-card-summary { display: flex; align-items: baseline; gap: var(--space-1-5); color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
 .quick-edit-card-summary-text { min-width: 0; }
-/* Outside a turn's action row, so it takes that row's muted ink here. */
-.quick-edit-card-row .turn-action-btn { flex-shrink: 0; color: var(--ink-4); }
+/* The report button, outside a turn's action row. */
+.quick-edit-card-row .btn.icon { flex-shrink: 0; }
 .quick-edit-card-time { flex-shrink: 0; color: var(--ink-4); font-size: var(--text-xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .quick-edit-card-row.is-undone .quick-edit-card-summary-text { color: var(--ink-4); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-4) 70%, transparent); }
 .quick-edit-card-tag { flex-shrink: 0; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-3); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }

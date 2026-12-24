@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancel",
     "delete": "Delete",
-    "keep": "Keep",
     "remove": "Remove",
     "time": {
       "justNow": "just now",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "Remove {name} from project files",
       "loadAttachmentsFailed": "Could not load attachments",
       "uploadFailed": "Upload failed.",
-      "emptyMemories": "The agent learns as you work — memories will appear here.",
+      "emptyMemories": "Nothing yet",
       "dropToAdd": "Drop files to add to project",
       "projectFiles": "Project files",
       "addToProject": "Add files to this project",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Attach Google Drive files",
       "addDriveFilesFailed": "Could not add Google Drive files.",
       "addFromSharePoint": "Add files from SharePoint",
-      "emptyProjectFiles": "Add files to give the agent context.",
+      "emptyProjectFiles": "Add files",
       "truncated": "This folder holds more files than the list can show, so some are missing here.",
       "taskUploads": "Task uploads",
       "attachToTask": "Attach files to this task",
       "loadingAttachments": "Loading attachments…",
-      "emptyTaskUploads": "No files attached yet — click to add.",
+      "emptyTaskUploads": "Attach files",
       "open": "Open",
       "moveToProjectFiles": "Move to project files",
       "moveFailed": "Could not move file.",
@@ -110,7 +109,10 @@
       "toolsUnavailable": "Couldn't list tools",
       "reconnectNeeded": "Reconnect needed",
       "showTools": "Show the tools {name} sends",
-      "manageTools": "Manage tools"
+      "manageTools": "Manage tools",
+      "removeNotionPageMessage": "The agent will no longer be pointed to this page in this project. The page itself is not affected in Notion.",
+      "pageFallbackName": "page",
+      "removePageFailed": "Could not remove the page."
     },
     "progress": {
       "title": "Progress"
@@ -121,7 +123,7 @@
     },
     "scheduled": {
       "title": "Scheduled tasks",
-      "empty": "Nothing scheduled here yet."
+      "empty": "Nothing scheduled"
     },
     "artifacts": {
       "title": "Artifacts",
@@ -132,7 +134,7 @@
       "openInNewTab": "Open in new tab",
       "download": "Download",
       "deleteFailed": "Delete failed.",
-      "empty": "No artifacts yet — the agent will save dashboards, reports, and datasets here as it produces them.",
+      "empty": "Nothing yet",
       "otherInProject": "Other artifacts in this project",
       "published": "published",
       "actionsAriaLabel": "Artifact actions",
@@ -159,7 +161,7 @@
       "title": "Working folders",
       "add": "Add a folder to this chat",
       "adding": "Adding…",
-      "emptyHint": "Add a folder for the agent to work in.",
+      "emptyHint": "Add a folder",
       "loadingFiles": "Loading files…",
       "emptyFolder": "No files in this folder.",
       "showFiles": "Show files in {name}",
@@ -192,8 +194,6 @@
   },
   "themeModal": {
     "title": "Display Settings",
-    "subtitle": "Theme and style — applied live",
-    "subtitleThemeOnly": "Theme — applied live",
     "theme": "Theme",
     "light": "Light",
     "dark": "Dark",
@@ -430,7 +430,6 @@
     "closeCreateMenu": "Close create menu",
     "createNew": "Create new",
     "chat": "New Chat",
-    "chatSubtitle": "Start a new conversation",
     "noProjects": "No projects yet.",
     "tapToStart": "Tap to start chatting",
     "taskCount": "{count, plural, one {# task} other {# tasks}}",
@@ -455,7 +454,6 @@
       "project": "Project"
     },
     "allProjects": "All projects",
-    "subtitle": "Every conversation across every project. Sort, filter, and jump straight in.",
     "searchPlaceholder": "Search tasks",
     "countFiltered": "{shown} of {total} tasks",
     "noMatch": "No tasks match these filters.",
@@ -474,7 +472,6 @@
       "startFree": "Start for free",
       "bodyMobile": "Connect your own provider in Settings."
     },
-    "handoffHint": "Edit this prompt, then send when you're ready.",
     "siteExampleHint": "This example is ready to run. Press Send, no file or account to connect.",
     "signupWelcome": {
       "fromDesktop": "Your account is ready. Start here in the browser, or open the {product} Desktop app and sign in there.",

@@ -23,6 +23,7 @@ import {
   type PermissionMode,
   type ProjectFolderInspection,
   type SourceContext,
+  type WorkspaceInspection,
   type WorkspaceMode,
   type WorkspaceModeOptions,
 } from './api';
@@ -100,6 +101,14 @@ async function projectFolderIssue(projectId: string, items: ProjectFolderInspect
 }
 
 
+/* What the server wants said about this folder, such as that the Windows
+   sandbox can never read it. The note about uncommitted changes is left out:
+   it comes only with `dirty`, and describes a worktree, not a problem. */
+function inspectionWarning(inspection: WorkspaceInspection): string {
+  return inspection.dirty ? '' : inspection.warning || '';
+}
+
+
 function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 }
@@ -142,9 +151,11 @@ export function useNewTaskDraft({
   const [startChecking, setStartChecking] = useState(false);
   const startCheck = useRef(false);
   const [folderIssue, setFolderIssue] = useState('');
+  const [projectFolderWarning, setProjectFolderWarning] = useState('');
   const [standaloneFolderPath, setStandaloneFolderPath] = useState('');
   const [standaloneFolderLoading, setStandaloneFolderLoading] = useState(false);
   const [standaloneFolderIssue, setStandaloneFolderIssue] = useState('');
+  const [standaloneFolderWarning, setStandaloneFolderWarning] = useState('');
   // Start was pressed before a folder was chosen; start once it is checked.
   const [startAfterFolder, setStartAfterFolder] = useState(false);
   // Only the newest folder check may settle the folder, its issue or storage.
@@ -345,19 +356,25 @@ export function useNewTaskDraft({
     const seq = folderCheckSeq.current += 1;
     if (!selectedProject) {
       setFolderIssue('');
+      setProjectFolderWarning('');
       setFoldersLoading(false);
       return '';
     }
     if (!quiet) {
       setFolderIssue('');
+      setProjectFolderWarning('');
       setFoldersLoading(true);
     }
     folderChecksPending.current += 1;
     try {
       const { items } = await codingApi.projectFolders(selectedProject.id);
       const scopedIds = JSON.parse(resourceScopeKey) as string[];
-      const issue = await projectFolderIssue(selectedProject.id, items.filter(item => scopedIds.includes(item.folder.id)), repositorySetup, workspaceMode);
-      if (seq === folderCheckSeq.current) setFolderIssue(issue);
+      const scoped = items.filter(item => scopedIds.includes(item.folder.id));
+      const issue = await projectFolderIssue(selectedProject.id, scoped, repositorySetup, workspaceMode);
+      if (seq === folderCheckSeq.current) {
+        setFolderIssue(issue);
+        setProjectFolderWarning(scoped.map(({ inspection }) => inspectionWarning(inspection)).find(Boolean) || '');
+      }
       return issue;
     } catch (reason) {
       if (!quiet && seq === folderCheckSeq.current) {
@@ -472,6 +489,7 @@ export function useNewTaskDraft({
     const request = ++folderRequest.current;
     setStandaloneFolderPath(path);
     setStandaloneFolderIssue('');
+    setStandaloneFolderWarning('');
     setCatalogError('');
     setStandaloneFolderLoading(true);
     try {
@@ -479,6 +497,7 @@ export function useNewTaskDraft({
       if (request !== folderRequest.current) return;
       if (inspection.exists && inspection.is_directory) {
         storeFolder(path);
+        setStandaloneFolderWarning(inspectionWarning(inspection));
       } else if (remembered) {
         storeFolder('');
         setStandaloneFolderPath('');
@@ -530,6 +549,10 @@ export function useNewTaskDraft({
     : '';
   const initializeOnStart = !needsSetup && !!selectedProject && workspaceModeOptions.supported.length === 0
     && workspaceModeOptions.can_initialize_git === true;
+  /* Shown, but it does not block Start: the server refuses a sandboxed task in
+     such a folder, and leaves Full access to try. */
+  const remoteTask = !!selectedProject && allComputers.some((item) => item.id === computerId && !item.is_local);
+  const folderWarning = remoteTask ? '' : selectedProject ? projectFolderWarning : standaloneFolderWarning;
   const workspaceIssue = (selectedProject ? folderIssue : standaloneFolderIssue) || (initializeOnStart ? '' : modeIssue);
   const workspaceSelected = !!selectedProject || !!standaloneFolderPath;
   const loading = engineLoading || modelsLoading || workspaceLoading || executionLoading || workspaceModesLoading || initializingGit;
@@ -584,7 +607,7 @@ export function useNewTaskDraft({
     if (enabledModelOptions.length === 0) return catalogError ? '' : (noModelsMessage = readiness('noModels'));
     if (!selectedModelValid) return readiness('chooseModel');
     if (!workspaceSelected) return readiness('chooseFolder');
-    return '';
+    return folderWarning;
   })();
 
   // cowork-server answers an empty model list, not an error, when MindsHub is
@@ -593,7 +616,7 @@ export function useNewTaskDraft({
 
   const readinessKind = loading || busy
     ? 'loading'
-    : !workspaceSelected || !!workspaceIssue || !!executionIssue || noProjectResources
+    : !workspaceSelected || !!workspaceIssue || !!executionIssue || noProjectResources || !!folderWarning
       ? 'folder'
       : 'locked';
 
@@ -691,6 +714,8 @@ export function useNewTaskDraft({
       if (gitStartRevision !== gitDraftRevision.current) return;
     }
     setStartAfterFolder(false);
+    // Let the user read the warning and press Start again or change folders.
+    if (startAfterFolder && standaloneFolderWarning) return;
     if (taskReady) void handleStart();
   });
 
@@ -755,6 +780,7 @@ export function useNewTaskDraft({
     startUnavailable,
     readinessMessage,
     readinessKind,
+    folderWarningShown: !!folderWarning && readinessMessage === folderWarning,
     handleStart,
     recheckProjectFolders,
   };

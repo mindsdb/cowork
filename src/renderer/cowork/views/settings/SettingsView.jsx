@@ -379,7 +379,7 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
 // `lockedValue`: while the limits switch is off the field is read-only and
 // shows the safety limit in force instead of the user's saved value, which is
 // left untouched for when the switch goes back on.
-function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSetting, unlimitedLabel, lockedValue = null }) {
+function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSetting, unlimitedLabel, lockedValue = null, readOnly = false }) {
   const { t } = useTranslation('settings');
   const { min, max, fallback } = spec;
   const hintId = useId();
@@ -420,7 +420,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
             inputMode="decimal"
             min={toDisplay(min)}
             max={toDisplay(max)}
-            disabled={locked || isUnlimited}
+            disabled={locked || readOnly || isUnlimited}
             // Show the number they'd return to, not the max: a disabled field
             // reading 50000000 invites someone to "fix" it back down by hand.
             value={locked
@@ -467,7 +467,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
           <label className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
             <Checkbox
               checked={isUnlimited}
-              disabled={locked}
+              disabled={locked || readOnly}
               onCheckedChange={(on) => setSetting(
                 settingKey,
                 on
@@ -759,6 +759,9 @@ const PROVIDER_TYPE_DESC = {
   gemini: 'providers.desc.gemini',
   'openai-compatible': 'providers.desc.openaiCompatible',
 };
+// The row already names the provider and asks for its key, so these two
+// keep their description for the add menu's tooltip only.
+const TOOLTIP_ONLY_DESC = new Set(['anthropic', 'openai']);
 
 const GET_KEY_URL = {
   'minds-cloud': MINDS_API_KEY_URL,
@@ -1617,7 +1620,7 @@ export default function SettingsView({
                     {/* Left: name + description */}
                     <div>
                       {titleNode}
-                      {PROVIDER_TYPE_DESC[p.type] && (PLATFORM_UI || p.type !== 'minds-cloud') && (
+                      {PROVIDER_TYPE_DESC[p.type] && !TOOLTIP_ONLY_DESC.has(p.type) && (PLATFORM_UI || p.type !== 'minds-cloud') && (
                         <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-[1.45]">
                           {t(PROVIDER_TYPE_DESC[p.type])}
                         </div>
@@ -2174,6 +2177,7 @@ export default function SettingsView({
                         setSetting={setSetting}
                         agentLabel={agentLabel || 'Anton'}
                         mindsConnected={mindsConnected}
+                        readOnly={orgReadOnly}
                       />
                     </OrgReadOnly>
                   </>
@@ -2275,6 +2279,7 @@ export default function SettingsView({
               >
                 <Switch
                   checked={limitsOn}
+                  disabled={orgReadOnly}
                   onCheckedChange={(v) => setSetting('limitsEnabled', v)}
                   aria-label={t('advanced.limits.title')}
                 />
@@ -2292,6 +2297,7 @@ export default function SettingsView({
                 spec={budgetSpec('maxToolRounds', settings.budgetDefaults)}
                 label={t('advanced.maxSteps.title')}
                 setSetting={setSetting}
+                readOnly={orgReadOnly}
               />
             </Section>
             <Section
@@ -2306,6 +2312,7 @@ export default function SettingsView({
                 spec={budgetSpec('maxContinuations', settings.budgetDefaults)}
                 label={t('advanced.maxContinuations.title')}
                 setSetting={setSetting}
+                readOnly={orgReadOnly}
               />
             </Section>
             {/* Gated on its OWN key, not folded into `hasBudgetSettings`.
@@ -2327,6 +2334,7 @@ export default function SettingsView({
                   label={t('advanced.maxTokens.title')}
                   setSetting={setSetting}
                   unlimitedLabel={t('advanced.maxTokens.noLimit')}
+                  readOnly={orgReadOnly}
                 />
               </Section>
             )}
@@ -2345,7 +2353,7 @@ export default function SettingsView({
               >
                 <Switch
                   checked={jevZdrOff ? false : (settings.jevDecisionsEnabled ?? true)}
-                  disabled={jevZdrOff}
+                  disabled={jevZdrOff || orgReadOnly}
                   onCheckedChange={(v) => setSetting('jevDecisionsEnabled', v)}
                   aria-label={t('advanced.jev.title')}
                 />
@@ -2362,7 +2370,7 @@ export default function SettingsView({
               >
                 <Switch
                   checked={jevClassify.checked}
-                  disabled={!jevClassify.available}
+                  disabled={!jevClassify.available || orgReadOnly}
                   onCheckedChange={(v) => setSetting('jevClassifyEnabled', v)}
                   aria-label={t('advanced.jevClassify.title')}
                 />

@@ -871,7 +871,7 @@ describe('ContextCard — working folders section', () => {
 
     expect(screen.getByText('Working folders')).toBeInTheDocument();
     expect(apiMock.listConversationFolders).not.toHaveBeenCalled();
-    const row = screen.getByRole('button', { name: /Add a folder for the agent to work in\./ });
+    const row = screen.getByRole('button', { name: /^Add a folder(?! to)/ });
     expect(row).toHaveTextContent('Desktop');
 
     fireEvent.click(row);
@@ -1133,5 +1133,17 @@ describe('ContextCard — a viewer of a shared project', () => {
     expect(await screen.findByText('notes.md')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add files to this project' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete notes.md' })).toBeInTheDocument();
+  });
+});
+
+describe('ContextCard — rows carry no age', () => {
+  it('shows a project file and a task upload without when they changed', async () => {
+    const twoHoursAgo = Date.now() - 2 * 3600 * 1000;
+    apiMock.listProjectFiles.mockResolvedValue({ files: [{ path: 'notes.md', name: 'notes.md', modified: twoHoursAgo / 1000 }] });
+    apiMock.fetchAttachments.mockResolvedValue({ attachments: [{ id: 'a1', name: 'stock.csv', mime: 'text/csv', created_at: new Date(twoHoursAgo).toISOString() }] });
+    render(<ContextCard project={{ name: 'general' }} conversationId="c1" />);
+    await screen.findByText('notes.md');
+    await screen.findByText('stock.csv');
+    expect(screen.queryByText(/^\d+[smhdw]$/)).toBeNull();
   });
 });

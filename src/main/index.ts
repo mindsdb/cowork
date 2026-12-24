@@ -14,10 +14,9 @@
  * with status 1. It shows no dialog, because a dialog waits for a click and
  * would leave a scripted launch hanging instead of exiting.
  *
- * A packaged binary always loads its own resources/app.asar and ignores a
- * script passed as an argument, so anton's artifact checker cannot
- * re-invoke this binary with its own runner the way a bare `electron` allows.
- * It asks for lint mode through the environment instead, and the branch has to
+ * A packaged binary always loads its own resources/app.asar, and a bare
+ * `electron` loads this file when the page check names it (HTML_LINT_APP_ENV in
+ * html-lint-app.ts). The check asks for lint mode through the environment, and the branch has to
  * happen here, before a single one of the app's modules is loaded:
  * - `require`, not `import`: an `import` would load `app.ts` in lint mode too;
  * - a separate file, because a top-level `return` isn't allowed in a module. */
@@ -51,7 +50,7 @@ if (refusal) {
   app.exit(1);
 } else if (process.env.ANTON_HTML_LINT_TARGET) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only for an HTML lint run, before the app module would boot
-  (require('./html-lint-host') as typeof import('./html-lint-host')).runHtmlLint({ packaged });
+  (require('./html-lint-host') as typeof import('./html-lint-host')).runHtmlLint();
 } else {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loading the app has side effects that must not run when the launch guard refuses or for an HTML lint run
   require('./app');

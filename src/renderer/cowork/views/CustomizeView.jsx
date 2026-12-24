@@ -60,7 +60,6 @@ import { disconnectCustomMcp, isCustomMcp } from '../lib/customMcp';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { useTranslation } from '../../lib/i18n';
 import { localDate } from '../lib/formatTime';
-import { productName } from '../../lib/deploymentBrand';
 
 // ─── Header ──────────────────────────────────────────────────────────────
 
@@ -433,14 +432,9 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   <div className="section-label mb-2">
                     {t('connections.sharepoint.title')}
                   </div>
-                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
-                    <div className="text-sm leading-normal text-ink-3">
-                      {t('connections.sharepoint.intro', { product: productName('Cowork') })}
-                    </div>
-                    <Button size="sm" onClick={() => onEditSharePoint?.(connection)} className="self-start">
-                      {t('connections.sharepoint.edit')}
-                    </Button>
-                  </div>
+                  <Button size="sm" onClick={() => onEditSharePoint?.(connection)} className="mb-5 self-start">
+                    {t('connections.sharepoint.edit')}
+                  </Button>
                 </>
               )}
 

@@ -276,6 +276,7 @@ export default function ContextFileModal({
   remover,         // optional async () => void. `null` disables delete; otherwise
                    //   falls back to deleteProjectFile.
   startInEditMode, // optional bool — overrides the "open in edit if empty" default.
+                   //   Cancel then closes, back to the page that showed the text.
   placeholder,     // optional textarea placeholder
   emptyMessage,    // optional message shown when content is empty + not editing
   dense,           // pass-through to MarkdownContent — smaller type for memory previews
@@ -832,7 +833,7 @@ export default function ContextFileModal({
             cancel={(
               <Button
                 variant="subtle"
-                onClick={() => {
+                onClick={startInEditMode ? onClose : () => {
                   // Cancel edit — restore the persisted content. If
                   // anton.md is still empty after cancel, kick the
                   // modal back to its no-content view.

@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancelar",
     "delete": "Excluir",
-    "keep": "Manter",
     "remove": "Remover",
     "time": {
       "justNow": "agora mesmo",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "Remover {name} dos arquivos do projeto",
       "loadAttachmentsFailed": "Não foi possível carregar os anexos",
       "uploadFailed": "Falha no envio.",
-      "emptyMemories": "O agente aprende enquanto você trabalha — as memórias aparecerão aqui.",
+      "emptyMemories": "Nada ainda",
       "dropToAdd": "Solte arquivos para adicioná-los ao projeto",
       "projectFiles": "Arquivos do projeto",
       "addToProject": "Adicionar arquivos a este projeto",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Anexar arquivos do Google Drive",
       "addDriveFilesFailed": "Não foi possível adicionar os arquivos do Google Drive.",
       "addFromSharePoint": "Adicionar arquivos do SharePoint",
-      "emptyProjectFiles": "Adicione arquivos para dar contexto ao agente.",
+      "emptyProjectFiles": "Adicionar arquivos",
       "truncated": "Esta pasta tem mais arquivos do que a lista consegue mostrar, então alguns não aparecem aqui.",
       "taskUploads": "Arquivos da tarefa",
       "attachToTask": "Anexar arquivos a esta tarefa",
       "loadingAttachments": "Carregando anexos…",
-      "emptyTaskUploads": "Nenhum arquivo anexado ainda — clique para adicionar.",
+      "emptyTaskUploads": "Anexar arquivos",
       "open": "Abrir",
       "moveToProjectFiles": "Mover para os arquivos do projeto",
       "moveFailed": "Não foi possível mover o arquivo.",
@@ -110,7 +109,10 @@
       "toolsUnavailable": "Não foi possível listar as ferramentas",
       "reconnectNeeded": "Reconexão necessária",
       "showTools": "Mostrar as ferramentas que {name} envia",
-      "manageTools": "Gerenciar ferramentas"
+      "manageTools": "Gerenciar ferramentas",
+      "removeNotionPageMessage": "O agente não usará mais esta página como referência neste projeto. A página em si não é afetada no Notion.",
+      "pageFallbackName": "página",
+      "removePageFailed": "Não foi possível remover a página."
     },
     "progress": {
       "title": "Progresso"
@@ -121,7 +123,7 @@
     },
     "scheduled": {
       "title": "Tarefas agendadas",
-      "empty": "Nada agendado aqui ainda."
+      "empty": "Nada agendado"
     },
     "artifacts": {
       "title": "Artefatos",
@@ -132,7 +134,7 @@
       "openInNewTab": "Abrir em nova aba",
       "download": "Baixar",
       "deleteFailed": "Não foi possível excluir.",
-      "empty": "Ainda não há artefatos — o agente salvará aqui painéis, relatórios e conjuntos de dados conforme os produzir.",
+      "empty": "Nada ainda",
       "otherInProject": "Outros artefatos deste projeto",
       "published": "publicado",
       "actionsAriaLabel": "Ações do artefato",
@@ -159,7 +161,7 @@
       "title": "Pastas de trabalho",
       "add": "Adicionar uma pasta a este chat",
       "adding": "Adicionando…",
-      "emptyHint": "Adicione uma pasta para o agente trabalhar nela.",
+      "emptyHint": "Adicionar uma pasta",
       "loadingFiles": "Carregando arquivos…",
       "emptyFolder": "Não há arquivos nesta pasta.",
       "showFiles": "Mostrar arquivos em {name}",
@@ -192,8 +194,6 @@
   },
   "themeModal": {
     "title": "Configurações de exibição",
-    "subtitle": "Tema e estilo — aplicados na hora",
-    "subtitleThemeOnly": "Tema — aplicado na hora",
     "theme": "Tema",
     "light": "Claro",
     "dark": "Escuro",
@@ -430,7 +430,6 @@
     "closeCreateMenu": "Fechar menu de criação",
     "createNew": "Criar novo",
     "chat": "Novo chat",
-    "chatSubtitle": "Comece uma nova conversa",
     "noProjects": "Ainda não há projetos.",
     "tapToStart": "Toque para começar a conversar",
     "taskCount": "{count, plural, one {# tarefa} other {# tarefas}}",
@@ -455,7 +454,6 @@
       "project": "Projeto"
     },
     "allProjects": "Todos os projetos",
-    "subtitle": "Todas as conversas de todos os projetos. Ordene, filtre e entre direto.",
     "searchPlaceholder": "Pesquisar tarefas",
     "countFiltered": "{shown} de {total} tarefas",
     "noMatch": "Nenhuma tarefa corresponde a estes filtros.",
@@ -474,7 +472,6 @@
       "startFree": "Começar grátis",
       "bodyMobile": "Conecte seu próprio provedor em Configurações."
     },
-    "handoffHint": "Edite este prompt e envie quando estiver pronto.",
     "siteExampleHint": "Este exemplo está pronto para executar. Pressione Enviar: não é preciso arquivo nem conectar uma conta.",
     "signupWelcome": {
       "fromDesktop": "Sua conta está pronta. Comece aqui no navegador ou abra o app para desktop do {product} e entre por lá.",

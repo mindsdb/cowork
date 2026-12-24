@@ -114,10 +114,6 @@ export function ProjectSkillSelector({
     )
     || t('projectSkills.summary.none');
   const pickerHeading = skillPickerHeading(t, selectedCount, teamItems.length, maintainedItems.length);
-  const footerSummary = joinedSummary(
-    selectedCount ? t('projectSkills.footer.selected', { count: selectedCount }) : '',
-    maintainedItems.length ? t('projectSkills.footer.maintained', { count: maintainedItems.length }) : '',
-  ) || t('projectSkills.footer.default');
   const hasMatches = groups.length > 0 || visibleMaintainedItems.length > 0;
 
   return (
@@ -197,10 +193,6 @@ export function ProjectSkillSelector({
             {!query.trim() && <Button size="sm" variant="subtle" onClick={onOpenSkills}>{t('projectSkills.openSkills')}</Button>}
           </div>
         )}
-
-        <footer>
-          <span>{footerSummary}</span>
-        </footer>
       </div>
     </details>
   );

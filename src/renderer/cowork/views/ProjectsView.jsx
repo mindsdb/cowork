@@ -593,7 +593,7 @@ function ProjectDetail({
             {showMobileContext && (
               <div className="project-detail-mobile-context">
                 <ContextBox
-                  defaultOpen={false}
+                  collapsible
                   project={project}
                   onAddGoogleDriveFiles={onAddGoogleDriveProjectFiles}
                   onAddSharePointFiles={onAddSharePointFiles}

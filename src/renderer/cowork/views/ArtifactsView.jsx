@@ -93,6 +93,7 @@ import {
   SelectionBar,
   SelectToggle,
 } from '../components/collection';
+import { ProjectLink } from '../components/task/TaskRows';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { host } from '../../platform/host';
 import { IS_MAC } from '../lib/shortcut';
@@ -296,7 +297,9 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
   // blanking the whole page. Not `projectName` either — that name is reserved
   // for slugs (projectLabelSurfaces guards it). This is a resolved display
   // label: projectNameOf routes through projectLabel itself.
+  // projectNameOf answers '—' for no project; the card then shows no footer.
   const projectDisplay = projectNameOf(artifact, projects);
+  const hasProject = projectDisplay !== '—';
   // The project the artifact belongs to. When resolved, the project label
   // becomes a clickable affordance that navigates to that project's page.
   const projectMatch = projectOf(artifact, projects);
@@ -415,8 +418,8 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
         )}
       </div>
 
-      {/* Footer — project origin + last-updated, divided from the body. */}
-      <div className="card__rail flex items-center gap-2 py-2 px-4">
+      {/* Footer: the project it came from, divided from the body. */}
+      {hasProject && <div className="card__rail flex items-center gap-2 py-2 px-4">
         <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
@@ -433,8 +436,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
         ) : (
           <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-sm text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
         )}
-        <span className="ml-auto shrink-0 font-[family-name:var(--font-body)] text-sm text-ink-4">{artifact.updated || '—'}</span>
-      </div>
+      </div>}
     </Card>
   );
 }
@@ -537,34 +539,6 @@ function ArtifactFileName({ artifact, liveLines = null }) {
     <span className="flex min-w-0 items-baseline" title={secondary.name + secondary.ext}>
       <span className="min-w-0 truncate text-ink-3">{secondary.name}</span>
       <span className="shrink-0 text-ink-4">{secondary.ext}</span>
-    </span>
-  );
-}
-
-// Project origin. When it resolves to a known project, the label opens it.
-function ArtifactProject({ artifact, projects, onOpenProject }) {
-  const { t } = useTranslation('artifacts');
-  // Not `projectName`: that name is reserved for slugs (projectLabelSurfaces
-  // guards it). projectNameOf routes through projectLabel itself.
-  const projectDisplay = projectNameOf(artifact, projects);
-  const projectMatch = projectOf(artifact, projects);
-  const canOpenProject = !!(projectMatch && typeof onOpenProject === 'function');
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
-      <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
-      {canOpenProject ? (
-        <ItemActions className="min-w-0 shrink">
-          <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 font-body text-xs text-ink-3 underline-offset-2 transition-colors hover:text-accent hover:underline"
-            >{projectDisplay}</button>
-          </Tooltip>
-        </ItemActions>
-      ) : (
-        <span title={projectDisplay} className="min-w-0 truncate text-ink-3">{projectDisplay}</span>
-      )}
     </span>
   );
 }
@@ -754,6 +728,8 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
     busy: phase === 'deleting',
     isMacPlatform,
   });
+  const projectDisplay = projectNameOf(artifact, projects);
+  const projectMatch = projectOf(artifact, projects);
   return (
     <ListItem
       leading={<ArtifactIcon artifact={artifact} size={16} />}
@@ -778,10 +754,11 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
               <OpenCommentsCounter count={openComments} onOpen={() => onOpenComments(artifact)} />
             </ItemActions>
           )}
-          <ArtifactProject artifact={artifact} projects={projects} onOpenProject={onOpenProject} />
-          <span className="shrink-0 whitespace-nowrap">{artifact.updated || '—'}</span>
         </>
       )}
+      // Project origin. When it resolves to a known project, the label opens it.
+      // projectNameOf answers '—' for no project.
+      context={projectDisplay !== '—' && <ProjectLink label={projectDisplay} onOpen={projectMatch && onOpenProject ? () => onOpenProject(projectMatch) : undefined} />}
     />
   );
 }
@@ -1455,7 +1432,6 @@ export default function ArtifactsView({
         title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
         message={t('artifactsView.bulkDeleteMessage')}
         confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
         destructive
         onClose={() => setPendingBulkDelete([])}
         onConfirm={async () => {

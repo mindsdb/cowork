@@ -118,9 +118,9 @@ function ToolContextLine({ connection, name, row, loading, onManageTools }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   if (!row) {
-    return loading ? <span className="text-xs text-ink-4">{t('rail.context.toolsLoading')}</span> : null;
+    return loading ? <span className="text-sm text-ink-4">{t('rail.context.toolsLoading')}</span> : null;
   }
-  if (row.error) return <span className="text-xs text-ink-4">{t('rail.context.toolsUnavailable')}</span>;
+  if (row.error) return <span className="text-sm text-ink-4">{t('rail.context.toolsUnavailable')}</span>;
   const summary = t('rail.context.toolsSummary', { count: row.tools.length, tokens: row.est_tokens });
   const close = () => setOpen(false);
   const manage = () => {
@@ -131,7 +131,7 @@ function ToolContextLine({ connection, name, row, loading, onManageTools }) {
     <>
       <button
         type="button"
-        className="self-start m-0 p-0 border-0 bg-transparent text-left text-xs text-ink-3 [font-family:inherit] cursor-pointer underline-offset-2 hover:underline"
+        className="self-start m-0 p-0 border-0 bg-transparent text-left text-sm text-ink-4 [font-family:inherit] cursor-pointer underline-offset-2 hover:underline"
         aria-haspopup="dialog"
         aria-label={t('rail.context.showTools', { name })}
         onClick={() => setOpen(true)}
@@ -181,12 +181,12 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
   const rows = new Map((context.rows || []).map((row) => [connectionMuteKey(row.engine, row.name), row]));
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('rail.context.activeConnections')}>
-      <div className="flex items-center justify-between px-1 mb-1">
+      <div className="flex items-center justify-between px-1 mb-1.5">
         <span className="section-label">
           {t('rail.context.activeConnections')}{` · ${connections.length}`}
         </span>
       </div>
-      <div className="px-1 pb-1 text-[11px] text-ink-4 leading-[1.5]">{t('rail.context.connectionsHint')}</div>
+      <div className="px-1 pb-1 text-sm text-ink-4">{t('rail.context.connectionsHint')}</div>
       {connections.map((connection) => {
         const muted = off.some((entry) => matchesConnectionEntry(entry, connection));
         const name = connectionName(connection);
@@ -196,14 +196,14 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
         return (
           <div key={connection.datasourceId != null ? `datasource:${connection.datasourceId}` : `${connection.engine}:${connection.name}`} className="flex items-start gap-2 px-1 py-1">
             <span className="flex-1 min-w-0 flex flex-col">
-              <span className={`text-sm font-medium truncate${muted ? ' text-ink-3' : ''}`}>{name}</span>
-              <span className="text-xs text-ink-3 truncate">{connection.sharedWithYou ? `${kind} · ${sharedLabel}` : kind}</span>
+              <span className={`text-sm truncate ${muted ? 'text-ink-3' : 'text-ink'}`}>{name}</span>
+              <span className="text-sm text-ink-4 truncate">{connection.sharedWithYou ? `${kind} · ${sharedLabel}` : kind}</span>
               {!muted && !revoked && isMcpConnection(connection) && (
                 <ToolContextLine connection={connection} name={name} row={rows.get(connectionMuteKey(connection.engine, connection.name))} loading={context.loading} onManageTools={onManageTools} />
               )}
             </span>
             {revoked ? (
-              <span className="shrink-0 text-xs text-ink-3">{t('rail.context.reconnectNeeded')}</span>
+              <span className="shrink-0 text-sm text-ink-4">{t('rail.context.reconnectNeeded')}</span>
             ) : (
               <button
                 type="button"

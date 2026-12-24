@@ -184,7 +184,6 @@ export default function UpdatesSection({
       <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden pt-0 px-5 pb-2">
         <Section
           title={t('updates.currentVersion.title')}
-          subtitle={t('updates.currentVersion.subtitle')}
         >
           {(() => {
             const baked = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';

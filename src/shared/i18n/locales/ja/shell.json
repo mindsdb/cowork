@@ -2,7 +2,6 @@
   "common": {
     "cancel": "キャンセル",
     "delete": "削除",
-    "keep": "残す",
     "remove": "削除",
     "time": {
       "justNow": "たった今",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "{name}をプロジェクトファイルから削除",
       "loadAttachmentsFailed": "添付ファイルを読み込めませんでした",
       "uploadFailed": "アップロードできませんでした。",
-      "emptyMemories": "エージェントは作業を通じて学習します。メモリはここに表示されます。",
+      "emptyMemories": "まだありません",
       "dropToAdd": "ファイルをドロップしてプロジェクトに追加",
       "projectFiles": "プロジェクトファイル",
       "addToProject": "このプロジェクトにファイルを追加",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Google ドライブのファイルを添付",
       "addDriveFilesFailed": "Google ドライブのファイルを追加できませんでした。",
       "addFromSharePoint": "SharePointからファイルを追加",
-      "emptyProjectFiles": "ファイルを追加して、エージェントにコンテキストを与えましょう。",
+      "emptyProjectFiles": "ファイルを追加",
       "truncated": "このフォルダには一覧に表示しきれないほどのファイルがあるため、一部が表示されていません。",
       "taskUploads": "タスクのアップロード",
       "attachToTask": "このタスクにファイルを添付",
       "loadingAttachments": "添付ファイルを読み込み中…",
-      "emptyTaskUploads": "添付ファイルはまだありません。クリックして追加できます。",
+      "emptyTaskUploads": "ファイルを添付",
       "open": "開く",
       "moveToProjectFiles": "プロジェクトファイルに移動",
       "moveFailed": "ファイルを移動できませんでした。",
@@ -110,7 +109,10 @@
       "toolsUnavailable": "ツールを取得できませんでした",
       "reconnectNeeded": "再接続が必要です",
       "showTools": "{name} が送信するツールを表示",
-      "manageTools": "ツールを管理"
+      "manageTools": "ツールを管理",
+      "removeNotionPageMessage": "このプロジェクトでは、エージェントがこのページを参照しなくなります。Notion上のページ自体は変更されません。",
+      "pageFallbackName": "ページ",
+      "removePageFailed": "ページを削除できませんでした。"
     },
     "progress": {
       "title": "進行状況"
@@ -121,7 +123,7 @@
     },
     "scheduled": {
       "title": "スケジュール済みタスク",
-      "empty": "スケジュールされたものはまだありません。"
+      "empty": "スケジュールはありません"
     },
     "artifacts": {
       "title": "アーティファクト",
@@ -132,7 +134,7 @@
       "openInNewTab": "新しいタブで開く",
       "download": "ダウンロード",
       "deleteFailed": "削除できませんでした。",
-      "empty": "アーティファクトはまだありません。エージェントが作成したダッシュボード、レポート、データセットはここに保存されます。",
+      "empty": "まだありません",
       "otherInProject": "このプロジェクトの他のアーティファクト",
       "published": "公開中",
       "actionsAriaLabel": "アーティファクトの操作",
@@ -159,7 +161,7 @@
       "title": "作業フォルダ",
       "add": "このチャットにフォルダを追加",
       "adding": "追加中…",
-      "emptyHint": "エージェントが作業するフォルダを追加してください。",
+      "emptyHint": "フォルダを追加",
       "loadingFiles": "ファイルを読み込み中…",
       "emptyFolder": "このフォルダにファイルはありません。",
       "showFiles": "{name}のファイルを表示",
@@ -192,8 +194,6 @@
   },
   "themeModal": {
     "title": "表示設定",
-    "subtitle": "テーマとスタイル（すぐに反映されます）",
-    "subtitleThemeOnly": "テーマ（すぐに反映されます）",
     "theme": "テーマ",
     "light": "ライト",
     "dark": "ダーク",
@@ -430,7 +430,6 @@
     "closeCreateMenu": "作成メニューを閉じる",
     "createNew": "新規作成",
     "chat": "新しいチャット",
-    "chatSubtitle": "新しい会話を始める",
     "noProjects": "プロジェクトはまだありません。",
     "tapToStart": "タップしてチャットを開始",
     "taskCount": "{count, plural, other {#件のタスク}}",
@@ -455,7 +454,6 @@
       "project": "プロジェクト"
     },
     "allProjects": "すべてのプロジェクト",
-    "subtitle": "すべてのプロジェクトのすべての会話です。並べ替えや絞り込みをして、すぐに再開できます。",
     "searchPlaceholder": "タスクを検索",
     "countFiltered": "{total}件中{shown}件のタスク",
     "noMatch": "これらのフィルタに一致するタスクはありません。",
@@ -474,7 +472,6 @@
       "startFree": "無料で始める",
       "bodyMobile": "設定で自分のプロバイダーを接続してください。"
     },
-    "handoffHint": "このプロンプトを編集して、準備ができたら送信してください。",
     "siteExampleHint": "この例はすぐに実行できます。送信を押すだけで、ファイルもアカウントの接続も必要ありません。",
     "signupWelcome": {
       "fromDesktop": "アカウントの準備ができました。このままブラウザで始めるか、{product} デスクトップアプリを開いてサインインしてください。",
