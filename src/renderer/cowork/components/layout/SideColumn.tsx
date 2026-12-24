@@ -5,16 +5,27 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { useReportDockedPanel } from '../../lib/dockedPanels';
 import { SHARE_MAX, SHARE_MIN, docShare, docShareAt, docShareForKey } from '../doc/docLayout';
+import type { useSideColumnLayout } from './useSideColumnLayout';
 
-const pct = (share) => Math.round(share * 100);
+type AreaRef = React.RefObject<HTMLElement | null>;
+type Layout = ReturnType<typeof useSideColumnLayout>;
+
+const pct = (share: number) => Math.round(share * 100);
 
 /**
  * The divider. The pointer is captured on it, so the drag's moves and its end
  * (released, cancelled, or the capture lost) all arrive here, and nothing
  * outlives the column.
  */
-function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
-  const box = useRef(/** @type {DOMRect | null} */ (null)); // the chat area, measured when the drag starts
+function Resizer({ areaRef, label, share, resizing, onResizing, onShare }: {
+  areaRef: AreaRef;
+  label: string;
+  share: number | null;
+  resizing: boolean;
+  onResizing: (active: boolean) => void;
+  onShare: (value: number) => void;
+}) {
+  const box = useRef<DOMRect | null>(null); // the chat area, measured when the drag starts
   const end = () => {
     if (!box.current) return;
     box.current = null;
@@ -59,13 +70,13 @@ function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
 // keyboard. It goes on the page itself: inside the chat it sits below the
 // phone's top bar (MobileShell), which then covers its header and X. Beside the
 // chat the host element takes no box, so the children lay out as the slot's own.
-function placeHost(host, slot, narrow) {
+function placeHost(host: HTMLDivElement, slot: HTMLDivElement, narrow: boolean) {
   host.className = narrow ? 'phone-sheet z-[52]' : '';
   host.style.display = narrow ? '' : 'contents';
   const parent = narrow ? document.body : slot;
   // moveBefore keeps an iframe's document and the focus; where the browser
   // lacks it, a moved iframe reloads.
-  if (host.isConnected && typeof parent.moveBefore === 'function') parent.moveBefore(host, null);
+  if (host.isConnected && 'moveBefore' in parent && typeof parent.moveBefore === 'function') parent.moveBefore(host, null);
   else parent.appendChild(host);
 }
 
@@ -73,7 +84,13 @@ function placeHost(host, slot, narrow) {
 // steps down to its rail.
 const DOCK_PX = 480;
 
-export default function SideColumn({ narrow, areaRef, layout, resizeLabel, children }) {
+export default function SideColumn({ narrow, areaRef, layout, resizeLabel, children }: {
+  narrow: boolean;
+  areaRef: AreaRef;
+  layout: Layout;
+  resizeLabel: string;
+  children: React.ReactNode;
+}) {
   useReportDockedPanel(!narrow && !layout.expanded, DOCK_PX);
   // The children always render into this one element, which moves between the
   // chat and the page: a change of `narrow` then does not remount them, which
@@ -81,7 +98,7 @@ export default function SideColumn({ narrow, areaRef, layout, resizeLabel, child
   const [host] = useState(() => document.createElement('div'));
   // A ref callback, so the element is on the page before the children's layout
   // effects and focus calls run.
-  const attach = useCallback((slot) => {
+  const attach = useCallback((slot: HTMLDivElement | null) => {
     if (slot) placeHost(host, slot, narrow);
   }, [host, narrow]);
   // A layout cleanup: a passive one can leave an empty sheet on screen for a frame.
