@@ -67,6 +67,7 @@ const DIALOG_STRINGS: Partial<Record<string, string>> = {
   missing_connection: 'linearUpload.connection',
   linear_connection_missing: 'linearUpload.connection',
   linear_connection_unusable: 'linearUpload.connection',
+  connection_ambiguous: 'linearUpload.connectionAmbiguous',
   team_missing: 'linearUpload.teamMissing',
   team_unknown: 'linearUpload.teamUnknown',
   image_unavailable: 'linearUpload.imageMissing',

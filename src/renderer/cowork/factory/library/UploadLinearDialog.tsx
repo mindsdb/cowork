@@ -10,7 +10,8 @@ import type { PageSummary } from './pages';
 import './linear-upload.css';
 
 /* The problems another try in this dialog can't settle. */
-const NO_RETRY: ReadonlySet<string> = new Set(['linearUpload.findings', 'linearUpload.teamMissing', 'linearUpload.teamUnknown']);
+const NO_RETRY: ReadonlySet<string> = new Set(['linearUpload.findings', 'linearUpload.connectionAmbiguous',
+  'linearUpload.teamMissing', 'linearUpload.teamUnknown']);
 
 /** Only Confirm publishes. Search and Preview belong to the current selection and
  * are cancelled when it changes. A refused confirmation requires a fresh preview. */

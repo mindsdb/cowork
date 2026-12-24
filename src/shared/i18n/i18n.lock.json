@@ -230383,6 +230383,40 @@
       "text": "56e5fd47cc07"
     }
   },
+  "factoryLibrary:linearUpload.connectionAmbiguous": {
+    "de": {
+      "from": "0d0739b1f176",
+      "text": "854cace5377c"
+    },
+    "es": {
+      "from": "0d0739b1f176",
+      "text": "d936047e736f"
+    },
+    "fr": {
+      "from": "0d0739b1f176",
+      "text": "e5a21b74c1f5"
+    },
+    "it": {
+      "from": "0d0739b1f176",
+      "text": "0ee6bbc20236"
+    },
+    "ja": {
+      "from": "0d0739b1f176",
+      "text": "8475670fe3ad"
+    },
+    "ko": {
+      "from": "0d0739b1f176",
+      "text": "35ce71837e36"
+    },
+    "pt-BR": {
+      "from": "0d0739b1f176",
+      "text": "9f454d641645"
+    },
+    "zh-CN": {
+      "from": "0d0739b1f176",
+      "text": "b790b42150f2"
+    }
+  },
   "factoryLibrary:linearUpload.consent": {
     "de": {
       "from": "a9a264d6c553",

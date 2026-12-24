@@ -566,6 +566,7 @@
     "comments": "{count, plural, one {The page has a hidden comment. It goes to Linear too.} other {The page has # hidden comments. They go to Linear too.}}",
     "upload": "Upload",
     "connection": "Linear isn’t connected.",
+    "connectionAmbiguous": "This project has more than one Linear connection. Pick one and enter its team key on the project’s page in Cowork, under Connections.",
     "teamMissing": "This project has no Linear team key. Set it on the project’s page in Cowork, under Connections.",
     "teamUnknown": "Linear has no team with this project’s team key. Check it on the project’s page in Cowork, under Connections.",
     "imageFailed": "{named, select, yes {“{image}” didn’t upload.} other {An image didn’t upload.}}",

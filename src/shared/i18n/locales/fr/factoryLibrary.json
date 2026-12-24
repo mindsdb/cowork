@@ -566,6 +566,7 @@
     "comments": "{count, plural, one {La page contient un commentaire masqué. Il est aussi envoyé à Linear.} other {La page contient # commentaires masqués. Ils sont aussi envoyés à Linear.}}",
     "upload": "Importer",
     "connection": "Linear n’est pas connecté.",
+    "connectionAmbiguous": "Ce projet a plusieurs connexions Linear. Choisissez-en une et saisissez sa clé d’équipe sur la page du projet dans Cowork, sous « Connexions ».",
     "teamMissing": "Ce projet n’a pas de clé d’équipe Linear. Définissez-la sur la page du projet dans Cowork, sous « Connexions ».",
     "teamUnknown": "Linear n’a aucune équipe avec la clé de ce projet. Vérifiez-la sur la page du projet dans Cowork, sous « Connexions ».",
     "imageFailed": "{named, select, yes {L’importation de « {image} » a échoué.} other {L’importation d’une image a échoué.}}",

@@ -566,6 +566,7 @@
     "comments": "{count, plural, other {此页面有 # 条隐藏的注释。这些注释也会发送到 Linear。}}",
     "upload": "上传",
     "connection": "未连接到 Linear。",
+    "connectionAmbiguous": "此项目有多个 Linear 连接。请在 Cowork 中该项目页面的“连接”中选择一个，并填写其团队标识符。",
     "teamMissing": "此项目没有 Linear 团队标识符。请在 Cowork 中该项目页面的“连接”中填写。",
     "teamUnknown": "Linear 中没有与此项目的团队标识符匹配的团队。请在 Cowork 中该项目页面的“连接”中检查。",
     "imageFailed": "{named, select, yes {“{image}”未能上传。} other {有一张图片未能上传。}}",

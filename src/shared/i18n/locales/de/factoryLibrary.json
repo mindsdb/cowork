@@ -566,6 +566,7 @@
     "comments": "{count, plural, one {Die Seite enthält einen verborgenen Kommentar. Er wird ebenfalls an Linear gesendet.} other {Die Seite enthält # verborgene Kommentare. Sie werden ebenfalls an Linear gesendet.}}",
     "upload": "Hochladen",
     "connection": "Linear ist nicht verbunden.",
+    "connectionAmbiguous": "Dieses Projekt hat mehr als eine Linear-Verbindung. Wählen Sie in Cowork auf der Seite des Projekts unter „Verbindungen“ eine aus, und geben Sie ihr Teamkürzel ein.",
     "teamMissing": "Für dieses Projekt fehlt das Linear-Teamkürzel. Legen Sie es in Cowork auf der Seite des Projekts unter „Verbindungen“ fest.",
     "teamUnknown": "Linear hat kein Team mit dem Teamkürzel dieses Projekts. Prüfen Sie es in Cowork auf der Seite des Projekts unter „Verbindungen“.",
     "imageFailed": "{named, select, yes {„{image}“ konnte nicht hochgeladen werden.} other {Ein Bild konnte nicht hochgeladen werden.}}",

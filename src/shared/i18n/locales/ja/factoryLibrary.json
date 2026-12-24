@@ -566,6 +566,7 @@
     "comments": "{count, plural, other {このページには非表示のコメントが # 件あります。コメントも Linear に送信されます。}}",
     "upload": "アップロード",
     "connection": "Linear に接続されていません。",
+    "connectionAmbiguous": "このプロジェクトには Linear の接続が複数あります。Cowork のプロジェクトページの「接続」で 1 つ選択し、そのチームキーを入力してください。",
     "teamMissing": "このプロジェクトには Linear のチームキーがありません。Cowork のプロジェクトページの「接続」で入力してください。",
     "teamUnknown": "このプロジェクトのチームキーに一致するチームが Linear にありません。Cowork のプロジェクトページの「接続」で確認してください。",
     "imageFailed": "{named, select, yes {「{image}」をアップロードできませんでした。} other {画像をアップロードできませんでした。}}",

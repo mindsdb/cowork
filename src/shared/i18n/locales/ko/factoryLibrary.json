@@ -566,6 +566,7 @@
     "comments": "{count, plural, other {이 페이지에는 숨겨진 주석이 #개 있습니다. 주석도 Linear로 전송됩니다.}}",
     "upload": "업로드",
     "connection": "Linear에 연결되어 있지 않습니다.",
+    "connectionAmbiguous": "이 프로젝트에 Linear 연결이 두 개 이상 있습니다. Cowork의 프로젝트 페이지에 있는 ‘연결’에서 하나를 선택하고 팀 키를 입력하세요.",
     "teamMissing": "이 프로젝트에 Linear 팀 키가 없습니다. Cowork의 프로젝트 페이지에 있는 ‘연결’에서 입력하세요.",
     "teamUnknown": "Linear에 이 프로젝트의 팀 키와 일치하는 팀이 없습니다. Cowork의 프로젝트 페이지에 있는 ‘연결’에서 확인하세요.",
     "imageFailed": "{named, select, yes {‘{image}’ 이미지를 업로드하지 못했습니다.} other {이미지를 업로드하지 못했습니다.}}",

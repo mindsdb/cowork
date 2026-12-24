@@ -566,6 +566,7 @@
     "comments": "{count, plural, one {A página tem um comentário oculto. Ele também é enviado para o Linear.} other {A página tem # comentários ocultos. Eles também são enviados para o Linear.}}",
     "upload": "Enviar",
     "connection": "O Linear não está conectado.",
+    "connectionAmbiguous": "Este projeto tem mais de uma conexão do Linear. Escolha uma e informe a chave da equipe em “Conexões”, na página do projeto no Cowork.",
     "teamMissing": "Este projeto não tem a chave da equipe do Linear. Informe-a em “Conexões”, na página do projeto no Cowork.",
     "teamUnknown": "O Linear não tem nenhuma equipe com a chave deste projeto. Verifique-a em “Conexões”, na página do projeto no Cowork.",
     "imageFailed": "{named, select, yes {Não foi possível enviar “{image}”.} other {Não foi possível enviar uma imagem.}}",

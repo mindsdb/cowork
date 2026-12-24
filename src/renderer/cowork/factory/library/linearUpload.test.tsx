@@ -308,10 +308,12 @@ it.each([
 });
 
 it.each([
+  ['connection_ambiguous', 'Pick one and enter its team key on the project’s page in Cowork, under Connections.'],
   ['team_missing', 'Set it on the project’s page in Cowork, under Connections.'],
   ['team_unknown', 'Check it on the project’s page in Cowork, under Connections.'],
-])('sends a project with the key problem %s to the project’s page, where a retry can’t help', async (code, advice) => {
-  serve({ refusals: { targets: code, 'linear-sync': code } });
+])('sends a project with the setup problem %s to the project’s page, where a retry can’t help', async (code, advice) => {
+  /* The status of a page that isn't linked reads no Linear setup, so only the search refuses. */
+  serve({ refusals: { targets: code } });
   render(<UploadLinearDialog page={page} onClose={vi.fn()} onLinked={vi.fn()} />);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent(advice);
@@ -320,7 +322,7 @@ it.each([
 
 it('gives every refusal a string of its own, by where the person reads it', () => {
   const key = (code: string, place: 'dialog' | 'reader') => uploadProblem(new UploadRefusal(code), place).key;
-  const shared = ['image_unavailable', 'unsupported_image', 'image_upload_failed', 'document_unavailable', 'team_missing', 'too_large',
+  const shared = ['image_unavailable', 'unsupported_image', 'image_upload_failed', 'document_unavailable', 'connection_ambiguous', 'team_missing', 'too_large',
     'disk_full', 'page_file_missing', 'page_file_unreadable', 'empty_document', 'linear_connection_missing', 'findings_document'];
   const keys = shared.map(code => key(code, 'dialog'));
   expect(new Set(keys).size).toBe(shared.length);
