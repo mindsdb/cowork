@@ -187,6 +187,22 @@ describe('the isolated-world page read', () => {
     expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
   });
 
+  it('names a control from its label by picture alt text, without style sheets or parts hidden inside it', () => {
+    // Amazon's colour swatch: the label holds the picture, then a style sheet and a hidden price.
+    document.body.innerHTML = `
+      <span><input data-box name="19" role="radio" aria-checked="true" type="submit" aria-labelledby="swatch-19">
+        <span id="swatch-19" aria-hidden="true"><div><img alt="Dark Blue/Navy" src="x.jpg"></div>
+          <div><style>/* Temporary CSS overrides for savings */ .x { color: red; }</style>
+            <span style="display:none">$24.30 with 10 percent savings</span><span>$24.30</span></div></span></span>
+      <input data-box type="checkbox" aria-labelledby="prime"><span id="prime" hidden>Prime</span>
+      <label><input data-box type="checkbox"><style>.tick { color: green; }</style>Free shipping<span hidden> (filter)</span></label>
+      <div id="qty">Quantity <select data-box aria-labelledby="qty"><option>1</option><option>2</option><option>30</option></select></div>
+      <button data-box id="add" aria-labelledby="add shirt">Add to cart</button><h2 id="shirt">Blue Shirt</h2>`;
+    layout();
+    const names = snapshot(freshWorld()).elements.map((e) => e.name);
+    expect(names).toEqual(['Dark Blue/Navy $24.30', 'Prime', 'Free shipping', 'Quantity', 'Add to cart Blue Shirt']);
+  });
+
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
     document.body.innerHTML = `
       <span class="root"><span class="track"></span>
@@ -1658,6 +1674,30 @@ describe('covered elements', () => {
     const page = snapshot(freshWorld());
     expect(entry(page, 'Close').offscreen).toBeUndefined();
     expect(boxed(page, 'Close')).toBe(true);
+  });
+
+  it('keeps a list box visible under the face a site draws over it, and not under someone else\'s cover', () => {
+    // Amazon's sort: the select sits under an aria-hidden button showing the chosen option.
+    document.body.innerHTML = `
+      <span id="sort"><label for="sort-select" aria-hidden="true">Sort by:</label><select id="sort-select" role="combobox" aria-label="Sort by:">
+          <option value="relevanceblender" selected>Featured</option><option value="price-asc-rank">Price: Low to High</option></select><span
+        id="face" aria-hidden="true"><span><span id="face-text" aria-hidden="true">Sort by: Featured</span></span></span></span>
+      <span><select id="size" aria-label="Size"><option>M</option></select></span><div id="banner"><span id="banner-text" aria-hidden="true">Sale</span></div>
+      <div><select id="qty" aria-label="Qty"><option>1</option></select><div id="loading" aria-hidden="true"></div></div>`;
+    place(byId('sort-select'), 600, 10, 150, 24);
+    place(byId('face'), 600, 10, 150, 24);
+    place(byId('face-text'), 600, 10, 150, 24);
+    place(byId('size'), 10, 100, 80, 24);
+    place(byId('banner'), 0, 90, 800, 50);
+    place(byId('banner-text'), 0, 90, 800, 50);
+    place(byId('qty'), 10, 200, 80, 24);
+    place(byId('loading'), 0, 190, 300, 50);
+    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Sort by:')).toMatchObject({ role: 'combobox', value: 'Featured' });
+    expect(entry(page, 'Sort by:').offscreen).toBeUndefined();
+    expect(entry(page, 'Size').offscreen).toBe(true);
+    expect(entry(page, 'Qty').offscreen).toBe(true);
   });
 
   it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {
