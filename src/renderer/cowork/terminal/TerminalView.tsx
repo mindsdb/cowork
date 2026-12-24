@@ -85,8 +85,8 @@ interface TerminalViewProps {
   preface?: string | null;
   screenReaderMode?: boolean;
   /* Moves focus into the terminal once it has drawn the replay, unless the
-     user moved on meanwhile. */
-  focusOnReady?: boolean;
+     user moved on meanwhile. A function is asked then, once per view. */
+  focusOnReady?: boolean | (() => boolean);
   /* Sizes the process to this view. When one process shows in two views, as
      an agent does in both panes of the split, only the focused one sizes it,
      and it sizes the process again when it takes over. */
@@ -152,7 +152,8 @@ interface TerminalViewProps {
  * it takes no focus and no input, until xterm has drawn the replay. Only then
  * does it turn on screen reader mode, which would otherwise read the replay
  * out, take focus unless the user moved on meanwhile, and call onReady. A
- * page that fails to load replays nothing. Unmounting closes only the view:
+ * press on the view while it replays gives it focus then, whatever
+ * focusOnReady says. A page that fails to load replays nothing. Unmounting closes only the view:
  * the process keeps running.
  *
  * Cmd+Esc returns focus to the element that had it before the terminal, or
@@ -250,10 +251,20 @@ export function TerminalView({ source, label, className, preface = null, screenR
        event on one of the view's own ancestors doesn't count: a press on the
        inert terminal lands on the element under it. Nor does the focus the
        window gives back to an element when it comes back, as it does when
-       the panel takes the keyboard from the in-app browser. */
+       the panel takes the keyboard from the in-app browser. A press inside
+       the view's own box is the user's click in the terminal, so the view
+       takes focus once it can. */
     let interrupted = false;
+    let pressed = false;
     const noteInterruption = (event: Event) => {
       const target = event.target;
+      if (event instanceof PointerEvent && container && target instanceof Node && target.contains(container)) {
+        const box = container.getBoundingClientRect();
+        if (event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom) {
+          pressed = true;
+          interrupted = false;
+        }
+      }
       if (!(target instanceof Node) || container?.contains(target) || target.contains(container)) return;
       if (event.type === 'focusin' && windowJustFocused) return;
       interrupted = true;
@@ -405,7 +416,8 @@ export function TerminalView({ source, label, className, preface = null, screenR
            as the document beside a work item's terminal when its agent
            relaunches, keeps it, so the user's next keys never reach the agent. */
         const typing = isFactoryField(document.activeElement) && !container.contains(document.activeElement);
-        if (focusOnReadyRef.current && !interrupted && !typing) term.focus();
+        const wanted = typeof focusOnReadyRef.current === 'function' ? focusOnReadyRef.current() : focusOnReadyRef.current;
+        if ((pressed || (wanted && !typing)) && !interrupted) term.focus();
         if (focusRef) focusRef.current = () => term.focus();
         if (terminalRef) terminalRef.current = term;
         onReadyRef.current?.({ interrupted });

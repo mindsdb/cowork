@@ -976,4 +976,52 @@ describe('TerminalView', () => {
     await waitFor(() => expect(xterm.onData).not.toBeNull());
     expect(xterm.focus).not.toHaveBeenCalled();
   });
+
+  it('asks a focusOnReady function once the replay is drawn, and takes focus only on its yes', async () => {
+    const no = vi.fn(() => false);
+    const view = render(<TerminalView key="no" source={source(page([], 0))} label="zsh" className="screen" focusOnReady={no} />);
+    await waitFor(() => expect(no).toHaveBeenCalledOnce());
+    expect(xterm.focus).not.toHaveBeenCalled();
+    view.rerender(<TerminalView key="yes" source={source(page([], 0))} label="zsh" className="screen" focusOnReady={() => true} />);
+    await waitFor(() => expect(xterm.focus).toHaveBeenCalledOnce());
+  });
+
+  /* The view is inert while it replays, so the press lands on the element under it. */
+  it.each([
+    ['takes focus after a press inside its box', { clientX: 50, clientY: 50 }, 1],
+    ['takes no focus after a press beside its box', { clientX: 500, clientY: 50 }, 0],
+  ])('%s during the replay, with no focus asked for', async (_name, at, times) => {
+    xterm.holdWrites = true;
+    const view = render(<div className="pane"><TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" focusOnReady={false} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    view.container.querySelector('.screen')!.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    fireEvent.pointerDown(view.container.querySelector('.pane')!, at);
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.focus).toHaveBeenCalledTimes(times);
+  });
+
+  it('takes focus after a press in its box during the replay that follows a key pressed elsewhere', async () => {
+    xterm.holdWrites = true;
+    const view = render(<div className="pane"><button type="button">Search</button><TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" focusOnReady={false} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    view.container.querySelector('.screen')!.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    fireEvent.keyDown(view.getByRole('button', { name: 'Search' }), { key: 'k' });
+    fireEvent.pointerDown(view.container.querySelector('.pane')!, { clientX: 50, clientY: 50 });
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.focus).toHaveBeenCalledOnce();
+  });
+
+  it('leaves focus to an element the user moved to after a press in its box during the replay', async () => {
+    xterm.holdWrites = true;
+    const view = render(<div className="pane"><button type="button">Search</button><TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" focusOnReady={false} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    view.container.querySelector('.screen')!.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    fireEvent.pointerDown(view.container.querySelector('.pane')!, { clientX: 50, clientY: 50 });
+    view.getByRole('button', { name: 'Search' }).focus();
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.focus).not.toHaveBeenCalled();
+  });
 });
