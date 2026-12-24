@@ -23,28 +23,28 @@ export function prefersReducedMotion() {
 }
 
 export function useFold(open: boolean, { animateOpen = true, durationMs = FOLD_MS } = {}) {
-  const [mounted, setMounted] = useState(open);
-  const [folded, setFolded] = useState(!open);
+  type Phase = 'closed' | 'opening' | 'open' | 'closing';
+  const [phase, setPhase] = useState<Phase>(open ? 'open' : 'closed');
+  const showing = phase === 'open' || phase === 'opening';
+  if (open !== showing) {
+    const instant = prefersReducedMotion();
+    if (open) setPhase(instant || !animateOpen ? 'open' : 'opening');
+    else setPhase(instant ? 'closed' : 'closing');
+  } else if (phase === 'opening' && !animateOpen) {
+    setPhase('open');
+  }
 
   useEffect(() => {
-    const instant = prefersReducedMotion();
-    if (open) {
-      setMounted(true);
-      if (instant || !animateOpen) {
-        setFolded(false);
-        return undefined;
-      }
-      const raf = requestAnimationFrame(() => setFolded(false));
+    if (phase === 'opening') {
+      const raf = requestAnimationFrame(() => setPhase('open'));
       return () => cancelAnimationFrame(raf);
     }
-    setFolded(true);
-    if (instant) {
-      setMounted(false);
-      return undefined;
+    if (phase === 'closing') {
+      const id = setTimeout(() => setPhase('closed'), durationMs);
+      return () => clearTimeout(id);
     }
-    const id = setTimeout(() => setMounted(false), durationMs);
-    return () => clearTimeout(id);
-  }, [open, animateOpen, durationMs]);
+    return undefined;
+  }, [phase, durationMs]);
 
-  return { mounted: mounted || open, folded: !open || folded };
+  return { mounted: phase !== 'closed', folded: phase !== 'open' };
 }
