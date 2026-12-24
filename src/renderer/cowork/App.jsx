@@ -8739,6 +8739,10 @@ function AppCore() {
   // The click that opened Connectors counts until that page goes.
   if (connectorsClicked && !factoryConnectorsShown) setConnectorsClicked(false);
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
+  // An opened page with no work item, such as an image of the Library folder,
+  // belongs to the Library: only such a page names its project.
+  const factoryLibraryShown = factoryRouteKind === 'library'
+    || (factoryRouteKind === 'page' && Boolean(workspaceItems.describe(workspaceTabs.route).project));
   // The lists show the window's project alone (projectScope); the pages that
   // show one item keep the whole Inbox.
   const factoryNow = Date.now();
@@ -8783,7 +8787,11 @@ function AppCore() {
     views: { inbox: true, agents: true, library: true, projects: true, connectors: true },
     counts: factoryCounts,
     onOpen: openFactoryView,
-    rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list', coordinator: factoryRouteKind === 'coordinator' },
+    rowActive: {
+      inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list',
+      library: factoryLibraryShown,
+      coordinator: factoryRouteKind === 'coordinator',
+    },
     onStartWork: startFactoryWork,
     // The row's dot names a project to open even when Cowork has none of its own there.
     onOpenCoordinator: coordinatorProjectId || waitingCoordinatorProjectId ? openFactoryCoordinator : undefined,
