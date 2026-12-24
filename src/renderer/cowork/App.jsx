@@ -2955,18 +2955,20 @@ function AppCore() {
   // The docked sidebar collapses to its icon rail on every route, in Cowork
   // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
   const sidebarCanCollapse = !sidebarPopout;
-  // Desktop docks every right-hand panel. In a window too narrow for the
-  // sidebar, the panel and a readable page, the sidebar steps down to its
-  // rail while the panel is open, leaving the saved choice alone. Expanding it
-  // then keeps it open until the room comes back.
+  // The desktop sidebar steps down to its rail, leaving the saved choice
+  // alone, in a narrow window, and in a wider one while a docked right-hand
+  // panel leaves the page too little room. Expanding it then keeps it open
+  // until the reason changes.
   const dockedPanels = useDockedPanels();
   const panelCrowds = !host.isWeb && !isMobile && panelCrowdsSidebar(windowWidth, dockedPanels.widest);
-  const [openThoughCrowded, setOpenThoughCrowded] = useState(false);
-  if (openThoughCrowded && !panelCrowds) setOpenThoughCrowded(false);
-  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (panelCrowds && !openThoughCrowded));
+  const crowdedBy = panelCrowds ? 'panel' : (!host.isWeb && isNarrow && !isMobile ? 'window' : null);
+  const [openThoughCrowdedBy, setOpenThoughCrowdedBy] = useState(null);
+  if (openThoughCrowdedBy && openThoughCrowdedBy !== crowdedBy) setOpenThoughCrowdedBy(null);
+  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (crowdedBy && !openThoughCrowdedBy));
   const toggleSidebarCollapsed = () => {
-    if (panelCrowds && !sidebarCollapsed) {
-      setOpenThoughCrowded((open) => !open);
+    if (crowdedBy) {
+      setOpenThoughCrowdedBy(sidebarCollapsedEffective ? crowdedBy : null);
+      if (sidebarCollapsedEffective) setSidebarCollapsed(false);
       return;
     }
     setSidebarCollapsed((c) => !c);

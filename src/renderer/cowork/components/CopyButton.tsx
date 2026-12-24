@@ -10,7 +10,7 @@ import { useTranslation } from '../../lib/i18n';
 const SAID_MS = 1200;
 
 /** `label` names what is copied, for a screen reader. */
-export function CopyButton({ text, label }: { text: string; label?: string }) {
+export function CopyButton({ text, label, className }: { text: string; label?: string; className?: string }) {
   const { t } = useTranslation('chat');
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => {
@@ -23,6 +23,7 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
     <Button
       size="xs"
       variant="subtle"
+      className={className}
       aria-label={status === 'idle' ? label : shown}
       onClick={() => { void copyText(text).then((ok) => setStatus(ok ? 'copied' : 'failed')); }}
     >

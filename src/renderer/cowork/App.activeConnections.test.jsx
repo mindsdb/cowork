@@ -139,7 +139,11 @@ async function send(user, bodies, text) {
   return bodies.at(-1);
 }
 
+const width = window.innerWidth;
+
 beforeEach(() => {
+  // Wide enough for the side panel to start open.
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
   vi.mocked(fetchProjects).mockResolvedValue([{ name: 'general', path: '/tmp/general' }]);
   spies.fetchSessions.mockReset().mockResolvedValue([
     { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
@@ -158,6 +162,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   setOrgMode(false);
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
 });
 
 describe("the side panel's connection switches", () => {

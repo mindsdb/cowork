@@ -39,7 +39,7 @@ import DatasourceShareDialog from '../components/connector/DatasourceShareDialog
 import { host } from '../../platform/host';
 import Spinner from '../components/ui/Spinner';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   SearchInput,
   SortPill,
@@ -909,7 +909,7 @@ export default function CustomizeView({
   return (
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through.
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex flex-1 flex-col overflow-y-auto">
+    <Page>
       <PageHeader
         title={t('connections.title')}
         subtitle={t('connections.subtitle', { agent: agentLabel })}
@@ -945,12 +945,11 @@ export default function CustomizeView({
           title: t('connections.empty.title'),
           description: t('connections.empty.description', { agent: agentLabel }),
           action: { label: t('connections.empty.action'), onClick: handleConnectNew },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
         {effectiveView === 'grid' ? (
           sections ? (
-            <div className="flex flex-col gap-6 px-8 max-sm:px-3.5 pb-[60px]">
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
@@ -962,13 +961,13 @@ export default function CustomizeView({
               ))}
             </div>
           ) : (
-            <CardGrid className="px-8 max-sm:px-3.5 pb-[60px]">
+            <CardGrid>
               {visible.map(renderCard)}
             </CardGrid>
           )
         ) : (
           sections ? (
-            <div className="mx-8 max-sm:mx-3.5 mb-[60px] flex flex-col gap-6">
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <ListGroup
                   key={section.id}
@@ -981,7 +980,7 @@ export default function CustomizeView({
               ))}
             </div>
           ) : (
-            <ListGroup className="mx-8 max-sm:mx-3.5 mb-[60px]">
+            <ListGroup>
               {visible.map(renderRow)}
             </ListGroup>
           )
@@ -1081,6 +1080,6 @@ export default function CustomizeView({
           void syncAfterDelete();
         }}
       />
-    </div>
+    </Page>
   );
 }

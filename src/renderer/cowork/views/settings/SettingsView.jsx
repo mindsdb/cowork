@@ -64,7 +64,7 @@ const FIELD_ICON_BTN = `${FIELD_ICON_BTN_BASE} absolute right-1 top-1/2 -transla
 
 // Native <input type="color"> rendered as a small swatch well.
 const COLOR_SWATCH_INPUT =
-  'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer';
+  'w-[64px] h-[32px] p-0.5 border border-solid border-line rounded-md bg-surface cursor-pointer';
 
 const FAVICON_MIME_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml', 'image/webp'];
 const FAVICON_EXTENSION_TYPES = { png: 'image/png', ico: 'image/x-icon', svg: 'image/svg+xml', webp: 'image/webp' };
@@ -1468,8 +1468,8 @@ export default function SettingsView({
         className="flex-1 text-13 font-medium text-ink-3 inline-flex items-center gap-1.5"
       >
         {testing && <span aria-hidden="true" className="spinner" style={{ width: 12, height: 12 }} />}
-        {!testing && tested && configReady && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
-        {!testing && saved && !tested && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
+        {!testing && tested && configReady && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
+        {!testing && saved && !tested && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
         <span>
           {saveError ? saveError : testing ? (providerTestsAvailable ? t('footer.status.testing') : t('footer.status.saving'))
             : tested ? (configReady
@@ -2820,7 +2820,7 @@ export default function SettingsView({
               <img
                 src={settings.navLogo}
                 alt=""
-                className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface"
+                className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface"
               />
             )}
             <Button
@@ -2855,7 +2855,7 @@ export default function SettingsView({
           <Section title={t('appearance.favicon.title')} subtitle={t('appearance.favicon.subtitle')}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               {settings.favicon && (
-                <img src={settings.favicon} alt={t('appearance.favicon.previewAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface" />
+                <img src={settings.favicon} alt={t('appearance.favicon.previewAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface" />
               )}
               <Button variant="subtle" className="whitespace-nowrap" onClick={() => faviconInputRef.current?.click()}>
                 {settings.favicon ? t('appearance.favicon.change') : t('appearance.favicon.upload')}

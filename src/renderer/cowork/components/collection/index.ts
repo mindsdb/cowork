@@ -1,6 +1,7 @@
 // Collection kit: shared pieces for index pages. See README.md for which
-// piece goes where. Pages compose these pieces; no single shell owns a page.
+// piece goes where. Pages compose these pieces inside a <Page>.
 
+export { Page } from './Page';
 export { PageHeader } from './PageHeader';
 export type { PageHeaderProps, PageHeaderCrumb } from './PageHeader';
 export { FilterRow } from './FilterRow';

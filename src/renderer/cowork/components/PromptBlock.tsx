@@ -51,7 +51,7 @@ export function PromptBlock({ title, text, collapsible = false, softBreaks = fal
               {collapsed ? t('userTurn.showMore') : t('userTurn.showLess')}
             </button>
           ) : <span />}
-          <span className="-mr-2 inline-flex"><CopyButton text={text} label={`${t('figure.copy')}: ${title}`} /></span>
+          <span className="-mr-2 inline-flex"><CopyButton className="!text-13" text={text} label={`${t('figure.copy')}: ${title}`} /></span>
         </div>
       </ListNotice>
     </ListGroup>
