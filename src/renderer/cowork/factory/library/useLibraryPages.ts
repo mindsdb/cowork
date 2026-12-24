@@ -2,6 +2,7 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { BASE } from '../../api';
 import { LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, REPORT_WRITTEN_KIND } from '../../../../shared/factory-contract';
 import { parseReportWritten } from '../asks/types';
+import { folderCount } from './libraryFolderTree';
 import {
   LibraryHttpError,
   isFolderTreePage,
@@ -85,11 +86,6 @@ function sameLevel(now: LoadedLevel, loaded: LoadedLevel): boolean {
 /* Whether `dir` is `folder` or lies inside it. */
 function within(dir: string, folder: string): boolean {
   return dir === folder || dir.startsWith(folder + '/');
-}
-
-/* How many files of `kind` the level holds at any depth. */
-function heldOf(level: FolderLevel, kind: ListedFileKind): number {
-  return kind === 'image' ? level.images : level.total;
 }
 
 /* The page a `tray_send.changed` frame's data names, or null. */
@@ -230,7 +226,7 @@ export function useLibraryPages(
           }));
           /* A folder that holds no page of the kind any more, as after its
              files moved away, folds. */
-          const emptied = dirs.filter(dir => dir && heldOf(fresh.get(dir)!.level, readKind) === 0);
+          const emptied = dirs.filter(dir => dir && folderCount(fresh.get(dir)!.level, readKind, false) === 0);
           if (emptied.length) closeFolders(emptied);
           setListing(previous => {
             const kept = new Map<string, LoadedLevel>();

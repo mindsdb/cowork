@@ -68,9 +68,9 @@ it('names a Library writer by its kind, and one whose kind is unknown by its ses
   const finding: FactoryPageHit = { ...page, kind: 'findings', writer: 'build', work_item_title: item.title };
   expect(rows([
     { ...finding, writer_name: 'build-8cb51212' }, { ...finding, id: 'pg2', writer: null, writer_name: 'newer-8cb51212' },
-    { ...page, writer_is_user: true },
+    { ...page, writer_is_user: true }, { ...page, kind: 'image', title: 'login.png' },
   ]).map(row => row.subtitle)).toEqual([
-    'Finding · Build · Restore tests', 'Finding · newer-8cb51212 · Restore tests', 'Source · You',
+    'Finding · Build · Restore tests', 'Finding · newer-8cb51212 · Restore tests', 'Source · You', 'Image',
   ]);
 });
 

@@ -1,3 +1,4 @@
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 
 /** On a Mac, Control chords belong to a surface that runs a line editor of
@@ -70,4 +71,14 @@ export function acceptsFactoryShortcut(event: KeyboardEvent, allowRepeat = false
   if (isFactoryField(target) || isFactoryField(document.activeElement)) return false;
   if (target instanceof Element && target.closest(HIDDEN + ', [role="menu"], [role="listbox"]')) return false;
   return !dialogOwnsFactoryKeys(target);
+}
+
+/** Runs `remind` for a plain Z in a Library page, and keeps the key from the
+    handlers above. */
+export function remindOnZ(event: ReactKeyboardEvent, remind: () => void) {
+  if (event.key.toLowerCase() !== 'z' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey
+    || !acceptsFactoryShortcut(event.nativeEvent)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  remind();
 }

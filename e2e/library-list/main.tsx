@@ -11,6 +11,7 @@
    main list shows them, and archives 500 more. `?notes=1` lists a notes
    folder shaped as a big project's: 8,864 Sources in the list's folder
    group, 618 of them in `projects/atlas/analysis`.
+   `?images=1` adds the board's image files to the `?folder=1` folder.
    `?missing=1` marks every page from the folder as missing its file, as when
    the folder moves away.
    `window.listOneMorePage()` lists one more finding and tells the open
@@ -89,6 +90,12 @@ const FOLDER_PAGES: PageSummary[] = [
   folderPage('README', 'readme', 'README.md', '2026-12-03T12:00:00Z'),
   folderPage('Log', 'log', 'log.md', TODAY),
 ];
+/* Lib-Images-List's `reports` folder and its image at the root. */
+const IMAGES: PageSummary[] = [
+  ['reports/export-timeout-trace.png', '2026-12-14'], ['reports/login-empty-cookie.png', '2026-12-12'],
+  ['reports/login-flake-runs.gif', '2026-12-04'], ['reports/sync-retries.jpg', '2026-12-04'], ['northwind-overview.png', '2026-11-03'],
+].map(([path, day]) => folderPage(path.split('/').at(-1)!, 'image', path, day + 'T12:00:00Z', { head_version: 0 }));
+if (params.get('images') === '1') FOLDER_PAGES.push(...IMAGES);
 
 /* `count` listed pages in the shares a big notes folder has: a few of
    Cowork's own findings, plans and answers, the project notes, and Sources

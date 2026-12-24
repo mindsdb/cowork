@@ -892,8 +892,8 @@
       "look": "Procurar arquivos novos",
       "looking": "Procurando…",
       "listed": "{count, plural, =0 {Nenhum arquivo novo.} one {# arquivo novo listado.} other {# arquivos novos listados.}}",
-      "unlistedFiles": "{count, plural, one {# arquivo Markdown não foi listado: tem mais de {limit} MB, o Cowork não consegue lê-lo ou o Cowork não consegue usar o nome dele.} other {# arquivos Markdown não foram listados: têm mais de {limit} MB, o Cowork não consegue lê-los ou o Cowork não consegue usar os nomes deles.}}",
-      "unlistedCount": "{count, plural, one {# arquivo Markdown não foi listado:} other {# arquivos Markdown não foram listados:}}",
+      "unlistedFiles": "{count, plural, one {# arquivo não foi listado: tem mais de {limit} MB, o Cowork não consegue lê-lo ou o Cowork não consegue usar o nome dele.} other {# arquivos não foram listados: têm mais de {limit} MB, o Cowork não consegue lê-los ou o Cowork não consegue usar os nomes deles.}}",
+      "unlistedCount": "{count, plural, one {# arquivo não foi listado:} other {# arquivos não foram listados:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
@@ -903,7 +903,7 @@
           "tooManyImages": "ultrapassa o limite de {limit, number} imagens"
         },
         "showAll": "Mostrar todos os {count, number}",
-        "title": "Arquivos Markdown que o Cowork não listou",
+        "title": "Arquivos que o Cowork não listou",
         "more": "{count, plural, one {Mais # arquivo não é mostrado.} other {Mais # arquivos não são mostrados.}}",
         "close": "Fechar"
       },
@@ -966,7 +966,7 @@
         }
       },
       "run": {
-        "finding": "Procurando arquivos Markdown: {found, number} até agora",
+        "finding": "Procurando arquivos: {found, number} até agora",
         "listing": "Listando {done, number} de {total, plural, one {# arquivo} other {# arquivos}}",
         "watches": "Configurando o monitoramento da pasta…",
         "saveStopped": "O salvamento parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, number} de {total, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",

@@ -892,8 +892,8 @@
       "look": "Cerca nuovi file",
       "looking": "Ricerca…",
       "listed": "{count, plural, =0 {Nessun nuovo file.} one {# nuovo file elencato.} other {# nuovi file elencati.}}",
-      "unlistedFiles": "{count, plural, one {# file Markdown non è stato elencato: supera {limit} MB, Cowork non riesce a leggerlo o Cowork non può usarne il nome.} other {# file Markdown non sono stati elencati: superano {limit} MB, Cowork non riesce a leggerli o Cowork non può usarne i nomi.}}",
-      "unlistedCount": "{count, plural, one {# file Markdown non è stato elencato:} other {# file Markdown non sono stati elencati:}}",
+      "unlistedFiles": "{count, plural, one {# file non è stato elencato: supera {limit} MB, Cowork non riesce a leggerlo o Cowork non può usarne il nome.} other {# file non sono stati elencati: superano {limit} MB, Cowork non riesce a leggerli o Cowork non può usarne i nomi.}}",
+      "unlistedCount": "{count, plural, one {# file non è stato elencato:} other {# file non sono stati elencati:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
@@ -903,7 +903,7 @@
           "tooManyImages": "supera il limite di {limit, number} immagini"
         },
         "showAll": "Mostra tutti e {count, number}",
-        "title": "File Markdown che Cowork non ha elencato",
+        "title": "File che Cowork non ha elencato",
         "more": "{count, plural, one {# altro file non è mostrato.} other {Altri # file non sono mostrati.}}",
         "close": "Chiudi"
       },
@@ -966,7 +966,7 @@
         }
       },
       "run": {
-        "finding": "Ricerca dei file Markdown: {found, number} finora",
+        "finding": "Ricerca dei file: {found, number} finora",
         "listing": "Elenco di {done, number} su {total, plural, one {# file} other {# file}}",
         "watches": "Configurazione del monitoraggio della cartella…",
         "saveStopped": "Il salvataggio si è interrotto durante {phase, select, finding {la ricerca dei file} watches {la configurazione del monitoraggio della cartella} other {l’elenco dei file}}, dopo {listed, number} su {total, plural, one {# file} other {# file}}. {reason} Cerca nuovi file elenca il resto.",

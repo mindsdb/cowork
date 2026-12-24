@@ -956,8 +956,8 @@
       "look": "새 파일 찾기",
       "looking": "찾는 중…",
       "listed": "{count, plural, =0 {새 파일이 없습니다.} other {새 파일 #개를 목록에 추가했습니다.}}",
-      "unlistedFiles": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다. {limit}MB를 넘거나, Cowork가 읽을 수 없거나, Cowork가 이름을 사용할 수 없는 파일입니다.}}",
-      "unlistedCount": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다:}}",
+      "unlistedFiles": "{count, plural, other {파일 #개를 목록에 추가하지 못했습니다. {limit}MB를 넘거나, Cowork가 읽을 수 없거나, Cowork가 이름을 사용할 수 없는 파일입니다.}}",
+      "unlistedCount": "{count, plural, other {파일 #개를 목록에 추가하지 못했습니다:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
@@ -967,7 +967,7 @@
           "tooManyImages": "이미지 {limit, number}개 한도 초과"
         },
         "showAll": "{count, number}개 모두 보기",
-        "title": "Cowork가 목록에 추가하지 않은 Markdown 파일",
+        "title": "Cowork가 목록에 추가하지 않은 파일",
         "more": "{count, plural, other {파일 #개는 더 표시되지 않습니다.}}",
         "close": "닫기"
       },
@@ -1030,7 +1030,7 @@
         }
       },
       "run": {
-        "finding": "Markdown 파일 찾는 중: 지금까지 {found, number}개",
+        "finding": "파일 찾는 중: 지금까지 {found, number}개",
         "listing": "파일 {total, plural, other {#개}} 중 {done, number}개를 목록에 추가하는 중",
         "watches": "폴더 감시를 설정하는 중…",
         "saveStopped": "{phase, select, finding {파일을 찾는} watches {폴더 감시를 설정하는} other {파일을 목록에 추가하는}} 중에 파일 {total, plural, other {#개}} 중 {listed, number}개를 추가한 뒤 저장이 멈췄습니다. {reason} 새 파일 찾기로 나머지를 목록에 추가합니다.",

@@ -12,7 +12,7 @@ import rehypeSlug from 'rehype-slug';
 import i18n from '../../../lib/i18n';
 import { LibraryMermaid } from '../../factory/library/mermaid/LibraryMermaid';
 import { InsideHeadingContext, InsideLinkContext, LibraryImage } from '../../factory/library/LibraryImage';
-import { namesPageFile } from '../../factory/library/relativePage';
+import { namesMarkdownFile, namesPageFile } from '../../factory/library/relativePage';
 import { passageComponents } from './ReaderPassages';
 import { isLibraryHref, parseLibraryHref, parseRelativeLibraryHref } from './libraryAddresses';
 import { isSafeExternalHref } from './markdownLinks';
@@ -182,15 +182,22 @@ export function ProjectFileLink({ href, children }) {
   return card ?? <InertLink>{children}</InertLink>;
 }
 
+/* Whether the parsed link holds an image, at any depth. */
+function holdsImage(node) {
+  return Boolean(node?.children?.some((child) => child.tagName === 'img' || holdsImage(child)));
+}
+
 /* A `library:` link is a button, so nothing can navigate the window to the
-   scheme or hand it to the OS. So is a relative link to a Markdown file, which
-   may be a page's file. With no handler, or for any other relative file, it is
-   inert text, as an unsupported link is in chat, and an image in it keeps its
-   zoom. */
-function LibraryLink({ href, pageId, children }) {
+   scheme or hand it to the OS. So is a relative link to a Markdown file or an
+   image, which may be a page's file. With no handler, or for any other relative
+   file, it is inert text, as an unsupported link is in chat, and an image in it
+   keeps its zoom. So does an image linked to an image file, as a page links a
+   screenshot to its full size. */
+function LibraryLink({ href, pageId, holdsImage, children }) {
   const onLibraryLink = useContext(LibraryLinkContext);
   const relative = parseRelativeLibraryHref(href);
-  if (!onLibraryLink || !(parseLibraryHref(href, pageId) || (relative && namesPageFile(relative.path)))) {
+  const namesPage = holdsImage ? namesMarkdownFile : namesPageFile;
+  if (!onLibraryLink || !(parseLibraryHref(href, pageId) || (relative && namesPage(relative.path)))) {
     return <InertLink>{children}</InertLink>;
   }
   return (
@@ -247,7 +254,7 @@ export function readerComponents(components, pageId) {
         return <InertLink>{props.children}</InertLink>;
       }
       if (isLibraryHref(props.href) || (props.href && !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(props.href))) {
-        return <LibraryLink href={props.href} pageId={pageId}>{props.children}</LibraryLink>;
+        return <LibraryLink href={props.href} pageId={pageId} holdsImage={holdsImage(props.node)}>{props.children}</LibraryLink>;
       }
       const link = components.a(props);
       return isSafeExternalHref(props.href) ? <InsideLinkContext.Provider value>{link}</InsideLinkContext.Provider> : link;

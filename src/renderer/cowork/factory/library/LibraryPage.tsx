@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { Info } from 'lucide-react';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
@@ -20,8 +20,7 @@ import { PageHeader } from '../../components/collection';
 import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
 import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
 import {
-  isDeletable, pageGroup, readFailure, readPage, readRelativeLinkPage, refusedLinkPageId, type PageDetail, type PageSummary,
-  type ReadFailure, type WrittenVersion,
+  isDeletable, pageGroup, readPage, readRelativeLinkPage, refusedLinkPageId, type PageDetail, type PageSummary, type WrittenVersion,
 } from './pages';
 import { FirstReadRefusedLine, MissingFileLine, usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryImageContext } from './pageImages';
@@ -55,68 +54,13 @@ import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
 import { blockLabelLines, labelBlocks, type BlockLabel } from '../inbox/workItemView';
-import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
+import { dialogOwnsFactoryKeys, remindOnZ } from '../keys/factoryKeys';
 import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
+import { focusLibraryHeading } from './focusLibraryHeading';
+import { ImagePage } from './ImagePage';
+import { usePage } from './usePage';
 import './library-page.css';
-
-export function focusLibraryHeading(container: HTMLElement | null) {
-  const heading = container?.querySelector('h1');
-  if (heading) {
-    heading.tabIndex = -1;
-    heading.focus();
-  }
-}
-
-function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, opened?: PageDetail, onMissing?: (id: string) => void, visible = true) {
-  const missing = useRef(onMissing);
-  useLayoutEffect(() => { missing.current = onMissing; }, [onMissing]);
-  const projectId = summary?.project_id;
-  const headVersion = summary?.head_version;
-  const fileLink = summary?.file_link ?? false;
-  const fileMissing = summary?.file_missing ?? false;
-  const [page, setPage] = useState<PageDetail | null>(opened ?? null);
-  /* Why the last read failed, or null after a read that answered the page. */
-  const [failure, setFailure] = useState<ReadFailure | null>(null);
-  const [loadedAt, setLoadedAt] = useState(() => Date.now());
-  const [location, setLocation] = useState({ pageId, opened });
-  if (location.pageId !== pageId || location.opened !== opened) {
-    setLocation({ pageId, opened });
-    setPage(opened ?? null);
-    setFailure(null);
-  }
-  const [attempt, requestAgain] = useReducer(n => n + 1, 0);
-  const readSinceOpen = useRef<PageDetail | undefined>(undefined);
-  const active = opened?.is_findings_document || page?.is_findings_document ? visible : true;
-  useEffect(() => {
-    /* Use the linked page's initial read until a newer head or a file state
-       invalidates it. A link that later disappears needs a fresh read too.
-       A list row of a file Cowork hadn't read says version 0, which the
-       read that took version 1 is already newer than. */
-    if (!active) return;
-    if (opened && !opened.is_findings_document && opened !== readSinceOpen.current && opened.version >= (headVersion ?? 0)
-      && (opened.file_state === 'link') === fileLink && (opened.file_state === 'missing') === fileMissing
-      && refreshRead === undefined && !attempt) return;
-    readSinceOpen.current = opened;
-    const controller = new AbortController();
-    readPage(pageId, controller.signal, projectId).then(result => {
-      if (!controller.signal.aborted) {
-        setPage(result);
-        if (result) setLoadedAt(Date.now());
-        setFailure(result ? null : { kind: 'notFound' });
-        if (!result) missing.current?.(pageId);
-      }
-    }).catch(cause => {
-      if (!controller.signal.aborted) setFailure(readFailure(cause));
-    });
-    return () => controller.abort();
-  }, [pageId, projectId, headVersion, fileLink, fileMissing, attempt, opened, refreshRead, active]);
-  const retry = useCallback(() => {
-    setFailure(null);
-    requestAgain();
-  }, []);
-  return { page, failure, retry, loadedAt };
-}
 
 /* Reads the page a link on the shown page names: by id, or a relative link's
    target, which must be the project's page at the target's path, found in
@@ -566,7 +510,7 @@ type PageView = 'page' | 'activity';
    half the pane (library-page.css), which leaves the text too little room. */
 const NARROW_PANE = 720;
 
-interface LibraryPageProps {
+export interface LibraryPageProps {
   line?: number;
   heading?: string;
   fallbackHeading?: string;
@@ -590,6 +534,10 @@ interface LibraryPageProps {
   openedVersion?: number;
   opened?: PageDetail;
   refreshRead?: number;
+  /* The own name of the project's Library folder, which an image's page puts
+     before the image's folder: undefined until the host has read it, and null
+     when it names none or can't be read. */
+  folderName?: string | null;
   /* The way back to the Library's list, and to the page before a linked
      one, for a host outside the workspace, whose pane bar carries both
      there. The page draws them as a crumb row above its title. */
@@ -614,7 +562,12 @@ interface LibraryPageProps {
   onFileRestored?: () => void;
 }
 
-export function LibraryPage({
+/* A Library page: an image on its own page, and every other kind in the reader. */
+export function LibraryPage(props: LibraryPageProps) {
+  return props.summary.kind === 'image' ? <ImagePage key={props.summary.page_id} {...props} /> : <MarkdownPage {...props} />;
+}
+
+function MarkdownPage({
   summary: initial, line, heading, fallbackHeading, sendId, onOpenPage, navigation, navigationActive = true, visible = true, listed, listedPages, connected, written,
   trayChanged = 0,
   openedVersion, opened, refreshRead, initialScrollTop,
@@ -1131,14 +1084,7 @@ export function LibraryPage({
       {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})} onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}>
     <article ref={article} className="library-page__col">
       {/* Z from anywhere in the page bubbles to this wrapper, which only catches it. */}
-      <div role="presentation" className="contents" onKeyDown={event => {
-        if (onRemind && !remindDisabled && event.key.toLowerCase() === 'z' && !event.shiftKey && !event.altKey
-          && !event.metaKey && !event.ctrlKey && acceptsFactoryShortcut(event.nativeEvent)) {
-          event.preventDefault();
-          event.stopPropagation();
-          remind();
-        }
-      }}>
+      <div role="presentation" className="contents" onKeyDown={event => { if (onRemind && !remindDisabled) remindOnZ(event, remind); }}>
       {files.confirmModal}
       {/* The crumb's own 6 px inline padding puts its text on the 22 px edge. */}
       {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} className="pl-4" />}

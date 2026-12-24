@@ -892,8 +892,8 @@
       "look": "Buscar archivos nuevos",
       "looking": "Buscando…",
       "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
-      "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: supera los {limit} MB, Cowork no puede leerlo o Cowork no puede usar su nombre.} other {No se listaron # archivos Markdown: superan los {limit} MB, Cowork no puede leerlos o Cowork no puede usar sus nombres.}}",
-      "unlistedCount": "{count, plural, one {No se listó # archivo Markdown:} other {No se listaron # archivos Markdown:}}",
+      "unlistedFiles": "{count, plural, one {No se listó # archivo: supera los {limit} MB, Cowork no puede leerlo o Cowork no puede usar su nombre.} other {No se listaron # archivos: superan los {limit} MB, Cowork no puede leerlos o Cowork no puede usar sus nombres.}}",
+      "unlistedCount": "{count, plural, one {No se listó # archivo:} other {No se listaron # archivos:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
@@ -903,7 +903,7 @@
           "tooManyImages": "supera el límite de {limit, number} imágenes"
         },
         "showAll": "Mostrar los {count, number}",
-        "title": "Archivos Markdown que Cowork no listó",
+        "title": "Archivos que Cowork no listó",
         "more": "{count, plural, one {No se muestra # archivo más.} other {No se muestran # archivos más.}}",
         "close": "Cerrar"
       },
@@ -966,7 +966,7 @@
         }
       },
       "run": {
-        "finding": "Buscando archivos Markdown: {found, number} hasta ahora",
+        "finding": "Buscando archivos: {found, number} hasta ahora",
         "listing": "Listando {done, number} de {total, plural, one {# archivo} other {# archivos}}",
         "watches": "Preparando la vigilancia de la carpeta…",
         "saveStopped": "El guardado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, number} de {total, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",

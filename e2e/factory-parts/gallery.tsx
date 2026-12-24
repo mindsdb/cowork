@@ -9,7 +9,7 @@ import {
   StateDot, UltracodeChip, useGroupFolds, ViewPill, WorkKindChip, type DotState, type PartTimeKind,
 } from '../../src/renderer/cowork/factory/parts';
 
-const LIBRARY_GROUPS = ['findings', 'plans', 'answers', 'projectNotes', 'sources'] as const;
+const LIBRARY_GROUPS = ['findings', 'plans', 'answers', 'projectNotes', 'sources', 'images'] as const;
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 const STATES: readonly [DotState, string][] = [
   ['needs_you', 'Needs you'], ['working', 'Working'], ['idle', 'Idle'], ['done', 'Done'], ['stopped', 'Stopped'], ['failed', 'Failed'],

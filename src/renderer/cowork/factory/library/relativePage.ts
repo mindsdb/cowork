@@ -42,20 +42,32 @@ export function resolveLibraryPath(source: string, href: string): LibraryPath | 
 /* The name of a file Cowork writes ends in the page's id. */
 const PAGE_FILE = /-(pg_[0-9a-f]{32})\.md$/;
 
-/* A Markdown file's name, in any case, as a listing of a project's own
-   Library folder takes one (cowork-server's folder_page_location,
-   cowork/factory/library.py). */
+/* The name of a file that is a page, in any case: a Markdown file, or an image
+   of a type a listing of a project's own Library folder takes (cowork-server's
+   folder_page_location, cowork/factory/library.py, and names_image_file,
+   cowork/factory/library_contracts.py). */
+const LISTED_FILE = /\.(?:md|png|jpe?g|gif|webp)$/i;
 const MARKDOWN_FILE = /\.md$/i;
 
-/* True when the last segment of a relative link's path names a Markdown file,
-   the only file a relative link opens: a page's file Cowork wrote, or a file
-   the listing found in a project's own Library folder. */
-export function namesPageFile(path: string): boolean {
+/* Whether the last segment of a relative link's path decodes to such a name. */
+function endsIn(path: string, name: RegExp): boolean {
   try {
-    return MARKDOWN_FILE.test(decodeURIComponent(path.split('/').at(-1) ?? ''));
+    return name.test(decodeURIComponent(path.split('/').at(-1) ?? ''));
   } catch {
     return false;
   }
+}
+
+/* True when the last segment of a relative link's path names a file that can
+   be a page, the only file a relative link opens: a page's file Cowork wrote,
+   or a file the listing found in a project's own Library folder. */
+export function namesPageFile(path: string): boolean {
+  return endsIn(path, LISTED_FILE);
+}
+
+/* True when that file is a Markdown file, and no image. */
+export function namesMarkdownFile(path: string): boolean {
+  return endsIn(path, MARKDOWN_FILE);
 }
 
 /* A stored page path's folded key, as the sidecar's path_key
@@ -103,6 +115,6 @@ export interface RelativePageTarget {
 export function relativePageTarget(source: string, href: string): RelativePageTarget | null {
   if (!isRelativeSource(href)) return null;
   const resolved = resolveLibraryPath(source, href);
-  if (!resolved || !MARKDOWN_FILE.test(resolved.last)) return null;
+  if (!resolved || !LISTED_FILE.test(resolved.last)) return null;
   return { id: resolved.last.match(PAGE_FILE)?.[1] ?? null, path: resolved.parts.join('/') };
 }

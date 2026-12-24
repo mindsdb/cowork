@@ -892,8 +892,8 @@
       "look": "Look for new files",
       "looking": "Looking…",
       "listed": "{count, plural, =0 {No new files.} one {Listed # new file.} other {Listed # new files.}}",
-      "unlistedFiles": "{count, plural, one {# Markdown file wasn’t listed: it’s over {limit} MB, Cowork can’t read it, or Cowork can’t use its name.} other {# Markdown files weren’t listed: they’re over {limit} MB, Cowork can’t read them, or Cowork can’t use their names.}}",
-      "unlistedCount": "{count, plural, one {# Markdown file wasn’t listed:} other {# Markdown files weren’t listed:}}",
+      "unlistedFiles": "{count, plural, one {# file wasn’t listed: it’s over {limit} MB, Cowork can’t read it, or Cowork can’t use its name.} other {# files weren’t listed: they’re over {limit} MB, Cowork can’t read them, or Cowork can’t use their names.}}",
+      "unlistedCount": "{count, plural, one {# file wasn’t listed:} other {# files weren’t listed:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
@@ -903,7 +903,7 @@
           "tooManyImages": "over the limit of {limit, number} images"
         },
         "showAll": "Show all {count, number}",
-        "title": "Markdown files Cowork didn’t list",
+        "title": "Files Cowork didn’t list",
         "more": "{count, plural, one {# more file isn’t shown.} other {# more files aren’t shown.}}",
         "close": "Close"
       },
@@ -966,7 +966,7 @@
         }
       },
       "run": {
-        "finding": "Finding Markdown files: {found, number} so far",
+        "finding": "Finding files: {found, number} so far",
         "listing": "Listing {done, number} of {total, plural, one {# file} other {# files}}",
         "watches": "Setting up the folder’s watches…",
         "saveStopped": "The Save stopped while {phase, select, finding {finding files} watches {setting up the folder’s watches} other {listing files}}, after {listed, number} of {total, plural, one {# file} other {# files}}. {reason} Look for new files lists the rest.",

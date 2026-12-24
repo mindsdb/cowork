@@ -69,8 +69,8 @@ test('every chip is 22px tall', async ({ page }) => {
 test('every kind chip draws its icon in the muted ink, with no dot and no fill', async ({ page }) => {
   await open(page);
   const kinds = page.getByTestId('kinds').locator('.factory-chip');
-  await expect(kinds).toHaveCount(18);
-  await expect(kinds.locator('svg')).toHaveCount(18);
+  await expect(kinds).toHaveCount(19);
+  await expect(kinds.locator('svg')).toHaveCount(19);
   for (const color of await kinds.locator('svg').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).color))) {
     expect(color).toBe('rgb(138, 151, 174)');
   }

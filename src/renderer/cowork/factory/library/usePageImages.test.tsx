@@ -340,7 +340,7 @@ describe('usePageImages across versions', () => {
     expect(asked()).not.toContain('images/5.png');
   });
 
-  it('counts a URL the browser could not draw as failed, and asks again at the next version', async () => {
+  it('counts a URL the browser could not draw as unsupported, and asks again at the next version', async () => {
     const value: { current: PageImagesValue | null } = { current: null };
     const Reader = readerOf(value);
     const view = render(<Reader text="one" paths={['images/x.png']} />);
@@ -351,7 +351,7 @@ describe('usePageImages across versions', () => {
     images.broken('images/x.png', 'blob:other');
     expect(images.current('images/x.png')).toEqual({ kind: 'shown', url: 'blob:image-1', vector: false });
     images.broken('images/x.png', 'blob:image-1');
-    expect(images.current('images/x.png')).toEqual({ kind: 'failed' });
+    expect(images.current('images/x.png')).toEqual({ kind: 'unsupported' });
     expect(revokeUrl).toHaveBeenCalledWith('blob:image-1');
     expect(listener).toHaveBeenCalledTimes(1);
     images.load('images/x.png', 0);

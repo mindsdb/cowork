@@ -27,6 +27,7 @@ import {
   type FilterSet, type GroupBarProps, type GroupFolds,
 } from '../parts';
 import { BookGlyph, SlidersGlyph } from '../parts/glyphs';
+import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
 import { libraryRemindTimes, RemindLaterMenu } from '../RemindLaterMenu';
 import { useLibraryActions } from './useLibraryActions';
 import { usePageSelection } from './usePageSelection';
@@ -34,13 +35,14 @@ import { projectLabel } from '../projects/typedShell';
 import type { PaneProject } from '../projects/FactoryProjectsPane';
 import { AddToLibrary } from './AddToLibrary';
 import {
-  defaultPreferences, deleteArchivedPage, groups, isDeletable, isFolderTreePage, LibraryHttpError, pageGroup, readPage, restoreFromTrash,
-  type LibraryGroup, type PageDetail, type PageSummary, workItemOptionLabels,
+  defaultPreferences, deleteArchivedPage, groups, isDeletable, isFolderTreePage, LibraryHttpError, pageGroup, readListedPage, readPage,
+  restoreFromTrash, type LibraryGroup, type PageDetail, type PageSummary, workItemOptionLabels,
 } from './pages';
 import { folderCount, folderTreeRows, type FolderTreeRow } from './libraryFolderTree';
 import { ARCHIVED_ORDER, groupLibraryPages, LISTED_ORDER, REMINDED_ORDER, type LibraryPageGroup } from './libraryGroups';
 import './library-list.css';
-import { focusLibraryHeading, LibraryPage, type OpenLibraryTab } from './LibraryPage';
+import { focusLibraryHeading } from './focusLibraryHeading';
+import { LibraryPage, type OpenLibraryTab } from './LibraryPage';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { copyText } from '../../lib/clipboard';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
@@ -57,7 +59,7 @@ import { useDraftPruning } from './useDraftPruning';
 import { updatePageItems } from './updatePageAction';
 import { useLibraryMarks, useLibraryPreferences } from './useLibraryView';
 import { useLibraryRequests, type LibraryRequests } from './libraryRequests';
-import { useLibraryPages, type LoadedLevel, type Placement } from './useLibraryPages';
+import { useLibraryPages, type Placement } from './useLibraryPages';
 import {
   DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX, ESTIMATED_TWO_LINE_ROW_PX, LibraryRows, type LibraryRowsHandle, type RowProps,
 } from './LibraryRows';
@@ -197,10 +199,6 @@ function MoreRow({ row, loadMore, label, ...props }: RowProps & {
 function countLabel(count: number): string {
   return count.toLocaleString(currentLocale());
 }
-
-/* The kind pills the list draws. Images have their group (libraryKinds) and no
-   pill: the list reads its folder group for notes alone. */
-const PILL_GROUPS = groups.filter(group => group !== 'images');
 
 /* How many of the pages each kind pill holds, in one pass. */
 function countByGroup(pages: readonly PageSummary[]): Record<LibraryGroup, number> {
@@ -400,6 +398,11 @@ function DeleteConfirm({ page, onCancel, onDelete }: DeleteConfirmProps) {
 const PICKED = <Icon of={Check} size={14} />;
 const NOT_PICKED = <span aria-hidden="true" className="inline-block w-3.5" />;
 
+/* The icon a row draws before its title. */
+function rowIcon(page: PageSummary) {
+  return page.kind === 'image' ? LIBRARY_KIND_ICONS.images : BookGlyph;
+}
+
 /* What a group's bar shows: a work item's name, its state dot and its link,
    or the project's name and folder with no link. */
 type GroupBarLook = Pick<GroupBarProps, 'name' | 'state' | 'icon' | 'link'>;
@@ -408,7 +411,8 @@ type GroupBarLook = Pick<GroupBarProps, 'name' | 'state' | 'icon' | 'link'>;
    named by the folder, after the project's group. */
 interface FolderGroup {
   name: string;
-  /* The folder's pages in the shown read state, and all of them. */
+  /* The folder's files of the shown kind in the shown read state, and all of
+     that kind. */
   shown: number;
   total: number;
   rows: readonly FolderTreeRow[];
@@ -495,6 +499,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   if (serverOnline && showCachedPages) setShowCachedPages(false);
   const picks = !serverOnline && showCachedPages ? defaultPreferences : prefs.picks;
   const { kind_tab: filter, work_item_id: itemId, unread_only: unreadOnly } = picks;
+  const imagesPicked = filter === 'images';
+  /* The folder group reads the picked pill's kind of file. A page the
+     workspace hosts reads its own kind, whichever pill is saved. */
+  const readsImages = workspacePage ? workspacePage.detail.kind === 'image' : imagesPicked;
   const pendingOpen = useRef<{ id: string; epoch: number | undefined } | null>(null);
   /* The pages the standalone Library opened, the shown one last. Each holds
      the version its page first showed, which the page's line about a saved
@@ -512,9 +520,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const returnFocusId = useRef<string | null>(null);
   const location = history.at(-1);
   const { pages, listing, trash, waiting, tree, folder, treePages, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
-    useLibraryPages(projectId, listen, location?.unlisted?.project_id);
-  /* The project's own Library folder's root, once the list has read it. */
-  const root: LoadedLevel | undefined = tree.levels.get('');
+    useLibraryPages(projectId, listen, location?.unlisted?.project_id, readsImages ? 'image' : 'source');
   /* Each read of the project's list, the archived and the reminded pages
      included, proves gone a page it no longer holds, and that page's stored
      draft goes. The pills and the filters never narrow it. The folder
@@ -527,6 +533,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const waitingView = waitingOpen && !trashOpen;
   /* The reminders view lists every waiting page, read or not. */
   const showsUnreadOnly = unreadOnly && !waitingView;
+  /* An image is never unread, so "Show: unread only" is off while Images is
+     picked. The other pills' counts still follow it. */
+  const rowsUnreadOnly = showsUnreadOnly && !imagesPicked;
   const moveFocus = useRef<MoveFocus | null>(null);
   const actions = useLibraryActions(requests, projectId, epoch, invalidate, ([pageId]) => {
     moveFocus.current = pageId ? { to: 'row', pageId } : { to: 'heading' };
@@ -553,14 +562,31 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     [trashOpen, archived, listPages, filter]);
   const pageGroups = useMemo(() => groupLibraryPages(inPill, page => inFilter(page) && (trashOpen || inReadState(page)),
     trashOpen ? ARCHIVED_ORDER : waitingView ? REMINDED_ORDER : LISTED_ORDER), [inPill, inFilter, inReadState, trashOpen, waitingView]);
-  /* The folder group shows in All and Sources while no work item is picked,
-     since its pages have none, and never in Archived or the reminders. Its
-     count adds to those pills before any folder opens. */
-  const folderShows = !trashOpen && !waitingView && !itemId && (filter === 'all' || filter === 'sources');
-  const folderCounted = root && !itemId && !waitingView ? folderCount(root.level, showsUnreadOnly) : 0;
-  const folderRows = useMemo(() => (folderShows && root && folderCount(root.level, showsUnreadOnly) > 0
-    ? folderTreeRows({ levels: tree.levels, open: tree.open, unreadOnly: showsUnreadOnly, shows: page => tree.shown.has(page.page_id) })
-    : null), [folderShows, root, tree, showsUnreadOnly]);
+  /* The folder group shows its notes in All and Sources and its images in
+     Images, while no work item is picked, since its pages have none, and
+     never in Archived or the reminders. Its counts add to those pills before
+     any folder opens, and hold while a switch between notes and images reads
+     the folder again. */
+  const countedFolder = itemId || waitingView ? null : folder;
+  const folderNotes = countedFolder ? folderCount(countedFolder, 'source', showsUnreadOnly) : 0;
+  const folderImages = countedFolder ? folderCount(countedFolder, 'image', showsUnreadOnly) : 0;
+  const folderShown = imagesPicked ? folderImages : folderNotes;
+  const folderHolds: Partial<Record<LibraryGroup, number>> = { sources: folderNotes, images: folderImages };
+  const folderShows = !trashOpen && folderShown > 0 && (filter === 'all' || filter === 'sources' || imagesPicked);
+  /* False while the folder's loaded rows are of the other kind, or none yet. */
+  const treeLoaded = tree.levels.has('');
+  /* Offline, no read can bring the rows a change of kind waits for, as after
+     "Show all pages" from Images, so the bar stands alone with its count. */
+  const folderRows = useMemo(() => {
+    if (!folderShows) return null;
+    if (!treeLoaded && !serverOnline) return NO_TREE_ROWS;
+    return folderTreeRows({
+      kind: tree.kind, levels: tree.levels, open: tree.open, unreadOnly: rowsUnreadOnly, shows: page => tree.shown.has(page.page_id),
+    });
+  }, [folderShows, treeLoaded, serverOnline, tree, rowsUnreadOnly]);
+  /* Whether the page is in the Library folder and of a kind whose rows the
+     folder group doesn't hold now, so a row it lacks says nothing about it. */
+  const outsideTree = (page: PageSummary) => isFolderTreePage(page) && (page.kind !== tree.kind || !treeLoaded);
   /* Every page the groups hold, folded or not, which the list counts as shown. */
   const visible = useMemo(() => pageGroups.flatMap(group => group.pages), [pageGroups]);
   /* The folder group's pages in its open folders, in the order it draws them. */
@@ -587,6 +613,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const onScreenIds = useMemo(() => onScreen.map(page => page.page_id), [onScreen]);
   const selection = usePageSelection(trashOpen ? NO_PAGE_IDS : onScreenIds, epoch);
   const selectedPages = useMemo(() => onScreen.filter(page => selection.selected.has(page.page_id)), [onScreen, selection.selected]);
+  /* An image has no read state to mark. */
+  const markablePages = selectedPages.filter(page => page.kind !== 'image');
   const filterMenu = useFilterMenu();
   /* The archived page whose Delete dialog is open, the deletes still
      running, and the deletes that failed. */
@@ -625,7 +653,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     return list.current?.querySelector<HTMLButtonElement>(`[data-page-id="${CSS.escape(page.page_id)}"] [data-page-menu] button`) ?? null;
   }
   function applySelection(action: 'mark_read' | 'trash') {
-    actions.run(action, selectedPages);
+    actions.run(action, action === 'mark_read' ? markablePages : selectedPages);
     selection.clear();
     focusLibraryHeading(list.current);
   }
@@ -641,9 +669,15 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       setPicker({ pages: [page], anchor: list.current, epoch, source: 'page' });
       return true;
     }
-    const targets = currentReminderTargets(original, listing);
-    if (!serverOnline || !targets.length) return false;
-    setPicker({ pages: targets, anchor: triggerFor(targets[0]) ?? list.current, epoch, source: 'retry' });
+    if (!serverOnline) return false;
+    /* The list holds no row of these, so each is read on its own. */
+    const unlisted = await Promise.all(original.filter(outsideTree).map(page => readListedPage(page, signal)));
+    if (signal.aborted) return false;
+    const targets = currentReminderTargets(original, [...listing, ...unlisted.filter(page => page !== null)]);
+    if (!targets.length) return false;
+    setPicker({
+      pages: targets, anchor: triggerFor(targets[0]) ?? list.current, epoch, source: unlisted.length ? 'page' : 'retry',
+    });
     return true;
   }
   const pickerPages = picker?.source === 'selection' ? currentReminderTargets(picker.pages, selectedPages)
@@ -863,7 +897,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       line={workspacePage?.line} heading={workspacePage?.heading} fallbackHeading={workspacePage?.fallbackHeading} sendId={workspacePage?.sendId} navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
       initialScrollTop={workspacePage?.initialScrollTop ?? (location?.epoch === epoch ? location?.scrollTop : undefined)}
       onScrollPosition={workspacePage?.onScrollPosition} onMissing={workspacePage?.onRemoved}
-      refreshRead={refreshRead} onList={workspacePage ? undefined : showList}
+      refreshRead={refreshRead} folderName={selected.project_id !== projectId || error ? null : folder?.folder_name} onList={workspacePage ? undefined : showList}
       onBack={history.length > 1 ? goBack : undefined} onLinkedPage={showLinkedPage}
       onDisplayed={onDisplayed} markDisabled={!serverOnline || busy.has(selected.page_id)}
       onMarkUnread={markUnread} markError={<>{markErrors}{actionError}{failedMove && <MoveErrorLine page={failedMove.page} to={failedMove.to}
@@ -876,14 +910,11 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const moveLines = [...moveErrors.values()].map(({ page, to }) => <MoveErrorLine key={page.page_id}
     page={page} to={to} canRetry={serverOnline && !moving.has(page.page_id)} onRetry={movePageFromList} />);
   /* A page whose file is missing: in the main list, and in the folder
-     group's loaded folders. While the Library folder itself is away, every
-     page in it counts, loaded or not. */
+     group's loaded folders. */
   const missing = [...pages, ...treePages].filter(page => page.file_missing);
   const missingIds = new Set(missing.map(page => page.page_id));
-  const missingCount = root?.level.away
-    ? pages.filter(page => page.file_missing).length + root.level.total : missing.length;
   const outcomes = [...files.outcomes.values()].filter(ended =>
-    showsFileOutcome(ended.outcome, missingIds.has(ended.page.page_id)));
+    showsFileOutcome(ended.outcome, missingIds.has(ended.page.page_id) || outsideTree(ended.page)));
   /* An outcome that stops showing goes, so a file that goes missing again
      later shows no old failure. */
   for (const ended of files.outcomes.values()) {
@@ -896,15 +927,24 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   /* Past MISSING_LINES_UP_TO, as when a folder of pages moves away, one line
      counts the missing files, so the list doesn't draw a line, two buttons
      and a scroll past them for each of thousands of pages. While the Library
-     folder is away, its pages the list hasn't loaded are missing too, so one
-     line counts them all. */
-  const missingFiles = missingCount > MISSING_LINES_UP_TO || root?.level.away ? [<MissingFilesLine key="count" count={missingCount} />]
-    : missing.map(page => <MissingFileLine key={page.page_id}
+     folder is away, its files of the kind the group shows that the list
+     hasn't loaded are missing too, so one line counts them all. Images have a
+     count of their own. */
+  function missingLines(images: boolean) {
+    const kept = missing.filter(page => (page.kind === 'image') === images);
+    const count = folder?.away && (tree.kind === 'image') === images
+      ? kept.filter(page => !isFolderTreePage(page)).length + folderCount(folder, tree.kind, false) : kept.length;
+    if (count > MISSING_LINES_UP_TO || (folder?.away && count > 0)) {
+      return [<MissingFilesLine key={images ? 'images' : 'pages'} count={count} images={images} />];
+    }
+    return kept.map(page => <MissingFileLine key={page.page_id}
       title={page.title} named
       restore={page.head_version > 0
         ? { onClick: () => restoreListedFile(page), disabled: !serverOnline || files.busy.has(page.page_id) } : undefined}
       onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
       removeDisabled={!serverOnline || moving.has(page.page_id)} />);
+  }
+  const missingFiles = [...missingLines(false), ...missingLines(true)];
   /* Every work item a page names, archived pages too (listedItemTitles), so a
      work item keeps one name on its bar, in the filter and in its chip, in
      every pill. */
@@ -950,9 +990,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   };
   const tab = trashOpen ? t('archived.tab') : t('kinds.' + filter);
   let noMatch = t('noTabMatch', { tab });
-  if (!trashOpen && showsUnreadOnly && listPages.every(page => page.read_at) && (waitingView || !root?.level.unread)) noMatch = t('noUnread');
-  else if (itemId) noMatch = t(!trashOpen && showsUnreadOnly ? 'noUnreadWorkItemMatch' : 'noWorkItemMatch', { tab, item: itemName(itemId) });
-  else if (!trashOpen && showsUnreadOnly) noMatch = t('noUnreadInTab', { tab });
+  if (!trashOpen && rowsUnreadOnly && listPages.every(page => page.read_at) && !folder?.unread) noMatch = t('noUnread');
+  else if (itemId) noMatch = t(!trashOpen && rowsUnreadOnly ? 'noUnreadWorkItemMatch' : 'noWorkItemMatch', { tab, item: itemName(itemId) });
+  else if (!trashOpen && rowsUnreadOnly) noMatch = t('noUnreadInTab', { tab });
+  else if (waitingView && imagesPicked) noMatch = t('images.noReminders');
   function showAllPages() {
     selection.clear();
     setWaitingOpen(false);
@@ -966,15 +1007,16 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     setTrashOpen(value === 'archived');
     if (value !== 'archived' && value !== filter) prefs.change({ kind_tab: value as LibraryGroup | 'all' });
   }
-  const readState = waitingOpen ? 'reminders' : unreadOnly ? 'only' : 'first';
+  const readState = waitingOpen ? 'reminders' : unreadOnly && !imagesPicked ? 'only' : 'first';
   function pickReadState(value: 'first' | 'only' | 'reminders') {
     selection.clear();
     setWaitingOpen(value === 'reminders');
-    if (value !== 'reminders' && (value === 'only') !== unreadOnly) prefs.change({ unread_only: value === 'only' });
+    // Under Images the saved pick stays as it is for the other pills.
+    if (value !== 'reminders' && !imagesPicked && (value === 'only') !== unreadOnly) prefs.change({ unread_only: value === 'only' });
   }
   const readStates = [
-    { value: 'first', label: t('unreadFirst'), disabled: disableFilters && unreadOnly },
-    { value: 'only', label: t('unreadOnly'), disabled: disableFilters && !unreadOnly },
+    { value: 'first', label: t('unreadFirst'), disabled: disableFilters && unreadOnly && !imagesPicked },
+    { value: 'only', label: t('unreadOnly'), disabled: imagesPicked || (disableFilters && !unreadOnly) },
     { value: 'reminders', label: t('reminders.action'), disabled: false },
   ] as const;
   const displayItems: MenuItem[] = readStates.flatMap(choice => [
@@ -1053,18 +1095,25 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     return page.asked ? t('asked', { request: page.asked }) : folderPath(page);
   }
 
+  /* A folder's name and count, as its button is named. */
+  function folderLabel(name: string, count: number): string {
+    if (imagesPicked) return t('folders.imagesLabel', { name, count });
+    return t(rowsUnreadOnly ? 'folders.unreadLabel' : 'folders.label', { name, count });
+  }
+
   /* A row of the folder group: a folder that opens and folds in place, a
      page as the other groups draw it, indented under its folder, or a row
      that loads. */
   function treeRow(row: FolderTreeRow, props: RowProps): ReactElement {
     const depth = { '--library-depth': row.depth } as CSSProperties;
     if (row.kind === 'page') return listedRow(row.page, props, row.depth);
-    if (row.kind === 'more') return <MoreRow key={row.key} {...props} row={row} loadMore={tree.loadMore} label={t('folders.loadingMore')} />;
+    if (row.kind === 'more') return <MoreRow key={row.key} {...props} row={row} loadMore={tree.loadMore}
+      label={t(imagesPicked ? 'folders.loadingMoreImages' : 'folders.loadingMore')} />;
     if (row.kind === 'opening') {
       return <div key={row.key} role="listitem" {...props} aria-busy="true" className="factory-library-tree__more" style={depth}>{t('loading')}</div>;
     }
     const { node, open } = row;
-    const count = folderCount(node, showsUnreadOnly);
+    const count = folderCount(node, tree.kind, rowsUnreadOnly);
     return <DenseRow key={row.key} role="listitem" {...props} className="factory-library-row factory-library-tree__folder" style={depth}
       data-open={open || undefined}
       lead={<>
@@ -1073,7 +1122,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         <Icon of={ChevronRight} size={14} className="factory-library-tree__caret" />
       </>}
       name={<button type="button" className="factory-library-tree__name" data-item-activator="" aria-expanded={open}
-        aria-label={t(showsUnreadOnly ? 'folders.unreadLabel' : 'folders.label', { name: node.name, count })}
+        aria-label={folderLabel(node.name, count)}
         onClick={() => (open ? tree.closeFolder(node.path) : tree.openFolder(node.path))}>
         <Icon of={Folder} size={14} className="factory-library-tree__icon" />
         <span className="factory-library-tree__label">{node.name}</span>
@@ -1083,7 +1132,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
 
   function listedRow(page: PageSummary, row: RowProps, depth?: number) {
     const group = pageGroup(page.kind)!;
-    const unread = !page.read_at;
+    /* An image is never unread, though a reminder that falls due clears its
+       `read_at` as any page's, and it holds no text to upload. */
+    const image = page.kind === 'image';
+    const unread = !image && !page.read_at;
     const deletable = isDeletable(page.kind);
     const updates = updatePageItems(page, t);
     const writeDisabled = !serverOnline || moving.has(page.page_id) || actions.busy;
@@ -1093,10 +1145,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       { id: 'remind', label: t('reminders.action'), hint: 'Z', disabled: writeDisabled,
         onClick: () => remind([page], triggerFor(page)) },
       ...updates,
-      ...page.read_at ? [{ id: 'mark-unread', label: t('markUnread'),
+      ...page.read_at && !image ? [{ id: 'mark-unread', label: t('markUnread'),
         disabled: !serverOnline || busy.has(page.page_id), onClick: () => markUnread(page) }] : [],
       { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: () => void copyAddress(page) },
-      ...uploadSupported && !page.is_findings_document ? [{ id: 'upload-linear', label: t('linearUpload.action'), disabled: writeDisabled,
+      ...uploadSupported && !image && !page.is_findings_document ? [{ id: 'upload-linear', label: t('linearUpload.action'), disabled: writeDisabled,
         onClick: () => setUploadPage(page) }] : [],
       ...deletable ? [{ id: 'archive-separator', separator: true }, {
         id: 'archive', label: t('archived.move'), danger: true, disabled: writeDisabled,
@@ -1120,7 +1172,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         <span className="factory-library-row__unread">
           {unread && <span role="img" aria-label={t('unread')} className="factory-library-row__dot" />}
         </span>
-        <Icon of={BookGlyph} size={14} className="factory-library-row__book" />
+        <Icon of={rowIcon(page)} size={14} className="factory-library-row__book" />
       </>}
       name={<span className="factory-library-row__text">
         <ItemActivator onActivate={() => openPage(page)} className="factory-library-row__title">{page.title}</ItemActivator>
@@ -1153,7 +1205,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       className={cn('factory-library-row', second && 'factory-library-row--two')}
       lead={<>
         <span className="factory-library-row__unread" />
-        <Icon of={BookGlyph} size={14} className="factory-library-row__book" />
+        <Icon of={rowIcon(page)} size={14} className="factory-library-row__book" />
       </>}
       name={<span className="factory-library-row__text">
         <span className="factory-library-row__title">{page.title}</span>
@@ -1169,11 +1221,21 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       time={<time dateTime={archivedAt} title={dateTitle(archivedAt, currentLocale())}>{dayLabel(archivedAt, Date.now(), currentLocale())}</time>} />;
   }
 
+  /* Whether a page the shown pill would list waits for a reminder: an image
+     in Images, and any other page in the other pills. */
+  const someWait = waiting.some(page => (page.kind === 'image') === imagesPicked);
   const emptyState = trashOpen ? { title: t('archived.emptyTitle'), description: t('archived.emptyDescription'), icon: <Icon of={Archive} size={20} /> }
     : waitingView ? { title: t('reminders.empty'), icon: Ico.doc(20) }
-    : waiting.length ? { title: t('reminders.allWaiting'), icon: Ico.doc(20),
+    : someWait ? { title: t(imagesPicked ? 'images.allWaiting' : 'reminders.allWaiting'), icon: Ico.doc(20),
       action: { label: t('reminders.view'), onClick: () => setWaitingOpen(true) } }
+    : imagesPicked ? { title: t('images.emptyTitle'), description: t('images.emptyDescription'), icon: <Icon of={LIBRARY_KIND_ICONS.images} size={20} /> }
     : { title: t('emptyTitle'), description: t('emptyDescription'), icon: Ico.doc(20) };
+  /* What the view holds before its filters: the folder's images in Images,
+     and every page with text in the other pills. */
+  let held = listPages.length + (folder?.total ?? 0);
+  if (trashOpen) held = archived.length;
+  else if (waitingView) held = listPages.length;
+  else if (imagesPicked) held = folder?.images ?? 0;
   const notices = <>
     {watcherStopped && <WatcherStoppedNotice stopped={watcherStopped} />}
     {markErrors}
@@ -1228,9 +1290,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         {projectSelector}
         {addToLibrary}
       </>}>
-        <ViewPill value="all" count={countLabel(countedPages.length + folderCounted)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
-        {PILL_GROUPS.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
-          count={countLabel(pillCounts[group] + (group === 'sources' ? folderCounted : 0))}>{t('kinds.' + group)}</ViewPill>)}
+        <ViewPill value="all" count={countLabel(countedPages.length + folderNotes)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
+        {groups.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
+          count={countLabel(pillCounts[group] + (folderHolds[group] ?? 0))}>{t('kinds.' + group)}</ViewPill>)}
         <ViewPill value="archived" count={countLabel(archivedCount)}>{t('archived.tab')}</ViewPill>
       </PillsRow>
       {itemId && <FilterBar menu={filterMenu} disabled={disableFilters} {...filters} />}
@@ -1240,12 +1302,11 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         <div className={stale ? 'opacity-[.55]' : undefined}>
           {error ? <div className="px-[22px]"><LoadError retry={serverOnline ? retry : undefined} /></div> : <CollectionState
             loading={loading || Boolean(!trashOpen && projectId && serverOnline && !prefs.ready && !prefs.error)} skeleton="group"
-            total={trashOpen ? archived.length : listPages.length + (waitingView ? 0 : root?.level.total ?? 0)}
-            shown={visible.length + (folderRows ? folderCount(root!.level, showsUnreadOnly) : 0)} empty={emptyState}
+            total={held} shown={visible.length + (folderRows ? folderShown : 0)} empty={emptyState}
             noMatchTitle={noMatch} onClear={showAllPages} clearLabel={t('showAll')}>
             <LibraryGroups ref={rows} groups={pageGroups} folds={folds} bar={groupBar} scroller={scroller} windowed={windowed}
-              folder={folderRows && root ? {
-                name: root.level.folder_name || projectName, shown: folderCount(root.level, showsUnreadOnly), total: root.level.total,
+              folder={folderRows && folder ? {
+                name: folder.folder_name || projectName, shown: folderShown, total: folderCount(folder, tree.kind, false),
                 rows: folderRows, row: treeRow,
               } : null}
               row={trashOpen ? archivedRow : listedRow} onMouseDownCapture={selection.rememberAnchor} />
@@ -1256,7 +1317,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     {selectedPages.length > 0 && <div role="toolbar" aria-label={t('bulk.selected', { count: selectedPages.length })}
       className="absolute bottom-[26px] left-1/2 flex w-max max-w-full -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-xl border border-solid border-line bg-surface py-2 pl-3.5 pr-2 shadow-sh-popup">
       <span aria-live="polite" className="mr-1.5 text-[13px] text-ink">{t('bulk.selected', { count: selectedPages.length })}</span>
-      <Button size="sm" disabled={!serverOnline || actions.busy} onClick={() => applySelection('mark_read')}>{t('bulk.markRead')}</Button>
+      {markablePages.length > 0 && <Button size="sm" disabled={!serverOnline || actions.busy}
+        onClick={() => applySelection('mark_read')}>{t('bulk.markRead')}</Button>}
       <Button size="sm" disabled={!serverOnline || actions.busy}
         onClick={event => remind(selectedPages, event.currentTarget, 'selection')}>{t('reminders.action')}</Button>
       <Button size="sm" variant="danger" disabled={!serverOnline || actions.busy} onClick={() => applySelection('trash')}>{t('archived.move')}</Button>

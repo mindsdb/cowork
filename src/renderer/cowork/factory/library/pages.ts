@@ -480,6 +480,17 @@ function pageIdAt(pages: readonly PageSummary[], path: string): string | null {
   return matches.length === 1 ? matches[0].page_id : null;
 }
 
+/* The project's listed and reminded pages at `path`, as the folder's volume
+   compares names. The sidecar answers from its list and opens no page's file. */
+async function readPagesAt(projectId: string, path: string, signal: AbortSignal): Promise<PageSummary[]> {
+  return (await readPageList(projectId, new URLSearchParams({ project_id: projectId, include_reminded: 'true', path }), signal)).pages;
+}
+
+/* The page as its project lists it now, or null once the list holds it no more. */
+export async function readListedPage(page: PageSummary, signal: AbortSignal): Promise<PageSummary | null> {
+  return (await readPagesAt(page.project_id, page.path, signal)).find(row => row.page_id === page.page_id) ?? null;
+}
+
 /* The project's page a relative link names, read. The page whose id the
    file's name carries comes first when it sits at exactly the link's path.
    Otherwise the link opens the page the project lists there (pageIdAt):
@@ -515,8 +526,7 @@ export async function readRelativeLinkPage(
   }
   /* The list leaves the folder group's pages out, so a link reads the one
      page at its path (`path`), as the folder's volume compares names. */
-  const page = (listed && await readListedAt(listed)) || await readListedAt((await readPageList(projectId,
-    new URLSearchParams({ project_id: projectId, include_reminded: 'true', path: target.path }), signal)).pages);
+  const page = (listed && await readListedAt(listed)) || await readListedAt(await readPagesAt(projectId, target.path, signal));
   return page ?? (named && samePagePath(named.path, target.path) ? named : null);
 }
 

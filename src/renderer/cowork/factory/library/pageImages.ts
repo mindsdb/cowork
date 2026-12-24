@@ -7,11 +7,15 @@ import type { PageImageSource } from './pageImageSource';
    components stays free of the API client. */
 
 /** How a kept image ended: shown from a `blob:` URL, or one of its alt-text
-    states. A shown SVG is `vector`, which zoom scales up to fill its view. */
+    states. A shown SVG is `vector`, which zoom scales up to fill its view.
+    `unsupported` is a file that is no image the window can draw: an image's
+    own page asked for it and the route answered 415, or its bytes didn't
+    decode. */
 export type PageImageResult =
   | { kind: 'shown'; url: string; vector: boolean }
   | { kind: 'notFound' }
   | { kind: 'tooLarge' }
+  | { kind: 'unsupported' }
   | { kind: 'failed' };
 
 export interface ImageSize {
@@ -29,7 +33,7 @@ export interface PageImages {
   current(path: string): PageImageResult | undefined;
   /** Calls `listener` whenever an answer changes. Returns the call that stops it. */
   subscribe(listener: () => void): () => void;
-  /** Counts a shown URL the browser couldn't draw as failed, so the next generation asks again. */
+  /** Counts a shown URL the browser couldn't draw as unsupported. The next generation asks again. */
   broken(path: string, url: string): void;
   /** The natural size an image showed at, so a remount reserves its space. */
   size(path: string): ImageSize | undefined;

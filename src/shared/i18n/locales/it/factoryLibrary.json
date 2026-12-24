@@ -58,7 +58,16 @@
   "folders": {
     "label": "{name}, {count, plural, one {# pagina} other {# pagine}}",
     "unreadLabel": "{name}, {count, plural, one {# pagina non letta} other {# pagine non lette}}",
-    "loadingMore": "Caricamento di altre pagine…"
+    "loadingMore": "Caricamento di altre pagine…",
+    "imagesLabel": "{name}, {count, plural, one {# immagine} other {# immagini}}",
+    "loadingMoreImages": "Caricamento di altre immagini…"
+  },
+  "images": {
+    "emptyTitle": "Nessuna immagine per ora.",
+    "emptyDescription": "Qui compaiono i file PNG, JPEG, GIF e WebP della cartella della libreria che scegli in Impostazioni del progetto.",
+    "allWaiting": "Tutte le immagini hanno un promemoria in sospeso.",
+    "noReminders": "Nessuna immagine ha un promemoria in sospeso.",
+    "missingCount": "{count, plural, one {# immagine non si trova sul disco.} other {# immagini non si trovano sul disco.}}"
   },
   "unread": "Da leggere",
   "markUnread": "Segna come da leggere",
@@ -312,6 +321,11 @@
       "yourDraft": "La tua bozza",
       "mark": "Conflitto:"
     }
+  },
+  "imagePage": {
+    "changed": "Modificato: {date}",
+    "tooLarge": "Questa immagine supera {limit} MB, quindi Cowork non può mostrarla.",
+    "unsupported": "Cowork non può mostrare questo file come immagine."
   },
   "imageIntake": {
     "tooLarge": "Questa immagine pesa {size}. Si possono aggiungere immagini fino a {limit}.",

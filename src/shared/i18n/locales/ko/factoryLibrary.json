@@ -58,7 +58,16 @@
   "folders": {
     "label": "{name}, {count, plural, other {#페이지}}",
     "unreadLabel": "{name}, {count, plural, other {읽지 않은 페이지 #개}}",
-    "loadingMore": "페이지를 더 불러오는 중…"
+    "loadingMore": "페이지를 더 불러오는 중…",
+    "imagesLabel": "{name}, {count, plural, other {이미지 #개}}",
+    "loadingMoreImages": "이미지를 더 불러오는 중…"
+  },
+  "images": {
+    "emptyTitle": "아직 이미지가 없습니다.",
+    "emptyDescription": "프로젝트 설정에서 선택한 라이브러리 폴더의 PNG, JPEG, GIF, WebP 파일이 여기에 표시됩니다.",
+    "allWaiting": "모든 이미지에 알림이 설정되어 있습니다.",
+    "noReminders": "알림을 기다리는 이미지가 없습니다.",
+    "missingCount": "{count, plural, other {이미지 #개가 디스크에 없습니다.}}"
   },
   "unread": "읽지 않음",
   "markUnread": "읽지 않음으로 표시",
@@ -312,6 +321,11 @@
       "yourDraft": "내 초안",
       "mark": "충돌:"
     }
+  },
+  "imagePage": {
+    "changed": "변경: {date}",
+    "tooLarge": "이 이미지는 {limit}MB를 초과하여 Cowork가 표시할 수 없습니다.",
+    "unsupported": "Cowork가 이 파일을 이미지로 표시할 수 없습니다."
   },
   "imageIntake": {
     "tooLarge": "이 이미지는 {size}입니다. {limit} 이하의 이미지만 추가할 수 있습니다.",

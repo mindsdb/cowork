@@ -892,8 +892,8 @@
       "look": "Nach neuen Dateien suchen",
       "looking": "Suche läuft…",
       "listed": "{count, plural, =0 {Keine neuen Dateien.} one {# neue Datei aufgeführt.} other {# neue Dateien aufgeführt.}}",
-      "unlistedFiles": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt: Sie ist größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihren Namen nicht verwenden.} other {# Markdown-Dateien wurden nicht aufgeführt: Sie sind größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihre Namen nicht verwenden.}}",
-      "unlistedCount": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt:} other {# Markdown-Dateien wurden nicht aufgeführt:}}",
+      "unlistedFiles": "{count, plural, one {# Datei wurde nicht aufgeführt: Sie ist größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihren Namen nicht verwenden.} other {# Dateien wurden nicht aufgeführt: Sie sind größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihre Namen nicht verwenden.}}",
+      "unlistedCount": "{count, plural, one {# Datei wurde nicht aufgeführt:} other {# Dateien wurden nicht aufgeführt:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
@@ -903,7 +903,7 @@
           "tooManyImages": "über dem Limit von {limit, number} Bildern"
         },
         "showAll": "Alle {count, number} anzeigen",
-        "title": "Markdown-Dateien, die Cowork nicht aufgeführt hat",
+        "title": "Dateien, die Cowork nicht aufgeführt hat",
         "more": "{count, plural, one {# weitere Datei wird nicht angezeigt.} other {# weitere Dateien werden nicht angezeigt.}}",
         "close": "Schließen"
       },
@@ -966,7 +966,7 @@
         }
       },
       "run": {
-        "finding": "Markdown-Dateien werden gesucht: bisher {found, number}",
+        "finding": "Dateien werden gesucht: bisher {found, number}",
         "listing": "{done, number} von {total, plural, one {# Datei} other {# Dateien}} werden aufgeführt",
         "watches": "Überwachung des Ordners wird eingerichtet…",
         "saveStopped": "Das Speichern wurde beim {phase, select, finding {Suchen nach Dateien} watches {Einrichten der Ordnerüberwachung} other {Aufführen der Dateien}} nach {listed, number} von {total, plural, one {# Datei} other {# Dateien}} angehalten. {reason} „Nach neuen Dateien suchen“ führt den Rest auf.",

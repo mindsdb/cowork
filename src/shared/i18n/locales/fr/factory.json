@@ -892,8 +892,8 @@
       "look": "Rechercher de nouveaux fichiers",
       "looking": "Recherche…",
       "listed": "{count, plural, =0 {Aucun nouveau fichier.} one {# nouveau fichier listé.} other {# nouveaux fichiers listés.}}",
-      "unlistedFiles": "{count, plural, one {# fichier Markdown n’a pas été listé : il dépasse {limit} MB, Cowork ne peut pas le lire ou Cowork ne peut pas utiliser son nom.} other {# fichiers Markdown n’ont pas été listés : ils dépassent {limit} MB, Cowork ne peut pas les lire ou Cowork ne peut pas utiliser leurs noms.}}",
-      "unlistedCount": "{count, plural, one {# fichier Markdown n’a pas été listé :} other {# fichiers Markdown n’ont pas été listés :}}",
+      "unlistedFiles": "{count, plural, one {# fichier n’a pas été listé : il dépasse {limit} MB, Cowork ne peut pas le lire ou Cowork ne peut pas utiliser son nom.} other {# fichiers n’ont pas été listés : ils dépassent {limit} MB, Cowork ne peut pas les lire ou Cowork ne peut pas utiliser leurs noms.}}",
+      "unlistedCount": "{count, plural, one {# fichier n’a pas été listé :} other {# fichiers n’ont pas été listés :}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
@@ -903,7 +903,7 @@
           "tooManyImages": "dépasse la limite de {limit, number} images"
         },
         "showAll": "Tout afficher ({count, number})",
-        "title": "Fichiers Markdown que Cowork n’a pas listés",
+        "title": "Fichiers que Cowork n’a pas listés",
         "more": "{count, plural, one {# autre fichier n’est pas affiché.} other {# autres fichiers ne sont pas affichés.}}",
         "close": "Fermer"
       },
@@ -966,7 +966,7 @@
         }
       },
       "run": {
-        "finding": "Recherche des fichiers Markdown : {found, number} pour l’instant",
+        "finding": "Recherche des fichiers : {found, number} pour l’instant",
         "listing": "Listage : {done, number} sur {total, plural, one {# fichier} other {# fichiers}}",
         "watches": "Mise en place de la surveillance du dossier…",
         "saveStopped": "L’enregistrement s’est arrêté pendant {phase, select, finding {la recherche des fichiers} watches {la mise en place de la surveillance du dossier} other {le listage des fichiers}}, après {listed, number} sur {total, plural, one {# fichier} other {# fichiers}}. {reason} Rechercher de nouveaux fichiers liste le reste.",

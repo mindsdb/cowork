@@ -58,7 +58,16 @@
   "folders": {
     "label": "{name}，{count, plural, other {# 个页面}}",
     "unreadLabel": "{name}，{count, plural, other {# 个未读页面}}",
-    "loadingMore": "正在加载更多页面…"
+    "loadingMore": "正在加载更多页面…",
+    "imagesLabel": "{name}，{count, plural, other {# 张图片}}",
+    "loadingMoreImages": "正在加载更多图片…"
+  },
+  "images": {
+    "emptyTitle": "暂无图片。",
+    "emptyDescription": "你在项目设置中选择的资料库文件夹里的 PNG、JPEG、GIF 和 WebP 文件会显示在这里。",
+    "allWaiting": "所有图片都有待触发的提醒。",
+    "noReminders": "没有等待提醒的图片。",
+    "missingCount": "{count, plural, other {磁盘上缺少 # 张图片。}}"
   },
   "unread": "未读",
   "markUnread": "标为未读",
@@ -312,6 +321,11 @@
       "yourDraft": "你的草稿",
       "mark": "冲突："
     }
+  },
+  "imagePage": {
+    "changed": "更改时间：{date}",
+    "tooLarge": "此图片超过 {limit} MB，因此 Cowork 无法显示它。",
+    "unsupported": "Cowork 无法将此文件显示为图片。"
   },
   "imageIntake": {
     "tooLarge": "此图片大小为 {size}。只能添加不超过 {limit} 的图片。",

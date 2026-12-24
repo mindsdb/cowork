@@ -58,7 +58,16 @@
   "folders": {
     "label": "{name}、{count, plural, other {#ページ}}",
     "unreadLabel": "{name}、{count, plural, other {未読#ページ}}",
-    "loadingMore": "さらにページを読み込み中…"
+    "loadingMore": "さらにページを読み込み中…",
+    "imagesLabel": "{name}、{count, plural, other {画像#件}}",
+    "loadingMoreImages": "さらに画像を読み込み中…"
+  },
+  "images": {
+    "emptyTitle": "まだ画像がありません。",
+    "emptyDescription": "プロジェクト設定で選択したライブラリのフォルダーにある PNG、JPEG、GIF、WebP ファイルがここに表示されます。",
+    "allWaiting": "すべての画像がリマインダー待ちです。",
+    "noReminders": "リマインダー待ちの画像はありません。",
+    "missingCount": "{count, plural, other {# 件の画像がディスク上にありません。}}"
   },
   "unread": "未読",
   "markUnread": "未読にする",
@@ -312,6 +321,11 @@
       "yourDraft": "あなたの下書き",
       "mark": "競合："
     }
+  },
+  "imagePage": {
+    "changed": "変更: {date}",
+    "tooLarge": "この画像は{limit} MBを超えているため、Coworkは表示できません。",
+    "unsupported": "Coworkはこのファイルを画像として表示できません。"
   },
   "imageIntake": {
     "tooLarge": "この画像は{size}です。追加できる画像は{limit}までです。",

@@ -43,12 +43,14 @@ export interface LibraryImageProps {
    the button room. Around alt text, the wrapper is inline.
    Only an image alone in its paragraph gets a block's margin: in a sentence,
    the margin would open up the sentence's line. A click on the image bubbles
-   to the wrapper's `onClick`. */
-function Wrapper({ alt, shown, standalone, inlineZoom, onClick, children }: {
-  alt: string; shown?: boolean; standalone?: boolean; inlineZoom?: boolean;
+   to the wrapper's `onClick`. A `framed` wrapper draws a line and round
+   corners around the image it holds. */
+function Wrapper({ alt, shown, standalone, inlineZoom, framed, onClick, children }: {
+  alt: string; shown?: boolean; standalone?: boolean; inlineZoom?: boolean; framed?: boolean;
   onClick?: (event: MouseEvent<HTMLSpanElement>) => void; children?: ReactNode;
 }) {
-  const layout = inlineZoom ? 'inline-flex items-end gap-1' : 'relative inline-block';
+  const layout = (inlineZoom ? 'inline-flex items-end gap-1' : 'relative inline-block')
+    + (framed ? ' overflow-hidden rounded-[10px] border border-solid border-line' : '');
   return (
     <span data-image-alt={alt} role="presentation" onClick={onClick}
       className={shown ? `library-image ${layout} max-w-full align-bottom${standalone ? ' my-2' : ''}` : 'library-image'}>
@@ -65,16 +67,45 @@ export function LibraryImage({ src, alt = '', title, standalone }: LibraryImageP
   return <PageImage pageImages={pageImages} src={src} alt={alt} title={title} standalone={standalone} />;
 }
 
-function PageImage({ pageImages: { images, generation }, src, alt = '', title, standalone }: LibraryImageProps & { pageImages: PageImagesValue }) {
+function PageImage({ pageImages, src, alt = '', title, standalone }: LibraryImageProps & { pageImages: PageImagesValue }) {
+  const source = pageImages.images.source(src);
+  if (source.kind === 'file') return <ImageFile pageImages={pageImages} path={source.path} alt={alt} title={title} standalone={standalone} />;
+  return <AltImage alt={alt} title={title} notFound={source.kind !== 'remote'} />;
+}
+
+/* An image that doesn't show: its alt text, with a note when its file isn't found. */
+function AltImage({ alt, title, notFound }: { alt: string; title?: string; notFound?: boolean }) {
+  const { t } = useTranslation('factory');
+  return (
+    <Wrapper alt={alt}>
+      <ImageAlt alt={alt} title={title} className={ALT_CLASS} />
+      {notFound && <span className="library-reader-image-note ms-1 text-xs text-ink-3">{t('reader.imageNotFound')}</span>}
+    </Wrapper>
+  );
+}
+
+interface ImageFileProps {
+  pageImages: PageImagesValue;
+  /** The file's path in the project's Library folder. */
+  path: string;
+  alt: string;
+  title?: string;
+  standalone?: boolean;
+  /** An image's own page draws a line and round corners around it. An image
+      too small to hold the Zoom button stays bare, since the corners would
+      cut into it. */
+  framed?: boolean;
+}
+
+/* The image file at `path`, with its Zoom button. */
+export function ImageFile({ pageImages: { images, generation }, path, alt, title, standalone, framed }: ImageFileProps) {
   const { t } = useTranslation('factory');
   const insideLink = useContext(InsideLinkContext);
   const insideHeading = useContext(InsideHeadingContext);
-  const source = images.source(src);
-  const path = source.kind === 'file' ? source.path : null;
   /* The store's settled answer for the path. A remount after a new version
      shows a loaded image in its first commit, and while the new version's
      request runs, the earlier answer stays on screen. */
-  const result = useSyncExternalStore(images.subscribe, () => (path ? images.current(path) : undefined));
+  const result = useSyncExternalStore(images.subscribe, () => images.current(path));
   const shown = result?.kind === 'shown' ? result : null;
   const url = shown?.url ?? null;
   const vector = shown?.vector ?? false;
@@ -89,7 +120,7 @@ function PageImage({ pageImages: { images, generation }, src, alt = '', title, s
   const [drawnHoldsZoom, setDrawnHoldsZoom] = useState<boolean | null>(null);
 
   useEffect(() => {
-    if (path) images.load(path, generation);
+    images.load(path, generation);
   }, [images, path, generation]);
 
   useLayoutEffect(() => {
@@ -109,24 +140,17 @@ function PageImage({ pageImages: { images, generation }, src, alt = '', title, s
   // The view follows the image by its path, through a new version and a remount.
   const openZoom = useImageZoom(url && !insideLink ? path : null, zoomImage);
 
-  if (source.kind !== 'file' || result?.kind === 'notFound') {
-    return (
-      <Wrapper alt={alt}>
-        <ImageAlt alt={alt} title={title} className={ALT_CLASS} />
-        {source.kind !== 'remote' && <span className="library-reader-image-note ms-1 text-xs text-ink-3">{t('reader.imageNotFound')}</span>}
-      </Wrapper>
-    );
-  }
+  if (result?.kind === 'notFound') return <AltImage alt={alt} title={title} notFound />;
   if (!result) {
-    const size = images.size(source.path);
+    const size = images.size(path);
     return <Wrapper alt={alt} shown standalone={standalone}>
       {size && <span className="block max-w-full" style={{ width: size.width, aspectRatio: `${size.width} / ${size.height}` }} />}
     </Wrapper>;
   }
-  if (!url) return <Wrapper alt={alt}><ImageAlt alt={alt} title={title} className={ALT_CLASS} /></Wrapper>;
+  if (!url) return <AltImage alt={alt} title={title} />;
 
-  const reserved = images.size(source.path);
-  const placed = (loaded?.path === source.path ? loaded.size : null) ?? reserved;
+  const reserved = images.size(path);
+  const placed = (loaded?.path === path ? loaded.size : null) ?? reserved;
   // The button shows once the image's size is known, so it never jumps after it shows.
   const button = openZoom && !insideHeading && placed ? ((drawnHoldsZoom ?? holdsZoom(placed)) ? 'overlay' : 'after') : null;
   const zoomLabel = alt ? t('reader.zoomNamed', { alt }) : t('reader.zoomUnnamed');
@@ -137,22 +161,23 @@ function PageImage({ pageImages: { images, generation }, src, alt = '', title, s
     if (image.current && event.target === image.current) openZoom(image.current, trigger(), event);
   } : undefined;
   const zoom = (
-    <Button ref={zoomButton} size="xs" aria-label={zoomLabel} data-zoom-key={source.path}
+    <Button ref={zoomButton} size="xs" aria-label={zoomLabel} data-zoom-key={path}
       onClick={() => image.current && openZoom?.(image.current, trigger())}>{t('reader.zoom')}</Button>
   );
   return (
-    <Wrapper alt={alt} shown standalone={standalone} inlineZoom={button === 'after'} onClick={clickImage}>
+    <Wrapper alt={alt} shown standalone={standalone} inlineZoom={button === 'after'}
+      framed={framed && button === 'overlay'} onClick={clickImage}>
       <img ref={image} src={url} alt={alt} title={title} width={reserved?.width} height={reserved?.height}
         className={openZoom ? 'block h-auto min-w-0 max-w-full cursor-zoom-in' : 'block h-auto min-w-0 max-w-full'}
         tabIndex={openZoom && insideHeading ? -1 : undefined}
-        data-zoom-key={openZoom && insideHeading ? source.path : undefined}
+        data-zoom-key={openZoom && insideHeading ? path : undefined}
         onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
           if (!width || !height) return;
-          images.remember(source.path, { width, height });
-          setLoaded({ path: source.path, size: { width, height } });
+          images.remember(path, { width, height });
+          setLoaded({ path, size: { width, height } });
         }}
-        onError={() => images.broken(source.path, url)} />
+        onError={() => images.broken(path, url)} />
       {button === 'overlay' && <span className="absolute right-2 top-2">{zoom}</span>}
       {button === 'after' && zoom}
     </Wrapper>
