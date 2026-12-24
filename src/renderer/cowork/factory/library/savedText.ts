@@ -90,7 +90,7 @@ export function mapSavedText(saved: string, draft: string): SavedTextMap {
       let shift = 0;
       for (const { savedTo, draftFrom, draftTo } of changes) {
         if (draftFrom >= to) break;
-        if (draftTo > from || (draftFrom === draftTo && draftFrom > from)) return null;
+        if (draftTo > from) return null;
         shift = savedTo - draftTo;
       }
       return { from: from + shift, to: to + shift };
