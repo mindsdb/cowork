@@ -9,27 +9,9 @@
       "count": 3
     }
   },
-  "src/renderer/cowork/code/CodeView.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/code/DraftPullRequestSection.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/EventTimeline.tsx": {
     "react-hooks/refs": {
       "count": 13
-    }
-  },
-  "src/renderer/cowork/code/useCodeProjects.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/renderer/cowork/code/useCodingSession.ts": {
