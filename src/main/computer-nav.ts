@@ -1703,8 +1703,8 @@ export function createComputerNav(deps: NavDeps) {
     return actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'el_press', n: item.n }] });
   }
 
-  /* ENG-5836 P2, the fast path (v2 only): a short command said on its own runs now, no operator turn.
-     {handled: false} when v2 is off or the words aren't one (the call goes on as before); else
+  /* ENG-5836 P2, the fast path: a short command said on its own runs now, no operator turn.
+     {handled: false} when the words aren't one (the call goes on as before); else
      {handled: true, ok, line} or {handled: true, error}. */
   /* W1 (the owner's 03:43-03:50 smoke test: "move the widget to the desktop" went to the planner, "close the Acme
      widget" to change_artifact, "open the widget again" to open_task): a widget command, run on Cowork's own windows.
@@ -2292,7 +2292,7 @@ export function createComputerNav(deps: NavDeps) {
     if (input.op === 'discard') { attentionReads.discard(); return { ok: true }; }
     const take = attentionReads.take(String(input.words || ''), input.said ?? []);
     if (!take) return { none: true };
-    // ENG-5836 teach (v2 on): the anchors and the demonstration it showed, into the call's store for the planner.
+    // ENG-5836 teach: the anchors and the demonstration it showed, into the call's store for the planner.
     if (deps.store) {
       const said = (input.said?.length ? input.said : [{ t: take.at.t, text: String(input.words || '') }]).map((w) => ({ t: w.t, text: w.text }));
       for (const anchor of anchorsFrom(take.timeline, said)) deps.store.write({ kind: 'anchor', by: 'executor', anchor });

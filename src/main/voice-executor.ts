@@ -79,7 +79,7 @@ const KEY_NAMES: Record<string, string[]> = {
 };
 const KEYS_WIN: Record<string, string> = { cmd: 'ctrl' };
 /* The app's own "go to" box (ENG-5836, the owner's 18:33 call: the planner sent quick_switcher, the executor had no such
-   key, and the goal fell to v1's ladder): by the app in target.app. None for an app not listed: unsupported. */
+   key, and the goal fell to the step task's ladder): by the app in target.app. None for an app not listed: unsupported. */
 const QUICK_SWITCHER: { app: RegExp; keys: string[] }[] = [
   { app: /\b(?:slack|discord)\b/i, keys: ['cmd', 'k'] },
   { app: /\b(?:microsoft )?teams\b/i, keys: ['cmd', 'g'] },
@@ -170,7 +170,7 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
       return n !== null && text ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'el_type', n, text }] : null;
     }
     case 'element.clear': return n !== null ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'press', keys: ['delete'] }] : null;
-    // A step already in the helper's words (v1's /act body, run by v2): each command checked as the helper checks it.
+    // A step already in the helper's words (the step task's /act body, run by v2): each command checked as the helper checks it.
     case 'helper.commands': return Array.isArray(a.commands) && a.commands.length && a.commands.every((c) => c && typeof c === 'object' && typeof (c as Cmd).op === 'string') ? (a.commands as Cmd[]) : null;
     // With no element named: the front app's own keys (copy what's selected, paste where the caret is, its next window).
     case 'clip.copy': return n === null ? [{ op: 'press', keys: keys(['cmd', 'c']) }] : null;
@@ -237,7 +237,7 @@ export interface ExecutorDeps {
   plannedWorld: (action: RuntimeAction) => WorldSnapshot | null;
   /** After each command: read again (the world's invalidate). */
   changed?: () => void;
-  /** Kinds main runs itself (a window raised, a desktop switched, a read): the v1 tools, as they are. */
+  /** Kinds main runs itself (a window raised, a desktop switched, a read): the step task's tools, as they are. */
   main?: (action: RuntimeAction) => Promise<{ ok?: boolean; error?: string }> | null;
   win?: boolean;
 }

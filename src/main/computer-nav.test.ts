@@ -364,8 +364,8 @@ describe('createComputerNav: act_body', () => {
     expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ok: true });
   });
 
-  // ENG-5836: with v2 on, the step goes to v2's runtime (each command checked first) and the stop kills it.
-  it('with v2 on, runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
+  // ENG-5836: the step goes to v2's runtime (each command checked first) and the stop kills it.
+  it('runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
     const v2 = { act: vi.fn(async () => ({ results: [{ ok: true }] })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
     const { deps, ops } = navDeps({ v2, askBefore: () => ({ delete: true, buy: false, send: false }) });
     const nav = createComputerNav(deps);
@@ -1997,7 +1997,7 @@ describe('attention while the person speaks (contract v1.9)', () => {
     expect(lines.map((l) => l.event)).toEqual(expect.arrayContaining(['attention_take', 'attention_restore']));
   });
 
-  it('with v2 on, a take records its anchors and demonstration for the planner (teach)', async () => {
+  it('a take records its anchors and demonstration for the planner (teach)', async () => {
     const { createVoiceStore } = await import('./voice-store');
     const store = createVoiceStore({ now: () => 1 });
     const { deps, ops } = navDeps({ store });
