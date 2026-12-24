@@ -348,6 +348,25 @@ describe('the isolated-world page read', () => {
       .toEqual(['Remove value: Krasnodar (KRR)', 'Remove value: Berlin (BER)', 'Remove value']);
   });
 
+  it('takes no list of filters or results beside a field for its picks, nor a hidden item or its remove mark', () => {
+    document.body.innerHTML = `
+      <section><div><input data-box aria-label="Search airlines">
+        <div role="list"><div role="listitem"><input data-box type="checkbox" aria-label="KLM"><span>KLM</span><button data-box>Only</button></div></div></div></section>
+      <section><div><input data-box type="search" aria-label="Search shoes">
+        <div role="list"><div role="listitem"><a data-box href="/shoe">Blue running shoe</a><button data-box aria-label="Add to cart"></button></div></div></div></section>
+      <section><div><div role="list"><div role="listitem" style="display:none">Old (OLD)<span onclick="">×</span></div>
+        <div role="listitem">Krasnodar (KRR)<span data-box onclick="">×</span></div></div>
+        <input data-box aria-label="From"></div></section>`;
+    layout();
+    const page = snapshot(freshWorld());
+    const named = (name: string) => page.elements.find((e) => e.name === name);
+    expect(named('Search airlines')?.chosen).toBeUndefined();
+    expect(named('Search shoes')?.chosen).toBeUndefined();
+    expect(named('Only')).toBeDefined();
+    expect(named('Add to cart')).toBeDefined();
+    expect(named('From')?.chosen).toEqual(['Krasnodar (KRR)']);
+  });
+
   it('reads an ordinary field up to 200 characters', () => {
     document.body.innerHTML = `<textarea data-box aria-label="Note">${'n'.repeat(450)}</textarea><div data-box contenteditable aria-label="Editor">${'e'.repeat(450)}</div>`;
     layout();

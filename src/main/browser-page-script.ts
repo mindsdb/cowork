@@ -504,27 +504,36 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
   /* A multi-value field (several airports in "From") shows its picks as list
      items beside its input: in the nearest of its parents, up to CHIP_DEPTH
-     up, that holds list items and no other text field. */
+     up, that holds a pick and no other text field. A pick is a shown list
+     item whose one control is an icon button, its remove; a list item with a
+     checkbox, a link or a worded button is a list of something else. */
   const CHIP_DEPTH = 3;
   const MAX_CHIPS = 5;
   const CHIP_CHARS = 80;
   const textField = (el: Element): boolean =>
     tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !NOT_TEXT_INPUTS.has(inputType(el)));
   const textFieldsIn = (el: Element): Element[] => Array.from(el.querySelectorAll('input, textarea')).filter(textField);
+  const isPick = (item: Element): boolean => {
+    if (hiddenPart(item)) return false;
+    const controls = Array.from(item.querySelectorAll('*')).filter((el) => roleOf(el) !== '');
+    if (controls.length !== 1 || !['button', 'clickable'].includes(roleOf(controls[0]))) return false;
+    return !/[\p{L}\p{N}]/u.test(textOf(controls[0]));
+  };
+  const picksIn = (box: Element): Element[] => Array.from(box.querySelectorAll('[role="listitem"]')).filter(isPick);
   const chipsBoxOf = (field: Element): Element | null => {
     let around = field.parentElement;
     for (let depth = 0; around && depth < CHIP_DEPTH; depth += 1, around = around.parentElement) {
       if (textFieldsIn(around).length > 1) return null;
-      if (around.querySelector('[role="listitem"]')) return around;
+      if (picksIn(around).length) return around;
     }
     return null;
   };
-  /* A pick's words, without its remove button. */
+  /* A pick's words, without its remove control or parts hidden inside it. */
   const chipText = (item: Element): string => {
     let text = '';
     const walk = (node: Node) => {
       if (node.nodeType === 3) text += ` ${node.textContent || ''}`;
-      if (node.nodeType !== 1 || roleOf(node as Element) === 'button' || hiddenPart(node as Element)) return;
+      if (node.nodeType !== 1 || roleOf(node as Element) !== '' || hiddenPart(node as Element)) return;
       node.childNodes.forEach(walk);
     };
     item.childNodes.forEach(walk);
@@ -533,16 +542,16 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const chipsOf = (field: Element): string[] => {
     const box = chipsBoxOf(field);
     if (!box) return [];
-    return Array.from(box.querySelectorAll('[role="listitem"]'))
+    return picksIn(box)
       .filter((item) => !item.contains(field))
       .map(chipText)
       .filter(Boolean)
       .slice(0, MAX_CHIPS);
   };
-  /* The pick a button inside a field's pick belongs to, so two "Remove value" buttons differ. */
+  /* The pick a remove button belongs to, so two "Remove value" buttons differ. */
   const chipOfButton = (button: Element): string => {
     const item = button.closest('[role="listitem"]');
-    if (!item) return '';
+    if (!item || !isPick(item)) return '';
     let around = item.parentElement;
     for (let depth = 0; around && depth <= CHIP_DEPTH; depth += 1, around = around.parentElement) {
       const fields = textFieldsIn(around);
