@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAskBeforeStore, createShowOrbStore } from './computer-ask-before';
+import { createAskBeforeStore, createShowOrbStore, savedAskBefore } from './computer-ask-before';
 
 describe('the Ask before switches, kept by main', () => {
   it('start at deleting and sending, keep a change, and survive a bad file', () => {
@@ -8,10 +8,19 @@ describe('the Ask before switches, kept by main', () => {
     const store = createAskBeforeStore('/x/computer-ask-before.json', io as never);
     expect(store.get()).toEqual({ delete: true, buy: false, send: true });
     store.set({ delete: true, buy: true, send: false });
-    expect(JSON.parse(saved)).toEqual({ delete: true, buy: true, send: false });
+    expect(JSON.parse(saved)).toEqual({ delete: true, buy: true, send: false, v: 2 });
     expect(createAskBeforeStore('/x/computer-ask-before.json', io as never).get()).toEqual({ delete: true, buy: true, send: false });
     saved = '{not json';
     expect(createAskBeforeStore('/x/f', io as never).get()).toEqual({ delete: true, buy: false, send: true });
+  });
+  it('a file from before sending asked by default (no version) reads its send switch as today\'s default; the rest kept', () => {
+    // The review of #2127: an older file's send:false was only the old default, and kept the new send guards off.
+    let saved = JSON.stringify({ delete: false, buy: true, send: false });
+    const io = { readFileSync: vi.fn(() => saved), writeFileSync: vi.fn((_f, text) => { saved = String(text); }) };
+    expect(createAskBeforeStore('/x/f', io as never).get()).toEqual({ delete: false, buy: true, send: true });
+    expect(savedAskBefore({ delete: true, buy: false, send: false, v: 2 })).toEqual({ delete: true, buy: false, send: false });
+    expect(savedAskBefore(null)).toEqual({ delete: true, buy: false, send: true });
+    expect(savedAskBefore('junk')).toEqual({ delete: true, buy: false, send: true });
   });
   it('the orb switch is off until turned on, and kept; one turned on stays on', () => {
     let saved = '';
