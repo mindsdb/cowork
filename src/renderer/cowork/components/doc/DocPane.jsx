@@ -779,8 +779,6 @@ export default function DocPane({
       </header>
 
       {version && <VersionBanner history={history} />}
-      {/* No stale refusals here: the app sends no ifRev, and its server
-          rebases every edit onto the doc as it stands. */}
       {writeError && (
         <div className="doc-banner" role="alert">
           {offline

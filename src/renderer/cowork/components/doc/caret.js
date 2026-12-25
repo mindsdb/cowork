@@ -128,10 +128,17 @@ function pointAt(el, at) {
   return [el, el.childNodes.length];
 }
 
+/** Whether keys go to the page `el` is in. The selection says nothing of it: it stays there when a button is clicked. */
+export function hasFocus(el) {
+  const active = document.activeElement;
+  return !!active && active !== document.body && active.contains(el);
+}
+
 /**
  * Run `write`, which replaces what `el` holds, and put each end of the selection
  * that was in it at `moved(offset, after)`. `after`: words put in exactly there stay
- * before it, as at the start of selected words. The focus and the scroll stay as they are.
+ * before it, as at the start of selected words. The scroll stays as it is, and so does the focus:
+ * setting the selection would take it, so it is only set where the focus already is.
  */
 export function keepSelection(el, write, moved) {
   const sel = window.getSelection();
@@ -144,7 +151,7 @@ export function keepSelection(el, write, moved) {
     return { at: before.toString().length, after: !range.collapsed && node === range.startContainer && offset === range.startOffset };
   });
   write();
-  if (!ends.some((end) => 'at' in end)) return;
+  if (!ends.some((end) => 'at' in end) || !hasFocus(el)) return;
   const [[anchor, from], [focus, to]] = ends.map((end) => end.point ?? pointAt(el, moved(end.at, end.after)));
   sel.setBaseAndExtent(anchor, from, focus, to);
 }

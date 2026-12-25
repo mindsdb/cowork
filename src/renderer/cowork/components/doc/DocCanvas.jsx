@@ -36,7 +36,7 @@ import AskAgent from './AskAgent';
 import { selectionPick, useCanvasSelection } from './useCanvasSelection';
 import { useFocusAfterCommit } from './useFocusAfterCommit';
 import { useSlashMenu } from './useSlashMenu';
-import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, splitAtCaret } from './caret';
+import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, hasFocus, splitAtCaret } from './caret';
 import { EditRootContext, useEditableRoot } from './editRoot';
 import { crossEditPlan, selectionSpan } from './crossEdit';
 import { followCaret } from './coedit/followCaret';
@@ -182,7 +182,7 @@ export default function DocCanvas({
   useEffect(() => shared?.add({
     moved: (change) => {
       const { leaf, range } = selectionSpan(blocksRoot.current);
-      if (!range?.collapsed || leaf?.dataset.docLeaf !== 'text') return;
+      if (!range?.collapsed || leaf?.dataset.docLeaf !== 'text' || !hasFocus(leaf)) return;
       const to = followCaret(change, tabId, { id: leaf.dataset.block, offset: caretOffset(leaf) ?? 0 });
       if (to) focusBlock(to.id, to.offset);
     },

@@ -940,11 +940,12 @@ describe('DocCanvas in a doc edited together', () => {
 
   it('the caret goes along when others split or join its block', () => {
     const { others } = setup([p('b_0', 'zero '), p('b_1', 'one two')]);
-    leaf('b_1').focus();
+    leaf('b_1').closest('.doc-blocks').focus();
     caretAt(leaf('b_1'), 6);
     const block = { id: 'b_2', type: 'paragraph' };
     others([{ op: 'split', id: 'b_1', at: 4, block }], [{ split: 'b_1', at: 4, block }]);
     expect([leaf('b_2').contains(window.getSelection().anchorNode), window.getSelection().anchorOffset]).toEqual([true, 2]);
+    leaf('b_1').closest('.doc-blocks').focus();
     caretAt(leaf('b_1'), 1);
     act(() => { document.dispatchEvent(new Event('selectionchange')); });
     others([{ op: 'merge', from: 'b_1', to: 'b_0', at: 5, len: 4 }], [{ merge: 'b_1', to: 'b_0', at: 5, len: 4, tail: 0 }]);

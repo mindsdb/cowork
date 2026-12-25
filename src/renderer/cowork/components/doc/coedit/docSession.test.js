@@ -343,6 +343,18 @@ describe('when the server says no', () => {
     expect(page.over).toHaveBeenCalledTimes(1);
   });
 
+  it('a refusal with no words in it goes once a later edit is saved', async () => {
+    const { editor, session } = opened();
+    await wait(100);
+    editor.refuse = () => { editor.refuse = null; return 'changed'; };
+    type(session, 'a', [{ d: 1 }]);
+    await wait(500);
+    expect(session.snapshot().lost).toEqual({ code: 'changed', text: '' });
+    type(session, 'a', ['x']);
+    await wait(500);
+    expect(session.snapshot().lost).toBe(null);
+  });
+
   it('says the server is away only until it answers a read', async () => {
     const { editor, session } = opened();
     await wait(100);

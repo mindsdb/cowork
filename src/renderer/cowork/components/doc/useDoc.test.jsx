@@ -1068,6 +1068,52 @@ describe('useDoc in a doc edited together', () => {
     expect(savedTexts(backend)).toEqual(['One A B']);
   });
 
+  it('draws what the session starts with before anything else can happen', async () => {
+    let letIn;
+    let seen;
+    const { result, backend, wait } = await together((given) => {
+      given.transport.joinDoc.mockImplementation(() => new Promise((done) => { letIn = () => done({ coedit: true, canEdit: true, token: 'token' }); }));
+      const { realtime } = given.transport;
+      given.transport.realtime = () => {
+        queueMicrotask(() => { seen = [!!result.current.together, ...texts(result.current.doc)]; });
+        return realtime();
+      };
+    });
+    backend.edit([text('b_1', ['So '])]);
+    letIn();
+    await wait(500);
+    expect(seen).toEqual([true, 'So One']);
+  });
+
+  it('keeps the words lost before beside those lost now', async () => {
+    const { result, backend, editor, wait } = await together(alone);
+    const lose = async (words) => {
+      editor.refuse = () => 'changed';
+      act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: `One${words}` } }], { tab: 't' }); });
+      await wait(100);
+      editor.refuse = null;
+    };
+    await lose(' first');
+    backend.coedit = false;
+    editor.close('off');
+    await wait(500);
+    backend.coedit = true;
+    await wait(ASK_AGAIN_MS);
+    expect(result.current.together).not.toBe(null);
+    await lose(' second');
+    expect(result.current.writeError).toMatchObject({ lostText: ' first\n second' });
+    backend.coedit = false;
+    editor.close('off');
+    await wait(500);
+    expect(result.current.writeError).toMatchObject({ lostText: ' first\n second' });
+    act(() => { result.current.clearWriteError(); });
+    expect(result.current.writeError).toBe(null);
+    backend.coedit = true;
+    await wait(ASK_AGAIN_MS);
+    expect(result.current.together).not.toBe(null);
+    expect(result.current.writeError).toBe(null); // dismissed for good
+  });
+
   it('goes back to editing alone when the server stops it, the doc still on the page', async () => {
     const { result, backend, editor, transport, wait } = await together();
     const streams = transport.followDoc.mock.calls.length;

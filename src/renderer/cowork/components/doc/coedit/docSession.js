@@ -454,7 +454,13 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
         resolve(null);
         return;
       }
-      queue.push(edits, { tab, kind, step, resolve });
+      queue.push(edits, {
+        tab, kind, step,
+        resolve: (saved) => {
+          if (saved && lost && !lost.text) lost = null; // no words to keep, and the person has gone on
+          resolve(saved);
+        },
+      });
       changed();
       pump();
     }),

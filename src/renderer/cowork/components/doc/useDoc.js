@@ -51,7 +51,8 @@ import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './doc
  *   projectRef: string, artifactId: string, base: Doc | null, queue: QueuedEdit[], sending: boolean,
  *   retry: { n: number, timer: ReturnType<typeof setTimeout> | null },
  *   undo: UndoStep[], redo: UndoStep[], idle: ((value?: unknown) => void)[], hasCard?: boolean,
- *   session: ReturnType<typeof joinSession> | null, leave?: () => void, told?: boolean, hold: (() => void) | null,
+ *   session: ReturnType<typeof joinSession> | null, leave?: () => void, hold: (() => void) | null,
+ *   kept: { code: string, text: string } | null,
  * }} DocRun
  */
 
@@ -72,10 +73,14 @@ const JOIN_RETRY_MS = [...RETRY_MS, 30_000];
 // Steps kept to undo; a longer history is the version history's.
 const UNDO_STEPS = 100;
 
-/** The server failed, or took too long to answer: the edit may have landed or not. */
 /** A failure that says nothing of whether the doc can be edited together. */
 const passing = (e) => !(e?.status >= 400 && e.status < 500) || e.status === 408 || e.status === 429;
 
+/** The words given up in a doc edited together: those still on show from before, and `lost`, its session's. */
+const allLost = (kept, lost) => (!kept || !lost ? lost || kept
+  : { code: lost.code, text: [kept.text, lost.text].filter(Boolean).join('\n') });
+
+/** The server failed, or took too long to answer: the edit may have landed or not. */
 const outcomeUnknown = (e) => e?.code === 'timeout' || (typeof e?.status === 'number' && e.status >= 500);
 
 /** The server's copy with the edits still waiting replayed on it. */
@@ -350,22 +355,23 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
         if (!now.offline) return null;
         return cur?.code === 'offline' ? cur : Object.assign(new Error('not saved yet'), { code: 'offline' });
       });
-      // One another page of the doc dismissed goes here too; one from before this session stays.
-      if (now.lost || r.told) setLostEdit(now.lost);
-      r.told = !!now.lost;
+      setLostEdit(allLost(r.kept, now.lost));
     };
     r.leave = session.subscribe({
       changed: ({ atOnce }) => { if (atOnce) flushSync(show); else show(); },
       agentWrote: (ids) => agentWrote({ ids }), published: () => reloadCard(r), over: hooks.over,
     });
-    setTogether(session.fields);
     let made = r.base;
     for (const { ops, tab, kind, resolve } of r.queue.splice(0)) {
       session.apply(withShown(made, ops, { tab }), { tab, kind }).then(resolve);
       made = applyLocal(made, ops, { tab }) || made;
     }
     r.idle.splice(0).forEach((done) => done());
-    show();
+    // At once: a field that still shows the doc as it was would take what others typed since for deleted.
+    flushSync(() => {
+      setTogether(session.fields);
+      show();
+    });
     return true;
   }, [clientId, joinDoc, transport, agentWrote, reloadCard, pump]);
 
@@ -373,7 +379,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     const r = artifactId
       ? /** @type {DocRun} */ ({
         projectRef, artifactId, base: null, queue: [], sending: false, retry: { n: 0, timer: null },
-        undo: [], redo: [], idle: [], session: null, hold: null,
+        undo: [], redo: [], idle: [], session: null, hold: null, kept: null,
       })
       : null;
     run.current = r;
@@ -418,12 +424,13 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     const over = () => {
       if (r !== run.current) return;
       // The doc as the session left it takes what is typed until it is read; any copy read is newer.
-      const { lost } = r.session.snapshot();
-      Object.assign(r, { session: null, base: { ...r.session.snapshot().doc, rev: 0 }, undo: [], redo: [], told: false });
+      const { doc: left, lost } = r.session.snapshot();
+      if (lost?.text) r.kept = allLost(r.kept, lost);
+      Object.assign(r, { session: null, base: { ...left, rev: 0 }, undo: [], redo: [] });
       setTogether(null);
       setSaving(false);
+      setLostEdit(r.kept);
       if (lost && !lost.text) { // no words to keep: the next edit's answer takes it off
-        setLostEdit(null);
         setWriteError(Object.assign(new Error('not saved'), { code: lost.code }));
       }
       askTimer = setTimeout(askTogether, ASK_AGAIN_MS);
@@ -502,6 +509,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   const redo = useCallback(() => step('redo'), [step]);
 
   const clearWriteError = useCallback(() => {
+    if (run.current) run.current.kept = null;
     run.current?.session?.clearLost();
     setWriteError(null);
     setLostEdit(null);

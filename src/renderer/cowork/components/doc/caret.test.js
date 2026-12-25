@@ -163,6 +163,7 @@ describe('keepSelection', () => {
 
   it('moves the caret with its words, into other marks if need be', () => {
     const el = editable('one two');
+    el.focus();
     select(el.firstChild, 5);
     keepSelection(el, () => { el.innerHTML = 'on<b>xxxe</b> two'; }, at);
     expect(caretOffset(el)).toBe(8);
@@ -172,6 +173,7 @@ describe('keepSelection', () => {
   it('keeps a selection as long as its words, and the end that is in another field', () => {
     const el = editable('one two');
     const other = editable('below');
+    el.focus();
     select(el.firstChild, 1, other.firstChild, 3);
     const moved = vi.fn((n) => n + 2);
     keepSelection(el, () => { el.innerHTML = 'zzone two'; }, moved);
@@ -182,9 +184,22 @@ describe('keepSelection', () => {
 
   it('puts the caret in a field emptied by others', () => {
     const el = editable('one');
+    el.focus();
     select(el.firstChild, 2);
     keepSelection(el, () => { el.innerHTML = ''; }, () => 0);
     expect(window.getSelection().anchorNode).toBe(el);
+  });
+
+  it('takes no focus from a button', () => {
+    const el = editable('one');
+    const button = document.body.appendChild(document.createElement('button'));
+    select(el.firstChild, 2);
+    button.focus();
+    const set = vi.spyOn(window.getSelection(), 'setBaseAndExtent');
+    keepSelection(el, () => { el.innerHTML = 'xone'; }, (n) => n + 1);
+    expect(el.textContent).toBe('xone');
+    expect(set).not.toHaveBeenCalled();
+    set.mockRestore();
   });
 
   it('leaves a selection elsewhere alone', () => {

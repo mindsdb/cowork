@@ -701,7 +701,24 @@ test.describe('a doc edited together', () => {
       await page.keyboard.type(key);
       if (i % 3 === 0) await others(page, [typed('b_1', ['x'])]);
     }
-    await expect(leaf(page, 'b_1')).toHaveText(/^[xy]+Alpha one two threebeta gamma delta$/);
+    await expect(leaf(page, 'b_1')).toHaveText(/^x{5}Alpha one two threebeta gamma delta$/);
+  });
+
+  test('others\' edits leave the focus on a button', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.evaluate(() => {
+      const button = document.createElement('button');
+      document.body.append(button);
+      button.focus();
+    });
+    const focused = () => page.evaluate(() => document.activeElement?.tagName);
+    const split = { id: 'b_new', type: 'paragraph' };
+    await others(page, [typed('b_1', ['x'])]);
+    await expect(leaf(page, 'b_1')).toHaveText(/^xAlpha/);
+    expect(await focused()).toBe('BUTTON');
+    await others(page, [{ op: 'split', id: 'b_1', at: 1, block: split }], [{ split: 'b_1', at: 1, block: split }]);
+    await expect(leaf(page, 'b_new')).toHaveText(/^Alpha/);
+    expect(await focused()).toBe('BUTTON');
   });
 
   test('a selection keeps its words while others write before them', async ({ page }) => {
