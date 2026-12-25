@@ -30,6 +30,40 @@
   color: var(--ink-3);
   font-size: 12px;
 }
+/* The choice after Deny and the note share the same space. Let long translations
+   wrap onto a second row in a narrow work item panel. */
+.factory-wi-denied {
+  max-height: none;
+}
+.factory-wi-denied .factory-ask-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+}
+.factory-wi-denied .factory-wi-start__head {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.factory-wi-denied textarea {
+  width: 100%;
+  min-height: 38px;
+  max-height: 144px;
+  field-sizing: content;
+  resize: vertical;
+}
+.factory-wi-denied__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.factory-wi-denied__actions > .btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The Close card, as WI-Linear-a5-Rerun's close draws it: its two lines keep
    the 13px margin above and below that the board's paragraph has, with Close
    at the row's end, so the box is 1 + 7 + 13 + 19.5 + 18 + 13 + 7 + 1 = 79.5px.

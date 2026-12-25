@@ -562,6 +562,13 @@
       "gone": "Cet élément de travail n’existe plus.",
       "stepDue": "{agent} a encore une étape à vous faire approuver."
     },
+    "deniedDraft": {
+      "title": "PR brouillon refusée. Aucune modification n’a été envoyée.",
+      "revise": "Renvoyer avec une note",
+      "review": "Vérifier sans PR",
+      "local": "Les modifications locales seront vérifiées sans PR.",
+      "changed": "La demande de PR brouillon a changé. Consultez la dernière demande."
+    },
     "start": {
       "label": "Agent suivant",
       "lineSignedOffPr": "{agent} a ouvert la PR #{number}, et vous l’avez validée. Démarrez {next} quand vous êtes prêt.",

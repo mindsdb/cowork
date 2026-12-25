@@ -32,7 +32,7 @@ const ASKS: Readonly<Record<string, FactoryAsk>> = {
   plan: open('plan', { kind: 'plan_review', source: 'hook', handoff: null, summary: 'ExitPlanMode', plan: 'Retry three times with backoff.' }),
   linear: open('linear', { kind: 'reaches_people', source: 'mcp', answerable_in: ['inbox'],
     linear_write: { kind: 'ticket', team: 'ENG', priority: 1, title: 'Retry the sync', description: 'Keep retries bounded.' } }),
-  'draft-pr': draftPrAsk('draft-pr'),
+  'draft-pr': draftPrAsk('draft-pr', {}, { test_result: { status: 'failed', failed_count: 2 } }),
   kept: keptAsk('kept'),
   'session-close': open('session-close', { kind: 'session_close', summary: 'End Build?', answerable_in: ['inbox'] }),
 };
