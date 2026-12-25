@@ -144,3 +144,40 @@ describe('selectionSpan', () => {
     expect(editingHost(cell)).toBe(cell);
   });
 });
+
+describe('crossEditPlan in a doc edited together', () => {
+  const plan = (root, range, opts) => crossEditPlan(root, range, { together: true, ...opts });
+
+  it('takes each side\'s part out of its own text, then joins them', () => {
+    const root = page(text('b_1', 'Hello world') + island('c_1', 'chart') + text('b_2', 'Middle') + text('b_3', 'Last line'));
+    const range = rangeOf(leafNode(root, 'b_1'), 5, leafNode(root, 'b_3'), 4);
+    expect(plan(root, range, { text: '!' })).toEqual({
+      ops: [
+        { op: 'update', id: 'b_1', set: { text: 'Hello!' } },
+        { op: 'update', id: 'b_3', set: { text: ' line' } },
+        { op: 'delete', target: ['c_1', 'b_2'] },
+        { op: 'merge', from: 'b_3', to: 'b_1' },
+      ],
+      write: [{ id: 'b_1', field: 'text', text: 'Hello! line' }],
+      focus: { id: 'b_1', field: 'text', where: 6 },
+      first: 'b_1',
+    });
+  });
+
+  it('empties a title it passes on the way, so the block can be joined', () => {
+    const root = page(text('b_1', 'Hello') + `<div data-block-id="co"><div data-doc-leaf="title">Note</div><div data-doc-leaf="text">Body text</div></div>`);
+    const { ops, write } = plan(root, rangeOf(leafNode(root, 'b_1'), 2, leafNode(root, 'co'), 4));
+    expect(ops).toEqual([
+      { op: 'update', id: 'co', set: { title: '', text: ' text' } },
+      { op: 'update', id: 'b_1', set: { text: 'He' } },
+      { op: 'merge', from: 'co', to: 'b_1' },
+    ]);
+    expect(write).toEqual([{ id: 'co', field: 'title', text: '' }, { id: 'b_1', field: 'text', text: 'He text' }]);
+  });
+
+  it('Enter over whole blocks leaves each side its text, and joins nothing', () => {
+    const root = page(text('b_1', 'Hello world') + text('b_2', 'Middle') + text('b_3', 'Last line'));
+    const range = rangeOf(leafNode(root, 'b_1'), 5, leafNode(root, 'b_3'), 4);
+    expect(plan(root, range, { split: true })).toEqual(crossEditPlan(root, range, { split: true }));
+  });
+});
