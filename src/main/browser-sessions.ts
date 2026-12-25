@@ -23,7 +23,6 @@
 
 import {
   type ActionAnswer,
-  type SliderStop,
   BridgeError,
   type BrowserDownload,
   type BrowserLoginAnswer,
@@ -36,6 +35,7 @@ import {
   type PaneShowAnswer,
   type SessionInfo,
   type Site,
+  type SliderStop,
   type StepAction,
   type StepRequest,
   type Tab,

@@ -599,22 +599,21 @@ async function moveSlider(
     );
   }
   const deadline = Date.now() + SLIDER_BUDGET_MS;
-  const arrows = await host.withInput((input) => keysToNumber(host, input, id, target, start, deadline));
-  const end = await host.page.slider(id);
-  if (!end.ok || end.now === target) return undefined;
+  const { arrows, now } = await host.withInput((input) => keysToNumber(host, input, id, target, start, deadline));
+  if (!Number.isFinite(now) || now === target) return undefined;
   // One arrow's move that went over the number asked has the stops on both sides of it.
-  const over = arrows.find((m) => Math.min(m.from, m.to) < target && target < Math.max(m.from, m.to) && (m.from === end.now || m.to === end.now));
-  return over ? { value: over.from === end.now ? over.to : over.from } : undefined;
+  const over = arrows.find((m) => Math.min(m.from, m.to) < target && target < Math.max(m.from, m.to) && (m.from === now || m.to === now));
+  return over ? { value: over.from === now ? over.to : over.from } : undefined;
 }
 
 /* One arrow's move of a slider's handle, from one number on its scale to another. */
 type ArrowMove = { from: number; to: number };
 
 /* Moves slider `id` from `start` to `target` on its scale with keys, and a drag where those fall short, until `deadline`.
-   Returns the moves of single arrows it saw. */
+   Returns the moves of single arrows it saw and where the handle is by its last read: NaN when unknown, after a drag. */
 async function keysToNumber(
   host: StepHost, input: AgentInput, id: number, target: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
-): Promise<ArrowMove[]> {
+): Promise<{ arrows: ArrowMove[]; now: number }> {
   const focus = await host.page.focus(id, false);
   if (!focus.ok) throw focusRefused(id, focus.reason);
   let presses = 0;
@@ -652,7 +651,7 @@ async function keysToNumber(
     const key = paging ? (rising ? 'PageUp' : 'PageDown') : (rising ? keys.up : keys.down);
     const before = now;
     now = await press(key);
-    if (greyed) return arrows;
+    if (greyed) return { arrows, now };
     if (!paging && Number.isFinite(now) && now !== before) arrows.push({ from: before, to: now });
     const toward = rising ? now > before : now < before;
     const past = rising ? now > target : now < target;
@@ -663,14 +662,14 @@ async function keysToNumber(
     } else if (now === before) {
       // An arrow the site rounds away (1 ms on a scale of hours) moves nothing: a drag still can.
       if (!dragTried) await dragSlider(host, input, id, target, start, deadline);
-      return arrows;
+      return { arrows, now: NaN };
     } else if (!toward) {
-      if (flipped) return arrows;
+      if (flipped) return { arrows, now };
       keys = { up: keys.down, down: keys.up };
       flipped = true;
     } else if (past) {
-      if (Math.abs(before - target) < Math.abs(now - target)) await press(rising ? keys.down : keys.up);
-      return arrows;
+      if (Math.abs(before - target) < Math.abs(now - target)) now = await press(rising ? keys.down : keys.up);
+      return { arrows, now };
     } else {
       const needed = Math.abs(target - now) / Math.abs(now - before);
       const pressMs = (Date.now() - keysFrom) / presses;
@@ -687,7 +686,7 @@ async function keysToNumber(
       if (more > 0) now = await read();
     }
   }
-  return arrows;
+  return { arrows, now };
 }
 
 /* A time of day as a step gives it, "9:00", "09:30" or "9:00 PM": minutes into the day. */
@@ -739,7 +738,7 @@ async function sliderToTime(
   const whole = Number.isInteger(start.min) && Number.isInteger(start.max);
   const arrows: ArrowMove[] = [];
   const moveTo = async (target: number, until = lookUntil): Promise<boolean> => {
-    arrows.push(...(await keysToNumber(host, input, id, target, reading, until)));
+    arrows.push(...(await keysToNumber(host, input, id, target, reading, until)).arrows);
     moves += 1;
     let now = await host.page.slider(id);
     // A site can grey its filters while the results reload: the handle must not stay at the end it went to first.
@@ -992,8 +991,7 @@ function selectAllKeys(platform: NodeJS.Platform): KeyPress {
   return { modifiers: [platform === 'darwin' ? 'Meta' : 'Control'], key: KEY_A };
 }
 
-/** Runs one checked step. */
-/* Runs one step. A select that left a slider beside the value asked returns the stop on the value's other side. */
+/** Runs one checked step. A select that left a slider beside the value asked returns the stop on the value's other side. */
 export async function runStep(
   host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform,
 ): Promise<SliderStop | void> {

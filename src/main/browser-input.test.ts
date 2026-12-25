@@ -858,6 +858,16 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: number, text });
       });
 
+      it('returns no stop for a range\'s minimum handle its other handle stopped short of the time asked', async () => {
+        // The maximum handle at 8, 6:56 AM.
+        const { stepHost, page } = sliding({
+          now: 0, min: 0, max: 30, step: 1, page: 3, paired: true, end: 'min', partner: 8,
+          shows: (n) => `${clock12(takeOff(n))} – ${clock12(takeOff(8))}`,
+        });
+        await expect(select(stepHost, '9:00')).resolves.toBeUndefined();
+        expect(await page.slider(599)).toMatchObject({ now: 8 });
+      });
+
       it('takes a range\'s minimum handle to the latest time not after the one asked, below its other handle', async () => {
         const { stepHost, page } = sliding({
           now: 20, min: 0, max: 30, step: 1, page: 3, paired: true, end: 'min', partner: 20,
@@ -874,7 +884,7 @@ describe('runStep', () => {
           now: 20, min: 0, max: 20, step: 1, page: 4, paired: true, end: 'max', partner: 2,
           shows: (n) => `${clock12(at(2))} – ${clock12(at(n))}`,
         });
-        await select(stepHost, '18:00');
+        await expect(select(stepHost, '18:00')).resolves.toEqual({ value: 14, text: '7:40 AM – 5:40 PM' });
         expect(await page.slider(599)).toMatchObject({ now: 15, text: '7:40 AM – 6:30 PM' });
         expect(pressed()).not.toContain('Home');
       });
@@ -946,13 +956,16 @@ describe('runStep', () => {
         // Each look at the clock is 2 s later.
         let clock = 0;
         const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 2_000));
+        let across: unknown;
         try {
-          await select(stepHost, '9:00');
+          across = await select(stepHost, '9:00');
         } finally {
           now.mockRestore();
         }
         const reading = await page.slider(599);
         expect(reading.ok && takeOff(reading.now)).toBeGreaterThanOrEqual(540);
+        // The search ended before it narrowed to the two stops around 9:00.
+        expect(across).toBeUndefined();
       });
     });
 
@@ -961,6 +974,10 @@ describe('runStep', () => {
       const across = await runStep(stepHost, step({ action: 'select', element: 3, value: '170' }));
       const end = await page.slider(3);
       expect(end.ok && [end.now, across]).toEqual([160, { value: 180 }]);
+      // Past 165 at 180, the arrow goes back to 160, the nearer stop.
+      const back = sliding({ now: 0, min: 0, max: 300, step: 20, page: 0 });
+      await expect(runStep(back.stepHost, step({ action: 'select', element: 3, value: '165' }))).resolves.toEqual({ value: 180 });
+      expect(await back.page.slider(3)).toMatchObject({ now: 160 });
       const exact = sliding({ now: 0, min: 0, max: 300, step: 20, page: 0 });
       await expect(runStep(exact.stepHost, step({ action: 'select', element: 3, value: '160' }))).resolves.toBeUndefined();
     });
