@@ -112,7 +112,7 @@ export const pageShape = shape(
   },
 );
 
-export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape) });
+export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape), other_stop: shape({ value: num }, { text: str }) });
 
 const tabShape = shape({ id: str, url: str, title: str, active: bool });
 export const tabsAnswerShape = shape({ tabs: list(tabShape) });

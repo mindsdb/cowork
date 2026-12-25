@@ -240,11 +240,20 @@ export interface PageSnapshot {
   dialog?: PageDialog;
 }
 
+/** A stop on a slider's scale, with what the slider shows there when that was read. */
+export interface SliderStop {
+  value: number;
+  text?: string;
+}
+
 /** POST /sessions/{id}/action. */
 export interface ActionAnswer {
   ok: true;
   url: string;
   page?: PageSnapshot;
+  /** After a select that left a slider beside the value asked, not on it: the stop on the value's other side
+      next to the handle's, when the step read it. */
+  other_stop?: SliderStop;
 }
 
 export interface Tab {

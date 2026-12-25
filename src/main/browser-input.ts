@@ -28,6 +28,7 @@
 import {
   BridgeError,
   type MouseButton,
+  type SliderStop,
   STEP_TIMEOUT_MS,
   type StepRequest,
   type StepTarget,
@@ -567,8 +568,11 @@ async function dragSlider(
    (dragSlider) when keys can't get there in time or an arrow moves nothing. A time of day
    ("9:00") is looked for by what the handle shows (sliderToTime).
    A slider with a second handle never gets Home or End: a range slider gives them to the wrong handle.
-   A number off the scale is refused, not taken to the edge: it is likely in other units. */
-async function moveSlider(host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>): Promise<void> {
+   A number off the scale is refused, not taken to the edge: it is likely in other units.
+   Returns the stop across the value asked from the handle's when the handle ended beside it. */
+async function moveSlider(
+  host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>,
+): Promise<SliderStop | undefined> {
   const wanted = values.length === 1 ? values[0].trim() : '';
   const time = timeOfDay(wanted);
   if (time !== null) {
@@ -579,8 +583,7 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
       );
     }
     const deadline = Date.now() + SLIDER_BUDGET_MS;
-    await host.withInput((input) => sliderToTime(host, input, id, time, start, deadline));
-    return;
+    return host.withInput((input) => sliderToTime(host, input, id, time, start, deadline));
   }
   if (!/^-?\d+(\.\d+)?$/.test(wanted)) {
     throw new BridgeError(
@@ -596,7 +599,12 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
     );
   }
   const deadline = Date.now() + SLIDER_BUDGET_MS;
-  await host.withInput((input) => keysToNumber(host, input, id, target, start, deadline));
+  const arrows = await host.withInput((input) => keysToNumber(host, input, id, target, start, deadline));
+  const end = await host.page.slider(id);
+  if (!end.ok || end.now === target) return undefined;
+  // One arrow's move that went over the number asked has the stops on both sides of it.
+  const over = arrows.find((m) => Math.min(m.from, m.to) < target && target < Math.max(m.from, m.to) && (m.from === end.now || m.to === end.now));
+  return over ? { value: over.from === end.now ? over.to : over.from } : undefined;
 }
 
 /* One arrow's move of a slider's handle, from one number on its scale to another. */
@@ -718,10 +726,11 @@ const SLIDER_GREYED_QUIET_MS = 2_000;
    any other handle on the latest not after it, so the filter keeps every time asked for. A time past the far end
    takes the handle there, and one before the start to the start; on a scale past midnight, where a time between
    its ends is both, to the end nearer on the clock. One budget for all moves.
-   Guesses fall on the numbers the handle stops at, spaced by the least arrow move seen inside the span searched. */
+   Guesses fall on the numbers the handle stops at, spaced by the least arrow move seen inside the span searched.
+   Returns the stop across `wanted` from the handle's, when the search narrowed to those two. */
 async function sliderToTime(
   host: StepHost, input: AgentInput, id: number, wanted: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
-): Promise<void> {
+): Promise<SliderStop | undefined> {
   const onMax = start.end === 'max';
   const atMost = !onMax;
   const lookUntil = Date.now() + (deadline - Date.now()) * SLIDER_TIME_LOOK_SHARE;
@@ -748,15 +757,16 @@ async function sliderToTime(
   // A range handle stops at its other handle.
   const lowest = onMax && start.partner !== undefined ? start.partner : start.min;
   const highest = !onMax && start.partner !== undefined ? start.partner : start.max;
-  if (reading.now !== lowest && !(await moveTo(lowest))) return;
+  if (reading.now !== lowest && !(await moveTo(lowest))) return undefined;
   const base = shownTime(reading);
-  if (base === null) return;
+  if (base === null) return undefined;
   const later = (minutes: number) => (minutes < base ? minutes + 24 * 60 : minutes);
   const target = later(wanted);
   // Within the handle's reach, `below` is before the time sought and `above` after it (or the one sought, by `atMost`).
   const past = (minutes: number) => (atMost ? minutes > target : minutes >= target);
-  let below: { n: number; t: number | null } = { n: reading.now, t: base };
-  let above: { n: number; t: number | null } = { n: highest, t: null };
+  type Stop = { n: number; t: number | null; text: string };
+  let below: Stop = { n: reading.now, t: base, text: reading.text };
+  let above: Stop = { n: highest, t: null, text: '' };
   const read = new Set([reading.now]);
   let nearStart = false;
   // An arrow can move further on one part of a scale than on another, so only moves inside the span count.
@@ -787,7 +797,7 @@ async function sliderToTime(
     read.add(reading.now);
     const shown = shownTime(reading);
     if (shown === null) break;
-    const point = { n: reading.now, t: later(shown) };
+    const point = { n: reading.now, t: later(shown), text: reading.text };
     if (past(point.t)) {
       if (point.n <= above.n || above.t === null) above = point;
     } else if (point.n >= below.n) {
@@ -802,7 +812,10 @@ async function sliderToTime(
     }
   }
   const best = nearStart ? lowest : past(base) || atMost ? below.n : above.n;
-  if (reading.now !== best && moves < SLIDER_TIME_MOVES) await moveTo(best, deadline);
+  if (reading.now !== best && moves < SLIDER_TIME_MOVES && !(await moveTo(best, deadline))) return undefined;
+  if (nearStart || reading.now !== best || above.t === null || above.n - below.n > grain()) return undefined;
+  const [kept, across] = best === below.n ? [below, above] : [above, below];
+  return kept.t === target ? undefined : { value: across.n, text: across.text };
 }
 
 /* Clicks text field `id` and returns where the typing goes: `id` or a field the click opened over it.
@@ -980,7 +993,10 @@ function selectAllKeys(platform: NodeJS.Platform): KeyPress {
 }
 
 /** Runs one checked step. */
-export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
+/* Runs one step. A select that left a slider beside the value asked returns the stop on the value's other side. */
+export async function runStep(
+  host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform,
+): Promise<SliderStop | void> {
   const { step, coords } = request;
   switch (step.action) {
     case 'navigate':

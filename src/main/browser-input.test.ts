@@ -905,6 +905,15 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: 10, text: 'Fri 8:57 AM' });
       });
 
+      it('returns the stop across the time asked from the handle\'s, and none for a time it shows or past its far end', async () => {
+        // Kayak's take-off as in the test above: 10 is 8:57 AM and 12 is 10:21 AM.
+        const live = (n: number) => (n <= 2 ? 90 + n * 55 : n <= 20 ? 199 + Math.round((n - 2) * 42.2) : 958 + Math.round((n - 20) * 42.2));
+        const kayakLive = () => sliding({ now: 2, min: 0, max: 30, step: 2, page: 0, shows: (n) => `Fri ${clock12(live(n))}` });
+        await expect(select(kayakLive().stepHost, '9:00')).resolves.toEqual({ value: 12, text: 'Fri 10:21 AM' });
+        await expect(select(kayakLive().stepHost, '8:57 AM')).resolves.toBeUndefined();
+        await expect(select(kayak(5).stepHost, '23:59')).resolves.toBeUndefined();
+      });
+
       it('takes the arrow move inside the span searched, where arrows move further on another part of the scale', async () => {
         // An hour per number: 1 per arrow up to 10, then 10 per arrow.
         const stops = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30];
@@ -945,6 +954,15 @@ describe('runStep', () => {
         const reading = await page.slider(599);
         expect(reading.ok && takeOff(reading.now)).toBeGreaterThanOrEqual(540);
       });
+    });
+
+    it('returns the stop across a number between two of its stops, from the arrow that went over it', async () => {
+      const { stepHost, page } = sliding({ now: 0, min: 0, max: 300, step: 20, page: 0 });
+      const across = await runStep(stepHost, step({ action: 'select', element: 3, value: '170' }));
+      const end = await page.slider(3);
+      expect(end.ok && [end.now, across]).toEqual([160, { value: 180 }]);
+      const exact = sliding({ now: 0, min: 0, max: 300, step: 20, page: 0 });
+      await expect(runStep(exact.stepHost, step({ action: 'select', element: 3, value: '160' }))).resolves.toBeUndefined();
     });
 
     it('presses arrows in batches between reads once one arrow showed the step', async () => {
