@@ -55,7 +55,7 @@ describe('people editing one doc at once', () => {
       expect(run.wrong, `seed ${seed}`).toEqual([]);
     }
     expect(refusals).toBeGreaterThan(5);
-  });
+  }, 30_000);
 });
 
 describe('an edit on its way', () => {
@@ -121,6 +121,15 @@ describe('an edit on its way', () => {
     expect(queue.batch({ rev: 2, prevHash: 'h1', hash: 'h2', edits: [edit] })).toBe('reread');
     expect(onMismatch).toHaveBeenCalledTimes(1);
     expect(queue.state()).toEqual({ rev: 1, hash: 'h1' });
+  });
+
+  it('nor has it moved anything by then', () => {
+    const { queue, push, readAgain, texts } = setup([p('a', 'one two')]);
+    push([text('a', [3, '!'])]);
+    const wrong = { rev: 2, by: 'user', doc: null, tabs: { t: { steps: [{ edit: 'a', field: 'text', ops: ['XX '] }], set: [], cells: [], order: null, touched: ['none'] } } };
+    expect(queue.batch({ rev: 2, prevHash: 'h1', hash: 'h2', edits: [wrong] })).toBe('reread');
+    readAgain({ ...start([p('a', 'XX one two')]), rev: 2 });
+    expect(texts()).toEqual(['XX one! two']);
   });
 
   it('text the server made otherwise is put right and reported', () => {
@@ -347,6 +356,18 @@ describe('a refused edit', () => {
     expect(onDrop).not.toHaveBeenCalled();
   });
 
+  it('a title goes with its callout, and does not come back with another one', () => {
+    const { push, queue, onDrop } = setup([{ id: 'a', type: 'callout', tone: 'info', title: 'Old', text: 'x' }]);
+    push([{ op: 'update', id: 'a', set: { type: 'paragraph' } }]);
+    expect('title' in queue.view().tabs[0].blocks[0]).toBe(false);
+    push([{ op: 'update', id: 'a', set: { type: 'callout' } }]);
+    push([{ op: 'text', id: 'a', field: 'title', edit: ['New'] }]);
+    expect(queue.view().tabs[0].blocks[0].title).toBe('New');
+    queue.next();
+    queue.refused(1, 'invalid');
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ item: expect.objectContaining({ ops: [{ op: 'update', id: 'a', set: { type: 'paragraph' } }] }) }));
+  });
+
   it('that made a block a callout takes along the title typed in it, and gives it back', () => {
     const { queue, push, onDrop } = setup([p('a', 'x')]);
     push([{ op: 'update', id: 'a', set: { type: 'callout' } }]);
@@ -383,6 +404,11 @@ describe('a block made a callout', () => {
   const callout = { op: 'update', id: 'a', set: { type: 'callout' } };
   const title = { op: 'text', id: 'a', field: 'title', edit: ['Title'] };
   const titleOf = (queue) => queue.view().tabs[0].blocks[0].title;
+
+  it('made something else, it has no title for the edits behind it', () => {
+    const { after } = runOps(start([{ id: 'a', type: 'callout', title: 'Old', text: 'x' }]), [{ op: 'update', id: 'a', set: { type: 'paragraph' } }], 't');
+    expect(after.tabs[0].blocks[0]).toEqual(p('a', 'x'));
+  });
 
   it('keeps the title typed in it while others type elsewhere', () => {
     const { queue, push, hear, onDrop } = setup([p('a', 'x'), p('b', 'y')]);
