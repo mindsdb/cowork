@@ -4218,15 +4218,20 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       deps.redirects.resize(sessionId, Math.min(cols, 1000));
     },
     /* Claude Code tabs only: the agent-list poll runs `claude agents`, and a
-       Codex tab's environment holds its tokens. */
+       Codex tab's environment holds its tokens. Each process reads its own
+       tab's screen while that tab's host still runs it. */
     claudeProcesses() {
-      return [...tabs.values()]
-        .filter(tab => (tab.info.harness ?? 'claude_code') === 'claude_code'
-          && tab.host !== null && tab.exit === null && tab.rowState === 'confirmed' && tab.scope === deps.currentScope())
-        .map(tab => ({
+      return [...tabs.values()].flatMap((tab): ClaudeProcess[] => {
+        const host = tab.host;
+        if ((tab.info.harness ?? 'claude_code') !== 'claude_code' || host === null || tab.exit !== null
+          || tab.rowState !== 'confirmed' || tab.scope !== deps.currentScope()) return [];
+        const running = () => tabs.get(tab.info.sessionId) === tab && tab.host === host && tab.exit === null;
+        return [{
           sessionId: tab.info.sessionId, launchSeq: tab.launchSeq, pid: tab.row.pid, spawnedAt: tab.spawnedAt,
           claudePath: tab.cliPath, env: tab.env,
-        }));
+          readScreen: () => (running() ? host.readScreen() : Promise.resolve(HOST_GONE)),
+        }];
+      });
     },
     cliRunning() {
       return [...tabs.values()].some(tab => tab.host !== null && tab.exit === null);

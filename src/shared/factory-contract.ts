@@ -3984,8 +3984,9 @@ export interface StopObservation {
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    Desktop main POSTs what `claude agents --json` lists for the Claude Code
-   processes it launched, each matched to its tab by pid, and the sidecar
-   answers the current turn of each live tab that had a row. A session id
+   processes it launched, each matched to its tab by pid, with the dialog
+   that blocks each agent on its tab's screen, and the sidecar answers the
+   current turn of each live tab that had a row. A session id
    stays within STOP_SESSION_ID_MAX_CHARS. */
 export const AGENT_VIEW_PATH = '/api/v1/factory/agent-view';
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most
@@ -4006,6 +4007,52 @@ export interface AgentViewRow {
   readonly waiting_for: string | null;
 }
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest tool
+   label, and the longest agent name, one screen read carries. Desktop main
+   cuts each at this many UTF-16 code units and keeps the text well-formed,
+   as it cuts waiting_for. */
+export const AGENT_VIEW_SCREEN_TOOL_MAX_CHARS = 200;
+/* Mirrored in cowork-server's cowork/factory/contract.py as
+   AgentViewScreenDialog. The dialog that blocks the agent on its tab's
+   screen (claude-screen.ts's readScreenDialog): Claude Code's tool
+   permission dialog, or a dialog that is neither that nor one Factory
+   handles elsewhere or leaves alone on purpose. Desktop main posts
+   `unreadable` only while the session's row reads `waiting` for something
+   other than "dialog open", or while the row doesn't read `waiting` for
+   "dialog open" and the last screen the sidecar accepted for the session in
+   its launch was a dialog of the same shape, with the same first row or the
+   same row over its first choice (AgentViewSession.screen). */
+export const AGENT_VIEW_SCREEN_DIALOGS = ['permission', 'unreadable'] as const;
+export type AgentViewScreenDialog = typeof AGENT_VIEW_SCREEN_DIALOGS[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. What desktop main
+   read off a Claude Code tab's screen mirror at the poll. */
+export interface AgentViewScreen {
+  readonly dialog: AgentViewScreenDialog;
+  /* The label Claude Code draws for the tool a permission dialog asks about,
+     as "Bash" or "Claude Docs — Create doc, tab, or comment", or the part of
+     an MCP tool's label a narrow window left, "…" included, as "rec4-srv —
+     Publish V…"; null when the screen shows none desktop main can read, and
+     always for `unreadable`. */
+  readonly tool: string | null;
+  /* The name Claude Code draws in a permission dialog's header for the
+     teammate or subagent that asks, as "worker3" for " Edit file · from the
+     worker3 agent"; null for the agent's own dialog, when the header is off
+     the screen, and always for `unreadable`. */
+  readonly agent: string | null;
+  /* Whether the dialog's header row, the tool's title row that carries
+     " · from the worker3 agent" for another agent's dialog, was on the
+     screen, so `agent` was read off it. false when the header is off the
+     top, as for a dialog taller than a short window, when it holds
+     " · from" but no name desktop main can read, as one cut with "…", or
+     when the window cut it with "…" before a whole " · from the <name>
+     agent" could show, as " Bash command · fr…" or " Bash comm…", where a
+     null `agent` says only that the name couldn't be read, not that the
+     dialog is the agent's own; false always for `unreadable`. Desktop main sends it on
+     every reading; the sidecar reads a reading without it as true. */
+  readonly header_shown?: boolean;
+}
+
 export interface AgentViewSession {
   readonly session_id: string;
   readonly launch_seq: number;
@@ -4014,6 +4061,29 @@ export interface AgentViewSession {
   readonly spawned_at: string;
   /* null: the list had no row with this pid. */
   readonly row: AgentViewRow | null;
+  /* The dialog that blocks the agent. Desktop main posts a `permission`
+     reading whatever the row says. It posts an `unreadable` reading when
+     the row reads `waiting` with waiting_for other than "dialog open", and
+     when the row doesn't read `waiting` for "dialog open" and the last
+     screen the sidecar accepted (answered 200) for this session in this
+     launch was a dialog, `permission` or `unreadable`, of the same shape
+     (claude-screen.ts's readDialogShape and sameDialogShape: the same first
+     row or the same row over the first choice), so a dialog already on the
+     screen keeps posting through a redraw while the row lags; any other
+     `unreadable` reading, a dialog of another shape included, posts null.
+     null: desktop main read the screen and no dialog that blocks the agent
+     shows, or, with screen_lost, the tab has no screen to read. Left out:
+     this one read timed out or threw, or Claude Code's transcript view,
+     which it draws over the whole screen, hid any dialog under it
+     (claude-screen.ts's coveringViewShows), and the sidecar keeps its last
+     reading. */
+  readonly screen?: AgentViewScreen | null;
+  /* true, with a null screen: the tab has no screen to read for as long as
+     its pty host lasts (no mirror, a dropped mirror or a host that is
+     gone). Left out otherwise, which the sidecar reads as false, so a null
+     screen without it means desktop main read the screen and found no
+     dialog. */
+  readonly screen_lost?: boolean;
 }
 
 export interface AgentViewRequest {
