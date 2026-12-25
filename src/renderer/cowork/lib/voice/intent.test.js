@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appAsked, appsAsked, confirmAnswer, helpAnswer, moveToApp, parseInputs, routeIntent, saysNo, saysStop } from './intent';
+import { appAsked, appsAsked, asksWhatWasDone, confirmAnswer, contradictsDone, helpAnswer, moveToApp, parseInputs, routeIntent, saysNo, saysStop } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
@@ -381,5 +381,16 @@ describe('help never joins the objective to itself (ENG-5770 owner retest)', () 
     const t = createTaskState({ text: 'fill the contact form', app: 'Google Chrome' });
     await routeIntent({ utterance: 'fill the contact form', task: t }, { decide: vi.fn(async () => call('append_to_objective', { text: 'fill the contact form' })) });
     expect(t.get().objective).toMatchObject({ text: 'fill the contact form', version: 1 });
+  });
+});
+
+describe('what was done: asked or contradicted (the owner\'s 04:52 call)', () => {
+  it('a question about what was done is a status question, never a request', () => {
+    for (const said of ['Did you send it', 'did it send?', 'Is it done?', 'So did you type it', 'have you sent it yet', 'Was it sent']) expect(asksWhatWasDone(said)).toBe(true);
+    for (const said of ['Send it', 'Can you type hello', 'did', 'go to the third tab', 'Do it']) expect(asksWhatWasDone(said)).toBe(false);
+  });
+  it('a correction of what was said is one, unless it asks for something too', () => {
+    for (const said of ["no, you didn't", "Mm no, you didn't", "No. You didn't.", "that's wrong", "It didn't send", "you didn't send it", 'wrong']) expect(contradictsDone(said)).toBe(true);
+    for (const said of ["no, you didn't, send it now", 'no', 'Yeah', "you didn't go to the third tab yet, go there", 'Send it', 'It is not sent', "it's not sent"]) expect(contradictsDone(said)).toBe(false);
   });
 });

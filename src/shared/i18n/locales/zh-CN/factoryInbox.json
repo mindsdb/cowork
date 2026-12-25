@@ -562,6 +562,13 @@
       "gone": "此工作项已不存在。",
       "stepDue": "{agent} 还有一个步骤需要你批准。"
     },
+    "deniedDraft": {
+      "title": "已拒绝草稿 PR。未推送任何更改。",
+      "revise": "附上备注并退回",
+      "review": "无需 PR 即可审查",
+      "local": "将直接审查本地更改，无需创建 PR。",
+      "changed": "此草稿 PR 请求已更改。请查看最新请求。"
+    },
     "start": {
       "label": "下一个智能体",
       "lineSignedOffPr": "{agent} 已创建 PR #{number}，你已签核。准备好后启动 {next}。",

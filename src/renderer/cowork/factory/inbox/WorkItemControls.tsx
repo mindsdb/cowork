@@ -12,14 +12,15 @@
  * (focusAskOnceMounted). A refusal shows its own line; a failure that a
  * later try can fix shows its line with Retry.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bell, Ellipsis } from 'lucide-react';
-import { firstAgentFor, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
+import { firstAgentFor, PLAN_NOTE_MAX_CHARS, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { CollectionState } from '../../components/collection';
 import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { Textarea } from '../../components/ui/Input';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import { agentTitle } from '../agents/agentsLabels';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
@@ -170,6 +171,7 @@ function refusal(text: string): Line {
 /** What the Start card's line is about: the current agent's session and the
     agent its Start starts, so a line leaves once the card offers another. */
 export function startSubject(view: StartCardView): string {
+  if (view.kind === 'denied') return JSON.stringify([view.current.session_id, view.denial.ask_id, view.denial.opened_seq]);
   return view.current.session_id + '\n' + view.start;
 }
 
@@ -184,9 +186,11 @@ export interface WorkItemControlCalls {
   busy: WorkItemControl | null;
   notice: ControlNotice | null;
   answerRequest: AnswerRequest | null;
+  /* The accepted click disables both choices until the stream replaces them with its one Start. */
+  draftChoice: { subject: string; reviewAskId: string | null } | null;
   /* Start `view.start` through the next-agent route: the next agent, or the
      current one again. */
-  startNext: (view: StartCardView) => void;
+  startNext: (view: StartCardView, note?: string) => void;
   /* Open the current agent's sign-off by hand. */
   signOff: (agent: InboxAgent) => void;
   /* A Draft's Start: its open first-start ask gets focus, and an approved
@@ -213,6 +217,7 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
   const [busy, setBusy] = useState<WorkItemControl | null>(null);
   const [notice, setNotice] = useState<ControlNotice | null>(null);
   const [answerRequest, setAnswerRequest] = useState<AnswerRequest | null>(null);
+  const [draftChoice, setDraftChoice] = useState<WorkItemControlCalls['draftChoice']>(null);
   /* Once the agent reports the step, its open card asks for the approval, so
      the line goes, and doesn't come back when the user approves it. */
   if (notice?.stopOf && openSkillStop(snapshot?.open_asks ?? [], workItemId, notice.stopOf)) setNotice(null);
@@ -268,12 +273,21 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
     busy,
     notice,
     answerRequest,
-    startNext(view) {
-      const agent = flowAgentTitle(t, view.start);
-      void run('start', startSubject(view), signal => startNextAgent(workItemId, view.start, live, signal), outcome => {
+    draftChoice,
+    startNext(view, note) {
+      const target = view.kind === 'denied' && note !== undefined ? view.writer : view.start;
+      const agent = flowAgentTitle(t, target);
+      const denial = view.kind === 'denied' ? {
+        ask_id: view.denial.ask_id, opened_seq: view.denial.opened_seq, ...(note !== undefined && { note }),
+      } : undefined;
+      void run('start', startSubject(view), signal => startNextAgent(workItemId, target, live, signal, denial), outcome => {
+        if (denial && outcome.kind === 'ask') {
+          setDraftChoice({ subject: startSubject(view), reviewAskId: target === 'review' ? outcome.ask_id : null });
+        }
         if (outcome.kind === 'ask' || outcome.kind === 'ask_open') focus(outcome.ask_id);
         if (outcome.kind !== 'refused') return null;
-        const text = startRefusalLine(t, outcome.code, view.kind === 'again', view.start, view.current);
+        if (denial && outcome.code === 'draft_pr_due') return refusal(t('workItemPage.deniedDraft.changed'));
+        const text = startRefusalLine(t, outcome.code, target === view.current.flow_agent, target, view.current);
         return outcome.code === 'skill_stop_due' ? stepDue(view.current, text) : refusal(text);
       }, t('workItemPage.start.failed', { agent }));
     },
@@ -313,7 +327,7 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
    again's: the ended card's own "Review ended without a hand-off.", or
    "Build still has a step for you to approve." while a declared stop holds
    the agent after it, over "Run Review again when you're ready." */
-function startLines(t: Translate, view: StartCardView): { head: string; line: string } {
+function startLines(t: Translate, view: Exclude<StartCardView, { kind: 'denied' }>): { head: string; line: string } {
   const agent = agentTitle(t, view.current);
   if (view.kind === 'again') {
     const line = t('workItemPage.start.lineAgain', { agent: flowAgentTitle(t, view.start) });
@@ -350,23 +364,95 @@ function CardRow({ label, head, line, button, className }: { label: string; head
   </div>;
 }
 
-/** The Start card: "Build is done. Review is next.", "Review ended without
-    a hand-off." or "Build still has a step for you to approve.", the line
-    under it, and its Start, laid out as one ask row in the ask rows' box. */
-export function StartCard({ view, live, busy, notice, onStart }: {
-  view: StartCardView;
+interface StartActions {
   live: boolean;
   busy: boolean;
   notice: ControlNotice | null;
-  onStart: () => void;
-}) {
+  onStart: (note?: string) => void;
+}
+
+/** A separate decision after Deny. The parent keys this card by the denied opening so that a retry of
+    the draft never inherits the previous note. Review opens the usual Start ask and waits for a click. */
+function DeniedDraftCard({ writer, live, busy, notice, onStart }: StartActions & { writer: 'build' | 'debug' }) {
   const { t } = useTranslation('factoryInbox');
+  const [note, setNote] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<ControlNotice | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const revise = useRef<HTMLButtonElement>(null);
+  const restore = useRef(false);
+  const labelId = useId();
+  const limitId = useId();
+  const editing = note !== null;
+  const tooLong = editing && note.length > PLAN_NOTE_MAX_CHARS && Array.from(note).length > PLAN_NOTE_MAX_CHARS;
+  const disabled = !live || busy;
+  const sendOff = disabled || (editing && (!note.trim() || tooLong));
+  useLayoutEffect(() => {
+    if (editing) field.current?.focus();
+    else if (restore.current) revise.current?.focus();
+    restore.current = false;
+  }, [editing]);
+  function cancel() {
+    restore.current = true;
+    setDismissed(notice);
+    setNote(null);
+  }
+  function send() {
+    if (!sendOff) onStart(note ?? undefined);
+  }
+  return <>
+    <div role="group" aria-labelledby={labelId} aria-busy={busy || undefined}
+      className="factory-ask-rows__list factory-wi-start factory-wi-denied">
+      <div className="factory-ask-row">
+        {editing ? <>
+          <label id={labelId} className="factory-wi-start__head" htmlFor={labelId + '-note'}>
+            {t('handoff.revisePlaceholder', { ns: 'factory', agent: flowAgentTitle(t, writer) })}
+          </label>
+          <Textarea ref={field} id={labelId + '-note'} value={note} rows={1} readOnly={busy}
+            onChange={setNote} aria-invalid={tooLong} aria-describedby={tooLong ? limitId : undefined}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || event.repeat || busy) return;
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                cancel();
+              } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                event.stopPropagation();
+                send();
+              }
+            }} />
+          {tooLong && <p role="alert" id={limitId} className="factory-ask__revise-limit">{t('handoff.noteLimit', { ns: 'factory' })}</p>}
+        </> : <span id={labelId} className="factory-wi-start__head">{t('workItemPage.deniedDraft.title')}</span>}
+        <div className="factory-wi-denied__actions">
+          {editing
+            ? <Button size="sm" disabled={busy} onClick={cancel}>{t('lifecycle.cancel')}</Button>
+            : <Button size="sm" ref={revise} disabled={disabled} onClick={() => {
+              setDismissed(notice);
+              setNote('');
+            }}>{t('workItemPage.deniedDraft.revise')}</Button>}
+          <Button size="sm" variant="primary" disabled={sendOff} onClick={send}
+            title={editing ? undefined : t('workItemPage.deniedDraft.local')}>
+            {editing ? t('handoff.sendBack', { ns: 'factory' }) : t('workItemPage.deniedDraft.review')}
+          </Button>
+        </div>
+      </div>
+    </div>
+    {notice && notice !== dismissed && <NoticeLine text={notice.text} retry={notice.retry && !sendOff ? send : undefined} />}
+  </>;
+}
+
+/** The Start card: "Build is done. Review is next.", "Review ended without
+    a hand-off." or "Build still has a step for you to approve.", the line
+    under it, and its Start, laid out as one ask row in the ask rows' box. */
+export function StartCard({ view, live, busy, notice, onStart }: StartActions & { view: StartCardView }) {
+  const { t } = useTranslation('factoryInbox');
+  if (view.kind === 'denied') return <DeniedDraftCard writer={view.writer} live={live} busy={busy} notice={notice} onStart={onStart} />;
   const { head, line } = startLines(t, view);
   return <>
     <CardRow label={t('workItemPage.start.label')} head={head} line={line}
       button={<Button size="sm" variant="primary" disabled={!live || busy} aria-busy={busy || undefined}
-        onClick={onStart}>{startLabel(t, view)}</Button>} />
-    {notice && <NoticeLine text={notice.text} retry={notice.retry ? onStart : undefined} />}
+        onClick={() => onStart()}>{startLabel(t, view)}</Button>} />
+    {notice && <NoticeLine text={notice.text} retry={notice.retry ? () => onStart() : undefined} />}
   </>;
 }
 

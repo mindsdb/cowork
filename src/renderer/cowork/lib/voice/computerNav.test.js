@@ -61,7 +61,10 @@ describe('needsConfirmation', () => {
   it.each(['Delete Note', 'Delete', 'Move to Trash', 'Remove', 'Empty Trash'])('by default a button %j does: deleting asks', (label) => {
     expect(needsConfirmation(button(label))).toBe(true);
   });
-  it.each(['Meet', 'Join', 'Send', 'Post', 'Call', 'Buy now', 'Pay', 'Video call'])('by default a button %j does not: sending, calling, buying and paying go ahead', (label) => {
+  it.each(['Meet', 'Join', 'Send', 'Post', 'Call', 'Video call'])('by default a button %j does: sending and calling ask', (label) => {
+    expect(needsConfirmation(button(label))).toBe(true);
+  });
+  it.each(['Buy now', 'Pay'])('by default a button %j does not: buying and paying go ahead', (label) => {
     expect(needsConfirmation(button(label))).toBe(false);
   });
   it('asks for the categories the switches turn on, and nothing with them all off', () => {
@@ -351,10 +354,10 @@ describe('runComputerTask', () => {
     const withDelete = [...TABLE, { n: 4, role: 'button', name: 'Delete', value: '', enabled: true, focused: false, path: '', x: 40, y: 10 }];
     const clickDelete = { ...call('click', { target: 'c4' }), act: { frame_seq: 1, table_id: 't1', commands: [{ op: 'el_press', n: 4 }] } };
 
-    it('by default clicks "Meet" with no question, and asks before "Delete"', async () => {
+    it('with sending switched off clicks "Meet" with no question, and asks before "Delete"', async () => {
       const nav = fakeNav();
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
-      const final = await runComputerTask(task({ text: 'start a Zoom call with Ana' }), { nav, decide });
+      const final = await runComputerTask(task({ text: 'start a Zoom call with Ana' }), { nav, decide, askBefore: () => ({ delete: true, buy: false, send: false }) });
       expect(final.status).toBe('done');
       expect(nav).toHaveBeenCalledWith(...actedOn(3, false));
       expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(0);
@@ -488,13 +491,30 @@ describe('runComputerTask', () => {
       });
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
       // This window's copy says nothing asks; main's own switches do.
-      const running = runComputerTask(t, { nav, decide });
+      const running = runComputerTask(t, { nav, decide, askBefore: () => ({ delete: true, buy: false, send: false }) });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       t.confirm(true);
       expect((await running).status).toBe('done');
       // The same step, on the same table, at once: never re-read, so the yes still fits it.
       const ops = nav.mock.calls.map(([op]) => op).filter((op) => op !== 'confirm' && op !== 'dismiss_confirm' && op !== 'record' && op !== 'apps' && op !== 'go_to_window');
       expect(ops.slice(0, 4)).toEqual(['observe', 'act_body', 'confirm_spoken', 'act_body']);
+    });
+
+    it('a Return main holds as a send (a chat\'s message box) asks about that box, so its yes lets the key through', async () => {
+      const t = task();
+      let refused = false;
+      const nav = vi.fn(async (op) => {
+        if (op === 'observe') return read();
+        if (op === 'act_body' && !refused) { refused = true; return { ask: 'Send "see you at 3"', label: 'Message #general', target: 'c7' }; }
+        if (op === 'confirm') return new Promise(() => {});
+        return { ok: true, label: 'Message #general' };
+      });
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValueOnce(call('done'));
+      const running = runComputerTask(t, { nav, decide });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
+      expect(nav).toHaveBeenCalledWith('confirm', expect.objectContaining({ target: 'c7' }));
+      t.confirm(true);
+      expect((await running).status).toBe('done');
     });
 
     it('a dry run stops before the click and says so', async () => {

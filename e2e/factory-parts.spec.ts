@@ -93,7 +93,7 @@ test('Codex’s Ultra fills the meter in cyan with a plain border, apart from th
   await expect(high.locator('.factory-meter__step--filled')).toHaveCount(3);
   const step = ultra.locator('.factory-meter__step').first();
   expect(await box(step)).toMatchObject({ width: 3, height: 9 });
-  expect(await style(step, 'background-color')).toBe('rgb(34, 211, 238)');
+  expect(await style(step, 'background-color')).toBe('rgb(90, 203, 218)');
 });
 
 /* The four board colors are Normal Dark's alone: a custom look's accent and
@@ -1415,9 +1415,9 @@ test.describe('the shared parts in both CSS orders', () => {
         const retry = links.getByRole('button', { name: 'Retry' });
         const undo = links.getByRole('button', { name: 'Undo' });
         await expectLook(retry, LINK);
-        /* #22D3EE in dark. In light, #1F9CB0 at 65% over the ink #0E0F10, which reads at 6:1 on white. */
+        /* #5ACBDA in dark. In light, #187988 at 65% over the ink #0E0F10. */
         const ink = channels(await style(retry, 'color')).map(Math.round);
-        expect(ink).toEqual(theme === 'dark' ? [0x22, 0xD3, 0xEE, 1] : [25, 107, 120, 1]);
+        expect(ink).toEqual(theme === 'dark' ? [0x5A, 0xCB, 0xDA, 1] : [21, 84, 94, 1]);
         await expectLook(undo, { ...LINK, opacity: '0.55', cursor: 'not-allowed' });
         await retry.hover();
         await expectLook(retry, LINK_HOVER);

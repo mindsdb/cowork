@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AGENT_TIER_LINE, PLAN_ROUNDS, attemptsSent, planLine, resultStatus, runPlan, turnPlan } from './planLoop';
+import { AGENT_TIER_LINE, PLAN_ROUNDS, attemptsSent, namedApp, offTable, personWords, planLine, resultStatus, runPlan, turnPlan } from './planLoop';
 
 const view = { given: { stage: { app: 'Google Chrome', elements: [{ n: 2, role: 'textfield', label: 'Email' }] }, windows: [] } };
 
@@ -28,12 +28,12 @@ describe('runPlan', () => {
     await runPlan({ goal: 'x', nav, plan, onEvent: (e) => cued.push(e.type === 'slow' ? `slow:${e.kind}` : e.type) });
     expect(cued).toEqual(['round', 'ran', 'slow:replan']);
   });
-  it('falls back to v1 when v2 can not serve the first round, and reports later failures', async () => {
+  it('falls back to the step task when the planner can not serve the first round, and reports later failures', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ unavailable: true }) })).toEqual({ fallback: true });
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ escalate: { reason: 'hard' } }) })).toEqual({ fallback: true, escalated: { attempts: [], reason: 'hard' } });
     expect(await runPlan({ goal: 'x', nav: vi.fn(async () => ({ error: 'off' })), plan: vi.fn() })).toEqual({ fallback: true });
     const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValue({ error: 'no_model' });
-    // A later round's failure goes up v1's ladder too, with what was tried.
+    // A later round's failure goes up the step task's ladder too, with what was tried.
     expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toMatchObject({ fallback: true, escalated: { reason: 'the planner failed: no_model' } });
   });
   it("sends the call's recent words and goals as items on plan and resolve (draft.8 compose context)", async () => {
@@ -52,7 +52,7 @@ describe('runPlan', () => {
     await runPlan({ goal: 'x', nav: nav2, plan: plan2, since: 100 });
     expect(plan2.mock.calls[0][0].items).toEqual([{ kind: 'goal', text: 'this call', goal_id: 'g2' }]);
   });
-  it("writes how the goal ended for the feed: done, failed, asked; nothing while v1 still has it", async () => {
+  it("writes how the goal ended for the feed: done, failed, asked; nothing while the step task still has it", async () => {
     const written = [];
     const nav = (results) => vi.fn(async (op, a) => {
       if (op === 'store_write') written.push(a);
@@ -65,7 +65,7 @@ describe('runPlan', () => {
     await runPlan({ goal: 'x', nav: nav([]), plan: async () => ({ unavailable: true }) });
     expect(statuses()).toEqual(['done', 'failed', 'asked']);
   });
-  it('hands an escalate in any round to v1 with what was tried, never a bare failure', async () => {
+  it('hands an escalate in any round to the step task with what was tried, never a bare failure', async () => {
     const plan = vi.fn()
       .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
       .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 5 } }] })
@@ -100,7 +100,7 @@ describe('runPlan', () => {
     const plan = vi.fn().mockResolvedValueOnce({ actions: [] });
     const route = async () => ({ route: 'command' });
     const resolve = async () => ({ actions: [{ id: 'a1', kind: 'element.press', target: { element_id: 9 } }] });
-    // Nothing left, but nothing was done: no "Done"; v1's task takes it.
+    // Nothing left, but nothing was done: no "Done"; the step task takes it.
     expect(await runPlan({ goal: 'press send', nav, plan, route, resolve })).toEqual({ fallback: true });
     expect(plan).toHaveBeenCalledTimes(1);
     expect(plan.mock.calls[0][0].given.attempts).toEqual([{ action: { kind: 'element.press', target: { element_id: 9 } }, status: 'failed', error: 'element_missing' }]);
@@ -377,5 +377,62 @@ describe('tiers (draft.12): act runs here, think answers from the screen, agent 
     expect(await runPlan({ goal: 'press enter', nav, plan: vi.fn(), turn, think })).toEqual({ done: true, rounds: 0, single: true });
     expect(await runPlan({ goal: 'press enter', nav, plan: vi.fn(), turn: async () => ({ route: 'command', actions: [{ kind: 'key.press' }] }), think })).toEqual({ done: true, rounds: 0, single: true });
     expect(think).not.toHaveBeenCalled();
+  });
+});
+
+// ENG-5836, the owner's 03:34 call (made-up names).
+describe('what a line says to the person', () => {
+  it('drops what it tells GPT-Live: a question is its own words', () => {
+    const q = "I couldn't get to Acme Hub daily stats in Slack. Do you mean acmehub daily stats or acmehub payments?";
+    expect(personWords(planLine({ ask: q }, 'x'))).toBe(q);
+    expect(personWords(planLine({ done: true, said: 'Signups rose 12%.' }, 'x'))).toBe('Signups rose 12%.');
+    expect(personWords("That didn't work: I couldn't find it. Say that, in a few words; ask nothing.")).toBe("That didn't work: I couldn't find it.");
+    expect(personWords('Done: open Notes. 1 step ran. Say so in a few words; claim nothing beyond this.')).toBe('Done: open Notes. 1 step ran.');
+    expect(personWords('Signups rose 12% this week.')).toBe('Signups rose 12% this week.');
+  });
+});
+
+describe("another app's table for a goal that names an app (03:34: one element.toggle on Cowork's own window)", () => {
+  const GOAL = "Can you go to Slack? There's a channel called acme hub daily stats. Can you tell me the highlights of the last message";
+  const own = { given: { stage: { app: 'Cowork', window: 'Cowork', table_id: 't9', elements: [{ n: 4, role: 'checkbox', label: 'Show details' }] }, windows: [{ id: 1, app: 'Slack', title: 'general - Acme - Slack' }] } };
+  const toggle = [{ id: 't1', kind: 'element.toggle', target: { element_id: 4, table_id: 't9' } }];
+  it('names the app the goal names, among the running ones', () => {
+    expect(namedApp(GOAL, '', own.given)).toBe('Slack');
+    expect(namedApp('press enter', '', own.given)).toBe('');
+    expect(namedApp('anything', 'Notes', own.given)).toBe('Notes');
+  });
+  it('an element of that table is refused; an app step, or the same app\'s table, runs', () => {
+    expect(offTable({ goal: GOAL, app: '', given: own.given, actions: toggle })).toEqual({ kind: 'element.toggle', tableApp: 'Cowork', named: 'Slack' });
+    expect(offTable({ goal: GOAL, app: '', given: own.given, actions: [{ id: 'a', kind: 'app.open', args: { name: 'Slack' } }] })).toBeNull();
+    expect(offTable({ goal: GOAL, app: '', given: { ...own.given, stage: { ...own.given.stage, app: 'Slack' } }, actions: toggle })).toBeNull();
+    expect(offTable({ goal: 'tick the box', app: '', given: own.given, actions: toggle })).toBeNull();
+    expect(offTable({ goal: 'open the menu in chrome', app: 'Chrome', given: { stage: { app: 'Google Chrome', table_id: 't1' } }, actions: toggle })).toBeNull();
+  });
+  it('the single step never runs it, and the plan loop is told why and plans again; never "done"', async () => {
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? own : op === 'run_actions' ? { results: [{ id: 't1', status: 'done' }] } : { ok: true }));
+    const log = vi.fn();
+    const plan = vi.fn()
+      .mockResolvedValueOnce({ actions: toggle })
+      .mockResolvedValueOnce({ escalate: { reason: "I couldn't confirm I got to the slack channel" } });
+    const out = await runPlan({ goal: GOAL, nav, plan, turn: async () => ({ route: 'command', tier: 'act', actions: toggle }), log });
+    expect(nav).not.toHaveBeenCalledWith('run_actions', expect.anything());
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ intent: 'v2_refused', why: 'other_app_table', kind: 'element.toggle' }));
+    expect(plan.mock.calls[1][0].given.attempts).toEqual([expect.objectContaining({ status: 'failed', error: expect.stringMatching(/Cowork's window, not Slack/) })]);
+    expect(out.done).toBeFalsy();
+  });
+});
+
+describe('a goal that asks to be told something is never done by a command (03:34: "Done: … tell me the highlights")', () => {
+  it('a single step that ran and read nothing goes on to the plan loop, which reads and answers', async () => {
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? view : op === 'run_actions' ? { results: [{ id: 't1', status: 'done' }] } : { ok: true }));
+    const plan = vi.fn().mockResolvedValueOnce({ actions: [], said: 'Signups rose 12%; payments fell 3%.' });
+    const out = await runPlan({ goal: 'Open the stats tab and tell me the highlights', nav, plan, turn: async () => ({ route: 'command', tier: 'act', actions: [{ kind: 'key.press', args: { combo: 'cmd+2' } }] }) });
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(plan.mock.calls[0][0].given.attempts).toEqual([expect.objectContaining({ action: expect.objectContaining({ kind: 'key.press' }), status: 'done' })]);
+    expect(out).toMatchObject({ done: true, said: 'Signups rose 12%; payments fell 3%.' });
+  });
+  it('a command goal still ends at its single step', async () => {
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? view : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
+    expect(await runPlan({ goal: 'press enter', nav, plan: vi.fn(), turn: async () => ({ route: 'command', tier: 'act', actions: [{ kind: 'key.press' }] }) })).toEqual({ done: true, rounds: 0, single: true });
   });
 });

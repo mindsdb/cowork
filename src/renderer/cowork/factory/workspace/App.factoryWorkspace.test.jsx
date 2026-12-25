@@ -1591,6 +1591,41 @@ describe('Factory\'s Projects page', { timeout: 30_000 }, () => {
     expect(await switcher(general.name)).toBeVisible();
   });
 
+  it.each([
+    ['working', 'working', true], ['idle', 'idle', true], ['stopped', 'stopped', false], ['done', 'ended', false],
+  ])('says in the confirm whether the delete stops the coordinator (%s)', async (state, group, says) => {
+    const listed = fourGroups();
+    listed.sessions.push(agent('coord', null, { name: 'coord-other-id', flow_agent: 'coordinator', project_id: other.id, state, group }));
+    spies.inboxState = listed;
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    await user.click(within(cardOf(page, other.name)).getByRole('button', { name: /project (menu|actions)|more/i }));
+    await user.click(await screen.findByText(/^Delete/));
+    const dialog = await screen.findByRole('dialog', { name: /^Delete project/ });
+    const sentence = within(dialog).queryByText("This project's coordinator is running. Deleting the project stops it.");
+    if (says) expect(sentence).toBeVisible();
+    else expect(sentence).toBeNull();
+  });
+
+  it('takes the deleted project\'s coordinator off the Agents list at once, before the sidecar\'s next state', async () => {
+    const listed = fourGroups();
+    listed.sessions.push(
+      agent('coord', null, { name: 'coord-other-id', flow_agent: 'coordinator', project_id: other.id, launched_at: minutesAgo(30) }),
+      agent('coord-kept', null, { name: 'coord-general-id', flow_agent: 'coordinator', project_id: general.id, launched_at: minutesAgo(30) }),
+    );
+    spies.inboxState = listed;
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    await user.click(within(cardOf(page, other.name)).getByRole('button', { name: /project (menu|actions)|more/i }));
+    await user.click(await screen.findByText(/^Delete/));
+    spies.fetchProjects.mockResolvedValue([general]);
+    await user.click(await screen.findByRole('button', { name: 'Delete project' }));
+    await waitFor(() => expect(within(page).queryByText(other.name)).toBeNull());
+    await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
+    const pinned = await screen.findByRole('list', { name: 'Coordinator' });
+    expect([...pinned.querySelectorAll('[data-session-id]')].map(row => row.dataset.sessionId)).toEqual(['coord-kept']);
+  });
+
   it('makes a clicked card\'s project Factory\'s own, and stays on the page', async () => {
     const user = userEvent.setup();
     const page = await openProjects(user);

@@ -20,7 +20,7 @@ class Stream extends EventTarget {
   constructor(readonly url: string) { super(); Stream.instances.push(this); }
 }
 beforeEach(() => { Stream.instances = []; vi.stubGlobal('EventSource', Stream); });
-afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const page: PageSummary = {
@@ -32,11 +32,14 @@ const page: PageSummary = {
 const inTrash: PageSummary = { ...page, trashed_at: '2026-12-05T10:00:00Z' };
 
 /* A sidecar whose list reads each wait until the test answers them, in the
-   order they started, and whose Delete answers `deleteStatus`. */
+   order they started, whose Delete answers `deleteStatus`, and whose Linear
+   retries each answer as `retry` does. */
 function sidecar() {
   const state = {
     reads: [] as ((rows: PageSummary[]) => void)[],
     deleteStatus: 204,
+    retried: [] as string[],
+    retry: async () => json({}),
   };
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
     const { pathname } = new URL(url);
@@ -45,6 +48,10 @@ function sidecar() {
       return new Promise<Response>(resolve => { state.reads.push(rows => resolve(json({ pages: rows }))); });
     }
     if (options.method === 'DELETE') return new Response(null, { status: state.deleteStatus });
+    if (pathname.endsWith('/retry')) {
+      state.retried.push(pathname.replace('/api/v1/factory', ''));
+      return state.retry();
+    }
     return folderLevelAnswer([], url) ?? json({}, 404);
   });
   return state;
@@ -100,6 +107,62 @@ it('puts a failed move back until a fresh read lands, and reads a 404 as the mov
   expect(result.current.moving.size).toBe(0);
   await answer(state, 3, [inTrash]);
   expect(ids(result.current.trash)).toEqual(['p1']);
+});
+
+it('holds a Linear retry through a list read that started before its answer, and sends no second one meanwhile', async () => {
+  const state = sidecar();
+  let answerRetry!: () => void;
+  state.retry = () => new Promise(resolve => { answerRetry = () => resolve(json({})); });
+  const { result } = renderHook(() => useLibraryPages('auth', true));
+  await answer(state, 1, [page]);
+  expect(result.current.retryOf('p1')).toEqual({ busy: false, failure: null });
+  act(() => { void result.current.retrySync(page); void result.current.retrySync(page); });
+  expect(result.current.retryOf('p1').busy).toBe(true);
+  expect(result.current.retryOf('p2').busy).toBe(false);
+  await waitFor(() => expect(state.retried).toEqual(['/library/pages/p1/linear-sync/retry']));
+  /* A stream frame starts a read that can't see what the retry did. */
+  act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+  await waitFor(() => expect(state.reads).toHaveLength(2));
+  await act(async () => { answerRetry(); });
+  await answer(state, 2, [page]);
+  expect(result.current.retryOf('p1').busy).toBe(true);
+  /* The read that the retry asked for runs next, and the row takes its word. */
+  await answer(state, 3, [page]);
+  expect(result.current.retryOf('p1')).toEqual({ busy: false, failure: null });
+  expect(state.retried).toHaveLength(1);
+});
+
+it('says why a Linear retry failed for ten seconds, whatever a list read brings', async () => {
+  const state = sidecar();
+  state.retry = async () => { throw new TypeError('Failed to fetch'); };
+  const { result, unmount } = renderHook(() => useLibraryPages('auth', true));
+  await answer(state, 1, [page]);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  await act(async () => { await result.current.retrySync(page); });
+  const failed = { busy: false, failure: { key: 'linearUpload.readError', image: null } };
+  expect(result.current.retryOf('p1')).toEqual(failed);
+  await act(async () => { state.reads[1]([page]); });
+  act(() => { vi.advanceTimersByTime(9_000); });
+  expect(result.current.listRead).toBe(2);
+  expect(result.current.retryOf('p1')).toEqual(failed);
+  act(() => { vi.advanceTimersByTime(1_000); });
+  expect(result.current.retryOf('p1')).toEqual({ busy: false, failure: null });
+  /* A list that closes meanwhile leaves no timer behind. */
+  await act(async () => { await result.current.retrySync(page); });
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('retries a findings document through its work item, and names its failure as the findings line does', async () => {
+  const state = sidecar();
+  state.retry = async () => json({ detail: 'document_unavailable' }, 409);
+  const findings = { ...page, work_item_id: 'wi-1', is_findings_document: true };
+  const { result } = renderHook(() => useLibraryPages('auth', true));
+  await answer(state, 1, [findings]);
+  await act(async () => { await result.current.retrySync(findings); });
+  expect(state.retried).toEqual(['/work-items/wi-1/findings-sync/retry']);
+  expect(result.current.retryOf('p1').failure).toEqual({ key: 'findingsSync.documentUnavailable', image: null });
 });
 
 it('keeps the listing the search keys on until a list read lands, whatever the moves show', async () => {

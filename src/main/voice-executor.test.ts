@@ -1,6 +1,6 @@
 // The executor's evals are E1 and E3 (tests/voice-computer); these are its unit checks.
 import { describe, expect, it, vi } from 'vitest';
-import { actionFits, chunked, createExecutor, elementOf, executorCapabilities, helperCommands, HELPER_KINDS, PAGE_TICKS, quickSwitcherKeys, safePointsFor, TYPE_CHUNK } from './voice-executor';
+import { actionFits, chunked, createExecutor, elementOf, executorCapabilities, helperCommands, HELPER_KINDS, PAGE_TICKS, quickSwitcherKeys, safePointsFor, SCROLL_PX_PER_LINE, TYPE_CHUNK } from './voice-executor';
 import { MAIN_KINDS, mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 import type { WorldSnapshot } from './voice-world';
@@ -33,10 +33,27 @@ describe('actionFits', () => {
     expect(actionFits(press, p, world({ front: { ...p.front!, app: 'Terminal', window_id: 12 } }))).toMatch(/Terminal/);
     expect(actionFits(press, p, world({ front: { ...p.front!, window_id: 99 } }))).toMatch(/another window/);
     expect(actionFits(press, p, world({ front: { ...p.front!, window_title: 'News' } }))).toMatch(/something else/);
+    // The owner's simple-mode call: Slack's unread badge moved while the step waited; the same page still shows.
+    const slack = world({ front: { ...p.front!, window_title: 'acmehub (Channel) - Northwind - 5 new items - Slack' } });
+    expect(actionFits(press, slack, world({ front: { ...p.front!, window_title: 'acmehub (Channel) - Northwind - 6 new items - Slack' } }))).toBeNull();
+    expect(actionFits(press, slack, world({ front: { ...p.front!, window_title: 'dana-example (DM) - Northwind - 6 new items - Slack' } }))).toMatch(/something else/);
     expect(actionFits(press, p, world({ windows: [{ ...p.windows[0], id: 50 }] }))).toMatch(/closed/);
     expect(actionFits(act('key.press', { target: { app: 'TextEdit' } }), p, p)).toMatch(/not TextEdit/);
     // Main's kinds bring their app up themselves.
     expect(actionFits(act('window.move', { target: { app: 'TextEdit' } }), p, p)).toBeNull();
+  });
+  it('a key press goes to the window by id whatever its title says; a terminal title is never its content', () => {
+    // The owner's call: Return in Terminal failed as stale_target, the program in it rewrote the window title.
+    const term = world({ front: { app: 'Terminal', pid: 662, own: false, window_id: 11, window_title: 'demo — ⠋ thinking — 80×24' } });
+    const spun = world({ front: { ...term.front!, window_title: 'demo — ⠙ working — 80×24' } });
+    const ret = act('helper.commands', { args: { commands: [{ op: 'press', keys: ['return'] }] }, target: { window_id: 11 } });
+    expect(actionFits(ret, term, spun)).toBeNull();
+    expect(actionFits(act('key.press', { args: { combo: 'return' }, target: { window_id: 11 } }), world(), world({ front: { ...world().front!, window_title: 'News' } }))).toBeNull();
+    // A terminal's element steps too; another window or app still stops it.
+    expect(actionFits(act('helper.commands', { args: { commands: [{ op: 'el_press', n: 4 }] }, target: { window_id: 11 } }), term, spun)).toBeNull();
+    expect(actionFits(ret, term, world({ front: { ...term.front!, window_id: 99 } }))).toMatch(/another window/);
+    // An element step elsewhere still reads a new page as changed.
+    expect(actionFits(act('helper.commands', { args: { commands: [{ op: 'el_press', n: 4 }] }, target: { window_id: 11 } }), world(), world({ front: { ...world().front!, window_title: 'News' } }))).toMatch(/something else/);
   });
   it("between its own commands, only the person's changes count", () => {
     const p = world();
@@ -57,14 +74,17 @@ describe('helperCommands', () => {
     expect(helperCommands(act('pointer.click', { target: { element_id: 2 }, args: { count: 2 } }))).toBeNull();
     expect(helperCommands(act('pointer.drag', { args: { from: { x: 1, y: 2 }, to: { x: 3, y: 4 } } }))).toEqual([{ op: 'drag', x1: 1, y1: 2, x2: 3, y2: 4 }]);
     // The amount is pages (draft.10's gather loop pages with 1); none is a nudge.
-    expect(helperCommands(act('pointer.scroll', { args: { direction: 'down', amount: 1 } }))).toEqual([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: -PAGE_TICKS }]);
-    expect(helperCommands(act('pointer.scroll', { args: { direction: 'up' } }))).toEqual([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: 3 }]);
-    expect(helperCommands(act('pointer.scroll', { args: { direction: 'up', amount: 500 } }))?.[0]).toMatchObject({ dy: 600 });
+    // The helper's pixels, positive down: a page is PAGE_TICKS wheel lines of 40 px (it scrolled one line up before).
+    expect(helperCommands(act('pointer.scroll', { args: { direction: 'down', amount: 1 } }))).toEqual([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: PAGE_TICKS * SCROLL_PX_PER_LINE }]);
+    expect(helperCommands(act('pointer.scroll', { args: { direction: 'up' } }))).toEqual([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: -3 * SCROLL_PX_PER_LINE }]);
+    expect(helperCommands(act('pointer.scroll', { args: { direction: 'up', amount: 500 } }))?.[0]).toMatchObject({ dy: -600 * SCROLL_PX_PER_LINE });
+    expect(helperCommands(act('pointer.scroll', { args: { direction: 'right', amount: 1 } }))?.[0]).toMatchObject({ dx: PAGE_TICKS * SCROLL_PX_PER_LINE, dy: 0 });
     expect(helperCommands(act('key.press', { args: { combo: 'cmd+a' } }), { win: true })).toEqual([{ op: 'press', keys: ['ctrl', 'a'] }]);
     expect(helperCommands(act('key.shortcut', { args: { name: 'nope' } }))).toBeNull();
     expect(helperCommands(act('element.set', { args: { text: 'x' } }), { n: 3 })).toEqual([{ op: 'el_focus', n: 3 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 3, text: 'x' }]);
     expect(helperCommands(act('element.clear'), { n: 3 })?.at(-1)).toEqual({ op: 'press', keys: ['delete'] });
     expect(helperCommands(act('app.open', { target: { app: 'TextEdit' } }))).toEqual([{ op: 'open', target: 'TextEdit' }]);
+    expect(helperCommands(act('app.open', { args: { name: 'Ledger Lab' } }))).toEqual([{ op: 'open', target: 'Ledger Lab' }]);
     expect(helperCommands(act('app.quit'), { win: true })).toBeNull();
     expect(helperCommands(act('window.move'))).toBeNull();
   });
@@ -147,7 +167,7 @@ describe('capabilities (draft.11)', () => {
   it('lists every kind the executor really runs, and every key name', () => {
     const caps = executorCapabilities(MAIN_KINDS);
     const okFn = () => vi.fn(async () => ({ ok: true }));
-    const nav = { bringToFront: okFn(), goToWindow: okFn(), windowStep: okFn(), menuPath: okFn(), tabTo: okFn(), tabs: okFn(), selectOption: okFn(), desktop: okFn(), focusBack: okFn(), clipboard: okFn(), observe: okFn(), screen: okFn(), look: okFn() } as unknown as MainKindNav;
+    const nav = { bringToFront: okFn(), goToWindow: okFn(), windowStep: okFn(), carryWindow: okFn(), menuPath: okFn(), tabTo: okFn(), tabs: okFn(), selectOption: okFn(), desktop: okFn(), focusBack: okFn(), clipboard: okFn(), observe: okFn(), screen: okFn(), look: okFn(), system: { volume: okFn(), screenshot: okFn() } } as unknown as MainKindNav;
     for (const kind of MAIN_KINDS) expect(mainKind(nav, { id: 'a', lane: 'fg', kind, target: { element_id: 1, app: 'X' }, args: { path: ['A'], n: 1 } }), kind).not.toBeNull();
     for (const kind of HELPER_KINDS) expect(caps.kinds).toContain(kind);
     for (const name of caps.keys) expect(helperCommands({ id: 'k', lane: 'fg', kind: 'key.shortcut', args: { name }, target: { app: 'Slack' } }), name).not.toBeNull();

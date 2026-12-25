@@ -105,7 +105,6 @@ export const EXCEPTIONS = [
   { name: 'quick-edit-card-tag', files: [GLOBALS], reason: 'A copy of Badge: "Undone" on a quick edit in the chat.' },
   { name: 'factory-ask__auto-tag', files: [ASK_CARDS], reason: 'A copy of Badge: "Waits on you" on an ask card.' },
   { name: 'factory-answer__chip', files: [ASK_CARDS], reason: "A copy of Badge: the answer an ask got, in the answer's tone." },
-  { name: 'library-findings-sync__chip', files: [`${COWORK}/factory/library/findings-sync.css`], reason: "A copy of Badge's chip, with a fill: whether a findings document syncs to Linear." },
   // Controls and labels the shared parts don't draw.
   {
     name: 'meta-pill',

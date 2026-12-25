@@ -14,7 +14,9 @@ const onOpenTerminal = vi.fn();
 const list = (asks: FactoryAsk[], layout: 'cards' | 'rows' = 'cards', revealedAsk?: FactoryAsk) => <FactoryAskCards asks={asks} layout={layout}
   revealedAsk={revealedAsk} workItemTitle={() => 'Login flake'} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
 const QUESTION = 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?';
-const AGENT_LINE = 'Build finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.';
+const UNREPORTED = 'No test run was reported.';
+const WAITS = 'Nothing reaches GitHub until you allow it.';
+const OPEN_UNREPORTED = `${UNREPORTED} ${WAITS}`;
 /* The Depends-On line the sidecar adds after a body, when the PR in merge_after is public. */
 const TAIL = '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12';
 /* An element whose whole text reads `text`, line breaks included. */
@@ -26,7 +28,14 @@ const BODY_PARAGRAPHS = DRAFT_PR.body.split('\n\n');
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('a draft PR card', () => {
-  it('asks to push the branch and open the PR, with its title, its whole body and the agent that asks', () => {
+  it('never claims the tests pass when the requesting agent reports two failures', () => {
+    const report = { ...DRAFT_PR, test_result: { status: 'failed', failed_count: 2 } as const };
+    render(list([draftPrAsk('draft', {}, report)]));
+    expect(screen.getByRole('article')).not.toHaveTextContent(/the tests pass/i);
+    expect(screen.getByRole('article')).toHaveTextContent('Build reports that 2 tests failed.');
+  });
+
+  it('shows the whole PR and leaves the outcome unknown when only the body says a test passed', () => {
     render(list([draftPrAsk('draft')]));
     const card = screen.getByRole('article');
     const question = screen.getByText(whole('H3', QUESTION));
@@ -34,7 +43,7 @@ describe('a draft PR card', () => {
     expect(screen.getByText('Fix the flaky login test')).toBeVisible();
     expect(card.querySelector('.factory-ask__pr-body')).toBeVisible();
     expect(paragraphsOf(card)).toEqual(BODY_PARAGRAPHS);
-    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(screen.getByText(OPEN_UNREPORTED)).toBeVisible();
     expect(screen.queryByText(/^Merges after/)).toBeNull();
     /* The open card draws no who-line, and nothing folds it. */
     expect(card.querySelector('.factory-ask__line')).toBeNull();
@@ -46,9 +55,37 @@ describe('a draft PR card', () => {
     expect(card).toHaveClass('factory-ask--draft-pr');
   });
 
-  it.each([['review', 'Review'], ['debug', 'Debug']] as const)("names %s as the agent that asks", (agent, name) => {
-    render(list([draftPrAsk('draft', {}, { agent })]));
-    expect(screen.getByText(`${name} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.`)).toBeVisible();
+  it.each([
+    ['review', 'passed', 'Review reports that the tests passed.'],
+    ['debug', 'not_run', 'Debug reports that no tests ran.'],
+  ] as const)('attributes the %s report to the requesting agent', (agent, status, report) => {
+    render(list([draftPrAsk('draft', {}, { agent, test_result: { status } })]));
+    const line = screen.getByText(`${report} ${WAITS}`);
+    expect(line).toBeVisible();
+    expect(line.querySelector('strong')).toBeNull();
+    expect(line).not.toHaveTextContent(UNREPORTED);
+  });
+
+  it('highlights just the failure report and keeps results separate for each repository', () => {
+    const server = draftPrAsk('server', {}, { repo: 'mindsdb/cowork-server', test_result: { status: 'failed', failed_count: 1 } });
+    render(list([server, draftPrAsk('desktop')]));
+    const report = screen.getByText('Build reports that 1 test failed.');
+    expect(report).toHaveClass('factory-ask__test-failure');
+    expect(report.closest('article')).toHaveTextContent('on mindsdb/cowork-server into staging');
+    expect(report.parentElement).toHaveTextContent(`Build reports that 1 test failed. ${WAITS}`);
+    expect(screen.getByText(OPEN_UNREPORTED).closest('article')).toHaveTextContent('on mindsdb/cowork into staging');
+  });
+
+  it('uses the window language for the agent, failure count and approval reminder', async () => {
+    await act(() => changeLocale('de'));
+    try {
+      render(list([draftPrAsk('draft', {}, { agent: 'review', test_result: { status: 'failed', failed_count: 2 } })]));
+      expect(screen.getByRole('article')).toHaveTextContent(
+        'Laut „Prüfung“ sind 2 Tests fehlgeschlagen. Nichts erreicht GitHub, bevor Sie es erlauben.',
+      );
+    } finally {
+      await act(() => changeLocale('en'));
+    }
   });
 
   it('names the PRs that merge first', () => {
@@ -59,7 +96,7 @@ describe('a draft PR card', () => {
   it('shows no body line for an empty body', () => {
     const { container } = render(list([draftPrAsk('draft', {}, { body: '' })]));
     expect(container.querySelector('.factory-ask__pr-body')).toBeNull();
-    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(screen.getByText(OPEN_UNREPORTED)).toBeVisible();
   });
 
   it('shows the body as GitHub gets it, with the Depends-On lines the sidecar adds under it', () => {
@@ -85,7 +122,7 @@ describe('a draft PR card', () => {
     const { container } = render(list([draftPrAsk('draft', { source, grant: DRAFT_PR_GRANT })]));
     expect(screen.getByText(whole('H3', QUESTION))).toBeVisible();
     expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
-    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(screen.getByText(OPEN_UNREPORTED)).toBeVisible();
     expect(container.querySelector('.code-decision-tray__detail')).toBeNull();
     expect(screen.queryByText('mcp__cowork__pr_create_draft')).toBeNull();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
@@ -101,7 +138,7 @@ describe('a draft PR card', () => {
     ['Allow once', { decision: 'allow_once' }],
     ['Deny', { decision: 'deny' }],
   ] as const)('sends only the decision from %s, with no rule and no note', async (button, body) => {
-    render(list([draftPrAsk('draft')]));
+    render(list([draftPrAsk('draft', {}, { test_result: { status: 'failed', failed_count: 3 } })]));
     await userEvent.click(screen.getByRole('button', { name: button }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', body);
   });
@@ -142,7 +179,7 @@ describe('a draft PR card', () => {
       grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } })], 'rows'));
     expect(container.querySelector('.factory-ask__pr-body')).toBeVisible();
     expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
-    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(screen.getByText(OPEN_UNREPORTED)).toBeVisible();
     expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(2);
     /* The permission is the rows' one row; the draft PR card stands above them. */
     const rows = screen.getByRole('region', { name: '1 needs you' });
@@ -204,18 +241,18 @@ describe('a draft PR card', () => {
     const answer = details.getByRole('textbox', { name: 'Your answer' });
     await userEvent.type(answer, 'Both together');
     rerender(list([question, draftPrAsk('draft')], 'rows'));
-    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(screen.getByText(OPEN_UNREPORTED)).toBeVisible();
     expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Your answer' })).toBe(answer);
     expect(answer).toHaveValue('Both together');
     rerender(list([question], 'rows'));
-    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+    expect(screen.queryByText(OPEN_UNREPORTED)).toBeNull();
     expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Your answer' })).toBe(answer);
     expect(answer).toHaveValue('Both together');
   });
 
   it('leaves the rows for the History once answered', () => {
     render(list([draftPrAsk('draft', { state: 'answered', decision: 'allow_once', answered_at: '2026-12-02T11:05:00Z' })], 'rows'));
-    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+    expect(screen.queryByText(OPEN_UNREPORTED)).toBeNull();
     expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
 
@@ -223,7 +260,10 @@ describe('a draft PR card', () => {
     ['allow_once', 'Allowed once by you'],
     ['deny', 'Denied by you'],
   ])('reads %s once answered, with its PR still showing and no buttons', (decision, state) => {
-    const { container } = render(list([draftPrAsk('draft', { state: 'answered', decision, work_item_id: '12' })]));
+    const { container } = render(list([draftPrAsk('draft', { state: 'answered', decision, work_item_id: '12' },
+      { test_result: { status: 'passed' } })]));
+    expect(screen.getByText('Build reports that the tests passed.')).toBeVisible();
+    expect(container).not.toHaveTextContent(WAITS);
     expect(screen.getByText(`Build · Login flake · ${state}`)).toBeVisible();
     expect(container.querySelector('.factory-ask__pr-body')).toBeVisible();
     expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
@@ -251,7 +291,8 @@ describe('an allowed draft PR that opened no PR', () => {
       + ' mindsdb yourself.',
   };
   const failed = (missing: DraftPrMissing | null, reason = REASON) => draftPrAsk('draft', { state: 'answered', decision: 'allow_once',
-    answered_at: '2026-12-02T11:05:00Z', closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT }, { failure: { missing, reason } });
+    answered_at: '2026-12-02T11:05:00Z', closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT },
+    { test_result: { status: 'failed', failed_count: 2 }, failure: { missing, reason } });
   const historyRow = (shown: FactoryAsk) => render(<div role="list"><FactoryAskCard layout="history" ask={shown} onAnswer={onAnswer}
     onOpenTerminal={onOpenTerminal} announce={false} /></div>);
   const noteOf = () => screen.getByRole('listitem').querySelector('.factory-answer__note');
@@ -266,7 +307,7 @@ describe('an allowed draft PR that opened no PR', () => {
     expect(noteOf()?.textContent).toBe(REASON);
   });
 
-  it('keeps the line breaks of a long reason in the row, and shows it once in full in Details, in place of the agent line', async () => {
+  it('keeps the GitHub failure separate from the reported test failures in Details', async () => {
     const reason = 'GitHub refused the push of jdoe/ENG-123-login-flake.\nremote: error: GH013: Repository rule violations found.'
       + '\nremote: - Changes must be made through a pull request.';
     historyRow(failed(null, reason));
@@ -277,7 +318,8 @@ describe('an allowed draft PR that opened no PR', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('note')).toHaveClass('factory-ask__pr-failure');
     expect(within(dialog).getByRole('note').textContent).toBe(reason);
-    expect(within(dialog).queryByText(AGENT_LINE)).toBeNull();
+    expect(within(dialog).getByText('Build reports that 2 tests failed.')).toBeVisible();
+    expect(dialog).not.toHaveTextContent(WAITS);
     expect(dialog.querySelector('.factory-answer__note')).toBeNull();
   });
 });
@@ -298,7 +340,7 @@ describe('a draft PR ask in the History', () => {
   });
 
   /* D-DraftPR-Answered: Details opens the answered request's read-only
-     card, with the PR's title, its whole body, the agent's line and the
+     card, with the PR's title, its whole body, the test results and the
      answer's chip, though nothing failed. */
   it("opens the request's read-only card from Details, with its body and the answer's chip", async () => {
     row();
@@ -310,7 +352,8 @@ describe('a draft PR ask in the History', () => {
     const card = dialog.querySelector('.factory-ask--history')!;
     expect(within(card as HTMLElement).getByText(DRAFT_PR.title)).toHaveClass('factory-ask__pr-title');
     expect(paragraphsOf(card)).toEqual(BODY_PARAGRAPHS);
-    expect(within(card as HTMLElement).getByText(AGENT_LINE)).toBeVisible();
+    expect(within(card as HTMLElement).getByText(UNREPORTED)).toBeVisible();
+    expect(card).not.toHaveTextContent(WAITS);
     expect(card.querySelector('.factory-answer__footer .factory-answer__chip')).toHaveTextContent(chip!);
     /* It is read only: nothing in it answers the request again. */
     for (const name of ['Deny', 'Allow once']) expect(within(dialog).queryByRole('button', { name })).toBeNull();

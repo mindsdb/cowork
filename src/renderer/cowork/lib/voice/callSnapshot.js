@@ -37,7 +37,7 @@ export function taskSnapshot(state, now = Date.now()) {
 export const LOOKING_TASK = { status: 'running', action: 'look', target: '', note: '' };
 export const lookingTask = (app) => (typeof app === 'string' && app ? { ...LOOKING_TASK, target: app.slice(0, 80) } : LOOKING_TASK);
 
-export function callSnapshot(call, handsFree = false, task = null, agentName = '', detail = '') {
+export function callSnapshot(call, handsFree = false, task = null, agentName = '', detail = '', pending = false) {
   const meters = call?.meters?.current || {};
   return {
     phase: PHASES.has(call?.phase) ? call.phase : 'idle',
@@ -54,5 +54,7 @@ export function callSnapshot(call, handsFree = false, task = null, agentName = '
     agentName: String(agentName || ''),
     // A long answer, shown whole while it was said in short.
     detail: String(detail || '').slice(0, 2000),
+    // Voice work still pending, with or without the call: Esc twice stops it (main arms the helper).
+    pending: Boolean(pending),
   };
 }

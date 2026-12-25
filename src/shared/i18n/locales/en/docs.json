@@ -171,6 +171,13 @@
       "ask": "Ask the agent to write…"
     }
   },
+  "blocks": {
+    "title": "Blocks",
+    "checklist": "Checklist",
+    "codeBlock": "Code block",
+    "placeholder": "Type to filter blocks",
+    "footer": "↑↓ to choose · ↵ to add · Esc to close. The Markdown on the right starts the same block."
+  },
   "tone": {
     "info": "Info",
     "success": "Success",

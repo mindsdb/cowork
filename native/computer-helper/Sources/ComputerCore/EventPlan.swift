@@ -37,6 +37,9 @@ public struct OSEvent: Equatable, Sendable {
 
 public enum EventPlanner {
     public static let scrollPxPerLine = 40
+    /// How long the pointer rests where it moved before a press or a scroll, and how long a press is held.
+    public static let pointerSettleMs = 80
+    public static let pressHoldMs = 25
     /// CGEventKeyboardSetUnicodeString takes up to 20 UTF-16 units.
     public static let typeChunk = 20
     public static let dragSteps = 8
@@ -74,9 +77,12 @@ public enum EventPlanner {
         case .move(let x, let y):
             return [OSEvent(.mouseMove, x: x, y: y)]
         case .click(let x, let y, let button, let count):
-            var evs = [OSEvent(.mouseMove, x: x, y: y)]
+            // The pointer arrives and the app sees it there before the press, and the press is held a moment:
+            // a browser took a middle click posted all at once as nothing (live eval: no tab opened).
+            var evs = [OSEvent(.mouseMove, x: x, y: y), OSEvent(.sleep, ms: pointerSettleMs)]
             for n in 1...max(1, count) {
                 evs.append(OSEvent(.mouseDown, x: x, y: y, button: button, clickState: n))
+                evs.append(OSEvent(.sleep, ms: pressHoldMs))
                 evs.append(OSEvent(.mouseUp, x: x, y: y, button: button, clickState: n))
             }
             return evs
@@ -90,7 +96,7 @@ public enum EventPlanner {
             evs.append(OSEvent(.mouseUp, x: bx, y: by))
             return evs
         case .scroll(let x, let y, let dx, let dy):
-            return [OSEvent(.mouseMove, x: x, y: y), OSEvent(.scroll, x: x, y: y, dx: lines(dx), dy: lines(dy))]
+            return [OSEvent(.mouseMove, x: x, y: y), OSEvent(.sleep, ms: pointerSettleMs), OSEvent(.scroll, x: x, y: y, dx: lines(dx), dy: lines(dy))]
         case .type(let text):
             return chunks(text).map { OSEvent(.unicode, text: $0) }
         case .press(let keys):

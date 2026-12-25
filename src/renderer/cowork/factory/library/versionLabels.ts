@@ -14,6 +14,13 @@ export function clockTime(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
+/* When something happened: "2 min ago" within the hour, else its day and time. `t` reads factoryLibrary. */
+export function timeAgo(t: Translate, time: string, now: number, locale: string): string {
+  const elapsed = now - Date.parse(time);
+  if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
+  return dayLabel(time, now, locale);
+}
+
 export interface VersionLabels {
   /* Who saved the version: the page's agent or another agent, "You", or "Your editor". */
   who: (version: PageVersion) => string;
@@ -79,11 +86,7 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
     }
     return version.summary;
   }
-  function at(time: string, now: number): string {
-    const elapsed = now - Date.parse(time);
-    if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
-    return dayLabel(time, now, currentLocale());
-  }
+  const at = (time: string, now: number) => timeAgo(t, time, now, currentLocale());
   return {
     who,
     detail,

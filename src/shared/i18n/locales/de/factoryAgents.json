@@ -234,7 +234,7 @@
   "stopAll": {
     "action": "Alle pausieren",
     "title": "Alle Agenten pausieren?",
-    "body": "Jeder arbeitende Agent, auch der Koordinator, schreibt eine Notiz zum aktuellen Stand und pausiert dann. Inaktive Agenten stoppen, wie sie sind. Wenn Sie einen Agenten fortsetzen, kommt zuerst der Koordinator zurück.",
+    "body": "Jeder arbeitende Agent, auch der Koordinator, schreibt eine Notiz zum aktuellen Stand und pausiert dann. Inaktive Agenten stoppen, wie sie sind. Offene Freigabeanfragen bleiben im Posteingang. Wenn Sie einen Agenten fortsetzen, kommt zuerst der Koordinator zurück.",
     "stopNowCaption": "Stoppt jeden Agenten sofort, ohne die Notizen. Ein Agent, der bereits pausiert wird, schreibt seine Notiz noch fertig.",
     "failed": "Cowork konnte die Agenten nicht pausieren. Versuchen Sie es erneut.",
     "stopFailed": "Cowork konnte die Agenten nicht stoppen. Versuchen Sie es erneut."

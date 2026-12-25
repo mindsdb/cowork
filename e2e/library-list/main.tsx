@@ -14,6 +14,8 @@
    `?images=1` adds the board's image files to the `?folder=1` folder.
    `?missing=1` marks every page from the folder as missing its file, as when
    the folder moves away.
+   `?sync=1` adds a page in each state of the Linear sync, and a reminded one.
+   A retry syncs its page.
    `window.listOneMorePage()` lists one more finding and tells the open
    streams, as after an agent writes one.
    body[data-ready] is set once the rows show, or the load error does. The
@@ -26,6 +28,7 @@ import { createRoot } from 'react-dom/client';
 import { FactoryLibrary } from '../../src/renderer/cowork/factory/library/FactoryLibrary';
 import { defaultPreferences, type PageKind, type PageSummary } from '../../src/renderer/cowork/factory/library/pages';
 import { folderLevelAnswer, leftForFolderTree } from '../../src/renderer/cowork/factory/library/folderTreeFixtures';
+import type { PageSyncSummary } from '../../src/shared/library-linear';
 import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
 import { WorkItemOpenerProvider } from '../../src/renderer/cowork/factory/inbox/workItemOpener';
 import { changeLocale } from '../../src/renderer/lib/i18n';
@@ -70,6 +73,24 @@ const PAGES: PageSummary[] = [
     { read_at: TODAY, remind_later: { until: new Date(2030, 8, 30, 12, 0).toISOString() } }),
   page('Ask about the session store again', 'answer', null,
     { read_at: TODAY, remind_later: { until: new Date(2030, 4, 1, 9, 0).toISOString() } }),
+];
+
+const SYNCED: PageSyncSummary = {
+  state: 'synced', last_synced_at: new Date(Date.now() - 2 * 60_000).toISOString(), error: null, error_image: null,
+};
+const FAILED: PageSyncSummary = { ...SYNCED, state: 'unavailable', error: 'image_upload_failed', error_image: 'images/backoff.png' };
+/* A page in each state of the Linear sync, and the reminders view's page with a badge. */
+const syncPages = (): PageSummary[] => [
+  page('Session store', 'source', null, { read_at: TODAY, linear_sync: SYNCED }),
+  page('Retry policy', 'source', null, { read_at: TODAY, updated_at: MONDAY, linear_sync: FAILED }),
+  page('Export format', 'plan', SYNC, { read_at: TODAY, linear_sync: { ...SYNCED, state: 'pending' } }),
+  page('Auth flow', 'source', null, { linear_sync: { ...SYNCED, state: 'stopped' } }),
+  page('Rate limits', 'source', null, { read_at: TODAY, linear_sync: { ...SYNCED, state: 'needs_consent' } }),
+  page('Caching', 'source', null, { read_at: TODAY, linear_sync: { ...SYNCED, state: 'conflict' } }),
+  page('Findings for the sync job', 'findings', SYNC,
+    { is_findings_document: true, linear_sync: { ...SYNCED, state: 'unavailable', error: 'document_unavailable' } }),
+  page('Read the backoff notes again', 'source', null,
+    { read_at: TODAY, linear_sync: FAILED, remind_later: { until: new Date(2030, 8, 30, 12, 0).toISOString() } }),
 ];
 
 /* A file the listing found in the project's Library folder: read, with no
@@ -142,7 +163,7 @@ const generated = Number(params.get('n'));
 /* With the folder, its README and Log stand in for Cowork's project notes. */
 const LISTED = params.get('notes') === '1' ? notesPages() : generated > 0 ? generatedPages(generated)
   : params.get('folder') === '1' ? [...PAGES.filter(row => row.kind !== 'readme' && row.kind !== 'context'), ...FOLDER_PAGES]
-  : PAGES;
+  : params.get('sync') === '1' ? [...PAGES, ...syncPages()] : PAGES;
 
 /* The stream opens and stays quiet, as a live sidecar's does between writes. */
 const streams = new Set<QuietStream>();
@@ -166,6 +187,11 @@ window.fetch = async (input, init) => {
   if (!url.pathname.includes('/factory/')) return realFetch(input, init);
   const answer = linear && await linear(url, init);
   if (answer) return answer;
+  const retried = url.pathname.match(/\/pages\/([^/]+)\/linear-sync\/retry$/)?.[1];
+  if (retried) {
+    for (const row of LISTED) if (row.page_id === retried) row.linear_sync = SYNCED;
+    return Response.json({});
+  }
   if (url.pathname.endsWith('/state')) return Response.json({ epoch: 1, as_of_seq: 1 });
   if (url.pathname.endsWith('/preferences')) {
     if (init?.method === 'PATCH') Object.assign(preferences, JSON.parse(String(init.body)));

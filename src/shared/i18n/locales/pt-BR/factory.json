@@ -516,7 +516,13 @@
     "draftPr": {
       "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
       "mergesAfter": "É mesclado depois de {prs}",
-      "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir.",
+      "tests": {
+        "unreported": "Nenhuma execução de testes foi relatada.",
+        "passed": "Segundo {agent}, os testes passaram.",
+        "not_run": "Segundo {agent}, nenhum teste foi executado.",
+        "failed": "Segundo {agent}, {count, plural, one {# teste falhou} other {# testes falharam}}."
+      },
+      "waits": "Nada chega ao GitHub até você permitir.",
       "failed": {
         "connection": "Nenhum PR aberto: {repo} não tem nenhuma conexão com o GitHub. Escolha uma nas Configurações do projeto.",
         "sign_in": "Nenhum PR aberto: o GitHub não aceita mais a conexão com o GitHub deste projeto. Reconecte o GitHub em {page}.",

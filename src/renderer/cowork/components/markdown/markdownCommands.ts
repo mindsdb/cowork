@@ -297,7 +297,8 @@ export function linkSelectionTo(state: EditorState, pasted: string): Transaction
 
 /* ---------- Heading, Quote and the lists ---------- */
 
-type LineFormat = 'heading' | 'quote' | 'bulletedList' | 'numberedList' | 'taskList';
+export type ListFormat = 'bulletedList' | 'numberedList' | 'taskList';
+type LineFormat = 'heading' | 'quote' | ListFormat;
 
 /* Whether the line already carries the format's mark. */
 function hasLineFormat(shape: LineShape, text: string, format: LineFormat): boolean {
@@ -409,6 +410,20 @@ interface EnterPlan {
 function nextMarker(marker: ListMarker): string {
   if (marker.kind === 'ordered') return `${marker.number + 1}${marker.delimiter} `;
   return marker.task === '' ? `${marker.bullet} ` : `${marker.bullet} [ ] `;
+}
+
+/* The mark a new `format` item takes right `side` the list item that starts
+   on the line `text`, so both sit in one list: the item's own bullet, or its
+   delimiter with the number after it or before it. A list that starts at 1
+   keeps its 1 for an item before it. Null when the line starts no item, or
+   one in a quote or of the other kind of list. */
+export function siblingMark(text: string, side: 'after' | 'before', format: ListFormat): string | null {
+  const { lead, marker } = parseLine(text);
+  /* A mark with no space after it is text the user is still typing. */
+  if (!marker || lead.includes('>') || !/[ \t]$/.test(marker.raw)) return null;
+  if ((marker.kind === 'ordered') !== (format === 'numberedList')) return null;
+  const previous = side === 'after' ? marker.number : Math.max(marker.number - 1, Math.min(marker.number, 1)) - 1;
+  return nextMarker({ ...marker, number: previous, task: format === 'taskList' ? '[ ] ' : '' });
 }
 
 /* What Enter does on `range` in a list item or a quote line, or null

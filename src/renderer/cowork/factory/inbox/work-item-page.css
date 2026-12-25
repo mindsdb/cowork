@@ -688,7 +688,10 @@
 .factory-wi__cards .factory-panel-card__count {
   font-size: 12px;
 }
+/* The title's stretched button opens the page from anywhere on the row, so the
+   row is its positioning context. The sync state and the time sit above it. */
 .factory-wi-findings__row {
+  position: relative;
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
   align-content: center;
@@ -696,18 +699,14 @@
   width: calc(100% + 12px);
   margin: 0 -6px;
   padding: 4px 6px 6px;
-  border: 0;
   border-radius: 6px;
-  background: none;
   color: var(--ink);
-  font: inherit;
-  text-align: start;
   cursor: pointer;
 }
 .factory-wi-findings__row:hover {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
-.factory-wi-findings__row:focus-visible {
+.factory-wi-findings__row:has([data-item-activator]:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -718,19 +717,18 @@
   color: var(--ink-3);
 }
 .factory-wi-findings__title {
-  min-width: 0;
-  overflow: hidden;
+  color: inherit;
   font-size: 13px;
   line-height: 19px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .factory-wi-findings__meta {
   display: flex;
   grid-column: 2;
   gap: 5px;
   min-width: 0;
-  overflow: hidden;
+  /* Leaves room for the sync state's focus ring. */
+  overflow: clip;
+  overflow-clip-margin: 4px;
   color: var(--ink-3);
   font-size: 12px;
   line-height: 17px;
@@ -738,26 +736,10 @@
   align-items: center;
   white-space: normal;
 }
-.factory-wi-findings__status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.factory-wi-findings__status[data-state="synced"] svg {
-  color: var(--success);
-}
-.factory-wi-findings__status[data-state="conflict"] {
-  color: var(--warning-text);
-}
-.factory-wi-findings__status[data-state="conflict"]::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warning);
-}
-.factory-wi-findings__status[data-state="unavailable"] {
-  color: var(--danger-text);
+.factory-wi-findings__time,
+.factory-wi-findings__row .factory-sync-card {
+  position: relative;
+  z-index: 1;
 }
 .factory-wi-findings__sections {
   display: flex;

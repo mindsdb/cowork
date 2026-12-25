@@ -157,6 +157,13 @@ function savingMark(marks: readonly ImageMark[], paste: number) {
   return marks.find((mark): mark is Extract<ImageMark, { kind: 'saving' }> => mark.kind === 'saving' && mark.paste === paste);
 }
 
+/* Whether a paste or a drop still has a link to write between `from` and
+   `to`, such as on the line where the block menu would open: a block written
+   there would share its first or last line with the link and break. */
+export function awaitsImageLink(state: EditorState, from: number, to: number): boolean {
+  return (state.field(imageMarks, false) ?? []).some(mark => mark.kind === 'saving' && mark.at >= from && mark.at <= to);
+}
+
 const imageMarks = StateField.define<readonly ImageMark[]>({
   create: () => [],
   update(marks, tr) {
@@ -431,13 +438,30 @@ interface ImagePlace {
   spaced: boolean;
 }
 
+const EMPTY_IMAGE = '![]()';
+
+/* The text a paste replaces: the selection, or the whole of an empty image,
+   `![]()`, that holds the caret, as the block menu's Image row leaves it.
+   The pasted image's link is an image of its own, which inside those
+   parentheses would be no address. */
+function pastedOver(state: EditorState): { from: number; to: number } {
+  const { from, to, empty } = state.selection.main;
+  if (!empty) return { from, to };
+  const line = state.doc.lineAt(from);
+  const caret = from - line.from;
+  const start = line.text.lastIndexOf(EMPTY_IMAGE, caret);
+  const end = start + EMPTY_IMAGE.length;
+  if (start < 0 || caret <= start || caret >= end) return { from, to };
+  return { from: line.from + start, to: line.from + end };
+}
+
 /* Starts a paste or a drop of image files at `place`. An image over
    LIBRARY_MAX_FILE_BYTES, which the sidecar refuses with 413, is refused
    here and never sent, and the files beside the images that are no image
-   are refused in one line. A paste over a selection replaces it once an
-   image of it is sent, as any other paste does, and a paste whose every
-   image is refused changes no text. The rest uploads once the pastes and
-   drops before it end. */
+   are refused in one line. A paste over a selection or inside an empty
+   image replaces it once an image of it is sent, as any other paste does,
+   and a paste whose every image is refused changes no text. The rest
+   uploads once the pastes and drops before it end. */
 function pasteImages(
   target: PasteTarget, found: Extract<TransferImages, { kind: 'images' }>, place: ImagePlace, phrases: ImagePhrases,
   options: PageImagePasteOptions,
@@ -513,7 +537,8 @@ function takeImages(
    a drop of files. A paste that carries text beside its
    files, as a spreadsheet's cells do, goes on to the editor's handlers, as
    does any paste or drop with no file, such as a drag of the editor's own
-   text. A paste goes where the selection is, and a drop where it lands. Each
+   text. A paste goes where the selection is, or in place of the empty image
+   around the caret (pastedOver), and a drop where it lands. Each
    image uploads, shows "Saving image" in its place, and its Markdown link
    goes there once the Library stored it, with a block under the link's line
    that names the image. A paste that carries any file that is no image,
@@ -542,8 +567,7 @@ export function pageImagePaste(options: PageImagePasteOptions): Extension {
         const target = view.plugin(targets);
         if (!pastesOnlyImages(found) || !target) return false;
         event.preventDefault();
-        const { from, to } = view.state.selection.main;
-        takeImages(target, found, { from, to, inCode: selectionInCode(view.state), edge: null, spaced: false }, options.phrases('paste'), options);
+        takeImages(target, found, { ...pastedOver(view.state), inCode: selectionInCode(view.state), edge: null, spaced: false }, options.phrases('paste'), options);
         return true;
       },
       dragover(event, view) {

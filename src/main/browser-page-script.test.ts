@@ -126,6 +126,20 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'slider', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 
+  it('lists a native range input a site draws transparent over its own handle, and no other transparent control', () => {
+    // Google Flights: the input lies at opacity 0 over the track and a drawn thumb.
+    document.body.innerHTML = `
+      <input data-box type="range" style="opacity: 0" aria-label="Время в пути" min="1" max="40" step="1" value="40" aria-valuetext="Любая">
+      <button data-box style="opacity: 0">Hidden</button>`;
+    layout();
+    const world = freshWorld();
+    const page = snapshot(world);
+    expect(page.elements.map((e) => e.name)).toEqual(['Время в пути']);
+    expect(page.elements[0]).toMatchObject({ role: 'slider', value: 'Любая', range: { now: 40, min: 1, max: 40 } });
+    expect(page.elements[0].offscreen).toBeUndefined();
+    expect(pageWorld(document, world, { kind: 'locate', id: page.elements[0].id, reveal: false })).toMatchObject({ found: true, shown: true });
+  });
+
   it('names a nameless slider after the words before it in its block, and which end of a range it sets', () => {
     // Aviasales: the title above an rc-slider pair; Kiwi: two pairs under "Departure" and "Arrival", scale marks between.
     document.body.innerHTML = `
@@ -171,6 +185,22 @@ describe('the isolated-world page read', () => {
     place(handles[4], 10, 300, 20, 20);
     const names = snapshot(freshWorld()).elements.filter((e) => e.role === 'slider').map((e) => e.name);
     expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
+  });
+
+  it('names a control from its label by picture alt text, without style sheets or parts hidden inside it', () => {
+    // Amazon's colour swatch: the label holds the picture, then a style sheet and a hidden price.
+    document.body.innerHTML = `
+      <span><input data-box name="19" role="radio" aria-checked="true" type="submit" aria-labelledby="swatch-19">
+        <span id="swatch-19" aria-hidden="true"><div><img alt="Dark Blue/Navy" src="x.jpg"></div>
+          <div><style>/* Temporary CSS overrides for savings */ .x { color: red; }</style>
+            <span style="display:none">$24.30 with 10 percent savings</span><span>$24.30</span></div></span></span>
+      <input data-box type="checkbox" aria-labelledby="prime"><span id="prime" hidden>Prime</span>
+      <label><input data-box type="checkbox"><style>.tick { color: green; }</style>Free shipping<span hidden> (filter)</span></label>
+      <div id="qty">Quantity <select data-box aria-labelledby="qty"><option>1</option><option>2</option><option>30</option></select></div>
+      <button data-box id="add" aria-labelledby="add shirt">Add to cart</button><h2 id="shirt">Blue Shirt</h2>`;
+    layout();
+    const names = snapshot(freshWorld()).elements.map((e) => e.name);
+    expect(names).toEqual(['Dark Blue/Navy $24.30', 'Prime', 'Free shipping', 'Quantity', 'Add to cart Blue Shirt']);
   });
 
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
@@ -602,6 +632,18 @@ describe('the isolated-world page read', () => {
     expect(focusField('Keep me signed in', false)).toEqual({ ok: false, reason: 'not_text' });
     expect(document.activeElement).toBe(email);
     expect(pageWorld(document, world, { kind: 'focusField', id: 999, select: false })).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('says a field sits inside a larger editor, where a select-all key would reach past it', () => {
+    document.body.innerHTML = '<div data-box contenteditable aria-label="Story"><p>Intro</p>'
+      + '<div data-box contenteditable role="textbox" aria-label="Caption">caption</div></div>';
+    layout();
+    const world = freshWorld();
+    const byName = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
+    const focusField = (name: string) => pageWorld(document, world, { kind: 'focusField', id: byName[name], select: true });
+    expect(focusField('Caption')).toEqual({ ok: true, selected: true, inEditor: true } satisfies FocusFieldResult);
+    expect(window.getSelection()?.toString()).toBe('caption');
+    expect(focusField('Story')).toEqual({ ok: true, selected: true });
   });
 
   it('checks a field before a type step clicks it, and has a date field focused instead', () => {
@@ -1207,6 +1249,115 @@ describe('zones', () => {
   });
 });
 
+describe('an open dialog', () => {
+  const byId = (id: string) => document.getElementById(id)!;
+  /* A compose window labelled by an id that is missing, and a date popover the page portals after it. */
+  const COMPOSE = `
+    <button id="compose-button">Compose</button>
+    <div id="compose" role="dialog" aria-modal="true" aria-labelledby="compose-email-dialog">
+      <h2 id="compose-email-dialog-title">New Message</h2>
+      <input id="to" aria-label="To">
+      <button id="trash"></button>
+    </div>`;
+  const POPOVER = '<div id="popover" role="dialog"><button id="day">28</button></div>';
+  const lay = () => {
+    place(document.body, 0, 0, 1280, 800);
+    place(byId('compose-button'), 16, 80, 120, 40);
+    place(byId('compose'), 800, 280, 460, 480);
+    place(byId('compose-email-dialog-title'), 820, 290, 200, 30);
+    place(byId('to'), 820, 330, 420, 32);
+    place(byId('trash'), 1216, 706, 24, 24);
+    const popover = document.getElementById('popover');
+    if (popover) {
+      place(popover, 820, 560, 300, 200);
+      place(byId('day'), 900, 600, 40, 40);
+    }
+  };
+  const entry = (page: RawSnapshot, name: string) => page.elements.find((e) => e.name === name)!;
+
+  it('titles a dialog labelled by a missing id with its heading, and marks the elements inside it', () => {
+    document.body.innerHTML = COMPOSE;
+    lay();
+    const page = snapshot(freshWorld());
+    expect(page.dialog).toEqual({ title: 'New Message', box: { x: 800, y: 280, width: 460, height: 480 }, modal: true });
+    expect(entry(page, 'To').in_dialog).toBe(true);
+    expect(page.elements.find((e) => e.role === 'button' && e.name === '')?.in_dialog).toBe(true);
+    expect(entry(page, 'Compose').in_dialog).toBeUndefined();
+  });
+
+  it('marks in_window the elements of the page\'s dialog and of a dialog opened over it, not of one opened before it', () => {
+    document.body.innerHTML = COMPOSE + POPOVER;
+    lay();
+    const page = snapshot(freshWorld());
+    expect(page.dialog).toMatchObject({ box: { x: 820, y: 560 } });
+    const flags = (name: string) => [entry(page, name).in_dialog, entry(page, name).in_window];
+    expect(flags('28')).toEqual([true, true]);
+    expect(flags('To')).toEqual([true, undefined]);
+    expect(flags('Compose')).toEqual([undefined, undefined]);
+    // The focus stays in the compose window's field while the date popover is open over it.
+    (byId('to') as HTMLInputElement).focus();
+    const typing = snapshot(freshWorld());
+    expect(typing.dialog).toMatchObject({ title: 'New Message' });
+    expect([entry(typing, 'To').in_window, entry(typing, '28').in_window]).toEqual([true, true]);
+    // Inside the compose window's markup, the popover is still its own nearest dialog.
+    byId('compose').appendChild(byId('popover'));
+    (byId('day') as HTMLButtonElement).focus();
+    const nested = snapshot(freshWorld());
+    expect([entry(nested, '28').in_window, entry(nested, 'To').in_window]).toEqual([true, undefined]);
+  });
+
+  it('compares a dialog in a shadow root by its host: one placed before the window is under it, one inside it is in it', () => {
+    document.body.innerHTML = `<div id="banner-host"></div>${COMPOSE}`;
+    const banner = byId('banner-host').attachShadow({ mode: 'open' });
+    banner.innerHTML = '<div role="dialog" aria-label="Cookies"><button id="accept">Accept cookies</button></div>';
+    const picker = byId('compose').appendChild(document.createElement('div'));
+    picker.attachShadow({ mode: 'open' }).innerHTML = '<div role="dialog"><button>29</button></div>';
+    lay();
+    const bannerDialog = banner.querySelector('[role="dialog"]')!;
+    place(bannerDialog, 0, 700, 400, 60);
+    place(banner.getElementById('accept')!, 10, 710, 120, 40);
+    const pickerDialog = picker.shadowRoot!.querySelector('[role="dialog"]')!;
+    place(pickerDialog, 820, 420, 200, 60);
+    place(pickerDialog.querySelector('button')!, 830, 430, 40, 40);
+    (byId('to') as HTMLInputElement).focus();
+    const page = snapshot(freshWorld());
+    expect(page.dialog).toMatchObject({ title: 'New Message' });
+    expect([entry(page, 'Accept cookies').in_dialog, entry(page, 'Accept cookies').in_window]).toEqual([true, undefined]);
+    expect(entry(page, '29').in_window).toBe(true);
+  });
+
+  it('gives the popover over the compose window, unless the focus is in the compose window, and modal follows aria-modal', () => {
+    document.body.innerHTML = COMPOSE + POPOVER;
+    lay();
+    expect(snapshot(freshWorld()).dialog).toMatchObject({ title: '', modal: false, box: { x: 820, y: 560 } });
+    (byId('to') as HTMLInputElement).focus();
+    expect(snapshot(freshWorld()).dialog).toMatchObject({ title: 'New Message', modal: true });
+    byId('compose').appendChild(byId('popover'));
+    (byId('day') as HTMLButtonElement).focus();
+    expect(snapshot(freshWorld()).dialog).toMatchObject({ modal: false, box: { x: 820, y: 560 } });
+  });
+
+  it('sends no dialog when none is open', () => {
+    document.body.innerHTML = '<button id="compose-button">Compose</button><div id="compose" role="dialog" style="display: none"><input aria-label="To"></div>';
+    place(byId('compose-button'), 16, 80, 120, 40);
+    expect(snapshot(freshWorld()).dialog).toBeNull();
+    expect(pageAnswer(snapshot(freshWorld()), [])).not.toHaveProperty('dialog');
+  });
+
+  it('answers with a box on each element on screen and none on those off it', () => {
+    document.body.innerHTML = `${COMPOSE}<a id="archive" href="/archive">Archive</a>`;
+    lay();
+    place(byId('archive'), 16, 2400, 120, 32);
+    const answer = pageAnswer(snapshot(freshWorld()), []);
+    expect(problems(pageShape, answer)).toEqual([]);
+    const byName = (name: string) => answer.elements.find((e) => e.name === name)!;
+    expect(byName('To').box).toEqual({ x: 820, y: 330, width: 420, height: 32 });
+    expect(byName('Archive')).toMatchObject({ offscreen: true });
+    expect(byName('Archive').box).toBeUndefined();
+    expect(answer.dialog).toMatchObject({ title: 'New Message', modal: true });
+  });
+});
+
 describe('a node the page redraws in place', () => {
   /* A dialog's footer and two result cards, each laid out on screen. */
   const draw = (html: string) => {
@@ -1501,6 +1652,30 @@ describe('covered elements', () => {
     const page = snapshot(freshWorld());
     expect(entry(page, 'Close').offscreen).toBeUndefined();
     expect(boxed(page, 'Close')).toBe(true);
+  });
+
+  it('keeps a list box visible under the face a site draws over it, and not under someone else\'s cover', () => {
+    // Amazon's sort: the select sits under an aria-hidden button showing the chosen option.
+    document.body.innerHTML = `
+      <span id="sort"><label for="sort-select" aria-hidden="true">Sort by:</label><select id="sort-select" role="combobox" aria-label="Sort by:">
+          <option value="relevanceblender" selected>Featured</option><option value="price-asc-rank">Price: Low to High</option></select><span
+        id="face" aria-hidden="true"><span><span id="face-text" aria-hidden="true">Sort by: Featured</span></span></span></span>
+      <span><select id="size" aria-label="Size"><option>M</option></select></span><div id="banner"><span id="banner-text" aria-hidden="true">Sale</span></div>
+      <div><select id="qty" aria-label="Qty"><option>1</option></select><div id="loading" aria-hidden="true"></div></div>`;
+    place(byId('sort-select'), 600, 10, 150, 24);
+    place(byId('face'), 600, 10, 150, 24);
+    place(byId('face-text'), 600, 10, 150, 24);
+    place(byId('size'), 10, 100, 80, 24);
+    place(byId('banner'), 0, 90, 800, 50);
+    place(byId('banner-text'), 0, 90, 800, 50);
+    place(byId('qty'), 10, 200, 80, 24);
+    place(byId('loading'), 0, 190, 300, 50);
+    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Sort by:')).toMatchObject({ role: 'combobox', value: 'Featured' });
+    expect(entry(page, 'Sort by:').offscreen).toBeUndefined();
+    expect(entry(page, 'Size').offscreen).toBe(true);
+    expect(entry(page, 'Qty').offscreen).toBe(true);
   });
 
   it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {

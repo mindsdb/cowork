@@ -118,6 +118,19 @@ export const codeModeAvailable: boolean =
 
 /* The user's home folder, or '' on the web and on a shell that doesn't pass it. */
 export const homeDir: string = (isElectron && bridge.homeDir) || '';
+/* Step-by-step voice (ENG-5770): one spoken instruction, one macro the server picks, run in front of the person.
+   Off unless the shell was started with COWORK_VOICE_STEP_MODE=1; an older shell has no flag (off). */
+export const voiceStepMode: boolean = isElectron && bridge.voiceStepMode === true;
+
+/* The voice step loop (ENG-5836 step-loop.1): each request is a goal run one decided step at a time, with the screen
+   read and each step checked. Off unless the shell was started with COWORK_VOICE_LOOP=1; an older shell has no flag. */
+export const voiceLoop: boolean = isElectron && bridge.voiceLoop === true;
+/* The step loop over the world map and its tool API (ENG-5836, computer-map.1 and computer-api.1): the loop sends the
+   map and runs the server's tool calls. Off unless the shell was started with COWORK_VOICE_COMPUTER_API=1. */
+export const voiceComputerApi: boolean = isElectron && bridge.voiceComputerApi === true;
+/* On that loop, which decider the server runs each round: 'simple' (route to bringing up a window or acting in the
+   front one) when the shell was started with COWORK_VOICE_DECIDER=simple; '' (today's) otherwise and on older shells. */
+export const voiceDecider: '' | 'simple' = isElectron && bridge.voiceDecider === 'simple' ? 'simple' : '';
 
 /* Whether this shell may mount the sandboxed document preview frame. Web
    always may. A desktop shell may only when its preload reports exactly true,
@@ -250,6 +263,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   turnActivity: () => {},
   setTrayLabels: () => {},
   orbMenu: () => {},
+  dock: async () => ({ ok: false }),
   cancelTurn: () => {},
   callControl: () => {},
   setVoiceAvailable: () => {},
@@ -538,14 +552,54 @@ export function openPendingTab(): PendingTab | null {
    is on: the voice call's steps run on its helper. Kept from main's status. */
 let computerControlOn = false;
 if (supportsComputerControl) {
-  void computerControl.getStatus().then((status) => { computerControlOn = status.enabled === true; }).catch(() => {});
-  computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
+  void computerControl.getStatus().then((status) => { computerControlOn = status.enabled === true; readVoiceRuntime(); }).catch(() => {});
+  computerControl.onStatus((status) => { computerControlOn = status.enabled === true; readVoiceRuntime(); });
+}
+
+/** Whether this is a desktop shell with a computer host (an OS with the helper, the computerNav call and Computer
+ *  control's bridge), whether or not Computer control is on: where the voice call works on the screen (v2's runtime).
+ *  False on the web and on shells without them. */
+export function computerHostHere(): boolean {
+  return isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl;
+}
+
+/* Whether main runs the voice runtime (voice-v2.ts: v2's steps, the floating widgets, the feed, the planner's
+   lanes): every main from ENG-5836 on, on a computer host. Asked of main directly, whatever Computer control says
+   (main answers v2_state with it off), at load and again on each of Computer control's statuses, until it says
+   yes: main may not take calls yet when the window first loads. An older main, which has no v2, never says yes. */
+let voiceRuntimeOn = false;
+const voiceRuntimeListeners = new Set<() => void>();
+function readVoiceRuntime(): void {
+  if (voiceRuntimeOn || !computerHostHere()) return;
+  void Promise.resolve(bridge.computerNav('v2_state', {}))
+    .then((answer: { on?: unknown } | null) => {
+      if (answer?.on !== true || voiceRuntimeOn) return;
+      voiceRuntimeOn = true;
+      voiceRuntimeListeners.forEach((fn) => fn());
+    })
+    .catch(() => {});
+}
+readVoiceRuntime();
+
+/** Whether the voice call works on the screen through main's runtime here: a desktop shell with a computer host
+ *  whose main runs v2, with Computer control on (main's steps, widgets and feed all go through it, as on staging).
+ *  False on the web, on older shells, and with Computer control off. */
+export function voiceRuntimeHere(): boolean {
+  return voiceRuntimeOn && computerStepsReady();
+}
+
+/** Calls `fn` once main is known to run its runtime (at once if it already is), whatever Computer control says;
+ *  returns the unsubscribe. */
+export function onVoiceRuntime(fn: () => void): () => void {
+  if (voiceRuntimeOn) { fn(); return () => {}; }
+  voiceRuntimeListeners.add(fn);
+  return () => { voiceRuntimeListeners.delete(fn); };
 }
 
 /* Whether the voice call's steps can run here: a shell with the helper and
    the computerNav call, and Computer control on. */
 function computerStepsReady(): boolean {
-  return isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
+  return computerHostHere() && computerControlOn;
 }
 
 /** Whether the voice call may read the screen here: the same as its steps (Computer control on, with a helper). */
@@ -562,9 +616,13 @@ export function computerScreenReady(): boolean {
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
+/* W1 (ENG-5836): the floating widgets' tools, offered where main's runtime runs with Computer control on (its canvas
+   makes them; host.computerNav refuses their ops with it off). */
+export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore'];
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null) return [];
-  return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
+  const base = computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
+  return voiceRuntimeHere() ? [...base, ...VOICE_WIDGET_TOOLS] : base;
 }
 
 /** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
@@ -576,7 +634,7 @@ export async function runComputerAction(action: string, args: Record<string, unk
 /** What the voice operator hears where computer control doesn't run. */
 const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac or a PC.';
 
-export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text' | 'stop_actions' | 'window_step' | 'menu_path' | 'tab_to' | 'select_option' | 'fast_step' | 'v2_state' | 'plan_given' | 'run_actions' | 'store_write' | 'store_recent' | 'feed' | 'widget_show';
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'voice_ask' | 'ask_before' | 'set_ask_before' | 'show_orb' | 'set_show_orb' | 'ask_anton_screen' | 'set_ask_anton_screen' | 'aim_stage' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text' | 'stop_actions' | 'window_step' | 'menu_path' | 'tab_to' | 'select_option' | 'fast_step' | 'v2_state' | 'plan_given' | 'run_actions' | 'store_write' | 'store_recent' | 'feed' | 'widget_show' | 'widget_op' | 'widget_generating' | 'widget_progress' | 'widget_shows_for' | 'widget_list' | 'window_shot';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `observe`
    the app's element table (or with `window`, its window's frame), run the
@@ -585,9 +643,8 @@ export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confir
    answer, or {error} where the shell can't or Computer control is off. */
 export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!computerStepsReady()) {
-    const here = isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl;
     return {
-      error: here
+      error: computerHostHere()
         ? 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.'
         : NOT_ON_THIS_COMPUTER,
     };
@@ -595,9 +652,19 @@ export async function computerNav(op: ComputerNavOp, args: Record<string, unknow
   return (await bridge.computerNav(op, args)) as Record<string, unknown>;
 }
 
+/* Settings › Agent › Computer control's switches that main keeps ("Ask before", the orb, asking before Anton uses
+   the screen): read and saved in main whatever Computer control says, so a change made with it off (or before its
+   status is known) is never dropped. Only these ops; {error} off a computer host. */
+export type ComputerSettingOp = 'ask_before' | 'set_ask_before' | 'show_orb' | 'set_show_orb' | 'ask_anton_screen' | 'set_ask_anton_screen';
+const COMPUTER_SETTING_OPS = new Set<string>(['ask_before', 'set_ask_before', 'show_orb', 'set_show_orb', 'ask_anton_screen', 'set_ask_anton_screen']);
+export async function computerSetting(op: ComputerSettingOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!computerHostHere() || !COMPUTER_SETTING_OPS.has(op)) return { error: NOT_ON_THIS_COMPUTER };
+  return (await bridge.computerNav(op, args)) as Record<string, unknown>;
+}
+
 /* A floating widget's page about its own window (ENG-5836): `fit` its height to the content, `close` it, `ask`
    about it (the words go to the call, else its task), `open` its task in Cowork. {ok: false} off the desktop. */
-export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open';
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur' | 'minimize' | 'move';
 export async function widgetWindow(op: WidgetWindowOp, args: Record<string, unknown> = {}): Promise<{ ok: boolean }> {
   if (!isElectron || typeof bridge.widgetWindow !== 'function') return { ok: false };
   return ((await bridge.widgetWindow(op, args)) as { ok: boolean }) ?? { ok: false };
@@ -606,6 +673,24 @@ export async function widgetWindow(op: WidgetWindowOp, args: Record<string, unkn
 export interface WidgetAsk { card: { card_id?: string; goal_id?: string; title?: string; kind?: string }; text?: string; open?: boolean }
 export function onWidgetAsk(cb: (ask: WidgetAsk) => void): () => void {
   if (isElectron && typeof bridge.onWidgetAsk === 'function') return bridge.onWidgetAsk(cb);
+  return () => {};
+}
+/** In a widget's page: a change said by voice ({text}), to show in its ask row and send (W3). */
+export function onWidgetFill(cb: (fill: { text: string; send?: boolean }) => void): () => void {
+  if (isElectron && typeof bridge.onWidgetFill === 'function') return bridge.onWidgetFill(cb);
+  return () => {};
+}
+/** In a widget's page: "minimize the widget" by voice; the page folds itself as its − does. */
+export function onWidgetFold(cb: () => void): () => void {
+  if (isElectron && typeof bridge.onWidgetFold === 'function') return bridge.onWidgetFold(cb);
+  return () => {};
+}
+/** One step in a generating widget's HUD (main's voice-widgets.ts HudEntry). */
+export interface HudEntry { key: string; kind: 'message' | 'skill' | 'code' | 'tool' | 'other'; icon: string; text: string; status: 'running' | 'done' | 'failed' }
+export interface WidgetProgress { line?: string; entry?: HudEntry; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string; overlay?: 'start'; title?: string }
+/** In a generating widget's page: the task's next progress line, or its end (W4). */
+export function onWidgetProgress(cb: (update: WidgetProgress) => void): () => void {
+  if (isElectron && typeof bridge.onWidgetProgress === 'function') return bridge.onWidgetProgress(cb);
   return () => {};
 }
 
@@ -2168,6 +2253,18 @@ export async function notionFetchPage(name: string, page: string): Promise<Notio
   return null;
 }
 
+// Desktop only: main holds the app secret the side panel's MCP tool listing
+// needs. Null on the web, or when this shell predates the bridge, so the caller
+// makes the request itself.
+export async function connectionToolContext(
+  disabledConnections: { engine: string; name: string; datasource_id?: number }[],
+): Promise<NotionPagesBridgeResult | null> {
+  if (isElectron && typeof bridge.connectionToolContext === 'function') {
+    return bridge.connectionToolContext({ disabledConnections });
+  }
+  return null;
+}
+
 export type PublishApprovalBridgeResult = NotionPagesBridgeResult;
 
 // Desktop: main sends the app secret an approval needs. An Electron shell from
@@ -2990,6 +3087,10 @@ export const host = {
   keepScreenAwake,
   codeModeAvailable,
   homeDir,
+  voiceStepMode,
+  voiceLoop,
+  voiceComputerApi,
+  voiceDecider,
   supportsDocumentPreview,
   registersArtifactFrames,
   registerArtifactFrame,
@@ -3025,10 +3126,17 @@ export const host = {
   openPendingTab,
   computerCapabilities,
   computerScreenReady,
+  computerHostHere,
   runComputerAction,
   computerNav,
+  computerSetting,
   widgetWindow,
   onWidgetAsk,
+  onWidgetFill,
+  onWidgetFold,
+  onWidgetProgress,
+  voiceRuntimeHere,
+  onVoiceRuntime,
   openPath,
   showItemInFolder,
   actOnLibraryAttachment,
@@ -3121,6 +3229,7 @@ export const host = {
   customMcpRedirectUri,
   customMcpFinish,
   notionSearchPages,
+  connectionToolContext,
   notionFetchPage,
   publishWithApproval,
   onOAuthRefreshError,

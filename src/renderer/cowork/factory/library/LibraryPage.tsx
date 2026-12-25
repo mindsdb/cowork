@@ -1092,7 +1092,7 @@ function MarkdownPage({
       {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} className="pl-4" />}
       <Tabs className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
         {titleRow}
-        {canonicalItem ? <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync}
+        {canonicalItem ? <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync} connected={connected}
           editBase={editingOlderVersion} /> : <PageLinearSync page={summary} sync={upload} connected={connected}
           editBase={editingOlderVersion} />}
         {/* Mark unread's and Archive's failures, under the title row that

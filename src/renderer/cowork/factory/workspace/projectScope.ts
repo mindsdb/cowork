@@ -5,12 +5,14 @@
  * that show one thing (a work item, an agent, a Library page) keep reading
  * the whole snapshot, so a link to another project's item still opens it,
  * and the window then switches to that project (App's on-screen follow).
- * Rows of a project Cowork can't run, such as a deleted one, show in every
- * scope: no pick in the switcher could reach them otherwise.
+ * Rows of a project Cowork can't run, such as a deleted one's other than its
+ * coordinator, show in every scope: no pick in the switcher could reach them
+ * otherwise.
  */
 import { countOpenFactoryAsks, remindedWorkItemIds } from '../../../../shared/factory-notifications';
 import type { FactoryAsk } from '../asks/types';
-import type { InboxSnapshot } from '../inbox/inboxModel';
+import { isCoordinator } from '../agents/agentsModel';
+import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import { waitingCoordinatorProject } from './counts';
 
@@ -44,6 +46,22 @@ export function scopeSnapshot(snapshot: InboxSnapshot, shows: ProjectScope): Inb
     recent_rule_saves: ofScope(snapshot.recent_rule_saves, shows),
     recent_change_cards: ofScope(snapshot.recent_change_cards, shows),
   };
+}
+
+/**
+ * The Inbox without the coordinators of the projects this window just deleted.
+ * The sidecar leaves them out of its next state; until that read arrives, the
+ * lists would show them with no project's name.
+ */
+export function withoutCoordinatorsOf(inbox: FactoryInbox, deletedProjectIds: ReadonlySet<string>): FactoryInbox {
+  const kept = (snapshot: InboxSnapshot | null) => {
+    const gone = (agent: InboxAgent) => isCoordinator(agent) && deletedProjectIds.has(agent.project_id);
+    return snapshot?.sessions.some(gone) ? { ...snapshot, sessions: snapshot.sessions.filter(agent => !gone(agent)) } : snapshot;
+  };
+  const snapshot = kept(inbox.load.snapshot);
+  const listSnapshot = kept(inbox.listSnapshot);
+  if (snapshot === inbox.load.snapshot && listSnapshot === inbox.listSnapshot) return inbox;
+  return { ...inbox, load: { ...inbox.load, snapshot }, listSnapshot };
 }
 
 /** The load with its snapshot scoped; a null scope leaves it whole. */

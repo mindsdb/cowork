@@ -110,6 +110,72 @@ for (const [lang, until] of [['en', /^Until Sep 30, 2030, 12:00\sPM$/], ['de', /
   });
 }
 
+/* How far each shown row's kind chip, time and menu's place start from the row's right edge, to the pixel, and
+   whether the row has a badge. A folder's row has no chip. */
+async function rowColumns(page: Page) {
+  return page.locator('[role="tabpanel"] .factory-library-row').evaluateAll(rows => rows.map(row => {
+    const right = row.getBoundingClientRect().right;
+    const from = (selector: string) => {
+      const part = row.querySelector(selector);
+      return part && Math.round(right - part.getBoundingClientRect().left);
+    };
+    return {
+      badge: row.querySelector('[data-sync]') !== null,
+      chips: from('.factory-row__chips'), time: from('.factory-row__time'), menu: from('.factory-library-row__menu'),
+    };
+  }));
+}
+
+for (const width of [620, 1280]) {
+  for (const view of ['list', 'reminders view']) {
+    test(`kind chips, dates and menus keep one column at ${width} px in the ${view}, with a Linear badge and without`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await open(page, '?sync=1');
+      if (view === 'reminders view') await openReminders(page);
+      await expect(page.locator('.factory-library-row--reminder')).toHaveCount(view === 'reminders view' ? 3 : 0);
+      const rows = await rowColumns(page);
+      expect(new Set(rows.map(row => row.badge)), 'the view holds rows of both kinds').toEqual(new Set([true, false]));
+      /* The menu's 28 px place ends on the row's 22 px edge, and a 10 px gap keeps the time before it. */
+      const time = 50 + 10 + (view === 'list' ? 112 : 190);
+      const chips = time + 10 + (view === 'reminders view' && width === 620 ? 30 : 132);
+      for (const { badge: _badge, ...columns } of rows) expect(columns).toEqual({ chips, time, menu: 50 });
+      /* A narrow row drops the badge's word from view, and a screen reader still hears it. */
+      const title = view === 'list' ? 'Retry policy' : 'Read the backoff notes again';
+      const badge = page.getByRole('button', { name: 'Linear: Sync failed · ' + title });
+      const word = await badge.locator('.factory-sync-word').boundingBox();
+      if (width === 620) expect(word!.width).toBeLessThanOrEqual(1);
+      else expect(word!.width).toBeGreaterThan(40);
+      const [box, kind] = await Promise.all([badge.boundingBox(), page.locator('.factory-library-row', { has: badge })
+        .locator('.factory-row__chips').boundingBox()]);
+      expect(box!.height).toBe(20);
+      expect(kind!.x - box!.x - box!.width, 'from the badge to the kind chip').toBeCloseTo(18, 0);
+    });
+  }
+}
+
+test('archived rows and folder rows keep the menu\'s place, so their chips and dates stay in the list\'s columns', async ({ page }) => {
+  await open(page, '?folder=1');
+  const place = { badge: false, chips: 314, time: 172, menu: 50 };
+  const listed = await rowColumns(page);
+  expect(listed).toContainEqual({ ...place, chips: null });
+  for (const row of listed) expect(row).toEqual({ ...place, chips: row.chips && place.chips });
+  await page.getByRole('tab', { name: /^Archived/ }).click();
+  await expect(page.getByRole('button', { name: /^Restore · / }).first()).toBeVisible();
+  for (const row of await rowColumns(page)) expect(row).toEqual(place);
+});
+
+test('a Sync failed badge says why on hover, shows its whole focus ring, and a click retries in place', async ({ page }) => {
+  await open(page, '?sync=1');
+  const badge = page.getByRole('button', { name: 'Linear: Sync failed · Retry policy' });
+  const row = page.locator('.factory-library-row', { has: page.getByRole('button', { name: 'Retry policy', exact: true }) });
+  await badge.hover();
+  await expect(page.getByText('“images/backoff.png” didn’t upload. Click to retry.').filter({ visible: true })).toHaveCount(1);
+  await expect(row.locator('.factory-row__context')).toHaveCSS('overflow', 'visible');
+  await badge.click();
+  await expect(row.locator('[data-sync="synced"]')).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^All/ })).toBeVisible();
+});
+
 test('an archived row shows Restore and Delete before its chip, and no unread dot', async ({ page }) => {
   await open(page, '?archived=1');
   const row = page.getByRole('tabpanel').locator('[data-page-id]', { hasText: 'Old plan for the sync retry' });
@@ -421,7 +487,7 @@ test('a folder page can preview, cancel, and then upload to a selected Linear ti
   await first.getByRole('button', { name: 'Cancel' }).click();
   const second = await preview();
   await second.getByRole('button', { name: 'Upload', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'In step' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Synced' })).toBeVisible();
   await expect(page.getByText('Open in Linear', { exact: true })).toBeVisible();
   for (const name of ['Session flow', 'Storage layout']) {
     const image = page.getByRole('img', { name, exact: true });
@@ -430,14 +496,60 @@ test('a folder page can preview, cancel, and then upload to a selected Linear ti
   }
 });
 
-test('a long reason for a failed Linear sync wraps beside its status', async ({ page }) => {
-  await open(page, '?theme=dark&folder=1&linear=long-image');
-  await page.getByRole('tab', { name: /^Sources/ }).click();
+async function openLinked(page: Page, mode: string, lang = '') {
+  // The list's own buttons cover its pills in a narrow window, so the page opens in a wide one.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, '?theme=dark&folder=1&linear=' + mode + lang);
+  await page.getByRole('tab', { name: /^Sources|^Quellen/ }).click();
   await page.getByRole('button', { name: /^design, / }).click();
   await page.getByRole('button', { name: 'Session store', exact: true }).click();
-  const status = page.getByRole('status').filter({ hasText: 'images.example.com' });
-  const [line, box, label] = await Promise.all([status.locator('..').boundingBox(), status.boundingBox(),
-    status.getByText('Couldn’t sync', { exact: true }).boundingBox()]);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(line!.x + line!.width);
-  expect(label!.height).toBeLessThan(24);
+}
+
+for (const width of [620, 760]) {
+  test(`the page's Linear line stays one line at ${width} px, with a long project name and with a long reason`, async ({ page }) => {
+    for (const mode of ['long-name', 'long-image', 'pending', 'stopped']) {
+      await openLinked(page, mode);
+      const details = page.getByRole('button', { name: 'Details', exact: true });
+      if (await details.getAttribute('aria-expanded') === 'true') await details.click();
+      await page.setViewportSize({ width, height: 800 });
+      const line = page.locator('.library-linear-sync');
+      const menu = line.getByRole('button', { name: 'Linear sync' });
+      const box = (await line.boundingBox())!;
+      expect(box.height).toBeLessThanOrEqual(32);
+      expect(await line.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+      const end = (await menu.boundingBox())!;
+      expect(end.x + end.width).toBeLessThanOrEqual(box.x + box.width);
+      await expect(line.getByRole('link', { name: 'Open in Linear' })).toBeVisible();
+    }
+    await openLinked(page, 'long-image');
+    await page.setViewportSize({ width, height: 800 });
+    // The reason has no place to break. It wraps inside its tooltip and stays off the line.
+    await page.getByRole('button', { name: 'Sync failed' }).hover();
+    const tip = page.locator('[data-side]', { hasText: 'images.example.com' }).last();
+    await expect(tip).toBeVisible();
+    expect(await tip.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+}
+
+test('the menu stops a sync and offers it again from the same ticket', async ({ page }) => {
+  await openLinked(page, 'synced');
+  const line = page.locator('.library-linear-sync');
+  await line.getByRole('button', { name: 'Linear sync' }).click();
+  await page.getByRole('menuitem', { name: 'Stop syncing' }).click();
+  await expect(line).toContainText('Not synced');
+  await expect(line.getByRole('link', { name: 'Open in Linear' })).toBeVisible();
+  await line.getByRole('button', { name: 'Linear sync' }).click();
+  await page.getByRole('menuitem', { name: 'Turn sync on' }).click();
+  await expect(page.getByRole('dialog').getByText(/session-flow.png/)).toBeVisible();
+});
+
+test('the menu stays inside a narrow column beside Details, with the longest words', async ({ page }) => {
+  await openLinked(page, 'long-image', '&lang=de');
+  await page.setViewportSize({ width: 800, height: 800 });
+  const column = (await page.locator('.library-page__col').boundingBox())!;
+  expect(column.width, 'Details is open beside the page').toBeLessThan(500);
+  const line = page.locator('.library-linear-sync');
+  const menu = (await line.getByRole('button').last().boundingBox())!;
+  expect(menu.x + menu.width).toBeLessThanOrEqual(column.x + column.width);
+  expect(await line.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
 });

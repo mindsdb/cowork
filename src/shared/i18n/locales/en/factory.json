@@ -516,7 +516,13 @@
     "draftPr": {
       "question": "Push {head} and open a draft PR on {repo} into {base}?",
       "mergesAfter": "Merges after {prs}",
-      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.",
+      "tests": {
+        "unreported": "No test run was reported.",
+        "passed": "{agent} reports that the tests passed.",
+        "not_run": "{agent} reports that no tests ran.",
+        "failed": "{agent} reports that {count, plural, one {# test failed} other {# tests failed}}."
+      },
+      "waits": "Nothing reaches GitHub until you allow it.",
       "failed": {
         "connection": "No PR opened: {repo} has no GitHub connection. Pick one in Project settings.",
         "sign_in": "No PR opened: GitHub no longer accepts this project’s GitHub connection. Reconnect GitHub in {page}.",
