@@ -4,7 +4,7 @@
 // card in the transcript instead (DecisionCard).
 
 import type { HTMLAttributes, ReactNode } from 'react';
-import { ArrowUpLeft, Clock, RefreshCw, TriangleAlert, X } from 'lucide-react';
+import { Clock, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import Button from './ui/Button';
 import ActionBar, { type ActionBarProps } from './ui/ActionBar';
@@ -84,7 +84,7 @@ export function QueueItem({ text, note, actions, ...rest }: HTMLAttributes<HTMLD
 }) {
   return (
     <div className="prompt-queue__item" {...rest}>
-      <span className="prompt-queue__icon" aria-hidden="true"><Icon of={ArrowUpLeft} size={12} /></span>
+      <span className="prompt-queue__icon" aria-hidden="true"><Icon of={Clock} size={12} /></span>
       <div className="prompt-queue__text">{text}</div>
       {note && <small>{note}</small>}
       <div className="prompt-queue__actions">{actions}</div>

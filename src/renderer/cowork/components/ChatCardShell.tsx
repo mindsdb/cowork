@@ -30,7 +30,7 @@ export interface CardButton extends ActionSpec {
 
 /*
  * A caller's flat button list in ActionBar's hierarchy: the button marked
- * `primary` is the filled action, the next is the quiet secondary, and any
+ * `primary` is the main action, the next is the quiet secondary, and any
  * further ones go behind "…". A lone button is the primary whether marked or
  * not: as a borderless secondary on the tint it would read as plain text.
  * An empty list gives no bar.
@@ -61,7 +61,7 @@ export default function ChatCardShell({
           <NoticeText title={title}>{children}</NoticeText>
           {footer && <div className="mt-1 text-xs text-ink-4">{footer}</div>}
         </div>
-        {actions && <ActionBar className="ml-auto" size="xs" {...actions} />}
+        {actions && <ActionBar className="ml-auto" size="xs" emphasis="outlined" {...actions} />}
       </div>
     </div>
   );

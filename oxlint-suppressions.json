@@ -236,11 +236,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/doc/DocCard.jsx": {
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/doc/DocTabs.jsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
@@ -335,7 +330,7 @@
       "count": 1
     },
     "jsx-a11y/no-static-element-interactions": {
-      "count": 4
+      "count": 2
     }
   },
   "src/renderer/cowork/views/CustomizeView.jsx": {
