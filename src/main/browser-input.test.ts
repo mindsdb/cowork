@@ -817,8 +817,8 @@ describe('runStep', () => {
       const select = async (stepHost: StepHost, value: string) => runStep(stepHost, step({ action: 'select', element: 599, value }));
 
       it.each([
-        ['the earliest time not before one the scale lacks', '9:00', 12, 'Fri 10:06 AM'],
-        ['the first number that shows the exact time', '8:40', 10, 'Fri 8:40 AM'],
+        ['the latest time not after one the scale lacks', '9:00', 11, 'Fri 8:40 AM'],
+        ['a number that shows the exact time', '8:40', 11, 'Fri 8:40 AM'],
         ['the far end for a time past it', '23:59', 30, 'Fri 11:54 PM'],
         ['its start for a time at or before it', '0:00', 0, 'Fri 12:00 AM'],
       ])('takes the handle to %s', async (_what, value, number, text) => {
@@ -846,7 +846,7 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: 13, text: '00:30' });
       });
 
-      it('takes a range\'s maximum handle to the latest time not after the one asked, by the second time in its text', async () => {
+      it('takes a range\'s maximum handle to the earliest time not before the one asked, by the second time in its text', async () => {
         // Every 50 minutes from 6:00; the text shows the range, minimum handle at 2.
         const at = (n: number) => 360 + n * 50;
         const { stepHost, page, pressed } = sliding({
@@ -854,7 +854,7 @@ describe('runStep', () => {
           shows: (n) => `${clock12(at(2))} – ${clock12(at(n))}`,
         });
         await select(stepHost, '18:00');
-        expect(await page.slider(599)).toMatchObject({ now: 14, text: '7:40 AM – 5:40 PM' });
+        expect(await page.slider(599)).toMatchObject({ now: 15, text: '7:40 AM – 6:30 PM' });
         expect(pressed()).not.toContain('Home');
       });
 
@@ -873,7 +873,7 @@ describe('runStep', () => {
         });
         await select(stepHost, '9:00');
         expect(page.quiet).toHaveBeenCalledWith(2_000);
-        expect(await page.slider(599)).toMatchObject({ now: 12 });
+        expect(await page.slider(599)).toMatchObject({ text: 'Fri 8:40 AM' });
       });
 
       it('guesses only numbers an arrow can reach when one arrow moves the handle two and a page moves it none', async () => {
@@ -881,7 +881,7 @@ describe('runStep', () => {
         const live = (n: number) => (n <= 2 ? 90 + n * 55 : n <= 20 ? 199 + Math.round((n - 2) * 42.2) : 958 + Math.round((n - 20) * 42.2));
         const { stepHost, page } = sliding({ now: 2, min: 0, max: 30, step: 2, page: 0, shows: (n) => `Fri ${clock12(live(n))}` });
         await select(stepHost, '9:00');
-        expect(await page.slider(599)).toMatchObject({ now: 12, text: 'Fri 10:21 AM' });
+        expect(await page.slider(599)).toMatchObject({ now: 10, text: 'Fri 8:57 AM' });
       });
 
       it('takes the arrow move inside the span searched, where arrows move further on another part of the scale', async () => {
@@ -892,11 +892,11 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: 5, text: '05:00' });
       });
 
-      it('takes turns between a guess in proportion and halving the span, so a bent scale still ends on the time', async () => {
-        // 1:00 at 0 to 21:00 at 20, bent: 3n² minutes after 1:00, so 10 is 6:00 and 9 is 5:03.
+      it('takes turns between a guess in proportion and halving the span, so a bent scale still ends beside the time', async () => {
+        // 1:00 at 0 to 21:00 at 20, bent: 3n² minutes after 1:00, so 9 is 5:03 and 10 is 6:00.
         const { stepHost, page } = sliding({ now: 0, min: 0, max: 20, step: 1, page: 0, shows: (n) => clock24(60 + 3 * n * n) });
-        await select(stepHost, '5:06');
-        expect(await page.slider(599)).toMatchObject({ now: 10, text: '06:00' });
+        await select(stepHost, '5:30');
+        expect(await page.slider(599)).toMatchObject({ now: 9, text: '05:03' });
       });
 
       it('refuses a time on a slider whose text shows none, without a key', async () => {
@@ -908,7 +908,7 @@ describe('runStep', () => {
         expect(pressed()).toEqual([]);
       });
 
-      it('ends on a time not before the one asked when the budget runs out', async () => {
+      it('ends on a time not after the one asked when the budget runs out', async () => {
         const { stepHost, page } = kayak(0);
         // Each look at the clock is 2 s later.
         let clock = 0;
@@ -919,7 +919,7 @@ describe('runStep', () => {
           now.mockRestore();
         }
         const reading = await page.slider(599);
-        expect(reading.ok && takeOff(reading.now)).toBeGreaterThanOrEqual(540);
+        expect(reading.ok && takeOff(reading.now)).toBeLessThanOrEqual(540);
       });
     });
 

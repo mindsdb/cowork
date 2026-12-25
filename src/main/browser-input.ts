@@ -714,13 +714,15 @@ const SLIDER_GREYED_QUIET_MS = 2_000;
 
 /* Moves slider `id` to time `wanted` (minutes into the day) by what it shows, as numbers on its scale map to
    times unevenly. The handle first goes to the lowest end it reaches: a time before that one's is the next day's,
-   so a scale past midnight still rises. A range's maximum handle ends on the latest time not after `wanted`,
-   any other handle on the earliest not before it; with none such, on the nearer end. One budget for all moves.
+   so a scale past midnight still rises. A range's maximum handle ends on the earliest time not before `wanted`,
+   any other handle on the latest not after it, so the filter keeps every time asked for; with none such,
+   on the nearer end. One budget for all moves.
    Guesses fall on the numbers the handle stops at, spaced by the least arrow move seen inside the span searched. */
 async function sliderToTime(
   host: StepHost, input: AgentInput, id: number, wanted: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
 ): Promise<void> {
-  const atMost = start.end === 'max';
+  const onMax = start.end === 'max';
+  const atMost = !onMax;
   const lookUntil = Date.now() + (deadline - Date.now()) * SLIDER_TIME_LOOK_SHARE;
   let reading = start;
   let moves = 0;
@@ -743,8 +745,8 @@ async function sliderToTime(
     return true;
   };
   // A range handle stops at its other handle.
-  const lowest = atMost && start.partner !== undefined ? start.partner : start.min;
-  const highest = !atMost && start.partner !== undefined ? start.partner : start.max;
+  const lowest = onMax && start.partner !== undefined ? start.partner : start.min;
+  const highest = !onMax && start.partner !== undefined ? start.partner : start.max;
   if (reading.now !== lowest && !(await moveTo(lowest))) return;
   const base = shownTime(reading);
   if (base === null) return;
