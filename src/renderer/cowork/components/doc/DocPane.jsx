@@ -210,7 +210,8 @@ export default function DocPane({
   // chat's next message. One object per pick: the chat tells a pick a message
   // already took from a new one by it.
   const selection = useRef(/** @type {{ tab: string, selection: { blockIds: string[], quote?: string } } | null} */ (null));
-  const editable = capabilities?.canEdit !== false;
+  const own = capabilities?.canEdit !== false;
+  const editable = capabilities?.canEditDoc ?? own;
   // Every "Edit with agent" entry in the canvas hangs off this handler. The
   // server's canAddressWithAgent already includes the right to edit (and, in
   // org mode, to run the agent); missing capabilities keep the entry, as they
@@ -727,7 +728,7 @@ export default function DocPane({
             </button>
           </Tooltip>
         )}
-        {doc && editable && <VersionMenu history={history} />}
+        {doc && own && <VersionMenu history={history} />}
         {doc && canShare && <ArtifactShareButton controller={pub} title={doc.title || ''} followsEdits headerAction={exportMenu} />}
         {/* Export rides in the Share dialog's header (ENG-5283); here only
             where there is no Share button. */}
@@ -744,7 +745,7 @@ export default function DocPane({
             card to the doc's owner only, and a delete needs it. */}
         {doc && (
           <MoreActionsMenu
-            canManage={editable}
+            canManage={own}
             deleteDisabled={!card || deletion.busy || !!pub.busy}
             onDelete={deletion.request}
             triggerClassName="doc-iconbtn"

@@ -751,6 +751,21 @@ describe('DocPane undo, notices and shortcuts', () => {
     unmount();
   });
 
+  it('gives an editor the page to edit, and keeps the owner\'s actions from them', async () => {
+    const user = userEvent.setup();
+    const edited = createBackend({ ...doc(0), tabs: [{ id: 't', title: 'T', blocks: [{ id: 'b_1', type: 'paragraph', text: 'One' }] }] });
+    const editor = edited.newEditor();
+    Object.assign(realtime, { connection: editor.connection });
+    for (const name of ['joinDoc', 'fetchDocState', 'fetchDocChanges']) api[name].mockImplementation(editor.api[name]);
+    api.fetchDoc.mockImplementation(async () => ({ doc: { ...edited.server.now(), rev: 0 }, capabilities: { canEdit: false } }));
+    const { unmount } = render(<DocPane projectRef="p" artifactId="a" onClose={() => {}} />);
+    expect(await screen.findByRole('textbox', { name: 'Paragraph' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Version history' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete' })).toHaveTextContent('Owner only');
+    unmount();
+  });
+
   it('copies the doc as Markdown through the app\'s clipboard helper', async () => {
     const user = userEvent.setup();
     api.fetchDocMarkdown.mockResolvedValue('# Vendor shortlist');

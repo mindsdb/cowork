@@ -70,7 +70,7 @@ function createFields({ together, waiting }) {
  * `read`: the doc as it was read, `{ doc, hash }`. `api`: docApi's calls;
  * `connection`: the tab's realtime connection.
  */
-export function createDocSession({ projectRef, artifactId, read, token = null, canEdit = true, api, connection }) {
+export function createDocSession({ projectRef, artifactId, read, token = null, canEdit = true, canAskAgent, api, connection }) {
   const clientId = newId('client_');
   const listeners = new Set();
   let live = null;
@@ -122,6 +122,7 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
 
   const look = () => ({
     doc: queue.view(), saving: queue.busy(), canEdit, lost, offline: unreachable && queue.busy(),
+    canAskAgent: canAskAgent && canEdit,
   });
 
   let snapshot = look();
@@ -335,6 +336,7 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
         return;
       }
       given = answer.token;
+      canAskAgent = answer.canAskAgent;
     }
     if (live.open(queue.state(), given)) after('answer', ANSWER_MS, unanswered);
   }

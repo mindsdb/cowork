@@ -792,7 +792,7 @@ describe('useDoc in a doc edited together', () => {
     act(() => { result.current.undo(); });
     await wait(200);
     expect(texts(result.current.doc)).toEqual(['So One']);
-    expect(result.current.capabilities).toEqual({ canEdit: true, exportFormats: ['md'] });
+    expect(result.current.capabilities).toEqual({ canEdit: true, canEditDoc: true, exportFormats: ['md'] });
   });
 
   it('leaves the doc\'s event stream, and a late read of it changes nothing', async () => {
@@ -1131,12 +1131,35 @@ describe('useDoc in a doc edited together', () => {
     expect([result.current.writeError, result.current.saving]).toEqual([null, false]);
   });
 
+  it('lets an editor edit a doc that is not theirs, and ask their agent, until the role goes', async () => {
+    const { result, editor, wait } = await together(({ transport }) => {
+      const read = transport.fetchDoc.getMockImplementation();
+      transport.fetchDoc.mockImplementation(async () => ({ ...(await read()), capabilities: { canEdit: false, canAddressWithAgent: false } }));
+      transport.joinDoc.mockResolvedValue({ coedit: true, canEdit: true, canAskAgent: true, token: 'token' });
+    });
+    expect(result.current.capabilities).toEqual({ canEdit: false, canEditDoc: true, canAddressWithAgent: true });
+    editor.refuse = () => 'forbidden';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One more' } }], { tab: 't' }); });
+    await wait(100);
+    expect(result.current.capabilities).toEqual({ canEdit: false, canEditDoc: false, canAddressWithAgent: false });
+  });
+
+  it('asks the agent no more once a renewal says so', async () => {
+    const { result, transport, wait } = await together(({ transport: t }) => {
+      t.joinDoc.mockResolvedValue({ coedit: true, canEdit: true, canAskAgent: true, token: 'token' });
+    });
+    expect(result.current.capabilities).toMatchObject({ canEditDoc: true, canAddressWithAgent: true });
+    transport.joinDoc.mockResolvedValue({ coedit: true, canEdit: true, canAskAgent: false, token: 'token' });
+    await wait(241_000);
+    expect(result.current.capabilities).toMatchObject({ canEditDoc: true, canAddressWithAgent: false });
+  });
+
   it('can be edited no more once the server says so', async () => {
     const { result, editor, wait } = await together();
     editor.refuse = () => 'forbidden';
     act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One more' } }], { tab: 't' }); });
     await wait(100);
-    expect(result.current.capabilities).toEqual({ canEdit: false, exportFormats: ['md'] });
+    expect(result.current.capabilities).toEqual({ canEdit: true, canEditDoc: false, exportFormats: ['md'] });
     expect(result.current.writeError).toMatchObject({ code: 'forbidden', lostText: ' more' });
   });
 

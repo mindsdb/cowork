@@ -35,7 +35,11 @@ import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './doc
 
 /** @typedef {import('./docModel').Doc} Doc */
 /** @typedef {import('./docModel').DocOp} DocOp */
-/** @typedef {{ canEdit?: boolean, canAddressWithAgent?: boolean, exportFormats?: string[] }} DocCapabilities */
+/**
+ * `canEdit`: the doc is the person's own, its sharing and history with it. `canEditDoc`: whether
+ * they may edit its page, once it is edited together; until then that is `canEdit` too.
+ * @typedef {{ canEdit?: boolean, canEditDoc?: boolean, canAddressWithAgent?: boolean, exportFormats?: string[] }} DocCapabilities
+ */
 /** @typedef {import('../artifact').ArtifactViewerArtifact & { htmlPath?: string }} DocCard */
 /** What docApi throws: the answer's status and the server's code beside the message.
  * `lostText`: what the person typed in an edit given up in a doc edited together.
@@ -338,6 +342,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
         if (!open() || !read.hash) return false;
         session = heldSession(r.artifactId) || joinSession({
           projectRef: r.projectRef, artifactId: r.artifactId, read, token: answer?.token, canEdit: answer?.canEdit,
+          canAskAgent: answer?.canAskAgent,
           api: transport, connection: transport.realtime(),
         });
       }
@@ -350,7 +355,9 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
       const now = session.snapshot();
       setDoc(now.doc);
       setSaving(now.saving);
-      setCapabilities((cur) => (cur?.canEdit === now.canEdit ? cur : { ...cur, canEdit: now.canEdit }));
+      // A server from before editors says nothing of the agent: the doc's own answer stands.
+      const rights = { canEditDoc: now.canEdit, ...(now.canAskAgent !== undefined && { canAddressWithAgent: now.canAskAgent }) };
+      setCapabilities((cur) => (Object.entries(rights).every(([k, v]) => cur?.[k] === v) ? cur : { ...cur, ...rights }));
       setWriteError((cur) => {
         if (!now.offline) return null;
         return cur?.code === 'offline' ? cur : Object.assign(new Error('not saved yet'), { code: 'offline' });

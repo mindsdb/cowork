@@ -58,7 +58,7 @@ export const postDocOps = (projectRef, artifactId, { ops, tab, clientId, seq, ba
 
 // Editing one doc together (coedit/docSession).
 
-/** Whether the doc can be edited together: `{ coedit, canEdit, token }`, the token opening it once on the realtime connection. */
+/** Whether the doc can be edited together: `{ coedit, canEdit, canAskAgent, token }`, the token opening it once on the realtime connection. */
 export const joinDoc = (projectRef, artifactId) => callInTime(`${docPath(projectRef, artifactId)}/live`, { method: 'POST', body: '{}' });
 
 /** The doc with which state of it this is (`hash`) and which of `clientId`'s edits it holds (`lastSeq`, `evictedRev`). */
