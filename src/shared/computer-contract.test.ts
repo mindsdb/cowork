@@ -124,9 +124,14 @@ describe('request guards', () => {
     [{ op: 'open', target: 'file:///etc/passwd' }],
     [{ op: 'press', keys: [] }],
     [{ op: 'el_press', n: 0 }],
+    [{ op: 'el_set', n: 0, text: '5' }],
+    [{ op: 'el_set', n: 3 }],
     [{ op: 'eval', code: '1' }],
   ])('refuses %j', (raw) => {
     expect(parseCommand(raw).ok).toBe(false);
+  });
+  it('takes el_set, a value set by Accessibility alone (contract v1.11)', () => {
+    expect(parseCommand({ op: 'el_set', n: 3, text: '50' })).toEqual({ ok: true, value: { op: 'el_set', n: 3, text: '50' } });
   });
 
   it('accepts https and mailto links and app names for open', () => {

@@ -12,6 +12,7 @@
  */
 import type { ActionRun, RuntimeAction, SafePoints } from './voice-runtime';
 import type { WorldSnapshot } from './voice-world';
+import { sameStableTitle, terminalApp } from '../shared/computer-map';
 
 /** Characters typed per chunk: a stop lands between chunks. */
 export const TYPE_CHUNK = 24;
@@ -23,6 +24,13 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 function plannedItem(n: number, planned: WorldSnapshot | null): Record<string, unknown> | null {
   if (!planned?.elements) return null;
   return planned.elements.items.find((i) => i.n === n) ?? null;
+}
+
+/** Whether a step only presses or types keys into the window in front (no element, no point). */
+function keysOnly(action: RuntimeAction): boolean {
+  if (action.kind === 'key.press' || action.kind === 'key.type' || action.kind === 'key.shortcut') return true;
+  const commands = action.kind === 'helper.commands' && Array.isArray(action.args?.commands) ? (action.args.commands as Cmd[]) : [];
+  return commands.length > 0 && commands.every((c) => c.op === 'press' || c.op === 'type');
 }
 
 /** Null when the step still fits the world now; else what changed (said back, never acted on). */
@@ -43,8 +51,13 @@ export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null,
   if (windowId !== null) {
     if (!now.windows.some((w) => w.id === windowId) && now.windows.length) return 'the window was closed';
     if (onScreen && now.front?.window_id !== windowId) return now.front?.app && now.front.app !== planned.front?.app ? `${now.front.app} came to the front` : 'another window came to the front';
-    // Same window, another page (a tab switch, a navigation): its elements are not the planned ones.
-    if (onScreen && planned.front?.window_id === windowId && now.front?.window_title !== planned.front?.window_title) return 'the window shows something else now';
+    // Same window, another page (a tab switch, a navigation): its elements are not the planned ones. A title whose
+    // unread badge moved ("5 new items" to "6 new items") still shows the same page (the owner's simple-mode call: every
+    // scroll in Slack failed as "the window changed").
+    // Keys aimed at no element go to the window by its id and pid, whatever its title says (the owner's call: Return in
+    // Terminal failed as stale, the program in it rewrote the title); and a terminal's title is never its content.
+    const titleCounts = !keysOnly(action) && !terminalApp(now.front?.app ?? planned.front?.app);
+    if (titleCounts && onScreen && planned.front?.window_id === windowId && !sameStableTitle(now.front?.window_title, planned.front?.window_title)) return 'the window shows something else now';
   }
   if (n !== null) {
     const tableId = String(target.table_id ?? planned.elements?.table_id ?? '');
@@ -66,7 +79,7 @@ const KEY_NAMES: Record<string, string[]> = {
 };
 const KEYS_WIN: Record<string, string> = { cmd: 'ctrl' };
 /* The app's own "go to" box (ENG-5836, the owner's 18:33 call: the planner sent quick_switcher, the executor had no such
-   key, and the goal fell to v1's ladder): by the app in target.app. None for an app not listed: unsupported. */
+   key, and the goal fell to the step task's ladder): by the app in target.app. None for an app not listed: unsupported. */
 const QUICK_SWITCHER: { app: RegExp; keys: string[] }[] = [
   { app: /\b(?:slack|discord)\b/i, keys: ['cmd', 'k'] },
   { app: /\b(?:microsoft )?teams\b/i, keys: ['cmd', 'g'] },
@@ -80,6 +93,8 @@ const KEY_NAMES_WIN: Record<string, string[]> = { back: ['alt', 'left'], forward
 // A browser tab's own steps (the catalog's tab.*), by the browser's keys.
 /** Wheel lines in a page (about a screenful of a chat or a document), and the most one scroll sends. */
 export const PAGE_TICKS = 12;
+/** The helper's pixels per wheel line (EventPlanner.scrollPxPerLine in the helper). */
+export const SCROLL_PX_PER_LINE = 40;
 const MAX_SCROLL_TICKS = 600;
 const TAB_KEYS: Record<string, string> = { 'tab.new': 'new_tab', 'tab.close': 'close_tab', 'tab.back': 'back', 'tab.forward': 'forward', 'tab.reopen': 'reopen_tab' };
 /** The element a step means, by id or else by its label (and role) in the planned table. */
@@ -131,8 +146,11 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
       const pages = num(a.amount);
       const amount = pages !== null && pages > 0 ? Math.min(MAX_SCROLL_TICKS, Math.round(pages * PAGE_TICKS)) : 3;
       const dir = String(a.direction ?? '');
-      const dy = num(a.dy) ?? (dir === 'down' ? -amount : dir === 'up' ? amount : 0);
-      const dx = num(a.dx) ?? (dir === 'right' ? -amount : dir === 'left' ? amount : 0);
+      // The helper's scroll is in pixels, positive down and right (it makes them wheel lines, 40 px each, itself):
+      // the amount in lines becomes pixels (live eval: lines sent as pixels, with the wheel's sign, scrolled one
+      // line the wrong way).
+      const dy = num(a.dy) ?? (dir === 'down' ? amount * SCROLL_PX_PER_LINE : dir === 'up' ? -amount * SCROLL_PX_PER_LINE : 0);
+      const dx = num(a.dx) ?? (dir === 'right' ? amount * SCROLL_PX_PER_LINE : dir === 'left' ? -amount * SCROLL_PX_PER_LINE : 0);
       return [{ op: 'scroll', x: x ?? 0, y: y ?? 0, dx: Math.round(dx), dy: Math.round(dy) }];
     }
     case 'key.type': return typeof a.text === 'string' && a.text ? [{ op: 'type', text: a.text }] : null;
@@ -152,7 +170,7 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
       return n !== null && text ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'el_type', n, text }] : null;
     }
     case 'element.clear': return n !== null ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'press', keys: ['delete'] }] : null;
-    // A step already in the helper's words (v1's /act body, run by v2): each command checked as the helper checks it.
+    // A step already in the helper's words (the step task's /act body, run by v2): each command checked as the helper checks it.
     case 'helper.commands': return Array.isArray(a.commands) && a.commands.length && a.commands.every((c) => c && typeof c === 'object' && typeof (c as Cmd).op === 'string') ? (a.commands as Cmd[]) : null;
     // With no element named: the front app's own keys (copy what's selected, paste where the caret is, its next window).
     case 'clip.copy': return n === null ? [{ op: 'press', keys: keys(['cmd', 'c']) }] : null;
@@ -165,7 +183,8 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
     case 'app.hide': return win ? null : [{ op: 'press', keys: ['cmd', 'h'] }];
     case 'app.quit': return win ? null : [{ op: 'press', keys: ['cmd', 'q'] }];
     case 'system.wait': return [{ op: 'wait', ms: Math.round(Math.min(10_000, num(a.ms) ?? 500)) }];
-    case 'app.open': { const app = t.app ?? a.app; return typeof app === 'string' && app.trim() ? [{ op: 'open', target: app }] : null; }
+    // Step mode named the app in args.name before it named it as the target (the live eval's real app): both read.
+    case 'app.open': { const app = t.app ?? a.app ?? a.name; return typeof app === 'string' && app.trim() ? [{ op: 'open', target: app }] : null; }
     default: return null;
   }
 }
@@ -218,7 +237,7 @@ export interface ExecutorDeps {
   plannedWorld: (action: RuntimeAction) => WorldSnapshot | null;
   /** After each command: read again (the world's invalidate). */
   changed?: () => void;
-  /** Kinds main runs itself (a window raised, a desktop switched, a read): the v1 tools, as they are. */
+  /** Kinds main runs itself (a window raised, a desktop switched, a read): the step task's tools, as they are. */
   main?: (action: RuntimeAction) => Promise<{ ok?: boolean; error?: string }> | null;
   win?: boolean;
 }

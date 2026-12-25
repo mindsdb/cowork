@@ -26,7 +26,7 @@ export function describeStatsError(error) {
   return { message, retry: true };
 }
 
-const BLOCK = 'rounded-[8px] bg-surface-2 animate-pulse motion-reduce:animate-none';
+const BLOCK = 'rounded-lg bg-surface-2 animate-pulse motion-reduce:animate-none';
 
 export function StatsSkeleton({ label, compact = false }) {
   const { t } = useTranslation('artifacts');
@@ -55,8 +55,8 @@ export function StatsFailure({ failure, onRetry }) {
   return (
     <div
       role="alert"
-      className="flex shrink-0 flex-col items-start gap-2 rounded-[8px] bg-surface-2 px-3 py-3
-        text-[12px] leading-[16px] text-ink-2"
+      className="flex shrink-0 flex-col items-start gap-2 rounded-lg bg-surface-2 px-3 py-3
+        text-sm leading-[16px] text-ink-2"
     >
       <span>{failure.message}</span>
       {failure.retry && <Button size="sm" onClick={onRetry}>{t('stats.retry')}</Button>}

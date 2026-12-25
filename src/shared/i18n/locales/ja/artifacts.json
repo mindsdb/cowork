@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "コメントを追加…",
       "ariaLabel": "コメントを追加",
-      "send": "送信"
+      "send": "送信",
+      "anchoredTo": "対象: {label}",
+      "clearAnchor": "アーティファクト全体にコメント",
+      "pickIgnored": "先にコメントを送信または消去してから、要素を選択してください。"
     },
     "panel": {
       "title": "コメント",
@@ -124,6 +127,8 @@
       "reportIssue": "問題を報告…",
       "deleteTitle": "このコメントスレッドを削除しますか？",
       "deleteMessage": "コメントスレッド全体が完全に削除されます。",
+      "deleteReplyTitle": "この返信を削除しますか？",
+      "deleteReplyMessage": "返信は完全に削除されます。",
       "viewOnly": "これらのコメントは読めますが、追加はできません。"
     },
     "card": {
@@ -412,6 +417,8 @@
     "csvShownOfTotal": "全{total, number}行のうち最初の{count, number}行を表示しています。"
   },
   "header": {
+    "expandColumn": "拡大表示",
+    "showChat": "チャットを表示",
     "showInFinder": "Finderで表示",
     "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
@@ -508,8 +515,6 @@
     "discardTitle": "この提案を破棄しますか？",
     "discardMessage": "エージェントの変更はこのアーティファクトの履歴に残りますが、提案は終了し、適用されません。",
     "discardFailed": "その提案を破棄できませんでした。",
-    "deleteTitle": "アーティファクトを削除しますか？",
-    "deleteMessage": "「{title}」は完全に削除されます。この操作は取り消せません。",
     "changedElsewhere": "このアーティファクトは変更されました。再読み込み",
     "changePublished": "公開しました",
     "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。",
@@ -610,7 +615,6 @@
     "allModels": "すべてのモデル",
     "newComparison": "新しい比較",
     "historyTitle": "比較",
-    "historySubtitle": "過去のモデル比較を表示します。",
     "search": "プロンプトとモデルを検索",
     "modelFilter": "モデル",
     "openComparison": "比較を開く：{title}",
@@ -982,5 +986,8 @@
     "linkSettingsHint": "パスワードとその他のリンク設定",
     "moreSettings": "その他の設定",
     "advancedSettings": "詳細設定"
+  },
+  "column": {
+    "resize": "アーティファクトのサイズを変更"
   }
 }

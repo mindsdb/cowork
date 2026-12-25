@@ -17,10 +17,10 @@ body, body[data-theme] {
 }
 .cw-root { position: fixed; inset: 0; pointer-events: none; }
 .cw-shell {
-  position: absolute; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  position: absolute; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2);
   max-width: min(420px, calc(100vw - 56px)); pointer-events: auto;
 }
-.cw-row { position: relative; display: flex; align-items: center; gap: 10px; }
+.cw-row { position: relative; display: flex; align-items: center; gap: var(--space-2-5); }
 /* Near the left edge the pill opens to the orb's right; near the top the cards open below it. */
 .cw-shell.is-left { align-items: flex-start; }
 .cw-shell.is-left .cw-row { flex-direction: row-reverse; }
@@ -29,13 +29,13 @@ body, body[data-theme] {
 .cw-shell.is-away .cw-orb { visibility: hidden; }
 .cw-pill, .cw-answer, .cw-confirm, .cw-caption {
   background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line);
-  border-radius: var(--r-xl, 16px); box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+  border-radius: var(--r-xl, 16px); box-shadow: var(--sh-popup);
 }
 /* The bubble: in a call the wave and the controls, one height, its width set by them alone. */
-.cw-pill { display: flex; align-items: center; gap: 10px; height: 40px; box-sizing: border-box; padding: 0 14px; max-width: 360px; }
+.cw-pill { display: flex; align-items: center; gap: var(--space-2-5); height: 40px; box-sizing: border-box; padding: 0 var(--space-3-5); max-width: 360px; }
 .cw-waves { width: 96px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; flex: none; }
 .cw-waves canvas { width: 96px !important; height: 28px !important; }
-.cw-note { color: var(--cw-ink-2); font-size: 11px; }
+.cw-note { color: var(--cw-ink-2); font-size: var(--text-xs); }
 
 /* The caption slot: one line beside the widget, out of the flow so the orb and
    its bubble never move. On the side with room, as the cards: above the
@@ -52,9 +52,9 @@ body, body[data-theme] {
 .cw-shell.is-left .cw-caption-slot { right: auto; left: 0; justify-content: flex-start; }
 .cw-caption-slot.is-centered, .cw-shell.is-left .cw-caption-slot.is-centered { left: 0; right: 0; width: auto; max-width: none; justify-content: center; }
 .cw-caption {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; box-sizing: border-box;
-  height: 26px; padding: 0 11px; border-radius: 999px;
-  font-size: 12px; color: var(--cw-ink); letter-spacing: 0.01em;
+  display: inline-flex; align-items: center; gap: var(--space-1-5); min-width: 0; max-width: 100%; box-sizing: border-box;
+  height: 26px; padding: 0 11px; border-radius: var(--r-pill);
+  font-size: var(--text-sm); color: var(--cw-ink); letter-spacing: 0.01em;
   animation: cw-in 180ms ease-out;
 }
 .cw-caption__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -70,7 +70,7 @@ body, body[data-theme] {
 .cw-shell.is-top .cw-caption { animation-name: cw-in-down; }
 .cw-shell.is-top .cw-caption.fades-out { animation-name: cw-in-down, fade-out-message; }
 .cw-answer {
-  padding: 10px 14px; max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
+  padding: var(--space-2-5) var(--space-3-5); max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
   animation: cw-in 180ms ease-out;
 }
 /* In, then out at the end of its time (useFade.js). */
@@ -79,22 +79,22 @@ body, body[data-theme] {
 .cw-type input {
   flex: 1; min-width: 240px; border: 0; outline: none; background: transparent; color: var(--cw-ink); font: inherit;
 }
-.cw-confirm { max-width: 420px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; border-color: color-mix(in srgb, var(--accent) 60%, var(--cw-line)); }
-.cw-confirm__text { display: flex; flex-direction: column; gap: 2px; }
+.cw-confirm { max-width: 420px; padding: var(--space-3) var(--space-3-5); display: flex; flex-direction: column; gap: var(--space-2-5); border-color: color-mix(in srgb, var(--accent) 60%, var(--cw-line)); }
+.cw-confirm__text { display: flex; flex-direction: column; gap: var(--space-0-5); }
 .cw-confirm__text span {
   /* The detail can be the exact command Return will run: shown whole, up to three lines. */
   color: var(--cw-ink-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
-.cw-confirm__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.cw-confirm__actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .cw-confirm__count { color: var(--cw-ink-2); margin-right: auto; font-variant-numeric: tabular-nums; }
 /* Clicks in the pill's first half second are ignored; the buttons say so by staying dim. */
 .cw-confirm .cw-btn { animation: cw-arm var(--cw-arm, 500ms) step-end; }
 .cw-btn {
   border: 1px solid var(--cw-line); background: transparent; color: var(--cw-ink); border-radius: var(--r-8, 8px);
-  padding: 5px 12px; font: inherit; cursor: pointer;
+  padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer;
 }
-.cw-btn--go { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cw-btn--go { background: var(--accent); border-color: var(--accent); color: var(--accent-solid-ink, #fff); }
 .cw-orb { position: relative; overflow: visible; touch-action: none; }
 /* The brand, centred in the orb: a silhouette in the ink colour (CSS mask),
    about half the orb, above the fill so the listening, working and done
@@ -110,14 +110,14 @@ body, body[data-theme] {
   -webkit-mask-size: contain; mask-size: contain;
 }
 .cw-ring {
-  position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--accent, #1F9CB0); opacity: 0;
+  position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0;
   transform: scale(calc(1 + var(--orb-level) * 0.5)); pointer-events: none;
 }
 .cw-ring--2 { inset: -14px; transform: scale(calc(1 + var(--orb-level) * 0.9)); }
 .cw-orb[data-phase="listening"] .cw-ring { opacity: calc(0.3 + var(--orb-level) * 0.7); }
 .cw-orb[data-phase="listening"] .cw-ring--2 { opacity: calc(var(--orb-level) * 0.5); }
 .cw-orb[data-phase="done"] .voice-orb__fill { transform: scale(0.5); }
-.cw-orb-flying { position: absolute; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.cw-orb-flying { position: absolute; display: flex; align-items: center; gap: var(--space-2); pointer-events: none; }
 .cw-orb-flying .voice-orb { display: block; cursor: default; }
 .cw-preview-label {
   background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line); border-radius: var(--r-8, 8px); padding: 3px 8px; white-space: nowrap;
@@ -134,16 +134,16 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
 
 /* The call's controls, inside the bubble as on the app's voice card: Stop
    (a task runs), Mute, End; a compact row after the status, same glass. */
-.cw-pill.has-controls { padding-right: 8px; }
+.cw-pill.has-controls { padding-right: var(--space-2); }
 .cw-controls {
-  display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none;
-  padding-left: 8px; border-left: 1px solid var(--cw-line);
+  display: flex; align-items: center; gap: var(--space-0-5); margin-left: auto; flex: none;
+  padding-left: var(--space-2); border-left: 1px solid var(--cw-line);
 }
 .cw-ctl {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
+  min-width: 26px; height: 26px; padding: 0 var(--space-1-5); border-radius: var(--r-pill);
   border: 0; background: transparent; color: var(--cw-ink-2);
-  font: inherit; font-size: 12px; cursor: pointer;
+  font: inherit; font-size: var(--text-sm); cursor: pointer;
 }
 .cw-ctl:hover { background: var(--cw-line); color: var(--cw-ink); }
 .cw-ctl.is-off { color: var(--danger, #d64545); }
@@ -151,7 +151,7 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
 /* No task: Stop's place is kept, unseen, so the bubble keeps its size. */
 .cw-ctl.is-reserved { visibility: hidden; }
 .cw-ctl--end:hover { color: var(--danger, #d64545); }
-.cw-ctl:focus-visible { outline: 2px solid var(--accent, #1F9CB0); outline-offset: 1px; }
+.cw-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
 
 /* Connecting: the bubble opens from the orb and the rings grow outward,
@@ -165,4 +165,180 @@ body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
 @media (prefers-reduced-motion: reduce) {
   .cw-pill.is-opening, .cw-orb[data-phase="connecting"] .cw-ring { animation: none; }
   .cw-orb[data-phase="connecting"] .cw-ring { opacity: 0.6; }
+}
+
+/* The dock (WidgetDock.jsx): minimized widgets. A pip on the orb counts them; hovering the orb unfurls their list,
+   a HUD panel in the floating widgets' own look (teal hairline, bracket corners, a scan line, monospace titles),
+   its items staggering in. Dots fly between a widget's spot and the orb; the orb takes one in with a ripple. */
+.cw-pip {
+  position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; z-index: 2;
+  border-radius: 8px; background: var(--accent, #1F9CB0); color: #fff; font: 600 10px/16px var(--font-mono, ui-monospace, monospace);
+  text-align: center; box-shadow: 0 0 0 2px var(--surface), 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: cw-pip-in 220ms cubic-bezier(.2, .9, .3, 1.4);
+}
+.cw-dock-dot {
+  position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none; z-index: 10;
+  background: radial-gradient(circle, #fff 0%, var(--accent, #1F9CB0) 50%, transparent 78%);
+  box-shadow: 0 0 14px 4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.cw-orb.is-absorbing::after {
+  content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent, #1F9CB0); pointer-events: none;
+  animation: cw-absorb 420ms ease-out forwards;
+}
+.cw-dock {
+  --dock-ink: #dff6ff; --dock-ink-2: rgb(223 246 255 / 0.62); --dock-line: rgb(63 182 217 / 0.4); --dock-hair: rgb(63 182 217 / 0.22);
+  position: relative; width: 320px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 8px 10px;
+  background: rgb(6 14 26 / 0.86); color: var(--dock-ink); border: 1px solid var(--dock-line); border-radius: 2px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(63 182 217 / 0.08), 0 0 18px rgb(63 182 217 / 0.18), 0 10px 30px rgb(0 0 0 / 0.45);
+  font-family: var(--font-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+  transform-origin: bottom right; animation: cw-dock-in 220ms cubic-bezier(.2, .8, .2, 1) both;
+}
+.cw-shell.is-left .cw-dock { transform-origin: bottom left; }
+.cw-shell.is-top .cw-dock { transform-origin: top right; }
+body[data-theme='light'] .cw-dock {
+  --dock-ink: #0b3442; --dock-ink-2: rgb(11 52 66 / 0.6); --dock-line: rgb(31 156 176 / 0.45); --dock-hair: rgb(31 156 176 / 0.22);
+  background: rgb(244 250 253 / 0.94); box-shadow: 0 0 0 1px rgb(31 156 176 / 0.06), 0 8px 24px rgb(15 40 50 / 0.18);
+}
+.cw-dock-corner { position: absolute; width: 8px; height: 8px; border: 0 solid var(--accent, #1F9CB0); pointer-events: none; }
+.cw-dock-corner--tl { top: 3px; left: 3px; border-top-width: 2px; border-left-width: 2px; }
+.cw-dock-corner--br { bottom: 3px; right: 3px; border-bottom-width: 2px; border-right-width: 2px; }
+.cw-dock-scan {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgb(63 182 217 / 0.10) 48%, rgb(63 182 217 / 0.2) 50%, transparent 52%);
+  background-size: 100% 220%; animation: cw-dock-scan 2.6s linear infinite;
+}
+.cw-dock-head { padding: 2px 6px 6px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dock-ink-2); border-bottom: 1px solid var(--dock-hair); }
+.cw-dock-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cw-dock-item { display: flex; align-items: stretch; gap: 2px; animation: cw-dock-item 240ms cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 60ms); }
+.cw-dock-open {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 4px;
+  padding: 6px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--dock-ink); font: inherit; font-size: 11px; text-align: left; cursor: pointer;
+}
+.cw-dock-open:hover, .cw-dock-open:focus-visible { background: rgb(63 182 217 / 0.12); border-color: var(--dock-hair); outline: none; }
+.cw-dock-dot-status { width: 6px; height: 6px; border-radius: 50%; background: var(--accent, #1F9CB0); box-shadow: 0 0 6px var(--accent, #1F9CB0); }
+.cw-dock-item[data-status='compiling'] .cw-dock-dot-status, .cw-dock-item[data-status='updating'] .cw-dock-dot-status { animation: cw-dock-pulse 1.2s ease-in-out infinite; }
+.cw-dock-item[data-status='failed'] .cw-dock-dot-status { background: #ff5d6c; box-shadow: 0 0 6px #ff5d6c; }
+.cw-dock-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.cw-dock-state { font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dock-ink-2); }
+.cw-dock-item[data-status='failed'] .cw-dock-state { color: #ff8d97; }
+.cw-dock-bar { grid-column: 2 / 4; height: 2px; background: rgb(63 182 217 / 0.15); border-radius: 1px; overflow: hidden; }
+.cw-dock-bar > span { display: block; height: 100%; background: var(--accent, #1F9CB0); box-shadow: 0 0 6px var(--accent, #1F9CB0); transition: width 400ms ease-out; }
+.cw-dock-close {
+  flex: none; width: 24px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--dock-ink-2);
+  font: 14px/1 var(--font-sans, system-ui, sans-serif); cursor: pointer;
+}
+.cw-dock-close:hover, .cw-dock-close:focus-visible { color: #ff8d97; border-color: var(--dock-hair); outline: none; }
+@keyframes cw-pip-in { from { transform: scale(0); } }
+@keyframes cw-absorb { from { opacity: 0.9; transform: scale(0.7); } to { opacity: 0; transform: scale(1.6); } }
+@keyframes cw-dock-in { from { opacity: 0; transform: scale(0.6, 0.2); clip-path: inset(100% 0 0 0); } to { opacity: 1; transform: none; clip-path: inset(0); } }
+@keyframes cw-dock-item { from { opacity: 0; transform: translateX(10px); } }
+@keyframes cw-dock-scan { from { background-position: 0 100%; } to { background-position: 0 -120%; } }
+@keyframes cw-dock-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .cw-dock { animation: cw-fade-in 150ms linear both; }
+  .cw-dock-item { animation: none; }
+  .cw-dock-scan, .cw-dock-dot-status, .cw-pip { animation: none !important; }
+  .cw-orb.is-absorbing::after { display: none; }
+}
+@keyframes cw-fade-in { from { opacity: 0; } }
+
+/* The ring (OrbBoot.jsx). No call: the orb is its fill and its logo only, no border, ring or shadow.
+   A call starting: twelve dashes gather (0-1.3 s), fuse with a glow and a 1.04 overshoot (1.3-1.55 s), settle;
+   "quick" is the fuse alone (the call was live first). Ending: the ring shrinks to a dot. Reduced motion: fades. */
+.cw-orb[data-call="off"] { border-color: transparent; box-shadow: none; }
+.cw-orb[data-call="off"] .cw-ring { display: none; }
+/* While the ring boots, it is the only ring. */
+.cw-orb[data-boot="gathering"] .cw-ring, .cw-orb[data-boot="quick"] .cw-ring { animation: none; opacity: 0; }
+.cw-boot {
+  position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); overflow: visible;
+  pointer-events: none; color: var(--accent, #1F9CB0);
+}
+.cw-boot-ring, .cw-boot-dash {
+  fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round;
+}
+.cw-boot-ring, .cw-boot-dashes { transform-origin: 32px 32px; transform-box: view-box; }
+/* The gather: only the dashes show (the orb's own border waits for the fuse), coming in one by one mid-orbit,
+   short then growing, the set turning clockwise as its radius tightens from 1.15x; then the ring fuses. */
+.cw-orb[data-boot="gathering"] { border-color: transparent; }
+.cw-boot--gathering .cw-boot-dashes { animation: cw-boot-orbit 1800ms cubic-bezier(.3,.7,.2,1) both; }
+.cw-boot--gathering .cw-boot-dash { opacity: 0; stroke-dasharray: 2 118; animation: cw-boot-dash 460ms ease-out var(--d, 0ms) both; }
+.cw-boot--gathering .cw-boot-ring { animation: cw-boot-fuse-in 1800ms ease-out both; }
+.cw-boot--quick .cw-boot-ring { animation: cw-boot-fuse 200ms ease-out both; }
+.cw-boot--ending .cw-boot-ring { animation: cw-boot-end 420ms cubic-bezier(.5,0,.8,.4) both; }
+.cw-boot--still .cw-boot-ring { animation: cw-boot-fade 150ms linear both; }
+.cw-boot--still.cw-boot--ending .cw-boot-ring { animation-direction: reverse; }
+@keyframes cw-boot-orbit {
+  0% { transform: rotate(-110deg) scale(1.15); opacity: 1; }
+  72% { transform: rotate(0deg) scale(1); opacity: 1; }
+  80%, 100% { transform: rotate(0deg) scale(1); opacity: 0; }
+}
+@keyframes cw-boot-dash {
+  from { opacity: 0; stroke-dasharray: 2 118; }
+  to { opacity: 1; stroke-dasharray: 7 113; }
+}
+@keyframes cw-boot-fuse-in {
+  0%, 70% { opacity: 0; transform: scale(1); filter: none; }
+  80% { opacity: 1; transform: scale(1.04); filter: drop-shadow(0 0 5px currentColor); }
+  86% { transform: scale(0.99); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 1px currentColor); }
+}
+@keyframes cw-boot-fuse {
+  0% { opacity: 0.4; transform: scale(1); }
+  60% { opacity: 1; transform: scale(1.04); filter: drop-shadow(0 0 5px currentColor); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 1px currentColor); }
+}
+@keyframes cw-boot-end {
+  0% { opacity: 1; transform: scale(1); }
+  70% { opacity: 1; transform: scale(0.12); stroke-width: 8; }
+  100% { opacity: 0; transform: scale(0.05); stroke-width: 10; }
+}
+@keyframes cw-boot-fade { from { opacity: 0; } to { opacity: 1; } }
+body[data-skin="8bit"] .cw-boot-ring { stroke-linecap: butt; }
+@media (prefers-reduced-motion: reduce) {
+  .cw-boot .cw-boot-ring { animation: cw-boot-fade 150ms linear both; filter: none; }
+  .cw-boot--ending .cw-boot-ring { animation-direction: reverse; }
+}
+
+/* The action orb (ActionOrb.jsx): a smaller orb in the bear orb's look, out to what a voice step touches, showing
+   what the step does there (data-action), click-through, over everything. Reduced motion: no motion, still colours. */
+.cw-action {
+  position: absolute; z-index: 5; display: flex; align-items: center; gap: var(--space-2);
+  transform: translate(-13px, -13px); pointer-events: none;
+}
+.cw-action-orb {
+  position: relative; width: 26px; height: 26px; border-radius: 50%; flex: none;
+  background: var(--cw-surface, var(--surface)); border: 1.5px solid var(--accent, #1F9CB0);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .3), 0 0 10px color-mix(in srgb, var(--accent, #1F9CB0) 45%, transparent);
+}
+.cw-action-fill { position: absolute; inset: 5px; border-radius: 50%; background: var(--accent, #1F9CB0); opacity: .85; }
+.cw-action-orb::after {
+  content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--accent, #1F9CB0); opacity: 0; pointer-events: none;
+}
+.cw-action[data-flying="true"] .cw-action-orb { box-shadow: 0 3px 10px rgba(0, 0, 0, .3), 0 0 16px color-mix(in srgb, var(--accent, #1F9CB0) 70%, transparent); }
+.cw-action[data-action="click"] .cw-action-orb::after { animation: cw-act-ping 420ms ease-out both; }
+.cw-action[data-action="double"] .cw-action-orb::after { animation: cw-act-ping 260ms ease-out 2 both; }
+.cw-action[data-action="type"] .cw-action-fill { animation: cw-act-type 700ms steps(2, jump-none) infinite; }
+.cw-action[data-action="scroll"] .cw-action-fill { animation: cw-act-scroll 600ms ease-in-out infinite; --dx: 0px; --dy: 4px; }
+.cw-action[data-action="scroll"][data-dir="up"] .cw-action-fill { --dy: -4px; }
+.cw-action[data-action="scroll"][data-dir="left"] .cw-action-fill { --dx: -4px; --dy: 0px; }
+.cw-action[data-action="scroll"][data-dir="right"] .cw-action-fill { --dx: 4px; --dy: 0px; }
+.cw-action[data-action="drag"] .cw-action-orb { transform: scale(1.15); border-style: dashed; }
+.cw-action[data-action="look"] .cw-action-orb::after { opacity: .9; border-color: transparent; border-top-color: var(--accent, #1F9CB0); animation: cw-act-spin 900ms linear infinite; }
+.cw-action[data-action="think"] .cw-action-orb::after { opacity: .8; border-style: dashed; animation: cw-act-spin 1.6s linear infinite; }
+.cw-action[data-action="ask"] .cw-action-orb { animation: cw-act-ask 900ms ease-in-out infinite; }
+.cw-action[data-action="done"] .cw-action-fill { background: var(--success, #2fa36b); }
+.cw-action[data-action="done"] .cw-action-orb { border-color: var(--success, #2fa36b); }
+.cw-action[data-action="stuck"] .cw-action-fill { background: var(--warning, #d9a22b); }
+.cw-action[data-action="stuck"] .cw-action-orb { border-color: var(--warning, #d9a22b); animation: cw-act-shake 360ms ease-in-out both; }
+.cw-action[data-action="home"] .cw-action-orb { transform: scale(.8); }
+@keyframes cw-act-ping { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.1); } }
+@keyframes cw-act-type { 50% { opacity: .35; } }
+@keyframes cw-act-scroll { 50% { transform: translate(var(--dx), var(--dy)); } }
+@keyframes cw-act-spin { to { transform: rotate(360deg); } }
+@keyframes cw-act-ask { 50% { transform: translateY(-4px); } }
+@keyframes cw-act-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+body[data-skin="8bit"] .cw-action-orb, body[data-skin="8bit"] .cw-action-fill { border-radius: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .cw-action .cw-action-orb, .cw-action .cw-action-fill, .cw-action .cw-action-orb::after { animation: none; transform: none; }
+  .cw-action[data-action="look"] .cw-action-orb::after, .cw-action[data-action="think"] .cw-action-orb::after { opacity: .6; }
 }

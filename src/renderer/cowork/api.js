@@ -309,7 +309,7 @@ export async function fetchHealth({ timeoutMs } = {}) {
        holds the request open would otherwise leave Send busy with no message.
        A timeout reads as offline, the same answer as any other failure. The
        Updates panel passes its own, longer bound (ENG-3291). */
-    const health = await rootReq('/api/v1/health', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
+    const health = await rootReq('/api/v1/health/', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
     // Isolated: analytics must never decide whether the server looks healthy.
     // This sits inside fetchHealth's try, so an exception here would fall to the
     // catch below and report `status: 'offline'` — making an analytics failure
@@ -875,7 +875,7 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   };
   // MODEL_ROUTER_ID never leaves the renderer — it's how the
   // composer represents "let this account's Settings decide"
-  // (modelCatalog.js). The server already treats a null/absent
+  // (modelCatalog.ts). The server already treats a null/absent
   // model as exactly that. With platform UI off, only the operator's
   // picker (lib/modelPicker) sends a model, and App hands it only the
   // models that picker offers. With it off, all callers use
@@ -1682,7 +1682,12 @@ export async function mountProjectFilePreview(projectName, path) {
     method: 'POST',
     body: JSON.stringify({ name: projectName, path }),
   });
-  return { ...data, url: data?.relUrl ? `${BASE}${data.relUrl}` : '' };
+  return {
+    ...data,
+    url: data?.relUrl ? `${BASE}${data.relUrl}` : '',
+    // The same page on the preview listener, when the server runs one.
+    previewUrl: data?.previewUrl || '',
+  };
 }
 
 // Absolute URL for downloading a project file's raw bytes. Server
@@ -1868,6 +1873,8 @@ export async function mountArtifactPreview(path) {
     port: typeof data?.port === 'number' ? data.port : null,
     // Absolute URL the iframe loads directly (static) or empty (proxy).
     url,
+    // The static page on the preview listener, when the server runs one.
+    previewUrl: data?.previewUrl || '',
     // Loopback URL of the cowork-process preview proxy. Web shell only.
     proxyUrl: data?.proxyUrl || '',
     // Origin-relative serve URL for callers that open the artifact in a
@@ -2798,6 +2805,25 @@ export async function fetchNotionPage(name, page, { signal } = {}) {
   });
 }
 
+// The MCP tools each of the person's connections would send with this chat's
+// next message, with estimated sizes, leaving out `disabledConnections`, the
+// chat's turned-off ones. Org mode lists none (its turns run in a pod), so it
+// makes no request and resolves to null. The desktop goes through main, which
+// holds the app secret the route requires; the web, and a shell without the
+// bridge, call the route. Rejects with the route's or main's refusal.
+export async function fetchConnectionToolContext(disabledConnections = []) {
+  if (getOrgMode()) return null;
+  const path = '/connectors/connections/tool-context';
+  const list = (disabledConnections || []).map(({ engine, name, datasource_id: id }) => (
+    id == null ? { engine, name } : { engine, name, datasource_id: id }
+  ));
+  const viaMain = host.isElectron ? await host.connectionToolContext(list) : null;
+  const data = viaMain
+    ? (await mainBridgeResult(viaMain, path)).data
+    : await req(path, { method: 'POST', body: JSON.stringify({ disabled_connections: list }) });
+  return Array.isArray(data?.connections) ? data.connections : [];
+}
+
 // Modify-flow read: returns the saved connection as
 //   {
 //     engine, name, createdAt, updatedAt,
@@ -3700,8 +3726,10 @@ async function zdrNoted(request) {
    arguments}]}) out, with `route`: how the server routed it (its
    X-Operator-Route; "decision" when the decisions model chose the calls and
    no words come with them). The app runs the calls (lib/voice/operator.js). */
-/** What this client does itself, for /voice/operate's `client_caps`. */
+/** What this client does itself, for /voice/operate's `client_caps`; `voice_loop` too where the step loop runs
+ * (the desktop with Computer control on and usable): the person's own words are its operate_computer goal. */
 const VOICE_CLIENT_CAPS = ['silent_after_task'];
+const VOICE_LOOP_CAP = 'voice_loop';
 
 export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
   // The actions on this computer the operator may offer (ENG-5766): only the
@@ -3717,16 +3745,19 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
-      // What this client does itself (cowork-server #1449): a computer task's narrator says its start and
-      // result, so the operator answers operate_computer's results with no words. Older servers ignore it.
-      client_caps: VOICE_CLIENT_CAPS,
-      // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
+      // What this client does itself (cowork-server #1449): the computer run says its own result, so the operator
+      // answers operate_computer's results with no words; the step loop takes the person's words as the goal.
+      // Older servers ignore it.
+      client_caps: host.computerScreenReady?.() === true ? [...VOICE_CLIENT_CAPS, VOICE_LOOP_CAP] : VOICE_CLIENT_CAPS,
+      // The running computer task, compact, when the caller gives one.
       ...(taskState ? { task_state: taskState } : {}),
       // With Computer control on: the frontmost app that isn't this one
       // (`screen`, lib/voice/screenContext.js) and what Anton is doing here (`work`).
       ...(extra?.screen ? { screen: extra.screen } : {}),
       ...(extra?.work ? { work: extra.work } : {}),
       ...(extra?.installed_apps?.length ? { installed_apps: extra.installed_apps } : {}),
+      // Cowork's own side (smoke test 5): the person's connections ({name, kind, connected}) and whether widgets float.
+      ...(extra?.cowork ? { cowork: extra.cowork } : {}),
       timezone: localTimeZone() || undefined,
     }),
     onHeaders: (headers) => {
@@ -3737,35 +3768,10 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
   return answer && typeof answer === 'object' ? { ...answer, route } : answer;
 }
 
-/* The stuck ladder's consult (ENG-5770, cowork-server POST /voice/consult):
-   {mode: "plan" | "help", objective, app, last_steps, observe (elements
-   only), images (help: the window now, and at the last look), stuck (why,
-   and what else is on screen)} in, {plan: [step], next, act?, confident,
-   where?} out: `act` is `next`'s /act body over the observe sent, run as a
-   decided step's is (a server without it: `next` alone, run only when it
-   needs no table). A server without it (404) answers
-   {unavailable: true}: the ladder then asks the person. */
-export async function voiceConsult(body) {
-  try {
-    return await req('/voice/consult', {
-      method: 'POST',
-      timeoutMs: 30_000,
-      headers: await hubHeaders(),
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (err?.status === 404 || err?.status === 405) return { unavailable: true };
-    throw err;
-  }
-}
-
-/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind its own
-   voice_v2_enabled flag): resolve | plan | queue | route | recall | anchor | form | method, each
-   {say, given, task, queue, items, single, answer} in and {by, ms, actions | ask | cannot |
-   escalate, op?, route?, picked?, form?, method?} out. A server without it, or with it off (404),
-   one that refuses it (403: ZDR, or Computer control off), or any failure answers
-   {unavailable: true}: the call goes the v1 way. */
-export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next', 'turn', 'think'];
+/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}): plan (Anton's desktop requests, a round
+   of actions over the planner's view) and confirm (the quick check of words said after a yes). A server without it
+   (404), one that refuses it (403: ZDR, or Computer control off), or any failure answers {unavailable: true}. */
+export const VOICE_V2_JOBS = ['plan', 'confirm'];
 /* ENG-5836: a voice stop or a new epoch, for Anton's desktop tool (cowork-server POST /voice/anton/epoch):
    its pending requests end now. 404 (the tool off, or an older server): nothing to do. Never throws. */
 export async function voiceAntonEpoch(body) {
@@ -3777,6 +3783,23 @@ export async function voiceAntonEpoch(body) {
   }
 }
 
+/* The voice step loop (ENG-5836 computer-api.1, POST /voice/next): the goal, the world map and every step so far in,
+   one tool call out. Never throws: any failure answers {unavailable: true}; a server without the route (404: one older
+   than the step loop on by default) adds `missing`, so the call says it needs a server update. */
+export async function voiceNext(body) {
+  try {
+    const answer = await req('/voice/next', { method: 'POST', timeoutMs: 30_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    const ok = answer && typeof answer === 'object' && answer.call && typeof answer.call.tool === 'string';
+    return ok ? answer : { unavailable: true };
+  } catch (err) {
+    // A run's map sent by its digest that the server no longer holds (409 map_resend): the loop sends it whole.
+    const code = err?.code || err?.body?.detail?.code;
+    if (err?.status === 409 && code === 'map_resend') return { unavailable: true, resend: true };
+    if (err?.status === 404) return { unavailable: true, missing: true };
+    return { unavailable: true };
+  }
+}
+
 export async function voiceV2(job, body) {
   if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
   try {
@@ -3785,94 +3808,6 @@ export async function voiceV2(job, body) {
   } catch {
     return { unavailable: true };
   }
-}
-
-/* A read's values for a task that acts on them (ENG-5770, POST /voice/extract):
-   `goal` (what the person asked), `read` ({app, lines}: what the read app's
-   window says) and the call's `recent` words in; {found: {name: value},
-   missing: [name], note} out. Never throws: a server without it (404), one
-   that refuses it (403: ZDR, or Computer control off), a body it won't take
-   (422), no model (`note: "unavailable"`) or any other failure answers
-   {found: {}, missing: [], note: "unavailable"}, and the task asks the person
-   for the values instead. */
-export const EXTRACT_LIMITS = { goal: 2000, app: 200, lines: 400, line: 1000, recent: 12, said: 1000 };
-const UNAVAILABLE = () => ({ found: {}, missing: [], note: 'unavailable' });
-
-/** The extract body, clipped to what the server takes: the last lines and the latest words are the ones kept. */
-export function extractBody({ goal, read, recent = [] }) {
-  const L = EXTRACT_LIMITS;
-  const clip = (v, most) => String(v ?? '').slice(0, most);
-  const lines = (Array.isArray(read?.lines) ? read.lines : []).slice(-L.lines).map((l) => clip(l, L.line));
-  return {
-    goal: clip(goal, L.goal),
-    read: { app: clip(read?.app, L.app), lines },
-    recent: (Array.isArray(recent) ? recent : []).slice(-L.recent).map((r) => clip(r, L.said)),
-  };
-}
-
-export async function voiceExtract(body) {
-  let answer;
-  try {
-    answer = await req('/voice/extract', {
-      method: 'POST',
-      timeoutMs: 30_000,
-      headers: await hubHeaders(),
-      body: JSON.stringify(extractBody(body || {})),
-    });
-  } catch {
-    return UNAVAILABLE();
-  }
-  const found = {};
-  if (answer?.found && typeof answer.found === 'object') {
-    Object.entries(answer.found).forEach(([k, v]) => { if (typeof v === 'string' || typeof v === 'number') found[k] = String(v); });
-  }
-  return {
-    found,
-    missing: Array.isArray(answer?.missing) ? answer.missing.map(String) : [],
-    note: typeof answer?.note === 'string' ? answer.note : '',
-  };
-}
-
-/* Whether a consult's plan worked (POST /voice/consult/outcome): one that
-   did is a lesson the server may keep. Never throws. */
-export async function voiceConsultOutcome(id, worked) {
-  try {
-    await req('/voice/consult/outcome', { method: 'POST', timeoutMs: 10_000, headers: await hubHeaders(), body: JSON.stringify({ id, worked: Boolean(worked) }) });
-  } catch { /* a lesson missed: nothing for the person to know */ }
-}
-
-/* The tool router (ENG-5770, cowork-server POST /decide): a `purpose` whose
-   tools the server holds ("voice_intent", "voice_step") or your own `tools`
-   (OpenAI tool schemas), never both, and `state` in; the decision model's pick out as
-   {tool_calls: [{id, name, arguments, p}], ms, model, fast_path}. No call
-   means nothing cleared the threshold: the caller decides what then.
-   `images`: data URLs, a step's window frame (phase 2); the server sends
-   them only to a model that takes images. */
-export async function decide({ tools, state, images, model, threshold, purpose, signal } = {}) {
-  const answer = await req('/decide', {
-    method: 'POST',
-    timeoutMs: 15_000,
-    signal,
-    headers: await hubHeaders(),
-    body: JSON.stringify({
-      tools, state, ...(images?.length ? { images } : {}), ...(model ? { model } : {}),
-      ...(typeof threshold === 'number' ? { threshold } : {}), ...(purpose ? { purpose } : {}),
-    }),
-  });
-  return { ...answer, tool_calls: toolCallsOf(answer) };
-}
-
-/* A decide answer's calls as {id, name, arguments: object, p}, from the flat
-   form or OpenAI's ({function: {name, arguments: "<json>"}}). */
-export function toolCallsOf(answer) {
-  return (answer?.tool_calls || []).map((call) => {
-    const fn = call?.function || {};
-    let args = call?.arguments ?? fn.arguments ?? {};
-    if (typeof args === 'string') {
-      try { args = JSON.parse(args); } catch { args = {}; }
-    }
-    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0) };
-  }).filter((call) => call.name);
 }
 
 /* How an operator round was routed (`llm` or the quick router's choice), which
@@ -4598,14 +4533,14 @@ export const MOCK_DATA = {
   ],
 
   projects: [
-    { id: 'p1', name: 'AI Fab launch', description: 'Hardware, infra, and brand for the AI Fab', taskCount: 14, fileCount: 23, updated: '2h ago', tint: 'rgba(31,156,176,0.12)', color: 'var(--primary-700)' },
+    { id: 'p1', name: 'AI Fab launch', description: 'Hardware, infra, and brand for the AI Fab', taskCount: 14, fileCount: 23, updated: '2h ago', tint: 'rgba(31,156,176,0.12)', color: 'var(--accent-2)' },
     { id: 'p2', name: 'MindsDB website', description: 'Marketing site copy + positioning', taskCount: 9, fileCount: 41, updated: 'Yesterday', tint: 'rgba(72,190,227,0.14)', color: 'var(--ocean-700)' },
     { id: 'p3', name: 'Cowork brand', description: `Brand and identity for the ${STOCK_PRODUCT_NAME} app`, taskCount: 6, fileCount: 12, updated: '3d ago', tint: 'rgba(120,186,172,0.18)', color: 'var(--sage-700)' },
     { id: 'p4', name: 'Operational ops', description: 'Internal ops, RIF, hiring plans', taskCount: 11, fileCount: 8, updated: '1w ago', tint: 'rgba(244,177,131,0.15)', color: '#B7522B' },
   ],
 
   artifacts: [
-    { id: 'a1', title: 'RIF announcement — v3', kind: 'Document', updated: 'updated 4m ago', live: true, bg: 'linear-gradient(135deg, var(--stone-100), var(--surface-03))', snippet: "Team,\n\nAs we mentioned in last\nweek's all-hands, we are\nrestructuring our…" },
+    { id: 'a1', title: 'RIF announcement — v3', kind: 'Document', updated: 'updated 4m ago', live: true, bg: 'linear-gradient(135deg, var(--stone-100), var(--surface-2))', snippet: "Team,\n\nAs we mentioned in last\nweek's all-hands, we are\nrestructuring our…" },
     { id: 'a2', title: 'Lightsail cost projection', kind: 'Spreadsheet', updated: 'updated 1h ago', live: true, bg: 'linear-gradient(135deg, var(--ocean-50), #fff)', snippet: 'instance | type   | $/mo\n--------+--------+-----\n  ai-01 | xlarge |  84\n  ai-02 | medium |  42' },
     { id: 'a3', title: 'Cowork landing — copy v2', kind: 'Document', updated: 'updated yesterday', live: false, bg: 'linear-gradient(135deg, var(--sage-50), #fff)', snippet: "A teammate that knows your\ncompany. Anton works in your\nprojects, with your data, on\nyour cadence." },
     { id: 'a4', title: 'AI Fab brand explorations', kind: 'Canvas', updated: 'updated 2d ago', live: false, bg: 'linear-gradient(135deg, #fff, var(--stone-150))', snippet: '◇ logomark draft 04\n◇ wordmark v2\n◇ palette — aqua x stone' },

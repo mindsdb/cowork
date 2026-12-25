@@ -2,7 +2,6 @@
   "common": {
     "cancel": "キャンセル",
     "delete": "削除",
-    "keep": "残す",
     "remove": "削除",
     "time": {
       "justNow": "たった今",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "{name}をプロジェクトファイルから削除",
       "loadAttachmentsFailed": "添付ファイルを読み込めませんでした",
       "uploadFailed": "アップロードできませんでした。",
-      "emptyMemories": "エージェントは作業を通じて学習します。メモリはここに表示されます。",
+      "emptyMemories": "まだありません",
       "dropToAdd": "ファイルをドロップしてプロジェクトに追加",
       "projectFiles": "プロジェクトファイル",
       "addToProject": "このプロジェクトにファイルを追加",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Google ドライブのファイルを添付",
       "addDriveFilesFailed": "Google ドライブのファイルを追加できませんでした。",
       "addFromSharePoint": "SharePointからファイルを追加",
-      "emptyProjectFiles": "ファイルを追加して、エージェントにコンテキストを与えましょう。",
+      "emptyProjectFiles": "ファイルを追加",
       "truncated": "このフォルダには一覧に表示しきれないほどのファイルがあるため、一部が表示されていません。",
       "taskUploads": "タスクのアップロード",
       "attachToTask": "このタスクにファイルを添付",
       "loadingAttachments": "添付ファイルを読み込み中…",
-      "emptyTaskUploads": "添付ファイルはまだありません。クリックして追加できます。",
+      "emptyTaskUploads": "ファイルを添付",
       "open": "開く",
       "moveToProjectFiles": "プロジェクトファイルに移動",
       "moveFailed": "ファイルを移動できませんでした。",
@@ -100,14 +99,23 @@
       "removeDriveFileMessage": "Coworkはこのファイルにアクセスできなくなります。Google ドライブ上のファイル自体は変更されません。",
       "removeFileFailed": "ファイルを削除できませんでした。",
       "deleteAttachmentMessage": "ファイルはこのタスクのアップロードから削除され、以降のやり取りでは参照されなくなります。この操作は元に戻せません。",
-      "deleteAttachmentFailed": "添付ファイルを削除できませんでした。"
+      "deleteAttachmentFailed": "添付ファイルを削除できませんでした。",
+      "activeConnections": "有効な接続",
+      "connectionsHint": "オフにすると、このチャットの次のメッセージから適用されます。",
+      "disableConnection": "このチャットで{name}を無効にする",
+      "enableConnection": "このチャットで{name}を有効にする",
+      "toolsSummary": "{count, plural, other {有効なツール # 件}} · 1 メッセージあたり約 {tokens, number} トークン",
+      "toolsLoading": "ツールを取得中…",
+      "toolsUnavailable": "ツールを取得できませんでした",
+      "reconnectNeeded": "再接続が必要です",
+      "showTools": "{name} が送信するツールを表示",
+      "manageTools": "ツールを管理",
+      "removeNotionPageMessage": "このプロジェクトでは、エージェントがこのページを参照しなくなります。Notion上のページ自体は変更されません。",
+      "pageFallbackName": "ページ",
+      "removePageFailed": "ページを削除できませんでした。"
     },
     "progress": {
       "title": "進行状況"
-    },
-    "card": {
-      "collapse": "折りたたむ",
-      "expand": "展開"
     },
     "showMore": {
       "less": "表示を減らす",
@@ -115,7 +123,7 @@
     },
     "scheduled": {
       "title": "スケジュール済みタスク",
-      "empty": "スケジュールされたものはまだありません。"
+      "empty": "スケジュールはありません"
     },
     "artifacts": {
       "title": "アーティファクト",
@@ -126,7 +134,7 @@
       "openInNewTab": "新しいタブで開く",
       "download": "ダウンロード",
       "deleteFailed": "削除できませんでした。",
-      "empty": "アーティファクトはまだありません。エージェントが作成したダッシュボード、レポート、データセットはここに保存されます。",
+      "empty": "まだありません",
       "otherInProject": "このプロジェクトの他のアーティファクト",
       "published": "公開中",
       "actionsAriaLabel": "アーティファクトの操作",
@@ -145,11 +153,15 @@
       "duplicateAriaLabel": "{name}を複製",
       "duplicatedToast": "このプロジェクトに複製しました。"
     },
+    "toggle": {
+      "collapse": "パネルを折りたたむ",
+      "expand": "パネルを展開"
+    },
     "workingFolders": {
       "title": "作業フォルダ",
       "add": "このチャットにフォルダを追加",
       "adding": "追加中…",
-      "emptyHint": "エージェントが作業するフォルダを追加してください。",
+      "emptyHint": "フォルダを追加",
       "loadingFiles": "ファイルを読み込み中…",
       "emptyFolder": "このフォルダにファイルはありません。",
       "showFiles": "{name}のファイルを表示",
@@ -182,8 +194,6 @@
   },
   "themeModal": {
     "title": "表示設定",
-    "subtitle": "テーマとスタイル（すぐに反映されます）",
-    "subtitleThemeOnly": "テーマ（すぐに反映されます）",
     "theme": "テーマ",
     "light": "ライト",
     "dark": "ダーク",
@@ -279,7 +289,8 @@
       "artifact": "アーティファクト",
       "attachment": "添付ファイル",
       "schedule": "スケジュール",
-      "pin": "ピン留め"
+      "pin": "ピン留め",
+      "codeTask": "コードタスク"
     },
     "recentTasks": "最近のタスク",
     "failed": "検索できませんでした。",
@@ -331,7 +342,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "組織を切り替えられませんでした。もう一度お試しください。",
-    "changingOrg": "組織を切り替え中",
     "organization": "組織",
     "account": "アカウント",
     "plan": "{tier, select, free {無料プラン} plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
@@ -354,6 +364,9 @@
     "runs": "{count, plural, other {#回実行}}",
     "agentWorking": "{agent}がこのタスクに取り組んでいます",
     "active": "実行中",
+    "updatedUnseen": "前回開いた後に更新されました",
+    "finishedUnseen": "前回開いた後に完了しました",
+    "failedUnseen": "前回開いた後に失敗しました",
     "taskMenu": "タスクメニュー",
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
@@ -395,6 +408,7 @@
     },
     "settings": "設定",
     "openSettings": "設定を開く",
+    "close": "サイドバーを閉じる",
     "more": "その他",
     "viewAll": "すべて表示 →"
   },
@@ -416,7 +430,6 @@
     "closeCreateMenu": "作成メニューを閉じる",
     "createNew": "新規作成",
     "chat": "新しいチャット",
-    "chatSubtitle": "新しい会話を始める",
     "noProjects": "プロジェクトはまだありません。",
     "tapToStart": "タップしてチャットを開始",
     "taskCount": "{count, plural, other {#件のタスク}}",
@@ -441,7 +454,6 @@
       "project": "プロジェクト"
     },
     "allProjects": "すべてのプロジェクト",
-    "subtitle": "すべてのプロジェクトのすべての会話です。並べ替えや絞り込みをして、すぐに再開できます。",
     "searchPlaceholder": "タスクを検索",
     "countFiltered": "{total}件中{shown}件のタスク",
     "noMatch": "これらのフィルタに一致するタスクはありません。",
@@ -460,7 +472,6 @@
       "startFree": "無料で始める",
       "bodyMobile": "設定で自分のプロバイダーを接続してください。"
     },
-    "handoffHint": "このプロンプトを編集して、準備ができたら送信してください。",
     "siteExampleHint": "この例はすぐに実行できます。送信を押すだけで、ファイルもアカウントの接続も必要ありません。",
     "signupWelcome": {
       "fromDesktop": "アカウントの準備ができました。このままブラウザで始めるか、{product} デスクトップアプリを開いてサインインしてください。",
@@ -495,7 +506,26 @@
     "markAllRead": "すべて既読にする",
     "emptyTitle": "通知はありません",
     "emptyDescription": "対応が必要なスケジュール実行がここに表示されます。",
-    "loadFailed": "通知を読み込めませんでした。"
+    "loadFailed": "通知を読み込めませんでした。",
+    "sections": {
+      "needs": "対応が必要",
+      "problems": "問題",
+      "finished": "完了"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {が回答を待っています} other {が回答を待っています (# 回)}}",
+      "failed": "{count, plural, =1 {が失敗しました} other {が失敗しました (# 回)}}",
+      "stopped": "{count, plural, =1 {が上限で停止しました} other {が上限で停止しました (# 回)}}",
+      "refused": "{count, plural, =1 {がタスクを辞退しました} other {がタスクを辞退しました (# 回)}}",
+      "partial": "{count, plural, =1 {が一部のみ完了しました} other {が一部のみ完了しました (# 回)}}",
+      "succeeded": "{count, plural, =1 {が実行を完了しました} other {が実行を完了しました (# 回)}}"
+    },
+    "recovered": "その後は正常に実行",
+    "action": {
+      "answer": "回答",
+      "viewRuns": "実行を表示",
+      "open": "開く"
+    }
   },
   "shortcuts": {
     "showBrowser": "ブラウザを表示"

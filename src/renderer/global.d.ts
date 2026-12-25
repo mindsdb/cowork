@@ -6,6 +6,10 @@ interface AntonTronAPI {
   codeModeAvailable?: boolean;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
+  /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */
+  registerArtifactFrame?: (url: string) => Promise<string | null>;
+  /** True on shells that keep preview listener requests off proxies and out of the OS browser. */
+  supportsPreviewListener?: boolean;
   /** True on shells whose main process hosts the in-app browser. */
   supportsInAppBrowser?: boolean;
   browser?: import('../shared/browser-contract').InAppBrowserBridge;
@@ -38,6 +42,7 @@ interface AntonTronAPI {
   applyUpdate: () => Promise<boolean>;
   onUpdateStatus: (cb: (status: { phase: string; version?: string; currentVersion?: string; downloadUrl?: string }) => void) => () => void;
   awaitBootReady: () => Promise<{ ready: boolean }>;
+  skipLaunchUpdate?: () => Promise<void>;
   drainUpdateJournal: () => Promise<import('../shared/update-journal-types').UpdatePhaseEntry[]>;
   setScheduleKeepAwake?: (active: boolean) => Promise<void>;
   ackUpdateJournal: (ids: string[]) => Promise<void>;
@@ -69,6 +74,7 @@ interface AntonTronAPI {
     portHolderPid: number | null;
     lastExitCode: number | null;
     lastStartAt: number | null;
+    lastExitAt?: number | null;
     recentLog: string;
     lastStopIntentional: boolean | null;
     /** Absent on shells that report a data-store refusal as a plain `exited`. */
@@ -107,6 +113,7 @@ interface AntonTronAPI {
   customMcpDisconnect?: (opts: { id: string }) => Promise<import('./platform/host').CustomMcpDisconnectResult>;
   notionSearchPages?: (opts: { name: string; query: string }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
   notionFetchPage?: (opts: { name: string; page: string }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
+  connectionToolContext?: (opts: { disabledConnections: { engine: string; name: string; datasource_id?: number }[] }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
   onOAuthRefreshError: (cb: (payload: { engine: string; name: string; accountEmail: string; permanent: boolean }) => void) => () => void;
   oauthPickDriveFiles: (opts: { engine: string; name: string; accountEmail: string; fileIds?: string[]; projectName?: string }) => Promise<{
     ok: boolean;
@@ -194,6 +201,8 @@ declare global {
     interface CSSProperties {
       WebkitAppRegion?: string;
       WebkitBackdropFilter?: string;
+      /** A custom property, such as `--cw-menu-w`, set for a stylesheet to read. */
+      [custom: `--${string}`]: string | number | undefined;
     }
   }
 }

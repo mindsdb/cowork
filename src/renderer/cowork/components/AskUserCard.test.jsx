@@ -518,3 +518,14 @@ describe('AskUserCard position-click card', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('AskUserCard receipts', () => {
+
+  it('says Skipped once, even when the run is also gone', () => {
+    // A skipped card replayed with no live run used to say both "Skipped." and
+    // "This question is no longer active.".
+    renderCard({ answer: { status: 'cancelled', values: [], text: '' } }, { expired: true });
+    expect(screen.getByText('Skipped.')).toBeInTheDocument();
+    expect(screen.queryByText(/no longer active/i)).toBeNull();
+  });
+});

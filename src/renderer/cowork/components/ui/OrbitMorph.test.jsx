@@ -95,14 +95,15 @@ describe('OrbitMorph frame loop', () => {
     expect(rafSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('recolors the idle satellite on a theme change without a frame or a restart', () => {
+  it('draws the satellite in the accent token, through a theme change, without a frame or a restart', () => {
     const { rerender, satLayer } = renderOrb({ state: 'idle', theme: 'light' });
     const sat = satLayer.querySelector('circle');
     const animation = satLayer.style.animation;
-    expect(sat.getAttribute('fill')).toBe('#1F9CB0');
+    expect(sat.getAttribute('fill')).toBe('currentColor');
+    expect(satLayer.closest('.orbit-morph').style.color).toBe('var(--accent)');
 
     rerender(<OrbitMorph state="idle" theme="dark" />);
-    expect(sat.getAttribute('fill')).toBe('rgb(34, 211, 238)');
+    expect(sat.getAttribute('fill')).toBe('currentColor');
     expect(satLayer.style.animation).toBe(animation);
     expect(rafSpy).not.toHaveBeenCalled();
   });

@@ -20,11 +20,11 @@ import { Tooltip } from '../ui';
  * @param {{
  *   label: string,
  *   panelId?: string,
- *   tabs: {
+ *   tabs: ({
  *     id: string, icon: import('react').ReactNode, label: string,
  *     description: string, pressed: boolean, onSelect: () => void,
  *     badge?: number, badgeLabel?: string,
- *   }[],
+ *   } | false | null | undefined)[],
  *   actions?: {
  *     id: string, icon: import('react').ReactNode, label: string,
  *     description: string, disabled?: boolean, onSelect: () => void,
@@ -35,9 +35,11 @@ import { Tooltip } from '../ui';
  *   }[],
  * }} props
  */
-export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] }) {
+export function ViewerModeRail({ label, tabs: offered, panelId, actions = [], tools = [] }) {
   const descriptionId = useId();
   const listRef = useRef(null);
+  // A tab this person may not use is a falsy entry.
+  const tabs = offered.filter((tab) => !!tab);
   if (!tabs.length && !actions.length && !tools.length) return null;
 
   const onKeyDown = (event) => {

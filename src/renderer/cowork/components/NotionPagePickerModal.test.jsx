@@ -54,7 +54,9 @@ describe('NotionPagePickerModal', () => {
     const { onConfirm } = renderModal();
 
     search('ml');
-    fireEvent.click(await screen.findByRole('option', { name: /ML Research/ }));
+    // The whole row is the checkbox's label, so a click on the title picks it.
+    await screen.findByRole('checkbox', { name: /ML Research/ });
+    fireEvent.click(screen.getByText('ML Research'));
     fireEvent.click(screen.getByRole('button', { name: 'Add page' }));
 
     expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({

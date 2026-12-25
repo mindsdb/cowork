@@ -1,14 +1,15 @@
 /* Shared chat transcript primitives (components/chat), used by Cowork chat
    and Code Mode. */
 
-/* Fade the transcript out where the floating composer begins, with a mask,
-   so it holds over any backdrop and nothing reads through the gap below the
-   composer. The mask clips the element's own scrollbar too, so a second
+/* Fade the transcript out under the app titlebar and where the floating
+   composer begins, with a mask, so it holds over any backdrop and nothing
+   reads through the gap below the composer. The top fade sits in the
+   content's top padding, so it only shows once content scrolls into it. The mask clips the element's own scrollbar too, so a second
    opaque layer keeps the scrollbar strip fully visible. */
 .chat-scroller__box {
   --chat-fade-end: calc(100% - var(--chat-dock-height, 0px) + 8px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--chat-fade-end) - 48px), transparent var(--chat-fade-end)), linear-gradient(#000, #000);
-          mask-image: linear-gradient(to bottom, #000 calc(var(--chat-fade-end) - 48px), transparent var(--chat-fade-end)), linear-gradient(#000, #000);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(var(--chat-fade-end) - 48px), transparent var(--chat-fade-end)), linear-gradient(#000, #000);
+          mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(var(--chat-fade-end) - 48px), transparent var(--chat-fade-end)), linear-gradient(#000, #000);
   -webkit-mask-size: 100% 100%, 16px 100%;
           mask-size: 100% 100%, 16px 100%;
   -webkit-mask-position: 0 0, 100% 0;
@@ -21,15 +22,17 @@
    useDockInset for how --chat-dock-height is measured. */
 .chat-scroller__content { padding-bottom: calc(var(--chat-dock-height, 0px) + var(--chat-end-gap, 44px)); }
 
-/* The reading column: one measure and side gutter for both surfaces. */
+/* The reading column: one measure and side gutter for both surfaces, and for
+   the composers floating over them. The gutter grows with the conversation,
+   so its percentage must resolve against that width wherever it is used. */
+:root { --chat-gutter: clamp(40px, 10%, 72px); }
 .chat-column {
   --chat-measure: 720px;
-  --chat-gutter: 40px;
   width: min(var(--chat-measure), calc(100% - (var(--chat-gutter) * 2)));
   margin-inline: auto;
 }
 @media (max-width: 639.98px) {
-  .chat-column { --chat-gutter: 14px; }
+  :root { --chat-gutter: 14px; }
 }
 
 /* The composer card (ComposerFrame). One resting shadow token and one quiet
@@ -37,7 +40,7 @@
    t3code and opencode show no focus state at all. */
 .composer-frame {
   position: relative;
-  background: var(--surface-0);
+  background: var(--surface);
   border: 1px solid var(--border-01);
   border-radius: var(--r-xl);
   box-shadow: var(--sh-1);
@@ -65,9 +68,9 @@
   place-items: center;
   padding: 0;
   border: 1px solid var(--border-01);
-  border-radius: 999px;
-  background: var(--surface-0);
-  box-shadow: var(--sh-2);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--sh-popup);
   color: var(--ink-3);
   cursor: pointer;
   transition: color var(--dur-hover) ease, border-color var(--dur-hover) ease;
@@ -90,7 +93,7 @@
   flex-direction: column;
   align-items: flex-start;
   overflow: hidden;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 .chat-minimap__tick {
   width: calc(var(--minimap-peak, 24px) + 4px);
@@ -132,17 +135,17 @@
 .chat-minimap__card {
   width: max-content;
   max-width: 310px;
-  padding: 10px 12px;
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: var(--sh-popup);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: var(--text-13);
   line-height: 1.45;
 }
-.chat-minimap__preview { display: flex; flex-direction: column; gap: 4px; }
+.chat-minimap__preview { display: flex; flex-direction: column; gap: var(--space-1); }
 .chat-minimap__prompt,
 .chat-minimap__answer {
   display: -webkit-box;

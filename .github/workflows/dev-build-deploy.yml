@@ -25,8 +25,10 @@ jobs:
     uses: ./.github/workflows/pr-test-suite.yml
 
   stop-label-checks:
-    # A push cancels the label-run checks that still test the previous head.
-    if: github.event.action == 'synchronize'
+    # A push cancels the label-run checks that still test the previous head. A PR
+    # with no label has none to cancel, unless its last label was removed on that
+    # head; those checks then finish by themselves.
+    if: github.event.action == 'synchronize' && github.event.pull_request.labels[0] != null
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -93,10 +95,14 @@ jobs:
     # `deploy`, and, while `deploy` is on, for an added `redeploy` or an
     # `argocd-envs:` or `customer:` change. Argo CD follows an `argocd-envs:`
     # label's branch, and the deploy refuses a PR labeled `customer:`.
+    # A push builds on every PR except one into factory-m0, where it builds only while
+    # `deploy` is on. Another PR's preview can use the image through a `Deploys:` line,
+    # so a PR into factory-m0 that such a line names needs its own `deploy`.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref != 'staging' && github.head_ref != 'main' &&
-      (github.event.action != 'labeled' && github.event.action != 'unlabeled' ||
+      (github.event.action != 'labeled' && github.event.action != 'unlabeled' &&
+       (github.base_ref != 'factory-m0' || contains(github.event.pull_request.labels.*.name, 'deploy')) ||
        github.event.action == 'labeled' && (github.event.label.name == 'deploy' || github.event.label.name == 'redeploy' && contains(github.event.pull_request.labels.*.name, 'deploy')) ||
        (startsWith(github.event.label.name, 'argocd-envs:') || startsWith(github.event.label.name, 'customer:')) &&
        contains(github.event.pull_request.labels.*.name, 'deploy'))

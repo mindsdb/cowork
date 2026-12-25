@@ -70,10 +70,16 @@ vi.mock('./account-data', async (importOriginal) => ({
     ? { kind: 'claimed', orgId: accountState.orgClaim }
     : { kind: 'unclaimed' }),
 }));
+/** The build's environment slug; a test flips it for a staging build. */
+const mindsUrls = vi.hoisted(() => ({ envSlug: '', authHost: 'https://auth-pr-example-1.dev.mindshub.ai' }));
 vi.mock('./minds-urls', () => ({
   MINDS_API_HOST: 'https://gateway.example.test:8443',
-  MINDS_AUTH_HOST: 'https://auth-pr-auth-1.dev.mindshub.ai',
-  MINDS_ENV_SLUG: '',
+  get MINDS_AUTH_HOST() {
+    return mindsUrls.authHost;
+  },
+  get MINDS_ENV_SLUG() {
+    return mindsUrls.envSlug;
+  },
 }));
 /** What resolveUv reports; the dev-mode tests flip it per scenario. */
 const uvState = vi.hoisted(() => ({ resolveUv: '/usr/bin/uv' as string | null }));
@@ -142,6 +148,7 @@ vi.mock('http');
 vi.mock('net');
 
 import { app } from 'electron';
+import { prepareLaunchEnvironment } from './launch-guard';
 import {
   __resetServerPortForTests,
   startServer,
@@ -162,6 +169,7 @@ import {
   runningServerPort,
   SERVER_STOP_CEILING_MS,
   forceReapServer,
+  preferredPreviewPort,
   untilServerStartSettles,
   acceptMigrationBackup,
   restoreMigrationBackupAfterStop,
@@ -939,6 +947,70 @@ describe('dev-mode uv resolution', () => {
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('uv not found');
     expect(cp.spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("the build's environment", () => {
+  const originalAuthHost = mindsUrls.authHost;
+  afterEach(() => {
+    envState.kind = 'prod';
+    mindsUrls.envSlug = '';
+    mindsUrls.authHost = originalAuthHost;
+    (app as { isPackaged: boolean }).isPackaged = true;
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { kind: 'prod', slug: '', auth: 'https://auth.example.test' },
+    { kind: 'stable', slug: 'staging', auth: 'https://auth.staging.example.test' },
+    { kind: 'dev', slug: 'dev', auth: 'https://auth.dev.example.test' },
+  ])('applies the $kind launch policy through the server spawn', async ({ kind, slug, auth }) => {
+    const packaged = kind !== 'dev';
+    (app as { isPackaged: boolean }).isPackaged = packaged;
+    envState.kind = kind;
+    mindsUrls.envSlug = slug;
+    mindsUrls.authHost = auth;
+    const inherited: NodeJS.ProcessEnv = {
+      ENV: 'override',
+      COWORK_MINDS_AUTH_ORIGIN: 'https://other.example.test',
+      AUTH_SERVICE_BASE_URL: 'https://other.example.test/v1',
+      HTTPS_PROXY: 'http://proxy.example.test:3128',
+      SSL_CERT_FILE: '/tmp/other-ca',
+      PYTHONPATH: '/tmp/other/modules',
+      UV_TLS_CA_STORE: 'bundled',
+      UV_SYSTEM_CERTS: '0',
+      UV_NATIVE_TLS: '0',
+    };
+    const launch = { ...inherited };
+    prepareLaunchEnvironment(launch, packaged);
+    for (const name of Object.keys(inherited)) vi.stubEnv(name, launch[name]);
+    vi.stubEnv('PYTHONUTF8', undefined);
+    if (!packaged) {
+      vi.stubEnv('COWORK_SERVER_DIR', '/dev/cowork-server');
+      vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
+    }
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => child.emit('error', new Error('stop after env capture')), 0);
+      return child as never;
+    }) as never);
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    const options = vi.mocked(cp.spawn).mock.calls[0]?.[2] as cp.SpawnOptions;
+    expect(options.env).toMatchObject({
+      COWORK_MINDS_AUTH_ORIGIN: auth,
+      HTTPS_PROXY: inherited.HTTPS_PROXY,
+      PYTHONUNBUFFERED: '1',
+      PYTHONUTF8: '1',
+      UV_TLS_CA_STORE: packaged ? 'system' : 'bundled',
+      UV_SYSTEM_CERTS: packaged ? '1' : '0',
+      UV_NATIVE_TLS: packaged ? '1' : '0',
+    });
+    expect(options.env?.ENV).toBe(packaged ? slug || undefined : inherited.ENV);
+    for (const name of ['AUTH_SERVICE_BASE_URL', 'SSL_CERT_FILE', 'PYTHONPATH']) {
+      expect(options.env?.[name]).toBe(packaged ? undefined : inherited[name]);
+    }
   });
 });
 
@@ -1875,7 +1947,7 @@ describe('the sidecar organization stores', () => {
     spawnHealthy();
     await startServer({ port: PORT, readyTimeoutMs: 60_000 });
 
-    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-auth-1.dev.mindshub.ai');
+    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-example-1.dev.mindshub.ai');
   });
 
   it('has the sidecar revoke its turn keys before an organization switch restarts it', async () => {
@@ -1937,6 +2009,30 @@ describe('the Slack connector switch', () => {
 
   it.each(['stable', 'preview', 'prod', 'dev'])('is left unset for a %s build', async (kind) => {
     expect(await spawnedEnvFor(kind)).not.toHaveProperty('SLACK_CONNECTOR_ENABLED');
+  });
+});
+
+describe('the app a page check loads', () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    (app as { isPackaged: boolean }).isPackaged = true;
+    if (isServerRunning()) await stopServer();
+  });
+
+  it.each([
+    { packaged: false, expected: path.join(__dirname, 'index.js') },
+    { packaged: true, expected: '' },
+  ])('is this app in a run from source, and never an inherited name (packaged: $packaged)', async ({ packaged, expected }) => {
+    vi.stubEnv('ANTON_HTML_LINT_APP', '--proxy-server=proxy.example.test:1');
+    (app as { isPackaged: boolean }).isPackaged = packaged;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    const { env } = vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> };
+    expect(env.ANTON_HTML_LINT_APP).toBe(expected);
   });
 });
 
@@ -2086,6 +2182,49 @@ describe('the security settings in the sidecar launch environment', () => {
     vi.stubEnv('COWORK_TRUST_IDENTITY_HEADERS', 'true');
     vi.stubEnv('COWORK_ALLOWED_ORIGINS', '["https://example.com"]');
   }
+
+  /* The per-user port band, derived here independently of the code under test. */
+  const bandPort = (suffix: string): number => {
+    const { uid } = os.userInfo();
+    const user = uid >= 0 ? `uid:${uid}` : `home:${os.homedir()}`;
+    return 26866 + (crypto.createHash('sha256').update(`${user}${suffix}`).digest().readUInt16BE(0) % 2000);
+  };
+
+  it('prefers the per-user port for the API in a packaged run', async () => {
+    vi.stubEnv('COWORK_SERVER_PORT', undefined);
+    vi.stubEnv('ANTON_SERVER_PORT', undefined);
+
+    expect(await resolveServerPort()).toBe(bandPort(''));
+  });
+
+  it('gives the server the same preview port on every packaged start, apart from the API port', async () => {
+    const ports: string[] = [];
+    for (let launch = 0; launch < 2; launch += 1) {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      ports.push(spawnedEnv().COWORK_PREVIEW_PORT);
+      await stopServer();
+      healthUp = false;
+    }
+
+    expect(ports).toEqual([String(bandPort('|preview')), String(bandPort('|preview'))]);
+  });
+
+  it('lets the server pick the preview port in an unpackaged run', async () => {
+    (app as { isPackaged: boolean }).isPackaged = false;
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_PREVIEW_PORT).toBe('0');
+    } finally {
+      (app as { isPackaged: boolean }).isPackaged = true;
+    }
+  });
+
+  it('takes the next preview port when the preferred one is the API port', () => {
+    expect(preferredPreviewPort(bandPort('|preview'))).toBe(bandPort('|preview') + 1);
+    expect(preferredPreviewPort(PORT)).toBe(bandPort('|preview'));
+  });
 
   it('sets auth on, local tenancy, no identity headers and the loopback origins over inherited values', async () => {
     inheritHostileSwitches();
@@ -2747,7 +2886,7 @@ describe("the window's requests to the server across a start and an exit", () =>
    *  with what the listener hands Electron once it lets the fetch go. */
   function windowFetch(): { sent: Promise<BeforeSendResponse>; isSent: () => boolean } {
     const listener = serverTokenListener({
-      guard: { mayCarryServerToken: () => true, mayReadPreviewAssets: () => false },
+      access: { accessFor: () => ({ kind: 'shell' }) },
       serverPort: () => PORT,
       token: getServerAuthToken,
       windowProof: getWindowProof,

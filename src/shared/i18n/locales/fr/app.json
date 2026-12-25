@@ -4,8 +4,6 @@
     "untitledTask": "Tâche sans titre",
     "newTask": "Nouvelle tâche",
     "delete": "Supprimer",
-    "keep": "Conserver",
-    "cancel": "Annuler",
     "connect": "Connecter"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Modifiez les valeurs stockées pour cette connexion."
   },
   "disconnect": {
-    "title": "Déconnecter {name} ?",
-    "titleFallback": "Couper cette connexion ?",
-    "message": "La connexion {engine} enregistrée et ses identifiants stockés seront supprimés. Vous pourrez la reconnecter plus tard.",
-    "confirm": "Déconnecter",
     "busy": "Déconnexion…"
   },
   "oauth": {
@@ -124,15 +118,11 @@
     "tryAgain": "Réessayer"
   },
   "shell": {
-    "welcome": "Bienvenue dans {product}",
     "setupErrorTitle": "Impossible de terminer la configuration",
     "setupErrorBody": "Votre fournisseur est enregistré, mais votre modèle n’a pas pu être appliqué. Vérifiez votre connexion, puis réessayez.",
     "retrying": "Nouvelle tentative…",
     "retry": "Réessayer",
     "tryAgain": "Réessayer",
-    "switchToLight": "Passer au thème clair",
-    "switchToDark": "Passer au thème sombre",
-    "toggleTheme": "Changer le thème de couleur",
     "dismiss": "Ignorer",
     "dismissUntilNextLaunch": "Masquer jusqu’au prochain lancement",
     "serviceUnconfiguredTitle": "Le service n’est pas encore configuré",
@@ -292,8 +282,19 @@
   },
   "bootStatus": {
     "downloading": "Téléchargement de la dernière mise à jour…",
+    "downloadingApp": "Téléchargement d’une mise à jour. Cowork se rouvrira dès qu’elle sera prête.",
     "finishing": "Finalisation…",
-    "installing": "Installation de la mise à jour — Cowork va se rouvrir…"
+    "installing": "Installation de la mise à jour — Cowork va se rouvrir…",
+    "signingIn": "Connexion…",
+    "skipUpdate": "Ouvrir maintenant, mettre à jour plus tard",
+    "starting": "Démarrage du moteur…",
+    "workspace": "Chargement de votre espace de travail…"
+  },
+  "orgSwitch": {
+    "loading": "Chargement des projets, tâches et connexions de {org}…",
+    "settingUp": "Configuration de votre espace de travail…",
+    "signingIn": "Connexion à {org}…",
+    "title": "Passage à {org}"
   },
   "orgs": {
     "personal": "Personnel"

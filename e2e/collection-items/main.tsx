@@ -1,7 +1,7 @@
 // Test-only entry: real collection rows, so Playwright can hit-test their layered controls.
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ItemActions, ListGroup, ListItem } from '../../src/renderer/cowork/components/collection';
+import { ItemActions, ItemCard, ListGroup, ListItem } from '../../src/renderer/cowork/components/collection';
 import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
 
@@ -38,6 +38,12 @@ function Fixture() {
       <ListItem data-testid="narrow-row" title="Weekly competitor pricing digest" onActivate={record('Narrow open')} actions={menu('Narrow')}
         meta={<><span>Market research</span><span>Every weekday at 9:00</span><span>in 3h</span><span>Active</span></>} />
     </ListGroup>
+    {/* A grid-width card whose footer holds a count, who made it and when. */}
+    <div className="m-8" style={{ width: 300 }}>
+      <ItemCard data-testid="busy-card" title="Customer research interviews" onActivate={record('Card open')} actions={menu('Card')}
+        context="2 tasks · 1 schedule" time="2m ago"
+        meta={<span data-testid="card-meta">Created by ana.kowalski@acme.com</span>} />
+    </div>
     <output aria-label="Events">{log.join('|')}</output>
   </>;
 }

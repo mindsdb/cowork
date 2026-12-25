@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import Ico from '../components/Icons';
 import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
@@ -6,6 +6,7 @@ import EmptyState from '../components/ui/EmptyState';
 import Input from '../components/ui/Input';
 import Menu from '../components/ui/Menu';
 import Spinner from '../components/ui/Spinner';
+import { SidePanel } from '../components/SidePanel';
 import type { InputReference } from './api';
 import {
   workspaceApi,
@@ -18,7 +19,6 @@ import i18n, { useTranslation } from '../../lib/i18n';
 import './files-panel.css';
 
 
-type FilesStyle = CSSProperties & { '--code-files-width': string };
 
 function parentPath(path: string): string {
   const parts = path.split('/').filter(Boolean);
@@ -210,16 +210,17 @@ export function FilesPanel({
   if (!open) return null;
 
   return (
-    <>
-      <button type="button" className="code-files-scrim" aria-label={t('filesPanel.closeAriaLabel')} onClick={onClose} />
-      <aside
-        id="code-files-panel"
-        className="code-files"
-        aria-label={t('filesPanel.ariaLabel')}
-        style={{ '--code-files-width': `${width}px` } as FilesStyle}
-      >
+    <SidePanel
+      id="code-files-panel"
+      className="code-files"
+      aria-label={t('filesPanel.ariaLabel')}
+      width={width}
+      floatWidth={680}
+      onDismiss={onClose}
+      dismissLabel={t('filesPanel.closeAriaLabel')}
+    >
         <div
-          className="code-files__resize"
+          className="side-panel__resize"
           role="separator"
           aria-label={t('filesPanel.resizeAriaLabel')}
           aria-orientation="vertical"
@@ -241,9 +242,8 @@ export function FilesPanel({
             setWidth((current) => Math.min(760, Math.max(400, current + (event.key === 'ArrowLeft' ? 20 : -20))));
           }}
         />
-        <header className="code-files__header">
+        <header className="side-panel__header code-files__header">
           <div>
-            <div className="section-label">{t('filesPanel.eyebrow')}</div>
             <div className="code-files__title">{t('filesPanel.title')}</div>
           </div>
           <Button icon size="sm" variant="subtle" aria-label={t('filesPanel.closeAriaLabel')} onClick={onClose}>{Ico.close(14)}</Button>
@@ -390,7 +390,6 @@ export function FilesPanel({
             <Button size="sm" variant="primary" onClick={addReference}>{Ico.plus(12)} {t('filesPanel.addToPrompt')}</Button>
           </footer>
         )}
-      </aside>
-    </>
+    </SidePanel>
   );
 }

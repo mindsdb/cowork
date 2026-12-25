@@ -315,6 +315,8 @@
     "closePicker": "关闭服务商选择器"
   },
   "agent": {
+    "runningInstead": "在此模型可用之前，改用 {model}。",
+    "orgAdminOnly": "只有组织管理员才能更改此项。",
     "modelRouter": "模型路由",
     "roles": {
       "planning": "规划模型",

@@ -1,3 +1,4 @@
+import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
 import { downloadUnavailableMessage } from '../lib/browserDownload';
 import { diagnostic } from '../../../shared/diagnostics';
 /* Anton Chat — Direction A: Conservative.
@@ -19,6 +20,8 @@ import { planSummary } from '../lib/planSummary';
 import Ico from '../components/Icons';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
+import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
+import { overlayAppRegion } from '../lib/appRegion';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
 import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
@@ -44,15 +47,21 @@ import CopyDiagnosticsButton from '../components/CopyDiagnosticsButton';
 import { TaskMenu } from '../components/TaskMenu';
 import { ScratchpadModal } from '../components/thinking/ScratchpadModal';
 import ContextFileModal from '../components/project/ContextFileModal';
-import { ProgressBox, WorkingFolderBox, ContextBox } from '../components/rail';
+import { ProgressBox, WorkingFolderBox, ContextBox, RailPanel, RailToggle } from '../components/rail';
 import { ArtifactViewer } from '../components/artifact';
+import ArtifactColumn from '../components/artifact/ArtifactColumn';
+import { isSameArtifact } from '../components/artifact/artifactSameness';
+import { useArtifactBesideChat } from '../components/artifact/useArtifactBesideChat';
+import { useDeckCopies } from '../components/artifact/export/useDeckCopies';
 import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePreview';
 import DocCard from '../components/doc/DocCard';
 import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
+import { useDockedPanelOpen } from '../lib/dockedPanels';
 import { docGridColumns } from '../components/doc/docLayout';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
-import SkillCard from '../components/SkillCard';
+import { useSideColumnLayout } from '../components/layout/useSideColumnLayout';
+import SkillCard, { SkillModal } from '../components/SkillCard';
 import ConnectorDraftCard from '../components/ConnectorDraftCard';
 import AskUserCard from '../components/AskUserCard';
 import HandOverCard from '../components/HandOverCard';
@@ -70,7 +79,7 @@ import { canPreviewDocument } from '../preview/kinds';
 import { downloadArtifactFile } from '../lib/artifactDownload';
 import { openAuthenticatedResource } from '../lib/authenticatedResource';
 import { latestSkillCardIndexByKey } from '../lib/skillCards';
-import { BROWSER_BADGE, browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
+import { browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
 import { BrowserPanel } from '../components/browser/BrowserPanel';
 import BlankBrowserPanel from '../components/browser/BlankBrowserPanel';
 import ProjectBrowsers from '../components/browser/ProjectBrowsers';
@@ -78,9 +87,9 @@ import { browserInsteadRequest } from '../lib/connectorWebsites';
 import TopShortcuts from '../components/TopShortcuts';
 import VoiceOrb from '../components/VoiceOrb';
 import { isAutoApprovedCard, isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
-import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
-import { BROWSER_APPROVAL_BADGE, answeredBrowserStep } from '../lib/browserStepPrompt';
-import { BROWSER_HANDOVER_BADGE, finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
+import { groupBrowserSteps } from '../lib/browserSteps';
+import { answeredBrowserStep } from '../lib/browserStepPrompt';
+import { finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
 import { openNeeds } from '../lib/voice/callNeeds';
 import { BrowserHandOverContext } from '../lib/browserHandOverContext';
 import { dropHandBack } from '../lib/browserHandBack';
@@ -97,8 +106,9 @@ import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { artifactDeletedNow, revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
 import { artifactIdentity } from '../lib/artifactIdentity';
+import { opensBrowserPane } from '../lib/stepTargets';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
@@ -133,28 +143,12 @@ import {
 } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
+import { UserTurnAttachment } from '../components/chat/UserTurnAttachment';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
 
 // Chat-namespace text for helpers that run outside a component.
 const tc = (key, vars) => i18n.t(key, { ns: 'chat', ...vars });
-
-// Token shorthand mapped to our globals.css custom properties so the same
-// inline-styled JSX picks up the active theme.
-const T = {
-  bg:       'var(--bg)',
-  surface:  'var(--surface)',
-  surface2: 'var(--surface-2)',
-  surface3: 'var(--surface-3)',
-  line:     'var(--line)',
-  line2:    'var(--line)',
-  ink:      'var(--ink)',
-  ink2:     'var(--ink-2)',
-  ink3:     'var(--ink-3)',
-  ink4:     'var(--ink-4)',
-  accent:   'var(--accent)',
-  success:  '#1F8F5F',
-};
 
 // ─── small shared atoms ──────────────────────────────────────────────────
 function formatTime(value) {
@@ -184,15 +178,17 @@ function formatMetaTime(value) {
 // assistant bubble, so we surface the delete here instead.
 // Connect-intro bubble — synthesized assistant turn shown after the
 // user picks a connector. Reads as a small card with the connector
-// logo + label and a "Fill out the form on the side panel →" prompt.
-// Hovering it highlights the form panel on the right rail so the
-// affordance is obvious.
+// logo + label. The form opens as a modal over it. Closing the form
+// (X, Escape or a click outside) in a task that keeps the transcript
+// leaves the card able to open it again; a connect chat started from the
+// connector picker is discarded instead, and the app returns to where the
+// user was (see the app's connect-form dismiss handler).
 //
 // In modify mode, the bubble grows two affordances inline next to
 // the card: a borderless "← Cancel" and a danger-tinted
 // "Disconnect". Both stay in the chat row so the user can bail or
 // destroy without scrolling around to find a menu.
-function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, onCancel, onDisconnect, onClickCard }) {
+function ConnectIntroBubble({ title, connector, modify = false, onCancel, onDisconnect, onClickCard }) {
   const { t } = useTranslation('chat');
   const iconName = connector?.logo || 'database';
   const Icon = (Ico[iconName] || Ico.database);
@@ -209,8 +205,6 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
           tabIndex={clickable ? 0 : undefined}
           onClick={clickable ? onClickCard : undefined}
           onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClickCard(); } } : undefined}
-          onMouseEnter={() => onHoverChange?.(true)}
-          onMouseLeave={() => onHoverChange?.(false)}
           className={`inline-flex items-center gap-3 py-3 px-3.5 rounded-xl max-w-[78%] outline-none bg-surface border border-solid border-line hover:border-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] transition-[border-color,background,box-shadow] duration-hover ease-[ease] ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
         >
           <span
@@ -224,7 +218,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
             <span className="font-body text-sm text-ink-3">
               {clickable
                 ? <>{t('chatView.connectIntro.clickToReopen')} <span aria-hidden className="text-accent">→</span></>
-                : <>{t('chatView.connectIntro.fillOutForm')} <span aria-hidden className="text-accent">→</span></>}
+                : t('chatView.connectIntro.fillOutForm')}
             </span>
           </div>
         </div>
@@ -234,7 +228,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
               <ConnectIntroPillButton
                 kind="ghost"
                 onClick={onCancel}
-                // Inline left-arrow glyph — Icons.jsx doesn't ship a
+                // Inline left-arrow glyph — Icons.tsx doesn't ship a
                 // chevronLeft yet, and the `←` matches the "Back to
                 // options" treatment used elsewhere in the codebase.
                 renderIcon={() => (
@@ -322,7 +316,7 @@ function userTurnAttachmentLabel(a) {
 function AddonNote({ label, onMoveToQueue }) {
   const { t } = useTranslation('chat');
   return (
-    <div className="flex items-center justify-end gap-2 font-body text-[12px] leading-[1.4] text-ink-3" data-testid="addon-note">
+    <div className="flex items-center justify-end gap-2 font-body text-sm leading-snug text-ink-3" data-testid="addon-note">
       <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
         <span aria-hidden="true" className="text-ink-4">{Ico.arrowUpLeft(12)}</span>
         {label}
@@ -331,7 +325,7 @@ function AddonNote({ label, onMoveToQueue }) {
         <button
           type="button"
           onClick={onMoveToQueue}
-          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-[12px] cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
+          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
         >
           {t('chatView.addon.moveToQueue')}
         </button>
@@ -410,13 +404,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
       );
     }
     return (
-      <div key={a.id} className="user-turn-attachment">
-        <span className="user-turn-attachment-icon">
-          {userTurnAttachmentIcon(a)}
-        </span>
-        <span className="user-turn-attachment-name">{userTurnAttachmentLabel(a)}</span>
-        <span className="user-turn-attachment-meta">{userTurnAttachmentMeta(a)}</span>
-      </div>
+      <UserTurnAttachment key={a.id} icon={userTurnAttachmentIcon(a)} name={userTurnAttachmentLabel(a)} meta={userTurnAttachmentMeta(a)} />
     );
   });
   const artifactPill = aboutArtifact && !widgetSubmit ? (
@@ -437,7 +425,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
     <span
       // Primary ink, not the usual meta grey: the turn around it is at
       // 60% opacity, which drags --ink-4 to roughly 1.7:1 against the page.
-      className="font-[family-name:var(--font-body)] text-[13px] leading-[1.5] text-ink shrink-0 mt-1"
+      className="font-[family-name:var(--font-body)] text-13 leading-normal text-ink shrink-0 mt-1"
     >
       {t('chatView.turn.deleting')}
     </span>
@@ -691,7 +679,7 @@ export function artifactStepToCard(step, projectPath) {
 //
 // `latestInline` and `messageIndex` fold an inline card a later one shows
 // again (latestInlineArtifactByKey): one live frame per artifact.
-function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, activeDocId = null, latestInline = null, messageIndex = null, onInlineSubmit = null }) {
+function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, activeDocId = null, activeArtifact = null, latestInline = null, messageIndex = null, onInlineSubmit = null }) {
   const artifacts = steps?.filter((s) => s.badge === 'Artifact') || [];
   if (artifacts.length === 0) return null;
   return (
@@ -709,6 +697,7 @@ function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, acti
             onOpen={onOpen}
             onShare={onShare}
             live={live}
+            active={isSameArtifact(card, activeArtifact)}
             inlineSuperseded={isSupersededInline(latestInline, s.data, messageIndex, s.id)}
             onInlineSubmit={onInlineSubmit}
           />
@@ -772,7 +761,7 @@ function PlanCard({ markdown, id, conversationId, finished }) {
       )}
     >
       <BaseCollapsible.Trigger
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-[13px] text-ink-2 hover:text-ink"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-13 text-ink-2 hover:text-ink"
       >
         <span
           aria-hidden="true"
@@ -1019,7 +1008,165 @@ function useListedArtifactCard(artifact) {
   return byId || bySlug;
 }
 
-export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+/*
+ * Where opening an artifact goes. Match the Working folder card's behavior:
+ * HTML and text artifacts (.md/.txt/.csv) and images open the in-app viewer —
+ * HTML via sandboxed iframe, text via inline markdown / table / preformatted
+ * render, images from the serve URL. Anything else falls through to the OS
+ * handler via the Electron bridge, or on web to a download. In org mode the
+ * same question is answered from the authenticated draft URL instead, which
+ * rules images and fullstack apps out. The document types (.xlsx, .docx,
+ * .pptx, .pdf) join both answers wherever the shared document gate allows them.
+ *
+ * Shared by ArtifactCard and the turn's step row for the same artifact, so
+ * clicking either one does the same thing.
+ */
+function artifactOpenState(artifact, { orgMode, deleted }) {
+  const path = artifact.canonicalPath || artifact.file_path || artifact.path;
+  const disabledReason = artifact.actionDisabledReason || '';
+  const canAct = !!path && !disabledReason && !deleted;
+  const canPreviewDoc = canPreviewDocument(artifact, host);
+  // A widget (ENG-4684) collects input in the chat and is not a deliverable:
+  // no Share, and no shared page to open (a stray published URL included).
+  const widget = isWidgetArtifact(artifact);
+  const published = !!artifact.publishedUrl && !widget;
+  const hasBridge = host.isElectron || !host.isWeb;
+  const canDownload = canDownloadArtifact(artifact);
+  const openTarget = artifactOpenTarget({
+    orgMode,
+    published,
+    canPreviewInline: canPreviewLocally(artifact) || canPreviewDoc,
+    canPreviewDraft: canPreviewOrgDraft(artifact) || canPreviewDoc,
+    // A full-stack app: the viewer frames it at its published address.
+    canPreviewPublished: BACKEND_ARTIFACT_TYPES.has(artifact.type),
+    hasBridge,
+    hasDraft: canDownloadOrgDraft(artifact),
+    canDownload,
+  });
+  /*
+   * Org-mode destinations, a download and a document preview are addressed by
+   * the server card, through the draft, serve or shared URL, so a path this
+   * client could not canonicalize does not disable them. The local preview and
+   * the desktop OS handoff still need the local path.
+   *
+   * `deleted` stays in both branches. It is the one term of `canAct` that says
+   * nothing about addressing: a deleted artifact has a perfectly good draft URL
+   * and still cannot be opened, so dropping it here would leave a tombstoned
+   * card looking live and hand the whole guard to openArtifactCard alone.
+   */
+  const needsLocalPath = !orgMode && openTarget !== 'download' && !canPreviewDoc;
+  const canActivate = !!openTarget && (needsLocalPath ? canAct : !deleted);
+  /*
+   * What the card says when it has nowhere to go. Neither org mode nor web has
+   * a local file to blame, and blaming one is actively wrong there: the card
+   * prints its own server path two lines down. Desktop keeps the path reason it
+   * can act on.
+   */
+  const noDestinationReason = !openTarget
+    ? (orgMode
+      ? tc('chatView.artifactCard.noPreviewNoLink')
+      : tc('chatView.artifactCard.noDownloadableFile'))
+    : (disabledReason || tc('chatView.artifactCard.noFilePath'));
+  return {
+    path, disabledReason, canAct, canPreviewDoc, widget, published, hasBridge,
+    canDownload, openTarget, needsLocalPath, canActivate, noDestinationReason,
+  };
+}
+
+// An action that failed may have failed because the artifact is gone. Ask the
+// server rather than guess from the error: a 404 detail, an Electron bridge
+// `{ ok: false }` and a transient network blip are indistinguishable here, and
+// only the artifacts list can settle it. Best-effort — a failed revalidation
+// just leaves the card as it was.
+const revalidateAfterFailure = () => { revalidateArtifacts().catch(() => {}); };
+
+/*
+ * The shared URL stays reachable beside the preview: it is the address a
+ * collaborator gets, and the chat turn is where the artifact was just made.
+ *
+ * Awaited so a rejected bridge call is caught rather than left unhandled.
+ * No raw window.open fallback: host.openExternal is what restricts the
+ * agent-writable URL to http(s)/mailto.
+ */
+async function openPublishedArtifact(artifact) {
+  try { await host.openExternal(artifact.publishedUrl); } catch {}
+}
+
+/*
+ * Save the artifact's file. Returns the status line to show, `done` once the
+ * save went through.
+ *
+ * `canAct` is a desktop notion: a canonical local path. A download is
+ * addressed by the draft or serve URL and only names the saved file after
+ * the path, so gating on it would refuse the one action that works. `deleted`
+ * still applies.
+ */
+async function downloadArtifactCard(artifact, { orgMode, deleted, done }) {
+  if (deleted) return { kind: 'error', text: tc('chatView.artifactCard.deletedStatus') };
+  const { path } = artifactOpenState(artifact, { orgMode, deleted });
+  if (!(await downloadArtifactFile(artifact, { actionPath: path, entry: 'chat' }))) {
+    return { kind: 'error', text: downloadUnavailableMessage(tc('chatView.artifactCard.noDownloadableFile')) };
+  }
+  return done;
+}
+
+/** Hand the artifact's local file to the OS default app. Returns the status line to show. */
+async function openArtifactInDefaultApp(artifact, { orgMode, deleted }) {
+  const { path, disabledReason, canAct } = artifactOpenState(artifact, { orgMode, deleted });
+  if (!canAct) return { kind: 'error', text: disabledReason || tc('chatView.artifactCard.noPathAvailable') };
+  try {
+    const result = await host.openPath(path);
+    if (result && result.ok === false) throw new Error(result.reason || tc('chatView.artifactCard.couldNotOpen'));
+    return { kind: 'ok', text: tc('chatView.artifactCard.opened') };
+  }
+  catch (e) {
+    diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
+    revalidateAfterFailure();
+    return { kind: 'error', text: e?.message || tc('chatView.artifactCard.couldNotOpen') };
+  }
+}
+
+/** Open the artifact: the card's body and title click, and its step row.
+ *  `onOpen` shows the in-app viewer. `view` is where the user is in a live
+ *  inline page (its tab or slide, scroll, hash), for the viewer to open on the
+ *  same place. Returns the status line to show, or null. */
+async function openArtifactCard(artifact, { orgMode, deleted, onOpen, view = null }) {
+  const { openTarget, noDestinationReason } = artifactOpenState(artifact, { orgMode, deleted });
+  /*
+   * The branches that need no local file return before the `canAct` check, so
+   * they would survive a deletion. Their buttons are not rendered in that
+   * state, but relying on two conditions in different parts of the file
+   * agreeing is not worth the risk.
+   */
+  if (deleted) return { kind: 'error', text: tc('chatView.artifactCard.deletedStatus') };
+  if (openTarget === 'preview' && onOpen) {
+    /*
+     * The viewer reads the draft URL in org mode and the local bytes on
+     * desktop, so it opens on either without a canonical path of its own.
+     */
+    if (view) onOpen(artifact, { view });
+    else onOpen(artifact);
+    return null;
+  }
+  if (openTarget === 'published') {
+    await openPublishedArtifact(artifact);
+    return null;
+  }
+  if (openTarget === 'download') {
+    /*
+     * Nothing here can render the file and nothing shared it: the draft or
+     * serve URL still streams it, so the click saves it instead of
+     * dead-ending, and says why once the save went through.
+     */
+    return downloadArtifactCard(artifact, {
+      orgMode, deleted, done: { kind: 'note', text: noPreviewDownloadedNote() },
+    });
+  }
+  if (openTarget === null) return { kind: 'error', text: noDestinationReason };
+  return openArtifactInDefaultApp(artifact, { orgMode, deleted });
+}
+
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, active = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -1048,156 +1195,36 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     return () => clearTimeout(timer);
   }, [status]);
 
-  const path = artifact.canonicalPath || artifact.file_path || artifact.path;
+  const {
+    path, disabledReason, canAct, canPreviewDoc, widget, published, hasBridge,
+    canDownload, openTarget, needsLocalPath, canActivate, noDestinationReason,
+  } = artifactOpenState(artifact, { orgMode, deleted });
   const displayPath = artifact.displayPath || path;
-  const disabledReason = artifact.actionDisabledReason || '';
-  const canAct = !!path && !disabledReason && !deleted;
   const platform = host.getPlatform();
   const revealLabel = platform === 'darwin' ? t('chatView.artifactCard.showInFinder') : t('chatView.artifactCard.showInFolder');
 
   const showStatus = (kind, text) => setStatus({ kind, text });
 
-  // An action that failed may have failed because the artifact is gone. Ask the
-  // server rather than guess from the error: a 404 detail, an Electron bridge
-  // `{ ok: false }` and a transient network blip are indistinguishable here, and
-  // only the artifacts list can settle it. Best-effort — a failed revalidation
-  // just leaves the card as it was.
-  const revalidateAfterFailure = () => { revalidateArtifacts().catch(() => {}); };
-
-  /*
-   * Match the Working folder card's behavior: HTML and text artifacts
-   * (.md/.txt/.csv) and images open the in-app viewer — HTML via sandboxed
-   * iframe, text via inline markdown / table / preformatted render, images
-   * from the serve URL. Anything else falls through to the OS handler via the
-   * Electron bridge, or on web to a download. In org mode the same question is
-   * answered from the authenticated draft URL instead, which rules images and
-   * fullstack apps out. The document types (.xlsx, .docx, .pptx, .pdf) join
-   * both answers wherever the shared document gate allows them.
-   */
   const isImage = isImageArtifact(artifact);
-  const canPreviewDoc = canPreviewDocument(artifact, host);
-  const canPreviewInline = canPreviewLocally(artifact) || canPreviewDoc;
-  const canPreviewDraft = canPreviewOrgDraft(artifact) || canPreviewDoc;
   // Thumbnail bytes for the icon slot — same CSP workaround AttachmentThumbnail
   // uses (loopback <img src> is blocked; fetch + blob: URL is not). '' when not
   // an image, or before the artifact card carries a serveUrl (org mode, or the
   // live-turn card streamed in ahead of ChatView.jsx's serveUrl passthrough).
   const { src: thumbSrc } = useBlobImageSrc({ url: isImage ? (artifactServeUrl(artifact) || null) : null });
-  // A widget (ENG-4684) collects input in the chat and is not a deliverable:
-  // no Share, and no shared page to open (a stray published URL included).
-  const widget = isWidgetArtifact(artifact);
-  const published = !!artifact.publishedUrl && !widget;
-  const hasBridge = host.isElectron || !host.isWeb;
-  const canDownload = canDownloadArtifact(artifact);
-  const openTarget = artifactOpenTarget({
-    orgMode,
-    published,
-    canPreviewInline,
-    canPreviewDraft,
-    // A full-stack app: the viewer frames it at its published address.
-    canPreviewPublished: BACKEND_ARTIFACT_TYPES.has(artifact.type),
-    hasBridge,
-    hasDraft: canDownloadOrgDraft(artifact),
-    canDownload,
-  });
-  /*
-   * Org-mode destinations, a download and a document preview are addressed by
-   * the server card, through the draft, serve or shared URL, so a path this
-   * client could not canonicalize does not disable them. The local preview and
-   * the desktop OS handoff still need the local path.
-   *
-   * `deleted` stays in both branches. It is the one term of `canAct` that says
-   * nothing about addressing: a deleted artifact has a perfectly good draft URL
-   * and still cannot be opened, so dropping it here would leave a tombstoned
-   * card looking live and hand the whole guard to handleOpen alone.
-   */
-  const needsLocalPath = !orgMode && openTarget !== 'download' && !canPreviewDoc;
-  const canActivate = !!openTarget && (needsLocalPath ? canAct : !deleted);
   const activateLabel = openTarget === 'published'
     ? t('chatView.artifactCard.openShared')
     : openTarget === 'download'
       ? t('chatView.artifactCard.download')
       : openTarget === 'os' ? t('chatView.artifactCard.open') : t('chatView.artifactCard.openPreview');
-  /*
-   * What the card says when it has nowhere to go. Neither org mode nor web has
-   * a local file to blame, and blaming one is actively wrong there: the card
-   * prints its own server path two lines down. Desktop keeps the path reason it
-   * can act on.
-   */
-  const noDestinationReason = !openTarget
-    ? (orgMode
-      ? t('chatView.artifactCard.noPreviewNoLink')
-      : t('chatView.artifactCard.noDownloadableFile'))
-    : (disabledReason || t('chatView.artifactCard.noFilePath'));
-  /*
-   * The shared URL stays reachable beside the preview: it is the address a
-   * collaborator gets, and the chat turn is where the artifact was just made.
-   *
-   * Awaited so a rejected bridge call is caught rather than left unhandled.
-   * No raw window.open fallback: host.openExternal is what restricts the
-   * agent-writable URL to http(s)/mailto.
-   */
-  const handleOpenPublished = async () => {
-    try { await host.openExternal(artifact.publishedUrl); } catch {}
+  const handleOpenPublished = () => openPublishedArtifact(artifact);
+  // Shows the action's status line, when it has one.
+  const report = async (action) => {
+    const next = await action;
+    if (next) showStatus(next.kind, next.text);
   };
-  // `view` is where the user is in a live inline page (its tab or slide,
-  // scroll, hash), for the viewer to open on the same place.
-  const openArtifact = async (view) => {
-    /*
-     * The branches that need no local file return before the `canAct` check, so
-     * they would survive a deletion. Their buttons are not rendered in that
-     * state, but relying on two conditions in different parts of the file
-     * agreeing is not worth the risk.
-     */
-    if (deleted) {
-      showStatus('error', t('chatView.artifactCard.deletedStatus'));
-      return;
-    }
-    if (openTarget === 'preview' && onOpen) {
-      /*
-       * The viewer reads the draft URL in org mode and the local bytes on
-       * desktop, so it opens on either without a canonical path of its own.
-       */
-      if (view) onOpen(artifact, { view });
-      else onOpen(artifact);
-      return;
-    }
-    if (openTarget === 'published') {
-      await handleOpenPublished();
-      return;
-    }
-    if (openTarget === 'download') {
-      /*
-       * Nothing here can render the file and nothing shared it: the draft or
-       * serve URL still streams it, so the click saves it instead of
-       * dead-ending, and says why once the save went through.
-       */
-      await downloadFile('note', noPreviewDownloadedNote());
-      return;
-    }
-    if (openTarget === null) {
-      showStatus('error', noDestinationReason);
-      return;
-    }
-    await openInDefaultApp();
-  };
+  const openArtifact = (view) => report(openArtifactCard(artifact, { orgMode, deleted, onOpen, view }));
   const handleOpen = () => openArtifact(null);
-  const openInDefaultApp = async () => {
-    if (!canAct) {
-      showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
-      return;
-    }
-    try {
-      const result = await host.openPath(path);
-      if (result && result.ok === false) throw new Error(result.reason || t('chatView.artifactCard.couldNotOpen'));
-      showStatus('ok', t('chatView.artifactCard.opened'));
-    }
-    catch (e) {
-      diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
-      showStatus('error', e?.message || t('chatView.artifactCard.couldNotOpen'));
-      revalidateAfterFailure();
-    }
-  };
+  const openInDefaultApp = () => report(openArtifactInDefaultApp(artifact, { orgMode, deleted }));
   const handleReveal = async () => {
     if (!canAct) {
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
@@ -1224,24 +1251,9 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       revalidateAfterFailure();
     }
   };
-  /*
-   * `canAct` is a desktop notion: a canonical local path. A download is
-   * addressed by the draft or serve URL and only names the saved file after
-   * the path, so gating on it would refuse the one action that works. `deleted`
-   * still applies.
-   */
-  const downloadFile = async (doneKind, doneText) => {
-    if (deleted) {
-      showStatus('error', t('chatView.artifactCard.deletedStatus'));
-      return;
-    }
-    if (!(await downloadArtifactFile(artifact, { actionPath: path, entry: 'chat' }))) {
-      showStatus('error', downloadUnavailableMessage(t('chatView.artifactCard.noDownloadableFile')));
-      return;
-    }
-    showStatus(doneKind, doneText);
-  };
-  const handleDownload = () => downloadFile('ok', t('chatView.artifactCard.downloading'));
+  const handleDownload = () => report(downloadArtifactCard(artifact, {
+    orgMode, deleted, done: { kind: 'ok', text: t('chatView.artifactCard.downloading') },
+  }));
   /*
    * One primary action button instead of an Open/Show-in-Finder pair: what it
    * does follows what the artifact actually supports — Preview for anything the
@@ -1363,9 +1375,12 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       label: versionOpen ? t('chatView.artifactCard.hideVersionPreview') : t('chatView.artifactCard.previewThisVersion'),
       onClick: () => setVersionOpen((v) => !v),
     }
+    : !deleted && active && openTarget === 'preview'
+      ? { label: t('chatView.artifactCard.showing'), onClick: handleOpen, disabled: true }
     : !deleted && primaryAction
       ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
       : null;
+  const kindText = artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact');
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
   /*
    * A widget is a control in the conversation, not a deliverable: its live
@@ -1388,12 +1403,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           <div className="flex min-w-0 items-baseline gap-2 font-body text-xs text-ink-3">
             {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
             {superseded && (
-              <button
-                type="button"
-                onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
-                title={t('chatView.artifactCard.goToLatestTooltip')}
-                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+                <button
+                  type="button"
+                  onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
+                  className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+                >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              </Tooltip>
             )}
           </div>
         )}
@@ -1439,6 +1455,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           ? artifact.title
           : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
       className={cn('railed chat-artifact-card', framed && 'is-inline')}
+      data-active={active || undefined}
       data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
       data-testid={superseded ? 'artifact-inline-superseded' : undefined}
     >
@@ -1467,14 +1484,15 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         >{artifact.title}</button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
           {superseded ? (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
-              title={t('chatView.artifactCard.goToLatestTooltip')}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-            >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
+                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            </Tooltip>
           ) : (
-            <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
+            <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : kindText}</span>
           )}
           {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
         </span>
@@ -1604,7 +1622,8 @@ async function waitForServerReady(timeoutMs = 8000) {
 // is the filled action, the next is the quiet secondary, any further ones go
 // behind "…").
 // buttons: [{ label, onClick, primary, disabled, busy }]. An empty list hides
-// the row (e.g. reconnect's "done" state).
+// the row (e.g. reconnect's "done" state). `state` and `receipt` are the
+// shell's state vocabulary; any other prop (a role) lands on the shell.
 // Beside a lost connection's error while the app tries to reach the turn
 // again; the error goes away once it does.
 /** Whole seconds until `at` (ms since the epoch), never below 0. */
@@ -1640,10 +1659,10 @@ function Reconnecting({ at = null }) {
   );
 }
 
-function ActionCard({ time, agentLabel, kind, title, body, buttons = [], deleting = false }) {
+function ActionCard({ time, agentLabel, kind, title, body, buttons = [], deleting = false, ...shell }) {
   return (
     <AnswerTurn state="done" time={time} showActions={false} agentLabel={agentLabel} deleting={deleting}>
-      <ChatCardShell className="max-w-[560px]" kind={kind} title={title} actions={cardActions(buttons)}>
+      <ChatCardShell kind={kind} title={title} actions={cardActions(buttons)} {...shell}>
         {body}
       </ChatCardShell>
     </AnswerTurn>
@@ -2300,10 +2319,7 @@ function RateLimitedCard({
      empty and fills on the next commit, because a live region announces content
      changes, not the text it mounts with. The countdown button stays outside
      it, so its ticking label is not read out every second. */
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    setAnnouncement(body ? `${title}. ${body}` : title);
-  }, [title, body]);
+  const announcement = useLiveAnnouncement(body ? `${title}. ${body}` : title);
 
   return (
     <>
@@ -2782,6 +2798,8 @@ export default function ChatView({
   deletingTurnMessageId = null,
   onSubmitDataVaultForm,
   onNavigateToConnectors,
+  /** Opens a connection's settings in Connect Apps and Data (the side panel's Manage tools). */
+  onManageConnectionTools,
   // Opens a saved custom connector's connect form from its draft card.
   onConnectCustomConnector,
   onDismissConnectForm,
@@ -2811,9 +2829,10 @@ export default function ChatView({
   onAddQueuedToTask,
   onMoveAddonToQueue,
   onResendQueued,
-  // `{ artifact, tabId? }`: a doc to open beside this chat as it shows, then `onDocDocked`.
-  dockDoc = null,
-  onDocDocked,
+  // `{ artifact, tabId?, view? }`: a doc or an artifact to open beside this
+  // chat as it shows, then `onItemDocked`.
+  dockItem = null,
+  onItemDocked,
   agentLabel,
   // Conversation ids the server currently has an active producer for
   // (App.jsx's cross-client sync feed). Used to decide whether an
@@ -2851,7 +2870,7 @@ export default function ChatView({
   const scrollRef = useRef(null);
   const { isNarrow, paneFloats, isMobile } = useBreakpoint();
   // Wide: inline grid column. Narrow: fixed overlay from the right.
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, toggleRail] = useDockedPanelOpen();
   const [railNarrowOpen, setRailNarrowOpen] = useState(false);
   // Composer prefill — set by clicking Edit on a user message, or by this
   // task's entry in App.jsx's `composerRedirects` (a question appeared while
@@ -2890,20 +2909,16 @@ export default function ChatView({
     onComposerRedirectConsumed?.(task?.id, redirect.attachments);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerRedirects, task?.id]);
-  // The rail docks beside the conversation only when the conversation keeps
-  // its full reading width next to it; otherwise it opens over the top.
   const [railFits, setRailFits] = useState(true);
-  const railFloats = isNarrow || !railFits;
-  const effectiveRailOpen = !pane && !railFloats && railOpen;
   // A comparison pane never resends on its own: it would give one side a
   // turn the other never got, and the two would stop being comparable.
   const sendAgain = pane ? undefined : (text, attachments, docContext = null, output = null) => (
     onSend?.(text, attachments, { docContext, ...(output ? { output } : {}) })
   );
-  const railOverlayOpen = !pane && railFloats && railNarrowOpen;
-  /* The floating rail drawer counts as an overlay, so the desktop browser
-     pane's native view steps aside rather than draw over it. */
-  useNativeOverlay(railOverlayOpen);
+  // With a titlebar the floating panel hangs below it, as the docked one
+  // does, so the titlebar's toggle opens and closes both. Without one (phone)
+  // the panel covers the top and carries its own close row.
+  const hasTitlebar = !!useAppHeaderSlots().header;
   // Step id whose scratchpad cells are visible in the modal. null = closed.
   const [openScratchpadStepId, setOpenScratchpadStepId] = useState(null);
   /* The figure source (a LinkedFigureSource) whose file is open in the
@@ -2912,53 +2927,91 @@ export default function ChatView({
   /* The project-relative path of a generated image open in the file viewer
      (ENG-4024). null = closed. */
   const [openImagePath, setOpenImagePath] = useState(null);
-  // Inline ArtifactCard → viewer. HTML artifacts open in the sandboxed
-  // iframe modal; text artifacts (.md/.txt/.csv) open the same viewer
-  // but render via the inline text path (no iframe, no OS handoff).
-  // Anything else still routes through the Electron OS handler via
-  // openPath inside the card.
+  // The artifact in the modal viewer, which only a comparison pane uses.
   const [previewArt, setPreviewArt] = useState(null);
   const isStreaming = task.messages.some((m) => m.role === '_streaming');
-  // The doc open beside the chat. A doc the agent creates in this
-  // conversation opens here the moment it exists. A comparison pane has no
-  // right-hand column, so no doc opens there.
+  // The chat's right-hand column holds a doc or an artifact, never both. A
+  // comparison pane has no column: its cards keep the modal viewer.
+  const artifactSide = useArtifactBesideChat({ taskId: task?.id, renamedFrom: task?.renamedFrom, enabled: !pane });
+  const artifactItemRef = useRef(null);
+  useInsertionEffect(() => {
+    artifactItemRef.current = artifactSide.item;
+  });
+  // A doc the agent creates or edits opens by itself, unless an artifact holds
+  // the column (it may have unsaved text).
   const docSide = useDocBesideChat({
     taskId: task?.id, projectId: project?.id, streaming: isStreaming, onSend, enabled: !pane,
+    canAutoOpen: () => !artifactItemRef.current,
   });
-  // A doc the app brought this chat up for ("Edit with agent" or Open chat on
-  // a doc from the library) opens beside it, once.
-  const openDocBeside = docSide.open;
+  const sideOpen = !!(docSide.doc || artifactSide.item);
+  const sideInGrid = sideOpen && !isNarrow;
+  const sideLayout = useSideColumnLayout({ taskId: task?.id, renamedFrom: task?.renamedFrom, occupied: sideOpen });
+  // Every doc and artifact open goes through these, so the shown artifact's
+  // unsaved-text guard runs first, and the doc closes only once it lets go.
+  // A floating rail closes too: it would cover what it put in the column.
+  const openDocInColumn = (artifact, opts) => {
+    setRailNarrowOpen(false);
+    artifactSide.leave(() => docSide.open(artifact, opts));
+  };
+  const openArtifactInColumn = (artifact, opts = {}) => {
+    setRailNarrowOpen(false);
+    artifactSide.open(artifact, {
+      ...opts,
+      onLeft: docSide.doc ? () => docSide.close({ dismiss: false }) : undefined,
+    });
+  };
+  // A doc or an artifact the app brought this chat up for ("Edit with agent",
+  // Open chat from the library) opens beside it, once.
+  const entryRef = useRef(null);
+  useInsertionEffect(() => {
+    entryRef.current = { openDocInColumn, openArtifactInColumn, closeDoc: docSide.close };
+  });
+  // Never both in one commit; should it happen, the artifact keeps the column.
   useEffect(() => {
-    if (!dockDoc) return;
-    openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
-    onDocDocked?.();
-  }, [dockDoc, openDocBeside, onDocDocked]);
+    if (artifactSide.item && docSide.doc) entryRef.current.closeDoc({ dismiss: false });
+  }, [artifactSide.item, docSide.doc]);
+  useEffect(() => {
+    if (!dockItem) return;
+    if (isDocArtifact(dockItem.artifact)) entryRef.current.openDocInColumn(dockItem.artifact, { tabId: dockItem.tabId });
+    else entryRef.current.openArtifactInColumn(dockItem.artifact, { view: dockItem.view || null });
+    onItemDocked?.();
+  }, [dockItem, onItemDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
   // per click), for the viewer to open on the same place.
   const [previewViewRequest, setPreviewViewRequest] = useState(null);
+  // The card already filters: it only calls onOpen for previewable types.
   const handleArtifactOpen = (artifact, { view = null } = {}) => {
     if (isDocArtifact(artifact)) {
-      docSide.open(artifact);
+      openDocInColumn(artifact);
       return;
     }
-    // The card already filters: it only calls onOpen for previewable
-    // types (HTML / md / txt / csv). Dispatch straight to the viewer.
-    setPreviewShare(null);
-    setPreviewViewRequest(view ? { view } : null);
-    setPreviewArt(artifact);
+    if (pane) {
+      setPreviewShare(null);
+      setPreviewViewRequest(view ? { view } : null);
+      setPreviewArt(artifact);
+      return;
+    }
+    openArtifactInColumn(artifact, { view });
   };
   const handleArtifactShare = (artifact) => {
     // A doc shares from its own pane, which knows the page follows its edits.
     if (isDocArtifact(artifact)) {
-      docSide.open(artifact);
+      openDocInColumn(artifact);
       return;
     }
-    setPreviewShare({});
-    setPreviewViewRequest(null);
-    setPreviewArt(artifact);
+    if (pane) {
+      setPreviewShare({});
+      setPreviewViewRequest(null);
+      setPreviewArt(artifact);
+      return;
+    }
+    openArtifactInColumn(artifact, { share: true, shareEntry: 'chat_card' });
   };
+  // The skill draft open in its preview (a step row click). null = closed.
+  const [previewSkill, setPreviewSkill] = useState(null);
+  const orgMode = useOrgMode();
   // Task settings menu (kebab in header).
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -3100,6 +3153,9 @@ export default function ChatView({
     return () => dropHandBack(shownBrowserRef.current);
   }, [task.id]);
   const liveBrowserId = browserSessionIdIn(streamingMsg?.steps);
+  const latestBrowserId = latestBrowserSessionIdIn(visibleMessages, streamingMsg);
+  // The browser a hand-over card, or a Done waiting for its viewer, is about.
+  const handOverBrowserId = liveBrowserId || latestBrowserId;
   /* With Only show the browser when I'm needed on (Settings, the default),
      the pane doesn't open while the agent browses: only when it's the
      person's turn, a card the browser asks them (a held step to approve, a
@@ -3107,9 +3163,7 @@ export default function ChatView({
      new one opens it again. The browser button opens it at any time. */
   const { onlyWhenNeeded } = useBrowserPrefs();
   const personsTurnId = (streamingMsg?.steps || []).find(isPersonsBrowserTurn)?.data?.question_id || null;
-  const personsTurnBrowserId = personsTurnId
-    ? (liveBrowserId || latestBrowserSessionIdIn(visibleMessages, streamingMsg))
-    : null;
+  const personsTurnBrowserId = personsTurnId ? handOverBrowserId : null;
   useEffect(() => {
     if (browserOn && liveBrowserId && !onlyWhenNeeded) setShownBrowserId(liveBrowserId);
   }, [browserOn, liveBrowserId, task.id, onlyWhenNeeded]);
@@ -3119,7 +3173,35 @@ export default function ChatView({
     setShownBrowserId(personsTurnBrowserId);
     setBrowserMinimized(false);
   }, [browserOn, onlyWhenNeeded, personsTurnId, personsTurnBrowserId, task.id]);
-  const viewable = (sessionId) => !!sessionId && (browserOn || sessionId === liveBrowserId);
+  const viewable = (sessionId) => (host.isWeb || host.supportsInAppBrowser)
+    && !!sessionId && (browserOn || sessionId === liveBrowserId);
+  /* An explicit request to see the browser takes the column, through the shown
+     artifact's unsaved-text guard. `leave` never says that the person kept
+     the text, so a hand-back waiting for a viewer ends as soon as the prompt
+     is up: nothing else would end it if they stay. If they discard the text
+     instead, the browser shows and its Done can be clicked again. */
+  const takeColumnForBrowser = (show, sessionId = handOverBrowserId) => {
+    let left = false;
+    artifactSide.leave(() => {
+      left = true;
+      if (docSide.doc) docSide.close({ dismiss: false });
+      show();
+    });
+    if (!left) dropHandBack(sessionId);
+  };
+  const showRequestedBrowser = (sessionId) => {
+    const show = () => {
+      setShownBrowserId(sessionId);
+      setBrowserRetry((n) => n + 1);
+    };
+    if (viewable(sessionId)) takeColumnForBrowser(show, sessionId);
+    else show();
+  };
+  // The latest render's functions, for the effect below and the memoized hand-over context.
+  const takeColumnRef = useRef({ takeColumnForBrowser, showRequestedBrowser });
+  useInsertionEffect(() => {
+    takeColumnRef.current = { takeColumnForBrowser, showRequestedBrowser };
+  });
   // A request (a voice call's show_browser or browser_done) applies once:
   // coming back to the task later doesn't open the pane again. Like the
   // hand-over card's, it asks a pane that gave up on its viewer to try again.
@@ -3128,19 +3210,19 @@ export default function ChatView({
     if (browserRequest?.taskId !== task.id || !browserRequest.sessionId) return;
     if (appliedBrowserRequestRef.current === browserRequest.at) return;
     appliedBrowserRequestRef.current = browserRequest.at;
-    setShownBrowserId(browserRequest.sessionId);
-    setBrowserRetry((n) => n + 1);
+    takeColumnRef.current.showRequestedBrowser(browserRequest.sessionId);
   }, [browserRequest, task.id]);
   /* Show browser on the web shows the pane at once: the start page while the
      task's browser opens (`openingBrowser`), then that browser, on the blank
      tab it opened (`blankOpenedId`). */
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
-  // A doc open beside the chat holds the right-hand column; the browser pane,
-  // in any of its states, comes back when the doc closes.
-  const docHoldsColumn = Boolean(docSide.doc);
-  const browserOpen = !pane && !docHoldsColumn && (host.isWeb || host.supportsInAppBrowser) && viewable(shownBrowserId);
-  const openingBrowserOpen = !pane && !docHoldsColumn && openingBrowser && !browserOpen && host.isWeb;
+  // A doc or an artifact beside the chat holds the right-hand column (also
+  // under the narrow sheet, where the native browser view must turn off). The
+  // browser pane comes back when it closes, or when the person asks for the
+  // browser (takeColumnForBrowser); it never takes the column by itself.
+  const browserOpen = !pane && !sideOpen && viewable(shownBrowserId);
+  const openingBrowserOpen = !pane && !sideOpen && openingBrowser && !browserOpen && host.isWeb;
   /* The top-right Show browser icon, in a task whose browser is off or could
      not open: a blank page that asks where to go. The real pane takes its
      place as soon as the turn's Browser step arrives. */
@@ -3156,8 +3238,18 @@ export default function ChatView({
     setBlankBrowser(false);
   }
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
-  const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
+  const blankBrowserOpen = !pane && !sideOpen && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
+  // On the web the rail docks beside the conversation only when the
+  // conversation keeps its full reading width next to it; otherwise it opens
+  // over the top. The desktop app docks it like every panel, except over a
+  // docked shared browser, which leaves no room for a third column.
+  const railFloats = host.isWeb ? (isNarrow || !railFits) : browserPaneOpen;
+  const effectiveRailOpen = !pane && !railFloats && railOpen;
+  const railOverlayOpen = !pane && railFloats && railNarrowOpen;
+  /* The floating rail drawer counts as an overlay, so the desktop browser
+     pane's native view steps aside rather than draw over it. */
+  useNativeOverlay(railOverlayOpen);
   /* On a phone the pane docks at the top of the chat (no taller than half
      the screen) and minimizes to its header instead of closing. It expands
      when Anton starts using the browser, and minimizes when the turn ends so
@@ -3257,10 +3349,7 @@ export default function ChatView({
      often land in the same commit (the default "only when needed" path),
      and filling the announcement in that same commit would mean the
      region's first commit, once the footer mounts, already has the text. */
-  const [browserWaitAnnouncement, setBrowserWaitAnnouncement] = useState('');
-  useEffect(() => {
-    setBrowserWaitAnnouncement(browserPaneOpen ? browserWaitMessage : '');
-  }, [browserWaitMessage, browserPaneOpen]);
+  const browserWaitAnnouncement = useLiveAnnouncement(browserPaneOpen ? browserWaitMessage : '');
   const phoneBrowserExpanded = Boolean(browserDock) && browserPaneOpen && !browserMinimized;
   // While it is expanded the page under it stays put: no scroll, so typing in
   // the address row can't move the screen.
@@ -3292,11 +3381,10 @@ export default function ChatView({
       window.visualViewport?.removeEventListener('resize', keepTop);
     };
   }, [phoneBrowserExpanded]);
-  /* The inline pane holds the right-hand column, where a docked rail would
-     go, so the rail and its Expand button step aside. A rail that floats
-     opens over the pane instead. */
-  const railHidden = browserPaneOpen && !paneFloats && !railFloats;
-  const latestBrowserId = latestBrowserSessionIdIn(visibleMessages, streamingMsg);
+  /* The inline browser pane, a doc or an artifact holds the right-hand
+     column, where a docked rail would go, so the rail and its toggle
+     step aside. A rail that floats opens over them instead. */
+  const railHidden = !railFloats && (sideOpen || (browserPaneOpen && !paneFloats));
   // Always there where a browser can show: the browser Anton last used here,
   // or the blank page.
   // Only while the shared browser is on for this task (Settings, beta, and the task's own switch).
@@ -3335,7 +3423,7 @@ export default function ChatView({
       onOpenTaskBrowser={onOpenTaskBrowser}
     />
   ) : null;
-  const openBrowserFromShortcut = () => {
+  const showTaskBrowser = () => {
     setBrowserMinimized(false);
     if (viewable(latestBrowserId)) {
       setShownBrowserId(latestBrowserId);
@@ -3358,6 +3446,7 @@ export default function ChatView({
     };
     openUrlInTask(null).then((id) => { if (!id) fallBack(); }, fallBack);
   };
+  const openBrowserFromShortcut = () => takeColumnForBrowser(showTaskBrowser);
   const closeBrowserPanel = () => {
     // A closed pane shows this browser no more: a hand-back waiting for its viewer ends.
     dropHandBack(shownBrowserId);
@@ -3448,8 +3537,6 @@ export default function ChatView({
       )}
     </div>
   ) : null;
-  // The floating Expand button's spot, when it shows; the icons sit beside it.
-  const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
   // The header takes a grid row only when it renders inside the chat.
   const headerTarget = useContext(MobileChatHeaderTarget);
   const headerRows = !pane && !headerTarget
@@ -3467,17 +3554,37 @@ export default function ChatView({
     if (warmsBrowser) warmBrowser(task.id);
   }, [warmsBrowser, task.id]);
   /* A click on a step, in the transcript or the rail's progress card. A
-     Browser step shows its session in the pane; any other step opens its
-     cells in the scratchpad viewer, under its message's key `prefix`. */
-  const activateStep = (prefix) => (step) => {
-    // A Browser step, a browser call, a turn's browser row or a browser step
-    // the person answered shows its browser.
-    if (step?.badge === BROWSER_BADGE || step?.badge === BROWSER_ACTION_BADGE || step?.badge === BROWSER_APPROVAL_BADGE || step?.badge === BROWSER_HANDOVER_BADGE) {
+     Browser step shows its session in the pane; an artifact or skill row opens
+     the object it made, as its card does; any other step opens its cells in
+     the scratchpad viewer, under its message's key `prefix`. `live` marks the
+     streaming turn, whose artifacts the loaded index may not hold yet (see
+     StepArtifacts). */
+  const activateStep = (prefix, { live = false } = {}) => (step) => {
+    if (opensBrowserPane(step)) {
       const sessionId = step.data?.sessionId || latestBrowserId;
       if (viewable(sessionId)) {
-        setShownBrowserId(sessionId);
-        setBrowserMinimized(false);
+        takeColumnForBrowser(() => {
+          setShownBrowserId(sessionId);
+          setBrowserMinimized(false);
+        });
       }
+      return;
+    }
+    if (step?.badge === 'Artifact') {
+      const card = artifactStepToCard(step, artifactProjectPath);
+      const deleted = artifactDeletedNow(card, { live });
+      if (isDocArtifact(card)) {
+        if (!deleted) handleArtifactOpen(card);
+        return;
+      }
+      // A row has no status line, so it does nothing where the card's own
+      // click does nothing; the card beside it says why.
+      if (!artifactOpenState(card, { orgMode, deleted }).canActivate) return;
+      openArtifactCard(card, { orgMode, deleted, onOpen: handleArtifactOpen });
+      return;
+    }
+    if (step?.badge === 'Skill') {
+      setPreviewSkill(step.data || {});
       return;
     }
     if (prefix) setOpenScratchpadStepId(prefixId(prefix, step.id));
@@ -3675,11 +3782,6 @@ export default function ChatView({
   }, [streamingMsg]);
 
   const deleteInFlight = deletingTurnMessageId != null;
-  /* The hand-over card's browser, pane and carry-on (components/HandOverCard).
-     A turn that ended while the person held the browser carries on from the
-     card's Done, continue as from the browser's Done (onBrowserControl), and
-     only once: the flag that would send it again is cleared first. */
-  const handOverBrowserId = liveBrowserId || latestBrowserId;
   /* A Done that waits for the pane's viewer is for the hand-over open when
      it was asked for, and a voice call's browser_done has no card to end its
      wait. So the wait ends when that hand-over is answered mid-turn (the
@@ -3704,15 +3806,21 @@ export default function ChatView({
     if (before.taskId === task.id && !before.streaming && isStreaming) dropHandBack(handOverBrowserId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.id, isStreaming]);
+  /* The hand-over card's browser, pane and carry-on (components/HandOverCard).
+     A turn that ended while the person held the browser carries on from the
+     card's Done, continue as from the browser's Done (onBrowserControl), and
+     only once: the flag that would send it again is cleared first. */
   const handOverValue = useMemo(() => ({
     sessionId: handOverBrowserId,
     paneShown: browserOpen && !browserMinimized,
     openBrowser: () => {
-      setBrowserMinimized(false);
       if (viewable(handOverBrowserId)) {
-        setShownBrowserId(handOverBrowserId);
-        // A pane that already gave up on its viewer asks again, so the hand-back gets one or ends.
-        setBrowserRetry((n) => n + 1);
+        takeColumnRef.current.takeColumnForBrowser(() => {
+          setBrowserMinimized(false);
+          setShownBrowserId(handOverBrowserId);
+          // A pane that already gave up on its viewer asks again, so the hand-back gets one or ends.
+          setBrowserRetry((n) => n + 1);
+        });
       } else {
         // No pane shows this browser here: a hand-back waiting for its viewer ends.
         dropHandBack(handOverBrowserId);
@@ -3735,6 +3843,8 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  // Owned here, not by the column: a deck's copy goes on after the column closes.
+  const deckCopies = useDeckCopies({ chatTranscript });
   const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
   const mobileNavigation = connectFormNavigation
     ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
@@ -3760,9 +3870,9 @@ export default function ChatView({
       // row past the container — the scroll bar never appears. 1fr forces
       // the row to fill the container height so the inner overflowY can
       // create a real scroll context.
-      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${docSide.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
-      // A doc open beside the chat takes the right column (the rail steps aside).
-      style={docSide.doc && !isNarrow ? { gridTemplateColumns: docGridColumns(docSide.share, docSide.expanded) } : undefined}
+      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
+      // A doc or an artifact beside the chat takes the right column (the rail steps aside).
+      style={sideInGrid ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) } : undefined}
     >
       <OrbitProvider
         canvasRef={convRef}
@@ -3780,56 +3890,12 @@ export default function ChatView({
         // overflowY can actually scroll.
         className={`relative overflow-hidden grid ${headerRows} min-w-0 min-h-0`}
       >
-        {/* Floating expand-rail button — appears on the right edge of
-            the conv column when the rail is collapsed. Mirror of the
-            sidebar's hamburger pattern. */}
-        {!pane && !railHidden && (<Tooltip content={t('chatView.header.expandPanel')}>
-          <button
-            type="button"
-            onClick={() => railFloats ? setRailNarrowOpen(true) : setRailOpen(true)}
-            aria-label={t('chatView.header.expandPanel')}
-            // Only the truly dynamic bits (opacity/transform/pointerEvents driven by
-            // rail-open state, and the transition's per-state delay) stay inline —
-            // resting/hover color+background moved to className below so the
-            // hover: utility can win (an inline color/background at rest would
-            // otherwise out-specificity any stylesheet hover rule).
-            style={{
-              opacity: (effectiveRailOpen || railOverlayOpen) ? 0 : 1,
-              transform: (effectiveRailOpen || railOverlayOpen) ? 'translateX(8px)' : 'translateX(0)',
-              pointerEvents: (effectiveRailOpen || railOverlayOpen) ? 'none' : 'auto',
-              transition:
-                `opacity var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(3 * var(--dur-stagger))'}, ` +
-                `transform var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
-            }}
-            className="chat-rail-toggle absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent border-0 text-ink-3 hover:text-ink hover:bg-surface-2 [-webkit-app-region:no-drag]"
-          >
-            {Ico.panelExpandLeft(16)}
-          </button>
-        </Tooltip>)}
-
-        {/* Beside it: the browser icon. With the rail open it sits beside
-            its Collapse button instead. */}
-        {!pane && !(effectiveRailOpen || railOverlayOpen) && (
-          <TopShortcuts
-            className="chat-top-shortcuts absolute top-3.5 z-10"
-            style={{ right: expandShown ? 44 : 14 }}
-            onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null}
-          />
-        )}
-
-        {/* Header — reserve the shell-owned titlebar-safe inset on top so the
-            breadcrumbs drop below the macOS traffic lights (and the floating
-            open-sidebar button) whenever the sidebar isn't docked over that
-            corner, staying left-aligned with the transcript below. `--titlebar-
-            safe-top` is set on <main> by the shell and is 0 when the sidebar/
-            rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {!pane && (<ChatHeaderPlacement><div
-          // Belt + suspenders: even if a flex child miscalculates by a
-          // pixel, min-w-0 + overflow-hidden prevents the header from
-          // visually pushing past the conv-col grid track (which is what
-          // was making the icons appear to slide behind the right rail).
-          className="chat-route-header flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 max-sm:py-0 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
-        >
+        {/* Header — renders into the app titlebar row (inline on mobile).
+            Crumbs + task title/menu on the left, the right-panel toggle on
+            the right, in the same spot whether the panel is open or not.
+            A chat shown as a pane has no header of its own. On a phone
+            ChatHeaderPlacement moves it into MobileShell's top bar. */}
+        {!pane && (<ChatHeaderPlacement><AppHeader as={headerTarget ? 'div' : 'header'} className="chat-route-header">
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
               Modify gmail-prod, …). The connect-data flow is
@@ -3908,11 +3974,11 @@ export default function ChatView({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  // Match the breadcrumb links (Crumb = 13px) — this is the
+                  // Match CrumbCurrent's type and padding — this is the
                   // current crumb, so it's a CrumbCurrent sibling in every
                   // way but its interactivity (click opens the task menu,
                   // dbl-click edits), hence not the component itself.
-                  className="flex-1 min-w-0 font-display font-semibold text-[13px] tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-1 min-w-0 font-sans font-medium text-base tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <span
@@ -3934,7 +4000,7 @@ export default function ChatView({
                       setSettingsOpen((v) => !v);
                     }
                   }}
-                  className="font-display font-semibold text-[13px] tracking-normal text-ink overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
+                  className="sm:px-1.5 sm:py-0.5 font-sans font-medium text-base tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
                 >{task.title}</span>
               )}
               {task.pinned && !titleEditing && (
@@ -3974,12 +4040,22 @@ export default function ChatView({
             </div>
           </div>
 
-          {/* Right side reserved for future header chips. The kebab
-              and rail toggle moved out; pin lives inline with the
-              title now (above) so it stays visually attached to the
-              task it acts on. */}
-          <div className="flex items-center gap-1 flex-shrink-0" />
-        </div></ChatHeaderPlacement>)}
+          {/* Right side: the browser shortcut, then the panel toggle. Pin lives inline with the
+              title (above) so it stays attached to the task it acts on.
+              Hidden on phones, where the panel opens from its own
+              surfaces (.chat-rail-toggle in globals.css), and while the
+              shared browser holds the right-hand column. */}
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <TopShortcuts onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null} />
+            {!railHidden && (
+              <RailToggle
+                open={effectiveRailOpen || railOverlayOpen}
+                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : toggleRail()}
+                className="chat-rail-toggle"
+              />
+            )}
+          </div>
+        </AppHeader></ChatHeaderPlacement>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
@@ -4016,22 +4092,25 @@ export default function ChatView({
         {phoneDock}
 
         {isClaudeCodeTask ? (
-          <CodingTerminal
-            taskId={task.id}
-            projectPath={artifactProjectPath}
-            message={task.messages?.[0]?.content}
-            model={typeof model === 'string' ? model : model?.id}
-          />
+          <div className="row-start-2 min-h-0 flex flex-col">
+            <CodingTerminal
+              taskId={task.id}
+              projectPath={artifactProjectPath}
+              message={task.messages?.[0]?.content}
+              model={typeof model === 'string' ? model : model?.id}
+            />
+          </div>
         ) : (
         <>
         {/* Scrollable conversation. Its end is padded by the measured
             height of the floating composer (useDockInset), so the last
             reply always scrolls clear however tall the draft grows. */}
+        <div className="row-start-2 min-h-0 flex flex-col">
         <ChatScroller
           stick={stick}
           minimap={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
-          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
+          className={`scroll-clean ${pane ? 'pt-4' : 'pt-6 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
           <div className="chat-transcript-col chat-column flex flex-col gap-7">
             {task.hasMoreMessages && (
@@ -4041,7 +4120,7 @@ export default function ChatView({
                 ref={loadEarlierSentinelRef}
                 onClick={() => onLoadEarlierMessages?.()}
                 disabled={loadingEarlierMessages}
-                className="mt-0 mx-0 mb-1 py-[7px] px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-[12px] cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
+                className="mt-0 mx-0 mb-1 py-2 px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-sm cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
               >
                 <span>{loadingEarlierMessages ? t('chatView.transcript.loading') : t('chatView.transcript.loadEarlier')}</span>
               </button>
@@ -4148,11 +4227,11 @@ export default function ChatView({
               }
               if (m._kind === 'connect_intro') {
                 // The card is clickable: clicking it re-opens the
-                // form panel when it's been closed. We stash the
-                // original spec on the message at creation time
-                // (App.jsx) so re-publishing is a one-liner. If the
-                // form is currently active there's nothing to do —
-                // the panel is already on the right rail.
+                // form when it's been closed. We stash the original
+                // spec on the message at creation time (App.jsx) so
+                // re-publishing is a one-liner. If the form is
+                // currently active there's nothing to do — the modal
+                // is already showing.
                 const cachedSpec = m._form_spec || null;
                 // Card click re-publishes the cached spec if the user
                 // dismissed/submitted the form — the modal re-mounts.
@@ -4658,9 +4737,10 @@ export default function ChatView({
                   );
                 }
                 // `anton_error` and anything unmapped: a deliberately generic
-                // bucket with no known next step, so no card — but still a
-                // failure, rendered as a danger alert so it never reads as a
-                // finished answer. Richer treatment is ENG-1093's review.
+                // bucket with no known next step, so a card with no action —
+                // but still a failure, drawn in the failed state so it never
+                // reads as a finished answer. Richer treatment is ENG-1093's
+                // review.
                 // `requestId` is the one thing this bucket can still offer —
                 // the turn's own server-side correlation id, so a report of
                 // this generic message can be pinned to actual logs.
@@ -4674,25 +4754,26 @@ export default function ChatView({
                 /* A second question refused with a 409 (`turn_in_progress`)
                    lands here too: the server's sentence tells the user to wait
                    for the running answer, and nothing resends it for them. */
+                /* role="alert" keeps what the old danger Alert told a screen
+                   reader. */
                 return (
-                  <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
-                    <Alert variant="danger">
-                      <div>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</div>
-                      {m.requestId && (
-                        <div
-                          className="mt-1 text-xs flex items-center gap-2 flex-wrap"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          <span>{t('chatView.errors.reference', { id: m.requestId })}</span>
-                          <CopyDiagnosticsButton
-                            requestId={m.requestId}
-                            code={m.code}
-                            health={health}
-                          />
-                        </div>
-                      )}
-                    </Alert>
-                  </AnswerTurn>
+                  <ActionCard
+                    key={messageKey(m, i)}
+                    deleting={deletingThisTurn}
+                    time={formatMetaTime(m.createdAt)}
+                    agentLabel={agentLabel}
+                    role="alert"
+                    state="failed"
+                    kind={t('chatView.kinds.error')}
+                    title={t('chatView.errors.genericTitle')}
+                    body={<>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</>}
+                    receipt={m.requestId ? (
+                      <span className="flex items-center gap-2 flex-wrap">
+                        <span>{t('chatView.errors.reference', { id: m.requestId })}</span>
+                        <CopyDiagnosticsButton requestId={m.requestId} code={m.code} health={health} />
+                      </span>
+                    ) : undefined}
+                  />
                 );
               }
               if (m.role === 'provider_required') {
@@ -4799,11 +4880,12 @@ export default function ChatView({
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
                       onOpen={handleArtifactOpen}
                       onShare={handleArtifactShare}
+                      active={isSameArtifact(normalizeArtifactRecord(m.artifact, artifactProjectPath), artifactSide.item?.artifact)}
                       inlineSuperseded={isSupersededInline(latestInlineArtifact, m.artifact, i, MESSAGE_CARD_SLOT)}
                       onInlineSubmit={handleInlineSubmit}
                     />
                   )}
-                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} latestInline={latestInlineArtifact} messageIndex={i} onInlineSubmit={handleInlineSubmit} />
+                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} activeArtifact={artifactSide.item?.artifact} latestInline={latestInlineArtifact} messageIndex={i} onInlineSubmit={handleInlineSubmit} />
                   <StepSkills steps={m.steps} latestByKey={latestSkillCardByKey} messageIndex={i} projectName={project?.name} />
                   <StepConnectorDrafts steps={m.steps} onConnect={onConnectCustomConnector} />
                   {(() => {
@@ -4916,7 +4998,7 @@ export default function ChatView({
                   conversationId={task.id}
                   conversationLive={isStreaming || !!inFlightSet?.has(task.id)}
                   onAnswered={onQuestionAnswered}
-                  onActivateStep={activateStep(streamingKey)}
+                  onActivateStep={activateStep(streamingKey, { live: true })}
                   idPrefix={streamingKey}
                   agentLabel={agentLabel}
                   onMoveAddonToQueue={onMoveAddonToQueue}
@@ -4935,7 +5017,7 @@ export default function ChatView({
                     <StreamCursor />
                   </div>
                 )}
-                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} live latestInline={latestInlineArtifact} messageIndex={visibleMessages.length} onInlineSubmit={handleInlineSubmit} />
+                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} activeArtifact={artifactSide.item?.artifact} live latestInline={latestInlineArtifact} messageIndex={visibleMessages.length} onInlineSubmit={handleInlineSubmit} />
                 <StepSkills steps={streamingMsg.steps} latestByKey={latestSkillCardByKey} messageIndex={visibleMessages.length} projectName={project?.name} />
                 <StepConnectorDrafts steps={streamingMsg.steps} onConnect={onConnectCustomConnector} />
               </AnswerTurn>
@@ -4963,19 +5045,18 @@ export default function ChatView({
             </div>
           </div>
         </ChatScroller>
+        </div>
 
-        {/* Floating composer — no gradient fade behind it. Earlier we
-            had a 220px linear-gradient(transparent → var(--bg)) overlay
-            so messages would soften into the bg above the composer, but
-            with the gravity-field showing through it read as a dark
-            band at the bottom of the chat. The composer's own border +
-            shadow give enough visual separation on its own. */}
-        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute left-10 right-10 max-sm:left-3.5 max-sm:right-3.5 bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
+        {/* Floating composer. Messages soften above it through the
+            transcript's mask, not a gradient overlay: an overlay read as a
+            dark band over the gravity field, while a mask fades the content
+            itself and holds over any backdrop. */}
+        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute inset-x-[var(--chat-gutter)] bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
           {/* Queued-messages strip — pills with each waiting prompt
               + a × to drop it. The pills cross-fade in/out so the
               transition between queue states reads as deliberate. */}
           {shownQueue.length > 0 && (
-            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] shadow-[0_8px_24px_rgba(0,0,0,0.10)] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
+            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
               <div className="section-label text-accent flex items-center gap-1.5">
                 <span className="pulse-dot w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" />
                 {t('chatView.queue.status', { count: shownQueue.length, agent: agentLabel || 'Anton' })}
@@ -4990,7 +5071,7 @@ export default function ChatView({
                     data-testid="queued-chip"
                     data-paused={q.paused || undefined}
                     aria-busy={q.addonPending || undefined}
-                    className={`inline-flex items-center gap-1.5 max-w-full pt-[5px] pr-1 pb-[5px] pl-3 rounded-full bg-surface border border-solid border-line font-body text-sm text-ink-2 transition-[background,border-color,opacity] duration-hover ease-[ease]${q.addonPending ? ' opacity-70' : ''}`}
+                    className={`inline-flex items-center gap-1.5 max-w-full pt-1 pr-1 pb-1 pl-3 rounded-full bg-surface border border-solid border-line font-body text-sm text-ink-2 transition-[background,border-color,opacity] duration-hover ease-[ease]${q.addonPending ? ' opacity-70' : ''}`}
                   >
                     {(() => {
                       const text = <span className="max-w-[360px] overflow-hidden text-ellipsis whitespace-nowrap">{q.text}</span>;
@@ -5015,15 +5096,16 @@ export default function ChatView({
                         the Coding view's Steer: only while this task's turn is
                         running, and text only — files always wait. */}
                     {q.unconfirmed && onResendQueued ? (
-                      <button
-                        type="button"
-                        onClick={() => onResendQueued(q.id)}
-                        title={t('chatView.addon.unconfirmed')}
-                        className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-[12px] cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
-                      >{t('chatView.addon.sendAgain')}</button>
+                      <Tooltip content={t('chatView.addon.unconfirmed')}>
+                        <button
+                          type="button"
+                          onClick={() => onResendQueued(q.id)}
+                          className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
+                        >{t('chatView.addon.sendAgain')}</button>
+                      </Tooltip>
                     ) : null}
                     {q.addonPending ? (
-                      <span role="status" className="text-ink-3 text-[12px] px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
+                      <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
                     ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
                       <Tooltip content={t('chatView.addon.addToTask')}>
                         <button
@@ -5100,82 +5182,76 @@ export default function ChatView({
       {railFloats && (
         <div
           onClick={() => setRailNarrowOpen(false)}
-          className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.35)] backdrop-blur-[2px] transition-opacity duration-layout ease-out [-webkit-app-region:no-drag]"
+          className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.35)] backdrop-blur-[2px] transition-opacity duration-layout ease-out"
           style={{
             opacity: railOverlayOpen ? 1 : 0,
             pointerEvents: railOverlayOpen ? 'auto' : 'none',
+            WebkitAppRegion: overlayAppRegion(railOverlayOpen),
           }}
         />
       )}
-      {docSide.doc && (
-        <DocColumn side={docSide} narrow={isNarrow} areaRef={chatRef} />
+      {docSide.doc && !artifactSide.item && (
+        <DocColumn side={docSide} layout={sideLayout} narrow={isNarrow} areaRef={chatRef} />
       )}
-      <aside
-        /* Narrow: fixed overlay that slides in from the right.
-           Wide: inline grid column.
+      {artifactSide.item && (
+        <ArtifactColumn
+          side={artifactSide}
+          layout={sideLayout}
+          narrow={isNarrow}
+          areaRef={chatRef}
+          streaming={isStreaming}
+          conversationId={task?.id || null}
+          onInlineSubmit={handleInlineSubmit}
+          onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
+          deckCopies={deckCopies}
+        />
+      )}
+      <RailPanel
+        /* Narrow: floats over the chat and slides in from the right.
+           Wide: the grid's right-hand column.
            While the shared browser holds the right-hand column on a wide
            screen, the docked rail steps aside rather than add a third grid
            track. A floating rail takes no track, so it still opens. */
-        className={`chat-rail-aside flex flex-col gap-2.5 pt-3.5 px-3.5 pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] ${railHidden ? 'hidden ' : ''}${
-          railFloats
-            ? 'fixed top-[9px] bottom-[9px] right-[9px] w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
-            : 'bg-transparent min-w-0 transition-opacity duration-layout ease-[ease]'
-        }`}
+        floating={railFloats}
+        open={effectiveRailOpen && !railHidden}
+        // `hidden` goes last, so it wins over the panel's own display.
+        className={cn('chat-rail-aside', railFloats ? 'transition-transform duration-layout ease-out' : 'transition-opacity duration-layout ease-[ease]', railHidden && 'hidden')}
         style={railFloats ? {
           transform: railOverlayOpen ? 'translateX(0)' : 'translateX(calc(100% + 18px))',
         } : {
           visibility: effectiveRailOpen ? 'visible' : 'hidden',
           opacity: effectiveRailOpen ? 1 : 0,
-          // The doc open beside the chat holds this column.
-          ...(docSide.doc ? { display: 'none' } : null),
+          // A doc or an artifact beside the chat holds this column.
+          ...(sideOpen ? { display: 'none' } : null),
         }}
       >
-        {/* Rail header bar — collapse button. Stays visible on mobile
-            so the user has an explicit way to dismiss the rail (which
-            on phone hosts the data-vault form fullscreen). The
-            FLOATING expand button outside is the one hidden via
-            .chat-rail-toggle in globals.css. */}
+        {/* Close row only where no titlebar holds the panel toggle: on a
+            phone, where the rail also hosts the data-vault form fullscreen. */}
+        {railFloats && !hasTitlebar && (
         <div className="chat-rail-close-row flex items-center justify-end flex-shrink-0">
           {!pane && (
             <TopShortcuts
               onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null}
             />
           )}
-          <Tooltip content={t('chatView.header.collapsePanel')}>
-            <button
-              type="button"
-              className="chat-rail-close"
-              onClick={() => railFloats ? setRailNarrowOpen(false) : setRailOpen(false)}
-              aria-label={t('chatView.header.collapsePanel')}
-              // kept inline: same all:unset cascade-priority reason as ArtifactCard's
-              // buttons — every property here stays co-located with the reset, and
-              // the hover color/background mutation needs a subsequent inline write
-              // to win over the reset.
-              style={{
-                all: 'unset', cursor: 'pointer',
-                width: 26, height: 26, borderRadius: 6,
-                display: 'inline-grid', placeItems: 'center',
-                color: T.ink3,
-              }}
-              onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.background = 'transparent'; }}
-            >
-              {Ico.panelCollapseRight(16)}
-            </button>
-          </Tooltip>
+          {/* The same toggle as the titlebar's, so the glyph and ink match. */}
+          <RailToggle open onToggle={() => setRailNarrowOpen(false)} className="chat-rail-close" />
         </div>
+        )}
         <ProgressBox
           steps={railSteps}
           streamStatus={streamingMsg?.streamStatus}
           conversationId={task.id || ''}
-          onActivateStep={activateStep(railMsgKey)}
+          onActivateStep={activateStep(railMsgKey, { live: !!streamingMsg && railMsgKey === streamingKey })}
         />
         <WorkingFolderBox
           project={project}
           isStreaming={isStreaming}
           conversationId={task?.id || null}
           onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
-          onOpenDoc={docSide.open}
+          // A floating rail closes once it has put something in the column.
+          onOpenDoc={openDocInColumn}
+          onShowArtifact={openArtifactInColumn}
         />
         <ContextBox
           projects={projects}
@@ -5189,8 +5265,12 @@ export default function ChatView({
           onAddNotionPages={onAddNotionProjectPages}
           onFetchNotionPages={onFetchNotionProjectPages}
           onRemoveNotionPage={onRemoveNotionProjectPage}
+          connections={connectors || []}
+          disabledConnections={disabledConnections}
+          onToggleConnection={onUpdateConnectorMute}
+          onManageTools={onManageConnectionTools}
         />
-      </aside>
+      </RailPanel>
       </>)}
 
       {/* keyframes for the streaming cursor */}
@@ -5222,6 +5302,10 @@ export default function ChatView({
         onClose={() => setFigureFileSource(null)}
       />
 
+      {/* A skill draft's preview, opened from its step row. The card opens
+          its own copy of the same modal. */}
+      <SkillModal skill={previewSkill || {}} open={!!previewSkill} onClose={() => setPreviewSkill(null)} />
+
       {/* A generated image opened from its inline card (ENG-4024). Read only:
           the picture is the agent's output, and edits belong in a new turn.
           The agent named the path, so, as in the figure viewer, no Open (it
@@ -5237,9 +5321,7 @@ export default function ChatView({
         onClose={() => setOpenImagePath(null)}
       />
 
-      {/* Inline ArtifactCard viewer — same modal the Live artifacts
-          page and the Working folder card use. The card only routes
-          HTML here; non-HTML opens straight in the OS via openPath. */}
+      {/* The comparison pane's cards open this modal: it has no column. */}
       <ArtifactViewer
         open={!!previewArt}
         artifact={previewArt}
@@ -5253,9 +5335,14 @@ export default function ChatView({
         onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
       />
 
-      {/* Data-vault connection form — a centered modal so it's
-          front-and-center when a connector is picked. The panel draws its
-          own header (breadcrumb + X) and actions. */}
+      {/* Data-vault connection form, in the app's Modal: Escape, a click
+          outside and the form's own X all close it, and focus goes back to
+          where it was. In a task that keeps the transcript, closing leaves
+          the connect-intro bubble and the pointer card, each able to open
+          it again. A connect chat started from the connector picker that
+          hasn't connected yet is discarded on close, and the app returns to
+          where the user was. The panel draws its own header (breadcrumb + X)
+          and actions. */}
       <Modal
         open={formActive}
         onClose={() => (onDismissConnectForm

@@ -65,6 +65,8 @@ export const IPC = {
   // Renderer awaits this before leaving the loading screen, so a boot-time
   // update (which restarts the sidecar) can't flash the chat UI first (ENG-749).
   BOOT_AWAIT_READY: 'boot:await-ready',
+  // The launch screen's way into the app while an app update downloads.
+  BOOT_SKIP_UPDATE: 'boot:skip-update',
 
   // Auth
   AUTH_GET_ACCESS_TOKEN: 'auth:get-access-token',
@@ -102,6 +104,8 @@ export const IPC = {
   // The chat's Notion page picker: main calls the server with the app secret.
   NOTION_SEARCH_PAGES: 'notion:search-pages',
   NOTION_FETCH_PAGE: 'notion:fetch-page',
+  // The side panel's MCP tool sizes: main calls the server with the app secret.
+  CONNECTIONS_TOOL_CONTEXT: 'connections:tool-context',
   PUBLISH_WITH_APPROVAL: 'publish:with-approval',
   // Fired by the background token-refresh loop when consecutive failures hit
   // threshold (transient) or a 401 makes the refresh token permanently invalid.
@@ -171,6 +175,12 @@ export const IPC = {
   VOICE_WIDGET_WINDOW: 'voice:widget-window',
   // Pushed main → the main window: a widget's "Ask about this" (to the call, else its task) or "Open in Cowork".
   VOICE_WIDGET_ASK: 'voice:widget-ask',
+  // Pushed main → a widget's page: a change said by voice, typed into its ask row and sent (W3).
+  VOICE_WIDGET_FILL: 'voice:widget-fill',
+  // Pushed main → a widget's page: "minimize the widget" by voice; the page folds itself as its − does.
+  VOICE_WIDGET_FOLD: 'voice:widget-fold',
+  // Pushed main → a generating widget's page: the task's next progress line, or its end (W4).
+  VOICE_WIDGET_PROGRESS: 'voice:widget-progress',
   // Quit the app as the menu's Quit does, through the before-quit server drain.
   APP_QUIT: 'app:quit',
   // Pushed main → renderer when the main window hides/minimizes (false) or
@@ -217,6 +227,10 @@ export const IPC = {
   BROWSER_STATE: 'browser:state',
   BROWSER_REGISTERED: 'browser:registered',
 
+  /* The name an artifact frame is mounted with, which gives it the server
+     routes of that artifact only (server-frame-access.ts). */
+  ARTIFACT_FRAME_REGISTER: 'artifact-frame:register',
+
   /* "Talk to your Mac" (computer-host.ts, ENG-5748). Settings reads the
      feature's status (permissions, helper, shortcut) and hears it change on
      COMPUTER_STATUS; COMPUTER_REFRESH asks main to read the server's switch
@@ -241,6 +255,8 @@ export const IPC = {
   COMPUTER_TURN_ACTIVITY: 'computer:turn-activity',
   // Right-click on the widget's orb: main pops up its native menu there.
   COMPUTER_ORB_MENU: 'computer:orb-menu',
+  // The orb's dock of minimized widgets: restore (where to fly), show, close.
+  COMPUTER_WIDGET_DOCK: 'computer:widget-dock',
   /* The widget's voice is the app's voice call, run by the app's window: the
      widget asks for call actions (CALL_REQUEST), main hands them to the app's
      window (CALL_CONTROL), which reports the call back (CALL_STATE). Typed

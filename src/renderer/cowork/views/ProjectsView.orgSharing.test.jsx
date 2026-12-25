@@ -19,7 +19,8 @@ vi.mock('../api', () => ({
   fetchArtifacts: vi.fn(async () => []), fetchMemory: vi.fn(async () => ({})), countNonEmptyMemory: vi.fn(() => 0),
   fetchProjectSharing: vi.fn(async () => ({ access: null })), setProjectSharing: vi.fn(), dismissProjectSharingNotice: vi.fn(),
 }));
-vi.mock('../components/rail', () => ({ WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
+vi.mock('../components/rail', async (importOriginal) => ({
+  ...(await importOriginal()), WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
 vi.mock('../components/Composer', () => ({ default: ({ metaProjectTag }) => <div>Agent composer{metaProjectTag}</div> }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
@@ -48,6 +49,7 @@ const orgGeneral = {
 };
 
 beforeEach(() => {
+  window.happyDOM.setViewport({ width: 1440 }); // wide enough for the panel to start open
   sharing.capabilities = { enabled: true, canShareArtifactsOrg: true };
   localStorage.clear();
 });
