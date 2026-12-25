@@ -1153,6 +1153,19 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
      DraftPr from the opening event's bounded preview, even when the body is
      cut there. validate_answer takes Allow once or Deny alone on a draft PR
      ask: no rule, no note and no send_back. */
+  it('rejects contradictory or malformed test results and preserves a missing report', () => {
+    const draft = { repo: 'acme/api', head: 'fix', base: 'main', title: 'Fix it', body: '', agent: 'build', merge_after: [] };
+    expect(parseDraftPr(draft)).toEqual(draft);
+    expect(parseDraftPr({ ...draft, test_result: null })).toEqual(draft);
+    for (const test_result of [
+      {}, { status: 'passed', failed_count: 2 }, { status: 'not_run', failed_count: 0 }, { status: 'unknown' },
+      ...[undefined, 0, -1, true, '2', 0.5, Number.MAX_SAFE_INTEGER + 1].map(failed_count => ({ status: 'failed', failed_count })),
+    ]) {
+      expect(readDraftPr({ ...draft, test_result })).toBeNull();
+      expect(() => parseDraftPr({ ...draft, test_result })).toThrow();
+    }
+  });
+
   it.skipIf(!sidecar)("matches the paired sidecar's draft PR, its question, its preview and the answers it takes", () => {
     const sent: DraftPrAnswer[] = [{ decision: 'allow_once' }, { decision: 'deny' }];
     const refused = [{ decision: 'allow_once', rule: null }, { decision: 'send_back' }, { decision: 'deny', note: 'Not yet' }, { decision: 'allow_rule' }];
@@ -1170,9 +1183,9 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'body = "Waits for the cookie.\\n\\nPassed 50 runs.\\n"',
       'drafts = [',
       '    DraftPr(repo="mindsdb/cowork", head="jdoe/ENG-123-login-flake", base="staging", title="Fix the flaky login test", body=body,',
-      '            merge_after=["mindsdb/cowork-server#12"], agent="build", published_body_tail=_published_body_tail(body=body, depends_on=depends_on)),',
-      '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug"),',
-      '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="",',
+      '            test_result={"status":"failed","failed_count":2}, merge_after=["mindsdb/cowork-server#12"], agent="build", published_body_tail=_published_body_tail(body=body, depends_on=depends_on)),',
+      '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug", test_result={"status":"not_run"}),',
+      '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="", test_result={"status":"passed"},',
       '            merge_after=["mindsdb/cowork-server#12"], agent="review", published_body_tail=_published_body_tail(body="", depends_on=depends_on)),',
       '    DraftPr(repo="mindsdb/cowork", head="build/a", base="staging", title="A", body="", agent="build",',
       '            failure=DraftPrFailure(missing="contents", reason="No write access")),',
@@ -3887,7 +3900,7 @@ describe('the factory launch contract with the sidecar', () => {
      among them. The sidecar's general WorkItem refuses those fields. */
   const windowSnapshotWorkItem = {
     ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true, start_sign_off: { session_id: 'plan-2', linear_ticket_due: true },
-    handoff_under_way: true, done_stage_session: 'plan-2',
+    handoff_under_way: true, done_stage_session: 'plan-2', denied_draft_pr: null,
     close_handoff: { session_id: 'plan-2', sign_off_seq: 8, next_agent: 'build', handoff_seq: 9 },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z', repositories: ['cowork'], repositories_from: 'ticket' },
@@ -3964,24 +3977,37 @@ describe('the factory launch contract with the sidecar', () => {
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
     asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
     delete_keeps_file: false, is_findings_document: false,
+    linear_sync: { state: 'unavailable', last_synced_at: '2026-12-04T10:30:00Z', error: 'image_upload_failed', error_image: 'images/flow.png' },
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
     const pageOnlySidecarFields = { open_asks: 0, docs_artifact_id: null, created_at: '2026-12-04T10:00:00Z', body_markdown: null };
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.library_contracts import PageListItem, PageReminder',
+      'from cowork.factory.library_contracts import PageLinearSync, PageListItem, PageReminder',
       'from cowork.factory.work_item_contracts import Origin, Part, PullRequestRef, SavedPrompt, SourceLink, WorkItem, WorkItemRepository',
       'item, page = json.load(sys.stdin)',
       'WorkItem.model_validate(item)',
       'for model, body in [(WorkItem, item), (SourceLink, item["sources"][1]), (Origin, item["origin"]),',
       '                    (WorkItemRepository, item["repositories"][0]), (Part, item["parts"][0]), (PullRequestRef, item["prs"][0]),',
-      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"])]:',
+      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"]),',
+      '                    (PageLinearSync, page["linear_sync"])]:',
       '    assert set(body) == set(model.model_fields), (model.__name__, sorted(body), sorted(model.model_fields))',
       'print(json.dumps(sorted(PageListItem.model_validate(page).model_dump(mode="json"))))',
     ].join('\n')], { input: JSON.stringify([windowWorkItem, { ...windowPageSummary, ...pageOnlySidecarFields }]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
   }, 30_000);
+
+  it('refuses a malformed denial reference before offering a next-agent action', () => {
+    for (const denied_draft_pr of [
+      { session_id: 'writer', ask_id: 'a', opened_seq: 0 },
+      { session_id: 'writer', ask_id: 'a', opened_seq: Number.MAX_SAFE_INTEGER + 1 },
+      { session_id: '', ask_id: 'a', opened_seq: 1 },
+      { session_id: 'writer', opened_seq: 1 },
+    ]) {
+      expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 12, work_items: [{ ...windowSnapshotWorkItem, denied_draft_pr }] })).toThrow();
+    }
+  });
 
   /* The sidecar's SnapshotWorkItem, CoordinatorSuggestion and StartSignOff
      take the window's snapshot work item, its suggestion and its Plan's Sign
@@ -3991,6 +4017,7 @@ describe('the factory launch contract with the sidecar', () => {
      its way, and the suggestion, null for a work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
+      denied_draft_pr: { session_id: 'build-1', ask_id: 'draft-2', opened_seq: 11 },
       start_sign_off: null, handoff_under_way: false, done_stage_session: null, close_handoff: null, suggestion: null } satisfies Required<InboxWorkItem>;
     const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
@@ -4011,9 +4038,9 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
     expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way, item.close_handoff,
-      item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, false, null, false, null, null],
+      item.suggestion, item.denied_draft_pr])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion, undefined],
+      [unsuggested.id, unsuggested.changed_seq, false, null, false, null, null, unsuggested.denied_draft_pr],
     ]);
   }, 30_000);
 });
@@ -5806,7 +5833,7 @@ describe("the work item page's reads and its next-agent route", () => {
     expectTypeOf<keyof WorkItemEventsPage>().toEqualTypeOf<'items' | 'as_of_seq' | 'epoch' | 'more'>();
     expectTypeOf<keyof WorkItemEvent>().toEqualTypeOf<
       'seq' | 'kind' | 'at' | 'session_id' | 'work_item_id' | 'harness' | 'source' | 'data'>();
-    expectTypeOf<keyof NextAgentRequest>().toEqualTypeOf<'flow_agent'>();
+    expectTypeOf<keyof NextAgentRequest>().toEqualTypeOf<'flow_agent' | 'denied_draft_pr'>();
     expectTypeOf<keyof NextAgentReceipt>().toEqualTypeOf<'ask_id'>();
     expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
     expect(NEXT_AGENT_REFUSALS).toEqual([
@@ -5863,11 +5890,13 @@ describe("the work item page's reads and its next-agent route", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, typing',
       'from cowork.factory import contract',
-      'from cowork.factory.handoff_answers import NextAgentAnswer, NextAgentRefusal, NextAgentRefused, NextAgentRequest',
+      'from cowork.factory.schemas import DeniedDraftPr',
+      'from cowork.factory.handoff_answers import DeniedDraftPrRequest, NextAgentAnswer, NextAgentRefusal, NextAgentRefused, NextAgentRequest',
       'from cowork.factory.next_agent_routes import router',
       'routes = [route for route in router.routes if getattr(route, "path", None) == "/work-items/{work_item_id}/next-agent"]',
       'codes = list(typing.get_args(contract.NextAgentRefusalCode))',
       'print(json.dumps({',
+      '  "denial": sorted(DeniedDraftPr.model_fields), "choice": sorted(DeniedDraftPrRequest.model_fields),',
       '  "request": sorted(NextAgentRequest.model_fields), "extra": NextAgentRequest.model_config.get("extra"),',
       '  "flow_agents": list(typing.get_args(NextAgentRequest.model_fields["flow_agent"].annotation)),',
       '  "answer": sorted(NextAgentAnswer.model_fields), "refusal": sorted(NextAgentRefusal.model_fields),',
@@ -5881,7 +5910,8 @@ describe("the work item page's reads and its next-agent route", () => {
       statuses: Record<string, number>;
     };
     expect(contract).toMatchObject({
-      request: ['flow_agent'], extra: 'forbid', flow_agents: [...FLOW_AGENTS], answer: ['ask_id'], refusal: ['ask_id', 'error'],
+      denial: ['ask_id', 'opened_seq', 'session_id'], choice: ['ask_id', 'note', 'opened_seq'],
+      request: ['denied_draft_pr', 'flow_agent'], extra: 'forbid', flow_agents: [...FLOW_AGENTS], answer: ['ask_id'], refusal: ['ask_id', 'error'],
       error: true, routes: [[['POST'], 201]],
     });
     /* The router's own paths leave out the /api/v1/factory prefix that FACTORY_WORK_ITEMS_PATH carries. */

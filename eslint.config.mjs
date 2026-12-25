@@ -96,8 +96,11 @@ export const SHARED_PART_EXCEPTIONS = [
   },
   {
     copy: '@base-ui/react/tooltip',
-    reason: "Opens the shared tooltip's bubble from the figure button's own state.",
-    files: [`${COWORK}/components/markdown/FigureMark.jsx`],
+    reason: "Opens the shared tooltip's bubble from the trigger's own state, for a trigger a screen draws by the hundred.",
+    files: [
+      `${COWORK}/components/markdown/FigureMark.jsx`,
+      `${COWORK}/factory/library/LinearSyncChip.tsx`,
+    ],
   },
   {
     copy: '@base-ui/react/toggle',

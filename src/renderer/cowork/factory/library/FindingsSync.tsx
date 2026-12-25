@@ -1,10 +1,13 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleAlert, ExternalLink, FileText, LoaderCircle, Ticket } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowUpRight, Book, Ticket } from 'lucide-react';
 import type { FindingsSyncState, FindingsSyncTarget } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
+import { useConfirm } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
-import { useNow } from '../inbox/useNow';
+import type { MenuItem } from '../../components/ui/Menu';
+import type { Translate } from '../inbox/inboxLabels';
+import { Chip } from '../parts';
 import { resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent } from '../workItems';
 import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
 import { lineChanges } from './threeWayMerge';
@@ -12,9 +15,10 @@ import { readRenderedSegments } from './anchorResolver';
 import { offsetsToRange } from './traySelection';
 import { LoadError } from './LoadError';
 import { useVersionPair } from './useVersionList';
-import { useVersionLabels } from './versionLabels';
-import { problemValues } from './linearUpload';
-import { findingsProblem, useFindingsSync } from './useFindingsSync';
+import { LinearSyncChip } from './LinearSyncChip';
+import { linearSyncStatus, type LinearSyncStatus, type SyncClick } from './linearSyncStatus';
+import { RowActions } from './RowActions';
+import { useFindingsSync } from './useFindingsSync';
 import type { PageDetail } from './pages';
 import './findings-sync.css';
 
@@ -22,65 +26,100 @@ export { useFindingsSync };
 
 type Sync = ReturnType<typeof useFindingsSync>;
 
-/** The location, sync state and external document link shared by both kinds of Linear document. */
-export function LinearSyncIndicators({ label, documentUrl, status, reason, lastSync, children }: {
-  label?: string; documentUrl?: string | null; status?: 'unavailable' | 'newer' | 'pending' | 'synced' | 'stopped';
-  /** Why the sync failed, read out with the status. */
-  reason?: string; lastSync?: string | null; children?: ReactNode;
-}) {
+interface LinearSyncLineProps {
+  /* The ticket's number or the project's name, once the destination is known. */
+  label?: string;
+  documentUrl?: string | null;
+  status: LinearSyncStatus;
+  onAct: (click: SyncClick) => void;
+  /* The ⋮ menu's items. Without a destination there is nothing to sync or stop, so there is no menu. */
+  menu: MenuItem[] | null;
+  /* What a menu item opens under the line. */
+  children?: ReactNode;
+}
+
+/** One line for both kinds of Linear document: where it is, its sync's state, the link to it and the menu. */
+export function LinearSyncLine({ label, documentUrl, status, onAct, menu, children }: LinearSyncLineProps) {
   const { t } = useTranslation('factoryLibrary');
-  const labels = useVersionLabels({ agent: null, writerSessionId: null });
-  const now = useNow();
-  const Glyph = status === 'unavailable' || status === 'newer' ? CircleAlert : status === 'pending' ? LoaderCircle
-    : status === 'synced' ? Check : null;
-  const tone = status === 'unavailable' ? 'failed' : status === 'newer' ? 'waiting' : status === 'pending' ? 'working'
-    : status === 'synced' ? 'done' : undefined;
   return <>
-    {label && <span className="library-findings-sync__chip"><Ticket size={12} />
-      {t(documentUrl ? 'findingsSync.onLinear' : 'findingsSync.localTicket', { ticket: label })}</span>}
-    {status && <span className="library-findings-sync__status" role="status" data-tone={tone}>{Glyph && <Glyph size={12} />}
-      <span className="library-findings-sync__label">{t('findingsSync.' + status)}{status === 'synced' && lastSync
-        && <> · {labels.at(lastSync, now)}</>}</span>
-      {reason && <span className="library-linear-sync__reason">{reason}</span>}</span>}
+    <div className="library-linear-sync">
+      {label && <Chip className="library-linear-sync__place gap-[6px]" title={label}
+        lead={<Ticket size={12} strokeWidth={1.8} className="factory-chip__icon" aria-hidden="true" />}>
+        <span className="library-linear-sync__where">{t(documentUrl ? 'linearSync.onLinear' : 'linearSync.inLibrary')} · <b>{label}</b></span>
+      </Chip>}
+      {/* It stays mounted, so a screen reader hears each change of the word in it. */}
+      <span className="library-linear-sync__status" role="status"><LinearSyncChip place="line" status={status} onAct={onAct} /></span>
+      <span className="library-linear-sync__end">
+        {documentUrl && <SafeCodeExternalLink value={documentUrl} className="library-linear-sync__open">
+          {t('findingsSync.open')}<ArrowUpRight size={12} strokeWidth={2} aria-hidden="true" /></SafeCodeExternalLink>}
+        {menu && <RowActions label={t('linearSync.menu')} items={menu} />}
+      </span>
+    </div>
     {children}
-    {documentUrl && <SafeCodeExternalLink value={documentUrl} className="btn-link inline-flex items-center gap-1">
-      {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
   </>;
 }
 
-export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; sync: Sync; editBase?: number }) {
+/** The menu's two actions. Sync now needs a sync that is on: with it off, the sidecar would do nothing. */
+export function linearSyncMenu(t: Translate, { on, canSync, canSwitch, onSync, onStop, onStart }: {
+  on: boolean; canSync: boolean; canSwitch: boolean; onSync: () => void; onStop: () => void; onStart: () => void;
+}): MenuItem[] {
+  return [
+    { id: 'sync', label: t('linearSync.now'), disabled: !canSync, onClick: onSync },
+    { id: 'sync-separator', separator: true },
+    { id: 'switch', label: t(on ? 'findingsSync.stop' : 'linearSync.turnOn'), disabled: !canSwitch, onClick: on ? onStop : onStart },
+  ];
+}
+
+/** Stop's question while a conflict is open: Linear's text stays on the page, and the panel that offers the other goes. */
+export function useStopQuestion() {
+  const { t } = useTranslation('factoryLibrary');
+  const [confirm, question] = useConfirm();
+  const mayStop = async (conflictVersion: number | null | undefined): Promise<boolean> => conflictVersion == null
+    || confirm({ title: t('linearUpload.stopTitle'), message: t('linearUpload.stopConflict'), confirmLabel: t('findingsSync.stop') });
+  return [mayStop, question] as const;
+}
+
+export function FindingsSyncLine({ itemId, sync, connected = true, editBase }: {
+  itemId: string; sync: Sync; connected?: boolean; editBase?: number;
+}) {
   const { t } = useTranslation('factoryLibrary');
   const [consentTarget, setConsentTarget] = useState<FindingsSyncTarget | null>(null);
+  const [mayStop, question] = useStopQuestion();
+  const allow = useRef<HTMLButtonElement>(null);
   const { state, busy, run, failure } = sync;
-  if (state?.state === 'local' && !failure) return <div className="library-findings-sync"><span className="library-findings-sync__chip">
-    <FileText size={12} />{t('findingsSync.local')}</span></div>;
-
   const shown = state?.destination;
-  const starts = state?.state === 'needs_consent' || state?.state === 'stopped';
-  const problem = failure ?? (state?.state === 'unavailable' ? findingsProblem(state.error) : null);
-  const newer = state?.state === 'conflict' || (editBase !== undefined && state?.common_version != null && editBase < state.common_version);
-  const waiting = !state || state.state === 'pending' || busy;
-  const statusKey = problem ? 'unavailable' : newer ? 'newer' : waiting ? 'pending' : 'synced';
+  const confirming = Boolean(consentTarget && shown && Object.keys(shown).every(key =>
+    shown[key as keyof FindingsSyncTarget] === consentTarget[key as keyof FindingsSyncTarget]));
+  /* The menu hands focus back to its button as it closes, so the question takes it once it shows. */
+  useEffect(() => {
+    if (!confirming) return;
+    const frame = requestAnimationFrame(() => allow.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [confirming]);
+  if (state?.state === 'local' && !failure) return <div className="library-linear-sync">
+    <Chip lead={<Book size={12} strokeWidth={1.8} className="factory-chip__icon" aria-hidden="true" />}>{t('findingsSync.local')}</Chip></div>;
+
+  const on = state?.state !== 'needs_consent' && state?.state !== 'stopped';
+  const free = connected && !busy;
   const retry = () => void run(() => retryFindingsSync(itemId));
   const consent = (enabled: boolean, destination: FindingsSyncTarget) => {
     setConsentTarget(null);
     void run(() => setFindingsSyncConsent(itemId, { enabled, destination }));
   };
-  const confirming = consentTarget && shown && Object.keys(shown).every(key =>
-    shown[key as keyof FindingsSyncTarget] === consentTarget[key as keyof FindingsSyncTarget]);
-  return <div className="library-findings-sync">
-    <LinearSyncIndicators label={shown?.ticket} documentUrl={state?.document_url} lastSync={state?.last_synced_at}
-      status={!starts || problem ? statusKey : state?.state === 'stopped' ? 'stopped' : undefined} />
-    {problem && <><span>{t(problem.key, problemValues(problem))}</span>
-      <Button size="sm" variant="subtle" disabled={busy} onClick={retry}>{t('findingsSync.retry')}</Button></>}
-    {shown && (starts ? <>{confirming ? <div className="library-findings-sync__consent">
-      <span>{t('findingsSync.consent', { ticket: shown.ticket, connection: shown.connection })}</span>
-      <Button size="sm" disabled={busy} onClick={() => consent(true, shown)}>{t('findingsSync.allow')}</Button>
-      <Button size="sm" variant="subtle" disabled={busy} onClick={() => consent(false, shown)}>{t('findingsSync.dismiss')}</Button>
-    </div> : <Button size="sm" variant="subtle" disabled={busy} onClick={() => setConsentTarget(shown)}>
-      {t('findingsSync.start')}</Button>}</>
-      : <Button size="sm" variant="subtle" disabled={busy} onClick={() => consent(false, shown)}>{t('findingsSync.stop')}</Button>)}
-  </div>;
+  async function stop(destination: FindingsSyncTarget) {
+    if (await mayStop(state?.conflict_version)) consent(false, destination);
+  }
+  return <LinearSyncLine label={shown?.ticket} documentUrl={state?.document_url} onAct={retry}
+    status={linearSyncStatus({ kind: 'findings', sync: state, failure, busy, blocked: !connected, editBase })}
+    menu={shown ? linearSyncMenu(t, { on, canSync: on && free, canSwitch: free, onSync: retry,
+      onStop: () => void stop(shown), onStart: () => setConsentTarget(shown) }) : null}>
+    {question}
+    {confirming && shown && !on && <div className="library-linear-sync__consent" role="group" aria-labelledby={itemId + '-consent'}>
+      <span id={itemId + '-consent'}>{t('findingsSync.consent', { ticket: shown.ticket, connection: shown.connection })}</span>
+      <Button ref={allow} size="sm" disabled={!free} onClick={() => consent(true, shown)}>{t('findingsSync.allow')}</Button>
+      <Button size="sm" variant="subtle" disabled={!free} onClick={() => consent(false, shown)}>{t('findingsSync.dismiss')}</Button>
+    </div>}
+  </LinearSyncLine>;
 }
 
 // Secondary material has no Library addresses or live controls of its own.

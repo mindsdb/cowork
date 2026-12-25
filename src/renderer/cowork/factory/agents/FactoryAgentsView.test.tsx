@@ -1513,6 +1513,44 @@ describe("the Agents list's Pause all", () => {
     expect(launch.stopAllNow).not.toHaveBeenCalled();
   });
 
+  it.each<['claude_code' | 'codex_tab', 'stopped' | 'stopped_wrote_note', string]>([
+    ['claude_code', 'stopped', 'Stopped'],
+    ['codex_tab', 'stopped_wrote_note', 'Paused'],
+  ])('shows Stop then Resume on a %s row while its sign-off stays open', async (harness, line, chip) => {
+    const id = workItemUuid(1);
+    const signer = agent('n1', id, { harness, group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
+      pick: { model: harness === 'codex_tab' ? 'gpt-6.1-sol' : 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' } });
+    state = snapshot({
+      work_items: [workItem(1, { title: 'Fix the flaky login test', session_ids: ['n1'], agent_step: 'sign_off' })],
+      sessions: [signer],
+      open_asks: [ask('sign', { session_id: 'n1', work_item_id: id, harness, source: 'mcp', kind: 'sign_off',
+        summary: 'Ready for Review', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } })],
+    });
+    await loaded(LOGIN);
+    await openStream();
+    expect(buttonOf('n1')).toBe('Answer');
+    await userEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pause all agents?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Pause all' }));
+    expect(launch.stopAll).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pause all agents?' })).toBeNull());
+
+    await frame({ ...state, as_of_seq: 41, sessions: [{ ...signer, group: 'working', state: 'stopping',
+      line_code: 'stopping_wrap_up', action_code: 'stop_now' }] });
+    await waitFor(() => expect(stateWords('n1')).toMatch(/^Pausing · /));
+    expect(lineOf('n1')).toHaveTextContent(/^Writing its note$/);
+    const stop = within(row('n1')).getByRole('button', { name: 'Stop Build' });
+    if (line === 'stopped') {
+      await userEvent.click(stop);
+      expect(launch.stopNow).toHaveBeenCalledExactlyOnceWith('n1', false, true);
+    }
+    await frame({ ...state, as_of_seq: 42, sessions: [{ ...signer, group: 'stopped', state: 'stopped',
+      line_code: line, action_code: 'resume' }] });
+    await waitFor(() => expect(stateWords('n1')).toMatch(new RegExp('^' + chip + ' · ')));
+    expect(within(row('n1')).getByRole('button', { name: 'Resume Build' })).toBeVisible();
+    expect(names(LOGIN)).toContain('n1');
+  });
+
   it('pauses every agent from its dialog with Pause all, once, and closes it', async () => {
     await loaded();
     await userEvent.click(screen.getByRole('button', { name: 'Pause all' }));

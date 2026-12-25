@@ -7067,6 +7067,22 @@ describe('Stop on a Claude Code tab through the agent list', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(host.written).toEqual([]);
   });
+
+  it("ends a deleted project's coordinator as End agent does: the sidecar records it, then its process stops", async () => {
+    const h = harness();
+    const launcher = createFactoryLauncher(h.deps);
+    const { stops } = wireAgentList(launcher, {
+      run: async () => ({ ok: true, stdout: '[]' }), connect: () => ({ ...TARGET, storeKey: 'store', current: () => true }),
+      fetch: async () => Response.json({ commands: [], pending: false, ending_coordinators: [SESSION] }),
+      homeDir: '/Users/me', typingTurns: createTypingTurns(),
+    });
+    await launcher.launch('ask_1');
+    expect(launcher.cliRunning()).toBe(true);
+    await stops.ready();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.client.endSession).toHaveBeenCalledExactlyOnceWith(SESSION, null, undefined);
+    expect(launcher.cliRunning()).toBe(false);
+  });
 });
 
 describe('ownership of a writing agent’s folder', () => {

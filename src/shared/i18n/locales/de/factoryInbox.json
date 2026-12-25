@@ -562,6 +562,13 @@
       "gone": "Dieses Arbeitselement gibt es nicht mehr.",
       "stepDue": "{agent} hat noch einen Schritt, den Sie genehmigen müssen."
     },
+    "deniedDraft": {
+      "title": "PR-Entwurf abgelehnt. Es wurde nichts gepusht.",
+      "revise": "Mit Notiz zurückgeben",
+      "review": "Ohne PR prüfen",
+      "local": "Die lokalen Änderungen werden ohne PR geprüft.",
+      "changed": "Die Anfrage für den PR-Entwurf hat sich geändert. Prüfen Sie die aktuelle Anfrage."
+    },
     "start": {
       "label": "Nächster Agent",
       "lineSignedOffPr": "{agent} hat PR #{number} geöffnet, und Sie haben ihn freigegeben. Starten Sie {next}, wenn Sie bereit sind.",

@@ -16,13 +16,13 @@
  * item. WorkItemControls draws them.
  */
 import {
-  LINE_HARNESSES, type CloseHandoff, type ContinueLine, type FlowAgent, type StartSignOff, type WorkItemEvent,
+  LINE_HARNESSES, type CloseHandoff, type ContinueLine, type DeniedDraftPr, type FlowAgent, type StartSignOff, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { answeredSkillStops } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { FactoryAsk } from '../asks/types';
-import { agentRuns, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
+import { agentBusy, agentRuns, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { openedHandoff } from './handoffEvents';
 
 type ControlEntry = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
@@ -285,14 +285,16 @@ function owesStop(agent: InboxAgent, agents: readonly InboxAgent[], events: read
 }
 
 /*
- * The Start card's two states. `next`: the current agent is signed off and
+ * The Start card's states. `next`: the current agent is signed off and
  * not running, or done, and Start starts the agent after it in the kind's
  * flow. `again`: the current agent offers no agent after it, since it ended
  * without a hand-off or is done with a declared stop still to approve
  * (`stepDue`), and Start starts it again. `start` is the agent Start posts
- * to the next-agent route.
+ * to the next-agent route. After a denied push, the person can ask for
+ * Review without a PR or send the writer back with a note.
  */
 export type StartCardView =
+  | { kind: 'denied'; current: InboxAgent; writer: 'build' | 'debug'; start: 'review'; denial: DeniedDraftPr }
   | {
     kind: 'next';
     current: InboxAgent;
@@ -390,6 +392,14 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
   const holdsStart = (ask: FactoryAsk) => ask.state === 'open' && !!ask.handoff && ask.session_id === current.session_id
     && !(start !== null && signed && ask.handoff.kind === 'ended' && !ask.proposal);
   if (entry.asks.some(holdsStart)) return null;
+  /* Only the sidecar can say which denial is settled and still actionable.
+     Check its session against this page and wait while another card owns the hand-off. */
+  const denial = item.denied_draft_pr;
+  if (denial && (step === 'build' || step === 'debug') && next === 'review' && denial.session_id === current.session_id) {
+    if (item.pending_close || item.handoff_under_way || agentBusy(current)
+      || entry.asks.some(ask => ask.state === 'open' && (ask.draft_pr || ask.handoff || ask.kind === 'skill_stop'))) return null;
+    return { kind: 'denied', current, writer: step, start: next, denial };
+  }
   if (start) {
     const pr = item.prs.find(candidate => candidate.session_id === current.session_id)?.number ?? null;
     return { kind: 'next', current, start, signedOff: signed, pr };

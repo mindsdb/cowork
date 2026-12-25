@@ -353,7 +353,7 @@ test('Sent resolves an answered send, and a returned send\'s reason shows again 
   /* A note's actions are the shared text links, in the dark theme's accent, and follow a changed accent. */
   const remove = tray.getByRole('button', { name: 'Remove note 1' });
   const cyan = channels(await remove.evaluate(el => getComputedStyle(el).color));
-  expect(cyan.slice(0, 3)).toEqual([0x22, 0xD3, 0xEE]);
+  expect(cyan.slice(0, 3)).toEqual([0x5A, 0xCB, 0xDA]);
   await page.evaluate(() => document.body.style.setProperty('--accent', 'rgb(240, 80, 40)'));
   expect(channels(await remove.evaluate(el => getComputedStyle(el).color))).not.toEqual(cyan);
   await page.evaluate(() => document.body.style.removeProperty('--accent'));

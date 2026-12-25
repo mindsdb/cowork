@@ -554,8 +554,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     agentsEdit: !todo,
   } : null;
   const noDescription = <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>;
-  const startNode = start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
-    onStart={() => calls.startNext(start)} />;
+  const startKey = start ? startSubject(start) : undefined;
+  const startNode = start && <StartCard key={startKey} view={start} live={live}
+    busy={calls.busy === 'start' || calls.draftChoice?.subject === startKey}
+    notice={lineFor('start', startKey)} onStart={note => calls.startNext(start, note)} />;
+  const reviewingLocally = entry.asks.some(ask => ask.state === 'open' && ask.ask_id === calls.draftChoice?.reviewAskId);
   return <article ref={root} className="factory-wi" data-tab={tab} aria-label={item.title}>
     <Tabs className="factory-wi__col" value={tab} onValueChange={value => setTab(value as PageTab)}>
       <WorkItemTitle ref={title} item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta}
@@ -637,6 +640,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 {signOffNotice}
                 {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
                 {agent && startNode}
+                {reviewingLocally && <p role="status" className="factory-wi-empty">{t('workItemPage.deniedDraft.local')}</p>}
                 {closeView && <CloseCard view={closeView} live={live} onClose={() => lifecycle.close?.([item.id], closeView.handoff)} />}
                 {ticketWaiter && <TicketDueLine agent={ticketWaiter} />}
                 {lineAgent && <WorkItemPlanLine agent={lineAgent} name={agentTitle(t, lineAgent)} events={events} openAsks={entry.asks} />}

@@ -6,6 +6,7 @@ import {
 } from '../../shared/factory-contract';
 import { checkTypedBox, readBoxWritten, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
 import { checkCodexComposer, readCodexVerdict } from './codex-screen';
+import type { EndAgentResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
@@ -59,6 +60,8 @@ interface StopBatch {
   commands: StopCommand[];
   cleanup_holders?: CleanupHolder[];
   ending_agents?: ClosingAgent[];
+  /** The session ids of deleted projects' coordinators that haven't ended (cowork-server's deleted_projects). */
+  ending_coordinators?: string[];
   watches?: StopWatch[];
   pending: boolean;
 }
@@ -134,6 +137,8 @@ interface StopDependencies {
   releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
   /** Ends a closed work item's agent through End agent's path (launcher.ts's end), with the close's body. */
   endClosedAgent(agent: ClosingAgent): Promise<unknown>;
+  /** Ends a deleted project's coordinator through End agent's path (launcher.ts's end). */
+  endCoordinator(sessionId: string): Promise<EndAgentResult>;
 }
 
 export function validStopSessionId(id: unknown): id is string {
@@ -182,7 +187,9 @@ function batch(v: unknown): v is StopBatch {
     && v.commands.every(command) && new Set(v.commands.map(c => c.session_id)).size === v.commands.length
     && (v.watches === undefined || (Array.isArray(v.watches) && v.watches.every(watch)))
     && (v.cleanup_holders === undefined || (Array.isArray(v.cleanup_holders) && v.cleanup_holders.every(cleanupHolder)))
-    && (v.ending_agents === undefined || (Array.isArray(v.ending_agents) && v.ending_agents.every(closingAgent)));
+    && (v.ending_agents === undefined || (Array.isArray(v.ending_agents) && v.ending_agents.every(closingAgent)))
+    && (v.ending_coordinators === undefined
+      || (Array.isArray(v.ending_coordinators) && v.ending_coordinators.every(validStopSessionId)));
 }
 
 /* cancel_response in cowork-server's cowork/api/v1/endpoints/responses.py,
@@ -357,9 +364,11 @@ export function createAgentStops(deps: StopDependencies) {
      left nothing in the box types again. */
   const wrapUpsTyped = new Set<string>();
   const wrapUpsInFlight = new Set<string>();
-  /* The closed items' agents whose end is underway, so a ready poll meanwhile
-     ends each one once. */
-  const closeEndsUnderway = new Set<string>();
+  /* The closed items' agents and the deleted projects' coordinators whose end
+     is underway, so a ready poll meanwhile ends each one once. */
+  const endsUnderway = new Set<string>();
+  /* The coordinators whose end failed, so the retries log one diagnostic each. */
+  const failedCoordinatorEnds = new Set<string>();
   let readyTimer: NodeJS.Timeout | undefined;
   let holderRetryMs = pollMs;
   let generation = 0;
@@ -463,10 +472,11 @@ export function createAgentStops(deps: StopDependencies) {
       observer.timer = setTimeout(() => { void poll(); }, pollMs);
       observer.timer.unref();
     }
-    async function poll() {
+    async function poll(early = false) {
       if (!current()) return;
-      const row = await readClaude(sessionId);
+      const row = await readClaude(sessionId, early);
       if (!current()) return;
+      if (early && (row?.status !== 'idle' || row.waitingFor)) return;
       if (row && !sameTurn(cmd, row)) {
         forget(sessionId);
         return;
@@ -497,8 +507,11 @@ export function createAgentStops(deps: StopDependencies) {
         if (result === 'retry') gap = undefined;
         if (result === 'accepted' && outcome === 'force_offered') observer.command.force_offered = true;
       }
-      if (current()) schedule();
+      if (!early && current()) schedule();
     }
+    // The regular poll starts five seconds after delivery. Check for a confirmed idle turn sooner
+    // after our own Esc, without counting another busy read toward Force Stop or repeating the key.
+    if (lastSeq !== undefined && !cmd.force) later(() => { void poll(true); }, 2_000);
     schedule();
   }
 
@@ -647,17 +660,33 @@ export function createAgentStops(deps: StopDependencies) {
 
   /* The sidecar lists the agent until its end commits, and the poll that
      follows decides again after a refusal or a failure. */
-  function endClosed(agent: ClosingAgent) {
-    if (closeEndsUnderway.has(agent.session_id)) return;
-    closeEndsUnderway.add(agent.session_id);
-    void deps.endClosedAgent(agent).catch(() => undefined).finally(() => { closeEndsUnderway.delete(agent.session_id); });
+  function endOnce(sessionId: string, end: () => Promise<unknown>) {
+    if (endsUnderway.has(sessionId)) return;
+    endsUnderway.add(sessionId);
+    void end().catch(() => undefined).finally(() => { endsUnderway.delete(sessionId); });
   }
 
-  function pollReady(connection: StopConnection, delay = pollMs) {
+  async function endCoordinator(sessionId: string) {
+    const result = await deps.endCoordinator(sessionId).catch((): EndAgentResult => ({ ok: false, reason: 'failed' }));
+    if (result.ok) {
+      failedCoordinatorEnds.delete(sessionId);
+    } else if (!failedCoordinatorEnds.has(sessionId)) {
+      failedCoordinatorEnds.add(sessionId);
+      diagnostic('main.factory.agent-stop', 'WARNING', 'factory_deleted_project_coordinator_end_failed',
+        { session_id: sessionId, reason: result.reason });
+    }
+  }
+
+  /* `forHolder` polls again for a stopped writer that still holds its branch.
+     Only that poll doubles the wait: every new snapshot polls too, and a burst
+     of them would otherwise take the wait to its limit within moments. */
+  function pollReady(connection: StopConnection, forHolder = false) {
     clearTimeout(readyTimer);
     readyTimer = setTimeout(() => {
-      if (connection.current()) void request(connection, STOP_READY_PATH, {});
-    }, delay);
+      if (!connection.current()) return;
+      if (forHolder) holderRetryMs = Math.min(holderRetryMs * 2, 60_000);
+      void request(connection, STOP_READY_PATH, {});
+    }, forHolder ? holderRetryMs : pollMs);
     readyTimer.unref();
   }
 
@@ -709,15 +738,16 @@ export function createAgentStops(deps: StopDependencies) {
       }
     }
     const dispatched = Promise.allSettled(reply.commands.map(c => dispatch(connection, c)));
-    for (const agent of reply.ending_agents ?? []) endClosed(agent);
+    for (const agent of reply.ending_agents ?? []) endOnce(agent.session_id, () => deps.endClosedAgent(agent));
+    for (const sessionId of reply.ending_coordinators ?? []) endOnce(sessionId, () => endCoordinator(sessionId));
     let retryHolder = false;
     for (const holder of reply.cleanup_holders ?? []) {
       if (!await releaseHolder(connection, holder)) retryHolder = true;
     }
     if (connection.current()) {
+      if (!retryHolder) holderRetryMs = pollMs;
       if (reply.pending || reply.watches?.length) pollReady(target);
-      else if (retryHolder) pollReady(target, holderRetryMs);
-      holderRetryMs = retryHolder ? Math.min(holderRetryMs * 2, 60_000) : pollMs;
+      else if (retryHolder) pollReady(target, true);
     }
     const results = await dispatched;
     return connection.current() && results.every(result => result.status === 'fulfilled');

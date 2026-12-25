@@ -16,7 +16,7 @@
  */
 import {
   NEXT_AGENT_REFUSALS, SIGN_OFF_REFUSALS, WORK_ITEM_GATE_PATH, WORK_ITEM_NEXT_AGENT_PATH,
-  type FactoryFirstStart, type FlowAgent, type GateRequest, type NextAgentRefusalCode, type NextAgentRequest,
+  type DeniedDraftPrRequest, type FactoryFirstStart, type FlowAgent, type GateRequest, type NextAgentRefusalCode, type NextAgentRequest,
   type SignOffRefusalCode,
 } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
@@ -81,9 +81,11 @@ async function post(route: string, request: NextAgentRequest | GateRequest, sign
 
 /** Start `flowAgent` on the work item by hand: POST its next-agent route,
     once the Inbox's stream is `live`. */
-export async function startNextAgent(workItemId: string, flowAgent: FlowAgent, live: boolean, signal: AbortSignal): Promise<NextAgentOutcome> {
+export async function startNextAgent(workItemId: string, flowAgent: FlowAgent, live: boolean, signal: AbortSignal,
+  denial?: DeniedDraftPrRequest): Promise<NextAgentOutcome> {
   if (!live) return { kind: 'reconnecting' };
-  const { status, body } = await post(workItemPath(WORK_ITEM_NEXT_AGENT_PATH, workItemId), { flow_agent: flowAgent }, signal);
+  const request: NextAgentRequest = { flow_agent: flowAgent, ...(denial && { denied_draft_pr: denial }) };
+  const { status, body } = await post(workItemPath(WORK_ITEM_NEXT_AGENT_PATH, workItemId), request, signal);
   const askId = field(body, 'ask_id');
   if ((status === 200 || status === 201) && askId) return { kind: 'ask', ask_id: askId, opened: status === 201 };
   if (status === 404 && field(body, 'detail') === 'work_item_not_found') return { kind: 'refused', code: 'work_item_not_found' };

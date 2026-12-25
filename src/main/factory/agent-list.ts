@@ -381,6 +381,7 @@ export function wireAgentList(
     terminal: sessionId => launcher.stopTerminal(sessionId),
     releaseStoppedWriter: (holder, release) => launcher.releaseStoppedWriter(holder, release),
     endClosedAgent: agent => launcher.end(agent.session_id, null, { work_item_id: agent.work_item_id, launch_seq: agent.launch_seq }),
+    endCoordinator: sessionId => launcher.end(sessionId, null),
     claudeRow: (sessionId, fresh) => list.read(sessionId, fresh),
     typingTurns: wiring.typingTurns,
     connect: () => wiring.connect(),

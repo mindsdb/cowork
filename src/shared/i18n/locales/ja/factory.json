@@ -580,7 +580,13 @@
     "draftPr": {
       "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
       "mergesAfter": "{prs} の後にマージされます",
-      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。",
+      "tests": {
+        "unreported": "テスト実行の報告はありません。",
+        "passed": "「{agent}」の報告では、テストは成功しました。",
+        "not_run": "「{agent}」の報告では、テストは実行されませんでした。",
+        "failed": "「{agent}」の報告では、{count, plural, other {#件のテストが失敗しました}}。"
+      },
+      "waits": "許可するまで GitHub には何も送られません。",
       "failed": {
         "connection": "PR は作成されませんでした。{repo}にはGitHub接続がありません。プロジェクト設定で選択してください。",
         "sign_in": "PR は作成されませんでした。GitHub はこのプロジェクトのGitHub接続を受け付けなくなりました。「{page}」でGitHubを再接続してください。",

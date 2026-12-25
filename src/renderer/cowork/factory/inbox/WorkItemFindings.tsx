@@ -1,17 +1,21 @@
-import { Check, CircleAlert } from 'lucide-react';
 import { marked } from 'marked';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import { ItemActivator } from '../../components/collection/itemParts';
 import { splitFileText } from '../../components/markdown/markdownEditorText';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
+import { LinearSyncChip } from '../library/LinearSyncChip';
+import { linearSyncStatus } from '../library/linearSyncStatus';
 import { markdownHeadings } from '../library/markdownHeadings';
+import { usePageEditBase } from '../library/PageEditor';
 import { readVersion, type PageSummary, type PageVersionDetail } from '../library/pages';
 import { useVersionLabels } from '../library/versionLabels';
 import { PanelCard } from '../parts';
 import { PageGlyph } from '../parts/glyphs';
 import { useFindingsSync } from '../library/useFindingsSync';
+import { retryFindingsSync } from '../workItems';
 import { dateTitle, stepTimeLabel } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { useNow } from './useNow';
@@ -60,7 +64,9 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: library } = useTranslation('factoryLibrary');
   const [version, setVersion] = useState<PageVersionDetail | null>(null);
-  const { state: sync, failure } = useFindingsSync(ticket ? workItemId : null, page.page_id, page.head_version, visible, connected, ticket, refresh);
+  const { state: sync, failure, busy, run } = useFindingsSync(ticket ? workItemId : null, page.page_id, page.head_version, visible,
+    connected, ticket, refresh);
+  const openEditBase = usePageEditBase(page.page_id);
   const now = useNow();
   useEffect(() => {
     const controller = new AbortController();
@@ -76,30 +82,35 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
   const author = agent ? agentTitle(t, agent) : latest && labels.who(latest);
   // Creating the work item seeds version one under its owner before anyone edits the document.
   const seeded = latest?.version === 1 && latest.base_version === null && latest.actor.kind === 'user';
-  const location = !ticket ? library('findingsSync.local') : sync?.document_url
+  const location = !ticket ? library('linearSync.onlyHere') : sync?.document_url
     ? t('workItemPage.findings.linked', { ticket }) : library('findingsSync.localTicket', { ticket });
   const savedAt = latest?.created_at ?? page.updated_at;
   const date = stepTimeLabel(savedAt, now, i18n.language);
-  const status = ticket && failure ? 'unavailable' : sync?.state;
-  const syncLabel = status && status !== 'local' ? library('findingsSync.' + (status === 'conflict' ? 'newer' : status)) : null;
+  /* The edit is behind Linear only when the version both sides hold came from there, as the page's own line reads it. */
+  const headFromLinear = latest?.actor.provider === 'linear' && latest.version === sync?.common_version;
+  const hasStatus = Boolean(ticket) && (failure !== null || busy || (sync !== null && sync.state !== 'local'));
+  const status = hasStatus ? linearSyncStatus({
+    kind: 'findings', sync, failure, busy, blocked: !connected, editBase: headFromLinear ? openEditBase : undefined,
+  }) : null;
   const sectionLabels: Record<string, string> = { 'Signed plan': 'plan', 'Decisions': 'decisions', 'Change log': 'log' };
   return <PanelCard title={t('workItemPage.cards.findings')}>
-    <button type="button" className="factory-wi-findings__row" onClick={() => onOpenFinding(page)}>
+    <div className="factory-wi-findings__row">
       <Icon of={PageGlyph} size={14} className="factory-wi-findings__icon" />
-      <span className="factory-wi-findings__title">{page.title}</span>
-      <span className="factory-wi-findings__meta">{location}{syncLabel && <>
+      <ItemActivator className="factory-wi-findings__title" onActivate={() => onOpenFinding(page)}>{page.title}</ItemActivator>
+      <span className="factory-wi-findings__meta">{location}{status && <>
         <span aria-hidden="true">·</span>
-        <span className="factory-wi-findings__status" data-state={status}>
-          {status === 'synced' && <Icon of={Check} size={12} />}
-          {status === 'unavailable' && <Icon of={CircleAlert} size={12} />}
-          {syncLabel}
-        </span>
+        {/* While a retry runs it ignores a click, or the second press of a double click would open the page. */}
+        <LinearSyncChip place="card" title={page.title} status={status} onOpen={busy ? undefined : () => onOpenFinding(page)}
+          onAct={() => void run(() => retryFindingsSync(workItemId))} />
       </>}</span>
-      <time className="factory-wi-findings__meta" dateTime={savedAt} title={dateTitle(savedAt, i18n.language)}>
-        {seeded ? <>{t('workItemPage.properties.created')} · {date}</>
-          : author ? t('workItemPage.findings.changedBy', { author, date }) : date}
-      </time>
-    </button>
+      {/* The time sits above the title's stretched button to show its full date, so it opens the page itself. */}
+      <span role="presentation" className="factory-wi-findings__meta factory-wi-findings__time" onClick={() => onOpenFinding(page)}>
+        <time dateTime={savedAt} title={dateTitle(savedAt, i18n.language)}>
+          {seeded ? <>{t('workItemPage.properties.created')} · {date}</>
+            : author ? t('workItemPage.findings.changedBy', { author, date }) : date}
+        </time>
+      </span>
+    </div>
     {sections.length > 0 && <ul className="factory-wi-findings__sections">
       {sections.map(section => <li key={section.line}><Button variant="link" onClick={() => onOpenFinding(page, section.line)}>
         {section.stage ? t('workItemPage.findings.stage', { stage: section.label })

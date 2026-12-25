@@ -190,3 +190,49 @@ test('captures board WI-Edit-A1-Caret\'s page in Edit, Dark and Normal', async (
   writeFileSync(`${shots}/read-styles.json`, JSON.stringify(read, null, 2));
   await column.screenshot({ path: `${shots}/read.png` });
 });
+
+/* Captures board WI-Edit-A3-Blocks' state on the same page: "/" typed on a
+   new empty line under the "What I recommend" paragraph, in the page's Dark
+   and light looks, with the menu's styles as menu-styles.json. */
+for (const theme of ['dark', 'light'] as const) {
+  test(`captures board WI-Edit-A3-Blocks' block menu, ${theme} and Normal`, async ({ page }) => {
+    test.skip(!shots, 'Set A1_SHOTS to a folder to keep the captures');
+    /* Tall enough for the whole menu to open under its line, as the board draws it. */
+    await page.setViewportSize({ width: WIDTH, height: 1300 });
+    await page.goto(`/?editor=caret-board&theme=${theme}`);
+    await expect(page.locator('.library-reader')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await option(page, 'Edit').click();
+    await expect(editorBox(page)).toBeFocused();
+    const paragraph = editorBox(page).locator('.cm-line').filter({ hasText: 'match your answers.' });
+    await paragraph.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/');
+    const menu = page.locator('.cm-block-menu');
+    await expect(menu.getByRole('option')).toHaveCount(9);
+    await page.mouse.move(1, 1);
+    await page.addStyleTag({ content: '.cm-cursorLayer { animation: none !important; visibility: visible !important; }' });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const styles = await menu.evaluate((popup) => {
+      const read = (selector: string | null, props: readonly string[]) => {
+        const element = selector ? popup.querySelector(selector) : popup;
+        if (!element) throw new Error(`The menu has no ${selector}`);
+        const computed = getComputedStyle(element);
+        const { width, height } = element.getBoundingClientRect();
+        return { width, height, ...Object.fromEntries(props.map(prop => [prop, computed.getPropertyValue(prop)])) };
+      };
+      const box = ['background-color', 'border-top-width', 'border-top-color', 'border-top-left-radius', 'box-shadow', 'padding'];
+      const text = ['color', 'font-size', 'font-weight', 'font-family', 'padding'];
+      return {
+        menu: read(null, box), title: read('.cm-block-menu-title', text), active: read('[aria-selected="true"]', [...box, ...text, 'gap']),
+        row: read('[aria-selected="false"]', [...box, ...text, 'gap']), activeIcon: read('[aria-selected="true"] svg', ['color']),
+        icon: read('[aria-selected="false"] svg', ['color']), hint: read('kbd', text), footer: read('.cm-block-menu-footer', [...text, 'border-top-color', 'margin-top']),
+      };
+    });
+    writeFileSync(`${shots}/menu-styles-${theme}.json`, JSON.stringify(styles, null, 2));
+    await page.locator('.library-page__col').screenshot({ path: `${shots}/menu-full-${theme}.png` });
+    await page.screenshot({ path: `${shots}/menu-window-${theme}.png` });
+  });
+}
