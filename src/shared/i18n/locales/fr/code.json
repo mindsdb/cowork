@@ -1628,14 +1628,11 @@
         "question": "Se connecter à ce site ?"
       }
     },
-    "deny": "Refuser",
-    "alwaysAllow": "Toujours autoriser",
     "site": {
       "allowForTask": "Autoriser pour cette tâche",
       "note": "Les commandes peuvent envoyer des données à ce site, y compris les fichiers qu’elles peuvent lire. Autoriser une fois vaut jusqu’à la fin de ce tour."
     },
     "label": "Approbation requise",
-    "allowOnce": "Autoriser une fois",
     "fallbackQuestion": "L’agent a besoin de votre approbation",
     "alwaysAllowKeeps": "Pour le reste de cette tâche, « Toujours autoriser » autorise toute commande qui commence par :",
     "warnings": {
@@ -1661,8 +1658,7 @@
       "other": "Il accorde aussi ceci, tel que Codex l’a envoyé :"
     },
     "alwaysAllowMenu": "Toujours autoriser…",
-    "alwaysAllowQuestion": "Toujours autoriser les commandes de ce type ?",
-    "back": "Retour"
+    "alwaysAllowQuestion": "Toujours autoriser les commandes de ce type ?"
   },
   "promptReferences": {
     "desktopOnly": "Les pièces jointes de fichiers locaux sont disponibles dans l’application de bureau.",

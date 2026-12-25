@@ -7,8 +7,8 @@
 //   </DecisionCard>
 //
 // The thing being decided fills the card; the question and its answers share
-// one strip along the bottom edge. A settled card drops its actions, and the
-// strip says how it ended.
+// one strip along the bottom edge. Once settled it is one line, the question
+// and how it ended, which opens to what was asked.
 //
 // `takesFocus` answers from the keyboard with `onEnter` and `onEscape`. The
 // card can scroll away, so a key only counts while the strip is on screen. It
@@ -16,12 +16,13 @@
 // keys of its portaled menu here: Enter on "Always allow" must not also allow
 // once.
 
-import { useEffect, useRef, type FormEvent, type HTMLAttributes, type ReactNode } from 'react';
-import { Ban, Check, Clock } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type HTMLAttributes, type ReactNode } from 'react';
+import { Ban, Check, ChevronDown, Clock } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import ActionBar, { type ActionBarProps } from './ui/ActionBar';
-import type { CardState } from './ChatCardShell';
 import { cn } from '../lib/cn';
+
+export type DecisionState = 'pending' | 'answered' | 'denied' | 'expired';
 
 const SETTLED_ICONS = { answered: Check, denied: Ban, expired: Clock } as const;
 
@@ -41,18 +42,47 @@ function isOnScreen(strip: HTMLElement): boolean {
   return top >= view.top && bottom <= view.bottom - dock;
 }
 
+function SettledDecision({ state, summary, receipt, className, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, 'onSubmit'> & {
+  state: keyof typeof SETTLED_ICONS; summary?: string; receipt?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section data-state={state} className={cn('font-body text-sm', className)} {...rest}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="m-0 flex w-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left font-body text-sm text-ink-3 hover:text-ink-2"
+      >
+        <Icon of={SETTLED_ICONS[state]} size={14} className="shrink-0 text-ink-4" aria-hidden />
+        {summary && <span className="min-w-0 truncate">{summary}</span>}
+        {/* The answer keeps its place beside a long question. */}
+        {receipt && <span className={cn('truncate text-ink', summary ? 'max-w-[60%] shrink-0' : 'min-w-0')}>{receipt}</span>}
+        <Icon of={ChevronDown} size={14} className={cn('shrink-0 text-ink-4 transition-transform duration-hover', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && (
+        <div className="mt-2 flex flex-col gap-2 rounded-2xl border border-solid border-line bg-surface px-4 py-3.5 leading-relaxed text-ink">
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export interface DecisionCardProps extends Omit<HTMLAttributes<HTMLElement>, 'onSubmit'> {
   /** Names the card for assistive tech, as a region. */
   label?: string;
   /** What is being decided, on the strip; a hint or a status line works too. */
   question?: ReactNode;
   /** Quiet context after the question, such as where a command runs. */
-  aside?: string;
+  aside?: ReactNode;
   actions?: ActionBarProps | null;
   error?: ReactNode;
-  state?: Exclude<CardState, 'failed'>;
-  /** The settled strip's words. */
-  receipt?: ReactNode;
+  state?: DecisionState;
+  /** What was asked, on the settled line. */
+  summary?: string;
+  /** How it ended, after the summary. */
+  receipt?: string;
   /** Takes focus on arrival, unless the person is typing somewhere. */
   takesFocus?: boolean;
   onEnter?: () => void;
@@ -62,7 +92,7 @@ export interface DecisionCardProps extends Omit<HTMLAttributes<HTMLElement>, 'on
 }
 
 export default function DecisionCard({
-  label, question, aside, actions, error, state = 'pending', receipt,
+  label, question, aside, actions, error, state = 'pending', summary, receipt,
   takesFocus = false, onEnter, onEscape, onSubmit, className, children, ...rest
 }: DecisionCardProps) {
   const cardRef = useRef<HTMLElement>(null);
@@ -90,8 +120,9 @@ export default function DecisionCard({
     return () => card.removeEventListener('keydown', onKeyDown);
   }, [onEnter, onEscape]);
 
-  const settledIcon = state === 'pending' ? null : SETTLED_ICONS[state];
-  const strip = settledIcon ? receipt : question;
+  if (state !== 'pending') {
+    return <SettledDecision state={state} summary={summary} receipt={receipt} className={className} {...rest}>{children}</SettledDecision>;
+  }
   const body = (
     <>
       {(children || error) && (
@@ -100,7 +131,7 @@ export default function DecisionCard({
           {error && <div role="alert" className="text-xs text-danger">{error}</div>}
         </div>
       )}
-      {(strip || actions) && (
+      {(question || actions) && (
         <div
           ref={stripRef}
           data-decision-strip
@@ -109,12 +140,11 @@ export default function DecisionCard({
             children || error ? 'border-0 border-t border-solid border-line bg-surface-2' : 'rounded-t-[15px]',
           )}
         >
-          {settledIcon && <Icon of={settledIcon} size={14} className="shrink-0 text-ink-4" aria-hidden />}
           <div className="flex min-w-0 flex-1 basis-40 flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
-            <div className="min-w-0">{strip}</div>
+            <div className="min-w-0">{question}</div>
             {aside && <span className="min-w-0 text-xs text-ink-3">{aside}</span>}
           </div>
-          {actions && !settledIcon && <ActionBar size="sm" className="ml-auto" {...actions} />}
+          {actions && <ActionBar size="sm" className="ml-auto" {...actions} />}
         </div>
       )}
     </>

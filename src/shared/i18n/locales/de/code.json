@@ -1628,14 +1628,11 @@
         "question": "Mit dieser Website verbinden?"
       }
     },
-    "deny": "Ablehnen",
-    "alwaysAllow": "Immer erlauben",
     "site": {
       "allowForTask": "Für diese Aufgabe erlauben",
       "note": "Befehle können Daten an diese Website senden, auch Dateien, die sie lesen können. „Einmal erlauben“ gilt bis zum Ende dieses Durchgangs."
     },
     "label": "Genehmigung erforderlich",
-    "allowOnce": "Einmal erlauben",
     "fallbackQuestion": "Der Agent benötigt eine Genehmigung",
     "alwaysAllowKeeps": "Für den Rest dieser Aufgabe erlaubt „Immer erlauben“ jeden Befehl, der so beginnt:",
     "warnings": {
@@ -1661,8 +1658,7 @@
       "other": "Außerdem gewährt es Folgendes, so wie Codex es gesendet hat:"
     },
     "alwaysAllowMenu": "Immer erlauben…",
-    "alwaysAllowQuestion": "Befehle wie diesen immer erlauben?",
-    "back": "Zurück"
+    "alwaysAllowQuestion": "Befehle wie diesen immer erlauben?"
   },
   "promptReferences": {
     "desktopOnly": "Lokale Dateianhänge sind in der Desktop-App verfügbar.",

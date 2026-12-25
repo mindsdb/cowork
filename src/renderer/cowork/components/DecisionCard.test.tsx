@@ -10,13 +10,16 @@ afterEach(() => vi.restoreAllMocks());
 const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) });
 
 describe('DecisionCard', () => {
-  it('asks on the strip while it waits, and says how it ended once settled', () => {
+  it('asks on the strip while it waits, and is one line that opens once settled', () => {
     const { rerender } = render(<DecisionCard question="Run this?" actions={{ primary: { label: 'Allow' } }}>npm test</DecisionCard>);
     expect(screen.getByText('Run this?')).toBeInTheDocument();
-    rerender(<DecisionCard question="Run this?" state="answered" receipt="Allowed" actions={{ primary: { label: 'Allow' } }}>npm test</DecisionCard>);
-    expect(screen.getByText('Allowed')).toBeInTheDocument();
+    rerender(<DecisionCard question="Run this?" state="answered" summary="Run npm" receipt="Allowed" actions={{ primary: { label: 'Allow' } }}>npm test</DecisionCard>);
+    const line = screen.getByRole('button', { name: 'Run npm Allowed' });
     expect(screen.queryByText('Run this?')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText('npm test')).toBeNull();
+    fireEvent.click(line);
+    expect(screen.getByText('npm test')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
   });
 
   it('ignores its shortcuts while the strip is scrolled out of view or behind the composer', () => {

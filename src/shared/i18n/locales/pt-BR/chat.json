@@ -368,7 +368,9 @@
       "connectAppsAndData": "Conectar apps e dados",
       "enableConnector": "Ativar {name} neste chat",
       "disableConnector": "Desativar {name} neste chat",
-      "sharedWithYou": "Compartilhado com você"
+      "sharedWithYou": "Compartilhado com você",
+      "browserApprovals": "Perguntar antes de agir no navegador",
+      "browserApprovalsTitle": "Aplica-se a todas as suas conversas"
     },
     "stop": "Parar geração",
     "send": "Enviar",
@@ -392,11 +394,9 @@
     "hintCustom": "…ou digite sua própria resposta abaixo.",
     "hintSelectOnly": "Escolha uma opção acima; uma resposta digitada não será aceita. Pule para digitar outra coisa.",
     "skip": "Pular",
-    "skipApprovals": "Pular aprovações nas próximas etapas",
     "send": "Enviar",
     "skipped": "Pulada.",
     "timedOut": "Sem resposta: o tempo esgotou.",
-    "answered": "Resposta:",
     "noLongerActive": "Esta pergunta não está mais ativa.",
     "browserStep": {
       "title": "Aprovar esta etapa no navegador?",
@@ -1054,5 +1054,11 @@
     "tierAct": "Na tela",
     "tierThink": "Pela tela",
     "tierAgent": "Com {agent}"
+  },
+  "approval": {
+    "deny": "Negar",
+    "allowOnce": "Permitir uma vez",
+    "alwaysAllow": "Sempre permitir",
+    "back": "Voltar"
   }
 }

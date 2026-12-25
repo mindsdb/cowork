@@ -1628,14 +1628,11 @@
         "question": "Connettersi a questo sito?"
       }
     },
-    "deny": "Nega",
-    "alwaysAllow": "Consenti sempre",
     "site": {
       "allowForTask": "Consenti per questa attività",
       "note": "I comandi possono inviare dati a questo sito, inclusi i file che possono leggere. Consenti una volta vale fino alla fine di questo turno."
     },
     "label": "Approvazione richiesta",
-    "allowOnce": "Consenti una volta",
     "fallbackQuestion": "L’agente richiede un’approvazione",
     "alwaysAllowKeeps": "Per il resto dell’attività, «Consenti sempre» consente ogni comando che inizia con:",
     "warnings": {
@@ -1661,8 +1658,7 @@
       "other": "Concede anche questo, così come l’ha inviato Codex:"
     },
     "alwaysAllowMenu": "Consenti sempre…",
-    "alwaysAllowQuestion": "Consentire sempre comandi come questo?",
-    "back": "Indietro"
+    "alwaysAllowQuestion": "Consentire sempre comandi come questo?"
   },
   "promptReferences": {
     "desktopOnly": "Gli allegati di file locali sono disponibili nell’app desktop.",

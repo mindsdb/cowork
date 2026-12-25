@@ -368,7 +368,9 @@
       "connectAppsAndData": "Connecter des apps et des données",
       "enableConnector": "Activer {name} pour cette conversation",
       "disableConnector": "Désactiver {name} pour cette conversation",
-      "sharedWithYou": "Partagé avec vous"
+      "sharedWithYou": "Partagé avec vous",
+      "browserApprovals": "Demander avant d'agir dans le navigateur",
+      "browserApprovalsTitle": "S'applique à toutes vos discussions"
     },
     "stop": "Arrêter la génération",
     "send": "Envoyer",
@@ -392,11 +394,9 @@
     "hintCustom": "…ou saisissez votre propre réponse ci-dessous.",
     "hintSelectOnly": "Choisissez une option ci-dessus : une réponse saisie ne sera pas acceptée. Passez la question pour écrire autre chose.",
     "skip": "Passer",
-    "skipApprovals": "Ignorer les approbations pour les étapes suivantes",
     "send": "Envoyer",
     "skipped": "Question passée.",
     "timedOut": "Aucune réponse : délai dépassé.",
-    "answered": "Réponse :",
     "noLongerActive": "Cette question n’est plus active.",
     "browserStep": {
       "title": "Approuver cette étape dans le navigateur ?",
@@ -1054,5 +1054,11 @@
     "tierAct": "À l’écran",
     "tierThink": "D’après l’écran",
     "tierAgent": "Avec {agent}"
+  },
+  "approval": {
+    "deny": "Refuser",
+    "allowOnce": "Autoriser une fois",
+    "alwaysAllow": "Toujours autoriser",
+    "back": "Retour"
   }
 }

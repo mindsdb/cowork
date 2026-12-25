@@ -144,7 +144,8 @@ const timedAsk = (qid, answer, startedAt, completedAt) => ({
 });
 
 const ACCEPT = { status: 'answered', values: ['pg'], text: '' };
-const headers = (container) => [...container.querySelectorAll('.answer-turn button[aria-expanded]')];
+const headers = (container) => [...container.querySelectorAll('.answer-turn button[aria-expanded]')]
+  .filter((el) => !el.closest('section[data-state]'));
 const expandAll = (container) => headers(container).forEach((h) => {
   if (h.getAttribute('aria-expanded') === 'false') fireEvent.click(h);
 });

@@ -368,7 +368,9 @@
       "connectAppsAndData": "アプリとデータを接続",
       "enableConnector": "このチャットで{name}を有効にする",
       "disableConnector": "このチャットで{name}を無効にする",
-      "sharedWithYou": "共有されたもの"
+      "sharedWithYou": "共有されたもの",
+      "browserApprovals": "ブラウザ操作の前に確認する",
+      "browserApprovalsTitle": "すべてのチャットに適用されます"
     },
     "stop": "生成を停止",
     "send": "送信",
@@ -392,11 +394,9 @@
     "hintCustom": "…または、下に回答を入力してください。",
     "hintSelectOnly": "上の選択肢から選んでください。入力した回答は受け付けられません。別の内容を入力するにはスキップしてください。",
     "skip": "スキップ",
-    "skipApprovals": "以降のステップの承認をスキップ",
     "send": "送信",
     "skipped": "スキップしました。",
     "timedOut": "回答がないまま時間切れになりました。",
-    "answered": "回答：",
     "noLongerActive": "この質問は終了しています。",
     "browserStep": {
       "title": "このブラウザのステップを承認しますか？",
@@ -1054,5 +1054,11 @@
     "tierAct": "画面で操作",
     "tierThink": "画面から回答",
     "tierAgent": "{agent} が担当"
+  },
+  "approval": {
+    "deny": "拒否",
+    "allowOnce": "1回だけ許可",
+    "alwaysAllow": "常に許可",
+    "back": "戻る"
   }
 }

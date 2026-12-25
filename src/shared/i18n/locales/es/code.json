@@ -1628,14 +1628,11 @@
         "question": "¿Conectar con este sitio?"
       }
     },
-    "deny": "Denegar",
-    "alwaysAllow": "Permitir siempre",
     "site": {
       "allowForTask": "Permitir en esta tarea",
       "note": "Los comandos pueden enviar datos a este sitio, incluidos los archivos que pueden leer. Permitir una vez dura hasta que termine este turno."
     },
     "label": "Se requiere aprobación",
-    "allowOnce": "Permitir una vez",
     "fallbackQuestion": "El agente necesita aprobación",
     "alwaysAllowKeeps": "Durante el resto de esta tarea, «Permitir siempre» permite cada comando que empiece por:",
     "warnings": {
@@ -1661,8 +1658,7 @@
       "other": "También concede esto, tal como lo envió Codex:"
     },
     "alwaysAllowMenu": "Permitir siempre…",
-    "alwaysAllowQuestion": "¿Permitir siempre comandos como este?",
-    "back": "Atrás"
+    "alwaysAllowQuestion": "¿Permitir siempre comandos como este?"
   },
   "promptReferences": {
     "desktopOnly": "Los archivos locales adjuntos están disponibles en la app de escritorio.",

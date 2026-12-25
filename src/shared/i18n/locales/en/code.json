@@ -1628,14 +1628,11 @@
         "question": "Connect to this site?"
       }
     },
-    "deny": "Deny",
-    "alwaysAllow": "Always allow",
     "site": {
       "allowForTask": "Allow for this task",
       "note": "Commands can send data to this site, including files they can read. Allow once lasts until this turn ends."
     },
     "label": "Approval required",
-    "allowOnce": "Allow once",
     "fallbackQuestion": "The agent needs approval",
     "alwaysAllowKeeps": "For the rest of this task, Always allow allows every command that starts with:",
     "warnings": {
@@ -1661,8 +1658,7 @@
       "other": "It also grants this, as Codex sent it:"
     },
     "alwaysAllowMenu": "Always allow…",
-    "alwaysAllowQuestion": "Always allow commands like this?",
-    "back": "Back"
+    "alwaysAllowQuestion": "Always allow commands like this?"
   },
   "promptReferences": {
     "desktopOnly": "Local file attachments are available in the desktop app.",

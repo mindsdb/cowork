@@ -1628,14 +1628,11 @@
         "question": "このサイトに接続しますか？"
       }
     },
-    "deny": "拒否",
-    "alwaysAllow": "常に許可",
     "site": {
       "allowForTask": "このタスクで許可",
       "note": "コマンドは、読み取れるファイルを含むデータをこのサイトに送信できます。「1回だけ許可」はこのターンが終わるまで有効です。"
     },
     "label": "承認が必要です",
-    "allowOnce": "1回だけ許可",
     "fallbackQuestion": "エージェントが承認を求めています",
     "alwaysAllowKeeps": "このタスクの間、「常に許可」は次で始まるすべてのコマンドを許可します:",
     "warnings": {
@@ -1661,8 +1658,7 @@
       "other": "Codex が送ったとおりの次の内容も許可されます:"
     },
     "alwaysAllowMenu": "常に許可…",
-    "alwaysAllowQuestion": "このようなコマンドを常に許可しますか？",
-    "back": "戻る"
+    "alwaysAllowQuestion": "このようなコマンドを常に許可しますか？"
   },
   "promptReferences": {
     "desktopOnly": "ローカルファイルの添付はデスクトップアプリで利用できます。",

@@ -14,27 +14,23 @@ import {
   recordBrowserApproval,
 } from '../lib/browserApproval';
 import { host } from '../../platform/host';
-import { saveApproveSteps, useBrowserPrefs } from '../lib/browserPrefs';
+import { useBrowserPrefs } from '../lib/browserPrefs';
 import { parseBrowserStepPrompt, typedTextHasMarks, typedTextShown } from '../lib/browserStepPrompt';
-import { Switch } from './ui/Switch';
-import { MarkdownContent, MarkdownPlainText } from './markdown/MarkdownContent';
+import { MarkdownContent } from './markdown/MarkdownContent';
 import DecisionCard from './DecisionCard';
-import { cn } from '../lib/cn';
-import Ico from './Icons';
+import ApprovalFrame from './ApprovalFrame';
+import OptionList from './OptionList';
+import { Globe } from 'lucide-react';
 import { useTranslation } from '../../lib/i18n';
 
-// An option button. Hover is `enabled:` only and the cursor resets when
-// disabled: `hover:` also matches a disabled button, and globals.css gives
-// every button a pointer, so a settled card still looked live. Explicit bg-*
-// on both branches: preflight is off, so a button with no background falls
-// through to native chrome. Only unselected options dim: the chosen one is
-// the answer.
-const OPTION = 'flex w-full items-start gap-3 rounded-lg border-0 px-2 py-1.5 text-left font-body text-sm transition-colors disabled:cursor-default';
-const OPTION_IDLE = 'bg-transparent text-ink enabled:hover:bg-surface-2 disabled:opacity-60';
-const OPTION_SELECTED = 'bg-accent-bg text-ink font-medium';
+/** A prompt's first line without its Markdown marks, for the settled line. */
+function firstLine(prompt) {
+  const line = prompt.split('\n').find((l) => l.trim()) || '';
+  return line.replace(/^\s*(?:#+|[-*>])\s+/, '').replace(/\*\*|`/g, '').trim();
+}
 
 /**
- * Where a question is in its life, in ChatCardShell's state vocabulary. The
+ * Where a question is in its life, in DecisionCard's states. The
  * server's recorded answer wins over the local `expired` / `gone` flags: a
  * question answered in another tab and then replayed is answered, not expired.
  * A skip is the user turning the question down, so it is `denied`.
@@ -93,18 +89,6 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
     return () => clearTimeout(timer);
   }, [positionCard, settled]);
 
-  /* A held browser step's card offers Skip approvals: it turns Approve
-     browser steps off (the person's setting, as in Settings) for steps held
-     later. This card, and every other that was waiting then, still needs its
-     own answer (lib/browserPrefs.js). */
-  const offersSkip = !reopened && !settled && isBrowserStepCard(q) && !isPositionClickCard(q);
-  const [skipSaving, setSkipSaving] = useState(false);
-  const setSkipApprovals = async (skip) => {
-    setSkipSaving(true);
-    await saveApproveSteps(!skip);
-    setSkipSaving(false);
-  };
-
   // Only a multi-line prompt is markdown: the ask_user tool asks for one
   // plain-text line, and markdown would lose text in it ("<div>" vanishes,
   // "__init__" turns bold). The multi-line PRD brief needs softBreaks for its
@@ -113,9 +97,9 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   // person approves what the brief shows.
   // Memoised: ChatView re-renders on every streamed delta, and each card
   // would otherwise re-parse its brief every time.
-  // A held browser step's card says its action and site on one line, in place
-  // of anton's fenced address and step (lib/browserStepPrompt.js); any other
-  // prompt shows as written. The line wraps rather than cuts, so a long
+  // A held browser step's card says its action, with its site beside the
+  // question, in place of anton's fenced address and step (lib/browserStepPrompt.js); any other
+  // prompt shows as written. Both wrap rather than cut, so a long
   // address keeps its owning domain on a phone. A typing step's text shows whole under them, line breaks kept,
   // with no height cap: nothing is typed before Approve, so this is the only
   // place the person reads what a send or a payment types, and a line out of
@@ -130,11 +114,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   const promptBody = useMemo(
     () => (stepPills ? (
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-3 [overflow-wrap:anywhere]">
-          <span className="min-w-0 flex-1 basis-40 font-medium">{stepPills.action}</span>
-          {stepPills.site ? <span title={stepPills.url} className="min-w-0 text-ink-2">{stepPills.site}</span> : null}
-        </div>
-        {settled ? null : <span className="text-xs text-ink-3">{t('askUser.browserStep.intro')}</span>}
+        <span className="font-medium [overflow-wrap:anywhere]">{stepPills.action}</span>
         {stepPills.typed && !settled ? (
           <figure className="m-0 flex flex-col gap-1">
             <figcaption className="text-xs text-ink-3">
@@ -178,7 +158,6 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
     setBusy(true);
     if (reopened) {
       // Stays busy: the sent message starts a new turn, which closes this card.
-      const labelOf = (v) => (q.options || []).find((o) => o.value === v)?.label || v;
       onAnswerAsMessage?.(payload.values.map(labelOf).join(', '));
       return;
     }
@@ -235,158 +214,95 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
     );
   };
 
-  const chosen = new Set(answer?.values || []);
-  const chosenLabels = (answer?.values || []).map((v) => {
-    const opt = (q.options || []).find((o) => o.value === v);
-    return opt?.label || v;
-  });
-  // The typed text, or what the user picked in the answer's own order, mapped
-  // back to the labels they clicked. Rendered because a card reloaded in the
-  // answered state otherwise showed the prompt, greyed buttons, and nothing at
-  // all about the choice — the state the props-derived `settled` design exists
-  // to serve.
-  const answerText = answer?.text || chosenLabels.join(', ');
-
-  // Single-select submits on the option click, so it has no primary; a
-  // multi-select stages picks until Send. The hint says what the composer
-  // enforces: a select-only question refuses typed text (it would be rejected
-  // as an answer, and it cannot be sent as a message without deadlocking the
-  // blocked turn), so the user learns it before hitting it.
-  // A held browser step is a yes or no, so its answers are buttons rather than
-  // a list where Approve reads like any other choice.
   const options = q.options || [];
+  const labelOf = (value) => options.find((o) => o.value === value)?.label || value;
+  // The typed text, or what the user picked in the answer's own order. It is
+  // echoed nowhere else, so a card reloaded once answered must say it.
+  const answerText = answer?.text || (answer?.values || []).map(labelOf).join(', ');
+  // A held browser step is a yes or no, asked as every approval is.
   const approve = !reopened && isBrowserStepCard(q) && options.length === 2
     ? options.find((o) => o.value === BROWSER_APPROVE_VALUE) : null;
   const refuse = approve && options.find((o) => o !== approve);
-  const actions = settled ? null : approve ? {
-    primary: { label: approve.label || approve.value, onClick: () => onOption(approve.value), disabled: busy },
-    secondary: { label: refuse.label || refuse.value, onClick: () => onOption(refuse.value), disabled: busy },
-    overflow: [{ label: t('askUser.skip'), onClick: () => send({ skipped: true }), disabled: busy }],
-  } : {
-    secondary: reopened ? null : { label: t('askUser.skip'), onClick: () => send({ skipped: true }), disabled: busy },
-    primary: isMany
-      ? { label: t('askUser.send'), onClick: () => send({ values: picked }), disabled: picked.length === 0 || busy }
-      : null,
-  };
+  const skip = { label: t('askUser.skip'), onClick: () => send({ skipped: true }), disabled: busy };
 
   if (positionCard && (answer || !positionLate)) return null;
 
-  // The receipt a settled card ends with. The answer is body text, not a
-  // status caption: a composer-typed answer is not echoed as a user message
-  // anywhere else. The bold prefix (styled like markdown bold) sets it apart
-  // from the prompt, which uses the same prose style.
   const receipt = {
     denied: t('askUser.skipped'),
     expired: answer?.status === 'timeout' ? t('askUser.timedOut') : t('askUser.noLongerActive'),
-    answered: answerText ? (
-      <MarkdownPlainText>
-        <strong className="font-semibold text-ink">{t('askUser.answered')}</strong> {answerText}
-      </MarkdownPlainText>
-    ) : undefined,
+    answered: approve
+      ? t(answer?.values?.[0] === approve.value ? 'askUser.browserStep.approved' : 'askUser.browserStep.cancelled')
+      : answerText,
   }[state];
+  const live = <div className="sr-only" role="status" aria-live="polite">{announcement}</div>;
+
+  if (approve && !settled) {
+    return (
+      <>
+        {live}
+        <ApprovalFrame
+          id={q.question_id}
+          icon={Globe}
+          request={promptBody}
+          question={t('askUser.browserStep.title')}
+          where={stepPills?.site && <span title={stepPills.url}>{stepPills.site}</span>}
+          note={stepPills && t('askUser.browserStep.intro')}
+          busy={busy}
+          error={refusal}
+          onAllow={() => onOption(approve.value)}
+          onDeny={() => onOption(refuse.value)}
+          overflow={[skip]}
+        />
+      </>
+    );
+  }
 
   return (
-    <DecisionCard
-      question={approve ? (stepPills ? t('askUser.browserStep.title') : null) : (
-        <span className="text-xs text-ink-3">
-          {q.allow_custom || reopened ? t('askUser.hintCustom') : t('askUser.hintSelectOnly')}
-        </span>
-      )}
-      error={!settled && refusal}
-      actions={actions}
-      state={state}
-      receipt={receipt}
-    >
-      {/* Only paragraphs reset their outer margins in the markdown sizes;
-          drop them for a leading heading or trailing list in the card. */}
-      <div
-        id={promptId}
-        className="text-ink [&>.markdown-content>:first-child]:mt-0 [&>.markdown-content>:last-child]:mb-0"
-      >
-        {promptBody}
-      </div>
-
-      <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
-
-      {/* role="group" + aria-labelledby ties the options to the prompt, so the
-          prompt is announced when focus enters the group rather than being a
-          loose line of text above unrelated buttons.
-
-          Deliberately NOT role="radiogroup" for single-select: that contract
-          promises arrow-key navigation with a roving tabindex, which these
-          plain tab-stop buttons do not implement, and a half-kept promise reads
-          worse to a screen reader than an honest toggle group. `aria-pressed`
-          is therefore set in BOTH modes — for single-select it reflects the
-          server's recorded answer. */}
-      {approve ? null : <div
-        className="-mx-2 flex flex-col"
-        role="group"
-        aria-labelledby={promptId}
-        // 1–9 pick an option while focus is in the options (never from the
-        // composer, so typing a reply can't answer by accident).
-        onKeyDown={(e) => {
-          if (settled || busy || e.metaKey || e.ctrlKey || e.altKey) return;
-          const n = Number(e.key);
-          const option = Number.isInteger(n) && n >= 1 && n <= 9 ? (q.options || [])[n - 1] : null;
-          if (!option) return;
-          e.preventDefault();
-          onOption(option.value);
+    <>
+      {live}
+      <DecisionCard
+        // The hint says what the composer enforces: a select-only question
+        // refuses typed text, so the user learns it before hitting it.
+        question={(
+          <span className="text-xs text-ink-3">
+            {q.allow_custom || reopened ? t('askUser.hintCustom') : t('askUser.hintSelectOnly')}
+          </span>
+        )}
+        error={refusal}
+        // Single-select sends on the option click, so it has no primary.
+        actions={{
+          secondary: reopened ? null : skip,
+          primary: isMany
+            ? { label: t('askUser.send'), onClick: () => send({ values: picked }), disabled: picked.length === 0 || busy }
+            : null,
         }}
+        state={state}
+        summary={stepPills?.action || firstLine(prompt)}
+        receipt={receipt}
       >
-        {options.map((option, index) => {
-          // Single-select submits on click, so "selected" only ever means
-          // the server-confirmed answer. Multi-select stages picks locally
-          // until Send, so before settling it must reflect that local
-          // toggle — otherwise a click has no visible effect at all. Once
-          // settled, the confirmed `chosen` set is the source of truth for
-          // both.
-          const isSelected = isMany
-            ? (settled ? chosen.has(option.value) : picked.includes(option.value))
-            : chosen.has(option.value);
-          return (
-            <button
-              key={option.value}
-              type="button"
-              disabled={settled || busy}
-              data-chosen={isSelected ? 'true' : 'false'}
-              aria-pressed={isSelected}
-              onClick={() => onOption(option.value)}
-              className={cn(OPTION, isSelected ? OPTION_SELECTED : OPTION_IDLE)}
-            >
-              {/* The number is the key that picks it; a pick-several option is a checkbox. */}
-              <span
-                aria-hidden
-                className={cn(
-                  'mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs',
-                  isMany && 'box-border rounded border border-solid',
-                  isSelected ? 'border-accent text-accent' : 'border-line-2 text-ink-4',
-                )}
-              >
-                {isSelected ? Ico.check(isMany ? 12 : 14) : !settled && !isMany && index < 9 ? index + 1 : null}
-              </span>
-              <span className="flex min-w-0 flex-col">
-                <span>{option.label || option.value}</span>
-                {option.detail ? (
-                  <span className="text-xs font-normal text-ink-4">{option.detail}</span>
-                ) : null}
-              </span>
-            </button>
-          );
-        })}
-      </div>}
-
-      {offersSkip ? (
-        <div className="flex items-center gap-2">
-          <span aria-hidden className="text-xs text-ink-4">{t('askUser.skipApprovals')}</span>
-          <Switch
-            size="sm"
-            checked={browserPrefs.askToApprove === false}
-            disabled={skipSaving}
-            onCheckedChange={(skip) => void setSkipApprovals(skip)}
-            aria-label={t('askUser.skipApprovals')}
-          />
+        {/* Only paragraphs reset their outer margins in the markdown sizes;
+            drop them for a leading heading or trailing list in the card. */}
+        <div
+          id={promptId}
+          className="text-ink [&>.markdown-content>:first-child]:mt-0 [&>.markdown-content>:last-child]:mb-0"
+        >
+          {promptBody}
         </div>
-      ) : null}
-    </DecisionCard>
+        {approve ? null : (
+          <OptionList
+            options={options}
+            many={isMany}
+            disabled={settled || busy}
+            labelledBy={promptId}
+            // Single-select sends on click, so "selected" there only ever means
+            // the server's answer. Picks are staged locally until Send.
+            selected={isMany && !settled ? picked : answer?.values || []}
+            onPick={onOption}
+          />
+        )}
+        {/* A typed answer, whole: the settled line cuts a long one. */}
+        {answer?.text && <div className="whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{answer.text}</div>}
+      </DecisionCard>
+    </>
   );
 }

@@ -35,6 +35,8 @@ import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveComposerWarning } from '../lib/usageWarnings';
+import { saveApproveSteps, useBrowserPrefs } from '../lib/browserPrefs';
+import { Switch } from './ui/Switch';
 import { matchesConnectionEntry, normalizeComposerDisabledConnections } from '../lib/connectionMutes';
 import { listedConnectionIdentity } from '../lib/connectionIdentity';
 import { ConnectionLabel } from './connector/ConnectionCard';
@@ -1144,6 +1146,8 @@ export default function Composer({
   // polled usage; the pick decides whether the free allowance or the paid
   // balance is what the next turn spends.
   const hubUsage = useContext(HubUsageContext);
+  const browserPrefs = useBrowserPrefs();
+  const [savingApprovals, setSavingApprovals] = useState(false);
   // On Plus or Pro, a pick the plan does not cover runs on the wallet, so its
   // bar speaks of the wallet rather than the plan's windows (ENG-4186).
   const pickCoveredByTier = modelMeta?.modelCoveredByTier?.[model?.id ?? model] ?? null;
@@ -1552,6 +1556,28 @@ export default function Composer({
                       >
                         <span className="toggle-thumb" />
                       </button>
+                    </div>
+                  )}
+                  {/* A standing choice, so it lives here rather than on each approval. */}
+                  {browserSwitch?.on && (
+                    <div
+                      className="menu-item flex-nowrap cursor-default"
+                      title={t('composer.menu.browserApprovalsTitle')}
+                      onMouseDown={(e) => e.stopPropagation()}
+                    >
+                      {Ico.check(14)}
+                      <span className="flex-1">{t('composer.menu.browserApprovals')}</span>
+                      <Switch
+                        size="sm"
+                        checked={browserPrefs.askToApprove}
+                        disabled={savingApprovals}
+                        onCheckedChange={async (ask) => {
+                          setSavingApprovals(true);
+                          await saveApproveSteps(ask);
+                          setSavingApprovals(false);
+                        }}
+                        aria-label={t('composer.menu.browserApprovals')}
+                      />
                     </div>
                   )}
                   {onStartVoiceCall && (

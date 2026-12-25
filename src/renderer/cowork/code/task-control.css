@@ -30,24 +30,15 @@
 .code-composer-lip__text strong { color: var(--ink); font-weight: 560; }
 .code-composer-lip__actions { display: flex; flex: none; align-items: center; gap: var(--space-1); }
 .code-composer-lip__detail { max-height: 96px; margin: var(--space-1-5) 0 var(--space-0-5) var(--space-5); padding: var(--space-1-5) var(--space-2); overflow: auto; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); white-space: pre-wrap; font: 10px/1.45 var(--font-mono); }
-/* What an approval asks to do, on its DecisionCard. A long command or patch scrolls in place, so its answers stay in reach. */
-.code-approval { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
-.code-approval p { margin: 0; }
-.code-approval__request { display: flex; min-width: 0; gap: var(--space-3); }
-.code-approval__request > svg { flex: none; margin-top: 1px; color: var(--ink-3); }
-.code-approval pre { min-width: 0; max-height: 320px; flex: 1; margin: 0; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; font: var(--text-sm)/1.5 var(--font-mono); }
-.code-approval code { color: var(--ink); font: var(--text-xs)/1.4 var(--font-mono); }
-.code-approval__grant, .code-approval__rule { color: var(--ink-2); }
+/* What an approval asks to do. A long command or patch scrolls in place, so its answers stay in reach. */
+.code-approval__request, .code-approval__grant pre { max-height: 320px; margin: 0; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; font: var(--text-sm)/1.5 var(--font-mono); }
+.code-approval__grant { margin: 0; color: var(--ink-2); }
+.code-approval__grant p { margin: 0; }
+.code-approval__grant code { color: var(--ink); font: var(--text-xs)/1.4 var(--font-mono); }
 .code-approval__grant ul { max-height: 200px; margin: var(--space-1) 0 0; padding-left: var(--space-4); overflow: auto; overscroll-behavior: contain; }
-.code-approval__risk { color: var(--ink-3); font-size: var(--text-xs); }
 .code-question { min-width: 0; margin: 0; padding: 0; border: 0; }
 .code-question + .code-question { margin-top: var(--space-2); }
 .code-question legend { margin-bottom: var(--space-1-5); color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
-.code-question__option { display: flex; align-items: flex-start; gap: var(--space-2-5); margin: 0 calc(var(--space-2) * -1); padding: var(--space-1-5) var(--space-2); border-radius: var(--r-8); transition: background-color var(--dur-hover); }
-.code-question__option:hover, .code-question__option[data-checked] { background: var(--surface-2); }
-.code-question__option span { min-width: 0; overflow-wrap: anywhere; }
-.code-question__option strong { display: block; font-weight: 500; font-size: var(--text-13); }
-.code-question__option small { display: block; color: var(--ink-3); margin-top: var(--space-0-5); font-size: var(--text-sm); }
 .code-question__custom { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-3); margin-top: var(--space-2-5); }
 .code-plan-indicator { flex-shrink: 0; }
 .code-composer__delivery { display: flex; gap: var(--space-1-5); align-items: center; }

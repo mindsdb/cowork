@@ -368,7 +368,9 @@
       "connectAppsAndData": "Connect Apps and Data",
       "enableConnector": "Enable {name} for this chat",
       "disableConnector": "Disable {name} for this chat",
-      "sharedWithYou": "Shared with you"
+      "sharedWithYou": "Shared with you",
+      "browserApprovals": "Ask before browser steps",
+      "browserApprovalsTitle": "Applies to all your chats"
     },
     "stop": "Stop generation",
     "send": "Send",
@@ -392,11 +394,9 @@
     "hintCustom": "…or type your own answer below.",
     "hintSelectOnly": "Pick an option above — a typed reply won't be accepted. Skip to type something else.",
     "skip": "Skip",
-    "skipApprovals": "Skip approvals for later steps",
     "send": "Send",
     "skipped": "Skipped.",
     "timedOut": "No answer — timed out.",
-    "answered": "Answered:",
     "noLongerActive": "This question is no longer active.",
     "browserStep": {
       "title": "Approve this browser step?",
@@ -1054,5 +1054,11 @@
     "tierAct": "On screen",
     "tierThink": "From the screen",
     "tierAgent": "With {agent}"
+  },
+  "approval": {
+    "deny": "Deny",
+    "allowOnce": "Allow once",
+    "alwaysAllow": "Always allow",
+    "back": "Back"
   }
 }

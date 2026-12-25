@@ -20,7 +20,7 @@ vi.mock('../../platform/host', async (importOriginal) => {
 });
 
 import AskUserCard from './AskUserCard';
-import { resetBrowserPrefsForTests, setBrowserSettingSaver, syncBrowserPrefs } from '../lib/browserPrefs';
+import { resetBrowserPrefsForTests, syncBrowserPrefs } from '../lib/browserPrefs';
 import { isAutoApprovedCard } from '../lib/browserApproval';
 
 const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
@@ -68,7 +68,7 @@ describe('Approve on a commit-hold card', () => {
   it('records the approval in the browser first, then answers the card', async () => {
     approveBrowserStep.mockResolvedValue(APPROVED);
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     expect(approveBrowserStep).toHaveBeenCalledWith('t-abc', PENDING);
     expect(declineBrowserStep).not.toHaveBeenCalled();
@@ -79,17 +79,17 @@ describe('Approve on a commit-hold card', () => {
   it('leaves the card open and says why when the browser refuses', async () => {
     approveBrowserStep.mockRejectedValue(Object.assign(new Error('API /browse/approve returned 424'), { status: 424, code: 'approval_lapsed' }));
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     expect(submitAnswer).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('This step is no longer waiting in the browser, so nothing ran.');
-    expect(screen.getByRole('button', { name: /Approve/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
   });
 
   it('answers the card only on the desktop, whose browser holds nothing', async () => {
     hostMock.isWeb = false;
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     expect(approveBrowserStep).not.toHaveBeenCalled();
     expect(submitAnswer).toHaveBeenCalledWith('conv-1', HOLD, { values: ['approve'] });
@@ -97,7 +97,7 @@ describe('Approve on a commit-hold card', () => {
 
   it('answers any other card only', async () => {
     render(<AskUserCard step={card('write:held:pa-1:abc')} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     expect(approveBrowserStep).not.toHaveBeenCalled();
     expect(submitAnswer).toHaveBeenCalledTimes(1);
@@ -106,7 +106,7 @@ describe('Approve on a commit-hold card', () => {
   it("refuses a commit-hold card whose ids can't be read, and runs nothing", async () => {
     const unreadable = `browser:approve:t-abc:${PENDING}:extra`;
     render(<AskUserCard step={card(unreadable)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     expect(approveBrowserStep).not.toHaveBeenCalled();
     expect(submitAnswer).not.toHaveBeenCalled();
@@ -122,9 +122,9 @@ describe('Approve on a commit-hold card', () => {
     approveBrowserStep.mockResolvedValue(APPROVED);
     submitAnswer.mockResolvedValueOnce({ status: 'error' }).mockResolvedValue({ status: 'accepted' });
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     expect(approveBrowserStep).toHaveBeenCalledTimes(1);
     expect(submitAnswer).toHaveBeenCalledTimes(2);
@@ -132,7 +132,7 @@ describe('Approve on a commit-hold card', () => {
   });
 });
 
-// Skip sits in the card's menu, beside Cancel and Approve.
+// Skip sits in the card's menu, beside Deny and Allow once.
 const pickSkip = async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'More actions' })); });
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Skip' }));
@@ -141,7 +141,7 @@ const click = (name) => async () => { fireEvent.click(screen.getByRole('button',
 
 describe('any other answer on a commit-hold card', () => {
   it.each([
-    ['Cancel', click(/Cancel/), { values: ['cancel'] }],
+    ['Deny', click('Deny'), { values: ['cancel'] }],
     ['Skip', () => pickSkip(), { skipped: true }],
   ])('%s records no approval, and declines the held step before it answers', async (_case, answer, payload) => {
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
@@ -191,7 +191,7 @@ describe('any other answer on a commit-hold card', () => {
 
   it('declines nothing for any other card', async () => {
     render(<AskUserCard step={card('ask:1')} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Cancel/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
     await flush();
     expect(declineBrowserStep).not.toHaveBeenCalled();
     expect(submitAnswer).toHaveBeenCalledWith('conv-1', 'ask:1', { values: ['cancel'] });
@@ -201,12 +201,12 @@ describe('any other answer on a commit-hold card', () => {
     approveBrowserStep.mockResolvedValue(APPROVED);
     submitAnswer.mockResolvedValue({ status: 'error' });
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     await pickSkip();
     await flush();
     expect(declineBrowserStep).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     await flush();
     expect(approveBrowserStep).toHaveBeenCalledTimes(2);
   });
@@ -228,7 +228,7 @@ describe('a commit-hold card while the person turned approvals off', () => {
     const { container } = render(<AskUserCard step={card(HOLD)} conversationId="c1" />);
     expect(container).toBeEmptyDOMElement();
     act(() => { syncBrowserPrefs({ browserApproveSteps: true }); });
-    expect(screen.getByRole('button', { name: /Approve/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
   });
 
   /* A fresh page, or another device: no click in this tab, only the
@@ -237,7 +237,7 @@ describe('a commit-hold card while the person turned approvals off', () => {
   it('shows a card that was waiting when approvals went off, after a reload or on another device', () => {
     syncBrowserPrefs({ browserApproveSteps: false, browserApproveStepsOffAt: String(HELD_AT + 5) });
     render(<AskUserCard step={card(HOLD)} conversationId="c1" />);
-    expect(screen.getByRole('button', { name: /Approve/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
     expect(isAutoApprovedCard(card(HOLD).data)).toBe(false);
     expect(isAutoApprovedCard(card('browser:approve:t-abc:pa-later', HELD_AT + 6).data)).toBe(true);
     resetBrowserPrefsForTests();
@@ -249,62 +249,8 @@ describe('a commit-hold card while the person turned approvals off', () => {
     expect(isAutoApprovedCard(card(HOLD, null).data)).toBe(false);
     syncBrowserPrefs({ browserApproveSteps: false });
     render(<AskUserCard step={card(HOLD)} conversationId="c1" />);
-    expect(screen.getByRole('button', { name: /Approve/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
     resetBrowserPrefsForTests();
-  });
-});
-
-describe("a held step's Skip approvals", () => {
-  /* The server as the card's save reaches it: each write of approvals off
-     stamps when, by its clock, after this card was held. */
-  const server = () => {
-    let stored = { browserApproveSteps: true };
-    const save = vi.fn(async (patch) => {
-      stored = { ...stored, ...patch, ...(patch.browserApproveSteps === false ? { browserApproveStepsOffAt: String(HELD_AT + 10) } : {}) };
-      syncBrowserPrefs(stored);
-    });
-    return { save, stored: () => stored };
-  };
-
-  it('turns Approve browser steps off for later steps, and leaves this card to the person', async () => {
-    const { save } = server();
-    setBrowserSettingSaver(save);
-    render(<AskUserCard step={card(HOLD)} conversationId="c1" />);
-    const skip = screen.getByRole('switch', { name: 'Skip approvals for later steps' });
-    expect(skip).not.toBeChecked();
-    await act(async () => { fireEvent.click(skip); });
-    expect(save).toHaveBeenCalledWith({ browserApproveSteps: false });
-    expect(screen.getByRole('switch', { name: 'Skip approvals for later steps' })).toBeChecked();
-    // This card still needs its own answer: it shows, and the app doesn't approve it.
-    expect(screen.getByRole('button', { name: /Approve/ })).toBeInTheDocument();
-    expect(isAutoApprovedCard(card(HOLD).data)).toBe(false);
-    // Nor any other card held before the Skip; a step held after it is the app's.
-    expect(isAutoApprovedCard(card('browser:approve:t-other:pa-1', HELD_AT - 60_000).data)).toBe(false);
-    expect(isAutoApprovedCard(card('browser:approve:t-abc:pa-later', HELD_AT + 11).data)).toBe(true);
-    expect(submitAnswer).not.toHaveBeenCalled();
-    resetBrowserPrefsForTests();
-  });
-
-  it('turns approvals back on when switched off again', async () => {
-    const { save, stored } = server();
-    setBrowserSettingSaver(save);
-    syncBrowserPrefs(stored());
-    render(<AskUserCard step={card(HOLD)} conversationId="c1" />);
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Skip approvals for later steps' })); });
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Skip approvals for later steps' })); });
-    expect(save).toHaveBeenLastCalledWith({ browserApproveSteps: true });
-    expect(screen.getByRole('switch', { name: 'Skip approvals for later steps' })).not.toBeChecked();
-    resetBrowserPrefsForTests();
-  });
-
-  it('is not on an answered card, nor on a question that is not a held step', () => {
-    const held = card(HOLD);
-    const { unmount } = render(<AskUserCard step={{ ...held, data: { ...held.data, answer: { status: 'answered', values: ['approve'], text: '' } } }} conversationId="c1" />);
-    expect(screen.queryByRole('switch')).toBeNull();
-    unmount();
-    const other = card('ask:q1');
-    render(<AskUserCard step={{ ...other, data: { ...other.data, options: [{ value: 'yes', label: 'Yes' }] } }} conversationId="c1" />);
-    expect(screen.queryByRole('switch')).toBeNull();
   });
 });
 
@@ -318,7 +264,7 @@ describe("a held step's site and action", () => {
     return { ...held, data: { ...held.data, prompt: text } };
   };
 
-  it('shows as pills under one short line, with the options and Skip approvals', () => {
+  it('shows what it does and where, with Allow once and Deny', () => {
     const { container } = render(<AskUserCard step={withPrompt(prompt('https://www.united.com/en/us', 'click button "Book"'))} conversationId="c1" />);
     expect(container.querySelector('pre, code')).toBeNull();
     expect(screen.getByText('Approve this browser step?')).toBeTruthy();
@@ -328,9 +274,10 @@ describe("a held step's site and action", () => {
     expect(screen.getByText('Click button "Book"')).toBeTruthy();
     // A step that types nothing has no typed text to show.
     expect(screen.queryByTestId('browser-step-typed')).toBeNull();
-    expect(screen.getByRole('button', { name: /Approve/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Cancel/ })).toBeTruthy();
-    expect(screen.getByRole('switch', { name: 'Skip approvals for later steps' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeTruthy();
+    // Approvals as a whole are a standing choice, on the composer.
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   /* Nothing is typed before Approve, so the page can't show it: the card is
@@ -387,8 +334,9 @@ describe("a held step's site and action", () => {
     const { container } = render(
       <AskUserCard step={{ ...held, data: { ...held.data, answer: { status: 'answered', values: ['cancel'], text: '' } } }} conversationId="c1" />,
     );
+    fireEvent.click(screen.getByRole('button', { name: /Browser action cancelled/ }));
     // It still names the step; the answered line in the turn's steps leaves the text out too (browserStepPrompt.test.js).
-    expect(screen.getByText('Type into textbox "Message" and press Enter')).toBeTruthy();
+    expect(screen.getAllByText('Type into textbox "Message" and press Enter')).not.toHaveLength(0);
     expect(screen.queryByTestId('browser-step-typed')).toBeNull();
     expect(container.textContent).not.toContain('IBAN');
   });
@@ -396,12 +344,10 @@ describe("a held step's site and action", () => {
   it('shows a long site and action whole, wrapping instead of cutting either', () => {
     render(<AskUserCard step={withPrompt(prompt('https://www.examplebank.com.account-review.secure-pay.example/checkout', SEND))} conversationId="c1" />);
     const site = screen.getByText('examplebank.com.account-review.secure-pay.example');
-    expect(site.className).not.toContain('truncate');
-    expect(site.parentElement.className).toContain('flex-wrap');
-    expect(site.parentElement.className).toContain('[overflow-wrap:anywhere]');
+    expect(site.closest('.flex-wrap').className).toContain('[overflow-wrap:anywhere]');
     const action = screen.getByText('Type into textbox "Message" and press Enter');
-    expect(action.className).not.toContain('truncate');
-    expect(action.parentElement).toBe(site.parentElement);
+    expect(action.className).toContain('[overflow-wrap:anywhere]');
+    for (const line of [site, action]) expect(line.closest('.truncate')).toBeNull();
   });
 
   it('falls back to the prompt as written when it is in another shape', () => {
