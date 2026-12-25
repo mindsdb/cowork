@@ -7,6 +7,13 @@ interface AntonTronAPI {
   /** The user's home folder, or null on a shell that doesn't pass it. */
   homeDir?: string | null;
   getCodingTerminalMode?: (taskId: string) => Promise<import('./platform/host').CodingTerminalMode | null>;
+  voiceStepMode?: boolean;
+  /** The voice step loop (COWORK_VOICE_LOOP). */
+  voiceLoop?: boolean;
+  /** The step loop over computer-map.1 and computer-api.1 (COWORK_VOICE_COMPUTER_API). */
+  voiceComputerApi?: boolean;
+  /** On that loop, the server's decider: 'simple' (COWORK_VOICE_DECIDER=simple), else today's. */
+  voiceDecider?: string;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
   /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */
@@ -122,6 +129,7 @@ interface AntonTronAPI {
   customMcpDisconnect?: (opts: { id: string }) => Promise<import('./platform/host').CustomMcpDisconnectResult>;
   notionSearchPages?: (opts: { name: string; query: string }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
   notionFetchPage?: (opts: { name: string; page: string }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
+  connectionToolContext?: (opts: { disabledConnections: { engine: string; name: string; datasource_id?: number }[] }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
   onOAuthRefreshError: (cb: (payload: { engine: string; name: string; accountEmail: string; permanent: boolean }) => void) => () => void;
   oauthPickDriveFiles: (opts: { engine: string; name: string; accountEmail: string; fileIds?: string[]; projectName?: string }) => Promise<{
     ok: boolean;

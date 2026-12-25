@@ -1,0 +1,493 @@
+{
+ "version": "adapter-2 (step-macros.4 -> stepwise-eval canonical)",
+ "record": "the macro record is what the client ran for the turn: the pick after the client resolved it (rerun / memory: corrections, yes, repeat, 'it'), or the client's own outcome when it asked first (confirm), refused (refuse), asked (ask) or looked a name up (name_lookup); reply.place.app fills params.app when the canonical macro has an app param and params has none",
+ "frozen": "2026-12-22, before the first scored run; renames only. Changed once, adapter-2 (see changes).",
+ "changes": {
+  "adapter-2 (2026-12-22, with the server lead)": [
+   "A value the client recorded wins over a fixed one (find_on_page direction=previous, widget_change send:false); a when-condition's own values are fixed values ({\"dir=right\": {\"fixed\": {\"action\": \"next\"}}}).",
+   "desktop_switch: dir right/left is action next/previous (was written so the runner read it as no override, and every switch scored action \"switch\").",
+   "clipboard: copy_link no longer forces what=\"link\"; the client records what (page_url or selection) and into (the focused field).",
+   "set_value: step is no longer renamed to \"delta:+1\"; the client records delta (+-1, or +-count).",
+   "Pass through as recorded, no rename needed: click action \"open\", rows as a list, open_place kind group_dm, edit_text count/move_cursor/to, replace_text find, clipboard into/what."
+  ]
+ },
+ "macros": {
+  "app_open": {
+   "to": "open_app"
+  },
+  "window_pick": {
+   "to": "focus_window",
+   "params": {
+    "title": "match",
+    "which": "match"
+   },
+   "values": {
+    "which": {
+     "other": "other",
+     "minimized": "minimized"
+    }
+   }
+  },
+  "go_back": {
+   "to": "previous_app"
+  },
+  "desktop_switch": {
+   "to": "desktop",
+   "fixed": {
+    "action": "switch"
+   },
+   "when": {
+    "dir=right": {
+     "fixed": {
+      "action": "next"
+     }
+    },
+    "dir=left": {
+     "fixed": {
+      "action": "previous"
+     }
+    }
+   },
+   "params": {
+    "n": "n"
+   }
+  },
+  "overview": {
+   "to": "desktop",
+   "params": {
+    "kind": "action"
+   },
+   "values": {
+    "kind": {
+     "all_windows": "mission_control",
+     "show_desktop": "show_desktop",
+     "app_windows": "app_windows"
+    }
+   }
+  },
+  "window_state": {
+   "to": "window_state",
+   "values": {
+    "state": {
+     "minimize": "minimized",
+     "maximize": "zoomed",
+     "fullscreen": "fullscreen",
+     "exit_fullscreen": "not_fullscreen",
+     "restore": "normal"
+    }
+   }
+  },
+  "window_place": {
+   "to": "window_frame",
+   "params": {
+    "where": "layout"
+   },
+   "values": {
+    "where": {
+     "left": "left_half",
+     "right": "right_half",
+     "top": "top_half",
+     "bottom": "bottom_half",
+     "center": "center",
+     "other_display": "other_display",
+     "bigger": "bigger",
+     "smaller": "smaller",
+     "top_right": "top_right_quarter",
+     "top_left": "top_left_quarter",
+     "bottom_right": "bottom_right_quarter",
+     "bottom_left": "bottom_left_quarter"
+    }
+   }
+  },
+  "window_to_desktop": {
+   "to": "window_to_desktop",
+   "params": {
+    "all": "all_desktops"
+   }
+  },
+  "close": {
+   "to": "close"
+  },
+  "scroll": {
+   "to": "scroll",
+   "params": {
+    "dir": "direction"
+   },
+   "values": {
+    "amount": {
+     "bit": "third"
+    }
+   }
+  },
+  "scroll_find": {
+   "to": "scroll_to_find",
+   "params": {
+    "dir": "direction"
+   }
+  },
+  "click": {
+   "to": "click",
+   "params": {
+    "label": "target"
+   },
+   "when": {
+    "nth": {
+     "to": "click_nth",
+     "params": {
+      "nth": "index",
+      "of": "kind"
+     }
+    },
+    "there": {
+     "to": "click_pointer"
+    },
+    "count=2": {
+     "to": "click_special",
+     "fixed": {
+      "kind": "double"
+     }
+    },
+    "button=right": {
+     "to": "click_special",
+     "fixed": {
+      "kind": "right"
+     }
+    },
+    "button=middle": {
+     "to": "click_special",
+     "fixed": {
+      "kind": "middle"
+     }
+    },
+    "hover": {
+     "to": "click_special",
+     "fixed": {
+      "kind": "hover"
+     }
+    },
+    "new_tab": {
+     "to": "click_special",
+     "fixed": {
+      "kind": "new_tab"
+     }
+    }
+   }
+  },
+  "type_text": {
+   "to": "type_text"
+  },
+  "replace_text": {
+   "to": "replace_text",
+   "absent_as": {
+    "text": ""
+   }
+  },
+  "edit_text": {
+   "to": "edit_text"
+  },
+  "submit": {
+   "to": "submit"
+  },
+  "search": {
+   "to": "search",
+   "params": {
+    "text": "query"
+   }
+  },
+  "open_place": {
+   "to": "open_conversation"
+  },
+  "press_keys": {
+   "to": "keys",
+   "params": {
+    "combo": "keys",
+    "repeat": "count"
+   },
+   "absent_as": {
+    "repeat": 1
+   }
+  },
+  "pick_option": {
+   "to": "pick_option",
+   "params": {
+    "menu": "control",
+    "nth": "index"
+   }
+  },
+  "toggle": {
+   "to": "set_toggle",
+   "params": {
+    "label": "control"
+   }
+  },
+  "set_value": {
+   "to": "set_value",
+   "params": {
+    "label": "control"
+   }
+  },
+  "menu": {
+   "to": "menu"
+  },
+  "tab": {
+   "to": "tab",
+   "params": {
+    "op": "action",
+    "index": "n"
+   },
+   "values": {
+    "op": {
+     "prev": "previous",
+     "index": "goto_index",
+     "title": "goto_title"
+    }
+   }
+  },
+  "browse": {
+   "to": "browser",
+   "params": {
+    "op": "action"
+   },
+   "values": {
+    "op": {
+     "url": "go_url",
+     "refresh": "reload"
+    }
+   }
+  },
+  "find_on_page": {
+   "to": "find_on_page",
+   "when": {
+    "next": {
+     "to": "find_next",
+     "fixed": {
+      "direction": "next"
+     }
+    }
+   }
+  },
+  "list_rows": {
+   "to": "rows",
+   "params": {
+    "op": "action",
+    "label": "rows",
+    "labels": "rows"
+   }
+  },
+  "drag": {
+   "to": "drag",
+   "params": {
+    "what": "item"
+   }
+  },
+  "dialog": {
+   "to": "dialog",
+   "values": {
+    "button": {
+     "ok": "OK",
+     "cancel": "Cancel",
+     "dont_save": "Don't Save",
+     "allow": "Allow",
+     "replace": "Replace",
+     "save": "Save"
+    }
+   }
+  },
+  "files": {
+   "to": "files",
+   "params": {
+    "op": "action"
+   },
+   "values": {
+    "op": {
+     "open_folder": "open_location"
+    }
+   },
+   "when": {
+    "op=open_folder": {
+     "params": {
+      "name": "location"
+     }
+    }
+   }
+  },
+  "clipboard": {
+   "to": "clipboard",
+   "params": {
+    "op": "action"
+   },
+   "values": {
+    "op": {
+     "copy_link": "copy"
+    }
+   }
+  },
+  "system": {
+   "to": "system",
+   "params": {
+    "op": "action",
+    "level": "value"
+   },
+   "values": {
+    "op": {
+     "volume_set": "set_volume"
+    }
+   }
+  },
+  "look": {
+   "to": "read_screen"
+  },
+  "widget_show": {
+   "to": "show_widget",
+   "params": {
+    "title": "widget"
+   }
+  },
+  "widget_close": {
+   "to": "close_widget",
+   "params": {
+    "title": "widget"
+   }
+  },
+  "widget_minimize": {
+   "to": "minimize_widget",
+   "params": {
+    "title": "widget"
+   }
+  },
+  "widget_restore": {
+   "to": "restore_widget",
+   "params": {
+    "title": "widget"
+   }
+  },
+  "widget_move": {
+   "to": "widget_to_desktop",
+   "params": {
+    "title": "widget",
+    "desktop": "n"
+   },
+   "when": {
+    "to=all": {
+     "fixed": {
+      "all_desktops": true
+     }
+    }
+   }
+  },
+  "widget_change": {
+   "to": "widget_ask",
+   "params": {
+    "title": "widget",
+    "change": "text"
+   },
+   "fixed": {
+    "send": true
+   }
+  },
+  "widget_scroll": {
+   "to": "scroll",
+   "params": {
+    "dir": "direction"
+   },
+   "fixed": {
+    "area": "widget:list"
+   }
+  },
+  "widget_click": {
+   "to": "click",
+   "params": {
+    "label": "target"
+   }
+  },
+  "scope": {
+   "to": "set_place",
+   "from_place": true
+  },
+  "stop": {
+   "to": "stop"
+  },
+  "go_on": {
+   "to": "none"
+  },
+  "ask": {
+   "to": "ask",
+   "params": {
+    "question": "about"
+   }
+  },
+  "no": {
+   "to": "no"
+  },
+  "yes": {
+   "to": "none"
+  },
+  "anton": {
+   "to": "none"
+  },
+  "confirm": {
+   "to": "confirm"
+  },
+  "refuse": {
+   "to": "refuse"
+  },
+  "none": {
+   "to": "none"
+  },
+  "open_view": {
+   "to": "open_view"
+  },
+  "context_menu": {
+   "to": "context_menu"
+  },
+  "name_lookup": {
+   "to": "name_lookup"
+  }
+ },
+ "step_macros_2_additions": {
+  "confirm": {
+   "params": {
+    "action": "quit|close_window|send|delete_message|rename|trash|empty_trash|close_tab",
+    "target": "string?",
+    "to": "string?",
+    "text": "string?",
+    "app": "string?",
+    "window": "string?",
+    "reason": "string?"
+   },
+   "means": "a destructive step asked first (rule 9); nothing destructive runs"
+  },
+  "refuse": {
+   "params": {
+    "reason": "secure_field|system_prompt"
+   },
+   "means": "never type secrets or answer system prompts"
+  },
+  "none": {
+   "params": {},
+   "means": "a fragment that isn't an instruction yet, or a filler after a finished action"
+  },
+  "open_view": {
+   "params": {
+    "view": "string",
+    "app": "string?"
+   },
+   "means": "an app's own view, e.g. Slack's Direct messages (\"messages\" while Slack is discussed)"
+  },
+  "context_menu": {
+   "params": {
+    "target": "string",
+    "item": "string"
+   },
+   "means": "right-click a thing and pick an item"
+  },
+  "name_lookup": {
+   "params": {
+    "heard": "string",
+    "prefix": "string?",
+    "app": "string?"
+   },
+   "means": "a heard name matching nothing visible or confirmed: open the switcher, type the first letter, read the suggestions, show the closest and ask in tandem"
+  }
+ }
+}

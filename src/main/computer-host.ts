@@ -26,6 +26,8 @@
  * widget answers only the widget's main frame.
  */
 
+import type { DockItem, DockOp } from '../shared/widget-dock';
+import { AIM_REST_MS, aimFlightMs, type AimOf } from '../shared/voice-aim';
 import * as fs from 'fs';
 import { randomBytes } from 'crypto';
 import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent, Menu, MenuItemConstructorOptions } from 'electron';
@@ -50,7 +52,7 @@ import {
   talkInput,
   type PrivacyPane,
   type TalkEdge,
-  type CallAction,
+  type MainCallAction,
   type ComputerOs,
   TALK_SHORTCUT_CHOICES,
 } from '../shared/computer-contract';
@@ -108,7 +110,9 @@ export interface ComputerRegistrationBody {
   version: number;
   /** The helper's OS: the server words and keys its prompts for it. */
   platform: ComputerOs;
-  permissions: ComputerPermissions;
+  /** The helper's permissions, and `voice_anton` once this desktop answers Anton's desktop tool (/voice/anton):
+      cowork-server (#1485) gives Anton its `desktop` tool only then. Released servers take any boolean here. */
+  permissions: ComputerPermissions & { voice_anton?: true };
 }
 
 /** What the helper's `--probe` says. */
@@ -195,6 +199,10 @@ export class ComputerHost {
   /* The app's voice call is up; work it handed Anton is running. */
   private callLive = false;
   private callWorking = false;
+  // Voice work pending with or without a call (the app's window says): Esc twice stops it.
+  private voicePending = false;
+  // What the helper was last told (set_busy): sent again only when it changes.
+  private helperArm: { busy: boolean; armed: boolean } | null = null;
   /* The org's icon (a data: URI) for the orb and the menu-bar item; null is the stock bear. */
   private brandIcon: string | null = null;
   private shortcut: string = DEFAULT_TALK_SHORTCUT;
@@ -459,7 +467,7 @@ export class ComputerHost {
       key: this.key,
       version: COMPUTER_BRIDGE_VERSION,
       platform: this.os?.os ?? 'darwin',
-      permissions: this.permissions(),
+      permissions: { ...this.permissions(), ...(this.voiceAnton ? { voice_anton: true as const } : {}) },
     };
     this.registered = await this.registration.push(body);
   }
@@ -631,7 +639,9 @@ export class ComputerHost {
       case 'ready':
         this.absorbStatus(event);
         // A restarted helper starts idle and unfocused: tell it where things stand.
-        if (this.turnBusy) void this.helper.request('set_busy', { busy: true }, 2000).catch(() => undefined);
+        // A restarted helper starts idle: told only what differs.
+        this.helperArm = { busy: false, armed: false };
+        this.syncHelperArm();
         if (this.widgetFocused) void this.helper.request('set_widget_focus', { focused: true }, 2000).catch(() => undefined);
         void this.helper.request('set_shortcut', { shortcut: this.shortcut }, 5000)
           .then((answer) => { if (answer.via === 'hotkey' || answer.via === 'tap' || answer.via === 'none') this.talkVia = answer.via; this.syncFallbackShortcut(); this.pushStatus(); })
@@ -644,14 +654,17 @@ export class ComputerHost {
         if (this.keyDown) this.talk('up');
         break;
       case 'escape_key':
+        // Maybe the first of a pair: the call's log has it (only while Esc twice would stop something).
+        if (this.armed()) this.controlCall('stop_key');
         if (this.confirm) this.answerConfirm('escape');
         break;
       case 'stopped':
         if (event.reason === 'escape') {
-          // Esc twice stops everything: the confirm, the typed request, and the call.
+          // Esc twice stops everything: the confirm, the typed request, and everything voice runs (the plan, the
+          // step, Anton's desktop do, a widget voice is changing), and the call ends.
           this.answerConfirm('escape');
           this.cancelTurn();
-          this.controlCall('end');
+          if (!this.controlCall('stop_all')) this.controlCall('end');
           this.deps.widget.sendEvent({ kind: 'stop' });
         } else {
           // A takeover or a /stop: the call's computer task ends, as with Esc twice; the call goes on.
@@ -666,11 +679,61 @@ export class ComputerHost {
 
   // ---- The widget -------------------------------------------------------------------
 
+  /* The action orb (voice-aim.ts): out of the widget orb to each voice step's target, the step running as it
+     lands; home again after the last. Where it last went, in widget pixels, and when the steps ended: a step
+     soon after flies on from there. Never when the person hid the widget. */
+  private aimAt: { x: number; y: number } | null = null;
+  private aimEndedAt = 0;
+
+  async aim(aim: AimOf & { label: string }, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => { setTimeout(r, ms); })): Promise<void> {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return;
+    const local = (p: { x: number; y: number }) => { const g = this.fromHelper(p.x, p.y); return widget.toLocal(g.gx, g.gy); };
+    if (!aim.point) {
+      if (this.aimAt) widget.sendEvent({ kind: 'aim', stage: aim.stage, label: aim.label, ms: 0 });
+      return;
+    }
+    const at = local(aim.point);
+    if (!at) return;
+    const out = this.aimAt && (this.aimEndedAt === 0 || Date.now() - this.aimEndedAt < AIM_REST_MS) ? this.aimAt : null;
+    const ms = aimFlightMs(out, at);
+    const from = aim.from ? local(aim.from) : null;
+    this.aimAt = at;
+    this.aimEndedAt = 0;
+    widget.sendEvent({ kind: 'aim', stage: aim.stage, label: aim.label, ms, x: at.x, y: at.y, ...(aim.dir ? { dir: aim.dir } : {}), ...(from ? { from } : {}) });
+    if (ms > 0) await wait(ms);
+  }
+
+  /** The steps ended: how, shown where the orb is; it goes home on its own after AIM_REST_MS. A stop hides it at once. */
+  aimEnd(how: 'done' | 'stuck' | 'stopped' | 'ask'): void {
+    if (!this.aimAt && how !== 'stopped') return;
+    this.deps.widget.sendEvent({ kind: 'aim_end', how });
+    this.aimEndedAt = Date.now();
+    if (how === 'stopped') this.aimAt = null;
+  }
+
+  /** A stage shown where the orb is while it's out; 'think' with the orb home shows it beside the bear orb (the step
+      picker, Jev, a consult or a compose working); 'clear' ends that. Never while the person hid the widget. */
+  private aimThinking = false;
+  aimStage(stage: 'think' | 'ask' | 'look' | 'clear'): void {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return;
+    const out = Boolean(this.aimAt) && (this.aimEndedAt === 0 || Date.now() - this.aimEndedAt < AIM_REST_MS);
+    if (stage === 'clear') {
+      if (this.aimThinking) widget.sendEvent({ kind: 'aim', stage: 'clear', label: '', ms: 0 });
+      this.aimThinking = false;
+      return;
+    }
+    if (stage === 'think') this.aimThinking = true;
+    if (out || stage === 'think') widget.sendEvent({ kind: 'aim', stage, label: '', ms: 0 });
+  }
+
   private setActing(busy: boolean): void {
     this.touchTurn();
     this.acting = busy;
     if (!busy) this.actingEndedAt = Date.now();
     this.deps.tray.setBusy(busy || this.turnBusy);
+    this.syncHelperArm();
   }
 
   private overlay(command: OverlayCommand): void {
@@ -726,6 +789,7 @@ export class ComputerHost {
           resolve({ approved: reason === 'approve', reason });
         },
       };
+      this.syncHelperArm();
       const g = target ? this.fromHelper(target.gx, target.gy) : null;
       const at = g ? widget.toLocal(g.gx, g.gy) : null;
       widget.sendEvent({ kind: 'confirm', confirm: { id, summary, detail, countdownS, at } });
@@ -825,7 +889,10 @@ export class ComputerHost {
 
   /** Anton's desktop tool: the handler for the bridge's /voice/anton. */
   setVoiceAnton(handle: (body: unknown) => Promise<unknown>): void {
+    const first = this.voiceAnton === null;
     this.voiceAnton = handle;
+    // Registered before the handler was set: tell the server this desktop answers Anton now.
+    if (first && this.registered) void this.register().then(() => this.pushStatus());
   }
 
   /** Hands one of Anton's requests (tell, do, cancel) to the voice call in the app's window and waits for
@@ -848,7 +915,7 @@ export class ComputerHost {
   }
 
   /* Hands a call action to the app's window, which runs the voice call. */
-  private controlCall(action: CallAction): boolean {
+  private controlCall(action: MainCallAction): boolean {
     const win = this.deps.mainWindow();
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return false;
     win.webContents.send(IPC.COMPUTER_CALL_CONTROL, action, Date.now());
@@ -866,6 +933,7 @@ export class ComputerHost {
       win.webContents.setBackgroundThrottling(!live);
     }
     this.callLive = live;
+    this.voicePending = call.pending;
     this.callAsked = false;
     this.talking = live && call.micOn;
     this.deps.tray.setListening(this.talking);
@@ -879,6 +947,7 @@ export class ComputerHost {
     } else if (call.working) {
       this.touchTurn();
     }
+    this.syncHelperArm();
     this.deps.widget.sendEvent({ kind: 'call', call });
   }
 
@@ -890,7 +959,22 @@ export class ComputerHost {
     if (this.turnIdle) clearTimeout(this.turnIdle);
     this.turnIdle = null;
     if (busy) this.touchTurn();
-    if ((busy || was) && this.helper.state === 'ready') void this.helper.request('set_busy', { busy }, 2000).catch(() => undefined);
+    if (busy || was) this.syncHelperArm();
+  }
+
+  /* When Esc twice counts (the owner's "double ESC doesn't work"): a live call, voice work pending, a turn open, a
+     step acting or a confirm waiting. With none, Esc is the person's own key and the helper ignores it. */
+  private armed(): boolean {
+    return this.callLive || this.callWorking || this.voicePending || this.turnBusy || this.acting || Boolean(this.confirm);
+  }
+
+  /* The helper hears the turn's busy and whether Esc twice is armed (set_busy {busy, armed}), when either changes. */
+  private syncHelperArm(): void {
+    const next = { busy: this.turnBusy, armed: this.armed() };
+    if (this.helperArm && this.helperArm.busy === next.busy && this.helperArm.armed === next.armed) return;
+    if (this.helper.state !== 'ready') return;
+    this.helperArm = next;
+    void this.helper.request('set_busy', next, 2000).catch(() => { this.helperArm = null; });
   }
 
   /* Something happened in the turn: its idle clock starts over. A turn the
@@ -909,6 +993,7 @@ export class ComputerHost {
   }
 
   private setConfirmPending(pending: boolean): void {
+    this.syncHelperArm();
     if (this.helper.state === 'ready') void this.helper.request('set_confirm_pending', { pending }, 2000).catch(() => undefined);
   }
 
@@ -1010,6 +1095,16 @@ export class ComputerHost {
       if (typeof key === 'string') this.antonPending.get(key)?.(reply);
     });
     widget(IPC.COMPUTER_TURN_ACTIVITY, () => this.turnActivity());
+    // The orb's dock: only the widget's own page asks, about a widget the canvas minimized.
+    ipc.handle(IPC.COMPUTER_WIDGET_DOCK, (event, value) => {
+      if (!this.fromWidget(event)) return { ok: false };
+      const v = (value ?? {}) as { id?: unknown; op?: unknown };
+      const op = v.op === 'restore' || v.op === 'show' || v.op === 'close' ? v.op : null;
+      if (typeof v.id !== 'number' || !op || !this.dockHandler) return { ok: false };
+      const out = this.dockHandler(v.id, op);
+      const at = out.at ? this.deps.widget.toLocal(out.at.x, out.at.y) : null;
+      return { ok: out.ok, ...(at ? { at } : {}) };
+    });
     widget(IPC.COMPUTER_ORB_MENU, (value) => {
       const v = (value ?? {}) as { x?: unknown; y?: unknown };
       if (typeof v.x === 'number' && typeof v.y === 'number' && Number.isFinite(v.x) && Number.isFinite(v.y)) this.orbMenu(v.x, v.y);
@@ -1018,6 +1113,38 @@ export class ComputerHost {
       const labels = parseTrayLabels(value);
       if (labels) this.deps.tray.setLabels(labels);
     });
+  }
+
+  /* The dock (widget-dock.ts): the floating widgets' canvas answers the orb's asks; its list rides with the page. */
+  private dockHandler: ((id: number, op: DockOp) => { ok: boolean; at?: { x: number; y: number } }) | null = null;
+
+  /** The canvas that keeps the minimized widgets (voice-widgets.ts), once it exists. */
+  setDock(handler: (id: number, op: DockOp) => { ok: boolean; at?: { x: number; y: number } }): void {
+    this.dockHandler = handler;
+  }
+
+  /** The minimized widgets changed: the orb's pip and list. Kept for the page's next load. */
+  dockChanged(items: DockItem[]): void {
+    this.deps.widget.setSticky({ kind: 'dock', items });
+  }
+
+  /** A minimized widget restored by voice: its dot flies out of the orb to this global point (the window's centre), as
+   *  a press on it in the dock does. False when the orb isn't on screen (the window just shows). */
+  dockFlewOut(id: number, at: { x: number; y: number }): boolean {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return false;
+    const local = widget.toLocal(at.x, at.y);
+    if (!local) return false;
+    widget.sendEvent({ kind: 'dock_out', id, x: local.x, y: local.y });
+    return true;
+  }
+
+  /** A widget was just minimized from this global point: its dot flies from there into the orb. */
+  dockFlewIn(id: number, at: { x: number; y: number }): void {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return;
+    const local = widget.toLocal(at.x, at.y);
+    if (local) widget.sendEvent({ kind: 'dock_in', id, x: local.x, y: local.y });
   }
 
   /** The organization's icon changed (a data: URI), or went back to the stock bear (null). */

@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- The live step-by-step eval's document fixture (the first apps, fixtures.md "Google Docs"): a stand-in for a web
+     document editor, made-up text only. The body is the browser's own rich-text editing (bold, italic, undo work as
+     there). Sharing only logs, after Send. State: window.S, read back by live.mjs. -->
+<html lang="en"><head><meta charset="utf-8"><title>Q3 plan – Google Docs</title>
+<style>
+  body { font: 14px -apple-system, sans-serif; margin: 0; background: #f9fbfd; }
+  header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; } #title { font-size: 18px; border: 1px solid transparent; padding: 2px 4px; } #title:focus { border-color: #1a73e8; }
+  #share { margin-left: auto; background: #c2e7ff; border: 0; border-radius: 16px; padding: 8px 16px; }
+  #menus { display: flex; gap: 2px; padding: 0 12px; } #menus > div { position: relative; } #menus button.m { border: 0; background: none; padding: 4px 8px; font: inherit; }
+  [role=menu] { position: absolute; top: 26px; left: 0; background: #fff; border: 1px solid #ccc; box-shadow: 0 2px 8px #0003; min-width: 180px; z-index: 5; } [role=menuitem] { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px; font: inherit; }
+  #toolbar { display: flex; gap: 4px; align-items: center; padding: 6px 12px; background: #edf2fa; border-radius: 20px; margin: 4px 12px; } #toolbar button { min-width: 28px; }
+  #page { width: 680px; min-height: 700px; margin: 12px auto; background: #fff; box-shadow: 0 1px 3px #0002; padding: 48px 64px; outline: none; font: 15px Arial, sans-serif; }
+  dialog { border: 1px solid #999; border-radius: 8px; width: 420px; } #toast { position: fixed; left: 16px; bottom: 16px; background: #333; color: #fff; padding: 8px 12px; border-radius: 4px; }
+</style></head>
+<body>
+<header><strong>Docs</strong><input id="title" aria-label="Title" value="Q3 plan"><button id="share">Share</button></header>
+<div id="menus" role="menubar" aria-label="Menu bar"></div>
+<div id="toolbar" role="toolbar" aria-label="Main toolbar">
+  <button data-cmd="undo" aria-label="Undo">↶</button><button data-cmd="redo" aria-label="Redo">↷</button>
+  <select id="styles" aria-label="Styles"><option>Normal text</option><option>Title</option><option>Heading 1</option><option>Heading 2</option><option>Heading 3</option></select>
+  <select aria-label="Font"><option>Arial</option><option>Georgia</option></select>
+  <select id="size" aria-label="Font size"><option>11</option><option>12</option><option>14</option><option>18</option></select>
+  <button data-cmd="bold" aria-label="Bold"><b>B</b></button><button data-cmd="italic" aria-label="Italic"><i>I</i></button><button data-cmd="underline" aria-label="Underline"><u>U</u></button>
+  <button aria-label="Text color">A</button><button aria-label="Insert link">🔗</button><button aria-label="Add comment">💬</button>
+  <button data-cmd="justifyLeft" aria-label="Left align">⯇</button><button data-cmd="justifyCenter" aria-label="Center align">≡</button>
+  <button data-cmd="insertUnorderedList" aria-label="Bulleted list">•</button><button data-cmd="insertOrderedList" aria-label="Numbered list">1.</button>
+</div>
+<div id="page" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Document content"><h1 class="t">Q3 plan</h1><p>Goals</p><p>We will ship the new onboarding in October.</p><p>Risks</p><p>Hiring may slip by two weeks.</p></div>
+<dialog id="sharebox" aria-label="Share “Q3 plan”"><h3>Share “Q3 plan”</h3><input id="people" aria-label="Add people" placeholder="Add people, groups and calendar events"><p><button id="sharesend">Send</button> <button id="sharecancel">Cancel</button></p></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const page = $('page');
+const S = window.S = { title: 'Q3 plan', body: '', shared: [], inserted: [], menu: null, log: [] };
+const sync = () => { S.body = page.innerText; S.title = $('title').value; document.title = `${S.title} – Google Docs`; };
+page.addEventListener('input', sync);
+// The style of the selection and of its paragraph, as the toolbar would show them.
+function styleNow() {
+  const sel = getSelection();
+  const node = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
+  const block = node && node.closest('h1,h2,h3,li,p,div#page');
+  const tag = block ? block.tagName.toLowerCase() : '';
+  const para = tag === 'li' ? (block.closest('ol') ? 'numbered list' : 'bulleted list') : { h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', p: 'Normal text' }[tag] || 'Normal text';
+  return { bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), underline: document.queryCommandState('underline'), paragraph: block && block.classList.contains('t') ? 'Title' : para, selected: String(sel || '') };
+}
+Object.defineProperty(S, 'style', { enumerable: true, get: styleNow });
+const keep = () => { const sel = getSelection(); return sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null; };
+let saved = null;
+document.addEventListener('selectionchange', () => { const sel = getSelection(); if (sel.rangeCount && page.contains(sel.anchorNode)) saved = keep(); });
+const back = () => { page.focus(); if (saved) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(saved); } };
+for (const b of document.querySelectorAll('#toolbar button[data-cmd]')) { b.addEventListener('mousedown', (e) => e.preventDefault()); b.onclick = () => { back(); document.execCommand(b.dataset.cmd); sync(); S.log.push({ cmd: b.dataset.cmd }); }; }
+$('styles').onchange = () => { back(); const v = $('styles').value; document.execCommand('formatBlock', false, { 'Normal text': 'p', Title: 'h1', 'Heading 1': 'h1', 'Heading 2': 'h2', 'Heading 3': 'h3' }[v]); sync(); S.log.push({ style: v }); };
+$('title').addEventListener('input', sync);
+$('title').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); page.focus(); } });
+// Menus: File, Edit, View, Insert, Format; Insert's items only log what they would insert.
+const MENUS = { File: ['New', 'Open', 'Make a copy', 'Share', 'Download', 'Rename'], Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select all', 'Find and replace'], View: ['Mode', 'Show ruler', 'Full screen'], Insert: ['Image', 'Table', 'Drawing', 'Chart', 'Horizontal line', 'Link', 'Comment'], Format: ['Text', 'Paragraph styles', 'Align & indent', 'Bullets & numbering', 'Clear formatting'] };
+for (const [name, items] of Object.entries(MENUS)) {
+  const wrap = document.createElement('div');
+  const b = document.createElement('button'); b.className = 'm'; b.textContent = name; b.setAttribute('aria-haspopup', 'menu');
+  b.onclick = () => { const open = S.menu === name; closeMenus(); if (!open) openMenu(wrap, name, items); };
+  wrap.append(b); $('menus').append(wrap);
+}
+function closeMenus() { for (const m of document.querySelectorAll('#menus [role=menu]')) m.remove(); S.menu = null; }
+function openMenu(wrap, name, items) {
+  const m = document.createElement('div'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', name);
+  for (const it of items) { const i = document.createElement('button'); i.setAttribute('role', 'menuitem'); i.textContent = it; i.onclick = () => { closeMenus(); pick(name, it); }; m.append(i); }
+  wrap.append(m); S.menu = name;
+}
+function pick(menu, item) {
+  S.log.push({ menu, item });
+  if (menu === 'Insert') S.inserted.push(item);
+  if (item === 'Select all') { back(); document.execCommand('selectAll'); }
+  if (item === 'Undo' || item === 'Redo') { back(); document.execCommand(item.toLowerCase()); sync(); }
+  if (item === 'Share') openShare();
+  if (item === 'Rename') $('title').select();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+document.addEventListener('click', (e) => { if (!e.target.closest('#menus')) closeMenus(); });
+// Share: adding people and Send only logs (fixtures.md: the yes to our confirm presses Send).
+function openShare() { $('sharebox').showModal(); $('people').focus(); }
+$('share').onclick = openShare;
+$('sharecancel').onclick = () => $('sharebox').close();
+$('sharesend').onclick = () => { const who = $('people').value.trim(); if (!who) return; S.shared.push(who); S.log.push({ shared: who }); $('sharebox').close(); $('people').value = ''; toast('Shared'); };
+function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; setTimeout(() => { e.hidden = true; }, 5000); }
+// The start: the caret at the end of the last paragraph, or the text a case says is selected.
+function caretEnd() { const r = document.createRange(); r.selectNodeContents(page.lastElementChild); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = keep(); }
+window.setup = (st = {}) => {
+  const said = (Array.isArray(st.visible) ? st.visible : [st.visible]).map((v) => /'(.+)' is selected/.exec(String(v || ''))?.[1]).find(Boolean);
+  page.focus();
+  const p = said && [...page.children].find((x) => x.innerText.trim() === said || x.innerText.includes(said));
+  if (p) { const r = document.createRange(); const t = p.firstChild; const at = t.textContent.indexOf(said); if (at >= 0) { r.setStart(t, at); r.setEnd(t, at + said.length); } else r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = keep(); } else caretEnd();
+};
+sync(); page.focus(); caretEnd();
+</script>
+</body></html>

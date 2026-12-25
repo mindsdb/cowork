@@ -15,6 +15,7 @@ const control = vi.hoisted(() => ({
   cancelTurn: vi.fn(),
   callControl: vi.fn(),
   setVoiceAvailable: vi.fn(),
+  dock: vi.fn(async () => ({ ok: true })),
 }));
 const status = vi.hoisted(() => ({ value: { voice_available: false } }));
 
@@ -69,17 +70,24 @@ describe('the widget\'s voice is the app\'s call', () => {
     await vi.waitFor(() => expect(control.onTalk).toHaveBeenCalledTimes(2));
     // Main hears that voice is available, so its talk key starts the call.
     expect(control.setVoiceAvailable).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector('.cw-orb').getAttribute('data-call')).toBe('off');
     act(() => talk('down'));
     act(() => talk('up'));
     // Main handed the call its start on the key's down edge: the widget sends nothing.
     expect(control.callControl).not.toHaveBeenCalled();
     expect(screen.getByText('Connecting')).toBeInTheDocument();
     expect(screen.queryByText('Thinking')).not.toBeInTheDocument();
-    const call = { phase: 'starting', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+    const call = { phase: 'starting', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
     act(() => send({ kind: 'call', call }));
     expect(screen.getByText('Connecting')).toBeInTheDocument();
+    // The ring boots as the call starts; with no call the orb had no border, ring or shadow (data-call off).
+    const orb = document.querySelector('.cw-orb');
+    expect(orb.getAttribute('data-call')).toBe('on');
+    expect(orb.querySelector('.cw-boot')).not.toBeNull();
     act(() => send({ kind: 'call', call: { ...call, phase: 'live' } }));
     expect(screen.getByText('Listening')).toBeInTheDocument();
+    // Live before the dashes gathered: they fuse at once.
+    expect(orb.getAttribute('data-boot')).toBe('quick');
     fireEvent.click(screen.getByRole('button', { name: 'End call' }));
     expect(control.callControl).toHaveBeenLastCalledWith('end');
     control.onTalk.mockImplementation(() => () => {});
@@ -90,7 +98,7 @@ describe('the widget\'s voice is the app\'s call', () => {
     let send = () => {};
     control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
     render(<ComputerWidget />);
-    const call = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0.2, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+    const call = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0.2, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
     act(() => send({ kind: 'call', call }));
     expect(screen.queryByRole('button', { name: 'Stop task' })).not.toBeInTheDocument();
     // One bubble, the wave and the controls; the status is its caption, outside it, so it never resizes it.
@@ -134,7 +142,7 @@ describe('the widget\'s voice is the app\'s call', () => {
 });
 
 describe('messages go away on their own (ENG-5770 owner feedback)', () => {
-  const call = { phase: 'live', micOn: false, handsFree: true, agentSpeaking: false, working: true, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+  const call = { phase: 'live', micOn: false, handsFree: true, agentSpeaking: false, working: true, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
   const task = (status, extra = {}) => ({ status, action: '', target: '', note: '', ...extra });
   let send = () => {};
   beforeEach(() => {
@@ -294,5 +302,128 @@ describe('the orb', () => {
     fireEvent.pointerUp(orb, { pointerId: 2, clientX: 102, clientY: 101 });
     fireEvent.click(orb);
     expect(screen.getByRole('textbox', { name: 'Request' })).toBeInTheDocument();
+  });
+});
+
+// The owner's dock: minimized widgets in the orb, a pip counting them, their list on hover.
+describe('the dock of minimized widgets', () => {
+  const items = [{ id: 7, title: 'ACME · 2-WEEK // COMPILING', status: 'compiling', steps: 3 }, { id: 9, title: 'Weekly numbers', status: 'ready', steps: 0 }];
+  const mount = () => {
+    let send = () => {};
+    control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
+    render(<ComputerWidget />);
+    control.onWidgetEvent.mockImplementation(() => () => {});
+    return (e) => act(() => send(e));
+  };
+  it('the orb counts them; hovering it lists them, each a button, with a close button', () => {
+    const send = mount();
+    const orb = screen.getByRole('button', { name: /Type a request/ });
+    expect(orb.getAttribute('aria-expanded')).toBeNull();
+    send({ kind: 'dock', items });
+    expect(orb.querySelector('.cw-pip')).toHaveTextContent('2');
+    expect(orb).toHaveAccessibleName(/2 minimized widgets/);
+    expect(orb.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.pointerEnter(orb);
+    expect(orb.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Restore ACME · 2-WEEK (compiling)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore Weekly numbers (ready)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Close / })).toHaveLength(2);
+    // A generating one has its mini bar.
+    expect(document.querySelectorAll('.cw-dock-bar')).toHaveLength(1);
+  });
+  it('closes 300 ms after the pointer leaves, stays while it is over the panel, and on Escape', () => {
+    vi.useFakeTimers();
+    const send = mount();
+    send({ kind: 'dock', items });
+    const orb = screen.getByRole('button', { name: /Type a request/ });
+    fireEvent.pointerEnter(orb);
+    fireEvent.pointerLeave(orb);
+    act(() => { vi.advanceTimersByTime(200); });
+    fireEvent.pointerEnter(document.querySelector('.cw-dock'));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(document.querySelector('.cw-dock')).not.toBeNull();
+    fireEvent.pointerLeave(document.querySelector('.cw-dock'));
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(document.querySelector('.cw-dock')).toBeNull();
+    fireEvent.focus(orb);
+    expect(document.querySelector('.cw-dock')).not.toBeNull();
+    fireEvent.keyDown(orb, { key: 'Escape' });
+    expect(document.querySelector('.cw-dock')).toBeNull();
+    // Escape from one of its buttons closes it too.
+    fireEvent.focus(orb);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Close Weekly numbers' }), { key: 'Escape' });
+    expect(document.querySelector('.cw-dock')).toBeNull();
+    vi.useRealTimers();
+  });
+  it('restores one (its spot, then shown), and closes one; with nothing minimized there is no pip and no list', async () => {
+    const mm = vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    control.dock.mockClear();
+    control.dock.mockImplementation(async (_id, op) => (op === 'restore' ? { ok: true, at: { x: 300, y: 200 } } : { ok: true }));
+    const send = mount();
+    send({ kind: 'dock', items });
+    const orb = screen.getByRole('button', { name: /Type a request/ });
+    fireEvent.pointerEnter(orb);
+    await userEvent.click(screen.getByRole('button', { name: 'Restore Weekly numbers (ready)' }));
+    // Reduced motion: no flight, straight to shown.
+    await vi.waitFor(() => expect(control.dock).toHaveBeenCalledWith(9, 'show'));
+    expect(control.dock.mock.calls.map((c) => c[1])).toEqual(['restore', 'show']);
+    fireEvent.pointerEnter(orb);
+    await userEvent.click(screen.getByRole('button', { name: 'Close ACME · 2-WEEK' }));
+    expect(control.dock).toHaveBeenCalledWith(7, 'close');
+    send({ kind: 'dock', items: [] });
+    expect(orb.querySelector('.cw-pip')).toBeNull();
+    expect(document.querySelector('.cw-dock')).toBeNull();
+    mm.mockRestore();
+  });
+  it('a widget minimized: its dot flies into the orb, which takes it in with a ripple', () => {
+    const frames = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const send = mount();
+    send({ kind: 'dock_in', id: 7, x: 200, y: 150 });
+    const run = (t) => { now.mockReturnValue(t); const due = frames.splice(0); due.forEach((f) => f(t)); };
+    act(() => { run(100); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(1);
+    act(() => { run(5000); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Type a request/ }).classList.contains('is-absorbing')).toBe(true);
+    raf.mockRestore();
+    now.mockRestore();
+  });
+  it('a widget restored by voice: its dot flies out of the orb to the window\'s spot', () => {
+    const frames = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const send = mount();
+    send({ kind: 'dock_out', id: 7, x: 200, y: 150 });
+    const run = (t) => { now.mockReturnValue(t); const due = frames.splice(0); due.forEach((f) => f(t)); };
+    act(() => { run(100); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(1);
+    act(() => { run(5000); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(0);
+    raf.mockRestore();
+    now.mockRestore();
+  });
+});
+
+// The action orb (the owner's design): the bear orb stays home; a smaller orb flies to the step, and to Anton's preview.
+describe('the action orb in the widget', () => {
+  it("main's aim shows it at the target; a preview flies it, never the bear orb; a stop hides it", () => {
+    const mm = vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    let send = () => {};
+    control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
+    render(<ComputerWidget />);
+    control.onWidgetEvent.mockImplementation(() => () => {});
+    act(() => send({ kind: 'aim', stage: 'click', label: 'Bold', ms: 550, x: 120, y: 80 }));
+    return vi.waitFor(() => expect(document.querySelector('.cw-action')?.getAttribute('data-action')).toBe('click')).then(() => {
+      act(() => send({ kind: 'aim_end', how: 'stopped' }));
+      expect(document.querySelector('.cw-action')).toBeNull();
+      act(() => send({ kind: 'preview', x: 200, y: 90, label: 'Weekly numbers' }));
+      return vi.waitFor(() => expect(document.querySelector('.cw-action-label')?.textContent).toBe('Weekly numbers'));
+    }).then(() => {
+      // The bear orb stayed home.
+      expect(document.querySelector('.cw-shell').classList.contains('is-away')).toBe(false);
+      mm.mockRestore();
+    });
   });
 });
