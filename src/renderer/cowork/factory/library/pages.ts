@@ -166,6 +166,8 @@ export interface PageDetail extends PageSummary {
   version: number;
   body_markdown: string;
   file_state: PageFileState;
+  // A regular image's file stamp, opaque to the viewer. Older sidecars supply only the date.
+  image_revision?: string;
   watcher_stopped?: WatcherStopped | null;
 }
 
@@ -496,10 +498,9 @@ export async function readListedPage(page: PageSummary, signal: AbortSignal): Pr
 
 /* The project's page a relative link names, read. The page whose id the
    file's name carries comes first when it sits at exactly the link's path.
-   Otherwise the link opens the page the project lists there (pageIdAt):
-   from `listed`, the project's listed and reminded pages as its Library
-   list last read them, else from a read of that list, as when `listed` is
-   missing, holds no page there, or names a page gone since. Reminded pages
+   Otherwise only an exact path in `listed` can answer the link. Its rows
+   can include a reminded file and omit its sibling in another case, so
+   the sidecar resolves other spellings on the folder's volume. Reminded pages
    count, since a link still opens one. The page the id names opens last,
    when the list holds no page there and its path shares the link's folded
    key. The sidecar takes an id from a file's name only at a path Cowork
@@ -513,24 +514,25 @@ export async function readRelativeLinkPage(
 ): Promise<PageDetail | null> {
   const named = target.id ? await readPage(target.id, signal, projectId) : null;
   if (named?.path === target.path) return named;
-  async function readListedAt(pages: readonly PageSummary[]): Promise<PageDetail | null> {
-    const id = pageIdAt(pages, target.path);
-    const page = !id ? null : id === named?.page_id ? named : await readListed(id);
-    return page && samePagePath(page.path, target.path) ? page : null;
-  }
   /* A refused first read names the page the link found, so the caller can
      open that page in a tab that says why (RefusedLinkPage). */
   async function readListed(id: string): Promise<PageDetail | null> {
+    if (id === named?.page_id) return named;
     try {
       return await readPage(id, signal, projectId);
     } catch (error) {
       throw firstReadRefusal(error) ? new RefusedLinkPage(id, error) : error;
     }
   }
-  /* The list leaves the folder group's pages out, so a link reads the one
-     page at its path (`path`), as the folder's volume compares names. */
-  const page = (listed && await readListedAt(listed)) || await readListedAt(await readPagesAt(projectId, target.path, signal));
-  return page ?? (named && samePagePath(named.path, target.path) ? named : null);
+  const exact = listed?.find(row => row.path === target.path);
+  if (exact) {
+    const page = await readListed(exact.page_id);
+    if (page?.path === target.path) return page;
+  }
+  const id = pageIdAt(await readPagesAt(projectId, target.path, signal), target.path);
+  const page = id ? await readListed(id) : null;
+  if (page && samePagePath(page.path, target.path)) return page;
+  return named && samePagePath(named.path, target.path) ? named : null;
 }
 
 /* The project's listed pages and its archived pages, in one read, without

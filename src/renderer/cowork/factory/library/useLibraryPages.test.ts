@@ -2,8 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { folderLevelAnswer } from './folderTreeFixtures';
-import { LibraryHttpError, type ListedFileKind, type PageSummary } from './pages';
-import { useDraftPruning } from './useDraftPruning';
+import { isFolderTreePage, LibraryHttpError, type ListedFileKind, type PageSummary } from './pages';
 import { useLibraryPages } from './useLibraryPages';
 
 vi.mock('../../api', async importOriginal => ({
@@ -201,14 +200,14 @@ it("counts each page's tray_send.changed frames, and reads the list again for th
    whose level reads each wait until the test answers them, in the order
    they started, from `pages`. A page's own read answers at once. */
 function treeSidecar(pages: PageSummary[]) {
-  const state = { levels: [] as { dir: string; kind: string | null; after: string | null; answer: () => void }[] };
+  const state = { pages, levels: [] as { dir: string; kind: string | null; after: string | null; answer: () => void }[] };
   vi.mocked(authFetch).mockImplementation(async url => {
     const { pathname, searchParams } = new URL(url);
     if (pathname.endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
-    if (pathname.endsWith('/library/pages')) return json({ pages: [] });
-    const level = folderLevelAnswer(pages, url);
+    if (pathname.endsWith('/library/pages')) return json({ pages: state.pages.filter(row => !isFolderTreePage(row)) });
+    const level = folderLevelAnswer(state.pages, url);
     if (!level) {
-      const own = pages.find(row => pathname.endsWith('/library/pages/' + row.page_id));
+      const own = state.pages.find(row => !row.trashed_at && pathname.endsWith('/library/pages/' + row.page_id));
       return own ? json(own) : json({}, 404);
     }
     return new Promise<Response>(resolve => {
@@ -370,16 +369,125 @@ it('drops an opened folder\'s part and a next part that land after the kind chan
   expect(state.levels).toEqual([]);
 });
 
-it('keeps an unopened folder\'s draft when the folder group turns to images and the folder holds none', async () => {
+function storedDraft() {
   localStorage.clear();
   const draft = 'cowork:library-page-draft:n1:1';
   localStorage.setItem(draft, JSON.stringify({ v: 1, text: 'Unsaved', separator: '\n', bom: false, savedAt: 1, listedIn: 'auth' }));
+  return draft;
+}
+
+it.each(['list first', 'restore first', 'failed restore'])('keeps the last folder note’s draft through an Images refresh and Restore (%s)', async order => {
+  const draft = storedDraft();
+  const note = folderSource('n1', 'one.md');
+  const { state, result, rerender } = await kindList([{ ...note, trashed_at: inTrash.trashed_at }]);
+  expect(ids(result.current.trash)).toEqual(['n1']);
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  let finish!: () => void;
+  const restoring = new Promise<void>(resolve => { finish = resolve; });
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).pathname.endsWith('/pages/n1/restore')) return serve(url, options);
+    await restoring;
+    if (order === 'failed restore') return json({}, 500);
+    state.pages = [note];
+    return new Response(null, { status: 204 });
+  });
+  rerender({ kind: 'image' });
+  await waitFor(() => expect(asked(state)).toEqual([['image', '', null]]));
+  let move!: Promise<unknown>;
+  act(() => { move = result.current.move('n1', 'listed').catch((error: unknown) => error); });
+  expect(result.current.trash).toEqual([]);
+  async function finishRestore() {
+    await act(async () => {
+      finish();
+      const failure = await move;
+      if (order === 'failed restore') expect(failure).toBeInstanceOf(LibraryHttpError);
+      else expect(failure).toBeUndefined();
+    });
+  }
+  if (order === 'restore first') await finishRestore();
+  await answerLevels(state);
+  expect(result.current.folder?.total).toBe(0);
+  expect(result.current.treePages).toEqual([]);
+  expect(localStorage.getItem(draft)).not.toBeNull();
+  if (order !== 'restore first') await finishRestore();
+  await waitFor(() => expect(state.levels).toHaveLength(1));
+  await answerLevels(state);
+  expect(result.current.folder?.total).toBe(order === 'failed restore' ? 0 : 1);
+  expect(ids(result.current.trash)).toEqual(order === 'failed restore' ? ['n1'] : []);
+  expect(localStorage.getItem(draft)).not.toBeNull();
+  localStorage.clear();
+});
+
+it.each([
+  ['before Archived loads', false],
+  ['after Restore', false],
+  ['after Restore', true],
+] as const)('forgets a draft check that answers 404 %s (another listed note: %s)', async (when, another) => {
+  const draft = storedDraft();
+  const note = folderSource('n1', 'one.md');
+  const listed = another ? [folderSource('n2', 'two.md')] : [];
+  const state = treeSidecar([note, ...listed]);
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  let checks = 0;
+  let missing!: () => void;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/pages/n1') && ++checks === 1) {
+      return new Promise<Response>(resolve => { missing = () => resolve(json({}, 404)); });
+    }
+    if (pathname.endsWith('/pages/n1/restore')) {
+      state.pages = [note, ...listed];
+      return new Response(null, { status: 204 });
+    }
+    return serve(url, options);
+  });
+  const { result } = renderHook(() => useLibraryPages('auth', true, undefined, 'image'));
+  async function readImages() {
+    await waitFor(() => expect(state.levels).toHaveLength(1));
+    await answerLevels(state);
+    expect(result.current.treePages).toEqual([]);
+  }
+  await readImages();
+  expect(checks).toBe(1);
+  /* Another window archived the note as its draft check reached the
+     sidecar. Its 404 can arrive after this window has restored the note. */
+  state.pages = [{ ...note, trashed_at: inTrash.trashed_at }, ...listed];
+  if (when === 'before Archived loads') await act(async () => missing());
+  act(() => result.current.invalidate());
+  await readImages();
+  expect(ids(result.current.trash)).toEqual(['n1']);
+  expect(result.current.folder?.total).toBe(listed.length);
+  await act(async () => { await result.current.move('n1', 'listed'); });
+  await readImages();
+  expect(result.current.folder?.total).toBe(listed.length + 1);
+  if (when === 'after Restore') await act(async () => missing());
+  act(() => result.current.invalidate());
+  await readImages();
+  expect(checks).toBe(2);
+  expect(localStorage.getItem(draft)).not.toBeNull();
+  localStorage.clear();
+});
+
+it('waits for a read started after Restore to drop a missing note’s draft', async () => {
+  const draft = storedDraft();
+  const state = sidecar();
+  const { result } = renderHook(() => useLibraryPages('auth', true));
+  await answer(state, 1, [{ ...folderSource('n1', 'one.md'), trashed_at: inTrash.trashed_at }]);
+  act(() => result.current.invalidate());
+  await waitFor(() => expect(state.reads).toHaveLength(2));
+  // Restore answers 404. Only the next read can confirm the note is gone.
+  await act(async () => { await result.current.move('n1', 'listed'); });
+  await answer(state, 2, []);
+  expect(localStorage.getItem(draft)).not.toBeNull();
+  await answer(state, 3, []);
+  expect(localStorage.getItem(draft)).toBeNull();
+});
+
+it('keeps an unopened folder\'s draft when the folder group turns to images and the folder holds none', async () => {
+  const draft = storedDraft();
   const state = treeSidecar([folderSource('n1', 'a/one.md')]);
-  const { result, rerender } = renderHook(({ kind }: { kind: ListedFileKind }) => {
-    const list = useLibraryPages('auth', true, undefined, kind);
-    useDraftPruning('auth', list.listRead, [list.pages, list.trash, list.waiting, list.treePages], (list.folder?.total ?? 0) > 0);
-    return list;
-  }, { initialProps: { kind: 'source' } });
+  const { result, rerender } = renderHook(({ kind }: { kind: ListedFileKind }) => useLibraryPages('auth', true, undefined, kind),
+    { initialProps: { kind: 'source' } });
   await waitFor(() => expect(state.levels).toHaveLength(1));
   await answerLevels(state);
   await waitFor(() => expect(result.current.folder?.total).toBe(1));

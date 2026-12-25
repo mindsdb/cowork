@@ -239,6 +239,8 @@ export interface FactoryAgentHit extends SearchRecord {
 export interface FactoryPageHit extends SearchRecord {
   readonly type: 'page';
   readonly kind: string;
+  /** An image's path relative to its Library folder. Older sidecars omit it. */
+  readonly path?: string;
   readonly writer: FlowAgent | null;
   readonly writer_name?: string | null;
   readonly writer_is_user?: boolean;

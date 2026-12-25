@@ -33,10 +33,9 @@ describe('WorkKindChip', () => {
     expect(screen.getByText(`Kind: ${WORK_KIND_NAMES[kind]}`)).toHaveClass('sr-only');
   });
 
-  it('gives each of the thirteen kinds of work and the six Library kinds its own icon', () => {
+  it('gives each kind of work and each Library group its own icon', () => {
     const icons = [...WORK_KINDS.map(kind => WORK_KIND_ICONS[kind]), ...groups.map(group => LIBRARY_KIND_ICONS[group])];
-    expect(icons).toHaveLength(19);
-    expect(new Set(icons).size).toBe(19);
+    expect(new Set(icons).size).toBe(WORK_KINDS.length + groups.length);
   });
 });
 

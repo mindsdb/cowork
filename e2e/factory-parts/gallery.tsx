@@ -4,12 +4,12 @@ import React from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Bot, GitPullRequest, Terminal } from 'lucide-react';
 import { WORK_KINDS } from '../../src/shared/factory-contract';
+import { groups } from '../../src/renderer/cowork/factory/library/pages';
 import {
   AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, LibraryKindChip, PartTime, PillsRow, PropertyChip,
   StateDot, UltracodeChip, useGroupFolds, ViewPill, WorkKindChip, type DotState, type PartTimeKind,
 } from '../../src/renderer/cowork/factory/parts';
 
-const LIBRARY_GROUPS = ['findings', 'plans', 'answers', 'projectNotes', 'sources', 'images'] as const;
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 const STATES: readonly [DotState, string][] = [
   ['needs_you', 'Needs you'], ['working', 'Working'], ['idle', 'Idle'], ['done', 'Done'], ['stopped', 'Stopped'], ['failed', 'Failed'],
@@ -84,7 +84,7 @@ export function Gallery() {
       </Section>
       <Section id="kinds" title="Kinds of work and Library kinds">
         <div style={wrap}>{WORK_KINDS.map(kind => <WorkKindChip key={kind} kind={kind} />)}</div>
-        <div style={{ ...wrap, marginTop: 8 }}>{LIBRARY_GROUPS.map(group => <LibraryKindChip key={group} group={group} />)}</div>
+        <div style={{ ...wrap, marginTop: 8 }}>{groups.map(group => <LibraryKindChip key={group} group={group} />)}</div>
       </Section>
       <Section id="chips" title="Property, tinted and access chips">
         <div style={wrap}>

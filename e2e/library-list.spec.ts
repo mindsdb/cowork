@@ -322,9 +322,12 @@ test('the Images pill lists the image files in their folders, each row drawn as 
   expect((await box(image.locator('.factory-library-row__book'))).width).toBe(14);
   await expect(image.locator('.factory-library-row__title')).toHaveCSS('font-weight', '400');
   // The files follow their folder's bar in the board's order, newest change first, and the root's own image comes last.
-  await expect(group.locator('.factory-library-row__title')).toHaveText([
-    'export-timeout-trace.png', 'login-empty-cookie.png', /^(login-flake-runs\.gif|sync-retries\.jpg)$/,
-    /^(login-flake-runs\.gif|sync-retries\.jpg)$/, 'northwind-overview.png',
+  const titles = group.locator('.factory-library-row__title');
+  await expect.poll(async () => {
+    const names = await titles.allTextContents();
+    return [...names.slice(0, 2), ...names.slice(2, 4).sort(), ...names.slice(4)];
+  }).toEqual([
+    'export-timeout-trace.png', 'login-empty-cookie.png', 'login-flake-runs.gif', 'sync-retries.jpg', 'northwind-overview.png',
   ]);
 });
 

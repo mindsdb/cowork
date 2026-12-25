@@ -81,10 +81,9 @@ export function namesMarkdownFile(path: string): boolean {
    other. So it is never a page's own key. The sidecar keys the pages of a
    project's own Library folder by how that folder's volume compares names,
    so on a volume that tells case apart, `Both.md` and `both.md` are two pages
-   that share this key. The desktop therefore resolves a link by its exact
-   path first, and by this key only to pick the one page that matches it
-   (pageIdAt in pages.ts), so a link to `Strasse.md` in a folder that holds
-   only `Straße.md` opens that page. */
+   that share this key. Only an exact path in the desktop's partial list
+   can resolve a link. For other spellings, pageIdAt in pages.ts uses
+   this key on the pages the sidecar returns for the path. */
 export function pagePathKey(path: string): string {
   return path.split('/')
     .map(part => Array.from(part.normalize('NFD'), foldCharacter).join('').normalize('NFC'))

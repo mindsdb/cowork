@@ -13,6 +13,7 @@ import {
   storeProjectImage, uploadPastedImage, type PageImageUploadResult, type ProjectImageResult,
 } from './imageIntake';
 import { usePageImages } from './usePageImages';
+import { namesPageFile, relativePageTarget } from './relativePage';
 import { STATE_ANSWERS, type TrayRowAnswer } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_FOLDER_TREE_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
@@ -78,7 +79,7 @@ const LIST_ITEM_FIELDS = {
   is_findings_document: true, trashed_at: true, file_missing: true, file_link: true, file_origin: true, remind_later: true, delete_keeps_file: true,
   linear_sync: true,
 } satisfies Partial<Record<keyof PageSummary, true>>;
-const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
+const DETAIL_FIELDS = { file_state: true, watcher_stopped: true, image_revision: true } satisfies Partial<Record<keyof PageDetail, true>>;
 /* A stored pasted image, the image upload's answer. */
 const PASTED_IMAGE_FIELDS = { path: true, link: true, size: true, media_type: true } satisfies Record<keyof PastedImage, true>;
 /* A stored project image, the project image upload's answer. */
@@ -124,6 +125,7 @@ interface SidecarContract {
     node_fields: string[];
     routes: [string, string][];
     level_kinds: string[];
+    image_suffixes: string[];
     level_params: string[];
     list_params: string[];
   };
@@ -395,6 +397,7 @@ print(json.dumps({
             for route in routes.folder_tree_router.routes if isinstance(route, APIRoute) for method in route.methods
         ),
         "level_kinds": sorted(typing.get_args(typing.get_type_hints(routes.read_library_folder_level)["kind"])),
+        "image_suffixes": contracts._IMAGE_SUFFIXES,
         "level_params": sorted(
             p.alias for route in routes.folder_tree_router.routes if isinstance(route, APIRoute) for p in route.dependant.query_params
         ),
@@ -543,6 +546,21 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.file_origins).toEqual([...PAGE_FILE_ORIGINS].sort());
   expect(contract.file_restore_fields).toEqual(Object.keys(FILE_RESTORE_FIELDS).sort());
   expect(contract.archived_delete_fields).toEqual(Object.keys(ARCHIVED_DELETE_FIELDS).sort());
+}, 30_000);
+
+it.skipIf(!sidecar)('opens relative links to every image suffix the paired sidecar lists', () => {
+  const suffixes = readContract().folder_tree.image_suffixes;
+  expect(suffixes.length).toBeGreaterThan(0);
+  for (const suffix of suffixes) {
+    for (const name of [`shot${suffix}`, `shot${suffix.toUpperCase()}`]) {
+      expect(namesPageFile(name)).toBe(true);
+      expect(relativePageTarget('notes/page.md', name)).toEqual({ id: null, path: `notes/${name}` });
+    }
+  }
+  for (const name of ['shot.svg', 'shot.avif', 'shot.bmp', 'shot.pdf']) {
+    expect(namesPageFile(name)).toBe(false);
+    expect(relativePageTarget('notes/page.md', name)).toBeNull();
+  }
 }, 30_000);
 
 /* The tray's writer menu reads a working writer with an open ask of these

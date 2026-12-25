@@ -5671,6 +5671,8 @@ const searchHits = [
     harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', state: 'working', group: 'working' },
   { ...searchProject, type: 'page', id: 'pg_12', title: 'Login flake findings', kind: 'findings', writer: 'build', writer_name: 'Build 2', writer_is_user: false,
     work_item_title: 'Fix the login flake' },
+  { ...searchProject, type: 'page', id: 'pg_13', title: 'login.png', kind: 'image', path: 'screens/login.png',
+    writer: null, writer_name: null, writer_is_user: false, work_item_title: null },
   { ...searchProject, type: 'message', id: 'mail_12', title: 'Login flake fixture', sender_id: 'session-12',
     sender_name: 'start-12', recipient_name: 'user', recipient_fallback: null, work_item_title: 'Fix the login flake',
     created_at: searchTimestamp },
@@ -5694,7 +5696,7 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
     'run', '--locked', '--inexact', '--directory', searchSidecar!, 'python', '-c', script,
   ], { encoding: 'utf8', input: JSON.stringify({ results: searchHits }) }));
   expect(contract.path).toBe(FACTORY_SEARCH_PATH);
-  expect(searchHits.map(hit => hit.type)).toEqual(FACTORY_SEARCH_TYPES);
+  expect([...new Set(searchHits.map(hit => hit.type))]).toEqual(FACTORY_SEARCH_TYPES);
   expect(contract.blockingAskKinds).toEqual([...BLOCKING_ASK_KINDS].sort());
   const { results } = parseFactorySearchResponse(contract.response);
   expect(results).toEqual(searchHits);
@@ -5704,7 +5706,8 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
   expect(open.mock.calls.map(([route]) => route)).toEqual([
     { kind: 'workItem', id: '00000031-0000-4000-8000-000000000031', title: 'Fix the login flake', workKind: 'small_fix' },
     { kind: 'agent', id: 'session-12' },
-    { kind: 'page', id: 'pg_12', title: 'Login flake findings' }, { kind: 'agent', id: 'session-12' },
+    { kind: 'page', id: 'pg_12', title: 'Login flake findings' }, { kind: 'page', id: 'pg_13', title: 'login.png' },
+    { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
 

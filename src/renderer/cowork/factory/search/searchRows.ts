@@ -10,7 +10,7 @@ import { workItemStanding } from '../inbox/inboxModel';
 import { agentChip, agentChipKey, type AgentChipState } from '../inbox/agentControl';
 import { agentPlace, agentWork, stepAnswered, type AgentWork } from '../inbox/stageState';
 import { progressAgent } from '../inbox/progress';
-import { pageGroup } from '../library/pages';
+import { folderOfPath, pageGroup } from '../library/pages';
 
 const groups = {
   work_item: 'factoryInbox:workItems',
@@ -147,17 +147,26 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
   }
 }
 
-function distinguishProjects(items: SearchRow[]) {
+function distinguishResults(items: SearchRow[]) {
   // Each group contains at most 25 rows. Compare their displayed labels after localization.
   return items.map(item => {
     const project = item.project_id ?? item.project_name;
     const collisions = items.filter(other => other !== item && other.title === item.title && other.subtitle === item.subtitle
-      && other.statusLabel === item.statusLabel && (!project || (other.project_id ?? other.project_name) !== project));
+      && other.statusLabel === item.statusLabel);
     if (!collisions.length) return item;
     // Older sidecars may omit both project fields. The result ID still identifies the destination.
     if (!project) return { ...item, subtitle: join(item.subtitle, item.id) };
-    const needsId = collisions.some(other => other.project_name === item.project_name);
-    return { ...item, subtitle: join(item.subtitle, item.project_name, (!item.project_name || needsId) && item.project_id) };
+    const sameProject = (other: SearchRow) => (other.project_id ?? other.project_name) === project;
+    const otherProjects = collisions.filter(other => !sameProject(other));
+    let subtitle = item.subtitle;
+    if (otherProjects.length) {
+      const needsId = otherProjects.some(other => other.project_name === item.project_name);
+      subtitle = join(subtitle, item.project_name, (!item.project_name || needsId) && item.project_id);
+    }
+    if (item.type === 'page' && item.kind === 'image' && collisions.some(sameProject)) {
+      subtitle = join(subtitle, item.path ? folderOfPath(item.path) || './' : item.id);
+    }
+    return { ...item, subtitle };
   });
 }
 
@@ -171,6 +180,6 @@ export function searchGroups(results: FactorySearchHit[], t: Translate, locale: 
     const hits = results.filter(hit => hit.type === type);
     const names = hitNames(hits, t, snapshot);
     const items = hits.map((hit, index) => row(hit, t, now, locale, models, names[index], snapshot));
-    return items.length ? [{ key: type, label: t(groups[type]), items: distinguishProjects(items) }] : [];
+    return items.length ? [{ key: type, label: t(groups[type]), items: distinguishResults(items) }] : [];
   });
 }

@@ -184,8 +184,8 @@ function createPageImages(pageId: string, pagePath: string): PageImageStore {
  * the next generation, which asks again for every image its text names, since
  * a save can rewrite an image file in place under the same text. Once that
  * version renders, the images it no longer names are dropped. An image's own
- * page has no text and stays at version 0, so ImagePage passes when its file
- * last changed as `text`, and counts the reads it asks again in `version`.
+ * page has no text and stays at version 0, so ImagePage passes the file's
+ * revision as `text` and counts the reads it asks again in `version`.
  */
 export function usePageImages(
   pageId: string, pagePath: string | undefined, text: string, version?: number,

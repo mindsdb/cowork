@@ -5,6 +5,7 @@ import { parseReportWritten } from '../asks/types';
 import { folderCount } from './libraryFolderTree';
 import { retryFindingsSync } from '../workItems';
 import { ACTION_FAILURE_MS, pageLinearApi, uploadProblem, type UploadProblem } from './linearUpload';
+import { useDraftPruning } from './useDraftPruning';
 import {
   LibraryHttpError,
   isFolderTreePage,
@@ -455,11 +456,8 @@ export function useLibraryPages(
     const trash: PageSummary[] = [];
     const waiting: PageSummary[] = [];
     const tree: PageSummary[] = [];
-    const placement = (page: PageSummary): Placement => {
-      const held = moves.get(page.page_id);
-      const holds = held && (held.after === null || listing!.read < held.after);
-      return holds ? held.to : page.trashed_at ? 'trashed' : 'listed';
-    };
+    const held = new Map([...moves].filter(([, move]) => move.after === null || !listing || listing.read < move.after));
+    const placement = (page: PageSummary): Placement => held.get(page.page_id)?.to ?? (page.trashed_at ? 'trashed' : 'listed');
     for (const page of listing?.pages ?? []) {
       if (placement(page) === 'trashed') trash.push(page);
       else if (page.remind_later) waiting.push(page);
@@ -469,8 +467,8 @@ export function useLibraryPages(
     }
     /* A folder page shows in Archived as soon as its archive starts. */
     for (const page of loadedTree) (placement(page) === 'trashed' ? trash : tree).push(page);
-    const moving: ReadonlySet<string> = new Set([...moves].flatMap(([pageId, held]) => held.after === null ? [pageId] : []));
-    return { listed, trash, waiting, tree, moving };
+    const moving: ReadonlySet<string> = new Set([...held].flatMap(([pageId, move]) => move.after === null ? [pageId] : []));
+    return { listed, trash, waiting, tree, moving, held };
   }, [listing, loadedTree, moves]);
   const read = useMemo(() => [...(listing?.pages ?? []).filter(page => !page.trashed_at), ...loadedTree], [listing, loadedTree]);
   const tree = useMemo(() => ({
@@ -481,6 +479,10 @@ export function useLibraryPages(
   /* The root's last read, whichever kind it asked for, so the counts hold
      through a change of kind, while `tree.levels` has no root. */
   const folder: FolderCounts | null = listing?.levels.get('')?.level ?? null;
+  /* Restore hides a folder note from Archived before a read puts it in
+     the tree. Prune from the raw response and keep each move's draft
+     until the first read started after the move. Both kinds count notes. */
+  useDraftPruning(projectId, listing?.read, [listing?.pages ?? [], loadedTree], (folder?.total ?? 0) > 0, placed.held);
 
   return {
     /* The listed pages, which the kind tabs count and show. */

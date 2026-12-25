@@ -296,12 +296,23 @@ it('reads the page a link\'s file name names in another case when the list holds
 describe('readRelativeLinkPage with the pages the Library list holds', () => {
   const row = (page_id: string, path: string) => ({ page_id, project_id: 'project-1', kind: 'source', path });
 
-  it('finds the page in them and reads only that page', async () => {
+  it('finds an exact path in them and reads only that page', async () => {
     const listed = [row('pg_plan', 'notes/Plan.md'), row('pg_other', 'notes/other.md')];
     library(listed);
-    const page = await readRelativeLinkPage('project-1', { id: null, path: 'notes/plan.md' }, signal, listed as PageSummary[]);
+    const page = await readRelativeLinkPage('project-1', { id: null, path: 'notes/Plan.md' }, signal, listed as PageSummary[]);
     expect(page?.page_id).toBe('pg_plan');
     expect(paths()).toEqual(['/pages/pg_plan']);
+  });
+
+  it.each([true, false])('asks the volume about an image whose reminded sibling differs in case (case-sensitive: %s)', async sensitive => {
+    const path = 'shots/Screenshot.png';
+    const reminded = { ...row('pg_reminded', 'shots/screenshot.png'), kind: 'image', remind_later: { until: '2030-01-01T09:00:00Z' } };
+    const target = sensitive ? { ...row('pg_exact', path), kind: 'image' } : reminded;
+    library([target]);
+    const page = await readRelativeLinkPage('project-1', { id: null, path }, signal, [reminded] as PageSummary[]);
+    expect(page?.page_id).toBe(target.page_id);
+    expect(paths()).toEqual(['/pages', '/pages/' + target.page_id]);
+    expect(new URL(sent()[0].url, 'http://x').searchParams.get('path')).toBe(path);
   });
 
   it('reads the list when they hold no page at the link\'s path, or name one gone since', async () => {

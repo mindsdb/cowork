@@ -15,13 +15,14 @@ export function useLibraryActions(
   requests: LibraryRequests, projectId: string | null, epoch: number | undefined,
   invalidate: () => void, onUndone: (pageIds: string[]) => void,
   onChooseTime: (pages: readonly PageSummary[], signal: AbortSignal) => boolean | Promise<boolean>,
+  view?: string | object | null,
 ) {
   const toasts = useToastManager();
   const { t } = useTranslation('factoryLibrary');
   const queue = requests.actions;
   const { busy, failures } = useSyncExternalStore(queue.subscribe, queue.snapshot);
   const choosing = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => choosing.current?.abort(), [requests, projectId, epoch]);
+  useLayoutEffect(() => () => choosing.current?.abort(), [requests, projectId, epoch, view]);
 
   useLayoutEffect(() => {
     requests.observeEpoch(epoch);
@@ -76,6 +77,7 @@ export function useLibraryActions(
       if (!signal.aborted) queue.setFailure(operation, found ? undefined : 'selection');
     } catch {
       if (!signal.aborted) queue.setFailure(operation, 'chooseTimeLoadFailed');
+      controller.abort();
     }
   }
 

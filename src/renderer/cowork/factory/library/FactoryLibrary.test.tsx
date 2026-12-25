@@ -1440,12 +1440,12 @@ it('opens a relative link to a file from the project\'s own Library folder whose
   fireEvent.click(await screen.findByRole('button', { name: 'Open runbook' }));
   expect(await screen.findByText('Runbook passage')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
-  // The list the window already holds names the page, so the link reads no list of its own.
+  // Only the sidecar knows whether the link names a different file on this volume.
   const linkListReads = vi.mocked(authFetch).mock.calls.filter(([url]) => {
     const { pathname, searchParams } = new URL(String(url));
     return pathname.endsWith('/pages') && !searchParams.has('include_trashed');
   });
-  expect(linkListReads).toEqual([]);
+  expect(linkListReads.map(([url]) => new URL(String(url)).searchParams.get('path'))).toEqual(['reports/runbook.md']);
 });
 
 /* When two listed files' paths differ from the link's only in case, the link
@@ -4270,14 +4270,25 @@ it('offers an image only what an image can take: Remind me later, Copy address a
   expect(actions.calls.map(call => [call.action, call.pages])).toEqual([['trash', [{ page_id: 'i-top', head_version: 0 }]]]);
 });
 
-it('marks only the pages with text read when a selection in the reminders view holds an image too', async () => {
+it('keeps a waiting image out of All, its count and its selection, and lists it under Images', async () => {
   const user = userEvent.setup();
   const until = { until: '2030-01-01T09:00:00Z' };
-  const state = fixture([{ ...summary, remind_later: until }, image('i-wait', 'shots/wait.png', { read_at: null, remind_later: until })]);
+  const note = folderPage('note', 'source', 'Top note', 'top.md', { read_at: null, remind_later: until });
+  const state = fixture([note, image('i-wait', 'shots/wait.png', { read_at: null, remind_later: until })]);
   const actions = servePageActions(state);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await display(user, 'Remind me later');
-  expect(pillTexts()).toContain('Images 1');
+  expect(pillTexts()).toEqual(expect.arrayContaining(['All 1', 'Sources 1', 'Images 1']));
+  expect(pageRow('i-wait')).toBeNull();
+  await user.click(screen.getByRole('checkbox', { name: 'Select Top note' }));
+  await user.click(screen.getByRole('button', { name: 'Mark read' }));
+  await waitFor(() => expect(actions.calls).toHaveLength(1));
+  expect(actions.calls[0].pages.map(page => page.page_id)).toEqual(['note']);
+  await user.click(screen.getByRole('tab', { name: 'Sources 1' }));
+  expect(pageRow('note')).not.toBeNull();
+  expect(pageRow('i-wait')).toBeNull();
+  await pickImages(user);
+  expect(pageRow('note')).toBeNull();
   const row = pageRow('i-wait')!;
   expect(row.querySelector('.factory-library-row__book')).toHaveClass('lucide-image');
   expect(within(row).getByText('shots/wait.png')).toHaveClass('factory-library-row__second');
@@ -4285,10 +4296,23 @@ it('marks only the pages with text read when a selection in the reminders view h
   expect(within(row).queryByRole('img', { name: 'Unread' })).toBeNull();
   await user.click(screen.getByRole('checkbox', { name: 'Select wait.png' }));
   expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
-  await user.click(screen.getByRole('checkbox', { name: 'Select ' + summary.title }));
-  await user.click(screen.getByRole('button', { name: 'Mark read' }));
-  await waitFor(() => expect(actions.calls).toHaveLength(1));
-  expect(actions.calls[0].pages.map(page => page.page_id)).toEqual(['p1']);
+  await user.click(screen.getByRole('tab', { name: 'All 1' }));
+  expect(screen.queryByRole('toolbar')).toBeNull();
+  expect(pageRow('i-wait')).toBeNull();
+});
+
+it('shows an empty All and Sources when only an image waits for a reminder', async () => {
+  const user = userEvent.setup();
+  fixture([image('i-wait', 'shots/wait.png', { remind_later: { until: '2030-01-01T09:00:00Z' } })]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await display(user, 'Remind me later');
+  expect(pillTexts()).toEqual(expect.arrayContaining(['All 0', 'Sources 0', 'Images 1']));
+  expect(screen.getByText('No pages are waiting for a reminder.')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await user.click(screen.getByRole('tab', { name: 'Sources 0' }));
+  expect(screen.getByText('No pages are waiting for a reminder.')).toBeInTheDocument();
+  await pickImages(user);
+  expect(pageRow('i-wait')).not.toBeNull();
 });
 
 it('shows every image while Show: unread only is saved, with that choice off and the saved pick kept', async () => {
@@ -4439,6 +4463,91 @@ it('chooses a new time under Images for a note whose reminder the sidecar refuse
   expect(pageReads('top')).toHaveLength(0);
 });
 
+it('retries a reminder across a folded folder and a second part after visiting Images', async () => {
+  const user = userEvent.setup();
+  const many = Array.from({ length: 250 }, (_, n) => folderPage('m' + n, 'source', 'Memo ' + n, `m${n}.md`,
+    { updated_at: new Date(Date.UTC(2026, 0, 1) + n * 60_000).toISOString() }));
+  const state = fixture([...many, folderPage('deep', 'source', 'Nested', 'saved/deep.md'), image('shot', 'test.png')]);
+  const actions = servePageActions(state);
+  actions.rejectPastReminder = true;
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('saved');
+  await user.click(await screen.findByRole('checkbox', { name: 'Select Nested' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Select Memo 249' }));
+  const before = state.levelReads.length;
+  layout.scrollTo(1_000_000);
+  await waitFor(() => expect(state.levelReads.length).toBeGreaterThan(before));
+  layout.scrollTo(1_000_000);
+  await user.click(await screen.findByRole('checkbox', { name: 'Select Memo 0' }));
+  await user.click(within(screen.getByRole('toolbar', { name: '3 selected' })).getByRole('button', { name: 'Remind me later' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+  await screen.findByRole('button', { name: 'Choose a new time' });
+  layout.scrollTo(0);
+  await user.click(await screen.findByRole('button', { name: /^saved, / }));
+  await waitFor(() => expect(pageRow('deep')).toBeNull());
+  await pickImages(user);
+  await waitFor(() => expect(pageRow('shot')).not.toBeNull());
+  await user.click(screen.getByRole('tab', { name: 'Sources 251' }));
+  await waitFor(() => expect(pageRow('m249')).not.toBeNull());
+  await user.click(screen.getByRole('button', { name: 'Choose a new time' }));
+  await screen.findByRole('menuitem', { name: /In a week/ });
+  // While the picker is open another window pushes Memo 249 out of the loaded part too.
+  state.pages = state.pages.map(page => page.page_id === 'm249' ? { ...page, updated_at: '2025-01-01T00:00:00Z' } : page);
+  await act(async () => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(pageRow('m249')).toBeNull());
+  await user.click(await screen.findByRole('menuitem', { name: /In a week/ }));
+  await screen.findByText('Reminders set for 3 pages.');
+  expect(actions.calls[1].pages).toEqual(actions.calls[0].pages);
+  expect(vi.mocked(authFetch).mock.calls.map(([url]) => new URL(url).searchParams.get('path')).filter(Boolean))
+    .toEqual(['saved/deep.md', 'm0.md']);
+});
+
+it('bounds reminder reads, cancels on navigation and retries the original batch after a failed lookup', async () => {
+  const user = userEvent.setup();
+  const shots = Array.from({ length: 6 }, (_, n) => image('shot' + n, `shot${n}.png`));
+  const state = fixture([...shots, summary]);
+  const actions = servePageActions(state);
+  actions.rejectPastReminder = true;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await pickImages(user);
+  for (const shot of shots) fireEvent.click(await screen.findByRole('checkbox', { name: 'Select ' + shot.title }));
+  await user.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Remind me later' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+  const retry = () => screen.findByRole('button', { name: 'Choose a new time' });
+  await retry();
+  await user.click(screen.getByRole('tab', { name: 'All 1' }));
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  const pending: { signal: AbortSignal; fail: () => void }[] = [];
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).searchParams.has('path')) return serve(url, options);
+    return new Promise<Response>((resolve, reject) => {
+      const signal = options!.signal!;
+      pending.push({ signal, fail: () => resolve(json({}, 503)) });
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  });
+  await user.click(await retry());
+  expect(pending).toHaveLength(4);
+  await pickImages(user);
+  expect(pending.splice(0).every(read => read.signal.aborted)).toBe(true);
+  await user.click(screen.getByRole('tab', { name: 'All 1' }));
+  await user.click(await retry());
+  expect(pending).toHaveLength(4);
+  await act(async () => pending[0].fail());
+  await screen.findByText("Couldn't open this page");
+  expect(pending.slice(1).every(read => read.signal.aborted)).toBe(true);
+  vi.mocked(authFetch).mockImplementation(serve);
+  await user.click(await retry());
+  await screen.findByRole('menuitem', { name: /In a week/ });
+  // Another window sets one of the reminders while the picker is open.
+  state.pages = state.pages.map(page => page.page_id === 'shot3' ? { ...page, remind_later: { until: '2030-01-01T09:00:00Z' } } : page);
+  await act(async () => Stream.instances[0].event('auth', 8));
+  await user.click(screen.getByRole('menuitem', { name: /In a week/ }));
+  await screen.findByText('Reminders set for 5 pages.');
+  expect(actions.calls[1].pages).toEqual(actions.calls[0].pages.filter(page => page.page_id !== 'shot3'));
+});
+
 it.each([['read', summary.updated_at], ['unread', null]])(
   'says no image matches the work item filter, with no word of unread pages, while the listed page is %s and unread only is saved', async (_state, read_at) => {
     const state = fixture([{ ...summary, read_at }, image('i-top', 'overview.png')]);
@@ -4491,12 +4600,14 @@ it('puts an image whose reminder fell due back in its place by date once it open
 });
 
 it('opens a relative link to an image the Library lists on the image\'s own page', async () => {
-  const state = fixture(imagesFolder());
+  /* The note's partial list holds only the other spelling, in Reminders. */
+  const state = fixture([...imagesFolder(), image('other', 'shots/login.png', { remind_later: { until: '2030-01-01T09:00:00Z' } })]);
   state.bodies.set('top', 'See [the screenshot](shots/login.PNG).');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: 'Top note' }));
   fireEvent.click(await screen.findByRole('button', { name: 'the screenshot' }));
   expect(await screen.findByRole('heading', { level: 1, name: 'login.PNG' })).toBeInTheDocument();
+  expect(pageReads('other')).toHaveLength(0);
   expect(screen.getByText('Kind: Image')).toBeInTheDocument();
   expect(screen.getByText('notes/shots')).toBeInTheDocument();
   expect(screen.queryByRole('tab')).toBeNull();

@@ -395,6 +395,52 @@ describe('an image in a Library tab', () => {
     expect(revokeUrl).toHaveBeenCalledWith('blob:image-1');
   });
 
+  it('reads a replacement with the same date once, and leaves an unchanged revision alone', async () => {
+    const state = sidecar({ ...shot, image_revision: 'first' });
+    render(<FactoryLibraryTab {...tabProps()} />);
+    await shownImage();
+    await waitFor(() => expect(Stream.last).not.toBeNull());
+    const reads = state.pageReads;
+    await changed();
+    await waitFor(() => expect(state.pageReads).toBeGreaterThan(reads));
+    expect(state.files).toHaveLength(1);
+    state.page = { ...shot, image_revision: 'second' };
+    await changed();
+    await waitFor(() => expect(screen.getByRole('img', { name: shot.title })).toHaveAttribute('src', 'blob:image-2'));
+    expect(state.files).toHaveLength(2);
+    expect(revokeUrl).toHaveBeenCalledWith('blob:image-1');
+  });
+
+  it.each([413, 415])('clears a %i when a valid replacement keeps the original date', async status => {
+    const state = sidecar({ ...shot, image_revision: 'first' });
+    state.image = async () => json({}, status);
+    render(<FactoryLibraryTab {...tabProps()} />);
+    await screen.findByText(status === 413 ? 'This image is over 10 MB, so Cowork can’t show it.' : 'Cowork can’t show this file as an image.');
+    await waitFor(() => expect(Stream.last).not.toBeNull());
+    state.image = async () => bytes();
+    state.page = { ...shot, image_revision: 'second' };
+    await changed();
+    await shownImage();
+    expect(state.files).toHaveLength(2);
+  });
+
+  it('drops the preview while its folder is unreadable and fetches it again when access returns', async () => {
+    const state = sidecar({ ...shot, image_revision: 'same' });
+    render(<FactoryLibraryTab {...tabProps()} />);
+    await shownImage();
+    await waitFor(() => expect(Stream.last).not.toBeNull());
+    state.page = { ...shot, file_state: 'unreadable' };
+    await changed();
+    await screen.findByText('Cowork can’t read this file.');
+    expect(screen.queryByRole('img', { name: shot.title })).toBeNull();
+    expect(revokeUrl).toHaveBeenCalledWith('blob:image-1');
+    expect(state.files).toHaveLength(1);
+    state.page = { ...shot, image_revision: 'same' };
+    await changed();
+    await shownImage();
+    expect(state.files).toHaveLength(2);
+  });
+
   it('says the file is missing once the watcher sees it go, and archives it from there', async () => {
     const state = sidecar();
     const props = tabProps();

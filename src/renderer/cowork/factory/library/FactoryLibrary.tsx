@@ -57,7 +57,6 @@ import {
   FileRestoreLine, MISSING_LINES_UP_TO, MissingFileLine, MissingFilesLine, showsFileOutcome, useFileRestore, useFocusFallback,
   type FileRestoreOutcome, WatcherStoppedNotice,
 } from './PageFileLines';
-import { useDraftPruning } from './useDraftPruning';
 import { updatePageItems } from './updatePageAction';
 import { useLibraryMarks, useLibraryPreferences } from './useLibraryView';
 import { useLibraryRequests, type LibraryRequests } from './libraryRequests';
@@ -249,6 +248,23 @@ function currentReminderTargets(original: readonly PageSummary[], candidates: re
     const page = current.get(before.page_id);
     return page && page.project_id === before.project_id && page.remind_later?.until === before.remind_later?.until ? [page] : [];
   });
+}
+
+/* A folded folder, a later part, or another pill can hide a reminder
+   target. Ask only for those paths. Leave room for the stream and the
+   list's own reads among Chromium's six connections to the sidecar. */
+const MAX_REMINDER_READS = 4;
+async function readMissingReminderPages(original: readonly PageSummary[], listing: readonly PageSummary[], signal: AbortSignal) {
+  const listed = new Set(listing.map(page => page.page_id));
+  const missing = original.filter(page => isFolderTreePage(page) && !listed.has(page.page_id));
+  const found: PageSummary[] = [];
+  for (let start = 0; start < missing.length; start += MAX_REMINDER_READS) {
+    signal.throwIfAborted();
+    const batch = missing.slice(start, start + MAX_REMINDER_READS);
+    const rows = await Promise.all(batch.map(page => readListedPage(page, signal)));
+    for (const row of rows) if (row) found.push(row);
+  }
+  return found;
 }
 
 /* How long the Undo of an archive stays: twice a toast's default,
@@ -527,13 +543,6 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const location = history.at(-1);
   const { pages, listing, trash, waiting, tree, folder, treePages, moving, move, retrySync, retryOf, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
     useLibraryPages(projectId, listen, location?.unlisted?.project_id, readsImages ? 'image' : 'source');
-  /* Each read of the project's list, the archived and the reminded pages
-     included, proves gone a page it no longer holds, and that page's stored
-     draft goes. The pills and the filters never narrow it. The folder
-     group's pages load a folder at a time, so a page none of the reads
-     holds is checked on its own first (useDraftPruning). `folder` counts the
-     notes, which alone have drafts, whichever kind the folder group shows. */
-  useDraftPruning(projectId, listRead, [pages, trash, waiting, treePages], (folder?.total ?? 0) > 0);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const waitingView = waitingOpen && !trashOpen;
@@ -543,13 +552,18 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
      picked. The other pills' counts still follow it. */
   const rowsUnreadOnly = showsUnreadOnly && !imagesPicked;
   const moveFocus = useRef<MoveFocus | null>(null);
+  const shownTab = trashOpen ? 'archived' : filter;
+  const view = shownTab + (waitingView ? ':reminders' : '');
   const actions = useLibraryActions(requests, projectId, epoch, invalidate, ([pageId]) => {
     moveFocus.current = pageId ? { to: 'row', pageId } : { to: 'heading' };
-  }, chooseReminderAgain);
+  }, chooseReminderAgain, listen ? workspacePage?.navigation ?? location?.id ?? view : null);
   const [picker, setPicker] = useState<{
     pages: readonly PageSummary[]; anchor: HTMLElement | null; epoch?: number; source: 'page' | 'selection' | 'retry';
   } | null>(null);
   const listPages = waitingView ? waiting : pages;
+  /* All holds only pages with text. The main list omits images already,
+     but Reminders returns both kinds together. */
+  const allPages = useMemo(() => waitingView ? waiting.filter(page => page.kind !== 'image') : pages, [waitingView, waiting, pages]);
   /* A page Delete removed leaves the list at once, before the list read that drops it. */
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
   const archived = useMemo(() => trash.filter(page => !deleted.has(page.page_id)), [trash, deleted]);
@@ -564,8 +578,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const countedPages = useMemo(() => listPages.filter(page => inFilter(page) && inReadState(page)), [listPages, inFilter, inReadState]);
   const pillCounts = useMemo(() => countByGroup(countedPages), [countedPages]);
   const archivedCount = useMemo(() => archived.filter(inFilter).length, [archived, inFilter]);
-  const inPill = useMemo(() => trashOpen ? archived : listPages.filter(page => filter === 'all' || pageGroup(page.kind) === filter),
-    [trashOpen, archived, listPages, filter]);
+  const inPill = useMemo(() => trashOpen ? archived : filter === 'all' ? allPages : listPages.filter(page => pageGroup(page.kind) === filter),
+    [trashOpen, archived, allPages, listPages, filter]);
   const pageGroups = useMemo(() => groupLibraryPages(inPill, page => inFilter(page) && (trashOpen || inReadState(page)),
     trashOpen ? ARCHIVED_ORDER : waitingView ? REMINDED_ORDER : LISTED_ORDER), [inPill, inFilter, inReadState, trashOpen, waitingView]);
   /* The folder group shows its notes in All and Sources and its images in
@@ -598,9 +612,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   /* The folder group's pages in its open folders, in the order it draws them. */
   const folderPages = useMemo(() => (folderRows ?? []).flatMap(row => (row.kind === 'page' ? [row.page] : [])), [folderRows]);
   const listedItemTitles = useMemo(() => workItemTitles([...listPages, ...trash]), [listPages, trash]);
-  const shownTab = trashOpen ? 'archived' : filter;
   /* A fold lasts until the pill or the view changes. */
-  const folds = useGroupFolds<string>(shownTab + (waitingView ? ':reminders' : ''));
+  const folds = useGroupFolds<string>(view);
   /* The rows on screen. A folded group's rows leave the selection, and a
      Shift-click range, Z and the bulk actions never reach them. The folds
      can be a new object on every render, so the list keys on which groups
@@ -676,18 +689,20 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       return true;
     }
     if (!serverOnline) return false;
-    /* The list holds no row of these, so each is read on its own. */
-    const unlisted = await Promise.all(original.filter(outsideTree).map(page => readListedPage(page, signal)));
+    const checked = await readMissingReminderPages(original, listing, signal);
     if (signal.aborted) return false;
-    const targets = currentReminderTargets(original, [...listing, ...unlisted.filter(page => page !== null)]);
+    const targets = currentReminderTargets(original, [...listing, ...checked]);
     if (!targets.length) return false;
     setPicker({
-      pages: targets, anchor: triggerFor(targets[0]) ?? list.current, epoch, source: unlisted.length ? 'page' : 'retry',
+      pages: targets, anchor: triggerFor(targets[0]) ?? list.current, epoch, source: 'retry',
     });
     return true;
   }
+  /* A refresh can push a verified folder page out of the loaded part.
+     Keep it unless a newer row shows a change or a move to Archived. */
   const pickerPages = picker?.source === 'selection' ? currentReminderTargets(picker.pages, selectedPages)
-    : picker?.source === 'retry' ? currentReminderTargets(picker.pages, listing) : picker?.pages;
+    : picker?.source === 'retry' ? currentReminderTargets(picker.pages, [...picker.pages.filter(isFolderTreePage), ...listing])
+      .filter(page => !archivedIds.has(page.page_id)) : picker?.pages;
   if (picker && (!pickerPages?.length || picker.epoch !== epoch || !listen)) setPicker(null);
   const pickerMenu = picker && <RemindLaterMenu choices={libraryRemindTimes} anchor={picker.anchor}
     onClose={() => setPicker(null)} onPick={date => {
@@ -1256,7 +1271,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
      and every page with text in the other pills. */
   let held = listPages.length + (folder?.total ?? 0);
   if (trashOpen) held = archived.length;
-  else if (waitingView) held = listPages.length;
+  else if (waitingView) held = imagesPicked ? waiting.length : allPages.length;
   else if (imagesPicked) held = folder?.images ?? 0;
   const notices = <>
     {watcherStopped && <WatcherStoppedNotice stopped={watcherStopped} />}
@@ -1312,7 +1327,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         {projectSelector}
         {addToLibrary}
       </>}>
-        <ViewPill value="all" count={countLabel(countedPages.length + folderNotes)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
+        <ViewPill value="all" count={countLabel(countedPages.length - pillCounts.images + folderNotes)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
         {groups.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
           count={countLabel(pillCounts[group] + (folderHolds[group] ?? 0))}>{t('kinds.' + group)}</ViewPill>)}
         <ViewPill value="archived" count={countLabel(archivedCount)}>{t('archived.tab')}</ViewPill>

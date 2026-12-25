@@ -95,12 +95,13 @@ export function ImagePage({
   const missing = page?.file_state === 'missing';
   /* Cowork shows only the file itself, never what a link leads to. */
   const link = page?.file_state === 'link';
-  /* A changed file moves the page's date and never its version, so the date
-     asks for the image again. So does each new read of the page after an
-     answer it may change. The image on screen stays until the new one lands. */
+  const unreadable = page?.file_state === 'unreadable';
+  /* A sync can keep a replaced image's date. Its revision follows the file
+     itself. Older sidecars give us only the date. A transient failure also
+     asks again on each new read of the page. */
   const [read, setRead] = useState<{ page: PageDetail | null; again: number }>({ page, again: 0 });
-  const path = page && !missing && !link ? page.path : undefined;
-  const pageImages = usePageImages(initial.page_id, path, page?.updated_at ?? '', read.again);
+  const path = page && !missing && !link && !unreadable ? page.path : undefined;
+  const pageImages = usePageImages(initial.page_id, path, page?.image_revision ?? page?.updated_at ?? '', read.again);
   const images = pageImages?.images;
   const result = useSyncExternalStore(images?.subscribe ?? nothingToFollow, () => (path ? images?.current(path) : undefined));
   if (read.page !== page) setRead({ page, again: read.again + Number(asksAgain(result)) });
@@ -156,6 +157,7 @@ export function ImagePage({
             {(failure || result?.kind === 'failed') && <LoadError message={t('pageLoadError')} retry={readAgain} />}
             {missing && <MissingFileLine title={summary.title} onRemove={archive} removeDisabled={trashDisabled} />}
             {link && <Alert variant="warning" role="status">{t('file.link')}</Alert>}
+            {unreadable && <Alert variant="warning" role="status">{t('file.unreadable')}</Alert>}
           </div>
           {!page && !failure && <p role="status">{t('loading')}</p>}
           {pageImages && path && <ImageZoomProvider pageId={initial.page_id} container={body}>
