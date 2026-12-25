@@ -217,8 +217,10 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
     // Refused here and applied there after all (an old copy of it got through): it
     // comes as anyone's edit does.
     if (edit.own && sent?.wire.seq === edit.seq) sent = null;
+    // First, so that one that doesn't fit is refused before anything is carried over it.
+    const next = applyLogged(base, edit);
     makeRoom(stepsIn(edit));
-    base = applyLogged(base, edit);
+    base = next;
   }
 
   /**
