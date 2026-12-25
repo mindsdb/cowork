@@ -70,17 +70,6 @@ export function resolveEffort(
 }
 
 
-/** Composer pill options: one per advertised level, with the defaults marked. */
-export function effortOptions(levels: EffortLevels, projectDefault?: string | null) {
-  return levels.levels.map((level) => ({
-    value: level,
-    label: effortLabel(level),
-    triggerLabel: t('reasoning.levelEffort', { level: effortLabel(level) }),
-    description: level === projectDefault ? t('reasoning.projectDefault') : level === levels.modelDefault ? t('reasoning.modelDefault') : undefined,
-  }));
-}
-
-
 /**
  * Composer pill options under an operator's picker (lib/modelPicker): "Default" first, which sends no
  * effort, so a user who never picks runs as the operator set it, then each level the operator allows.

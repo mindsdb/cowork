@@ -974,8 +974,6 @@
     "modelMenuLabel": "Modell",
     "modelPlaceholder": "Modell auswählen",
     "noModels": "Keine Code-Modelle verfügbar",
-    "effortLabel": "Reasoning-Aufwand",
-    "effortPlaceholder": "Aufwand",
     "starting": "Wird gestartet…",
     "startPlanning": "Planung starten",
     "startTask": "Aufgabe starten",
@@ -1161,7 +1159,6 @@
     "searchFailed": "Verbundene Arbeit konnte nicht durchsucht werden.",
     "linkedAriaLabel": "Verknüpfte Arbeit",
     "remove": "{label} entfernen",
-    "addAnother": "Weiteres Issue oder PR hinzufügen",
     "add": "Issue oder PR hinzufügen"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "Maximal"
     },
     "levelEffort": "Aufwand: {level}",
-    "projectDefault": "Projektstandard",
     "modelDefault": "Modellstandard",
     "default": "Standard",
     "defaultEffort": "Standardaufwand"
@@ -1351,7 +1347,6 @@
     "dropHint": "Dateien zum Anhängen hier ablegen",
     "placeholder": {
       "queueWhileWaiting": "Folgeanweisung einreihen, während der Agent wartet…",
-      "steer": "Aktuelle Arbeit steuern…",
       "followUp": "Folgeanweisung für nach diesem Durchlauf hinzufügen…",
       "notStarted": "Starten Sie eine neue Aufgabe, um fortzufahren",
       "recoverable": "Öffnen Sie die Aufgabe wieder und sagen Sie dann, wie es weitergehen soll…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "Diese Runde: {current} · Nächste Runde: {next}",
     "permissionsLocked": "Berechtigungen können geändert werden, sobald der aktuelle Durchlauf abgeschlossen ist",
     "stopAriaLabel": "Coding-Agent stoppen",
-    "stop": "Stoppen",
-    "deliveryAriaLabel": "Zustellung der Anweisung",
-    "queue": "Einreihen",
-    "steer": "Steuern",
-    "steerAriaLabel": "Aktuellen Durchlauf steuern",
     "queueAriaLabel": "Anweisung einreihen",
-    "sendAriaLabel": "Folgeanweisung senden",
-    "send": "Senden"
+    "sendAriaLabel": "Folgeanweisung senden"
   },
   "promptQueue": {
     "ariaLabel": "Anweisungen in der Warteschlange",
@@ -1705,6 +1694,7 @@
     "installGitWindows": "Git für Windows installieren",
     "checkAgain": "Erneut prüfen",
     "checkFailed": "Git konnte nicht überprüft werden. Versuche es erneut.",
-    "setupSandbox": "Sandbox einrichten"
+    "setupSandbox": "Sandbox einrichten",
+    "initializeOnStart": "Beim Start dieser Aufgabe wird auch Git im Projektordner initialisiert."
   }
 }

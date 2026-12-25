@@ -649,8 +649,6 @@
     "turnOnBalanceUse": "Guthabennutzung aktivieren",
     "followUpBoth": "Beiden Modellen eine Folgefrage stellen…",
     "followUpOne": "{name} eine Folgefrage stellen…",
-    "bothGet": "Beide Modelle erhalten diese Nachricht.",
-    "onlyOneGets": "Nur {name} erhält diese Nachricht; die beiden Seiten laufen dann auseinander.",
     "deleteTitle": "Diesen Vergleich löschen?",
     "deleteMessage": "Beide Seiten und alles, was sie erstellt haben, werden entfernt. Eine Seite, die Sie als Aufgabe fortgesetzt haben, bleibt erhalten.",
     "whichBetter": "Welche Antwort war besser?",

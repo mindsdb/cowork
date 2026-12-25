@@ -693,11 +693,9 @@ export default function CodeView({
                       () => codingApi.modeTurn(session.id, prompt, mode, session.event_count, attachments), true, true,
                     )}
                     onSend={(prompt, delivery, attachments) => runAction(
-                      () => delivery === 'steer'
-                        ? withControlTimeout(codingApi.steer(session.id, prompt, attachments), t('codeView.steerTimeout'))
-                        : delivery === 'queue'
-                          ? codingApi.queue(session.id, prompt, attachments)
-                          : codingApi.turn(session.id, prompt, attachments),
+                      () => delivery === 'queue'
+                        ? codingApi.queue(session.id, prompt, attachments)
+                        : codingApi.turn(session.id, prompt, attachments),
                       true,
                       true,
                     )}

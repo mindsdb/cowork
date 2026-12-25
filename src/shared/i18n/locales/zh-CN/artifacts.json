@@ -649,8 +649,6 @@
     "turnOnBalanceUse": "开启余额使用",
     "followUpBoth": "向两个模型追问…",
     "followUpOne": "向 {name} 追问…",
-    "bothGet": "两个模型都会收到这条消息。",
-    "onlyOneGets": "只有 {name} 会收到这条消息；两侧将出现分歧。",
     "deleteTitle": "删除此对比？",
     "deleteMessage": "两侧及其创建的所有内容都将被移除。已作为任务继续的一侧会保留。",
     "whichBetter": "哪个回答更好？",

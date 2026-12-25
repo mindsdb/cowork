@@ -974,8 +974,6 @@
     "modelMenuLabel": "モデル",
     "modelPlaceholder": "モデルを選択",
     "noModels": "利用できるコーディングモデルはありません",
-    "effortLabel": "推論レベル",
-    "effortPlaceholder": "レベル",
     "starting": "開始中…",
     "startPlanning": "プランを作成",
     "startTask": "タスクを開始",
@@ -1161,7 +1159,6 @@
     "searchFailed": "接続済みの作業を検索できませんでした。",
     "linkedAriaLabel": "リンクされた作業",
     "remove": "{label}を削除",
-    "addAnother": "IssueまたはPRをさらに追加",
     "add": "IssueまたはPRを追加"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "最大"
     },
     "levelEffort": "推論レベル：{level}",
-    "projectDefault": "プロジェクトのデフォルト",
     "modelDefault": "モデルのデフォルト",
     "default": "デフォルト",
     "defaultEffort": "デフォルトの推論レベル"
@@ -1351,7 +1347,6 @@
     "dropHint": "ファイルをドロップして添付",
     "placeholder": {
       "queueWhileWaiting": "エージェントの待機中に追加の指示をキューに入れる…",
-      "steer": "現在の作業の方向を修正…",
       "followUp": "このターンの後に実行する指示を追加…",
       "notStarted": "続けるには新しいタスクを開始してください",
       "recoverable": "タスクを再開してから、続け方を指示…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "現在のターン：{current} · 次のターン：{next}",
     "permissionsLocked": "権限は現在のターンが終わってから変更できます",
     "stopAriaLabel": "コーディングエージェントを停止",
-    "stop": "停止",
-    "deliveryAriaLabel": "指示の送り方",
-    "queue": "キュー",
-    "steer": "方向修正",
-    "steerAriaLabel": "現在のターンの方向を修正",
     "queueAriaLabel": "指示をキューに追加",
-    "sendAriaLabel": "追加の指示を送信",
-    "send": "送信"
+    "sendAriaLabel": "追加の指示を送信"
   },
   "promptQueue": {
     "ariaLabel": "キューに入っている指示",
@@ -1705,6 +1694,7 @@
     "installGitWindows": "Git for Windowsをインストール",
     "checkAgain": "再確認",
     "checkFailed": "Gitの確認ができませんでした。もう一度お試しください。",
-    "setupSandbox": "サンドボックスを設定"
+    "setupSandbox": "サンドボックスを設定",
+    "initializeOnStart": "このタスクを開始すると、プロジェクトフォルダーで Git も初期化されます。"
   }
 }

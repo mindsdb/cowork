@@ -5,9 +5,11 @@ import Button from '../components/ui/Button';
 import Menu from '../components/ui/Menu';
 import { useTranslation } from '../../lib/i18n';
 
-export function ComposerAddMenu({ disabled, onAttach, planMode = false, onPlanChange, planDisabled = false }: {
+export function ComposerAddMenu({ disabled, onAttach, onAddSource, planMode = false, onPlanChange, planDisabled = false }: {
   disabled: boolean;
   onAttach: () => void;
+  /** Opens the issue and PR picker; a new task only. */
+  onAddSource?: () => void;
   planMode?: boolean;
   onPlanChange?: (enabled: boolean) => void;
   planDisabled?: boolean;
@@ -19,7 +21,7 @@ export function ComposerAddMenu({ disabled, onAttach, planMode = false, onPlanCh
       side="top"
       align="start"
       width={290}
-      trigger={<Button icon variant="subtle" size="sm" disabled={disabled} aria-label={t('composerAddMenu.triggerAriaLabel')}>{Ico.plus(16)}</Button>}
+      trigger={<button type="button" className="composer-icon" disabled={disabled} aria-label={t('composerAddMenu.triggerAriaLabel')}>{Ico.plus(16)}</button>}
       items={[
         ...(onPlanChange ? [{
           id: 'plan',
@@ -31,6 +33,7 @@ export function ComposerAddMenu({ disabled, onAttach, planMode = false, onPlanCh
           onClick: () => onPlanChange(!planMode),
         }] : []),
         { id: 'files', icon: Ico.attach(14), label: t('composerAddMenu.files'), disabled, onClick: onAttach },
+        ...(onAddSource ? [{ id: 'source', icon: Ico.link(14), label: t('taskSourceLinks.add'), disabled, onClick: onAddSource }] : []),
       ]}
     />
     {planMode && <Button

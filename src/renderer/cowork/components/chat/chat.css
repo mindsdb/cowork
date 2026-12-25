@@ -45,7 +45,21 @@
   border-radius: var(--r-xl);
   box-shadow: var(--sh-1);
   transition: border-color var(--dur-hover), box-shadow var(--dur-hover);
+  /* The text's measurements, for every composer. Chat's textarea and the
+     highlight overlay behind it (.composer-input-shell) must both read them
+     from here, or the overlay drifts off the caret. */
+  --composer-font-size: var(--text-md);
+  --composer-line-height: 1.5;
+  --composer-padding: 16px 18px 4px;
 }
+/* A composer without the overlay puts its textarea straight in the frame. */
+.composer-frame > textarea {
+  display: block; width: 100%; min-height: 56px; padding: var(--composer-padding);
+  border: 0; outline: 0; resize: none; background: transparent; box-shadow: none;
+  color: var(--ink); font: var(--composer-font-size)/var(--composer-line-height) var(--font-sans);
+}
+.composer-frame > textarea:focus { border: 0; box-shadow: none; }
+.composer-frame > textarea::placeholder { color: var(--ink-4); }
 .composer-frame:has(:where(textarea:focus)),
 .composer-frame.is-focused {
   border-color: var(--accent);

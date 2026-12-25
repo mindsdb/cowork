@@ -974,8 +974,6 @@
     "modelMenuLabel": "Model",
     "modelPlaceholder": "Select model",
     "noModels": "No coding models available",
-    "effortLabel": "Reasoning effort",
-    "effortPlaceholder": "Effort",
     "starting": "Starting…",
     "startPlanning": "Start planning",
     "startTask": "Start task",
@@ -1161,7 +1159,6 @@
     "searchFailed": "Could not search connected work.",
     "linkedAriaLabel": "Linked work",
     "remove": "Remove {label}",
-    "addAnother": "Add another issue or PR",
     "add": "Add issue or PR"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "Max"
     },
     "levelEffort": "{level} effort",
-    "projectDefault": "Project default",
     "modelDefault": "Model default",
     "default": "Default",
     "defaultEffort": "Default effort"
@@ -1351,7 +1347,6 @@
     "dropHint": "Drop files to attach",
     "placeholder": {
       "queueWhileWaiting": "Queue a follow-up while the agent waits…",
-      "steer": "Steer the current work…",
       "followUp": "Add a follow-up for after this turn…",
       "notStarted": "Start a new task to continue",
       "recoverable": "Reopen the task, then say how to continue…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "This turn: {current} · Next turn: {next}",
     "permissionsLocked": "Permissions can be changed after the current turn finishes",
     "stopAriaLabel": "Stop coding agent",
-    "stop": "Stop",
-    "deliveryAriaLabel": "Instruction delivery",
-    "queue": "Queue",
-    "steer": "Steer",
-    "steerAriaLabel": "Steer current turn",
     "queueAriaLabel": "Queue instruction",
-    "sendAriaLabel": "Send follow-up",
-    "send": "Send"
+    "sendAriaLabel": "Send follow-up"
   },
   "promptQueue": {
     "ariaLabel": "Queued instructions",
@@ -1705,6 +1694,7 @@
     "installGitWindows": "Install Git for Windows",
     "checkAgain": "Check again",
     "checkFailed": "Could not check for Git. Try again.",
-    "setupSandbox": "Set up sandbox"
+    "setupSandbox": "Set up sandbox",
+    "initializeOnStart": "Starting this task also initializes Git in the project folder."
   }
 }

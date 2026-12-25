@@ -974,8 +974,6 @@
     "modelMenuLabel": "模型",
     "modelPlaceholder": "选择模型",
     "noModels": "没有可用的编程模型",
-    "effortLabel": "推理强度",
-    "effortPlaceholder": "强度",
     "starting": "正在开始…",
     "startPlanning": "开始规划",
     "startTask": "开始任务",
@@ -1161,7 +1159,6 @@
     "searchFailed": "无法搜索已连接的工作项。",
     "linkedAriaLabel": "已关联的工作项",
     "remove": "移除 {label}",
-    "addAnother": "再添加议题或 PR",
     "add": "添加议题或 PR"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "最高"
     },
     "levelEffort": "推理强度：{level}",
-    "projectDefault": "项目默认",
     "modelDefault": "模型默认",
     "default": "默认",
     "defaultEffort": "默认推理强度"
@@ -1351,7 +1347,6 @@
     "dropHint": "拖放文件以附加",
     "placeholder": {
       "queueWhileWaiting": "在智能体等待时排队一条追加指令…",
-      "steer": "引导当前工作…",
       "followUp": "添加本轮结束后的追加指令…",
       "notStarted": "开始新任务以继续",
       "recoverable": "重新打开任务，然后说明如何继续…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "本轮：{current} · 下一轮：{next}",
     "permissionsLocked": "当前轮次结束后才能更改权限",
     "stopAriaLabel": "停止编程智能体",
-    "stop": "停止",
-    "deliveryAriaLabel": "指令发送方式",
-    "queue": "排队",
-    "steer": "引导",
-    "steerAriaLabel": "引导当前轮次",
     "queueAriaLabel": "将指令加入队列",
-    "sendAriaLabel": "发送追加指令",
-    "send": "发送"
+    "sendAriaLabel": "发送追加指令"
   },
   "promptQueue": {
     "ariaLabel": "排队的指令",
@@ -1705,6 +1694,7 @@
     "installGitWindows": "安装 Git for Windows",
     "checkAgain": "重新检查",
     "checkFailed": "无法检查 Git 是否可用。请重试。",
-    "setupSandbox": "设置沙盒"
+    "setupSandbox": "设置沙盒",
+    "initializeOnStart": "启动此任务还会在项目文件夹中初始化 Git。"
   }
 }

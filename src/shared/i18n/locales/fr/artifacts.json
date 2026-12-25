@@ -649,8 +649,6 @@
     "turnOnBalanceUse": "Activer l’utilisation du solde",
     "followUpBoth": "Posez une question de suivi aux deux modèles…",
     "followUpOne": "Posez une question de suivi à {name}…",
-    "bothGet": "Les deux modèles reçoivent ce message.",
-    "onlyOneGets": "Seul {name} reçoit ce message ; les deux côtés vont diverger.",
     "deleteTitle": "Supprimer cette comparaison ?",
     "deleteMessage": "Les deux côtés et tout ce qu’ils ont créé sont supprimés. Un côté poursuivi en tant que tâche est conservé.",
     "whichBetter": "Quelle réponse était la meilleure ?",

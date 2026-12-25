@@ -4,7 +4,7 @@
 /* Only the cards take the pointer; the transcript around them stays usable. */
 .code-composer-dock, .code-composer-dock .code-composer { pointer-events: none; }
 .code-composer-dock > :not(.code-composer), .code-composer-dock .code-composer > * { pointer-events: auto; }
-.code-composer-dock .code-composer__shell { z-index: 1; }
+.code-composer-dock .composer-frame { z-index: 1; }
 /* What an approval asks to do. A long command or patch scrolls in place, so its answers stay in reach. */
 .code-approval__request, .code-approval__grant pre { max-height: 320px; margin: 0; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; font: var(--text-sm)/1.5 var(--font-mono); }
 .code-approval__grant { margin: 0; color: var(--ink-2); }
@@ -16,13 +16,8 @@
 .code-question legend { margin-bottom: var(--space-1-5); color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
 .code-question__custom { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-3); margin-top: var(--space-2-5); }
 .code-plan-indicator { flex-shrink: 0; }
-.code-composer__delivery { display: flex; gap: var(--space-1-5); align-items: center; }
 .code-composer__permission-label { font-size: var(--text-xs); color: var(--ink-3); }
-.code-composer__mode-status { color: var(--ink-3); font-size: var(--text-sm); line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
+.code-composer__mode-status { padding: 0 18px; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
 .code-start-readiness.is-attention > span:last-child { white-space: normal; }
 .code-attention-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-5); border-bottom: 1px solid var(--border-01); }
 .code-attention-bar p { width: 100%; margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--ink-3); }
-@media (max-width: 760px) {
-  .code-composer__actions { flex-wrap: wrap; }
-  .code-composer__delivery { margin-left: auto; }
-}

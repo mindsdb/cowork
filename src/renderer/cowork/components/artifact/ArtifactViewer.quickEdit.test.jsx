@@ -996,12 +996,12 @@ describe('ArtifactViewer quick edit bar', () => {
     );
     const modelPill = () => screen.getByRole('combobox', { name: 'Choose model' });
 
-    it('shows the composer picker beside send, on Model Router with no effort pill', async () => {
+    it('shows the composer picker beside send, on Model Router with no effort', async () => {
       renderWithCatalog();
       await screen.findByTitle('Launch brief');
 
       expect(modelPill()).toBeInTheDocument();
-      expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).toBeNull();
+      expect(modelPill()).not.toHaveTextContent('·');
     });
 
     it('defaults to medium effort on a model that offers effort, and sends model and effort', async () => {
@@ -1013,7 +1013,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await user.click(modelPill());
       await user.click(await screen.findByRole('option', { name: /Claude Sonnet/ }));
 
-      expect(await screen.findByRole('combobox', { name: 'Reasoning effort' })).toHaveTextContent(/Medium/);
+      await waitFor(() => expect(modelPill()).toHaveTextContent('· Medium'));
       ask('Make the title blue');
       await within(thread()).findByText('Made the title blue.');
       expect(workspaceApi.streamQuickEdit.mock.calls[0][1]).toMatchObject({
@@ -1022,7 +1022,7 @@ describe('ArtifactViewer quick edit bar', () => {
       });
     });
 
-    it('shows no effort pill for a model without effort levels, and sends none', async () => {
+    it('shows no effort for a model without effort levels, and sends none', async () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
       renderWithCatalog();
       await screen.findByTitle('Launch brief');
@@ -1031,7 +1031,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await user.click(modelPill());
       await user.click(await screen.findByRole('option', { name: /Fast model/ }));
 
-      expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).toBeNull();
+      expect(modelPill()).not.toHaveTextContent('·');
       ask('Make the title blue');
       await within(thread()).findByText('Made the title blue.');
       expect(workspaceApi.streamQuickEdit.mock.calls[0][1]).toMatchObject({ model: 'fast-model', reasoningEffort: null });

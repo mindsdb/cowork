@@ -974,8 +974,6 @@
     "modelMenuLabel": "Modello",
     "modelPlaceholder": "Seleziona modello",
     "noModels": "Nessun modello di codice disponibile",
-    "effortLabel": "Livello di ragionamento",
-    "effortPlaceholder": "Livello",
     "starting": "Avvio…",
     "startPlanning": "Avvia pianificazione",
     "startTask": "Avvia attività",
@@ -1161,7 +1159,6 @@
     "searchFailed": "Impossibile cercare nei lavori collegati.",
     "linkedAriaLabel": "Lavori collegati",
     "remove": "Rimuovi {label}",
-    "addAnother": "Aggiungi un’altra issue o PR",
     "add": "Aggiungi issue o PR"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "Massimo"
     },
     "levelEffort": "Livello: {level}",
-    "projectDefault": "Predefinito del progetto",
     "modelDefault": "Predefinito del modello",
     "default": "Predefinito",
     "defaultEffort": "Livello predefinito"
@@ -1351,7 +1347,6 @@
     "dropHint": "Trascina qui i file da allegare",
     "placeholder": {
       "queueWhileWaiting": "Metti in coda un’istruzione mentre l’agente attende…",
-      "steer": "Correggi la rotta del lavoro in corso…",
       "followUp": "Aggiungi un’istruzione per dopo questo turno…",
       "notStarted": "Avvia una nuova attività per continuare",
       "recoverable": "Riapri l’attività, poi indica come continuare…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "Turno attuale: {current} · Prossimo turno: {next}",
     "permissionsLocked": "Potrai cambiare le autorizzazioni al termine del turno in corso",
     "stopAriaLabel": "Arresta l’agente di codice",
-    "stop": "Arresta",
-    "deliveryAriaLabel": "Invio dell’istruzione",
-    "queue": "Accoda",
-    "steer": "Correggi rotta",
-    "steerAriaLabel": "Correggi la rotta del turno in corso",
     "queueAriaLabel": "Metti in coda l’istruzione",
-    "sendAriaLabel": "Invia istruzione aggiuntiva",
-    "send": "Invia"
+    "sendAriaLabel": "Invia istruzione aggiuntiva"
   },
   "promptQueue": {
     "ariaLabel": "Istruzioni in coda",
@@ -1705,6 +1694,7 @@
     "installGitWindows": "Installa Git per Windows",
     "checkAgain": "Verifica di nuovo",
     "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova.",
-    "setupSandbox": "Configura sandbox"
+    "setupSandbox": "Configura sandbox",
+    "initializeOnStart": "L'avvio di questa attività inizializza anche Git nella cartella del progetto."
   }
 }

@@ -845,12 +845,6 @@ export function getCodeFixtureApi() {
       eventMap.set(id, events);
       return copy(update(id, { status: 'running' }));
     },
-    steer: async (id: string, prompt: string) => {
-      const events = eventMap.get(id) || [];
-      events.push(event(events.length + 1, 'user_message', { title: 'Guidance', text: prompt }));
-      eventMap.set(id, events);
-      return copy(selected(id));
-    },
     queue: async (id: string, prompt: string) => copy(update(id, {
       queued_instructions: [
         ...(selected(id).queued_instructions || []),

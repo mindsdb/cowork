@@ -649,8 +649,6 @@
     "turnOnBalanceUse": "Attiva uso del saldo",
     "followUpBoth": "Fai una domanda di follow-up a entrambi i modelli…",
     "followUpOne": "Fai una domanda di follow-up a {name}…",
-    "bothGet": "Entrambi i modelli ricevono questo messaggio.",
-    "onlyOneGets": "Solo {name} riceve questo messaggio: i due lati si separeranno.",
     "deleteTitle": "Eliminare questo confronto?",
     "deleteMessage": "Entrambi i lati e tutto ciò che hanno creato vengono rimossi. Un lato che hai proseguito come attività resta.",
     "whichBetter": "Quale risposta era migliore?",

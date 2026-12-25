@@ -974,8 +974,6 @@
     "modelMenuLabel": "Modelo",
     "modelPlaceholder": "Selecionar modelo",
     "noModels": "Nenhum modelo de código disponível",
-    "effortLabel": "Esforço de raciocínio",
-    "effortPlaceholder": "Esforço",
     "starting": "Iniciando…",
     "startPlanning": "Começar a planejar",
     "startTask": "Iniciar tarefa",
@@ -1161,7 +1159,6 @@
     "searchFailed": "Não foi possível buscar no trabalho conectado.",
     "linkedAriaLabel": "Trabalho vinculado",
     "remove": "Remover {label}",
-    "addAnother": "Adicionar outro issue ou PR",
     "add": "Adicionar issue ou PR"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "Máximo"
     },
     "levelEffort": "Esforço: {level}",
-    "projectDefault": "Padrão do projeto",
     "modelDefault": "Padrão do modelo",
     "default": "Padrão",
     "defaultEffort": "Esforço padrão"
@@ -1351,7 +1347,6 @@
     "dropHint": "Solte arquivos para anexá-los",
     "placeholder": {
       "queueWhileWaiting": "Coloque uma instrução na fila enquanto o agente aguarda…",
-      "steer": "Redirecione o trabalho atual…",
       "followUp": "Adicione uma instrução para depois deste turno…",
       "notStarted": "Inicie uma nova tarefa para continuar",
       "recoverable": "Reabra a tarefa e diga como continuar…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "Turno atual: {current} · Próximo turno: {next}",
     "permissionsLocked": "As permissões podem ser alteradas quando o turno atual terminar",
     "stopAriaLabel": "Parar o agente de código",
-    "stop": "Parar",
-    "deliveryAriaLabel": "Entrega da instrução",
-    "queue": "Na fila",
-    "steer": "Redirecionar",
-    "steerAriaLabel": "Redirecionar o turno atual",
     "queueAriaLabel": "Colocar a instrução na fila",
-    "sendAriaLabel": "Enviar instrução",
-    "send": "Enviar"
+    "sendAriaLabel": "Enviar instrução"
   },
   "promptQueue": {
     "ariaLabel": "Instruções na fila",
@@ -1705,6 +1694,7 @@
     "installGitWindows": "Instalar Git para Windows",
     "checkAgain": "Verificar novamente",
     "checkFailed": "Não foi possível verificar se o Git está disponível. Tente novamente.",
-    "setupSandbox": "Configurar sandbox"
+    "setupSandbox": "Configurar sandbox",
+    "initializeOnStart": "Iniciar esta tarefa também inicializa o Git na pasta do projeto."
   }
 }

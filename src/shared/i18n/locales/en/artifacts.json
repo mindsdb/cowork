@@ -649,8 +649,6 @@
     "turnOnBalanceUse": "Turn on balance use",
     "followUpBoth": "Ask a follow-up question to both models…",
     "followUpOne": "Ask {name} a follow-up…",
-    "bothGet": "Both models get this message.",
-    "onlyOneGets": "Only {name} gets this; the two will diverge.",
     "deleteTitle": "Delete this comparison?",
     "deleteMessage": "Both sides and everything they built are removed. A side you continued as a task stays.",
     "whichBetter": "Which answer was better?",

@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   events: vi.fn(async () => ({ items: [], next_seq: 0 })),
   deleteSession: vi.fn(),
-  steer: vi.fn(),
   turn: vi.fn(),
   runQueued: vi.fn(),
   recoveryOptions: vi.fn(),
@@ -57,7 +56,6 @@ vi.mock('./api', () => ({
     session: mocks.session,
     events: mocks.events,
     deleteSession: mocks.deleteSession,
-    steer: mocks.steer,
     turn: mocks.turn,
     runQueued: mocks.runQueued,
     recoveryOptions: mocks.recoveryOptions,
@@ -302,7 +300,6 @@ describe('CodeView session-list reconciliation', () => {
     mocks.engines.mockResolvedValue([]);
     mocks.sessions.mockResolvedValue({ items: [] });
     mocks.deleteSession.mockResolvedValue(undefined);
-    mocks.steer.mockResolvedValue(session('active'));
     mocks.turn.mockResolvedValue(session('idle'));
     mocks.runQueued.mockResolvedValue(session('queued'));
     mocks.approve.mockResolvedValue(session('approved'));

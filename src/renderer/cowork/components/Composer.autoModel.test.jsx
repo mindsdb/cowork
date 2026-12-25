@@ -62,11 +62,10 @@ describe('Auto in the composer picker', () => {
 
   it('shows no effort for Auto, which has no levels', () => {
     const { unmount } = renderComposer({ model: astra, effort: 'high' });
-    expect(screen.getByRole('combobox', { name: 'Reasoning effort' })).toBeInTheDocument();
+    expect(pill()).toHaveTextContent('· High');
     unmount();
     renderComposer({ model: auto, effort: 'high' });
     expect(pill()).toHaveTextContent(/^Auto$/);
-    expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).not.toBeInTheDocument();
   });
 });
 
