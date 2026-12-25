@@ -351,6 +351,7 @@ describe('writing a block', () => {
     expect(editor.getText()).toBe('> ');
   });
 
+  /* Every row around nine kinds of neighbor: about 2 s alone, so past Vitest's 5 s default on a loaded runner. */
   it('gives the text back byte for byte after each row and one undo, around neighbors of every kind', () => {
     const neighbors = ['', 'Text', '- a', '1. a', '| a |\n| - |', '```\na\n```', '> a', '  ', '# A'];
     let opened = 0;
@@ -377,7 +378,7 @@ describe('writing a block', () => {
       }
     }
     expect(opened).toBe(neighbors.length * BLOCK_ROWS.length);
-  });
+  }, 20_000);
 });
 
 /* The Markdown a row shows starts the row's block with no menu. A table's
