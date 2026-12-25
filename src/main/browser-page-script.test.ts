@@ -204,15 +204,21 @@ describe('the isolated-world page read', () => {
   });
 
   it('keeps a hidden commit word of a label in the name, since the hold reads it', () => {
+    const LONG_TITLE = "Amazon Essentials Men's Slim-Fit Short-Sleeve Pocket Oxford Shirt, Blue, Large, machine washable cotton blend with button down collar";
     document.body.innerHTML = `
       <button data-box aria-labelledby="rm"></button><span id="rm"><span aria-hidden="true">Delete</span> Blue Shirt</span>
       <button data-box aria-labelledby="bin"></button><span id="bin"><span style="display:none">Delete</span> Red Shirt</span>
       <label><input data-box type="checkbox"><span hidden>Delete</span> Green Shirt</label>
-      <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(4)}</span>Delete</label>`;
+      <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(4)}</span>Delete</label>
+      <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(14)}</span>Delete</label>
+      <button data-box aria-labelledby="long"></button><span id="long"><span aria-hidden="true">Delete</span> ${LONG_TITLE}</span>`;
     layout();
     const names = snapshot(freshWorld()).elements.map((e) => e.name);
     expect(names.slice(0, 3)).toEqual(['Blue Shirt Delete', 'Red Shirt Delete', 'Green Shirt Delete']);
     expect(names[3]).toMatch(/^Delete Removes the item/);
+    expect(names[4]).toMatch(/^Delete Removes the item/);
+    expect(names[5]).toMatch(/^Amazon Essentials .* Delete$/);
+    expect(names.every((name) => name.length <= 120)).toBe(true);
   });
 
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {

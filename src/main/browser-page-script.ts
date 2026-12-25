@@ -454,19 +454,20 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
 
   /* Labels' words, with pictures by alt and no style sheets or the control below them. Hidden
-     parts stay, since the hold reads this name, but come after the shown words, so a long
-     hidden hint can't cut a shown "Delete" off the name. A label itself counts as shown, as
-     aria-labelledby targets are often hidden. */
+     parts stay, since the hold reads this name for a "Delete". Shown and hidden words each keep
+     a share of the name, so a long title or a long hidden hint can't cut the other's "Delete"
+     off. A label itself counts as shown, as aria-labelledby targets are often hidden. */
   const LABEL_TEXT_CHARS = 500;
+  const HIDDEN_NAME_CHARS = 40;
   const labelsText = (labels: Element[], control: Element): string => {
     let shown = '';
     let hidden = '';
     const add = (words: string, inHidden: boolean) => {
-      if (inHidden) hidden += words;
-      else shown += words;
+      if (inHidden && hidden.length <= LABEL_TEXT_CHARS) hidden += words;
+      if (!inHidden && shown.length <= LABEL_TEXT_CHARS) shown += words;
     };
     const walk = (node: Node, top: boolean, inHidden: boolean) => {
-      if ((node === control && !top) || shown.length + hidden.length > LABEL_TEXT_CHARS) return;
+      if ((node === control && !top) || (shown.length > LABEL_TEXT_CHARS && hidden.length > LABEL_TEXT_CHARS)) return;
       if (node.nodeType === 3) {
         add(node.textContent || '', inHidden);
         return;
@@ -483,7 +484,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       add(' ', false);
       add(' ', true);
     }
-    return clean(`${shown} ${hidden}`, 120);
+    const hiddenText = clean(hidden, 120);
+    const shownText = clean(shown, hiddenText ? Math.max(119 - hiddenText.length, 120 - HIDDEN_NAME_CHARS) : 120);
+    return clean(`${shownText} ${hiddenText}`, 120);
   };
 
   const nameOf = (el: Element, role: string): string => {
