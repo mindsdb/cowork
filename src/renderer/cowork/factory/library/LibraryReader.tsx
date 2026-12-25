@@ -7,7 +7,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { anchorFromRange, readRenderedText, resolveAnchor, type RenderedBlock, type RenderedText } from './anchorResolver';
 import { useReaderContents } from './useReaderContents';
 import { PageOutline } from './PageOutline';
-import { useReaderTray, type ReaderTray } from './trayReader';
+import { ReaderSurface } from './readerSurface';
+import { usePageTray, type ReaderTray } from './trayReader';
 import { ImageZoomProvider } from './ImageZoom';
 import { LibraryImageContext } from './pageImages';
 import { usePageImages } from './usePageImages';
@@ -319,9 +320,10 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       setPage({ pageId, text, attachmentName, path, version });
     }
   }
-  const readerTray = useReaderTray({
-    tray: tray?.pageId === page.pageId ? tray : null, pageId: page.pageId, version: page.version, text: page.text, ready,
-    scrollRef, bodyRef,
+  const [surface] = useState(() => new ReaderSurface());
+  useLayoutEffect(() => surface.show(bodyRef.current, scrollRef.current, page.version));
+  const readerTray = usePageTray({
+    tray: tray?.pageId === page.pageId ? tray : null, pageId: page.pageId, version: page.version, text: page.text, ready, surface,
   });
 
   /* The host names the page in its header from here, before the browser

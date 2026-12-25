@@ -1539,7 +1539,7 @@
     "sentTab": "Sent",
     "countLine": "{count, plural, one {# note on this page} other {# notes on this page}}",
     "emptyTitle": "No notes yet.",
-    "emptyBody": "Select text on the page, then press h to highlight or n to note.",
+    "emptyBody": "Select text on the page, then press {highlight} to highlight or {note} to note.",
     "loading": "Loading your notes…",
     "loadError": "Couldn’t load your notes.",
     "retry": "Retry",
@@ -1561,7 +1561,10 @@
       "takeBack": "Couldn’t take the notes back to the tray.",
       "coordinator": "The coordinator didn’t start, so your notes stay in the tray. Open the coordinator’s page to start it.",
       "coordinatorStarting": "The coordinator is still starting, so your notes stay in the tray. Send again once it’s ready.",
-      "coordinatorReplacing": "The coordinator is being replaced, so your notes stay in the tray. Finish the replacement on the coordinator’s page, then send again."
+      "coordinatorReplacing": "The coordinator is being replaced, so your notes stay in the tray. Finish the replacement on the coordinator’s page, then send again.",
+      "pageNewer": "A newer version of this page waits, so nothing was sent. Merge it first, then send again.",
+      "pageUnsaved": "The page didn’t save, so nothing was sent. Save it, then send again.",
+      "wordsChanged": "These notes’ words changed on the page, so nothing was sent."
     },
     "send": "Send",
     "sending": "Sending…",
@@ -1682,9 +1685,16 @@
     },
     "toolbar": {
       "label": "Selection",
+      "style": "Text style",
+      "text": "Text",
+      "checklist": "Checklist",
       "highlight": "Highlight",
       "note": "Note",
       "todo": "To-do"
+    },
+    "draft": {
+      "newer": "A newer version of this page waits. Merge it first, then try again.",
+      "failed": "The page didn’t save, so nothing was added. Try again."
     }
   },
   "sendQueue": {

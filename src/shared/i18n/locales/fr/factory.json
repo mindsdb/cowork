@@ -1539,7 +1539,7 @@
     "sentTab": "Envoyés",
     "countLine": "{count, plural, one {# note sur cette page} other {# notes sur cette page}}",
     "emptyTitle": "Aucune note pour l’instant.",
-    "emptyBody": "Sélectionnez du texte sur la page, puis appuyez sur h pour surligner ou sur n pour noter.",
+    "emptyBody": "Sélectionnez du texte sur la page, puis appuyez sur {highlight} pour surligner ou sur {note} pour noter.",
     "loading": "Chargement de vos notes…",
     "loadError": "Impossible de charger vos notes.",
     "retry": "Réessayer",
@@ -1561,7 +1561,10 @@
       "takeBack": "Impossible de remettre les notes dans le panier.",
       "coordinator": "Le coordinateur n’a pas démarré, donc vos notes restent dans le panier. Ouvrez la page du coordinateur pour le démarrer.",
       "coordinatorStarting": "Le coordinateur démarre encore, donc vos notes restent dans le panier. Envoyez à nouveau dès qu’il est prêt.",
-      "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc vos notes restent dans le panier. Terminez le remplacement sur la page du coordinateur, puis envoyez à nouveau."
+      "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc vos notes restent dans le panier. Terminez le remplacement sur la page du coordinateur, puis envoyez à nouveau.",
+      "pageNewer": "Une version plus récente de cette page est en attente, donc rien n’a été envoyé. Fusionnez-la d’abord, puis renvoyez.",
+      "pageUnsaved": "La page n’a pas été enregistrée, donc rien n’a été envoyé. Enregistrez-la, puis renvoyez.",
+      "wordsChanged": "Les mots de ces notes ont changé sur la page, donc rien n’a été envoyé."
     },
     "send": "Envoyer",
     "sending": "Envoi…",
@@ -1682,9 +1685,16 @@
     },
     "toolbar": {
       "label": "Sélection",
+      "style": "Style de texte",
+      "text": "Texte",
+      "checklist": "Liste de tâches",
       "highlight": "Surligner",
       "note": "Note",
       "todo": "À faire"
+    },
+    "draft": {
+      "newer": "Une version plus récente de cette page est en attente. Fusionnez-la d’abord, puis réessayez.",
+      "failed": "La page n’a pas été enregistrée, donc rien n’a été ajouté. Réessayez."
     }
   },
   "sendQueue": {

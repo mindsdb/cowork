@@ -152,7 +152,7 @@ Only members of the mindsdb organization on GitHub can push to the sample. For a
 
 Review doesn't ask anyone on GitHub to review the pull request, so ask your reviewers yourself. When Review signs off, the work item's page reads "Review is signed off. Close the work item when you're ready." Click **Close** when you're done with it.
 
-To comment on a Library page, select some text, and press n or click **Note** in the bar that shows over the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, under **Comments and notes**. The tray's **Send to** button sends them to the agent that wrote the page, either to discuss them or to make a new work item from them. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
+To comment on a Library page, select some text, in Read or in Edit, and press ⌘⇧N or click **Note** in the bar that shows at the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, under **Comments and notes**. The tray's **Send to** button sends them to the agent that wrote the page, either to discuss them or to make a new work item from them. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
 
 ![A Library page with a line selected, with the Note button marked 1](images/11-library-note.png)
 

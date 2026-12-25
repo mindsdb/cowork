@@ -10,7 +10,8 @@ vi.mock('../../../platform/host', async (importOriginal) => {
   return { ...mod, host: { ...mod.host, openExternal, isWeb: false } };
 });
 
-import { MarkdownContent, _normalizeMathDelimiters } from './MarkdownContent';
+import { MarkdownContent } from './MarkdownContent';
+import { normalizeMathDelimiters } from './readerPipeline';
 import { isProjectFileHref, parseProjectFileHref, ProjectFileLinkContext, libraryMarkdownAddress, parseLibraryHref, parseRelativeLibraryHref } from './markdownReader';
 import * as clipboard from '../../lib/clipboard';
 
@@ -134,21 +135,21 @@ describe('keepLines math', () => {
 
   it('moves no text to another line', () => {
     for (const text of samples) {
-      const out = _normalizeMathDelimiters(text, { keepLines: true });
+      const out = normalizeMathDelimiters(text, { keepLines: true });
       expect(out.split('\n').length).toBe(text.split('\n').length);
       expect(out.split('\n').map((l) => l.length === 0)).toEqual(text.split('\n').map((l) => l.length === 0));
     }
   });
 
   it('turns each delimiter into $$ and leaves code alone', () => {
-    expect(_normalizeMathDelimiters('\\[x\\]', { keepLines: true })).toBe('$$x$$');
-    expect(_normalizeMathDelimiters('\\[\n x\n\\]', { keepLines: true })).toBe('$$\n x\n$$');
-    expect(_normalizeMathDelimiters('see \\(a\\) and $b$', { keepLines: true })).toBe('see $$a$$ and $$b$$');
-    expect(_normalizeMathDelimiters('`\\(a\\)` costs $5', { keepLines: true })).toBe('`\\(a\\)` costs $5');
+    expect(normalizeMathDelimiters('\\[x\\]', { keepLines: true })).toBe('$$x$$');
+    expect(normalizeMathDelimiters('\\[\n x\n\\]', { keepLines: true })).toBe('$$\n x\n$$');
+    expect(normalizeMathDelimiters('see \\(a\\) and $b$', { keepLines: true })).toBe('see $$a$$ and $$b$$');
+    expect(normalizeMathDelimiters('`\\(a\\)` costs $5', { keepLines: true })).toBe('`\\(a\\)` costs $5');
   });
 
   it('leaves the chat rewrite as it was', () => {
-    expect(_normalizeMathDelimiters('\\[ x=1 \\]')).toBe('\n\n$$\nx=1\n$$\n\n');
+    expect(normalizeMathDelimiters('\\[ x=1 \\]')).toBe('\n\n$$\nx=1\n$$\n\n');
   });
 
   // A `$$` that starts a line opens a display block, which closes only on a
@@ -192,7 +193,7 @@ describe('keepLines math', () => {
   });
 
   it('leaves a bracket pair in the middle of a sentence as written', () => {
-    expect(_normalizeMathDelimiters('a \\[x\\] b', { keepLines: true })).toBe('a \\[x\\] b');
+    expect(normalizeMathDelimiters('a \\[x\\] b', { keepLines: true })).toBe('a \\[x\\] b');
     const { container } = render(
       <MarkdownContent text={'Fill in \\[VERIFY\\] before sending.\n\nBack (⌘\\[) and Forward (⌘\\]) move between pages.'} reader />,
     );

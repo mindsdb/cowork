@@ -18,6 +18,8 @@ import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import { DraftDiff } from './DraftDiff';
 import { EditNotice } from './EditNotice';
+import { EditorSurface } from './editorSurface';
+import { EditorTray } from './EditorTray';
 import { mergeBase, wholeTextClash } from './mergeBase';
 import { NewerVersionBar } from './NewerVersionBar';
 import { reportClosingSaveFailure } from './closingSaveFailures';
@@ -31,9 +33,11 @@ import { setViewEditSave } from './pageEditSaves';
 import { editorImagePhrases, uploadPastedImage, type ImageEditor } from './imageIntake';
 import { pageImagePaste, PendingPastes } from './pageImagePaste';
 import { LibraryImageContext } from './pageImages';
-import { pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
+import { attachmentNameOf, pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
+import type { ReaderTray } from './trayReader';
+import type { DraftSave } from './traySurface';
 import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import { usePageImages } from './usePageImages';
@@ -136,6 +140,13 @@ export interface PageEditSessionProps {
      Without it, the editor shows the Markdown as written. Read when the
      session mounts. */
   livePreview?: boolean;
+  /* The page's tray: the selection toolbar, the marks and the threads over
+     the text. The live preview's editor takes it, as a session without one
+     shows neither. Whether there is one is read when the session mounts. */
+  tray?: ReaderTray;
+  /* The page as last read, whose version may be newer than the draft's own.
+     The tray quotes the newest of the two. */
+  latest?: PageDetail | null;
   handle?: Ref<PageEditHandle>;
   /* Called when a line's button shows something in the editor's place or
      changes the editor's text, so the page closes a diff of its own that
@@ -158,6 +169,18 @@ interface OpenEdit {
   /* Saves the draft once the images on their way into it have their links
      in its text, as the session's own Save does. */
   save: () => Promise<void>;
+  /* Stores the draft for something about to quote the page, and answers the
+     page's newest stored text. */
+  store: () => Promise<StoredEdit>;
+}
+
+/* What an edit's store() left: the page's newest stored text, or why the
+   draft isn't in it. */
+export interface StoredEdit {
+  save: DraftSave;
+  stored: StoredBody | null;
+  /* The page's own file, whose card in the text reads as its name. */
+  attachmentName?: string;
 }
 
 /* The open edit session of each page. The window can mount one page in more
@@ -223,6 +246,24 @@ export function finishPageEdit(pageId: string): void {
  */
 export async function saveOpenPageEdit(pageId: string): Promise<void> {
   await openEdits.get(pageId)?.save();
+}
+
+/* Whether an edit of the page is open in the window. */
+export function hasOpenPageEdit(pageId: string): boolean {
+  return openEdits.has(pageId);
+}
+
+/*
+ * Stores the page's open edit before its words go to an agent, and answers
+ * the text that is stored then. Null when no edit of the page is open, so
+ * the page as last read is the newest there is.
+ */
+export async function storeOpenPageEdit(pageId: string): Promise<StoredEdit | null> {
+  return await openEdits.get(pageId)?.store() ?? null;
+}
+
+function newerBody(one: StoredBody | null, other: StoredBody | null): StoredBody | null {
+  return one && other ? (other.version > one.version ? other : one) : one ?? other;
 }
 
 /* The version an open edit's draft builds on. */
@@ -500,7 +541,7 @@ function useDocumentOutline(
  */
 export function PageEditSession({
   page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
-  initialLine, takesImages, livePreview: livePreviewAsked = false, handle, onBodyShown, onFinished, children,
+  initialLine, takesImages, livePreview: livePreviewAsked = false, tray, latest = null, handle, onBodyShown, onFinished, children,
 }: PageEditSessionProps): ReactNode {
   const { t } = useTranslation('factoryLibrary');
   const { t: tArtifacts } = useTranslation('artifacts');
@@ -571,7 +612,7 @@ export function PageEditSession({
   const [pastes] = useState(() => new PendingPastes());
   const [waitingForPaste, setWaitingForPaste] = useState(false);
   const {
-    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, close, draftFailure,
+    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, close, draftFailure, stored, storedNow,
   } = usePageSave({
     pageId: opened.page_id,
     baseVersion: startVersion,
@@ -615,6 +656,9 @@ export function PageEditSession({
       return next();
     });
   }, [pastes]);
+  /* The tray's surface, whose keys and overlay the editor takes as it opens. */
+  const [surface] = useState(() => tray && livePreview ? new EditorSurface(opened.page_id, attachmentNameOf(opened)) : null);
+  const extensions = useMemo(() => surface ? [...pasteExtensions, surface.extension] : pasteExtensions, [surface, pasteExtensions]);
   const phrases = useMemo(() => ({
     'Control character': t('edit.phrases.controlCharacter'),
     'Selection deleted': t('edit.phrases.selectionDeleted'),
@@ -632,6 +676,7 @@ export function PageEditSession({
   useLayoutEffect(() => { finished.current = onFinished; }, [onFinished]);
   /* The session's save, which saveOpenPageEdit() runs. */
   const latestSave = useRef<(() => Promise<SaveOutcome>) | null>(null);
+  const latestStore = useRef<() => Promise<StoredEdit>>(null);
   useEffect(() => {
     const edit: OpenEdit = {
       finish: handOverRestored => {
@@ -640,6 +685,9 @@ export function PageEditSession({
         void close().then(outcome => finished.current(outcome));
       },
       save: async () => { await latestSave.current?.(); },
+      store: async () => ({
+        ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
+      }),
     };
     finishOpenEdit(opened.page_id, false);
     openEdits.set(opened.page_id, edit);
@@ -799,6 +847,24 @@ export function PageEditSession({
     return saveDraft();
   }), [afterPastes, keepRestored, saveDraft]);
   useLayoutEffect(() => { latestSave.current = save; }, [save]);
+
+  /* The newest stored text the window holds: the draft's own version, or the
+     page as last read when someone else saved it since. */
+  const read = useMemo(() => latest && latest.page_id === opened.page_id && latest.version > 0
+    ? { version: latest.version, body: latest.body_markdown } : null, [latest, opened]);
+  const newest = newerBody(stored, read);
+  const restored = opening.kind === 'open' && opening.restoredAt !== null;
+  const newestNow = useCallback(() => newerBody(storedNow(), read), [storedNow, read]);
+  /* A draft someone else's version waits beside stays as it is: a save from
+     the older version would leave that version's lines out of the page. */
+  const store = useCallback(async (): Promise<StoredEdit> => {
+    const dirty = opening.kind === 'checking' || restored || pastes.pending() || (state.kind !== 'clean' && state.kind !== 'saved');
+    if (!dirty) return { save: 'saved', stored: newestNow() };
+    if (newer !== null || headVersion > baseVersion && !ownVersions.has(headVersion)) return { save: 'newer', stored: newestNow() };
+    const { state: left } = await save();
+    return { save: left.kind === 'failed' ? 'failed' : 'saved', stored: newestNow() };
+  }, [opening.kind, restored, pastes, state.kind, newestNow, newer, headVersion, baseVersion, ownVersions, save]);
+  useLayoutEffect(() => { latestStore.current = store; }, [store]);
 
   useImperativeHandle(handle, () => ({ focus: focusShown, save }));
 
@@ -1080,7 +1146,7 @@ export function PageEditSession({
     initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
     separator={opening.file.separator} onChange={changed} onSave={() => save()}
     ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
-    focusOnOpen={focusOnOpen} frontmatter={frontmatter} extensions={pasteExtensions} className="min-h-0 flex-1" />;
+    focusOnOpen={focusOnOpen} frontmatter={frontmatter} extensions={extensions} className="min-h-0 flex-1" />;
   const editorBody = opening.kind === 'checking' ? loading : <>
     <div ref={editorBox} className={body.kind === 'editor' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
       <Suspense fallback={loading}>
@@ -1089,6 +1155,7 @@ export function PageEditSession({
         {livePreview ? <LibraryImageContext.Provider value={pageImages}>
           <ImageZoomProvider pageId={opened.page_id} container={editorBox}>{markdownEditor}</ImageZoomProvider>
         </LibraryImageContext.Provider> : markdownEditor}
+        {surface && tray && isOpen && body.kind === 'editor' && <EditorTray surface={surface} tray={tray} stored={newest} storedNow={newestNow} onStore={store} />}
       </Suspense>
     </div>
     {/* A diff takes its own height and no more, so the lines after the body

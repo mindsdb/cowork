@@ -1,23 +1,16 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   Bold, Code, Heading, Italic, Link, List, ListOrdered, ListTodo, TextQuote, type LucideProps,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 import { useTranslation } from '../../../lib/i18n';
-import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import Button from '../ui/Button';
+import { FormatHint } from './FormatHint';
 import { Icon } from '../ui/Icon';
 import { Tooltip } from '../ui/Tooltip';
 import { FORMAT_KEYS, MARKDOWN_FORMATS, type MarkdownFormat } from './markdownCommands';
-
-/* A button's key in its hint, as plain muted text 8 px after the name, the
-   way Cowork's side bar writes its shortcuts rather than in a key chip. */
-const KEY_HINT_STYLE: CSSProperties = {
-  marginLeft: 8,
-  font: '500 11px var(--font-mono)',
-  color: 'color-mix(in srgb, var(--surface) 65%, var(--ink))',
-};
 
 /* The Markdown editor's format toolbar: nine icon buttons above the source,
    inside the editor's border. It is one Tab stop named "Format": the arrow
@@ -71,7 +64,7 @@ export default function MarkdownToolbar({ onFormat }: MarkdownToolbarProps) {
         const name = t(`format.${format}`);
         const key = FORMAT_KEYS[format]?.toUpperCase();
         return (
-          <Tooltip key={format} content={key ? <>{name}<kbd style={KEY_HINT_STYLE}>{shortcut(key)}</kbd></> : name}>
+          <Tooltip key={format} content={<FormatHint name={name} shortcutKey={key} />}>
             <Button ref={element => { buttons.current[index] = element; }} variant="subtle" size="sm" icon
               aria-label={name} aria-keyshortcuts={key ? `${usesMacShortcuts() ? 'Meta' : 'Control'}+${key}` : undefined}
               tabIndex={index === active ? 0 : -1}

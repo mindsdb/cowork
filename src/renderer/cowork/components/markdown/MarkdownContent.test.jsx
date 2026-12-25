@@ -35,51 +35,52 @@ vi.mock('../../../platform/host', async (importOriginal) => {
   };
 });
 
-import { MarkdownContent, _normalizeMathDelimiters } from './MarkdownContent';
+import { MarkdownContent } from './MarkdownContent';
+import { normalizeMathDelimiters } from './readerPipeline';
 import { isArtifactLocalPath } from './markdownLinks';
 
-describe('_normalizeMathDelimiters', () => {
+describe('normalizeMathDelimiters', () => {
   it('rewrites inline \\(…\\) to single-line $$…$$', () => {
-    expect(_normalizeMathDelimiters('where \\(a\\) is real')).toBe('where $$a$$ is real');
+    expect(normalizeMathDelimiters('where \\(a\\) is real')).toBe('where $$a$$ is real');
   });
 
   it('rewrites display \\[…\\] to a fenced $$ block', () => {
-    expect(_normalizeMathDelimiters('\\[ x=1 \\]')).toBe('\n\n$$\nx=1\n$$\n\n');
+    expect(normalizeMathDelimiters('\\[ x=1 \\]')).toBe('\n\n$$\nx=1\n$$\n\n');
   });
 
   it('handles several inline formulas on one line', () => {
-    expect(_normalizeMathDelimiters('\\(a\\) and \\(b\\)')).toBe('$$a$$ and $$b$$');
+    expect(normalizeMathDelimiters('\\(a\\) and \\(b\\)')).toBe('$$a$$ and $$b$$');
   });
 
   it('rewrites pandoc-valid single-$ inline math to $$…$$', () => {
-    expect(_normalizeMathDelimiters('plane $s = \\sigma + it$.')).toBe('plane $$s = \\sigma + it$$.');
-    expect(_normalizeMathDelimiters('to $\\zeta(s) = 0$ (x)')).toBe('to $$\\zeta(s) = 0$$ (x)');
-    expect(_normalizeMathDelimiters('$a$ and $b$')).toBe('$$a$$ and $$b$$');
+    expect(normalizeMathDelimiters('plane $s = \\sigma + it$.')).toBe('plane $$s = \\sigma + it$$.');
+    expect(normalizeMathDelimiters('to $\\zeta(s) = 0$ (x)')).toBe('to $$\\zeta(s) = 0$$ (x)');
+    expect(normalizeMathDelimiters('$a$ and $b$')).toBe('$$a$$ and $$b$$');
     // Leading-digit single-$ is currency-ambiguous → left literal…
-    expect(_normalizeMathDelimiters('the $2\\pi r$ term')).toBe('the $2\\pi r$ term');
+    expect(normalizeMathDelimiters('the $2\\pi r$ term')).toBe('the $2\\pi r$ term');
     // …but the unambiguous \(…\) form always converts, digit or not.
-    expect(_normalizeMathDelimiters('the \\(2\\pi r\\) term')).toBe('the $$2\\pi r$$ term');
+    expect(normalizeMathDelimiters('the \\(2\\pi r\\) term')).toBe('the $$2\\pi r$$ term');
   });
 
   it('leaves currency ($ followed by digit) as literal text', () => {
     // Single $, no closing → untouched.
-    expect(_normalizeMathDelimiters('a $1 million prize')).toBe('a $1 million prize');
+    expect(normalizeMathDelimiters('a $1 million prize')).toBe('a $1 million prize');
     // Paired, but the middle $ is followed by a digit → not a valid close.
-    expect(_normalizeMathDelimiters('from $5 to $10 total')).toBe('from $5 to $10 total');
-    expect(_normalizeMathDelimiters('costs $20,000 and $30,000')).toBe('costs $20,000 and $30,000');
+    expect(normalizeMathDelimiters('from $5 to $10 total')).toBe('from $5 to $10 total');
+    expect(normalizeMathDelimiters('costs $20,000 and $30,000')).toBe('costs $20,000 and $30,000');
   });
 
   it('does not disturb existing $$…$$ display pairs', () => {
-    expect(_normalizeMathDelimiters('block $$x = 1$$ here')).toBe('block $$x = 1$$ here');
+    expect(normalizeMathDelimiters('block $$x = 1$$ here')).toBe('block $$x = 1$$ here');
   });
 
   it('trims whitespace inside the delimiters', () => {
-    expect(_normalizeMathDelimiters('\\(  x = 1  \\)')).toBe('$$x = 1$$');
+    expect(normalizeMathDelimiters('\\(  x = 1  \\)')).toBe('$$x = 1$$');
   });
 
   it('leaves fenced code blocks untouched', () => {
     const src = 'before \\(a\\)\n```\nregex: \\(group\\)\n```\nafter \\[b\\]';
-    const out = _normalizeMathDelimiters(src);
+    const out = normalizeMathDelimiters(src);
     expect(out).toContain('```\nregex: \\(group\\)\n```'); // code preserved verbatim
     expect(out.startsWith('before $$a$$')).toBe(true); // prose still converted
     expect(out).toContain('after $$b$$'); // in-line \[b\] → inline (not block)
@@ -88,44 +89,44 @@ describe('_normalizeMathDelimiters', () => {
   // ── Review regression tests (PR #486) ──────────────────────────────────
   // Finding 1: code constructs must survive, not just triple-backtick fences.
   it('does not rewrite delimiters inside inline code spans or tilde fences', () => {
-    expect(_normalizeMathDelimiters('write `$x$` or `\\(y\\)` for math'))
+    expect(normalizeMathDelimiters('write `$x$` or `\\(y\\)` for math'))
       .toBe('write `$x$` or `\\(y\\)` for math');
-    expect(_normalizeMathDelimiters('~~~\n$x$ and \\[y\\]\n~~~'))
+    expect(normalizeMathDelimiters('~~~\n$x$ and \\[y\\]\n~~~'))
       .toBe('~~~\n$x$ and \\[y\\]\n~~~');
   });
 
   // Finding 2: display math must not break out of its Markdown container.
   it('keeps display math inside blockquotes / list items (inline fallback)', () => {
-    expect(_normalizeMathDelimiters('> \\[x\\]')).toBe('> $$x$$');
-    expect(_normalizeMathDelimiters('- item \\[x\\]')).toBe('- item $$x$$');
+    expect(normalizeMathDelimiters('> \\[x\\]')).toBe('> $$x$$');
+    expect(normalizeMathDelimiters('- item \\[x\\]')).toBe('- item $$x$$');
     // Standalone display still becomes a block (→ centered display math).
-    expect(_normalizeMathDelimiters('p\n\n\\[ x=1 \\]\n\np')).toContain('$$\nx=1\n$$');
+    expect(normalizeMathDelimiters('p\n\n\\[ x=1 \\]\n\np')).toContain('$$\nx=1\n$$');
   });
 
   // Finding 2 follow-up: stashing code must not lose the line's real context.
   // A code span before display math on a container line must not fool the
   // "own line" test into promoting the formula to a block outside the quote.
   it('preserves line context across stashed code spans', () => {
-    expect(_normalizeMathDelimiters('> `x` \\[x^2\\]')).toBe('> `x` $$x^2$$');
-    expect(_normalizeMathDelimiters('- `y` \\[z\\]')).toBe('- `y` $$z$$');
+    expect(normalizeMathDelimiters('> `x` \\[x^2\\]')).toBe('> `x` $$x^2$$');
+    expect(normalizeMathDelimiters('- `y` \\[z\\]')).toBe('- `y` $$z$$');
   });
 
   // Finding 3: a currency $ must never be reused as a math opener.
   it('does not pair a currency $ with a later math opener', () => {
     // $5 cannot open (followed by a digit); $x$ still renders on its own.
-    expect(_normalizeMathDelimiters('It costs $5;($x$ is the variable).'))
+    expect(normalizeMathDelimiters('It costs $5;($x$ is the variable).'))
       .toBe('It costs $5;($$x$$ is the variable).');
   });
 
   it('is a no-op (fast path) when no math delimiters are present', () => {
     const src = 'plain text with no math at all';
-    expect(_normalizeMathDelimiters(src)).toBe(src);
+    expect(normalizeMathDelimiters(src)).toBe(src);
   });
 
   it('tolerates empty / non-string input', () => {
-    expect(_normalizeMathDelimiters('')).toBe('');
-    expect(_normalizeMathDelimiters(null)).toBe(null);
-    expect(_normalizeMathDelimiters(undefined)).toBe(undefined);
+    expect(normalizeMathDelimiters('')).toBe('');
+    expect(normalizeMathDelimiters(null)).toBe(null);
+    expect(normalizeMathDelimiters(undefined)).toBe(undefined);
   });
 });
 

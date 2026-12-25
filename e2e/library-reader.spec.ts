@@ -174,7 +174,7 @@ async function selectPassage(page: Page, words: string) {
 
 async function highlight(page: Page, words: string) {
   await selectPassage(page, words);
-  await page.keyboard.press('h');
+  await page.keyboard.press('ControlOrMeta+Shift+h');
 }
 
 /* The tray: the Comments and notes card in the page's 360 px right panel,
@@ -710,10 +710,9 @@ test('a header that grows leaves the toolbar, the numbers and the note box in pl
   const select = () => find(false);
   await select();
   const toolbar = page.getByRole('toolbar', { name: 'Selection' });
-  /* The toolbar's bottom edge sits 2 px above the selection's top: 40 px up, less its own 38 px. */
-  const gap = () => toolbar.evaluate(el => getSelection()!.getRangeAt(0).getBoundingClientRect().top - el.getBoundingClientRect().bottom);
-  await expect.poll(gap).toBeGreaterThanOrEqual(0);
-  expect(await gap()).toBeLessThanOrEqual(4);
+  /* The toolbar's top edge sits 6 px under the selection's bottom. */
+  const gap = () => toolbar.evaluate(el => el.getBoundingClientRect().top - getSelection()!.getRangeAt(0).getBoundingClientRect().bottom);
+  await expect.poll(gap).toBeCloseTo(6, 0);
 
   /* A header that grows, as when an alert shows in it, moves the selection and the toolbar follows. */
   const grow = () => page.locator('.library-reader-head').evaluate(el => {
@@ -722,14 +721,13 @@ test('a header that grows leaves the toolbar, the numbers and the note box in pl
     el.prepend(spacer);
   });
   await grow();
-  /* Until the toolbar follows, at the next frame, it sits 42 px above the selection. */
-  await expect.poll(gap).toBeLessThanOrEqual(4);
-  expect(await gap()).toBeGreaterThanOrEqual(0);
+  /* Until the toolbar follows, at the next frame, the selection sits 34 px under the toolbar's top. */
+  await expect.poll(gap).toBeCloseTo(6, 0);
 
   /* An open note box sits 8 px under its passage and follows it down with the words typed in it. */
   await reader.focus();
   await select();
-  await page.keyboard.press('n');
+  await page.keyboard.press('ControlOrMeta+Shift+n');
   const noteBox = page.getByRole('dialog', { name: 'Note on the selection' });
   const field = noteBox.getByRole('textbox', { name: 'Note' });
   await expect(field).toBeFocused();
