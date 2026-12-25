@@ -450,11 +450,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const textOf = (el: Element): string => (el as HTMLElement).innerText ?? el.textContent ?? '';
 
   const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
-  const hiddenPart = (el: Element): boolean =>
-    el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
-
-  /* A label's words, with pictures by alt and no style sheets, hidden parts or its control below it;
-     the label itself is read even hidden, as aria-labelledby targets often are. */
+  /* A label's words, with pictures by alt and no style sheets or its control below it. Hidden
+     parts stay: the hold reads this name, so a hidden "Delete" in a label still holds. */
   const LABEL_TEXT_CHARS = 500;
   const labelText = (label: Element, control: Element): string => {
     let text = '';
@@ -466,7 +463,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
       if (node.nodeType !== 1) return;
       const el = node as Element;
-      if (NO_TEXT_TAGS.has(tagOf(el)) || (!top && hiddenPart(el))) return;
+      if (NO_TEXT_TAGS.has(tagOf(el))) return;
       if (tagOf(el) === 'img') text += ` ${el.getAttribute('alt') || ''} `;
       el.childNodes.forEach((child) => walk(child, false));
     };

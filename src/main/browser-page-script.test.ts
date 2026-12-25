@@ -187,7 +187,7 @@ describe('the isolated-world page read', () => {
     expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
   });
 
-  it('names a control from its label by picture alt text, without style sheets or parts hidden inside it', () => {
+  it('names a control from its label by picture alt text, without style sheets', () => {
     // Amazon's colour swatch: the label holds the picture, then a style sheet and a hidden price.
     document.body.innerHTML = `
       <span><input data-box name="19" role="radio" aria-checked="true" type="submit" aria-labelledby="swatch-19">
@@ -200,7 +200,17 @@ describe('the isolated-world page read', () => {
       <button data-box id="add" aria-labelledby="add shirt">Add to cart</button><h2 id="shirt">Blue Shirt</h2>`;
     layout();
     const names = snapshot(freshWorld()).elements.map((e) => e.name);
-    expect(names).toEqual(['Dark Blue/Navy $24.30', 'Prime', 'Free shipping', 'Quantity', 'Add to cart Blue Shirt']);
+    expect(names).toEqual(['Dark Blue/Navy $24.30 with 10 percent savings$24.30', 'Prime', 'Free shipping (filter)', 'Quantity', 'Add to cart Blue Shirt']);
+  });
+
+  it('keeps a hidden commit word of a label in the name, since the hold reads it', () => {
+    document.body.innerHTML = `
+      <button data-box aria-labelledby="rm"></button><span id="rm"><span aria-hidden="true">Delete</span> Blue Shirt</span>
+      <button data-box aria-labelledby="bin"></button><span id="bin"><span style="display:none">Delete</span> Red Shirt</span>
+      <label><input data-box type="checkbox"><span hidden>Delete</span> Green Shirt</label>`;
+    layout();
+    const names = snapshot(freshWorld()).elements.map((e) => e.name);
+    expect(names).toEqual(['Delete Blue Shirt', 'Delete Red Shirt', 'Delete Green Shirt']);
   });
 
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
