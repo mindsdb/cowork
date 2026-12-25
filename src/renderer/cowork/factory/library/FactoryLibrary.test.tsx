@@ -18,6 +18,7 @@ import {
   defaultPreferences, isDeletable, libraryKinds, readCursor, type ArchivedPageDelete, type FileRestore, type FirstReadRefusal,
   type PageActionRequest, type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
 } from './pages';
+import type { PageSyncSummary } from '../../../../shared/library-linear';
 import { emptyTrayAnswer } from './trayFixtures';
 import { folderLevelAnswer, leftForFolderTree } from './folderTreeFixtures';
 
@@ -3564,7 +3565,7 @@ it('counts on every pill only the pages the work item filter lets in, Archived t
     { ...summary, ...sync, page_id: 'sync-source', kind: 'source', title: 'Sync source' },
     trashed('old-login', 'Old login plan', 'plan'),
     { ...trashed('old-sync', 'Old sync plan', 'plan'), ...sync },
-    { ...trashed('old-sync-notes', 'Old sync notes', 'findings'), ...sync },
+    { ...trashed('old-sync-notes', 'Old sync notes', 'findings', DAY + 60_000), ...sync },
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('tab', { name: 'All 4' });
@@ -3646,6 +3647,180 @@ it('gives the reminders view its own wider time column, which holds "Until …" 
   /* library-list.css gives this class's time column one width with no wrap; e2e/library-list.spec.ts measures it. */
   expect(rowById('waiting')).toHaveClass('factory-library-row--reminder');
   expect(rowById('waiting').querySelector('.factory-row__time time')).toHaveTextContent(/^Until /);
+});
+
+const synced: PageSyncSummary = { state: 'synced', last_synced_at: '2026-12-03T11:00:00Z', error: null, error_image: null };
+const imageFailed: PageSyncSummary = { ...synced, state: 'unavailable', error: 'image_upload_failed', error_image: 'images/backoff.png' };
+const badge = (pageId: string) => rowById(pageId).querySelector<HTMLElement>('[data-sync]');
+const retryButton = (title = summary.title) => screen.getByRole('button', { name: 'Linear: Sync failed · ' + title });
+/* Every request the window sent to a route of either Linear sync. */
+const syncRequests = () => vi.mocked(authFetch).mock.calls.map(([url]) => new URL(url).pathname)
+  .filter(path => /\/(linear-sync|findings-sync)(\/|$)/.test(path));
+/* Answers each Linear retry with `answer`. */
+function answerRetries(answer: () => Promise<Response>) {
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) =>
+    new URL(url).pathname.endsWith('/retry') ? answer() : serve(url, options));
+}
+/* Draws the list with its stream open. Until then its rows are stale and send nothing. */
+async function renderLive(props: Partial<Parameters<typeof FactoryLibrary>[0]> = {}) {
+  const view = render(<FactoryLibrary projects={[project]} serverOnline {...props} />);
+  await screen.findByRole('tab', { name: /^All [1-9]/ });
+  await waitFor(() => expect(Stream.instances).toHaveLength(1));
+  act(() => Stream.instances[0].onopen?.());
+  await settle();
+  return view;
+}
+
+it('shows a linked page’s sync in a badge right before its kind chip, none on any other row, and asks Linear nothing', async () => {
+  const states = [['synced', 'Synced'], ['pending', 'Syncing'], ['conflict', 'Synced'], ['stopped', 'Not synced']] as const;
+  fixture([
+    ...states.map(([state]): PageSummary => ({ ...summary, page_id: state, title: 'Page ' + state, linear_sync: { ...synced, state } })),
+    { ...summary, page_id: 'failed', title: 'Page failed', linear_sync: imageFailed },
+    { ...summary, page_id: 'unlinked', title: 'Unlinked', linear_sync: null },
+    { ...summary, page_id: 'older', title: 'From an older sidecar' },
+    { ...trashed('old', 'Old plan', 'plan'), linear_sync: synced },
+  ]);
+  await renderLive();
+  for (const [state, word] of [...states, ['failed', 'Sync failed']] as const) {
+    expect(badge(state)!.querySelector('.factory-sync-word')).toHaveTextContent(word);
+    expect(badge(state)!.closest('.factory-row__context')!.nextElementSibling).toHaveClass('factory-row__chips');
+    expectKindChip(state, 'Finding');
+  }
+  for (const id of ['unlinked', 'older']) {
+    expect(badge(id)).toBeNull();
+    /* library-list.css hides the slot only while it holds nothing at all. */
+    expect(rowById(id).querySelector('.factory-row__context')).toBeEmptyDOMElement();
+  }
+  const reads = listReads();
+  act(() => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(listReads()).toBeGreaterThan(reads));
+  await settle();
+  expect(syncRequests()).toEqual([]);
+  fireEvent.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expect(rowById('old')).toBeInTheDocument();
+  expect(badge('old')).toBeNull();
+});
+
+it('reads the list again when the person comes back to it from a linked page, whose own time can be newer', async () => {
+  const user = userEvent.setup();
+  fixture([{ ...summary, linear_sync: synced }]);
+  await renderLive();
+  await user.click(badge('p1')!);
+  const back = await screen.findByRole('button', { name: 'Library' });
+  await settle();
+  const reads = listReads();
+  await user.click(back);
+  await waitFor(() => expect(listReads()).toBeGreaterThan(reads));
+  expect(rowById('p1')).toBeInTheDocument();
+});
+
+it('retries a page from its Sync failed badge without opening it, and reads Syncing until the read after the answer', async () => {
+  const state = fixture([{ ...summary, linear_sync: imageFailed }]);
+  const answer = deferred();
+  answerRetries(async () => { await answer.promise; return json({}); });
+  const onOpenPage = vi.fn();
+  await renderLive({ onOpenPage });
+  expect(retryButton()).toHaveAccessibleDescription('“images/backoff.png” didn’t upload. Click to retry.');
+  fireEvent.click(retryButton());
+  expect(badge('p1')).toHaveAttribute('data-sync', 'syncing');
+  // The second press of a double click neither retries again nor opens the page.
+  fireEvent.click(badge('p1')!);
+  const reads = listReads();
+  act(() => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(listReads()).toBeGreaterThan(reads));
+  await settle();
+  expect(badge('p1')).toHaveAttribute('data-sync', 'syncing');
+  state.pages = [{ ...summary, linear_sync: synced }];
+  await act(async () => answer.resolve());
+  await waitFor(() => expect(badge('p1')).toHaveAttribute('data-sync', 'synced'));
+  expect(syncRequests()).toEqual(['/api/v1/factory/library/pages/p1/linear-sync/retry']);
+  expect(onOpenPage).not.toHaveBeenCalled();
+});
+
+it('retries a findings document through its work item', async () => {
+  fixture([{ ...summary, is_findings_document: true, linear_sync: { ...synced, state: 'unavailable', error: 'document_unavailable' } }]);
+  answerRetries(async () => json({}));
+  await renderLive();
+  expect(retryButton()).toHaveAccessibleDescription(/^Cowork can’t find the linked document\./);
+  fireEvent.click(retryButton());
+  await waitFor(() => expect(syncRequests()).toEqual([`/api/v1/factory/work-items/${FIX_LOGIN}/findings-sync/retry`]));
+});
+
+it('says on the badge why a retry was refused', async () => {
+  fixture([{ ...summary, linear_sync: imageFailed }]);
+  answerRetries(async () => json({ detail: 'missing_connection' }, 409));
+  await renderLive();
+  fireEvent.click(retryButton());
+  await waitFor(() => expect(badge('p1')).toHaveAccessibleDescription('Linear isn’t connected. Click to retry.'));
+});
+
+it('opens Review and upload from the badge of a page that changed after its approval', async () => {
+  fixture([{ ...summary, linear_sync: { ...synced, state: 'needs_consent' } }]);
+  const onOpenPage = vi.fn();
+  await renderLive({ onOpenPage });
+  fireEvent.click(retryButton());
+  expect(await screen.findByRole('dialog', { name: 'Upload to Linear' })).toBeInTheDocument();
+  expect(syncRequests().filter(path => path.endsWith('/retry'))).toEqual([]);
+  expect(onOpenPage).not.toHaveBeenCalled();
+});
+
+it('opens the page from a badge with nothing to do, and selects the row on a click with ⌘ or Shift', async () => {
+  fixture([{ ...summary, linear_sync: synced }, { ...summary, page_id: 'p2', title: 'Retry policy', linear_sync: imageFailed }]);
+  const onOpenPage = vi.fn();
+  await renderLive({ onOpenPage });
+  fireEvent.click(badge('p1')!);
+  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'p1', title: summary.title }));
+  fireEvent.click(retryButton('Retry policy'), { metaKey: true });
+  expect(screen.getByRole('toolbar', { name: '1 selected' })).toBeInTheDocument();
+  expect(rowById('p2')).toHaveAttribute('data-selected');
+  fireEvent.click(badge('p1')!, { shiftKey: true });
+  expect(screen.getByRole('toolbar', { name: '2 selected' })).toBeInTheDocument();
+  expect(onOpenPage).toHaveBeenCalledOnce();
+  expect(syncRequests()).toEqual([]);
+});
+
+it('keeps the reason but not the retry on the badge while the list has no connection', async () => {
+  fixture([{ ...summary, linear_sync: imageFailed }]);
+  const onOpenPage = vi.fn();
+  const view = await renderLive({ onOpenPage });
+  expect(retryButton()).toBeInTheDocument();
+  view.rerender(<FactoryLibrary projects={[project]} serverOnline={false} onOpenPage={onOpenPage} />);
+  expect(screen.queryByRole('button', { name: /^Linear:/ })).toBeNull();
+  expect(badge('p1')).toHaveAccessibleDescription('“images/backoff.png” didn’t upload.');
+  fireEvent.click(badge('p1')!);
+  expect(onOpenPage).toHaveBeenCalledOnce();
+  expect(syncRequests()).toEqual([]);
+});
+
+it('keeps a retry’s Syncing on a row that the list scrolled away and drew again', async () => {
+  fixture(findings(300).map(page => ({ ...page, linear_sync: imageFailed })));
+  const layout = layOutRows();
+  answerRetries(() => new Promise<Response>(() => {}));
+  await renderLive();
+  fireEvent.click(retryButton('Finding 0'));
+  expect(badge('f0')).toHaveAttribute('data-sync', 'syncing');
+  layout.scrollTo(100 * ROW_PX);
+  expect(pageRow('f0')).toBeNull();
+  layout.scrollTo(0);
+  expect(badge('f0')).toHaveAttribute('data-sync', 'syncing');
+  expect(badge('f1')).toHaveAttribute('data-sync', 'failed');
+  expect(syncRequests()).toHaveLength(1);
+});
+
+it('ends every row that has a time with the menu’s place, empty on a folder’s and an archived page’s row', async () => {
+  fixture([...notesFolder(), trashed('old', 'Old plan', 'plan')]);
+  await renderLive();
+  const last = (row: HTMLElement) => {
+    const end = row.querySelector('.factory-row__line')!.lastElementChild as HTMLElement;
+    expect(end).toHaveClass('factory-library-row__menu');
+    expect(end.previousElementSibling).toHaveClass('factory-row__time');
+    return end;
+  };
+  expect(within(last(rowById('p1'))).getByRole('button')).toHaveAccessibleName('Page actions · ' + summary.title);
+  expect(last(folderRow('design').closest<HTMLElement>('.factory-row')!)).toBeEmptyDOMElement();
+  fireEvent.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expect(last(rowById('old'))).toBeEmptyDOMElement();
 });
 
 it("files a page whose work item id is empty under the project's bar, last and with no link", async () => {

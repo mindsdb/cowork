@@ -6,6 +6,10 @@ import { servesFactoryApiMarker } from '../factoryVersion';
 import { useFactoryVersion } from '../useFactoryVersion';
 import { refusalDetail } from './pages';
 
+/* How long the reason for a failed action on a sync stays at least, so the read that follows the action doesn't take
+   it away. */
+export const ACTION_FAILURE_MS = 10_000;
+
 export function usePageLinearSupported(enabled: boolean) {
   const { result } = useFactoryVersion({ enabled });
   return servesFactoryApiMarker(result, 'library-linear-upload');
@@ -67,6 +71,7 @@ const DIALOG_STRINGS: Partial<Record<string, string>> = {
   missing_connection: 'linearUpload.connection',
   linear_connection_missing: 'linearUpload.connection',
   linear_connection_unusable: 'linearUpload.connection',
+  connection_ambiguous: 'linearUpload.connectionAmbiguous',
   team_missing: 'linearUpload.teamMissing',
   team_unknown: 'linearUpload.teamUnknown',
   image_unavailable: 'linearUpload.imageMissing',

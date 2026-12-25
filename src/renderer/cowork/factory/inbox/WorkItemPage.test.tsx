@@ -296,7 +296,9 @@ describe("the work item page in Linear's layout", () => {
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
-    expect(await within(findings).findByRole('button', { name: /^Where the sync job retries In the Library · NW-128 Last changed by Build, \d+:\d{2}/ })).toBeVisible();
+    expect(await within(findings).findByText(/^Last changed by Build, \d+:\d{2}/)).toBeVisible();
+    expect(within(findings).getByRole('button', { name: 'Where the sync job retries' })).toBeVisible();
+    expect(within(findings).getByText('In the Library · NW-128')).toBeVisible();
     expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent))
       .toEqual(['Findings', 'Properties', 'Stages', 'Time and cost', 'Activity']);
     expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings');
@@ -939,7 +941,7 @@ describe("the work item page in Linear's layout", () => {
     page({ onOpenAgent, onOpenPage }, { findings_page_id: finding.page_id });
     await user.click(screen.getByRole('button', { name: /^Build · / }));
     expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true });
-    const findingButton = screen.getByRole('button', { name: /^Where the sync job retries In the Library · NW-128/ });
+    const findingButton = screen.getByRole('button', { name: 'Where the sync job retries' });
     await user.click(findingButton);
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1', workItemId: ID });
     await user.keyboard('{Meta>}');

@@ -22,7 +22,8 @@ import { Popover } from '@base-ui/react/popover';
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 import Ico from '../Icons';
 import { Button, OutsidePressLayer } from '../ui';
-import { TooltipBubble, tokenDelay } from '../ui/Tooltip';
+import { TooltipBubble } from '../ui/Tooltip';
+import { useHoverTip } from '../ui/useHoverTip';
 import { CopyButton } from '../CopyButton';
 import { CodeBlock } from '../thinking/CodeBlock';
 import { host } from '../../../platform/host';
@@ -38,10 +39,6 @@ const KIND_LABELS = { query: 'figure.kinds.query', file: 'figure.kinds.file', we
 
 /* The short state after the figure in a mark's accessible name. */
 const KIND_STATES = { query: 'figure.states.query', file: 'figure.states.file', web: 'figure.states.web', step: 'figure.states.step' };
-
-/* How long the tooltip stays after the pointer leaves the figure, so the
-   pointer can cross onto the tooltip without it closing. */
-const TOOLTIP_CLOSE_GRACE_MS = 120;
 
 /** @param {LinkedFigure} figure */
 function shortState(figure) {
@@ -175,44 +172,6 @@ function useTableTabStop(buttonRef) {
   return { tabIndex, hintsArrowKeys, onFocus, onKeyDown };
 }
 
-/* The tooltip opens after the pointer rests on the figure (the app's tooltip
-   delay) or on keyboard focus, and closes on leave, blur, a press or Escape.
-   The pointer can cross onto the tooltip without closing it. `openedBy` says
-   which opened it: 'pointer' or 'keyboard', or null while it is closed. */
-function useFigureTooltip() {
-  const [openedBy, setOpenedBy] = useState(/** @type {null | 'pointer' | 'keyboard'} */ (null));
-  const timer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
-  const clear = () => {
-    if (timer.current != null) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  useEffect(() => clear, []);
-  const after = (ms, next) => {
-    clear();
-    if (ms <= 0) setOpenedBy(next);
-    else timer.current = setTimeout(() => setOpenedBy(next), ms);
-  };
-  const show = (by) => after(tokenDelay(), by);
-  const hide = () => { clear(); setOpenedBy(null); };
-  const hideSoon = () => after(TOOLTIP_CLOSE_GRACE_MS, null);
-  return {
-    open: openedBy != null,
-    openedBy,
-    hide,
-    triggerProps: {
-      onPointerEnter: (event) => { if (event.pointerType === 'mouse') show('pointer'); },
-      onPointerLeave: (event) => { if (event.pointerType === 'mouse') hideSoon(); },
-      onFocus: (event) => {
-        let keyboard = true;
-        try { keyboard = event.currentTarget.matches(':focus-visible'); } catch { /* no :focus-visible support */ }
-        if (keyboard) show('keyboard');
-      },
-      onBlur: hide,
-    },
-    bubbleProps: { onPointerEnter: clear, onPointerLeave: hideSoon },
-  };
-}
-
 /**
  * @param {{
  *   figure: LinkedFigure,
@@ -226,7 +185,7 @@ export function FigureMark({ figure, onOpenStep = null, onViewFile = null, child
   const [open, setOpen] = useState(false);
   const buttonRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const popupId = useId();
-  const tooltip = useFigureTooltip();
+  const tooltip = useHoverTip();
   const tableStop = useTableTabStop(buttonRef);
 
   const sentence = figureSourceText(figure);

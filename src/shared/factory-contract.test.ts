@@ -3903,19 +3903,21 @@ describe('the factory launch contract with the sidecar', () => {
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
     asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
     delete_keeps_file: false, is_findings_document: false,
+    linear_sync: { state: 'unavailable', last_synced_at: '2026-12-04T10:30:00Z', error: 'image_upload_failed', error_image: 'images/flow.png' },
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
     const pageOnlySidecarFields = { open_asks: 0, docs_artifact_id: null, created_at: '2026-12-04T10:00:00Z', body_markdown: null };
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.library_contracts import PageListItem, PageReminder',
+      'from cowork.factory.library_contracts import PageLinearSync, PageListItem, PageReminder',
       'from cowork.factory.work_item_contracts import Origin, Part, PullRequestRef, SavedPrompt, SourceLink, WorkItem, WorkItemRepository',
       'item, page = json.load(sys.stdin)',
       'WorkItem.model_validate(item)',
       'for model, body in [(WorkItem, item), (SourceLink, item["sources"][1]), (Origin, item["origin"]),',
       '                    (WorkItemRepository, item["repositories"][0]), (Part, item["parts"][0]), (PullRequestRef, item["prs"][0]),',
-      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"])]:',
+      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"]),',
+      '                    (PageLinearSync, page["linear_sync"])]:',
       '    assert set(body) == set(model.model_fields), (model.__name__, sorted(body), sorted(model.model_fields))',
       'print(json.dumps(sorted(PageListItem.model_validate(page).model_dump(mode="json"))))',
     ].join('\n')], { input: JSON.stringify([windowWorkItem, { ...windowPageSummary, ...pageOnlySidecarFields }]), encoding: 'utf8', timeout: 25_000 });
