@@ -43,7 +43,7 @@ const DELIVERY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/[^/]+\/deliver
 export function hook(event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
   return {
     event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, peerPrompt: false, ...more,
+    startedAt: 0, promptHead: null, permissionMode: null, peerPrompt: false, ...more,
   };
 }
 

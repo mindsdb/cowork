@@ -54,6 +54,7 @@ import {
   type RestoreWatchUpdate,
 } from './launcher';
 import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type ClaudePermissionKeys, type ConfigFiles } from './permission-keys';
+import { fixtureScreens } from '../../../tests/helpers/claudeScreens';
 import { createRedirectCounter } from './redirects';
 import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
@@ -1059,6 +1060,80 @@ describe('Claude Code on MindsHub', () => {
       expect(host.hangUps).toBe(0);
       expect(await launcher.endStopped(STOPPED)).toBe('ended');
     });
+  });
+
+  it("restarts a running agent on the window's saved picks: its page reads Restarting from before the end, and the new launch takes them with no line", async () => {
+    const agentEnded = vi.fn();
+    const made: { launcher?: FactoryLauncher; ended?: HostedAgentInfo } = {};
+    const h = harness({
+      relaunch: (_session, _body, seq) => {
+        made.ended = made.launcher?.agents()[0];
+        return { ok: true, answer: relaunched({ launch_seq: seq + 1, model: 'claude-opus-5-5', resume_model: 'claude-opus-5-5', effort: 'low', resume_effort: 'low', ultracode: true }) };
+      },
+      overrides: { agentEnded },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    made.launcher = launcher;
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    h.events.length = 0;
+    expect(await launcher.restartForPicks(SESSION, 41)).toEqual({ ended: true, result: { ok: true } });
+    expect(h.hosts[0].hangUps).toBe(1);
+    expect(agentEnded).not.toHaveBeenCalled();
+    expect(h.events.findIndex(event => event.type === 'relaunched')).toBeLessThan(h.events.findIndex(event => event.type === 'exit'));
+    expect(made.ended).toMatchObject({ launchSeq: 41, running: false, picksRestart: true });
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'resume', for_picks: true }), 41);
+    expect(flagValue(h.hosts[1].started[0].args, '--model')).toBe('claude-opus-5-5');
+    expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true, model: 'claude-opus-5-5', effort: 'low', ultracode: true });
+    expect(launcher.agents()[0].picksRestart).toBeUndefined();
+  });
+
+  it('takes Restarting off the page when the restart for saved picks starts nothing, and ends no other launch', async () => {
+    const h = harness({ relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'branch_not_held', status: 409 } }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    for (const seq of [40, 42]) expect(await launcher.restartForPicks(SESSION, seq)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
+    expect(h.hosts[0].hangUps).toBe(0);
+    expect(await launcher.restartForPicks(SESSION, 41)).toMatchObject({ ended: true, result: { ok: false } });
+    expect(launcher.agents()[0]).toMatchObject({ running: false });
+    expect(launcher.agents()[0].picksRestart).toBeUndefined();
+  });
+
+  it("keeps the mode the agent is in from its main thread's hooks, and a restart comes back in it", async () => {
+    const h = harness({ relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1, permission_pick: 'default', permission_mode: 'default' }) }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    h.events.length = 0;
+    const hook: ClaudeHookSeen = {
+      event: 'PreToolUse', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
+      toolCall: null, agentId: 'a1', startedAt: 900, promptHead: null, permissionMode: 'plan', peerPrompt: false,
+    };
+    launcher.claudeHook(SESSION, hook);
+    expect(launcher.agents()[0].currentMode).toBeUndefined();
+    launcher.claudeHook(SESSION, { ...hook, agentId: null, permissionMode: 'auto' });
+    launcher.claudeHook(SESSION, { ...hook, agentId: null, permissionMode: null });
+    launcher.claudeHook(SESSION, { ...hook, agentId: null, permissionMode: 'auto' });
+    expect(launcher.agents()[0].currentMode).toBe('auto');
+    /* The page reads the agent again once, for the one change. */
+    expect(h.events).toEqual([{ type: 'relaunched', sessionId: SESSION }]);
+    await launcher.restartForPicks(SESSION, 41);
+    expect(flagValue(h.hosts[1].started[0].args, '--permission-mode')).toBe('auto');
+  });
+
+  it("reads the mode off the footer after the user's Shift+Tab, which fires no hook, and again at a later key while no footer showed", async () => {
+    const auto = (await fixtureScreens()).find(replayed => replayed.label === 'auto-idle-empty')!.screen;
+    const h = harness({});
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    const reads = h.hosts[0].screenReads;
+    launcher.write(SESSION, 'x');
+    await new Promise(resolve => { setTimeout(resolve, 250); });
+    expect(h.hosts[0].screenReads).toBe(reads);
+    launcher.write(SESSION, '\x1b[Z');
+    await vi.waitFor(() => { expect(h.hosts[0].screenReads).toBe(reads + 3); }, 4_000);
+    expect(launcher.agents()[0].currentMode).toBeUndefined();
+    h.hosts[0].screen = auto;
+    launcher.write(SESSION, '\r');
+    await vi.waitFor(() => { expect(launcher.agents()[0].currentMode).toBe('auto'); });
   });
 
   it('refuses to restart an agent this store does not run, and a launch its tab is not on', async () => {
@@ -4409,7 +4484,7 @@ describe("a running agent's typing terminal", () => {
     expect(restored.mock.calls).toEqual([[new Date(1_000), 'restored'], [new Date(1_500), 'stopped']]);
     const hook: ClaudeHookSeen = {
       event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
-      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1', peerPrompt: false,
+      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1', permissionMode: null, peerPrompt: false,
     };
     launcher.claudeHook(SESSION, hook);
     launcher.claudeHook(SESSION, { ...hook, agentId: 'a1' });
@@ -4785,10 +4860,11 @@ describe('a relaunch', () => {
   const inTranscript = (mode: string): TranscriptMode => ({ kind: 'mode', mode });
   it.each([
     ['the transcript says manual', inTranscript('default'), null, null, 'default'],
-    ["the transcript's mode wins over the hook's", inTranscript('acceptEdits'), 'default', null, undefined],
+    ["the transcript's mode wins over the hook's", inTranscript('acceptEdits'), 'default', null, 'acceptEdits'],
     ['no transcript entry falls back to the hook', NO_MODE, 'default', null, 'default'],
-    ['no manual mode anywhere', NO_MODE, 'acceptEdits', null, undefined],
-    ["the agent's own pick wins", inTranscript('default'), 'default', 'plan', 'plan'],
+    ['no transcript entry and no manual mode', NO_MODE, 'acceptEdits', null, 'acceptEdits'],
+    ["the mode the user left it in wins over the agent's pick", inTranscript('auto'), 'default', 'default', 'auto'],
+    ["no mode seen leaves the agent's pick", NO_MODE, null, 'plan', 'plan'],
     ['an unreadable transcript passes the stricter default over the hook', { kind: 'unreadable' } as const, 'acceptEdits', null, 'default'],
   ] as const)('reads the permission flag from the transcript first: %s', async (_case, transcript, hook, pick, flag) => {
     const { h, launcher } = await exitedAlone({
@@ -4811,8 +4887,8 @@ describe('a relaunch', () => {
     h.hosts[0].post({ type: 'exit', exitCode: 0, signal: 9 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
     const row = h.client.putHostedTab.mock.calls[0][1] as { readonly permission_pick: ClaudeRelaunchAnswer['permission_pick'] };
-    h.client.relaunch.mockResolvedValueOnce({ ok: true, answer: relaunched({ permission_pick: row.permission_pick, permission_mode: 'acceptEdits' }) });
-    vi.mocked(h.deps.transcriptPermissionMode).mockResolvedValueOnce({ kind: 'mode', mode: 'acceptEdits' });
+    h.client.relaunch.mockResolvedValueOnce({ ok: true, answer: relaunched({ permission_pick: row.permission_pick, permission_mode: null }) });
+    vi.mocked(h.deps.transcriptPermissionMode).mockResolvedValueOnce({ kind: 'none' });
     expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 })).toEqual({ ok: true });
     expect(flagValue(h.hosts[1].started[0].args, '--permission-mode')).toBe('default');
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ permission_pick: 'default' }), 42);

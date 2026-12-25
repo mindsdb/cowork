@@ -71,6 +71,10 @@
   white-space: nowrap;
 }
 
+.factory-agent__line-part {
+  flex: none;
+}
+
 .factory-agent__line-text {
   flex: 0 1 auto;
   min-width: 0;

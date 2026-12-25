@@ -4,7 +4,7 @@ import { claudeHookSeen, listenToClaudeHooks } from './hook-taps';
 
 const HOOK: ClaudeHookSeen = {
   event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
-  toolCall: null, agentId: null, startedAt: 1_000, promptHead: 'snda', peerPrompt: false,
+  toolCall: null, agentId: null, startedAt: 1_000, promptHead: 'snda', permissionMode: null, peerPrompt: false,
 };
 
 describe("the relay's hook listeners", () => {

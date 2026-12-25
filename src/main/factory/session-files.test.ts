@@ -509,7 +509,7 @@ describe('rewriteSessionFolder', () => {
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
       const args = buildRelaunchArgs({
-        answer: { ...answer, resume_effort: resumeEffort }, sessionFolder: paths().folder, transcriptMode: { kind: 'none' },
+        answer: { ...answer, resume_effort: resumeEffort }, sessionFolder: paths().folder, transcriptMode: { kind: 'none' }, currentMode: null,
         newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', coworkTools: 'flags', sendGateHolds: true, extraFolders: [],
       });
       if (!args.ok) throw new Error(args.refused);

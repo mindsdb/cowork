@@ -318,6 +318,12 @@ export interface HostedAgentInfo {
      line and sends none of the user's keys. null on every other relaunch,
      and absent on a go and on Codex. */
   readonly planRestart?: PlanRestart | null;
+  /* Desktop main is starting the Claude Code agent again on the picks the
+     window saved for it (picks-restart.ts): set on the launch main ends, and
+     gone with it once the agent runs again or the restart failed. While it
+     is set, the agent's page reads Restarting, and its Terminal sends none
+     of the user's keys. */
+  readonly picksRestart?: true;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
   readonly launchSeq?: number;
@@ -335,6 +341,10 @@ export interface HostedAgentInfo {
      Claude Code applies from the settings files (effectiveClaudeMode() in
      factory-permission.ts), else null for Claude Code's built-in default. */
   readonly permissionMode: string | null;
+  /* Claude Code only: the mode the agent is in now, from its newest hook, or
+     from its footer after a Shift+Tab, which fires none. Absent until either
+     names one, when the agent is in `permissionMode`. */
+  readonly currentMode?: string;
   /* The agent's working folder. */
   readonly cwd: string;
   /* The commit a detached worktree sits at, or null for a Project's folder. */
@@ -548,6 +558,26 @@ export function planRestartEnded(outcome: PlanRestartOutcome): boolean {
   return outcome.kind === 'restarted' || (outcome.kind === 'not_restarted' && outcome.ended);
 }
 
+/* The window's request to start a running Claude Code agent again on the
+   picks it saved (SESSION_PICKS_PATH), in the same conversation. With `now`,
+   the user clicked Restart now, and main ends the launch `launchSeq` whatever
+   it does. Without it, the agent's row said `picks_restart_due`
+   (InboxAgent), and main first checks that the Terminal's box holds nothing
+   the end would lose. */
+export interface PicksRestartRequest {
+  readonly sessionId: string;
+  readonly launchSeq: number;
+  readonly now: boolean;
+}
+
+/* `held`: nothing ended, since the Terminal's box holds text nobody sent
+   (`unsent_text`), or its screen shows a turn, a dialog or a key just typed
+   (`terminal_busy`); the window asks again while the row says due.
+   `not_restarted` and `refused` read as PlanRestartOutcome's do. */
+export const PICKS_RESTART_HOLDS = ['unsent_text', 'terminal_busy'] as const;
+export type PicksRestartHold = (typeof PICKS_RESTART_HOLDS)[number];
+export type PicksRestartOutcome = PlanRestartOutcome | { readonly kind: 'held'; readonly reason: PicksRestartHold };
+
 export interface MindsHubNotice {
   readonly launchMode: 'own_login' | 'mindshub';
   readonly sessionId: string;
@@ -730,6 +760,8 @@ export interface FactoryLaunchBridge {
      sidecar holds, once for each agent and launch (PlanRestartRequest).
      `refused` answers a request out of shape or from another frame. */
   restartForPlan?(request: PlanRestartRequest): Promise<PlanRestartOutcome>;
+  /* Starts a running agent again on its saved picks. Absent in older shells. */
+  restartForPicks?(request: PicksRestartRequest): Promise<PicksRestartOutcome>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
      hooks, stops the trust process and starts the agent with its start line,

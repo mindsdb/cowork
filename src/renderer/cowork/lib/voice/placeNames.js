@@ -174,18 +174,3 @@ export function arrivedAt(given, label, spoken) {
     return toks.length > 0 && placeHits(want, toks).hit.every(Boolean);
   });
 }
-
-/** The rows closest to what was said, best first (at most `most`): for one question, never a silent pick. */
-export function closestPlaces(spoken, labels, most = 2) {
-  const words = placeTokens(spoken);
-  if (!words.length) return [];
-  const seen = [...new Set((labels || []).filter(Boolean))].map((label) => ({ label, toks: placeTokens(label) })).filter((x) => x.toks.length);
-  const scored = seen.map((x, i) => {
-    const best = words.map((w) => Math.max(0, ...x.toks.map((t) => (tokenMatch(w, t) ? 1 : ratio(w, t)))));
-    return { label: x.label, score: best.reduce((a, b) => a + b, 0) / words.length, top: Math.max(...best), i };
-  }).filter((x) => x.top >= 0.6);
-  scored.sort((a, b) => b.score - a.score || a.i - b.i);
-  return scored.slice(0, most).map((x) => x.label);
-}
-/** A label as said out loud: "acme_daily_stats" is "acme daily stats". */
-export const sayLabel = (label) => String(label || '').replace(/^#/, '').replace(/[_-]+/g, ' ').trim();

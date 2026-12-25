@@ -1310,7 +1310,7 @@ describe('typeStopPrompt', () => {
     });
     const hook = (event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen => ({
       event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-      startedAt: 0, promptHead: null, peerPrompt: false, ...more,
+      startedAt: 0, promptHead: null, permissionMode: null, peerPrompt: false, ...more,
     });
     counter.claudeHook(SESSION, hook('PermissionRequest', { toolName: 'Bash' }));
     await counter.input(SESSION, '\x1b[B', { typedByCowork: false });
@@ -1443,7 +1443,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
   function hookSeen(event: string): ClaudeHookSeen {
     return {
       event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-      startedAt: 0, promptHead: null, peerPrompt: false,
+      startedAt: 0, promptHead: null, permissionMode: null, peerPrompt: false,
     };
   }
 

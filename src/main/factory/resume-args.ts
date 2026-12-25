@@ -120,9 +120,6 @@ export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsRes
   });
 }
 
-/* The names Claude Code gives its own ask-first mode. */
-const MANUAL_PERMISSION_MODES: readonly string[] = ['default', 'manual'];
-
 export interface ResumePermissionInput {
   /* The agent's own permission pick from its next-agent ask. */
   readonly pick: PermissionModeFlag | null;
@@ -135,29 +132,46 @@ export interface ResumePermissionInput {
      after EnterPlanMode, or a go on the plan, the entry still names the mode
      before it, while the hook's value is exact from the first hook after. */
   readonly hookMode: PermissionModeFlag | null;
+  /* The mode this run last saw the agent in (HostedAgentInfo.currentMode),
+     from its hooks and, after a Shift+Tab, its footer, or null when this run
+     saw none, as after Cowork restarted. It is newer than the two above. */
+  readonly currentMode: string | null;
+  /* The pick wins over the mode the agent was last in
+     (ClaudeRelaunchAnswer.permission_pick_holds). */
+  readonly pickHolds: boolean;
   /* The mode a held approval of the agent's plan starts it in
      (ClaudeRelaunchAnswer.held_plan_go), or null on any other relaunch. */
   readonly heldPlanGoMode: HeldPlanGo['permission_mode'] | null;
 }
 
+/* The modes a relaunch brings back as the user left them. Plan mode comes
+   back only from a source that is exact about it (resumePermissionMode), and
+   a mode that skips every ask only from the agent's pick or the user's own
+   settings. */
+const KEPT_MODES: Readonly<Record<string, PermissionModeFlag>> = {
+  default: 'default', manual: 'default', acceptEdits: 'acceptEdits', auto: 'auto',
+};
+
 /* The relaunch's --permission-mode: the held approval's mode on each start
    that carries out an approval that held the agent in plan mode for new
    picks, which is every relaunch of the plan's conversation until a prompt
    starts a turn (ClaudeRelaunchAnswer.held_plan_go). Else `plan` while the
-   last hook reported plan mode, so an agent waiting on its plan's go keeps
-   waiting after a restore or Resume, whatever its pick. Else the agent's own pick, else
-   `default` when the last mode was Claude Code's manual mode, which a launch
-   without the flag would replace with the user's default mode, else none. An
-   unreadable transcript may hold a Shift+Tab into manual mode that the hook
-   never saw, so it passes `default` too, the stricter of the two. */
+   agent was last in plan mode, so one that waits on its plan's go keeps
+   waiting after a restore or Resume, whatever its pick. The transcript alone
+   never says `plan`, since its entry can still name the mode before a go.
+   Else the pick where the sidecar says it holds. Else the mode the agent was
+   last in, so the user's own Shift+Tab outlives a Resume. Else the pick, and
+   with none no flag, which leaves the user's default mode. A transcript that
+   can't be read, with no mode seen in this run, may hold a Shift+Tab into
+   manual mode, so it passes the pick, else `default`, the strictest. */
 export function resumePermissionMode(input: ResumePermissionInput): PermissionModeFlag | null {
   if (input.heldPlanGoMode !== null) return input.heldPlanGoMode;
-  if (input.hookMode === 'plan') return 'plan';
-  if (input.pick !== null) return input.pick;
-  const { transcriptMode } = input;
-  if (transcriptMode.kind === 'unreadable') return 'default';
-  const last = transcriptMode.kind === 'mode' ? transcriptMode.mode : input.hookMode;
-  return last !== null && MANUAL_PERMISSION_MODES.includes(last) ? 'default' : null;
+  const { transcriptMode, currentMode, hookMode, pick } = input;
+  if ((currentMode ?? hookMode) === 'plan') return 'plan';
+  if (input.pickHolds) return pick;
+  if (currentMode === null && transcriptMode.kind === 'unreadable') return pick ?? 'default';
+  const last = currentMode ?? (transcriptMode.kind === 'mode' ? transcriptMode.mode : hookMode);
+  return (last !== null && Object.hasOwn(KEPT_MODES, last) ? KEPT_MODES[last] : null) ?? pick;
 }
 
 export interface RelaunchArgsInput {
@@ -166,6 +180,8 @@ export interface RelaunchArgsInput {
   readonly sessionFolder: string;
   /* lastPermissionMode's answer for answer.harness_session_id. */
   readonly transcriptMode: TranscriptMode;
+  /* ResumePermissionInput.currentMode. */
+  readonly currentMode: string | null;
   /* The id a fresh session starts under, used only when the newest
      conversation is empty. */
   readonly newHarnessSessionId: string;
@@ -202,6 +218,7 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
   if (prompt !== undefined && isRefusedStartLine(prompt)) return { ok: false, refused: 'start_line' };
   const permissionMode = resumePermissionMode({
     pick: answer.permission_pick, transcriptMode: input.transcriptMode, hookMode: answer.permission_mode,
+    currentMode: input.currentMode, pickHolds: answer.permission_pick_holds === true,
     heldPlanGoMode: answer.held_plan_go?.permission_mode ?? null,
   });
   const fresh = answer.conversation_empty;

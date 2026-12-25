@@ -536,36 +536,10 @@ describe('electron mode (bridge present)', () => {
     expect(host.codeModeAvailable).toBe(false);
   });
 
-  it('voiceStepMode is on only when the shell says so (COWORK_VOICE_STEP_MODE); off on an older shell', async () => {
-    (window as unknown as Record<string, unknown>).antontron = { voiceStepMode: true };
-    expect((await importHost()).voiceStepMode).toBe(true);
-    (window as unknown as Record<string, unknown>).antontron = { voiceStepMode: false };
-    expect((await importHost()).voiceStepMode).toBe(false);
-    (window as unknown as Record<string, unknown>).antontron = {};
-    expect((await importHost()).voiceStepMode).toBe(false);
-  });
-
-  it('voiceLoop is on only when the shell says so (COWORK_VOICE_LOOP); off on an older shell', async () => {
-    (window as unknown as Record<string, unknown>).antontron = { voiceLoop: true };
-    expect((await importHost()).voiceLoop).toBe(true);
-    (window as unknown as Record<string, unknown>).antontron = {};
-    expect((await importHost()).voiceLoop).toBe(false);
-  });
-
-  it("voiceDecider is 'simple' only when the shell says so (COWORK_VOICE_DECIDER=simple); '' otherwise and on an older shell", async () => {
-    (window as unknown as Record<string, unknown>).antontron = { voiceDecider: 'simple' };
-    expect((await importHost()).voiceDecider).toBe('simple');
-    (window as unknown as Record<string, unknown>).antontron = { voiceDecider: 'fancy' };
-    expect((await importHost()).voiceDecider).toBe('');
-    (window as unknown as Record<string, unknown>).antontron = {};
-    expect((await importHost()).voiceDecider).toBe('');
-  });
-
-  it('voiceComputerApi is on only when the shell says so (COWORK_VOICE_COMPUTER_API); off on an older shell', async () => {
-    (window as unknown as Record<string, unknown>).antontron = { voiceComputerApi: true };
-    expect((await importHost()).voiceComputerApi).toBe(true);
-    (window as unknown as Record<string, unknown>).antontron = {};
-    expect((await importHost()).voiceComputerApi).toBe(false);
+  it('has no voice experiment switches: an older shell that still sends them changes nothing (the step loop always runs)', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceStepMode: true, voiceLoop: false, voiceComputerApi: false, voiceDecider: 'fancy' };
+    const host = await importHost();
+    for (const name of ['voiceStepMode', 'voiceLoop', 'voiceComputerApi', 'voiceDecider']) expect(host).not.toHaveProperty(name);
   });
 
   it('hears the in-app browser registration only on a shell that hosts the browser', async () => {

@@ -73,10 +73,16 @@ export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
   if (agent.ultracode) parts.push(t('agent.ultracode'));
   /* With no mode from the go or the user's settings, Claude Code starts in
      its own default, which can be auto mode, so the line names no mode. */
-  if (agent.permissionMode && PERMISSION_MODES.has(agent.permissionMode)) {
-    parts.push(t(`agent.permissionModes.${agent.permissionMode}`));
-  }
+  const mode = modeLabel(agent, t);
+  if (mode) parts.push(mode);
   return parts.join(' · ');
+}
+
+/* The mode the agent is in now: the one its hooks or its footer named last,
+   else the one it started in. null for one this build has no words for. */
+export function modeLabel(agent: Pick<HostedAgentInfo, 'currentMode' | 'permissionMode'>, t: Translate): string | null {
+  const mode = agent.currentMode ?? agent.permissionMode;
+  return mode && PERMISSION_MODES.has(mode) ? t(`agent.permissionModes.${mode}`) : null;
 }
 
 /* "Restarting Build on effort high with Ultracode off.": the line the agent's
@@ -85,6 +91,13 @@ export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
    sidecar's stop at the plan's PostToolUse names, in every locale. */
 export function planRestartingLine(t: Translate, agent: string, picks: PlanRestart): string {
   return t('agent.restartingForPlan', { agent, effort: picks.effort, ultracode: picks.ultracode ? 'on' : 'off' });
+}
+
+/* The line the agent's page shows while desktop main starts it again, for its
+   plan or for the picks the window saved, or null while it doesn't. */
+export function restartingLine(t: Translate, agent: string, hosted: HostedAgentInfo | null | undefined): string | null {
+  if (hosted?.planRestart) return planRestartingLine(t, agent, hosted.planRestart);
+  return hosted?.picksRestart ? t('agent.picks.restarting', { agent }) : null;
 }
 
 /* The working folder with the home folder as "~", then the branch it works

@@ -46,6 +46,22 @@ describe('OnboardingChecklist', () => {
     expect(localStorage.getItem('anton.onboarding.dismissed')).toBe('true');
   });
 
+  // jsdom has no layout, so this checks the classes. With `min-h-0` on either
+  // wrapper, Safari keeps the height the steps had while the sidebar was
+  // narrow, and the card stays about three times too tall.
+  it('keeps min-h-0 off the clipped wrappers', async () => {
+    const { OnboardingChecklist } = await load();
+    const { container } = render(<OnboardingChecklist onStartChat={vi.fn()} />);
+
+    const steps = container.querySelector('#onboarding-sidebar-steps');
+    const descriptions = [...container.querySelectorAll('.onboarding-step-desc')];
+    expect(descriptions.length).toBeGreaterThan(0);
+    for (const wrapper of [steps, ...descriptions].map((grid) => grid.firstElementChild)) {
+      expect([...wrapper.classList]).toContain('overflow-hidden');
+      expect([...wrapper.classList]).not.toContain('min-h-0');
+    }
+  });
+
   it('does not start a duplicate chat when a done step is clicked again', async () => {
     const { OnboardingChecklist } = await load();
     const onStartChat = vi.fn().mockResolvedValue(true);

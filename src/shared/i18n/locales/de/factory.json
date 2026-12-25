@@ -1203,6 +1203,22 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "Standardmodell",
     "ultracode": "ultracode",
+    "picks": {
+      "harnessFixed": "{agent} läuft bis zum Ende seiner Phase auf Claude Code",
+      "model": "Modell von {agent}",
+      "modelNow": "Modell von {agent}: {value}",
+      "effort": "Aufwand von {agent}",
+      "effortNow": "Aufwand von {agent}: {value}",
+      "defaultEffort": "Standard",
+      "rereads": "Mit einem anderen Modell liest {agent} im nächsten Zug die gesamte Unterhaltung erneut.",
+      "applies": "Gilt ab dem nächsten Zug von {agent}.",
+      "restartNow": "Jetzt neu starten",
+      "restartNowTitle": "Stoppt diesen Zug, dann macht {agent} in derselben Unterhaltung mit dieser Auswahl weiter",
+      "restartFailed": "{agent} konnte nicht neu gestartet werden. Versuchen Sie es erneut.",
+      "waitingTurn": "{agent} startet mit {picks} neu, wenn dieser Zug endet.",
+      "waitingRest": "{agent} startet mit {picks} neu, sobald keine Frage, keine Hintergrundaufgabe und kein geplantes Aufwachen mehr offen ist und das Terminal keinen ungesendeten Text enthält.",
+      "restarting": "{agent} wird mit Ihrer neuen Auswahl neu gestartet."
+    },
     "permissionModes": {
       "default": "Standardmodus",
       "acceptEdits": "Änderungen annehmen",
@@ -1263,6 +1279,7 @@
       "composer": {
         "placeholder": "Nachricht an {agent}",
         "nextResume": "{agent} übernimmt dies beim nächsten Fortsetzen.",
+        "nextTurn": "{agent} übernimmt dies ab dem nächsten Zug.",
         "picksFailed": "Die Auswahl für {agent} konnte nicht gespeichert werden. Versuchen Sie es erneut.",
         "picksLocked": "Cowork kann Modell und Aufwand von {agent} nicht ändern.",
         "picksHeld": "{agent} behält Modell und Aufwand bei, solange es läuft.",

@@ -7,13 +7,6 @@ interface AntonTronAPI {
   /** The user's home folder, or null on a shell that doesn't pass it. */
   homeDir?: string | null;
   getCodingTerminalMode?: (taskId: string) => Promise<import('./platform/host').CodingTerminalMode | null>;
-  voiceStepMode?: boolean;
-  /** The voice step loop (COWORK_VOICE_LOOP). */
-  voiceLoop?: boolean;
-  /** The step loop over computer-map.1 and computer-api.1 (COWORK_VOICE_COMPUTER_API). */
-  voiceComputerApi?: boolean;
-  /** On that loop, the server's decider: 'simple' (COWORK_VOICE_DECIDER=simple), else today's. */
-  voiceDecider?: string;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
   /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */

@@ -11,7 +11,8 @@
  *
  * The picks show the agent's harness as its own pill, then its model and
  * effort, with Ultracode in the effort menu for Claude Code. A pick saves to
- * the sidecar (sessionPicks.ts), and the agent takes it at its next resume.
+ * the sidecar, and the agent takes it when its process next starts
+ * (useRunningPicks.ts).
  * A Codex tab keeps its picks, and so does the coordinator while it runs, as
  * its panel's do. Ultracode needs an effort to ride on, so the composer
  * never saves it with Default effort, and asks for an effort instead.
@@ -25,8 +26,7 @@
  * queue returns, but sends nothing and keeps no text.
  */
 import { useEffect, useRef, useState } from 'react';
-import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
-import { CLAUDE_EFFORT_LEVELS, isOneOf, type FactoryStartPick, type HostedHarness, type ProposalLaunchMode, type SessionPicks } from '../../../../shared/factory-contract';
+import type { HostedHarness } from '../../../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
@@ -38,7 +38,7 @@ import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import { useChatImages } from './chatImages';
 import { chatDraftStore, useChatDraft } from './chatDrafts';
-import { saveSessionPicks, type SessionPicksRefusal } from './sessionPicks';
+import { claudePath, PICKS_FAILURE_LINES, useRunningPicks } from './useRunningPicks';
 
 export interface HostedAgentComposerProps extends StartCatalog {
   sessionId: string;
@@ -57,44 +57,6 @@ export interface HostedAgentComposerProps extends StartCatalog {
   /* The project whose Library stores a pasted or dropped image, or null
      while the page doesn't know it, when the box takes no image. */
   projectId: string | null;
-}
-
-/* What the picks' line says: the agent takes the saved picks at its next
-   resume, while the launch it was saved on runs and the picks show as
-   saved; or why the save failed. The sidecar moves the agent's pick when a
-   /effort typed in its Terminal clears a saved one, so the picks then show
-   something else. `effort_required` also stands for Ultracode with Default
-   effort, which the composer never sends. */
-type PicksLine =
-  | { readonly kind: 'next_resume'; readonly launchSeq: number | undefined; readonly picks: SessionPicks }
-  | { readonly kind: SessionPicksRefusal | 'failed' };
-
-/* Each failure's line, under agent.chatView.composer. Only `failed` says to
-   try again, since the sidecar answers each refusal the same way again. */
-const PICKS_FAILURE_LINES: Readonly<Record<SessionPicksRefusal | 'failed', string>> = {
-  failed: 'picksFailed',
-  locked: 'picksLocked',
-  effort_required: 'picksEffortRequired',
-  not_found: 'picksNotFound',
-  refused: 'picksRefused',
-};
-
-/* The Claude path a Claude Code agent runs on, which its harness pill names:
-   the row's, else the launch's own. null for every other harness, and where
-   neither knows it: a row from a sidecar that sends none, with a tab an older
-   shell opened. */
-function claudePath(harness: HostedHarness, row: InboxAgent | null | undefined, hosted: HostedAgentInfo | null): ProposalLaunchMode | null {
-  return harness === 'claude_code' ? row?.pick?.launch_mode ?? hosted?.launchMode ?? null : null;
-}
-
-/* The picks the agent runs on, as its row says, else as its tab's go said. */
-function agentPicks(harness: HostedHarness, row: InboxAgent | null | undefined, hosted: HostedAgentInfo | null): FactoryStartPick {
-  const known = row?.pick ?? hosted;
-  const launchMode = claudePath(harness, row, hosted);
-  return {
-    harness, ...(launchMode && { launch_mode: launchMode }),
-    model: known?.model ?? null, effort: known?.effort ?? null, ultracode: known?.ultracode === true,
-  };
 }
 
 export function HostedAgentComposer({
@@ -177,59 +139,19 @@ export function HostedAgentComposer({
     }
   }
 
-  /* The picks: the agent's own, or the ones this page saved until the
-     agent's own say something else. */
-  const source = agentPicks(harness, row, hosted);
-  const sourceKey = JSON.stringify([source.model, source.effort, source.ultracode]);
-  const [saved, setSaved] = useState<{ readonly picks: SessionPicks; readonly over: string } | null>(null);
-  const pick: FactoryStartPick = saved?.over === sourceKey ? { ...source, ...saved.picks } : source;
-  const [saving, setSaving] = useState(false);
-  const [picksLine, setPicksLine] = useState<PicksLine | null>(null);
-  const launchSeq = hosted?.launchSeq;
-  /* The Claude Code the agent's go ran, which a resume runs again unless
-     the user updated it since. */
-  const cliVersion = hosted?.cliVersion ?? null;
-  const flexibleUltracode = harness === 'claude_code' && cliVersion !== null
-    && !isOlderVersion(cliVersion, FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION);
+  const picks = useRunningPicks({ sessionId, harness, row, hosted });
+  const { pick } = picks;
   /* A Codex tab keeps its own picks. The sidecar's picks_locked answer
      doesn't turn the picks off: it also covers a launch whose process hasn't
      registered yet, which a later try gets past. */
-  const picksOff = !live || harness === 'codex_tab' || picksHeld || saving;
-
-  async function changePick(next: FactoryStartPick) {
-    /* StartPicks offers a running Claude Code agent only Claude Code's
-       levels, and a model that takes none of them leaves the effort null.
-       The sidecar reads a null effort as Default effort, so the next resume
-       passes no --effort. */
-    const effort = isOneOf(CLAUDE_EFFORT_LEVELS, next.effort) ? next.effort : null;
-    /* Desktop main passes Ultracode only beside --effort. */
-    if (next.ultracode && effort === null) {
-      setPicksLine({ kind: 'effort_required' });
-      return;
-    }
-    const before = saved;
-    setSaved({ picks: { model: next.model, effort, ultracode: next.ultracode }, over: sourceKey });
-    setPicksLine(null);
-    setSaving(true);
-    const answer = await saveSessionPicks(sessionId, { model: next.model, effort, ultracode: next.ultracode });
-    setSaving(false);
-    if (answer.ok) {
-      setSaved({ picks: answer.picks, over: sourceKey });
-      setPicksLine({ kind: 'next_resume', launchSeq, picks: answer.picks });
-      return;
-    }
-    setSaved(before);
-    setPicksLine({ kind: answer.reason });
-  }
+  const picksOff = !live || harness === 'codex_tab' || picksHeld || picks.saving;
 
   /* Why a running agent's picks are off: a Codex tab keeps its own, and the
      coordinator keeps its own while it runs. Neither saves, so the line
      never meets a save's. */
   const lockedKey = !live ? null : harness === 'codex_tab' ? 'picksLocked' : picksHeld ? 'picksHeld' : null;
-  const picksKey = lockedKey ?? (picksLine?.kind === 'next_resume'
-    ? (picksLine.launchSeq === launchSeq && picksLine.picks.model === pick.model && picksLine.picks.effort === pick.effort
-      && picksLine.picks.ultracode === pick.ultracode ? 'nextResume' : null)
-    : picksLine ? PICKS_FAILURE_LINES[picksLine.kind] : null);
+  const failureKey = picks.failure && PICKS_FAILURE_LINES[picks.failure];
+  const picksKey = lockedKey ?? failureKey ?? (picks.runsOn ? 'nextTurn' : picks.savedForResume ? 'nextResume' : null);
 
   return <footer className="factory-hosted-chat__composer chat-column"
     onPasteCapture={images.onPasteCapture} onDragOverCapture={images.onDragOverCapture} onDropCapture={images.onDropCapture}>
@@ -238,8 +160,8 @@ export function HostedAgentComposer({
       prefill={prefill?.generation === draft.generation ? prefill : null} hideMeta hideUsage
       draftKey={sessionId} draftStore={chatDraftStore}
       modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
-        <StartPicks inComposer harnessLocked pathUnknown={harness === 'claude_code' && claudePath(harness, row, hosted) === null} agent={agentName} pick={pick} onChange={next => { void changePick(next); }} supported
-          flexibleUltracode={flexibleUltracode} disabled={picksOff} models={models} modelMeta={modelMeta} />
+        <StartPicks inComposer harnessLocked pathUnknown={harness === 'claude_code' && claudePath(harness, row, hosted) === null} agent={agentName} pick={pick} onChange={next => { void picks.change(next); }} supported
+          flexibleUltracode={picks.flexibleUltracode} disabled={picksOff} models={models} modelMeta={modelMeta} />
       </span>} />
     <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--chat" />
     <p role="status" className={'factory-hosted-chat__foot' + (!images.line ? '' : images.line.kind === 'refused' ? ' text-warning-text' : ' text-ink-3')}>
@@ -249,7 +171,7 @@ export function HostedAgentComposer({
     <p role="status" className={'factory-hosted-chat__foot ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
       {footLine && sendFootText(t, footLine, agentName)}
     </p>
-    <p role="status" className={'factory-hosted-chat__foot ' + (lockedKey || picksLine?.kind === 'next_resume' ? 'text-ink-3' : 'text-warning-text')}>
+    <p role="status" className={'factory-hosted-chat__foot ' + (lockedKey || !failureKey ? 'text-ink-3' : 'text-warning-text')}>
       {picksKey && t('agent.chatView.composer.' + picksKey, { agent: agentName })}
     </p>
     {draft.status === 'unread' && <p role="status" className="factory-hosted-chat__foot text-warning-text">
