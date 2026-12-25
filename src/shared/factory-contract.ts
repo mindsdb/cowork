@@ -1505,6 +1505,10 @@ export interface RelaunchRequest {
      turn starts. A resume that types nothing leaves it out, and the agent
      then waits at its prompt. The sidecar refuses it on any other intent. */
   readonly prompt_follows?: boolean;
+  /* Desktop main ended the agent's running process to start it again on the
+     picks the window saved. A turn that end cut leaves the agent offering
+     Continue. The sidecar refuses it on any intent but `resume`. */
+  readonly for_picks?: boolean;
 }
 
 /* The fields a relaunch answers on either hosted harness. */
@@ -1613,6 +1617,10 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly permission_pick: PermissionModeFlag | null;
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
+  /* `permission_pick` wins over the mode the conversation was last in: an
+     approval of the agent's plan took it out of auto mode, which the
+     transcript may still name. Left out when false. */
+  readonly permission_pick_holds?: boolean;
   /* Set on each start that carries out an approval of the agent's own plan
      that held its launch for new picks: every relaunch that resumes
      the plan's conversation carries it until a prompt starts a turn in a
@@ -1766,10 +1774,10 @@ export const SESSION_EVENTS_DEFAULT_LIMIT = 200;
 export const SESSION_EVENTS_MAX_LIMIT = 500;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
-   PUT a running hosted agent's model, effort and Ultracode from its Chat's
-   composer, as a SessionPicksWrite, behind the window proof and the
+   PUT a running hosted agent's model, effort and Ultracode from its info
+   line or its Chat's composer, as a SessionPicksWrite, behind the window proof and the
    signed-in assertion, as the default-picks and kind-of-work PUTs go. The
-   agent takes them at its next resume. It answers the saved SessionPicks,
+   agent takes them when its process next starts. It answers the saved SessionPicks,
    401 `signed_in_account_required` while the window is signed out, 403
    from the window proof, 404 `session_not_found` for a session the
    signed-in owner has no row of, 409 SESSION_PICKS_LOCKED for an agent

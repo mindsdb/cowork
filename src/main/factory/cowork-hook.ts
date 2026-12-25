@@ -77,6 +77,7 @@ interface HookInput {
   tool_input?: unknown;
   tool_use_id?: unknown;
   agent_id?: unknown;
+  permission_mode?: unknown;
   prompt?: unknown;
 }
 
@@ -103,6 +104,9 @@ export interface ClaudeHookSeen {
   readonly toolUseId: string | null;
   readonly toolCall: string | null;
   readonly agentId: string | null;
+  /* The permission mode the hook names, or null for one that names none, as
+     Claude Code's SessionStart does. */
+  readonly permissionMode: string | null;
   /* When the hook's client started, in epoch milliseconds on the machine's
      wall clock: the same time its posted body's `started_at` names. */
   readonly startedAt: number;
@@ -231,6 +235,7 @@ function tapHook(observe: HookObserver | undefined, input: HookInput, startedAt:
       toolUseId: TOOL_USE_HOOKS.has(event) ? stringOrNull(input.tool_use_id) || null : null,
       toolCall: toolCallOf(input),
       agentId: stringOrNull(input.agent_id),
+      permissionMode: stringOrNull(input.permission_mode),
       startedAt,
       promptHead: prompt === null ? null : promptHead(prompt),
       peerPrompt: prompt !== null && PEER_PROMPT_START.test(prompt),

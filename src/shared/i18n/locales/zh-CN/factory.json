@@ -1203,6 +1203,22 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "默认模型",
     "ultracode": "ultracode",
+    "picks": {
+      "harnessFixed": "{agent} 在其阶段结束前一直在 Claude Code 上运行",
+      "model": "{agent} 的模型",
+      "modelNow": "{agent} 的模型：{value}",
+      "effort": "{agent} 的推理强度",
+      "effortNow": "{agent} 的推理强度：{value}",
+      "defaultEffort": "默认",
+      "rereads": "换用其他模型后，{agent} 的下一轮会重新读取整个对话。",
+      "applies": "从 {agent} 的下一轮开始生效。",
+      "restartNow": "立即重启",
+      "restartNowTitle": "停止本轮，然后 {agent} 以这些选择在同一对话中继续",
+      "restartFailed": "无法重启 {agent}。请重试。",
+      "waitingTurn": "本轮结束时，{agent} 会以 {picks} 重启。",
+      "waitingRest": "当 {agent} 没有未回答的问题、后台任务或预定唤醒，且其终端中没有未发送的文本时，会以 {picks} 重启。",
+      "restarting": "正在以你的新选择重启 {agent}。"
+    },
     "permissionModes": {
       "default": "默认模式",
       "acceptEdits": "接受编辑",
@@ -1263,6 +1279,7 @@
       "composer": {
         "placeholder": "给 {agent} 发消息",
         "nextResume": "{agent} 会在下次恢复时采用这些设置。",
+        "nextTurn": "{agent} 会从下一轮开始采用这些设置。",
         "picksFailed": "无法保存 {agent} 的选择。请重试。",
         "picksLocked": "Cowork 无法更改 {agent} 的模型或推理强度。",
         "picksHeld": "{agent} 运行期间，模型和推理强度保持不变。",

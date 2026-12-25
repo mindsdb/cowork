@@ -1676,7 +1676,7 @@ describe('the factory launch contract with the sidecar', () => {
       ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
     } satisfies RestorableTab;
     const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
-    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true, prompt_follows: true } satisfies RelaunchRequest;
+    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true, prompt_follows: true, for_picks: true } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const hostedRestore = { ...bare, launch_mode: 'mindshub' } satisfies RelaunchRequest;
     const shared = {
@@ -1710,7 +1710,7 @@ describe('the factory launch contract with the sidecar', () => {
       { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 00000012 (small fix).' },
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
-    const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan is approved. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
+    const held = { ...answer, permission_mode: 'plan', permission_pick_holds: true, held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan is approved. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
     const startAgain = {
       ...answer, conversation_empty: true, start_line: 'Start work on work item 00000012 (small fix). Load your Factory skills first.',
       start_line_without_plugin: 'Start work on work item 00000012 (small fix).',
@@ -1731,6 +1731,7 @@ describe('the factory launch contract with the sidecar', () => {
       'assert not RelaunchRequest.model_validate(bare).skill_paging',
       'assert RelaunchRequest.model_validate(request).skill_paging',
       'assert not RelaunchRequest.model_validate(bare).prompt_follows',
+      'assert not RelaunchRequest.model_validate(bare).for_picks',
       'assert RelaunchRequest.model_validate(hosted_restore).launch_mode == "mindshub"',
       'relaunch = TypeAdapter(RelaunchAnswer)',
       'dumps = []',
@@ -1738,7 +1739,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
       '    parsed = relaunch.validate_python(body)',
       '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
-      '    left_out = {"held_plan_go", "start_line_without_plugin", "worktree_resources"}',
+      '    left_out = {"held_plan_go", "permission_pick_holds", "start_line_without_plugin", "worktree_resources"}',
       '    assert set(body) - left_out == set(model.model_fields) - left_out, (model.__name__, tuple(body), tuple(model.model_fields))',
       '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
@@ -1753,7 +1754,7 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
       '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation),',
-      '    set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "start_line_without_plugin", "worktree_resources"}',
+      '    set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "permission_pick_holds", "start_line_without_plugin", "worktree_resources"}',
       '    and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
       '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude], relaunch_fields]))',

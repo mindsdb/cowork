@@ -22,6 +22,7 @@ import {
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
+import { usePicksRestarts } from './usePicksRestarts';
 import { usePlanRestarts } from './usePlanRestarts';
 import type { FilterChip } from './workItemFilters';
 import { markWorkItemRead } from '../workItems';
@@ -365,6 +366,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const autoStarts = useAutoAnswers(asks, answer, live);
   /* The window's one asker for the agents the sidecar says to start again. */
   usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
+  usePicksRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
   /* The side bar marks a work item that a repository's outside edit names,
      so the store reads the repositories while such an edit waits. */
   useFollowPart(followPart, 'repositories', asks.some(ask => isOpenSlotChange(ask) && ask.memory_change.scope === 'repository'));

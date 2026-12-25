@@ -49,7 +49,7 @@ const MARKER = 'zebrafjord';
 function hookSeen(event: string, notificationType: string | null = null, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
   return {
     event, notificationType, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, peerPrompt: false, ...more,
+    startedAt: 0, promptHead: null, permissionMode: null, peerPrompt: false, ...more,
   };
 }
 
@@ -286,7 +286,7 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
     else if ('hook' in step) {
       counter.claudeHook('s1', hookSeen(step.hook, step.notification ?? null, {
         source: step.source ?? null, reason: step.reason ?? null, via: step.via ?? null, toolName: step.tool ?? null,
-        toolCall: step.call ?? null, agentId: step.agent ?? null, peerPrompt: step.peer ?? false,
+        toolCall: step.call ?? null, agentId: step.agent ?? null, permissionMode: null, peerPrompt: step.peer ?? false,
       }));
       if (TURN_ENDS.has(step.hook)) {
         prompts = prompts.map((prompt) => (prompt.queued && prompt.drainedAt === null && prompt.at.getTime() <= now

@@ -91,7 +91,7 @@ import {
   mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
   quitAskAgents, sumKeptOnQuit, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
-  registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
+  parsePicksRestartRequest, registerFactoryPicksRestartHandler, registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
   registerFactoryTrayRetryHandler,
   spelledRealpath, stopsEndingResumes,
   type RestoreCards,
@@ -337,6 +337,34 @@ describe("the plan restart IPC", () => {
     current = false;
     expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'refused' });
     expect(restart.request).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the restart for saved picks IPC', () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+  const request = { sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', launchSeq: 41, now: false };
+  const call = (event: object, value: unknown) => electron.handlers.get(IPC.FACTORY_PICKS_RESTART)!(event, value);
+
+  it("is registered with the launch IPC, at setupIPC's hook", () => {
+    registerFactoryLaunchIpc(() => null);
+    expect(electron.handlers.has(IPC.FACTORY_PICKS_RESTART)).toBe(true);
+  });
+
+  it("hands a well-formed request from the main window's top frame on, and refuses any other", async () => {
+    const restart = { request: vi.fn(async () => ({ kind: 'held' as const, reason: 'unsent_text' as const })) };
+    let current = true;
+    registerFactoryPicksRestartHandler(restart, () => window, () => current);
+    expect(await call({ senderFrame: top }, { ...request, model: 'claude-opus-5-5' })).toEqual({ kind: 'held', reason: 'unsent_text' });
+    expect(restart.request).toHaveBeenCalledExactlyOnceWith(request);
+    for (const bad of [null, 'restart', { ...request, sessionId: 'build-12' }, { ...request, launchSeq: 0 }, { ...request, launchSeq: '41' }, { ...request, now: 'yes' }, { sessionId: request.sessionId, launchSeq: 41 }]) {
+      expect(parsePicksRestartRequest(bad)).toBeNull();
+      expect(await call({ senderFrame: top }, bad)).toEqual({ kind: 'refused' });
+    }
+    expect(await call({ senderFrame: { name: 'frame' } }, request)).toEqual({ kind: 'refused' });
+    current = false;
+    expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'refused' });
+    expect(restart.request).toHaveBeenCalledOnce();
   });
 });
 

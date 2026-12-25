@@ -126,8 +126,10 @@ export function useHostedAgent(sessionId: string | null, visible: boolean, seed:
           if (!found) return null;
           /* A launch newer than the one the registry answered with already came in. */
           if (previous?.launchSeq !== undefined && found.launchSeq !== undefined && previous.launchSeq > found.launchSeq) return previous;
-          const merged = { ...previous, ...found };
-          return lastExit ? { ...merged, ...lastExit } : merged;
+          /* A field the registry leaves out is gone, except the setup lines,
+             which only a launch's own receipt has. */
+          const setupOutput = previous?.launchSeq === found.launchSeq ? previous?.setupOutput : undefined;
+          return { ...found, ...(setupOutput !== undefined && { setupOutput }), ...lastExit };
         });
       }
       setRegistry('loaded');

@@ -40,11 +40,11 @@ import { agentTitle, pickLine } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
 import { AgentTerminal } from '../agent/AgentTerminal';
 import { AntonAgentChat } from '../agent/AntonAgentChat';
-import { agentFolderLine, openFactoryAgentTerminal, planRestartingLine } from '../agent/agentPage';
+import { agentFolderLine, openFactoryAgentTerminal, restartingLine } from '../agent/agentPage';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from '../agent/EngineAgentChat';
 import { HostedAgentChat } from '../agent/HostedAgentChat';
 import { HostedAgentComposer } from '../agent/HostedAgentComposer';
-import { HostedAgentLine, TrustStep } from '../agent/HostedAgentTerminal';
+import { HostedAgentLine, TrustStep, WaitingRestart } from '../agent/HostedAgentTerminal';
 import { useKeptTerminal } from '../agent/keptTerminals';
 import { agentExit } from '../agent/agentExit';
 import { tookHeldGo } from '../agent/sessionEvents';
@@ -114,11 +114,13 @@ export function WorkItemSession(props: WorkItemSessionProps): JSX.Element | null
    the folder the registry names, or the branch alone while it names none,
    as for an engine agent, whose folder the sidecar keeps. A Claude Code
    agent in the registry shows the agent page's own line. */
-function SessionInfoLine({ agent, hosted, branch, models }: {
+function SessionInfoLine({ agent, hosted, branch, models, catalog, modelMeta }: {
+  catalog: StartCatalog['models']; modelMeta: StartCatalog['modelMeta'];
   agent: InboxAgent; hosted: HostedAgentInfo | null; branch: string | null; models: readonly ModelPickerSource[] | undefined;
 }) {
   const { t } = useTranslation('factoryAgents');
-  if (hosted && agent.harness === 'claude_code' && hosted.harness !== 'codex_tab') return <HostedAgentLine agent={hosted} branch={branch} />;
+  if (hosted && agent.harness === 'claude_code' && hosted.harness !== 'codex_tab') return <HostedAgentLine agent={hosted} branch={branch} row={agent}
+    models={catalog} modelMeta={modelMeta} />;
   const writer = writesCode(agent.flow_agent);
   const folder = hosted ? agentFolderLine(hosted, homeDir, writer ? branch : null) : writer ? branch : null;
   const line = [pickLine(t, agent, models), folder].filter(Boolean).join(' · ');
@@ -164,7 +166,7 @@ function SessionWindow({ item, agent, view, active, focused = true, keyboard, lo
   const readOnly = hostedWriter && authority.call?.kind !== 'unreachable' && !(authority.call?.kind === 'ok' && authority.call.value.authorized);
   /* While desktop main starts the agent again for its plan, its terminal
      takes none of the user's keys (HostedAgentInfo.planRestart). */
-  const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
+  const restarting = restartingLine(t, title, hosted);
   /* A plan's go that main didn't type waits, with Copy, while the launch it
      was for runs and until that launch's first prompt from the user or
      Cowork (tookHeldGo). */
@@ -229,7 +231,7 @@ function SessionWindow({ item, agent, view, active, focused = true, keyboard, lo
   }
 
   return <section className="factory-wi-session" aria-label={translateInbox('session.label', { agent: title })}>
-    <SessionInfoLine agent={agent} hosted={hosted} branch={item.branch} models={models} />
+    <SessionInfoLine agent={agent} hosted={hosted} branch={item.branch} models={models} catalog={catalog} modelMeta={modelMeta} />
     <div className="factory-wi-session__window" data-view={shown}>
       {hostedHarness && <div className="factory-wi-session__pane factory-wi-session__terminal" hidden={shown !== 'terminal'}>{terminal}</div>}
       <div className="factory-wi-session__pane factory-wi-session__chat" hidden={shown !== 'chat'}>{chat}</div>
@@ -248,6 +250,7 @@ function SessionWindow({ item, agent, view, active, focused = true, keyboard, lo
         <StartLine text={pickHint} />
       </div>}
       {restarting !== null && <p className="factory-agent__note" role="status">{restarting}</p>}
+      <WaitingRestart agent={hosted} row={agent} />
       {untypedGo !== null && !prompted && <div className="factory-agent__pick-hint">
         <p className="factory-agent__note" role="status">{t('agent.planGoNotTyped', { agent: title })}</p>
         <StartLine text={untypedGo} />

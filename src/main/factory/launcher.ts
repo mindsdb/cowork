@@ -85,7 +85,7 @@ import {
 import { buildRelaunchArgs } from './resume-args';
 import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
-import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
+import { readFooterMode, screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
 import {
   NO_AGENT_FOLDERS, agentConfigCheck, buildSessionSettings, launchEditRules, memoryFolderReachesConfig, type AgentFolders,
   type SessionTelemetry,
@@ -629,6 +629,9 @@ export interface FactoryLauncher {
      so its page offers Resume. The answer says whether it ended the
      process, and it throws only once it began to end it. */
   restartAgent(sessionId: string, launchSeq: number, picks: PlanRestart): Promise<AgentRestart>;
+  /* As restartAgent, for the picks the window saved (picks-restart.ts): the
+     relaunch says so, and its answer carries the picks. */
+  restartForPicks(sessionId: string, launchSeq: number): Promise<AgentRestart>;
   /* Takes the restart line off the agent's page once the plan's go typed
      into the launch `launchSeq`. */
   planGoTyped(sessionId: string, launchSeq: number): void;
@@ -729,6 +732,9 @@ export interface RelaunchOptions {
   /* A plan's restart (restartAgent): its picks, which the new launch shows
      as its restart line while the answer carries the plan's go. */
   readonly planRestart?: PlanRestart;
+  /* The process was ended to start again on the picks the window saved
+     (RelaunchRequest.for_picks). */
+  readonly forPicks?: boolean;
 }
 
 /* One restore pass, which relaunches its agents one at a time. The first of
@@ -800,6 +806,13 @@ const INITIAL_ROWS = 32;
 const ENTER_SETTLE_MS = 10_000;
 /* The longest wait between a writer's held keys' asks for its folder. */
 const INPUT_RETRY_MAX_MS = 5_000;
+
+/* Shift+Tab as a terminal sends it, which moves Claude Code to its next
+   permission mode. */
+const SHIFT_TAB = '\x1b[Z';
+
+/* The waits before each read of the footer after a Shift+Tab. */
+const MODE_READ_WAITS_MS = [150, 350, 1_000] as const;
 /* The most key batches a writer holds while its folder can't be checked. */
 const HELD_INPUT_LIMIT = 1_000;
 /* Keys that stop the agent: they reach a tab that isn't frozen at once, and
@@ -816,6 +829,9 @@ interface HostedTab {
   pendingInput?: string[];
   /* When the user's last Enter reached the pty, by deps.now. */
   lastEnterAt?: number;
+  /* The newest Shift+Tab's reads of the footer (readModeAfterKey), until one
+     names the mode. */
+  modeRead?: object;
   readonly openedSeq?: number;
   info: HostedAgentInfo;
   readonly buffer: TerminalBuffer;
@@ -1852,7 +1868,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     /* The launch a plan's restart ends keeps its restart line until the
        relaunch carries it on; any other end, as the resumed launch's exit
        before its go, takes it off. The page hears that before the exit. */
-    if (cause !== 'relaunch') markPlanRestart(tab, null);
+    if (cause !== 'relaunch') endRestartMarks(tab);
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
     if (current && !quitting) deps.agentEnded?.(sessionId, comesBack(tab));
@@ -2432,6 +2448,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const keyScreen = tab.host && mayTakeBack(data) ? tab.host.readScreen().then(screenOf) : undefined;
     tab.host?.write(data);
     if (data.includes('\r')) tab.lastEnterAt = now();
+    if ((data.includes(SHIFT_TAB) || tab.modeRead) && (tab.info.harness ?? 'claude_code') === 'claude_code') void readModeAfterKey(tab);
     void deps.redirects.input(tab.info.sessionId, data, {
       typedByCowork: false, keyScreen, mayPost: () => !tab.frozen && deps.currentScope() === tab.scope && deps.generation() !== null,
     });
@@ -3325,6 +3342,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         ...(options.launchMode && { launch_mode: options.launchMode }),
         ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
         ...(options.promptFollows && { prompt_follows: true }),
+        ...(options.forPicks && { for_picks: true }),
       }, seq).then(result => (result.ok ? { ...result, send: undefined } : result)));
     let seq = options.seq;
     let relaunched = await ask(seq);
@@ -3575,7 +3593,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (prompt === null) throw new LaunchStepFailed('spawn_failed');
       const gates = launchGates({ keys, hooksLocked: answer.hooks_locked, tabEnv }, preflight.harnessVersion);
       const built = buildRelaunchArgs({
-        answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
+        answer, extraFolders, sessionFolder: folder, transcriptMode, currentMode: tabs.get(sessionId)?.info.currentMode ?? null, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
         sendGateHolds: gates.sendGateHolds,
         ...(prompt !== undefined && { prompt }),
       });
@@ -3756,22 +3774,91 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return deps.currentScope() === scope;
   }
 
-  /* Sets or takes off a tab's restart line (HostedAgentInfo.planRestart),
-     and tells a page that shows the tab to read it again. */
-  function markPlanRestart(tab: HostedTab, picks: PlanRestart | null): void {
-    if ((tab.info.planRestart ?? null) === picks) return;
-    tab.info = { ...tab.info, planRestart: picks };
-    const { sessionId } = tab.info;
+  /* Changes what a tab's page shows, and tells a page that shows the tab to
+     read it again. */
+  function showInfo(tab: HostedTab, info: HostedAgentInfo): void {
+    tab.info = info;
+    const { sessionId } = info;
     if (tabs.get(sessionId) === tab && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'relaunched', sessionId });
+  }
+
+  /* Sets or takes off a tab's restart line (HostedAgentInfo.planRestart). */
+  function markPlanRestart(tab: HostedTab, picks: PlanRestart | null): void {
+    if ((tab.info.planRestart ?? null) !== picks) showInfo(tab, { ...tab.info, planRestart: picks });
+  }
+
+  /* Takes off a tab whatever says it is starting again. */
+  function endRestartMarks(tab: HostedTab): void {
+    markPlanRestart(tab, null);
+    if (!tab.info.picksRestart) return;
+    const { picksRestart: _, ...info } = tab.info;
+    showInfo(tab, info);
+  }
+
+  /* Keeps the mode the agent is in now (HostedAgentInfo.currentMode). */
+  function sawMode(tab: HostedTab, mode: string | null): void {
+    if (mode !== null && tab.host && mode !== tab.info.currentMode) showInfo(tab, { ...tab.info, currentMode: mode });
+  }
+
+  /* Reads the mode off the footer after the user's Shift+Tab. Claude Code
+     draws the new footer a moment after the key, and later while it works, so
+     it reads a few times. A later Shift+Tab starts the reads again, and so
+     does any key while none has named the mode, as after a dialog closed. */
+  async function readModeAfterKey(tab: HostedTab): Promise<void> {
+    const read = {};
+    let named = false;
+    tab.modeRead = read;
+    for (const wait of MODE_READ_WAITS_MS) {
+      await new Promise((resolve) => { setTimeout(resolve, wait); });
+      const host = tab.host;
+      if (!host || tab.modeRead !== read) return;
+      const mode = readFooterMode(screenOf(await host.readScreen()));
+      if (tab.modeRead !== read || tab.host !== host) return;
+      if (mode !== null) named = true;
+      sawMode(tab, mode);
+    }
+    if (named) tab.modeRead = undefined;
+  }
+
+  /* Ends the running process of the agent's launch and resumes its
+     conversation, with `mark` on its page until it runs again. */
+  async function startAgain(
+    sessionId: string, launchSeq: number, mark: (tab: HostedTab) => void, options: Pick<RelaunchOptions, 'planRestart' | 'forPicks'>,
+  ): Promise<AgentRestart> {
+    const scope = deps.currentScope();
+    if (!scope || stopping || deps.quitting()) return { ended: false, result: { ok: false, reason: 'unavailable' } };
+    const tab = currentTab(sessionId);
+    /* The check and the end run in one turn, so a second call for the
+       same launch finds its process ended and ends nothing. */
+    if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit || (tab.info.harness ?? 'claude_code') !== 'claude_code') {
+      return { ended: false, result: { ok: false, reason: 'not_found' } };
+    }
+    /* The page reads Restarting from here, so the end never reads Ended. */
+    mark(tab);
+    let result: ResumeResult;
+    try {
+      result = await endForRelaunch(tab, scope) ? await relaunch(sessionId, {
+        intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId, ...options,
+      }) : { ok: false, reason: 'unavailable' };
+    } catch (error) {
+      endPlanRestart(tab);
+      offerResume(tab);
+      throw error;
+    }
+    if (!result.ok) {
+      endPlanRestart(tab);
+      offerResume(tab);
+    }
+    return { ended: true, result };
   }
 
   /* Takes the restart line off the tab a plan's restart ended and off the
      session's current tab, once the restart started nothing that takes the
      go. */
   function endPlanRestart(tab: HostedTab): void {
-    markPlanRestart(tab, null);
+    endRestartMarks(tab);
     const current = tabs.get(tab.info.sessionId);
-    if (current && current !== tab) markPlanRestart(current, null);
+    if (current && current !== tab) endRestartMarks(current);
   }
 
   /* Whether a tab whose process ended for a relaunch that started none is
@@ -3958,6 +4045,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await persist(tab);
     },
     claudeHook(sessionId, hook) {
+      const agent = hook.agentId === null ? tabs.get(sessionId) : undefined;
+      if (agent) sawMode(agent, hook.permissionMode);
       /* Only the main thread's prompt is one Cowork typed. */
       if (hook.event !== 'UserPromptSubmit' || hook.promptHead === null || hook.agentId !== null) return;
       const tab = tabs.get(sessionId);
@@ -4170,33 +4259,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       });
       return tab ? orLeftToComeBack(tab, result) : result;
     },
-    async restartAgent(sessionId, launchSeq, picks) {
-      const scope = deps.currentScope();
-      if (!scope || stopping || deps.quitting()) return { ended: false, result: { ok: false, reason: 'unavailable' } };
-      const tab = currentTab(sessionId);
-      /* The check and the end run in one turn, so a second call for the
-         same launch finds its process ended and ends nothing. */
-      if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit || (tab.info.harness ?? 'claude_code') !== 'claude_code') {
-        return { ended: false, result: { ok: false, reason: 'not_found' } };
-      }
-      /* The page reads Restarting from here, so the end never reads Ended. */
+    restartAgent(sessionId, launchSeq, picks) {
       const planRestart = { effort: picks.effort, ultracode: picks.ultracode };
-      markPlanRestart(tab, planRestart);
-      let result: ResumeResult;
-      try {
-        result = await endForRelaunch(tab, scope) ? await relaunch(sessionId, {
-          intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId, planRestart,
-        }) : { ok: false, reason: 'unavailable' };
-      } catch (error) {
-        endPlanRestart(tab);
-        offerResume(tab);
-        throw error;
-      }
-      if (!result.ok) {
-        endPlanRestart(tab);
-        offerResume(tab);
-      }
-      return { ended: true, result };
+      return startAgain(sessionId, launchSeq, (tab) => { markPlanRestart(tab, planRestart); }, { planRestart });
+    },
+    restartForPicks(sessionId, launchSeq) {
+      return startAgain(sessionId, launchSeq, (tab) => { showInfo(tab, { ...tab.info, picksRestart: true }); }, { forPicks: true });
     },
     planGoTyped(sessionId, launchSeq) {
       const tab = currentTab(sessionId);

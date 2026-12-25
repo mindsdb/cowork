@@ -1358,6 +1358,7 @@ describe('parseRelaunchAnswer', () => {
     ['resume_model', { resume_model: 5 }],
     ['permission_pick', { permission_pick: 'manual' }],
     ['permission_mode', { permission_mode: 'yolo' }],
+    ['permission_pick_holds', { permission_pick_holds: 'yes' }],
     ['conversation_empty', { conversation_empty: 0 }],
     ['missing conversation_empty', { conversation_empty: undefined }],
     ['memory_md', { memory_md: null }],

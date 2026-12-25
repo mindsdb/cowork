@@ -226,7 +226,7 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     await runClaudeHook(folder, Readable.from([start]), undefined, undefined, tap);
     const none = {
       source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number),
-      promptHead: null, peerPrompt: false,
+      promptHead: null, permissionMode: null, peerPrompt: false,
     };
     expect(seen).toEqual([
       { event: 'Notification', notificationType: 'permission_prompt', ...none },

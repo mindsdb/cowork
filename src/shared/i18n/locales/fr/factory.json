@@ -1203,6 +1203,22 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "modèle par défaut",
     "ultracode": "ultracode",
+    "picks": {
+      "harnessFixed": "{agent} s’exécute sur Claude Code jusqu’à la fin de son étape",
+      "model": "Modèle de {agent}",
+      "modelNow": "Modèle de {agent} : {value}",
+      "effort": "Effort de {agent}",
+      "effortNow": "Effort de {agent} : {value}",
+      "defaultEffort": "Défaut",
+      "rereads": "Avec un autre modèle, le prochain tour de {agent} relit toute la conversation.",
+      "applies": "S’applique dès le prochain tour de {agent}.",
+      "restartNow": "Redémarrer maintenant",
+      "restartNowTitle": "Arrête ce tour, puis {agent} continue dans la même conversation avec ces choix",
+      "restartFailed": "Impossible de redémarrer {agent}. Réessayez.",
+      "waitingTurn": "{agent} redémarre avec {picks} à la fin de ce tour.",
+      "waitingRest": "{agent} redémarre avec {picks} dès qu’il n’a plus de question ouverte, de tâche en arrière-plan ni de réveil programmé, et que son Terminal ne contient aucun texte non envoyé.",
+      "restarting": "Redémarrage de {agent} avec vos nouveaux choix."
+    },
     "permissionModes": {
       "default": "mode par défaut",
       "acceptEdits": "accepter les modifications",
@@ -1263,6 +1279,7 @@
       "composer": {
         "placeholder": "Message à {agent}",
         "nextResume": "{agent} appliquera ceci à sa prochaine reprise.",
+        "nextTurn": "{agent} appliquera ceci dès son prochain tour.",
         "picksFailed": "Impossible d’enregistrer les choix de {agent}. Réessayez.",
         "picksLocked": "Cowork ne peut pas modifier le modèle ni l’effort de {agent}.",
         "picksHeld": "{agent} garde son modèle et son effort tant qu’il s’exécute.",

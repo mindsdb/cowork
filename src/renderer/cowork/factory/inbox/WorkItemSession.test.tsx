@@ -90,7 +90,7 @@ describe("a work item's session window", () => {
 
   it('names the harness, the model, the effort and the folder with its branch on one line over the window', () => {
     render(session());
-    expect(infoLine()).toHaveTextContent(/^Claude Code 2\.1\.337 · Opus 5\.5 · xhigh · \/work\/fix-flaky-login-test \(fix\/flaky-login-test\)/);
+    expect(infoLine()).toHaveTextContent(/^Claude Code 2\.1\.337·Opus 5\.5·High·\/work\/fix-flaky-login-test \(fix\/flaky-login-test\)/);
     /* The line sits over the box, never inside it. */
     expect(box()?.contains(infoLine())).toBe(false);
   });
