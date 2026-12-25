@@ -848,6 +848,7 @@ describe('runStep', () => {
 
       it.each([
         ['its start for a time before it on a scale within one day', 0, 35, 360, '5:00', 0, '06:00'],
+        ['its start for a time long before it on a scale within one day', 0, 35, 360, '0:10', 0, '06:00'],
         ['its start for a time just before it on a scale past midnight', 0, 23, 1080, '17:00', 0, '18:00'],
         ['its far end for a time just past it on a scale past midnight', 0, 23, 1080, '7:00', 23, '05:30'],
       ])('takes the handle to %s', async (_what, min, max, from, value, number, text) => {
