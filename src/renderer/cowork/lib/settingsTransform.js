@@ -85,6 +85,9 @@ export const SETTINGS_KEY_MAP = {
   // Whether the browser pane opens by itself only when the person is needed,
   // with a turn's browser steps as one row (default on; lib/browserPrefs.js).
   browser_only_when_needed: 'browserOnlyWhenNeeded',
+  // Whether the desktop agent keeps short lessons per site and reads them on
+  // the next visit (default on; lib/browserPrefs.js).
+  learn_from_sites: 'learnFromSites',
   // When the person last turned approvals off, stamped by the server (epoch
   // ms, its clock): the app approves only steps held after it
   // (lib/browserPrefs.js). Read only (WRITE_SKIP).

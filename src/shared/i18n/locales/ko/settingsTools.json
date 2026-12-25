@@ -80,6 +80,8 @@
     "onlyWhenNeededTitle": "내가 필요할 때만 브라우저 표시",
     "onlyWhenNeededHelp": "끄면 브라우저가 항상 표시되어 {agent}이(가) 탐색하는 모습을 볼 수 있습니다. 누군가에게는 재미있고, 누군가에게는 지루합니다.",
     "onlyWhenNeededLearn": "필요할 때만 브라우저를 표시하는 설정 정보",
+    "learnFromSitesTitle": "사이트에서 학습",
+    "learnFromSitesHelp": "{agent}이(가) 각 사이트의 작동 방식을 짧은 메모로 남기고 다음 방문 때 읽어 불필요한 단계를 줄입니다. 메모는 이 컴퓨터에만 저장됩니다.",
     "decisionsAskAdmin": "브라우저를 사용하려면 관리자에게 결정 모델 설정을 요청하세요.",
     "decisionsSetUp": "{agent}이(가) 단계를 빠르게 고르려면 결정 모델이 필요합니다. 엔드포인트와 API 키를 입력한 뒤 테스트하세요.",
     "decisionsRemoved": "꺼짐: 결정 모델이 더 이상 없습니다.",

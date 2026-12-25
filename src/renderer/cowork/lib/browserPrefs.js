@@ -44,6 +44,11 @@ export function showsOnlyWhenNeeded(settings) {
   return settings?.browserOnlyWhenNeeded !== false;
 }
 
+/** Whether `settings` let the agent keep and read per-site lessons (`learn_from_sites`): on unless turned off. */
+export function learnsFromSites(settings) {
+  return settings?.learnFromSites !== false;
+}
+
 /**
  * When `settings` say approvals last went off (epoch ms, the server's clock),
  * or null when they don't say. The settings rows carry it as a string.
