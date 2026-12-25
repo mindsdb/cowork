@@ -1114,6 +1114,19 @@ describe('useDoc in a doc edited together', () => {
     expect(result.current.writeError).toBe(null); // dismissed for good
   });
 
+  it('goes on alone from the doc the session left, before it is read again', async () => {
+    const { result, backend, editor, transport, wait } = await together(alone);
+    act(() => { result.current.apply(edit('b_1', 'One two'), { tab: 't' }); });
+    await wait(200);
+    backend.coedit = false;
+    transport.fetchDoc.mockImplementation(() => new Promise(() => {}));
+    editor.close('off');
+    await wait(200);
+    expect(result.current.together).toBe(null);
+    act(() => { result.current.apply([{ op: 'insert', position: { after: 'b_1' }, blocks: [{ id: 'b_2', type: 'paragraph', text: 'New' }] }], { tab: 't' }); });
+    expect(texts(result.current.doc)).toEqual(['One two', 'New']);
+  });
+
   it('goes back to editing alone when the server stops it, the doc still on the page', async () => {
     const { result, backend, editor, transport, wait } = await together();
     const streams = transport.followDoc.mock.calls.length;

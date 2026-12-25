@@ -44,7 +44,7 @@ export function createLiveTransport({ artifactId, clientId, connection, on }) {
   const stop = connection.onMessage(hear);
 
   return {
-    /** Subscribe with a one-time `token`, or, without one, go on from `state` after reading the doc again. */
+    /** Open the doc with a one-time `token`, or, without one, go on from `state` after reading the doc again. */
     open: (state, token) => send('doc.open', { clientId, ...state, ...(token ? { token } : {}) }),
     send: (edit) => send('doc.ops', edit),
     close() {

@@ -721,6 +721,44 @@ test.describe('a doc edited together', () => {
     expect(await focused()).toBe('BUTTON');
   });
 
+  test('a line begun with Shift+Enter stays while others write above it', async ({ page }) => {
+    const shown = () => leaf(page, 'b_1').evaluate((el) => (el as HTMLElement).innerText);
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Shift+Enter');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type('two');
+    expect(await shown()).toMatch(/^xAlpha beta gamma delta\ntwo\n?$/);
+    await page.keyboard.press('Home');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type('and ');
+    expect(await shown()).toMatch(/^xxAlpha beta gamma delta\nand two\n?$/);
+  });
+
+  test('bold turned off stays off when others write before the next letter', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('ControlOrMeta+b');
+    await page.keyboard.type('bold');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type('er');
+    await page.keyboard.press('ControlOrMeta+b');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type(' plain');
+    expect(await leaf(page, 'b_1').evaluate((el) => [...el.querySelectorAll('b, strong')].map((b) => b.textContent))).toEqual(['bolder']);
+    await expect(leaf(page, 'b_1')).toHaveText('xxAlpha beta gamma deltabolder plain');
+  });
+
+  test('a link goes on its words though others write while its address is typed', async ({ page }) => {
+    await leaf(page, 'b_1').dblclick({ position: { x: 5, y: 10 } });
+    await page.locator('.doc-float').getByRole('button', { name: /link/i }).click();
+    await page.keyboard.type('example.com');
+    await others(page, [typed('b_1', ['So '])]);
+    await page.keyboard.press('Enter');
+    await expect(leaf(page, 'b_1').getByRole('link')).toHaveText(/^Alpha ?$/);
+    await expect(leaf(page, 'b_1')).toHaveText('So Alpha beta gamma delta');
+  });
+
   test('a selection keeps its words while others write before them', async ({ page }) => {
     await leaf(page, 'b_1').dblclick({ position: { x: 5, y: 10 } });
     expect(await page.evaluate(() => window.getSelection()!.toString().trim())).toBe('Alpha');

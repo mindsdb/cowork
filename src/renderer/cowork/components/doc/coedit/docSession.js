@@ -307,7 +307,7 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
     else join();
   }
 
-  /** Subscribe over the connection, or renew the subscription, with a new token. */
+  /** Open the doc over the connection, or renew the right to it, with a new token. */
   async function join() {
     if (over || ending || via !== 'live') return;
     const turn = ++entering;

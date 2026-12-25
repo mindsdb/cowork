@@ -20,7 +20,7 @@
 // typed on, as `shown` in the handle does: the owner may have a newer one.
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
 import { escapeHtml, htmlToInline, inlineToHtml } from './docModel';
-import { caretOffset, keepSelection, placeCaret } from './caret';
+import { caretOffset, keepSelection, linesOf, placeCaret } from './caret';
 import { useFlushOnUnmount, usePendingEdit } from './useSaveIndicator';
 import { useEditRoot } from './editRoot';
 import { oneLine } from './canvasOps';
@@ -131,15 +131,23 @@ const EditableText = forwardRef(function EditableText(
   const merge = useCallback((v) => {
     const html = (text) => (plain ? escapeHtml(text) : inlineToHtml(text));
     if (html(v) !== html(lastValue.current)) {
-      const before = el.current.textContent || '';
-      keepSelection(el.current, () => write(v), (at, late) => {
-        const after = el.current.textContent || '';
+      const breaks = () => /\n*$/.exec(linesOf(el.current))[0].length;
+      const before = linesOf(el.current);
+      const had = breaks();
+      const rewrite = () => {
+        write(v);
+        // A line begun at the end is on the page only: the doc's text ends with its last words.
+        for (let n = breaks(); n < had; n++) el.current.append(document.createElement('br'));
+        markEmpty();
+      };
+      keepSelection(el.current, rewrite, (at, late) => {
+        const after = linesOf(el.current);
         const moved = movedBy(diffText(before, after), lengthOf(before.slice(0, at)), late);
         return sliceOf(after, 0, moved).length;
       });
     }
     lastValue.current = v;
-  }, [plain, write]);
+  }, [plain, write, markEmpty]);
 
   // Before paint, and before the canvas puts the caret into the text written here.
   useLayoutEffect(() => {

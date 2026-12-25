@@ -1,7 +1,7 @@
 // Caret and selection helpers over a real (happy-dom) contentEditable.
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
-  applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, keepSelection, placeCaret, splitAtCaret, wrapSelection,
+  applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, holdRange, keepSelection, placeCaret, splitAtCaret, wrapSelection,
 } from './caret';
 
 function editable(html) {
@@ -188,6 +188,31 @@ describe('keepSelection', () => {
     select(el.firstChild, 2);
     keepSelection(el, () => { el.innerHTML = ''; }, () => 0);
     expect(window.getSelection().anchorNode).toBe(el);
+  });
+
+  it('tells the start of a line from the end of the one above', () => {
+    const el = editable('one<br>two');
+    el.focus();
+    select(el.lastChild, 0);
+    keepSelection(el, () => { el.innerHTML = 'xone<br>two'; }, (n) => n + 1);
+    expect([window.getSelection().anchorNode, window.getSelection().anchorOffset]).toEqual([el.lastChild, 0]);
+    select(el.firstChild, 4);
+    keepSelection(el, () => { el.innerHTML = 'one<br>two'; }, (n) => n - 1);
+    expect([window.getSelection().anchorNode, window.getSelection().anchorOffset]).toEqual([el.firstChild, 3]);
+  });
+
+  it('moves a range held elsewhere with its words, until it is let go', () => {
+    const el = editable('one two');
+    const range = document.createRange();
+    range.setStart(el.firstChild, 4);
+    range.setEnd(el.firstChild, 7);
+    const letGo = holdRange(range);
+    keepSelection(el, () => { el.innerHTML = 'zz<b>one</b> two'; }, (n) => n + 2);
+    expect([range.startContainer, range.startOffset, range.endOffset]).toEqual([el.lastChild, 1, 4]);
+    letGo();
+    const set = vi.spyOn(range, 'setStart');
+    keepSelection(el, () => { el.innerHTML = 'one two'; }, (n) => n - 2);
+    expect(set).not.toHaveBeenCalled();
   });
 
   it('takes no focus from a button', () => {

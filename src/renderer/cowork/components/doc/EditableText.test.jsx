@@ -160,6 +160,23 @@ describe('EditableText in a doc edited together', () => {
     expect(window.getSelection().anchorOffset).toBe(9);
   });
 
+  it('keeps a line just begun, which the doc knows nothing of yet', () => {
+    const { rerender } = render(field('one', vi.fn(), shared()));
+    box().focus();
+    box().innerHTML = 'one<br><br>';
+    window.getSelection().collapse(box(), 2);
+    for (const value of ['so one', 'and so one']) rerender(field(value, vi.fn(), shared()));
+    expect(box().innerHTML).toBe('and so one<br><br>');
+    expect([window.getSelection().anchorNode, window.getSelection().anchorOffset]).toEqual([box(), 2]);
+  });
+
+  it('adds no line to a text that ends in a break itself', () => {
+    const { rerender } = render(field('a\n', vi.fn(), shared(), { plain: true }));
+    rerender(field('ba\n', vi.fn(), shared(), { plain: true }));
+    expect(box().textContent).toBe('ba\n');
+    expect(box().querySelector('br')).toBe(null);
+  });
+
   it('sends what is typed before others\' words come in, and says what it was typed on', () => {
     const onCommit = vi.fn();
     const together = shared();
