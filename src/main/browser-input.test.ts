@@ -892,12 +892,11 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: 5, text: '05:00' });
       });
 
-      it('lands guesses on a scale that moves a tenth per arrow', async () => {
-        // A tenth of an hour, 6 minutes, per arrow on a scale of 0–23 hours.
-        const stops = Array.from({ length: 231 }, (_, i) => i / 10);
-        const { stepHost, page } = sliding({ now: 0, min: 0, max: 23, step: 0.1, stops, shows: (n) => clock24(Math.round(n * 60)) });
-        await select(stepHost, '9:20');
-        expect(await page.slider(599)).toMatchObject({ now: 9.4, text: '09:24' });
+      it('takes turns between a guess in proportion and halving the span, so a bent scale still ends on the time', async () => {
+        // 1:00 at 0 to 21:00 at 20, bent: 3n² minutes after 1:00, so 10 is 6:00 and 9 is 5:03.
+        const { stepHost, page } = sliding({ now: 0, min: 0, max: 20, step: 1, page: 0, shows: (n) => clock24(60 + 3 * n * n) });
+        await select(stepHost, '5:06');
+        expect(await page.slider(599)).toMatchObject({ now: 10, text: '06:00' });
       });
 
       it('refuses a time on a slider whose text shows none, without a key', async () => {

@@ -755,24 +755,19 @@ async function sliderToTime(
   let below: { n: number; t: number | null } = { n: reading.now, t: base };
   let above: { n: number; t: number | null } = { n: highest, t: null };
   const read = new Set([reading.now]);
-  // Rounds away the error float subtraction leaves in a fractional step.
-  const tidy = (n: number): number => Math.round(n * 1e6) / 1e6;
   // An arrow can move further on one part of a scale than on another, so only moves inside the span count.
   const grain = (): number => {
     const inside = arrows.filter((m) => Math.min(m.from, m.to) >= below.n && Math.max(m.from, m.to) <= above.n);
     if (!inside.length) return whole ? 1 : 0;
-    return tidy(Math.min(...inside.map((m) => Math.abs(m.to - m.from))));
+    return Math.min(...inside.map((m) => Math.abs(m.to - m.from)));
   };
   const done = () => (grain() > 0 && above.t !== null && above.n - below.n <= grain()) || above.n <= below.n;
-  // Two guesses in a row on the same side of the time: the scale is bent there, and the next guess halves the span.
-  let side: 'below' | 'above' | null = null;
-  let sameSide = false;
-  while (moves < SLIDER_TIME_MOVES - 1 && Date.now() < lookUntil && !past(base) && !done()) {
+  for (let round = 0; moves < SLIDER_TIME_MOVES - 1 && Date.now() < lookUntil && !past(base) && !done(); round += 1) {
     let guess: number;
     if (above.t === null) {
       // Nothing past the time read yet: the far end first, so the next guesses can be in proportion.
       guess = above.n;
-    } else if (!sameSide && below.t !== null && above.t !== below.t) {
+    } else if (round % 2 === 1 && below.t !== null && above.t !== below.t) {
       guess = below.n + ((target - below.t) / (above.t - below.t)) * (above.n - below.n);
     } else {
       guess = (below.n + above.n) / 2;
@@ -780,7 +775,7 @@ async function sliderToTime(
     const step = grain();
     if (above.t !== null) {
       if (step > 0) guess = below.n + Math.round((guess - below.n) / step) * step;
-      guess = tidy(Math.min(Math.max(guess, below.n + step), above.n - step));
+      guess = Math.min(Math.max(guess, below.n + step), above.n - step);
     }
     if (read.has(guess)) break;
     read.add(guess);
@@ -789,9 +784,6 @@ async function sliderToTime(
     const shown = shownTime(reading);
     if (shown === null) break;
     const point = { n: reading.now, t: later(shown) };
-    const now = past(point.t) ? 'above' : 'below';
-    sameSide = above.t !== null && now === side;
-    side = now;
     if (past(point.t)) {
       if (point.n <= above.n || above.t === null) above = point;
     } else if (point.n >= below.n) {
