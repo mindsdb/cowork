@@ -70,6 +70,30 @@ describe('ArtifactShareDialog', () => {
     }, { approvedDatasources: [] }));
   });
 
+  it('offers Editor only where the server does, to people of the organization', async () => {
+    const user = userEvent.setup();
+    const options = async (name) => {
+      await user.click(within(dialog()).getByRole('combobox', { name: `Role for ${name}` }));
+      const listed = (await screen.findAllByRole('option')).map((o) => o.textContent);
+      await user.keyboard('{Escape}');
+      return listed;
+    };
+    const shared = { accessEmails: ['eve@partner.com'], roles: { 'team:t-design': 'commenter', 'email:eve@partner.com': 'viewer' } };
+    const { rerender } = render(<ArtifactShareDialog pub={controller(shared)} title="Weather" onClose={vi.fn()} />);
+    expect(await options('Design team')).toEqual(['Viewer', 'Commenter']);
+    rerender(<ArtifactShareDialog pub={controller({ ...shared, editorOffered: true })} title="Weather" onClose={vi.fn()} />);
+    expect(await options('Design team')).toEqual(['Viewer', 'Commenter', 'Editor']);
+    expect(await options('eve@partner.com')).toEqual(['Viewer', 'Commenter']);
+  });
+
+  it('keeps an editor one, and says what editors need, where the role is not offered any more', () => {
+    const { rerender } = render(<ArtifactShareDialog pub={controller()} title="Weather" onClose={vi.fn()} />);
+    expect(within(dialog()).queryByText(/Editors can change this doc/)).toBeNull();
+    rerender(<ArtifactShareDialog pub={controller({ roles: { 'team:t-design': 'editor' } })} title="Weather" onClose={vi.fn()} />);
+    expect(within(dialog()).getByRole('combobox', { name: 'Role for Design team' })).toHaveTextContent('Editor');
+    expect(within(dialog()).getByText(/share it with a link, they can no longer edit/)).toBeInTheDocument();
+  });
+
   it('shares by email without roles on Desktop', async () => {
     const user = userEvent.setup();
     const pub = controller({

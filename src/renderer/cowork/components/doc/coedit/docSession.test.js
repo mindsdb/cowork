@@ -251,6 +251,15 @@ describe('when the server says no', () => {
     expect(texts(session)).toEqual(['one', 'two']);
   });
 
+  it('turns read-only without a connection too, whatever right they lost', async () => {
+    const { editor, session } = opened(undefined, 'disabled');
+    await wait(100);
+    editor.refuse = () => 'permission_denied';
+    type(session, 'a', ['mine ']);
+    await wait(200);
+    expect(session.snapshot()).toMatchObject({ canEdit: false, lost: { code: 'forbidden', text: 'mine ' } });
+  });
+
   it.each(['expired', 'token'])('%s: opens the doc again with a new token', async (reason) => {
     const { editor, session, server } = opened();
     await wait(100);

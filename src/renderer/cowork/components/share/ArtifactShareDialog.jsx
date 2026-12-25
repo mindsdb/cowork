@@ -38,7 +38,7 @@ import {
   offersViewerAnalytics,
   orgShareLockReason,
 } from '../../lib/orgSharing';
-import { LOAD_STATUS } from '../../lib/sharingContract';
+import { LOAD_STATUS, SHARE_ROLE } from '../../lib/sharingContract';
 import { GENERAL_ACCESS, artifactAccessPayload, shareStateFromArtifact } from '../../lib/shareState';
 import { useArtifactWebsites } from '../../../lib/artifactWebsites';
 import { useTranslation } from '../../../lib/i18n';
@@ -264,6 +264,9 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
         <RetryAlert variant="warning" message={mindsHubUnreachablePermissions()} onRetry={sharing.retry} />
       )}
       <DatasourceApprovalNotice pending={pub.pendingDatasources} />
+      {rolesOn && Object.values(value?.roles || {}).includes(SHARE_ROLE.EDITOR) && (
+        <Alert variant="info">{t('shareDialog.editorsNote')}</Alert>
+      )}
       {(pub.notice || pub.linkOwnerRecorded === false) && (
         <Alert variant="warning">{pub.notice || unrecordedLinkWarning()}</Alert>
       )}
@@ -301,6 +304,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
       )}
       fields={{
         rolesOn,
+        editorOffered: !!pub.editorOffered,
         owner: { you: true },
         orgName,
         teamsState: sharing?.teams || null,

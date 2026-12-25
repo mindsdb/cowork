@@ -959,6 +959,7 @@
     "linkSettings": "링크",
     "requirePassword": "비밀번호 요구",
     "publishAsWebsite": "웹사이트로 게시",
+    "editorsNote": "편집자는 프로젝트도 볼 수 있는 경우 이 문서를 변경할 수 있습니다. 링크로 공유하면 더 이상 편집할 수 없습니다.",
     "orgSkillRoleHint": "모든 사람이 사용할 수 있습니다. 모든 사람과 공유된 스킬을 변경하려면 조직의 스킬 편집 권한이 필요합니다.",
     "roles": {
       "owner": "소유자",

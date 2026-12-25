@@ -959,6 +959,7 @@
     "linkSettings": "Link",
     "requirePassword": "Richiedi una password",
     "publishAsWebsite": "Pubblica come sito web",
+    "editorsNote": "Gli editor possono modificare questo documento se vedono anche il suo progetto. Se lo condividi con un link, non potranno più modificarlo.",
     "orgSkillRoleHint": "Tutti possono usarla. Per modificare una skill condivisa con tutti serve il permesso della tua organizzazione di modificarne le skill.",
     "roles": {
       "owner": "Proprietario",
