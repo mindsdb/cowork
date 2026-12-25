@@ -715,7 +715,7 @@ function TaskOutcome({
   const technicalDetail = typeof failure?.data.detail === 'string' ? failure.data.detail : '';
   const errorDetail = technicalDetail || session.last_error || failure?.text || '';
   return (
-    <ChatCardShell className="mt-5 mb-1" kind={status.label} state={session.status === 'failed' ? 'failed' : undefined}>
+    <ChatCardShell className="mt-5 mb-1" title={status.label} failed={session.status === 'failed'}>
       {errorDetail && session.status === 'failed' && (
         <details>
           <summary className="w-max cursor-pointer text-ink-3">{t('timeline.failureDetails')}</summary>

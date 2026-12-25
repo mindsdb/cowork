@@ -67,6 +67,8 @@ export interface ActionBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   leading?: ReactNode;
   size?: ActionBarSize;
   align?: 'start' | 'end';
+  /** Text buttons only, the primary in the accent: for a bar on a tinted line. */
+  quiet?: boolean;
   menuSide?: 'top' | 'bottom';
   /** Accessible name of the overflow trigger and its menu. */
   overflowLabel?: string;
@@ -91,7 +93,7 @@ export function shortcutHint(shortcut: string): string {
   return shortcut.split('+').map((key) => KEY_GLYPHS[key] ?? key).join('');
 }
 
-function ActionButton({ action, variant, size }: { action: ActionSpec; variant: ButtonVariant; size: ActionBarSize }) {
+function ActionButton({ action, variant, size, accent = false }: { action: ActionSpec; variant: ButtonVariant; size: ActionBarSize; accent?: boolean }) {
   const button = (
     <Button
       size={size}
@@ -102,7 +104,7 @@ function ActionButton({ action, variant, size }: { action: ActionSpec; variant: 
       aria-expanded={action.expanded}
       aria-describedby={action.describedBy}
       type={action.type}
-      className={action.busy ? 'is-busy' : undefined}
+      className={cn(action.busy && 'is-busy', accent && '!text-accent-2') || undefined}
       onClick={action.onClick}
     >
       {action.icon}{action.label}
@@ -123,6 +125,7 @@ export function ActionBar({
   leading,
   size = 'sm',
   align = 'end',
+  quiet = false,
   menuSide = 'bottom',
   overflowLabel,
   className,
@@ -137,7 +140,7 @@ export function ActionBar({
       {leading && <div className="min-w-0 flex-1">{leading}</div>}
       {tertiary && <ActionButton action={tertiary} size={size} variant={tertiary.tone === 'danger' ? 'danger' : 'subtle'} />}
       {secondary && <ActionButton action={secondary} size={size} variant={secondary.tone === 'danger' ? 'danger' : tertiary ? 'default' : 'subtle'} />}
-      {primary && <ActionButton action={primary} size={size} variant={primary.tone === 'danger' ? 'danger-solid' : 'primary'} />}
+      {primary && <ActionButton action={primary} size={size} accent={quiet} variant={quiet ? 'subtle' : primary.tone === 'danger' ? 'danger-solid' : 'primary'} />}
       {items.length > 0 && (
         <Menu
           trigger={(

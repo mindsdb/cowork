@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Avviso",
-    "question": "Domanda",
-    "answered": "Risposta inviata",
-    "declined": "Rifiutata",
-    "noLongerActive": "Non più attiva",
-    "connection": "Connessione"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Fai clic per riaprire il modulo",
@@ -93,19 +85,6 @@
       "showing": "Aperto",
       "kindOpen": "{kind} · aperto accanto alla chat"
     },
-    "kinds": {
-      "provider": "Provider",
-      "billing": "Fatturazione",
-      "usage": "Utilizzo",
-      "connection": "Connessione",
-      "model": "Modello",
-      "rateLimit": "Limite di frequenza",
-      "attachment": "Allegato",
-      "conversation": "Conversazione",
-      "agent": "Agente",
-      "server": "Server",
-      "error": "Errore"
-    },
     "cards": {
       "taskStopped": "Attività interrotta",
       "providerLimitBody": "È stato raggiunto il limite di utilizzo del provider. Contatta l’amministratore prima di avviare un’altra attività.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "In pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
       "turnOnBalanceUse": "Attiva uso del saldo",
       "planOffer": "{tier, select, pro {Oppure passa a Pro, che include questo modello, per una quota più ampia invece di pagare a consumo.} other {Oppure passa a Plus per una quota più ampia invece di pagare a consumo.}}",
-      "planNowActive": "Ora hai {tier, select, pro {Pro} other {Plus}}. Invia di nuovo l'attività per continuare."
+      "planNowActive": "Ora hai {tier, select, pro {Pro} other {Plus}}. Invia di nuovo l'attività per continuare.",
+      "stoppedHere": "Interrotto qui"
     },
     "usageAlert": {
       "freeLow": "Quota gratuita rimanente: {percent}",

@@ -1,29 +1,8 @@
 import { useState } from 'react';
-import Ico from '../components/Icons';
-import Button from '../components/ui/Button';
-import { ActionBar } from '../components/ui/ActionBar';
+import LipFrame from '../components/LipFrame';
+import { endsSentence } from '../lib/endsSentence';
 import type { ComposerNotice } from './composerNotices';
 import { useTranslation } from '../../lib/i18n';
-import './task-control.css';
-
-
-const ICONS = {
-  clock: () => Ico.clock(12),
-  warning: () => Ico.warning(12),
-  refresh: () => Ico.refresh(12),
-} as const;
-
-
-/** Steps to the next notice waiting behind the lip. */
-export function MoreNotices({ count, onShow }: { count: number; onShow: () => void }) {
-  const { t } = useTranslation('code');
-  if (count < 1) return null;
-  return (
-    <Button size="xs" variant="subtle" aria-label={t('composerLip.showMore', { count })} onClick={onShow}>
-      +{count}
-    </Button>
-  );
-}
 
 
 /**
@@ -49,8 +28,7 @@ export function ComposerLip({ notice, more = 0, onShowMore = () => {}, onChooseM
 }) {
   const { t } = useTranslation('code');
   const [detailOpen, setDetailOpen] = useState(false);
-  // A title runs into its body on one line, so it ends as a sentence.
-  const title = notice.title && notice.body && !/[.!?…]$/.test(notice.title) ? `${notice.title}.` : notice.title;
+  const title = notice.title && notice.body && !endsSentence(notice.title) ? `${notice.title}.` : notice.title;
   const text = [title, notice.body].filter(Boolean).join(' ');
   // Two controls at most: the step that unblocks the next send, then one
   // more as a plain button, or a menu when there are several.
@@ -85,21 +63,18 @@ export function ComposerLip({ notice, more = 0, onShowMore = () => {}, onChooseM
   const secondary = pinned || (rest.length === 1 ? { ...rest[0], label: rest[0].button } : null);
   const overflow = pinned ? rest : rest.length > 1 ? rest : [];
   return (
-    <div className={`code-composer-lip is-${notice.tone}`} role="status">
-      <div className="code-composer-lip__row">
-        <span className="code-composer-lip__icon" aria-hidden="true">{ICONS[notice.icon]()}</span>
-        <p className="code-composer-lip__text" title={text}>
-          {title && <strong>{title} </strong>}{notice.body && <span>{notice.body}</span>}
-        </p>
-        <div className="code-composer-lip__actions">
-          <ActionBar size="xs" primary={primary} secondary={secondary} overflow={overflow} menuSide="top" overflowLabel={t('composerLip.moreOptions')} />
-          <MoreNotices count={more} onShow={onShowMore} />
-          {notice.dismissible && (
-            <Button icon size="xs" variant="subtle" aria-label={t('composerLip.dismiss')} onClick={() => onDismiss(notice.key)}>{Ico.close(12)}</Button>
-          )}
-        </div>
-      </div>
-      {detailOpen && notice.detail && <p className="code-composer-lip__detail">{notice.detail}</p>}
-    </div>
+    <LipFrame
+      role="status"
+      tone={notice.tone}
+      icon={notice.icon}
+      title={title}
+      body={notice.body}
+      clampedText={text}
+      actions={{ primary, secondary, overflow }}
+      detail={detailOpen && notice.detail}
+      more={more}
+      onShowMore={onShowMore}
+      onDismiss={notice.dismissible ? () => onDismiss(notice.key) : undefined}
+    />
   );
 }

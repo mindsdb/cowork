@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "알림",
-    "question": "질문",
-    "answered": "답변됨",
-    "declined": "거부됨",
-    "noLongerActive": "더 이상 유효하지 않음",
-    "connection": "연결"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "클릭하여 양식 다시 열기",
@@ -93,19 +85,6 @@
       "showing": "표시 중",
       "kindOpen": "{kind} · 채팅 옆에 열림"
     },
-    "kinds": {
-      "provider": "공급자",
-      "billing": "결제",
-      "usage": "사용량",
-      "connection": "연결",
-      "model": "모델",
-      "rateLimit": "요청 한도",
-      "attachment": "첨부 파일",
-      "conversation": "대화",
-      "agent": "에이전트",
-      "server": "서버",
-      "error": "오류"
-    },
     "cards": {
       "taskStopped": "작업이 중지됨",
       "providerLimitBody": "공급자의 사용 한도에 도달했습니다. 다른 작업을 시작하기 전에 관리자에게 문의하세요.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
       "turnOnBalanceUse": "잔액 사용 켜기",
       "planOffer": "{tier, select, pro {또는 이 모델이 포함된 Pro를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.} other {또는 Plus를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.}}",
-      "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요."
+      "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요.",
+      "stoppedHere": "여기서 중지됨"
     },
     "usageAlert": {
       "freeLow": "무료 제공량 {percent} 남음",

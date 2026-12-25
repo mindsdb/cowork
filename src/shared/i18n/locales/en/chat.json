@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Notice",
-    "question": "Question",
-    "answered": "Answered",
-    "declined": "Declined",
-    "noLongerActive": "No longer active",
-    "connection": "Connection"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Click to re-open the form",
@@ -93,19 +85,6 @@
       "showing": "Showing",
       "kindOpen": "{kind} · open beside the chat"
     },
-    "kinds": {
-      "provider": "Provider",
-      "billing": "Billing",
-      "usage": "Usage",
-      "connection": "Connection",
-      "model": "Model",
-      "rateLimit": "Rate limit",
-      "attachment": "Attachment",
-      "conversation": "Conversation",
-      "agent": "Agent",
-      "server": "Server",
-      "error": "Error"
-    },
     "cards": {
       "taskStopped": "Task stopped",
       "providerLimitBody": "The provider's usage limit was reached. Contact your administrator before starting another task.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "Paused until more is available. Ask an owner of your organization to turn on balance use and add funds.",
       "turnOnBalanceUse": "Turn on balance use",
       "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
-      "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
+      "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going.",
+      "stoppedHere": "Stopped here"
     },
     "usageAlert": {
       "freeLow": "Free allowance {percent} left",

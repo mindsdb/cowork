@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "通知",
-    "question": "问题",
-    "answered": "已回答",
-    "declined": "已拒绝",
-    "noLongerActive": "已失效",
-    "connection": "连接"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "点击重新打开表单",
@@ -93,19 +85,6 @@
       "showing": "正在显示",
       "kindOpen": "{kind} · 已在对话旁打开"
     },
-    "kinds": {
-      "provider": "提供商",
-      "billing": "账单",
-      "usage": "用量",
-      "connection": "连接",
-      "model": "模型",
-      "rateLimit": "速率限制",
-      "attachment": "附件",
-      "conversation": "对话",
-      "agent": "智能体",
-      "server": "服务器",
-      "error": "错误"
-    },
     "cards": {
       "taskStopped": "任务已停止",
       "providerLimitBody": "已达到提供商的用量上限。开始其他任务前，请联系管理员。",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "已暂停，直到有更多可用。请让你组织的所有者开启余额使用并充值。",
       "turnOnBalanceUse": "开启余额使用",
       "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
-      "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
+      "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。",
+      "stoppedHere": "已在此处停止"
     },
     "usageAlert": {
       "freeLow": "免费额度剩余 {percent}",

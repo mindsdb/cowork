@@ -1,35 +1,10 @@
-/* The dock owns the composer's gutter, so anything attached to the composer
-   shares its column. Attachments are inset from the composer's edges and
-   tuck behind its top border, so they read as part of it rather than as a
-   second card. */
-.code-composer-dock { --code-attach-inset: 11px; --code-attach-overlap: 14px; position: absolute; inset: auto 0 0; z-index: 2; display: flex; flex-direction: column; padding: 8px var(--chat-gutter) 0; }
+/* The dock owns the composer's gutter, so the lip (components/composer-lip.css)
+   shares its column. */
+.code-composer-dock { position: absolute; inset: auto 0 0; z-index: 2; display: flex; flex-direction: column; padding: 8px var(--chat-gutter) 0; }
 /* Only the cards take the pointer; the transcript around them stays usable. */
 .code-composer-dock, .code-composer-dock .code-composer { pointer-events: none; }
 .code-composer-dock > :not(.code-composer), .code-composer-dock .code-composer > * { pointer-events: auto; }
 .code-composer-dock .code-composer__shell { z-index: 1; }
-/* Everything attached to the composer shares one inset, surface and tuck.
-   Only one shows at a time (useComposerNotice). */
-.code-composer-lip,
-.code-composer-dock .code-prompt-queue {
-  position: relative; z-index: 0; box-sizing: border-box;
-  width: calc(min(var(--code-measure), 100%) - var(--code-attach-inset) * 2);
-  margin: 0 auto calc(var(--code-attach-overlap) * -1);
-  border: 1px solid var(--border-01); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0;
-  background: var(--surface);
-}
-/* A status line about the next send. Tone lives in the icon and a light wash. */
-/* Text is padded to the 24px button height, so one line centres on the actions and a second line wraps below them. */
-.code-composer-lip { padding: 6px 8px calc(6px + var(--code-attach-overlap)) 12px; color: var(--ink-2); font-size: var(--text-sm); line-height: 16px; }
-.code-composer-lip.is-warning { border-color: color-mix(in srgb, var(--warning) 28%, var(--border-01)); background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
-.code-composer-lip.is-danger { border-color: color-mix(in srgb, var(--danger) 28%, var(--border-01)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
-.code-composer-lip__row { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); }
-.code-composer-lip__icon { display: inline-flex; flex: none; margin-top: var(--space-1-5); color: var(--ink-3); }
-.code-composer-lip.is-warning .code-composer-lip__icon { color: var(--warning); }
-.code-composer-lip.is-danger .code-composer-lip__icon { color: var(--danger); }
-.code-composer-lip__text { display: -webkit-box; min-width: 0; flex: 1; margin: var(--space-1) 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; color: var(--ink-3); }
-.code-composer-lip__text strong { color: var(--ink); font-weight: 560; }
-.code-composer-lip__actions { display: flex; flex: none; align-items: center; gap: var(--space-1); }
-.code-composer-lip__detail { max-height: 96px; margin: var(--space-1-5) 0 var(--space-0-5) var(--space-5); padding: var(--space-1-5) var(--space-2); overflow: auto; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); white-space: pre-wrap; font: 10px/1.45 var(--font-mono); }
 /* What an approval asks to do. A long command or patch scrolls in place, so its answers stay in reach. */
 .code-approval__request, .code-approval__grant pre { max-height: 320px; margin: 0; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; font: var(--text-sm)/1.5 var(--font-mono); }
 .code-approval__grant { margin: 0; color: var(--ink-2); }
@@ -50,7 +25,4 @@
 @media (max-width: 760px) {
   .code-composer__actions { flex-wrap: wrap; }
   .code-composer__delivery { margin-left: auto; }
-}
-@media (max-width: 700px) {
-  .code-composer-dock { --code-attach-inset: 6px; }
 }

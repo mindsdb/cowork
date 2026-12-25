@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "お知らせ",
-    "question": "質問",
-    "answered": "回答済み",
-    "declined": "拒否しました",
-    "noLongerActive": "終了しています",
-    "connection": "接続"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "クリックしてフォームを再度開く",
@@ -93,19 +85,6 @@
       "showing": "表示中",
       "kindOpen": "{kind} · チャットの横に表示中"
     },
-    "kinds": {
-      "provider": "プロバイダー",
-      "billing": "請求",
-      "usage": "使用量",
-      "connection": "接続",
-      "model": "モデル",
-      "rateLimit": "レート制限",
-      "attachment": "添付ファイル",
-      "conversation": "会話",
-      "agent": "エージェント",
-      "server": "サーバー",
-      "error": "エラー"
-    },
     "cards": {
       "taskStopped": "タスクを停止しました",
       "providerLimitBody": "プロバイダーの使用量上限に達しました。新しいタスクを始める前に管理者にお問い合わせください。",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "さらに利用可能になるまで一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
       "turnOnBalanceUse": "残高の利用をオンにする",
       "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく、より大きな利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく、より大きな利用枠を使えます。}}",
-      "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。"
+      "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。",
+      "stoppedHere": "ここで停止しました"
     },
     "usageAlert": {
       "freeLow": "無料枠：残り{percent}",

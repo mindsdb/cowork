@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Hinweis",
-    "question": "Frage",
-    "answered": "Beantwortet",
-    "declined": "Abgelehnt",
-    "noLongerActive": "Nicht mehr aktiv",
-    "connection": "Verbindung"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Klicken, um das Formular erneut zu öffnen",
@@ -93,19 +85,6 @@
       "showing": "Angezeigt",
       "kindOpen": "{kind} · neben dem Chat geöffnet"
     },
-    "kinds": {
-      "provider": "Anbieter",
-      "billing": "Abrechnung",
-      "usage": "Nutzung",
-      "connection": "Verbindung",
-      "model": "Modell",
-      "rateLimit": "Ratenlimit",
-      "attachment": "Anhang",
-      "conversation": "Unterhaltung",
-      "agent": "Agent",
-      "server": "Server",
-      "error": "Fehler"
-    },
     "cards": {
       "taskStopped": "Aufgabe gestoppt",
       "providerLimitBody": "Das Nutzungslimit des Anbieters wurde erreicht. Wenden Sie sich an Ihren Administrator, bevor Sie eine weitere Aufgabe starten.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
       "turnOnBalanceUse": "Guthabennutzung aktivieren",
       "planOffer": "{tier, select, pro {Oder holen Sie sich Pro, das dieses Modell enthält, für ein größeres Kontingent statt nutzungsbasierter Abrechnung.} other {Oder holen Sie sich Plus für ein größeres Kontingent statt nutzungsbasierter Abrechnung.}}",
-      "planNowActive": "Sie haben jetzt {tier, select, pro {Pro} other {Plus}}. Senden Sie die Aufgabe erneut, um fortzufahren."
+      "planNowActive": "Sie haben jetzt {tier, select, pro {Pro} other {Plus}}. Senden Sie die Aufgabe erneut, um fortzufahren.",
+      "stoppedHere": "Hier angehalten"
     },
     "usageAlert": {
       "freeLow": "Gratiskontingent: noch {percent}",

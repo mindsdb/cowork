@@ -185,6 +185,10 @@ export default function Composer({
    * @type {{ on: boolean, onChange: (on: boolean) => void, agentLabel: string } | null}
    */
   browserSwitch = null,
+  // What the chat puts on the lip (a stop, the queue), and whether it shows
+  // now: one thing at a time, so the usage bar waits behind it.
+  lip = null,
+  lipShown = false,
   onRemoveAttachment,
   placeholder: placeholderProp,
   disabled = false,
@@ -1196,11 +1200,12 @@ export default function Composer({
             here rather than in the conversation so it is in view when the
             next task starts and never becomes part of the task history. */}
         <UsageBar
-          warning={usageWarning}
+          warning={lipShown ? null : usageWarning}
           isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
           usageKnown={usageHealthy}
           onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
         />
+        {lip}
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
           {/* "/" slash-command menu — anchored to composer-wrap so it appears
@@ -1563,7 +1568,6 @@ export default function Composer({
                     <div
                       className="menu-item flex-nowrap cursor-default"
                       title={t('composer.menu.browserApprovalsTitle')}
-                      onMouseDown={(e) => e.stopPropagation()}
                     >
                       {Ico.check(14)}
                       <span className="flex-1">{t('composer.menu.browserApprovals')}</span>

@@ -83,7 +83,7 @@ describe('ChatView with platform UI disabled', () => {
     if (!canRetry) task.messages = task.messages.filter((message) => message.role !== 'user');
     const { container } = render(<ChatView task={task} onSend={onSend} onOpenSettings={onOpenSettings} />);
     const title = screen.getByText("The model didn't respond");
-    const card = within(title.parentElement);
+    const card = within((title.closest('.composer-lip, .chat-card-shell') ?? title.closest('p')));
     expect(card.getByText('The model stopped sending anything, so this turn was ended. Try again. If it keeps happening, ask your operator to check the model configuration.')).toBeInTheDocument();
     expect(card.queryAllByRole('button').map((button) => button.textContent)).toEqual(canRetry ? ['Try again'] : []);
     expect(screen.queryByRole('button', { name: 'Open Settings' })).toBeNull();
@@ -106,7 +106,7 @@ describe('ChatView with platform UI disabled', () => {
     const { container } = render(<ChatView task={taskWith(code, { reconnectable })} onSend={onSend} />);
     const title = screen.getByText(code === 'provider_overloaded'
       ? 'The model provider is having a temporary issue' : 'The provider is temporarily unavailable');
-    const card = within(title.parentElement);
+    const card = within((title.closest('.composer-lip, .chat-card-shell') ?? title.closest('p')));
     expect(card.getAllByRole('button').map((button) => button.textContent)).toEqual(['Try again']);
     fireEvent.click(card.getByRole('button', { name: 'Try again' }));
     expect(onSend).toHaveBeenCalledWith('Summarize sales', attachments, { docContext: null });

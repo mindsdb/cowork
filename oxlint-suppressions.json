@@ -96,11 +96,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/AskUserCard.jsx": {
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/Composer.jsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1

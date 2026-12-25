@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Avis",
-    "question": "Question",
-    "answered": "Répondu",
-    "declined": "Refusé",
-    "noLongerActive": "N’est plus actif",
-    "connection": "Connexion"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Cliquez pour rouvrir le formulaire",
@@ -93,19 +85,6 @@
       "showing": "Affiché",
       "kindOpen": "{kind} · ouvert à côté de la discussion"
     },
-    "kinds": {
-      "provider": "Fournisseur",
-      "billing": "Facturation",
-      "usage": "Utilisation",
-      "connection": "Connexion",
-      "model": "Modèle",
-      "rateLimit": "Limite de requêtes",
-      "attachment": "Pièce jointe",
-      "conversation": "Conversation",
-      "agent": "Agent",
-      "server": "Serveur",
-      "error": "Erreur"
-    },
     "cards": {
       "taskStopped": "Tâche arrêtée",
       "providerLimitBody": "La limite d’utilisation du fournisseur a été atteinte. Contactez votre administrateur avant de lancer une autre tâche.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "En pause jusqu’à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
       "turnOnBalanceUse": "Activer l’utilisation du solde",
       "planOffer": "{tier, select, pro {Ou passez à Pro, qui inclut ce modèle, pour un quota plus important au lieu de payer à l'usage.} other {Ou passez à Plus pour un quota plus important au lieu de payer à l'usage.}}",
-      "planNowActive": "Vous êtes maintenant sur {tier, select, pro {Pro} other {Plus}}. Renvoyez la tâche pour continuer."
+      "planNowActive": "Vous êtes maintenant sur {tier, select, pro {Pro} other {Plus}}. Renvoyez la tâche pour continuer.",
+      "stoppedHere": "Arrêté ici"
     },
     "usageAlert": {
       "freeLow": "Quota gratuit restant : {percent}",

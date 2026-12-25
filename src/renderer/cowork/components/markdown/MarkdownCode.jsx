@@ -11,6 +11,7 @@
 //   - everything else                  → plain <code> with our token style
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Plug } from 'lucide-react';
 import { ChartBlock, ChartLoadingState, ChartErrorState } from './ChartStates';
 import { MessageChart } from './MessageChart';
 import { MessageMermaid } from './MessageMermaid';
@@ -267,11 +268,11 @@ export function MarkdownCode(props) {
     // The streaming placeholder and the parse error ask for nothing, so they are
     // notices; the pointer waits on the person, so it is a DecisionCard.
     if (!complete) {
-      return <ChatCardShell tone="connection" title={t('markdown.form.preparing')} className={FORM_CARD} />;
+      return <ChatCardShell icon={Plug} title={t('markdown.form.preparing')} className={FORM_CARD} />;
     }
     if (!formSpec) {
       return (
-        <ChatCardShell tone="connection" state="failed" title={t('markdown.form.parseErrorTitle')} className={FORM_CARD}>
+        <ChatCardShell failed title={t('markdown.form.parseErrorTitle')} className={FORM_CARD}>
           {parseError && <span className="mb-1 block font-mono text-xs text-ink-3">{parseError}</span>}
           {t('markdown.form.askToResend')}
         </ChatCardShell>

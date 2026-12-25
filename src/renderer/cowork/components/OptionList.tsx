@@ -4,6 +4,7 @@
 // roving tabindex, which these plain tab-stop buttons don't implement, and a
 // half-kept promise reads worse to a screen reader than an honest toggle group.
 
+import type { KeyboardEvent } from 'react';
 import { Check } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { cn } from '../lib/cn';
@@ -23,21 +24,21 @@ export default function OptionList({ options, selected, many = false, disabled =
   labelledBy: string;
   onPick: (value: string) => void;
 }) {
+  // 1–9 pick an option while focus is in the options (never from the
+  // composer, so typing a reply can't answer by accident).
+  const pickByNumber = (e: KeyboardEvent) => {
+    if (disabled || e.metaKey || e.ctrlKey || e.altKey) return;
+    const n = Number(e.key);
+    const option = Number.isInteger(n) && n >= 1 && n <= 9 ? options[n - 1] : null;
+    if (!option) return;
+    e.preventDefault();
+    onPick(option.value);
+  };
   return (
     <div
       className="-mx-2 flex flex-col"
       role="group"
       aria-labelledby={labelledBy}
-      // 1–9 pick an option while focus is in the options (never from the
-      // composer, so typing a reply can't answer by accident).
-      onKeyDown={(e) => {
-        if (disabled || e.metaKey || e.ctrlKey || e.altKey) return;
-        const n = Number(e.key);
-        const option = Number.isInteger(n) && n >= 1 && n <= 9 ? options[n - 1] : null;
-        if (!option) return;
-        e.preventDefault();
-        onPick(option.value);
-      }}
     >
       {options.map((option, index) => {
         const on = selected.includes(option.value);
@@ -49,6 +50,7 @@ export default function OptionList({ options, selected, many = false, disabled =
             data-chosen={on ? 'true' : 'false'}
             aria-pressed={on}
             onClick={() => onPick(option.value)}
+            onKeyDown={pickByNumber}
             // Hover is `enabled:` only and the cursor resets when disabled, or
             // a held list still looks live. Only unselected options dim.
             className={cn(

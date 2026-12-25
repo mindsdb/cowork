@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Aviso",
-    "question": "Pergunta",
-    "answered": "Respondida",
-    "declined": "Recusada",
-    "noLongerActive": "Não está mais ativa",
-    "connection": "Conexão"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Clique para reabrir o formulário",
@@ -93,19 +85,6 @@
       "showing": "Aberto",
       "kindOpen": "{kind} · aberto ao lado do chat"
     },
-    "kinds": {
-      "provider": "Provedor",
-      "billing": "Cobrança",
-      "usage": "Uso",
-      "connection": "Conexão",
-      "model": "Modelo",
-      "rateLimit": "Limite de solicitações",
-      "attachment": "Anexo",
-      "conversation": "Conversa",
-      "agent": "Agente",
-      "server": "Servidor",
-      "error": "Erro"
-    },
     "cards": {
       "taskStopped": "Tarefa interrompida",
       "providerLimitBody": "O limite de uso do provedor foi atingido. Fale com seu administrador antes de iniciar outra tarefa.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
       "turnOnBalanceUse": "Ativar uso do saldo",
       "planOffer": "{tier, select, pro {Ou assine o Pro, que inclui este modelo, para ter uma cota maior em vez de pagar conforme o uso.} other {Ou assine o Plus para ter uma cota maior em vez de pagar conforme o uso.}}",
-      "planNowActive": "Agora você está no {tier, select, pro {Pro} other {Plus}}. Envie a tarefa de novo para continuar."
+      "planNowActive": "Agora você está no {tier, select, pro {Pro} other {Plus}}. Envie a tarefa de novo para continuar.",
+      "stoppedHere": "Parou aqui"
     },
     "usageAlert": {
       "freeLow": "Resta {percent} da cota gratuita",

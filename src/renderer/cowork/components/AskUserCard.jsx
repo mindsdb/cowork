@@ -9,7 +9,6 @@ import {
   isBrowserApprovalCard,
   isBrowserStepCard,
   isAutoApprovedCard,
-  isPositionClickCard,
   POSITION_AUTO_APPROVE_MS,
   recordBrowserApproval,
 } from '../lib/browserApproval';
