@@ -9,8 +9,7 @@
 import { useEffect, useState } from 'react';
 
 import Ico from './Icons';
-import Button from './ui/Button';
-import { Card } from './ui/Card';
+import ResultCard from './ResultCard';
 import { Modal, ModalHeader, ModalBody } from './ui/Modal';
 import { fetchConnectorDraftSaved, saveConnectorDraft } from '../api';
 import { formatList, useTranslation } from '../../lib/i18n';
@@ -93,8 +92,7 @@ export default function ConnectorDraftCard({ connector, onConnect }) {
     return () => { live = false; };
   }, [id]);
 
-  const handleSave = async (e) => {
-    e?.stopPropagation?.();
+  const handleSave = async () => {
     if (saving || saved) return;
     setSaving(true);
     setStatus(null);
@@ -109,59 +107,22 @@ export default function ConnectorDraftCard({ connector, onConnect }) {
     }
   };
 
+  const name = text(connector.label) || id;
+  const saveLabel = saving ? 'saving' : kept ? 'saveAgain' : 'save';
+  const action = saved
+    ? onConnect && { label: t('connectorDraft.button.connect'), onClick: () => onConnect({ id, label: name, custom: true }) }
+    : { label: t(`connectorDraft.button.${saveLabel}`), onClick: handleSave, disabled: !id, busy: saving };
+
   return (
     <>
-      <Card padding="compact" interactive onActivate={() => setOpen(true)} style={{ marginTop: 4 }}>
-        <div className="grid items-center gap-3.5" style={{ gridTemplateColumns: '56px 1fr auto' }}>
-          <div
-            aria-hidden="true"
-            className="flex items-center justify-center text-accent bg-surface-2" style={{ width: 56, height: 56, borderRadius: 'var(--r-lg)', border: '1px solid var(--line)' }}
-          >
-            {Ico.link(20)}
-          </div>
-
-          <div className="min-w-0">
-            <div className="s-h3 text-ink overflow-hidden text-ellipsis whitespace-nowrap">
-              {text(connector.label) || id}
-            </div>
-            <div className="text-sm text-ink-3 mt-0.5">
-              {status ? (
-                <span style={{ color: status.kind === 'error' ? 'var(--danger)' : 'var(--success, #1F8F5F)' }}>
-                  {status.text}
-                </span>
-              ) : kept ? t('connectorDraft.kept') : t('connectorDraft.notSaved')}
-            </div>
-          </div>
-
-          {saved && onConnect ? (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={(e) => {
-                e?.stopPropagation?.();
-                onConnect({ id, label: text(connector.label) || id, custom: true });
-              }}
-            >
-              {t('connectorDraft.button.connect')}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant={saved ? 'subtle' : 'primary'}
-              disabled={saving || saved || !id}
-              onClick={handleSave}
-            >
-              {saved
-                ? t('connectorDraft.button.done')
-                : saving
-                  ? t('connectorDraft.button.saving')
-                  : kept
-                    ? t('connectorDraft.button.saveAgain')
-                    : t('connectorDraft.button.save')}
-            </Button>
-          )}
-        </div>
-      </Card>
+      <ResultCard
+        tile={Ico.link(16)}
+        title={name}
+        onOpen={() => setOpen(true)}
+        meta={kept ? t('connectorDraft.kept') : t('connectorDraft.notSaved')}
+        status={status}
+        action={action}
+      />
 
       <ConnectorDraftModal connector={connector} open={open} onClose={() => setOpen(false)} />
     </>

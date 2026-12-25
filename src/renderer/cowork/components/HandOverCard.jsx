@@ -4,7 +4,7 @@ import { dropHandBack, handBackBrowser, handedBack } from '../lib/browserHandBac
 import { useBrowserHandOver } from '../lib/browserHandOverContext';
 import { parseHandOverPrompt } from '../lib/browserHandOverPrompt';
 import { BrowserSitePill } from './BrowserStepPills';
-import ChatCardShell from './ChatCardShell';
+import DecisionCard from './DecisionCard';
 import { MarkdownPlainText } from './markdown/MarkdownContent';
 import { diagnostic } from '../../../shared/diagnostics';
 import { useTranslation } from '../../lib/i18n';
@@ -123,9 +123,9 @@ export default function HandOverCard({ step, conversationId, onAnswered, ended =
       : t('askUser.handOver.manual', { agent });
 
   return (
-    <ChatCardShell
-      tone="question"
-      kind={false}
+    <DecisionCard
+      question={<span className="text-xs text-ink-3">{line}</span>}
+      error={problem}
       data-testid="hand-over-card"
       actions={{
         primary: { label: t('askUser.handOver.doneContinue'), onClick: () => { void handBack(); }, disabled: busy },
@@ -144,9 +144,7 @@ export default function HandOverCard({ step, conversationId, onAnswered, ended =
         </div>
         {/* anton's reason, as the browser's own banner shows it: text, never markdown. */}
         <MarkdownPlainText>{parsed.reason}</MarkdownPlainText>
-        <span className="text-xs text-ink-3">{line}</span>
       </div>
-      {problem ? <div role="alert" className="mt-2 text-xs text-danger">{problem}</div> : null}
-    </ChatCardShell>
+    </DecisionCard>
   );
 }

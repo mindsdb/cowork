@@ -244,6 +244,8 @@ export interface ComposerNotice {
   allowWrites?: boolean;
   /** Task controls cannot change while a turn runs. */
   actionDisabled?: boolean;
+  /** A decision waits further up the conversation; Show scrolls to it. */
+  showDecision?: boolean;
   /** Queued follow-ups take the lip's place instead of a line of text. */
   queue?: boolean;
   /** A plan the lip may offer: the usage warning's upgrade, already allowed for this session. */
@@ -349,6 +351,12 @@ export function recoveryNotice(
     detail: failureDetail(session, failureEvent(latestSession, latestError)),
     reopen: true,
   };
+}
+
+
+/** The agent waits on a decision that has scrolled out of view. */
+export function waitingNotice(): ComposerNotice {
+  return { key: 'waiting', tone: 'neutral', icon: 'clock', title: i18n.t('composerNotices.waiting.title', { ns: 'code' }), showDecision: true };
 }
 
 

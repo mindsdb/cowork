@@ -30,11 +30,8 @@ const step = (over = {}) => ({
   },
 });
 
-// The answer line is split into a bold prefix and the text, so match the
-// paragraph by its full text content.
-const answerLine = (text) => screen.getByText(
-  (_, el) => el?.tagName === 'P' && el.textContent === `Answered: ${text}`,
-);
+// A settled card is one line; its button opens what was asked.
+const openReceipt = () => fireEvent.click(screen.getByRole('button', { expanded: false }));
 
 // A disabled control must not look live: no plain `hover:` and no pointer.
 const expectInertWhenDisabled = (el) => {
@@ -113,12 +110,14 @@ describe('AskUserCard', () => {
     unmount();
     // Answered: the chosen option carries the check mark.
     renderCard({ answer: { status: 'answered', values: ['my'] } });
+    openReceipt();
     expect(screen.getByRole('button', { name: 'mysql' })).toBeInTheDocument();
   });
 
   it('marks the chosen option with a check and no outline', async () => {
     renderCard({ answer: { status: 'answered', values: ['my'] } });
-    const chosen = screen.getByRole('button', { name: /mysql/i });
+    openReceipt();
+    const chosen = screen.getByRole('button', { name: 'mysql' });
     expect(chosen.querySelector('svg')).not.toBeNull();
     expect(chosen.className).not.toMatch(/(^|\s)border-accent(\s|$)/);
   });
@@ -172,48 +171,50 @@ describe('AskUserCard', () => {
     expect(hint.textContent).toMatch(/skip/i);
   });
 
-  it('hides Skip and the options once answered, and highlights the choice', () => {
+  it('is one line once answered, which opens to the options with the choice highlighted', () => {
     renderCard({ answer: { status: 'answered', values: ['pg'], text: '' } });
     expect(screen.queryByRole('button', { name: /skip/i })).toBeNull();
-    expect(screen.getByRole('button', { name: /postgres/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /mysql/i })).toBeNull();
+    openReceipt();
+    expect(screen.getByRole('button', { name: 'postgres primary' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /mysql/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /postgres/i })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'postgres primary' })).toHaveAttribute(
       'data-chosen',
       'true',
     );
     // `data-chosen` had no styling anywhere, so "highlights the choice" was not
     // true on screen: the chosen option has to LOOK different from the others.
-    expect(screen.getByRole('button', { name: /postgres/i }).className)
+    expect(screen.getByRole('button', { name: 'postgres primary' }).className)
       .not.toBe(screen.getByRole('button', { name: /mysql/i }).className);
     // Only the options that were not picked dim; the chosen one is the answer.
-    expect(screen.getByRole('button', { name: /postgres/i }).className)
+    expect(screen.getByRole('button', { name: 'postgres primary' }).className)
       .not.toContain('disabled:opacity-60');
     expect(screen.getByRole('button', { name: /mysql/i }).className)
       .toContain('disabled:opacity-60');
   });
 
-  it('names the choice for a card that was answered by clicking an option', () => {
-    // The reload / second-tab case. Only `answer.text` used to be rendered, so
-    // an option-answered card showed the prompt, greyed buttons, and nothing
-    // about what was chosen.
+  it('names the question and the choice for a card answered by clicking an option', () => {
+    // The reload / second-tab case.
     renderCard({ answer: { status: 'answered', values: ['pg'], text: '' } });
-    expect(answerLine('postgres')).toHaveClass('text-body');
+    expect(screen.getByRole('button', { name: 'Which database? postgres' })).toBeInTheDocument();
   });
 
-  it('shows a free-text answer verbatim', () => {
-    renderCard({ answer: { status: 'answered', values: [], text: 'clickhouse' } });
-    expect(screen.getByText(/clickhouse/)).toBeInTheDocument();
-  });
-
-  it('shows the answer as body text with a bold prefix and keeps its line breaks', () => {
+  it('shows a free-text answer whole, with its line breaks, once opened', () => {
     renderCard({ answer: { status: 'answered', values: [], text: 'line one\nline two' } });
-    const shown = answerLine('line one\nline two');
-    expect(shown).toHaveClass('text-body', 'whitespace-pre-wrap');
-    expect(shown.querySelector('strong')).toHaveTextContent('Answered:');
+    openReceipt();
+    const shown = screen.getAllByText(/line one/).at(-1);
+    expect(shown.textContent).toBe('line one\nline two');
+    expect(shown).toHaveClass('whitespace-pre-wrap');
+  });
+
+  it("names a brief by its first line, without the Markdown", () => {
+    renderCard({ prompt: '**Churn dashboard**\n\nMonthly churn', answer: { status: 'answered', values: ['pg'], text: '' } });
+    expect(screen.getByRole('button', { name: 'Churn dashboard postgres' })).toBeInTheDocument();
   });
 
   it('shows no hover effect or pointer cursor on disabled options, and holds Send until a pick', () => {
     const { unmount } = renderCard({ answer: { status: 'answered', values: [], text: 'other' } });
+    openReceipt();
     for (const name of [/postgres/i, /mysql/i]) {
       const option = screen.getByRole('button', { name });
       expect(option).toBeDisabled();
@@ -237,6 +238,7 @@ describe('AskUserCard', () => {
   it('renders expired and unclickable when there is no live run', () => {
     // Replay resurrects unanswered cards; without this a click would 404.
     renderCard({}, { expired: true });
+    openReceipt();
     expect(screen.getByRole('button', { name: /postgres/i })).toBeDisabled();
     expect(screen.getByText(/no longer active/i)).toBeInTheDocument();
   });
@@ -310,7 +312,8 @@ describe('AskUserCard', () => {
 
   it('reports the chosen single-select option as pressed', async () => {
     renderCard({ answer: { status: 'answered', values: ['pg'], text: '' } });
-    expect(screen.getByRole('button', { name: /postgres/i }))
+    openReceipt();
+    expect(screen.getByRole('button', { name: 'postgres primary' }))
       .toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /mysql/i }))
       .toHaveAttribute('aria-pressed', 'false');
@@ -510,7 +513,7 @@ describe('AskUserCard position-click card', () => {
     const { container } = renderCard(POSITION);
     expect(container).toBeEmptyDOMElement();
     act(() => { vi.advanceTimersByTime(4000); });
-    expect(screen.getByRole('button', { name: /Approve/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
   });
 
   it('never shows once answered', () => {

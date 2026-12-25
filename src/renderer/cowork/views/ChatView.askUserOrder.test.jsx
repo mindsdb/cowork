@@ -144,7 +144,8 @@ const timedAsk = (qid, answer, startedAt, completedAt) => ({
 });
 
 const ACCEPT = { status: 'answered', values: ['pg'], text: '' };
-const headers = (container) => [...container.querySelectorAll('.answer-turn button[aria-expanded]')];
+const headers = (container) => [...container.querySelectorAll('.answer-turn button[aria-expanded]')]
+  .filter((el) => !el.closest('section[data-state]'));
 const expandAll = (container) => headers(container).forEach((h) => {
   if (h.getAttribute('aria-expanded') === 'false') fireEvent.click(h);
 });
@@ -281,7 +282,7 @@ describe('tool step lines render around ask_user cards in event order (ENG-2981)
     // Counted to the question, not to now.
     expect(hs[0].textContent).toBe('Worked for 4s');
     expect(container.querySelector('.thinking-shimmer')).toBeNull();
-    expect(inOrder(container, ['Worked for 4s', 'Needs your answer', 'Prompt ask:1'])).toBe(true);
+    expect(inOrder(container, ['Worked for 4s', 'Prompt ask:1', 'Skip'])).toBe(true);
   });
 
   it('streaming turn, a card the app answers itself: the turn still reads as working', () => {
@@ -298,7 +299,7 @@ describe('tool step lines render around ask_user cards in event order (ENG-2981)
     );
 
     expect(headers(container)[0].textContent).toContain('Working for');
-    expect(container.textContent).not.toContain('Needs your answer');
+    expect(container.textContent).not.toContain('Skip');
   });
 
   it('streaming turn after the answer: the live header moves below the card and shows the current step', () => {
@@ -356,7 +357,7 @@ describe('tool step lines render around ask_user cards in event order (ENG-2981)
 
     expect(headers(container)).toHaveLength(0);
     expect(container.querySelector('.thinking-shimmer')).toBeNull();
-    expect(inOrder(container, ['Needs your answer', 'Prompt ask:1'])).toBe(true);
+    expect(inOrder(container, ['Prompt ask:1', 'Skip'])).toBe(true);
   });
   it('streaming turn, reply streaming after an answer with no new steps: the live header stays until the turn ends', () => {
     // Before the split the AskUser step counted as a step, so the in-flight

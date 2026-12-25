@@ -1403,13 +1403,13 @@
     "hideDetails": "隐藏详情",
     "showDetails": "显示详情",
     "details": "详情",
-    "moreOptions": "更多选项",
     "dismiss": "忽略",
     "viewBudgets": "查看预算",
     "allowWrites": "允许编辑",
     "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
     "viewUsage": "查看用量",
-    "turnOnBalanceUse": "开启余额使用"
+    "turnOnBalanceUse": "开启余额使用",
+    "showDecision": "显示"
   },
   "composerNotices": {
     "thisModel": "此模型",
@@ -1498,6 +1498,9 @@
     },
     "writesHeld": {
       "body": "此文件夹没有可用于审阅或撤销更改的 Git 历史记录，因此智能体每次编辑前都会先询问。"
+    },
+    "waiting": {
+      "title": "正在等待你的回答"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1590,6 @@
   "planDecision": {
     "error": "无法继续。请重试。",
     "label": "审阅计划",
-    "kind": "计划已就绪",
     "cancelRevision": "取消修改",
     "revise": "修改计划",
     "update": "更新计划",
@@ -1610,40 +1612,28 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "终端",
         "question": "运行此命令？"
       },
       "fileChange": {
-        "label": "文件更改",
         "question": "修改受保护的文件？"
       },
       "network": {
-        "label": "访问权限",
         "question": "授予额外的访问权限？"
       },
       "elevated": {
-        "label": "提升的权限",
         "question": "批准需要提升权限的操作？"
       },
       "site": {
-        "label": "网站",
         "question": "连接到此网站？"
       }
     },
-    "deny": "拒绝",
-    "alwaysAllow": "始终允许",
-    "alwaysAllowTooltip": "允许本次操作，并在此任务剩余时间内允许下方所列的命令",
     "site": {
       "allowForTask": "在此任务中允许",
-      "allowForTaskTooltip": "在此任务的剩余时间内允许此网站",
       "note": "命令可以向此网站发送数据，包括其可读取的文件。“允许一次”在本轮结束前有效。"
     },
     "label": "需要批准",
-    "kind": "批准",
-    "allowOnce": "允许一次",
     "fallbackQuestion": "智能体需要你的批准",
     "alwaysAllowKeeps": "在此任务剩余时间内，“始终允许”会允许以下列内容开头的所有命令：",
-    "confirm": "再次点击以允许",
     "warnings": {
       "any_code": "这会让代理运行任何代码，而不仅是此命令。",
       "editable_scripts": "这会运行代理可以编辑的脚本，因此代理可以借此运行任何代码。"
@@ -1665,7 +1655,9 @@
       },
       "network": "网络访问",
       "other": "它还按 Codex 发送的原样授予以下内容："
-    }
+    },
+    "alwaysAllowMenu": "始终允许…",
+    "alwaysAllowQuestion": "始终允许此类命令？"
   },
   "promptReferences": {
     "desktopOnly": "桌面应用支持附加本地文件。",
