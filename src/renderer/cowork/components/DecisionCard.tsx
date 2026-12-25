@@ -11,12 +11,12 @@
 // strip says how it ended.
 //
 // `takesFocus` answers from the keyboard with `onEnter` and `onEscape`. The
-// card can scroll away or open a menu, so a key only counts while the strip is
-// on screen and the press came from the card itself: React bubbles a portaled
-// menu's keys through here too, and Enter on "Always allow" must not also
-// allow once.
+// card can scroll away, so a key only counts while the strip is on screen. It
+// listens on its own element, not through React, which would also bubble the
+// keys of its portaled menu here: Enter on "Always allow" must not also allow
+// once.
 
-import { useEffect, useRef, type FormEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type FormEvent, type HTMLAttributes, type ReactNode } from 'react';
 import { Ban, Check, Clock } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import ActionBar, { type ActionBarProps } from './ui/ActionBar';
@@ -71,18 +71,24 @@ export default function DecisionCard({
     if (takesFocus && !isEditable(document.activeElement)) cardRef.current?.focus({ preventScroll: true });
   }, [takesFocus]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const target = event.target as Element;
-    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
-    if (!event.currentTarget.contains(target) || isEditable(target)) return;
-    // A focused button already answers Enter with its own click.
-    const answer = event.key === 'Escape' ? onEscape
-      : event.key === 'Enter' && !(target instanceof HTMLButtonElement) ? onEnter : undefined;
-    if (!answer || !stripRef.current || !isOnScreen(stripRef.current)) return;
-    event.preventDefault();
-    answer();
-  };
+  // Without shortcuts the card listens for nothing.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || (!onEnter && !onEscape)) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as Element;
+      if (event.defaultPrevented || event.isComposing || isEditable(target)) return;
+      if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
+      // A focused button already answers Enter with its own click.
+      const answer = event.key === 'Escape' ? onEscape
+        : event.key === 'Enter' && !(target instanceof HTMLButtonElement) ? onEnter : undefined;
+      if (!answer || !stripRef.current || !isOnScreen(stripRef.current)) return;
+      event.preventDefault();
+      answer();
+    };
+    card.addEventListener('keydown', onKeyDown);
+    return () => card.removeEventListener('keydown', onKeyDown);
+  }, [onEnter, onEscape]);
 
   const settledIcon = state === 'pending' ? null : SETTLED_ICONS[state];
   const strip = settledIcon ? receipt : question;
@@ -119,7 +125,6 @@ export default function DecisionCard({
       aria-label={label}
       tabIndex={takesFocus ? -1 : undefined}
       data-state={state}
-      onKeyDown={onKeyDown}
       className={cn('rounded-2xl border border-solid border-line bg-surface shadow-sh-1 focus:outline-none', className)}
       {...rest}
     >

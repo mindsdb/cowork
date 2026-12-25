@@ -117,11 +117,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/DecisionCard.tsx": {
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/NotionPagePickerModal.jsx": {
     "jsx-a11y/no-autofocus": {
       "count": 1
