@@ -678,8 +678,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
     const enclosing = el.parentElement?.closest('label') ?? null;
     const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 120) : '';
+    // A face ends with the chosen option as a word of its own: "Qty: 1", not "Only 1 left".
+    const showsChosen = (text: string): boolean => text.endsWith(chosen) && !/[\p{L}\p{N}]$/u.test(text.slice(0, -chosen.length));
     const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
-      && clean(at.textContent, 500).includes(chosen);
+      && showsChosen(clean(at.textContent, 500));
     const isOwn = (at: Node): boolean => at === el || at === enclosing
       || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el)
       || (chosen !== '' && at.nodeType === 1 && isFace(at as Element));

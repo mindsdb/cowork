@@ -1671,7 +1671,8 @@ describe('covered elements', () => {
           <option value="relevanceblender" selected>Featured</option><option value="price-asc-rank">Price: Low to High</option></select><span
         id="face" aria-hidden="true"><span><span id="face-text" aria-hidden="true">Sort by: Featured</span></span></span></span>
       <span><select id="size" aria-label="Size"><option>M</option></select></span><div id="banner"><span id="banner-text" aria-hidden="true">Sale</span></div>
-      <div><select id="qty" aria-label="Qty"><option>1</option></select><div id="loading" aria-hidden="true"></div></div>`;
+      <div><select id="qty" aria-label="Qty"><option>1</option></select><div id="loading" aria-hidden="true"></div></div>
+      <div><select id="stock" aria-label="Stock"><option>1</option></select><span id="badge" aria-hidden="true">Only 1 left</span></div>`;
     place(byId('sort-select'), 600, 10, 150, 24);
     place(byId('face'), 600, 10, 150, 24);
     place(byId('face-text'), 600, 10, 150, 24);
@@ -1680,12 +1681,15 @@ describe('covered elements', () => {
     place(byId('banner-text'), 0, 90, 800, 50);
     place(byId('qty'), 10, 200, 80, 24);
     place(byId('loading'), 0, 190, 300, 50);
-    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'));
+    place(byId('stock'), 10, 300, 80, 24);
+    place(byId('badge'), 10, 300, 80, 24);
+    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'), byId('stock'), byId('badge'));
     const page = snapshot(freshWorld());
     expect(entry(page, 'Sort by:')).toMatchObject({ role: 'combobox', value: 'Featured' });
     expect(entry(page, 'Sort by:').offscreen).toBeUndefined();
     expect(entry(page, 'Size').offscreen).toBe(true);
     expect(entry(page, 'Qty').offscreen).toBe(true);
+    expect(entry(page, 'Stock').offscreen).toBe(true);
   });
 
   it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {
