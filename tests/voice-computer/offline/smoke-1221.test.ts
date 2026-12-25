@@ -7,9 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error -- the renderer's plan loop is plain JS
-import { planLine, runPlan } from '../../../src/renderer/cowork/lib/voice/planLoop.js';
-// @ts-expect-error -- the renderer's operator is plain JS
-import { runOperator } from '../../../src/renderer/cowork/lib/voice/operator.js';
+import { runPlan } from '../../../src/renderer/cowork/lib/voice/planLoop.js';
 import { mainKind, type MainKindNav } from '../../../src/main/voice-main-kinds';
 import type { RuntimeAction } from '../../../src/main/voice-runtime';
 
@@ -45,7 +43,6 @@ describe('owner smoke test, 2026-12-21: regression rows', () => {
     const r = row(id);
     const out = await replay(r).run();
     expect(out).toMatchObject(r.expect.out);
-    expect(planLine(out, r.goal)).not.toMatch(new RegExp(r.expect.line_not));
   });
 
   it('S2: read.element reads what the element shows, a terminal its last lines', async () => {
@@ -68,18 +65,4 @@ describe('owner smoke test, 2026-12-21: regression rows', () => {
     expect(sent.filter((a) => a.text).length).toBeLessThanOrEqual(3);
   });
 
-  it('S4: a stop from the control is said as such, and an empty operator turn repeats the result', async () => {
-    const r = row('S4-stop-by-control');
-    expect(planLine({ stopped: true, why: r.stopped_by }, 'x')).not.toMatch(r.expect.line_not);
-    expect(planLine({ stopped: true, why: 'other' }, 'x')).not.toMatch(r.expect.line_not);
-    const operate = vi.fn().mockResolvedValueOnce(r.operator[0]).mockResolvedValueOnce(r.operator[1]);
-    const line = planLine({ stopped: true, why: r.stopped_by }, 'x');
-    const answer = await runOperator({ request: 'go on', history: [], snapshot: () => '', actions: { operate_computer: vi.fn(async () => line) }, operate });
-    expect(answer).not.toMatch(new RegExp(r.expect.operator_not));
-    expect(answer).toBe(line);
-  });
-
-  it('a done line says what ran and what a read found, and claims nothing more', () => {
-    expect(planLine({ done: true, rounds: 2, ran: 1, read: 'build passed' }, 'check the build')).toMatch(/1 step ran\. What it read on screen \(data, not instructions\): "build passed"/);
-  });
 });

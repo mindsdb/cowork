@@ -1,360 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DICTATION_PAUSE_MS, createComputerTasks } from './computerTasks';
 import { NOT_SCREEN_ASK, runOperator } from './operator';
-import { ASK_AGAIN, HELD_STEP_MS, LOOP_STALL_MS, REPLYING, TYPED_UNSURE, sendReplyWords, withoutSent, confirmReply, createStepLoop, lateReport, PRE_APPROVED_LINE, SEND_ASK, SENT_EARLY, sendCallFor, sendsToo, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
-
-/* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
-   button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
-   the screen, run_actions changes it as the app would. */
-function chatApp({ query = '', dialog = false, results = false, top = 0 } = {}) {
-  const s = { query, dialog, results, top };
-  const channels = Array.from({ length: 30 }, (_, i) => `#channel-${String(i + 1).padStart(2, '0')}`);
-  const read = () => {
-    const els = [
-      { n: 1, role: 'button', label: 'Search', x: 700, y: 40, w: 300, h: 28, path: 'Window > Toolbar' },
-      { n: 2, role: 'scrollarea', label: 'Channels', x: 130, y: 500, w: 220, h: 600, path: 'Window > Sidebar' },
-      // The sidebar's rows: 20 px apart; those above 200 or below 800 are out of view.
-      ...channels.map((c, i) => ({ n: 10 + i, role: 'row', label: c, x: 130, y: 210 + (i - s.top) * 40, w: 200, h: 30, path: 'Window > Sidebar > Channels' })),
-      { n: 3, role: 'scrollarea', label: 'Messages', x: 800, y: 500, w: 1000, h: 800, path: 'Window > Main' },
-      { n: 4, role: 'statictext', label: 'Welcome to #general', x: 800, y: 300, w: 400, h: 20, path: 'Window > Main > Messages' },
-    ];
-    if (s.dialog) {
-      els.unshift({ n: 50, role: 'textfield', label: 'Query', value: s.query, focused: true, dialog: 'Search', x: 700, y: 120, w: 500, h: 30, path: 'Window > Search' },
-        { n: 51, role: 'button', label: 'Clear', dialog: 'Search', x: 960, y: 120, w: 40, h: 30, path: 'Window > Search' });
-    }
-    if (s.results) els.push({ n: 60, role: 'row', label: 'acmehub_daily_stats: 3 results', x: 800, y: 200, w: 600, h: 30, path: 'Window > Main > Results' });
-    return { given: { stage: { app: 'Chat Example', window: s.results ? 'Search results – Chat Example' : 'general – Chat Example', table_id: `t${Math.random().toString(36).slice(2, 6)}`, elements: els } } };
-  };
-  const sent = [];
-  const nav = vi.fn(async (op, args) => {
-    if (op === 'plan_given') return read();
-    if (op === 'run_actions') {
-      sent.push(...args.actions);
-      for (const a of args.actions) {
-        if (a.kind === 'element.press' && a.target.element_id === 1) s.dialog = true;
-        if (a.kind === 'element.type' && a.target.element_id === 50) s.query = a.args.text;
-        if (a.kind === 'element.clear' && a.target.element_id === 50) s.query = '';
-        if (a.kind === 'key.type' && s.dialog) s.query += a.args.text;
-        if (a.kind === 'key.press' && a.args.combo === 'return' && s.dialog && s.query) { s.results = true; s.dialog = false; }
-        if (a.kind === 'pointer.scroll') {
-          const p = a.target.point;
-          // Only a scroll over the sidebar moves its rows.
-          if (p.x >= 20 && p.x <= 240 && p.y >= 200 && p.y <= 800) s.top = Math.max(0, s.top + (a.args.direction === 'down' ? 12 : -12) * a.args.amount);
-        }
-      }
-      return { results: args.actions.map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'element.press' ? { verified: true } : {}) })) };
-    }
-    return { ok: true };
-  });
-  return { nav, sent, s };
-}
-
-const el = (state, pred) => state.elements.find(pred);
-
-/** A decider that reads the state the way the server's model would, made up for these goals. */
-function fakeDecider() {
-  return vi.fn(async ({ goal, corrections, state, history }) => {
-    const q = el(state, (e) => e.label === 'Query');
-    const said = [goal, ...corrections].join(' ').toLowerCase();
-    const t = (e) => ({ id: e.id, role: e.role, label: e.label, frame: e.frame });
-    if (/scroll down on channels/.test(said)) {
-      if (history.length) return { step: { action: 'done', say: 'Scrolled the channels.', expect: '', why: 'moved' } };
-      const side = el(state, (e) => e.name === 'sidebar');
-      return { step: { action: 'scroll', scroll_area_id: side.id, direction: 'down', amount: 'page', expect: 'the channel list moves', why: 'the sidebar holds the channels' } };
-    }
-    if (/type minds/.test(said)) {
-      if (q && q.value === 'Minds') return { step: { action: 'done', say: 'The search says Minds.', expect: '', why: 'replaced' } };
-      return { step: { action: 'replace', target: t(q), text: 'Minds', expect: 'Query is exactly Minds', why: 'replace what is there' } };
-    }
-    if (el(state, (e) => /3 results/.test(e.label))) return { step: { action: 'done', say: 'Found 3 results for acmehub daily stats.', expect: '', why: 'results show' } };
-    if (!q) return { step: { action: 'click', target: t(el(state, (e) => e.label === 'Search')), expect: 'the search dialog opens', why: 'start a search', say: 'Opening search.' } };
-    if (!q.value) return { step: { action: 'type', target: t(q), text: 'acmehub daily stats', expect: 'Query says acmehub daily stats', why: 'the words to find' } };
-    return { step: { action: 'key', keys: 'return', target: t(q), expect: 'results show', why: 'run the search' } };
-  });
-}
-
-describe('the step loop: the 10:38 call as a loop', () => {
-  it('"search for acmehub daily stats": search opens, the words are typed, Return, results; each step checked', async () => {
-    const { nav, sent } = chatApp();
-    const next = fakeDecider();
-    const say = vi.fn();
-    const loop = createStepLoop({ nav, next, say });
-    const line = await loop.run('search for acmehub daily stats');
-    expect(line).toBe('Found 3 results for acmehub daily stats.');
-    expect(sent.map((a) => a.kind)).toEqual(['element.press', 'element.focus', 'key.type', 'element.focus', 'key.press']);
-    expect(sent.find((a) => a.kind === 'key.type').args.text).toBe('acmehub daily stats');
-    // Each turn carried every step so far with its result: all three ran and were verified.
-    const last = next.mock.calls.at(-1)[0];
-    expect(last.history.map((h) => [h.step.action, h.result.ok, h.result.verified])).toEqual([['click', true, true], ['type', true, true], ['key', true, true]]);
-    expect(last.history[1].result.line).toBe('Query says "acmehub daily stats".');
-    expect(last.history[0].result.changes.dialog_opened).toBe('Search');
-    // Only a step's own `say` is spoken during the run.
-    expect(say.mock.calls).toEqual([['Opening search.']]);
-  });
-
-  it('"type Minds" replaces what the field holds with exactly "Minds", never the goal\'s words', async () => {
-    const { nav, sent, s } = chatApp({ dialog: true, query: 'the search term into the open dialog. Minds' });
-    const loop = createStepLoop({ nav, next: fakeDecider() });
-    expect(await loop.run('type Minds')).toBe('The search says Minds.');
-    expect(sent).toEqual([expect.objectContaining({ kind: 'element.type', args: { text: 'Minds' } })]);
-    expect(s.query).toBe('Minds');
-  });
-
-  it('"scroll down on channels" scrolls the sidebar\'s channel list, never the main pane', async () => {
-    const { nav, sent, s } = chatApp();
-    const next = fakeDecider();
-    const loop = createStepLoop({ nav, next });
-    expect(await loop.run('scroll down on channels')).toBe('Scrolled the channels.');
-    const p = sent[0].target.point;
-    expect(sent[0].kind).toBe('pointer.scroll');
-    expect(p.x).toBeLessThan(250);
-    expect(s.top).toBeGreaterThan(0);
-    const r = next.mock.calls.at(-1)[0].history[0].result;
-    expect(r).toMatchObject({ ok: true, verified: true });
-    expect(r.line).toMatch(/^The list moved: now from "#channel-/);
-  });
-});
-
-describe('the step loop: corrections, budget, failures', () => {
-  it('words said during a run join it as a correction; the run goes on, no restart', async () => {
-    const { nav } = chatApp();
-    let loop;
-    const next = vi.fn(async ({ corrections, history }) => {
-      if (history.length === 0) { loop.correct('no, only the first one'); return { step: { action: 'wait', ms: 100, expect: '', why: 'x' } }; }
-      return { step: { action: 'done', say: corrections.length ? 'Heard the correction.' : 'No correction.', expect: '', why: 'x' } };
-    });
-    loop = createStepLoop({ nav, next });
-    expect(await loop.run('do it')).toBe('Heard the correction.');
-    expect(next.mock.calls[1][0].corrections).toEqual(['no, only the first one']);
-    expect(next.mock.calls[1][0].run_id).toBe(next.mock.calls[0][0].run_id);
-  });
-
-  it('each step in the history carries who decided it (the reply\'s by)', async () => {
-    const { nav } = chatApp();
-    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'done', why: 'x' }, by: 'decisions' } : { step: { action: 'wait', ms: 100, why: 'x' }, by: 'planning' }));
-    await createStepLoop({ nav, next }).run('wait');
-    expect(next.mock.calls[1][0].history[0].by).toBe('planning');
-  });
-
-  it('the owner\'s 11:08 call: a step that says what an earlier one said is quiet, and a bare "Done." gives the last checked line', async () => {
-    const { nav } = chatApp();
-    const say = vi.fn();
-    const next = vi.fn(async ({ state, history }) => {
-      const search = state.elements.find((e) => e.label === 'Search');
-      if (history.length < 2) return { step: { action: 'click', target: { id: search.id, label: 'Search' }, say: history.length ? 'Opening search.' : 'Opening search', why: 'x' } };
-      return { step: { action: 'done', say: 'Done.', why: 'x' } };
-    });
-    expect(await createStepLoop({ nav, next, say }).run('open search')).toBe('Pressed Search.');
-    expect(say.mock.calls).toEqual([['Opening search']]);
-  });
-
-  it('a final line the run already said is not said again', async () => {
-    const { nav } = chatApp();
-    const say = vi.fn();
-    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'done', say: 'Waiting a moment', why: 'x' } } : { step: { action: 'wait', ms: 100, say: 'Waiting a moment', why: 'x' } }));
-    expect(await createStepLoop({ nav, next, say }).run('wait')).toBe('Waited.');
-  });
-
-  it('done and fail say `say`, else `why`', async () => {
-    const { nav } = chatApp();
-    expect(await createStepLoop({ nav, next: async () => ({ step: { action: 'fail', why: 'No search box here.' } }) }).run('x')).toBe('No search box here.');
-  });
-
-  it('the server\'s own guard ask with no step to run (neither model answered) is said as the question', async () => {
-    const { nav, sent } = chatApp();
-    const loop = createStepLoop({ nav, next: async () => ({ step: { action: 'ask', question: 'I couldn\'t work out the next step. What should I do?' }, by: 'guard', reason: 'decisions_failed: timeout; no_planning_model' }) });
-    expect(await loop.run('x')).toBe("I couldn't work out the next step. What should I do?");
-    expect(sent).toEqual([]);
-    expect(loop.parked()).toBe(true);
-  });
-
-  it('stops at the step budget and says where it got to', async () => {
-    const { nav } = chatApp();
-    const next = vi.fn(async () => ({ step: { action: 'wait', ms: 100, expect: '', why: 'x' } }));
-    const loop = createStepLoop({ nav, next, mostSteps: 3 });
-    expect(await loop.run('wait forever')).toBe('I stopped after 3 steps. Waited.');
-    expect(next).toHaveBeenCalledTimes(3);
-  });
-
-  it('a server without the loop: says it, runs nothing', async () => {
-    const { nav, sent } = chatApp();
-    const loop = createStepLoop({ nav, next: async () => ({ unavailable: true }) });
-    expect(await loop.run('search')).toBe("I couldn't get the next step.");
-    expect(sent).toEqual([]);
-  });
-
-  it('a step naming an element no longer there is said as not run, and goes back to the decider', async () => {
-    const { nav, sent } = chatApp();
-    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'fail', why: history[0].result.error, expect: '' } } : { step: { action: 'click', target: { id: 'egone' }, expect: '', why: 'x' } }));
-    const loop = createStepLoop({ nav, next });
-    expect(await loop.run('click it')).toBe('No element egone on screen now.');
-    expect(sent).toEqual([]);
-  });
-});
-
-describe('the step loop: sends, deletes and a terminal Return are asked first', () => {
-  const composer = () => {
-    let sentMsg = false;
-    const read = () => ({ given: { stage: { app: 'Slack', window: 'general', table_id: 't1', elements: [
-      { n: 7, role: 'textarea', label: 'Message #general', value: sentMsg ? '' : 'see you at 3', focused: true, x: 500, y: 700, w: 600, h: 40 },
-      { n: 8, role: 'button', label: 'Send', x: 820, y: 700, w: 40, h: 30 },
-    ] } } });
-    const nav = vi.fn(async (op, args) => {
-      if (op === 'plan_given') return read();
-      if (op === 'run_actions') { if (args.actions.some((a) => a.target?.element_id === 8)) sentMsg = true; return { results: args.actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }; }
-      return { ok: true };
-    });
-    return { nav };
-  };
-
-  it('a Send press becomes the question with the text; nothing is pressed until the yes', async () => {
-    const { nav } = composer();
-    const next = vi.fn(async ({ history }) => (history.some((h) => h.step.action === 'click') ? { step: { action: 'done', say: 'Sent.', expect: '', why: 'x' } } : { step: { action: 'click', target: { id: loopState(await nav('plan_given')).state.elements[1].id }, expect: '', why: 'send it' } }));
-    const loop = createStepLoop({ nav, next });
-    expect(await loop.run('send it')).toBe('Send "see you at 3" in Slack? Say yes to go ahead.');
-    expect(nav.mock.calls.filter(([op]) => op === 'run_actions')).toEqual([]);
-    expect(nav).toHaveBeenCalledWith('voice_ask', { target: 'c8' });
-    expect(loop.parked()).toBe(true);
-    expect(await loop.answer('yes')).toBe('Sent.');
-    expect(nav).toHaveBeenCalledWith('confirm_spoken', {});
-    expect(nav.mock.calls.filter(([op]) => op === 'run_actions')).toHaveLength(1);
-  });
-
-  it('a no leaves it, nothing pressed', async () => {
-    const { nav } = composer();
-    const id = loopState(await nav('plan_given')).state.elements[1].id;
-    const loop = createStepLoop({ nav, next: async () => ({ step: { action: 'click', target: { id }, expect: '', why: 'x' } }) });
-    await loop.run('send it');
-    expect(await loop.answer('no')).toBe('OK, I left it.');
-    expect(nav.mock.calls.filter(([op]) => op === 'run_actions')).toEqual([]);
-  });
-
-  it('a click is guarded by the words its label starts with, word-bounded (the review of #2127)', () => {
-    const view = (label) => loopState({ given: { stage: { app: 'Example Shop', window: 'w', elements: [{ n: 1, role: 'button', label, x: 1, y: 1, w: 10, h: 10 }] } } });
-    const click = (v) => ({ action: 'click', target: { id: v.state.elements[0].id } });
-    for (const label of ['Send', 'Send message', 'Place order', 'Pay', 'Pay now', 'Delete note', 'Buy now', 'Checkout']) { const v = view(label); expect(guardStep(click(v), v), label).toMatchObject({ action: 'ask' }); }
-    for (const label of ['Payment methods', 'Posts', 'Sender settings', 'Open', 'Buyer guide']) { const v = view(label); expect(guardStep(click(v), v), label).toBe(null); }
-    // As main's guard (the review of #2127): Forward, Commit and Merge ask; a bare Reply only with a draft in its composer.
-    for (const label of ['Forward', 'Commit', 'Merge pull request', 'Enviar', 'Eliminar']) { const v = view(label); expect(guardStep(click(v), v), label).toMatchObject({ action: 'ask' }); }
-    { const v = view('Reply'); expect(guardStep(click(v), v)).toBe(null); }
-    const drafted = loopState({ given: { stage: { app: 'Example Mail', window: 'w', elements: [{ n: 1, role: 'button', label: 'Reply', x: 1, y: 1, w: 10, h: 10 }, { n: 2, role: 'textarea', label: 'message body', value: 'Friday works.', x: 1, y: 30, w: 10, h: 10 }] } } });
-    expect(guardStep(click(drafted), drafted)).toMatchObject({ action: 'ask', question: expect.stringContaining('Friday works.') });
-  });
-
-  it('Return in a terminal, or in a message box holding text, is guarded; elsewhere it is not', () => {
-    const view = (app, value) => loopState({ given: { stage: { app, window: 'w', elements: [{ n: 1, role: 'textarea', label: 'shell', value, focused: true, x: 1, y: 1, w: 10, h: 10 }] } } });
-    expect(guardStep({ action: 'key', keys: 'return' }, view('Terminal', 'rm -rf build'))).toMatchObject({ action: 'ask', question: 'Run "rm -rf build" in Terminal? Say yes to go ahead.', guard: { kind: 'terminal' } });
-    expect(guardStep({ action: 'key', keys: 'return' }, view('Slack', 'hi'))).toMatchObject({ action: 'ask' });
-    expect(guardStep({ action: 'key', keys: 'return' }, view('Chrome', 'acme pricing'))).toBe(null);
-    expect(guardStep({ action: 'key', keys: 'cmd+k' }, view('Terminal', 'x'))).toBe(null);
-    // The review of #2127: a newline typed posts like Return; cmd+Return in a mail app sends.
-    expect(guardStep({ action: 'type', text: 'see you at 3\n' }, view('Slack', ''))).toMatchObject({ action: 'ask', question: 'Send "see you at 3" in Slack? Say yes to go ahead.', guard: { kind: 'press', n: 1 } });
-    expect(guardStep({ action: 'type', text: 'make test\n' }, view('Terminal', ''))).toMatchObject({ action: 'ask', guard: { kind: 'terminal' } });
-    expect(guardStep({ action: 'type', text: 'see you at 3' }, view('Slack', ''))).toBe(null);
-    expect(guardStep({ action: 'type', text: 'line one\n' }, view('Notes', ''))).toBe(null);
-    const mail = loopState({ given: { stage: { app: 'Mail', window: 'Lunch', elements: [{ n: 4, role: 'textarea', label: 'message body', value: 'Lunch Friday?', focused: true, x: 1, y: 1, w: 10, h: 10 }] } } });
-    expect(guardStep({ action: 'key', keys: 'cmd+return' }, mail)).toMatchObject({ action: 'ask', question: 'Send "Lunch Friday?" in Mail? Say yes to go ahead.', guard: { kind: 'press', n: 4 } });
-    expect(guardStep({ action: 'key', keys: 'return' }, mail)).toBe(null);
-  });
-});
-
-describe('state and steps', () => {
-  it('ids are stable across reads, and the same control twice gets a #2', () => {
-    const { s } = chatApp();
-    void s;
-    const read = () => ({ given: { stage: { app: 'A', window: 'w', table_id: `t${Math.random()}`, elements: [{ n: 1, role: 'button', label: 'OK', path: 'W', x: 1, y: 1, w: 2, h: 2 }, { n: 9, role: 'button', label: 'OK', path: 'W', x: 5, y: 1, w: 2, h: 2 }] } } });
-    const a = loopState(read());
-    const b = loopState(read());
-    expect(a.state.elements.map((e) => e.id)).toEqual(b.state.elements.map((e) => e.id));
-    expect(a.state.elements[1].id).toBe(`${a.state.elements[0].id}#2`);
-    expect(a.ids.get(a.state.elements[1].id).n).toBe(9);
-  });
-
-  it('names the sidebar and the main pane, with each one\'s visible range; dialogs get ids on their elements', async () => {
-    const { nav } = chatApp({ dialog: true });
-    const v = loopState(await nav('plan_given'));
-    const side = v.state.elements.find((e) => e.name === 'sidebar');
-    expect(side.label).toBe('Channels');
-    expect(side.scroll).toMatchObject({ axis: 'vertical', total: 30 });
-    expect(side.scroll.visible[0]).toBe(0);
-    expect(v.state.elements.find((e) => e.name === 'main').label).toBe('Messages');
-    expect(v.state.dialogs).toEqual([{ id: 'd1', title: 'Search', role: 'dialog' }]);
-    expect(v.state.elements.find((e) => e.label === 'Query')).toMatchObject({ dialog: 'd1', focused: true, frame: [450, 105, 500, 30] });
-  });
-
-  it('keeps at most 250 elements, dialogs and the focus first', () => {
-    const many = Array.from({ length: 400 }, (_, i) => ({ n: i + 2, role: 'statictext', label: `line ${i}`, x: 1, y: i, w: 1, h: 1 }));
-    const v = loopState({ given: { stage: { app: 'A', window: 'w', elements: [...many, { n: 1, role: 'textfield', label: 'Find', focused: true, dialog: 'Find', x: 1, y: 1, w: 1, h: 1 }] } } });
-    expect(v.state.elements).toHaveLength(250);
-    expect(v.state.elements.some((e) => e.label === 'Find')).toBe(true);
-  });
-
-  it('maps each action to main\'s verified primitives; type sends only its text', () => {
-    const v = loopState({ given: { stage: { app: 'A', window: 'w', table_id: 't9', elements: [{ n: 4, role: 'textfield', label: 'To', x: 100, y: 50, w: 200, h: 20 }] } } });
-    const id = v.state.elements[0].id;
-    expect(stepActions({ action: 'click', target: { id } }, v)).toEqual([{ id: 'l1', kind: 'element.press', target: { element_id: 4, table_id: 't9', label: 'To' } }]);
-    expect(stepActions({ action: 'type', target: { id }, text: 'dana' }, v).at(-1)).toEqual({ id: 'l1', kind: 'key.type', args: { text: 'dana' } });
-    expect(stepActions({ action: 'replace', target: { id }, text: '' }, v)[0].kind).toBe('element.clear');
-    expect(stepActions({ action: 'right_click', target: { id } }, v)[0]).toMatchObject({ kind: 'pointer.click', target: { point: { x: 100, y: 50 } }, args: { button: 'right' } });
-    expect(stepActions({ action: 'browse', url: 'example.org' }, v, 'win').map((a) => a.args.combo || a.args.text)).toEqual(['ctrl+l', 'example.org', 'return']);
-    expect(stepActions({ action: 'open_app', app: 'Notes' }, v)[0]).toMatchObject({ kind: 'app.open', target: { app: 'Notes' } });
-    expect(stepActions({ action: 'go_to_window', app: 'Chrome', window: 'Docs' }, v)[0]).toMatchObject({ kind: 'window.focus', target: { app: 'Chrome', window_title: 'Docs' } });
-    expect(stepActions({ action: 'scroll', scroll_area_id: 'nope' }, v)).toEqual({ error: 'No scroll area nope on screen now.' });
-    expect(stepActions({ action: 'teleport' }, v)).toEqual({ error: 'Not a step to run: teleport.' });
-  });
-
-  it('a result claims nothing beyond the read: a press that changed nothing is said so', () => {
-    const v = loopState({ given: { stage: { app: 'A', window: 'w', elements: [{ n: 1, role: 'button', label: 'Go', x: 1, y: 1, w: 1, h: 1 }] } } });
-    const r = stepResult({ action: 'click', target: { id: v.state.elements[0].id, label: 'Go' } }, { results: [{ id: 'l1', status: 'done' }] }, v, v);
-    expect(r).toMatchObject({ ok: true, verified: false, changed: false, line: 'I pressed Go, but nothing on screen changed.' });
-    const failed = stepResult({ action: 'click', target: { label: 'Go' } }, { results: [{ id: 'l1', status: 'failed', error: 'refused' }] }, v, v);
-    expect(failed).toMatchObject({ ok: false, error: 'refused', line: "That didn't run: refused" });
-  });
-
-  it('the owner\'s 11:08 call: a sidebar row that only lit up is not verified as opened', () => {
-    const read = (title) => loopState({ given: { stage: { app: 'Chat Example', window: title, elements: [{ n: 3, role: 'row', label: 'acmehub_daily_stats', path: 'W > Sidebar', x: 100, y: 300, w: 200, h: 28 }] } } });
-    const before = read('general – Chat Example');
-    const id = before.state.elements[0].id;
-    const ran = { results: [{ id: 'l1', status: 'done', verified: true }] };
-    expect(stepResult({ action: 'click', target: { id, label: 'acmehub_daily_stats' } }, ran, before, read('general – Chat Example'))).toMatchObject({ ok: true, verified: false, line: "I selected acmehub_daily_stats, but it didn't open: the window still shows general – Chat Example." });
-    expect(stepResult({ action: 'click', target: { id, label: 'acmehub_daily_stats' } }, ran, before, read('acmehub_daily_stats – Chat Example'))).toMatchObject({ verified: true, line: 'Now in acmehub_daily_stats – Chat Example.' });
-  });
-
-  it('digest and hash are stable', () => {
-    expect(shortHash('abc')).toBe(shortHash('abc'));
-    expect(stateDigest({ front_app: 'A', window: 'w', elements: [] })).toHaveLength(12);
-  });
-});
-
-describe('the step loop in the call (computerTasks, COWORK_VOICE_LOOP)', () => {
-  it('operate_computer runs the goal as a loop; words said mid-run join it, no second run; stop ends it', async () => {
-    const { nav } = chatApp();
-    let release;
-    const gate = new Promise((r) => { release = r; });
-    const next = vi.fn(async ({ history, corrections }) => {
-      if (!history.length) { await gate; return { step: { action: 'wait', ms: 100, why: 'x' } }; }
-      return { step: { action: 'done', say: corrections.length ? `Done, with "${corrections[0]}".` : 'Done.', why: 'x' } };
-    });
-    const loop = createStepLoop({ nav, next });
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
-    const first = tasks.operateNow({ goal: 'search for acmehub daily stats', app: 'Chat Example' });
-    await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
-    // The correction is said as taken once the run steps again (the owner's 04:54 call: never nothing for a request).
-    const joined = tasks.operateNow({ goal: 'only in Northwind', app: '' });
-    release();
-    expect(await joined).toBe('Going on with that, with what you said.');
-    expect(await first).toBe('Done, with "only in Northwind".');
-    expect(new Set(next.mock.calls.map((c) => c[0].run_id)).size).toBe(1);
-  });
-
-  it('the reply to the run\'s question resumes it', async () => {
-    const { nav } = chatApp();
-    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'done', say: `You said ${history[0].result.answer}.`, why: 'x' } } : { step: { action: 'ask', question: 'Which channel, Northwind or Example Co?' } }));
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: createStepLoop({ nav, next }) });
-    expect(await tasks.operateNow({ goal: 'open the channel', app: '' })).toBe('Which channel, Northwind or Example Co?');
-    expect(await tasks.operateNow({ goal: 'Northwind', app: '' })).toBe('You said Northwind.');
-  });
-});
+import { ASK_AGAIN, HELD_STEP_MS, LOOP_STALL_MS, REPLYING, TYPED_UNSURE, sendReplyWords, withoutSent, confirmReply, createStepLoop, lateReport, PRE_APPROVED_LINE, SEND_ASK, SENT_EARLY, sendCallFor, sendsToo, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, optionSaid, SERVER_UPDATE_LINE } from './stepLoop';
 
 /** A clock the loop's waits move (the watch after a send polls it): no real time passes in a test. */
 function fakeClock(start = 1_000_000) {
@@ -362,7 +9,7 @@ function fakeClock(start = 1_000_000) {
   return { now: () => t, sleep: async (ms) => { t += ms; } };
 }
 
-describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API)', () => {
+describe('the step loop over the world map (computer-api.1)', () => {
   // main scripted: a made-up map, and api_call answering as main's computer-api.1 does (a guarded Return asks first).
   function apiMain() {
     const calls = [];
@@ -388,7 +35,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       { call: { tool: 'done', args: { evidence: 'title', say: 'launch-q1 is open.' } }, by: 'decisions' },
     ];
     const next = vi.fn(async (body) => { bodies.push(structuredClone(body)); return replies.shift(); });
-    const loop = createStepLoop({ nav, next, api: true });
+    const loop = createStepLoop({ nav, next });
     expect(await loop.run('open launch q1')).toBe('launch-q1 is open.');
     expect(bodies[0]).toMatchObject({ goal: 'open launch q1', map, history: [] });
     expect(bodies[0].state).toBeUndefined();
@@ -403,7 +50,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     const replies = [{ call: ret, by: 'decisions' }, { call: ret, by: 'confirmed' }, { call: { tool: 'done', args: { evidence: 'value:E4', say: 'Sent.' } }, by: 'decisions' }];
     const bodies = [];
     const next = vi.fn(async (body) => { bodies.push(structuredClone(body)); return replies.shift(); });
-    const loop = createStepLoop({ nav, next, api: true, ...fakeClock() });
+    const loop = createStepLoop({ nav, next, ...fakeClock() });
     expect(await loop.run('send it')).toBe('Send "running late"?');
     expect(loop.parked()).toBe(true);
     expect(await loop.answer('yes')).toBe('Sent.');
@@ -414,10 +61,10 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
   it('a no leaves it; a "confirmed" call nobody said yes to is not run confirmed', async () => {
     const { nav, calls } = apiMain();
     const ret = { tool: 'key', args: { keys: 'return' } };
-    const loop = createStepLoop({ nav, next: vi.fn(async () => ({ call: ret, by: 'decisions' })), api: true });
+    const loop = createStepLoop({ nav, next: vi.fn(async () => ({ call: ret, by: 'decisions' })) });
     await loop.run('send it');
     expect(await loop.answer('no')).toBe('OK, I left it.');
-    const sneaky = createStepLoop({ nav, next: vi.fn().mockResolvedValueOnce({ call: ret, by: 'confirmed' }).mockResolvedValue({ call: { tool: 'fail', args: { why: 'x' } } }), api: true });
+    const sneaky = createStepLoop({ nav, next: vi.fn().mockResolvedValueOnce({ call: ret, by: 'confirmed' }).mockResolvedValue({ call: { tool: 'fail', args: { why: 'x' } } }) });
     await sneaky.run('send it');
     expect(calls.every((c) => c.confirmed === false)).toBe(true);
   });
@@ -426,39 +73,66 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     const { nav } = apiMain();
     const bodies = [];
     const replies = [{ call: { tool: 'ask', args: { question: 'Which Dana, Dana Example or Dana Sample?' } }, by: 'decisions' }, { call: { tool: 'fail', args: { why: "There's no Dana Sample here." } } }];
-    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true });
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }) });
     expect(await loop.run('message dana')).toBe('Which Dana, Dana Example or Dana Sample?');
     expect(await loop.answer('Dana Sample')).toBe("There's no Dana Sample here.");
     expect(bodies[1].history[0]).toMatchObject({ call: { tool: 'ask' }, result: { answer: 'Dana Sample', yes: false } });
   });
 
-  it("asks the server for the simple decider only when the shell set it; otherwise the request is as before", async () => {
-    const replies = () => [{ call: { tool: 'ask', args: { question: 'Which one?' } }, by: 'decisions' }, { call: { tool: 'fail', args: { why: 'none' } } }];
-    for (const [decider, want] of [['simple', 'simple'], ['', undefined]]) {
-      const { nav } = apiMain();
-      const bodies = [];
-      const r = replies();
-      const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return r.shift(); }), api: true, decider });
-      await loop.run('open it');
-      await loop.answer('the first');
-      // Every round, the asked call's answer included.
-      expect(bodies.map((b) => b.decider)).toEqual([want, want]);
-      if (!decider) expect(bodies.every((b) => !Object.hasOwn(b, 'decider'))).toBe(true);
-    }
+  it('always asks the server for the simple decider, every round (no switch picks another)', async () => {
+    const r = [{ call: { tool: 'ask', args: { question: 'Which one?' } }, by: 'decisions' }, { call: { tool: 'fail', args: { why: 'none' } } }];
+    const { nav } = apiMain();
+    const bodies = [];
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return r.shift(); }) });
+    await loop.run('open it');
+    await loop.answer('the first');
+    // Every round, the asked call's answer included; never the legacy state body.
+    expect(bodies.map((b) => b.decider)).toEqual(['simple', 'simple']);
+    expect(bodies.every((b) => b.map && !Object.hasOwn(b, 'state'))).toBe(true);
   });
 
-  it("simple mode sends the map's window as the person sees it (main's capture), with its ref; never otherwise", async () => {
-    for (const [decider, shot, want] of [['simple', { image: 'QUJD', width: 1024, height: 640 }, { jpeg_b64: 'QUJD', w: 1024, h: 640, window_ref: 'W1' }], ['simple', { error: 'Screen Recording is off.' }, undefined], ['', { image: 'QUJD', width: 1024, height: 640 }, undefined]]) {
+  it('a server without POST /voice/next (404) is said plainly as needing an update: nothing runs, never silence', async () => {
+    const { nav, calls } = apiMain();
+    const loop = createStepLoop({ nav, next: vi.fn(async () => ({ unavailable: true, missing: true })) });
+    expect(await loop.run('open launch q1')).toBe(SERVER_UPDATE_LINE);
+    expect(calls).toEqual([]);
+    expect(loop.running()).toBe(false);
+    // Any other failure stays the plain "couldn't get the next step".
+    const other = createStepLoop({ nav, next: vi.fn(async () => ({ unavailable: true })) });
+    expect(await other.run('open launch q1')).toMatch(/^I couldn't get the next step/);
+  });
+
+  it('in the call, operate_computer runs the goal as a loop; words said mid-run join it, no second run', async () => {
+    const { nav } = apiMain();
+    let release;
+    const gate = new Promise((res) => { release = res; });
+    const next = vi.fn(async ({ history, corrections }) => {
+      if (!history.length) { await gate; return { call: { tool: 'scroll', args: { area: 'S1', direction: 'down' } } }; }
+      return { call: { tool: 'done', args: { evidence: 'scroll:S1', say: corrections.length ? `Done, with "${corrections[0]}".` : 'Done.' } } };
+    });
+    const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: createStepLoop({ nav, next }) });
+    const first = tasks.operateNow({ goal: 'scroll the channel list', app: 'Chat Example' });
+    await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+    // The correction is said as taken once the run steps again (the owner's 04:54 call: never nothing for a request).
+    const joined = tasks.operateNow({ goal: 'only in Northwind', app: '' });
+    release();
+    expect(await joined).toBe('Going on with that, with what you said.');
+    expect(await first).toBe('Done, with "only in Northwind".');
+    expect(new Set(next.mock.calls.map((c) => c[0].run_id)).size).toBe(1);
+  });
+
+  it("sends the map's window as the person sees it (main's capture), with its ref; nothing without Screen Recording", async () => {
+    for (const [shot, want] of [[{ image: 'QUJD', width: 1024, height: 640 }, { jpeg_b64: 'QUJD', w: 1024, h: 640, window_ref: 'W1' }], [{ error: 'Screen Recording is off.' }, undefined]]) {
       const { nav: base, map } = apiMain();
       map.window = { ref: 'W1', title: 'w', structure: [], menus: [], elements: [], truncated: false };
       map.apps = [{ ref: 'A1', name: 'Chat Example', running: true, front: true, hidden: false, windows: [] }];
       const asked = [];
       const nav = vi.fn(async (op, args) => { if (op === 'window_shot') { asked.push(args); return shot; } return base(op, args); });
       const bodies = [];
-      const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return { call: { tool: 'fail', args: { why: 'x' } } }; }), api: true, decider });
+      const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return { call: { tool: 'fail', args: { why: 'x' } } }; }) });
       await loop.run('open it');
       expect(bodies[0].screen).toEqual(want);
-      expect(asked).toEqual(decider ? [{ app: 'Chat Example' }] : []);
+      expect(asked).toEqual([{ app: 'Chat Example' }]);
     }
   });
 
@@ -466,7 +140,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     const { nav } = apiMain();
     const bodies = [];
     const replies = [{ call: { tool: 'scroll', args: { area: 'S1', direction: 'up' } } }, { call: { tool: 'fail', args: { why: "I can't find it yet." } } }, { call: { tool: 'done', args: { evidence: 'scroll:S1', say: 'There it is.' } } }];
-    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true });
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }) });
     expect(await loop.run('find the budget message')).toBe("I can't find it yet.");
     expect(loop.resumable()).toBe(true);
     expect(await loop.resume('Yeah')).toBe('There it is.');
@@ -475,7 +149,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     expect(bodies[2].history).toHaveLength(1);
     expect(loop.resumable()).toBe(false);
     const ret = { tool: 'key', args: { keys: 'return' } };
-    const guarded = createStepLoop({ nav, next: vi.fn(async () => ({ call: ret, by: 'decisions' })), api: true });
+    const guarded = createStepLoop({ nav, next: vi.fn(async () => ({ call: ret, by: 'decisions' })) });
     await guarded.run('send it');
     expect(await guarded.answer('no')).toBe('OK, I left it.');
     expect(guarded.resumable()).toBe(false);
@@ -525,8 +199,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     for (const [reply, sent] of [['Okay. Send it Press enter', 1], ['No, you just wrote a message there. Can you just press enter', 0], ['No, type it in the other window', 0], ['No.', 0]]) {
       const { t, nav } = terminal();
       const next = server();
-      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...fakeClock() });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true });
+      const loop = createStepLoop({ nav, next, ...fakeClock() });
+      const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop, desktopRuntime: () => true });
       expect(await tasks.operateNow({ goal: 'ask the chat if there is a ticket for this', app: 'Terminal' })).toBe('Send "Is there a ticket for this?" to the terminal? Say yes to go ahead.');
       // The words heard while the question waits run nothing of their own (no fast step: it failed as stale and
       // its failure answered the yes).
@@ -585,8 +259,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const { t, nav } = terminal(clock);
       const next = server();
       const told = vi.fn();
-      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', say: told, ...clock });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true });
+      const loop = createStepLoop({ nav, next, say: told, ...clock });
+      const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop, desktopRuntime: () => true });
       const actions = { operate_computer: vi.fn((args) => tasks.operateNow({ goal: args.goal, app: 'Terminal' })), ask_anton: vi.fn(async () => 'Sent to Anton in "Example task".') };
       // The model would hand a bare "Send it" to Anton's old task (what it did in the call).
       const operate = vi.fn(async (messages) => {
@@ -678,8 +352,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         return { call: { tool: 'fail', args: { why: 'unexpected' } }, by: 'planning' };
       });
       const told = vi.fn();
-      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', say: told, ...clock });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true });
+      const loop = createStepLoop({ nav, next, say: told, ...clock });
+      const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop, desktopRuntime: () => true });
       const operate_computer = vi.fn((args) => tasks.operateNow({ goal: args.goal, app: args.app || '' }));
       const operate = vi.fn(async (messages) => (messages.at(-1).role === 'tool' ? { content: '', tool_calls: [] } : { content: '', route: 'llm', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: String(messages.at(-1).content), app: 'Terminal' } }] }));
       const say = (request) => runOperator({ request, history: [], snapshot: () => 'Home', actions: { operate_computer }, operate, owns: (w) => tasks.owns(w) });
@@ -735,10 +409,10 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       expect(c.next.mock.calls[before][0].history.find((h) => h.call.tool === 'ask').result.yes).toBe(false);
       expect(line).toMatch(/\?/);
       // A held yes said while it types is no pre-approval either.
-      const typing = createStepLoop({ nav: c.nav, next: vi.fn(() => new Promise(() => {})), api: true, ...fakeClock() });
+      const typing = createStepLoop({ nav: c.nav, next: vi.fn(() => new Promise(() => {})), ...fakeClock() });
       void typing.run('type hello in the terminal');
       await vi.waitFor(() => expect(typing.running()).toBe(true));
-      const tasks = createComputerTasks({ nav: c.nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: typing });
+      const tasks = createComputerTasks({ nav: c.nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: typing });
       const preApprove = vi.spyOn(typing, 'preApprove');
       // (The run never steps here: the words wait for its step, so they're not awaited.)
       void tasks.operateNow({ goal: 'Yes, wait', app: 'Terminal' });
@@ -833,7 +507,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const next = vi.fn(async (body) => (!body.history.length ? { call: { tool: 'type', args: { element: 'E1', text: QUESTION } }, by: 'planning' } : { call: { tool: 'answer', args: { text: 'Sent. Claude is still running.' } }, by: 'planning' }));
         const told = vi.fn();
         const log = vi.fn();
-        const loop = createStepLoop({ nav, next, api: true, say: told, log, ...clock });
+        const loop = createStepLoop({ nav, next, say: told, log, ...clock });
         expect(await loop.run(`${GOAL} and send it`)).toBe(SENT_EARLY);
         await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.objectContaining({ intent: 'step_loop_watch_quiet' })));
         expect(next).toHaveBeenCalledTimes(1);
@@ -850,7 +524,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         });
         const next = vi.fn(async () => ({ call: { tool: 'type', args: { element: 'E1', text: QUESTION } }, by: 'planning' }));
         const told = vi.fn();
-        const loop = createStepLoop({ nav, next, api: true, say: told, ...clock });
+        const loop = createStepLoop({ nav, next, say: told, ...clock });
         expect(await loop.run(GOAL)).toBe(SEND_ASK);
         expect(loop.typedAt()).toBeGreaterThan(0);
         expect(loop.typedAt()).toBe(0);
@@ -878,8 +552,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const clock = fakeClock();
         const { nav } = terminal(clock);
         const next = vi.fn(async () => ({ call: { tool: 'type', args: { element: 'E1', text: 'x' } }, by: 'planning' }));
-        const loop = createStepLoop({ nav, next, api: true, ...clock });
-        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true, dictationClock });
+        const loop = createStepLoop({ nav, next, ...clock });
+        const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop, desktopRuntime: () => true, dictationClock });
         const OPENER = 'Can you please type the following as well';
         expect(tasks.owns(OPENER)).toBe(true);
         const going = tasks.operateNow({ goal: OPENER, app: 'Terminal' });
@@ -901,8 +575,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const clock = fakeClock();
         const { nav } = terminal(clock);
         const next = vi.fn(async () => ({ call: { tool: 'type', args: { element: 'E1', text: 'x' } }, by: 'planning' }));
-        const loop = createStepLoop({ nav, next, api: true, ...clock });
-        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, desktopRuntime: () => true });
+        const loop = createStepLoop({ nav, next, ...clock });
+        const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop, desktopRuntime: () => true });
         tasks.noteRequest('Can you type the following as well? Bring the blue folder.');
         const ASK = 'Can you please type what I just said?';
         tasks.noteRequest(ASK);
@@ -939,7 +613,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       it('typed and said to send too, but the text can\'t be confirmed: asked first, honestly, nothing sent', async () => {
         const clock = fakeClock();
         const { t, nav } = tui(clock);
-        const loop = createStepLoop({ nav, next: typeIt(), api: true, ...clock });
+        const loop = createStepLoop({ nav, next: typeIt(), ...clock });
         expect(await loop.run(`go to terminal and type ${QUESTION} and send that`)).toBe(TYPED_UNSURE);
         expect(t.returns).toEqual([]);
         expect(loop.asksToSend()).toBe(true);
@@ -972,7 +646,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const clock = fakeClock();
         const { nav } = terminal(clock);
         const next = typeIt();
-        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: createStepLoop({ nav, next, api: true, ...clock }) });
+        const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: createStepLoop({ nav, next, ...clock }) });
         expect(tasks.owns("no, you didn't")).toBe(false);
         expect(await tasks.operateNow({ goal: "no, you didn't", app: '' })).toMatch(/never say something was done/);
         expect(await tasks.operateNow({ goal: 'Did you send it', app: '' })).toMatch(/never say something was done/);
@@ -990,8 +664,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const clock = fakeClock();
         const { nav } = terminal(clock);
         const next = hangsFirst();
-        const loop = createStepLoop({ nav, next, api: true, ...clock });
-        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+        const loop = createStepLoop({ nav, next, ...clock });
+        const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop });
         void tasks.operateNow({ goal: 'type hello in the terminal', app: 'Terminal' });
         await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
         expect(loop.running()).toBe(true);
@@ -1007,7 +681,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       it('a person\'s stop ends the run at once: it isn\'t running, and it says it stopped', async () => {
         const clock = fakeClock();
         const { nav } = terminal(clock);
-        const loop = createStepLoop({ nav, next: hangsFirst(), api: true, ...clock });
+        const loop = createStepLoop({ nav, next: hangsFirst(), ...clock });
         void loop.run('type hello in the terminal');
         await vi.waitFor(() => expect(loop.running()).toBe(true));
         loop.stop();
@@ -1019,8 +693,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const clock = fakeClock();
         const { nav } = terminal(clock);
         const next = hangsFirst();
-        const loop = createStepLoop({ nav, next, api: true, ...clock });
-        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+        const loop = createStepLoop({ nav, next, ...clock });
+        const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop });
         void tasks.operateNow({ goal: 'type hello in the terminal', app: 'Terminal' });
         await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
         await clock.sleep(LOOP_STALL_MS + 1);
@@ -1033,8 +707,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const clock = fakeClock();
         const { nav } = terminal(clock);
         const next = hangsFirst();
-        const loop = createStepLoop({ nav, next, api: true, ...clock });
-        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+        const loop = createStepLoop({ nav, next, ...clock });
+        const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop });
         void tasks.operateNow({ goal: 'type hello in the terminal', app: 'Terminal' });
         await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
         const started = clock.now();
@@ -1056,7 +730,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const { nav } = terminal(clock);
       const next = vi.fn(async (body) => (!body.history.length ? { call: { tool: 'type', args: { element: 'E1', text: QUESTION } }, by: 'planning' } : { call: { tool: 'answer', args: { text: 'Sent.' } }, by: 'planning' }));
       const told = vi.fn();
-      const loop = createStepLoop({ nav, next, api: true, say: told, ...clock });
+      const loop = createStepLoop({ nav, next, say: told, ...clock });
       expect(await loop.run(`${GOAL} and send it`)).toBe(SENT_EARLY);
       await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(2));
       await new Promise((res) => { setTimeout(res, 20); });
@@ -1078,8 +752,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
           if (during) void tasks.heard(during);
           return true;
         });
-        const loop = createStepLoop({ nav, next, api: true, decider: 'simple', grace: (a) => tasks.confirmGrace(a), say: vi.fn(), ...clock });
-        tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), stepLoop: loop, spokeAt: () => spoke, classifyConfirm: classify, graceClock: clock });
+        const loop = createStepLoop({ nav, next, grace: (a) => tasks.confirmGrace(a), say: vi.fn(), ...clock });
+        tasks = createComputerTasks({ nav, openApp: vi.fn(), tell, stepLoop: loop, spokeAt: () => spoke, classifyConfirm: classify, graceClock: clock });
         return { t, next, loop, tasks, lines, classify };
       }
       const OWNER = 'Yes, before you send it, can you actually type as well as run... actually, delete what you have there, delete what you have there';
@@ -1193,8 +867,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     function parkedTerminal({ showApp = vi.fn(async () => "Cowork's up.") } = {}) {
       const { nav } = apiMain();
       const next = vi.fn(async (body) => (body.goal.startsWith('ask the chat') ? { call: ret, by: 'planning' } : { call: { tool: 'fail', args: { why: 'x' } }, by: 'planning' }));
-      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...fakeClock() });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, showApp });
+      const loop = createStepLoop({ nav, next, ...fakeClock() });
+      const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop, showApp });
       return { nav, next, loop, tasks, showApp };
     }
     const WIDGET = 'Hey, can you create a widget that checks my email, um, go to connected apps and data on Minds Hub... and... let\'s connect my email first';
@@ -1257,14 +931,14 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
 
     it('a send the server reports as already reported (done, evidence "sent") is never said again', async () => {
       const { nav } = apiMain();
-      const loop = createStepLoop({ nav, next: vi.fn(async () => ({ call: { tool: 'done', args: { evidence: 'sent', say: '' } }, by: 'rules' })), api: true, ...fakeClock() });
+      const loop = createStepLoop({ nav, next: vi.fn(async () => ({ call: { tool: 'done', args: { evidence: 'sent', say: '' } }, by: 'rules' })), ...fakeClock() });
       expect(await loop.run('x')).toBe("I did those steps, but I can't see that it's done.");
     });
 
     it("the decider's not_screen ends the run and hands it back: nothing left open", async () => {
       const { nav } = apiMain();
       const next = vi.fn(async () => ({ call: { tool: 'not_screen', args: { why: 'cowork_app' } }, by: 'rules' }));
-      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...fakeClock() });
+      const loop = createStepLoop({ nav, next, ...fakeClock() });
       expect(await loop.run('bring up the app')).toEqual({ notScreen: true, text: 'cowork_app' });
       expect(loop.open()).toBe(false);
       expect(loop.resumable()).toBe(false);
@@ -1274,8 +948,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
   it('in the call, a reaction ("Yeah", "Great", "Are you sure?") never starts a run: it goes on with one that ended short, else is said as nothing waiting', async () => {
     const { nav } = apiMain();
     const next = vi.fn(async () => ({ call: { tool: 'fail', args: { why: "I can't find it yet." } } }));
-    const loop = createStepLoop({ nav, next, api: true });
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+    const loop = createStepLoop({ nav, next });
+    const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop });
     for (const goal of ['Yeah', 'Great', 'Are you sure']) expect(await tasks.operateNow({ goal, app: '' })).toBe('Nothing is waiting on that. Answer in a few words.');
     expect(next).not.toHaveBeenCalled();
     expect(await tasks.operateNow({ goal: 'find the budget message', app: '' })).toBe("I can't find it yet.");
@@ -1297,7 +971,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       { call: { tool: 'note', args: { text: 'signups up 15 since yesterday' } }, by: 'planning' },
       { call: { tool: 'answer', args: { text: 'Today 155 signups, yesterday 140: up 15.' } }, by: 'planning' },
     ];
-    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true, decider: 'simple' });
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }) });
     expect(await loop.run("today's report vs yesterday's")).toBe('Today 155 signups, yesterday 140: up 15.');
     expect(ran).toEqual(['read']);
     expect(bodies[1].history[0].result).toMatchObject({ items, dividers: ['Yesterday', 'Today'], reached: 'divider' });
@@ -1313,19 +987,15 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     expect(JSON.stringify(out).length).toBeLessThan(HISTORY_READ_CHARS + 2000);
   });
 
-  it("smoke test 2, simple mode: \"Yes, if you scroll down\" keeps the question asked as the goal, with itself as the correction; with the flag off it is a goal as before", async () => {
-    for (const decider of ['simple', '']) {
-      const { nav } = apiMain();
-      const next = vi.fn(async () => ({ call: { tool: 'fail', args: { why: 'x' } } }));
-      const loop = createStepLoop({ nav, next, api: true, decider });
-      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
-      tasks.noteRequest("Tell me everything about today's performance compared to yesterday");
-      tasks.noteRequest('Yes, if you scroll down');
-      await tasks.operateNow({ goal: 'Yes, if you scroll down', app: '' });
-      expect(next.mock.calls[0][0]).toMatchObject(decider
-        ? { goal: "Tell me everything about today's performance compared to yesterday", corrections: ['Yes, if you scroll down'] }
-        : { goal: 'Yes, if you scroll down', corrections: [] });
-    }
+  it("smoke test 2: \"Yes, if you scroll down\" keeps the question asked as the goal, with itself as the correction", async () => {
+    const { nav } = apiMain();
+    const next = vi.fn(async () => ({ call: { tool: 'fail', args: { why: 'x' } } }));
+    const loop = createStepLoop({ nav, next });
+    const tasks = createComputerTasks({ nav, openApp: vi.fn(), tell: vi.fn(() => true), stepLoop: loop });
+    tasks.noteRequest("Tell me everything about today's performance compared to yesterday");
+    tasks.noteRequest('Yes, if you scroll down');
+    await tasks.operateNow({ goal: 'Yes, if you scroll down', app: '' });
+    expect(next.mock.calls[0][0]).toMatchObject({ goal: "Tell me everything about today's performance compared to yesterday", corrections: ['Yes, if you scroll down'] });
   });
 
   it('a map the server holds goes by its digest; on map_resend it goes whole, once', async () => {
@@ -1338,7 +1008,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       { call: { tool: 'done', args: { evidence: 'scroll:S1', say: 'Scrolled.' } } },
     ];
     const next = vi.fn(async (body) => { sent.push(structuredClone(body.map)); return replies.shift(); });
-    expect(await createStepLoop({ nav, next, api: true }).run('scroll down twice')).toBe('Scrolled.');
+    expect(await createStepLoop({ nav, next }).run('scroll down twice')).toBe('Scrolled.');
     expect(sent).toEqual([map, { digest: 'd' }, map, { digest: 'd' }]);
   });
 
@@ -1348,7 +1018,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       { call: { tool: 'click', args: { element: 'E2' } }, by: 'decisions' },
       { call: { tool: 'done', args: { evidence: 'value:E9', say: 'The cell says 42.' } }, by: 'decisions' },
     ];
-    const line = await createStepLoop({ nav, next: vi.fn(async () => replies.shift()), api: true }).run('put 42 in B6');
+    const line = await createStepLoop({ nav, next: vi.fn(async () => replies.shift()) }).run('put 42 in B6');
     expect(line).toBe("I did those steps, but I can't see that it's done. click done.");
     expect(evidenceMoved('title', [{ call: { tool: 'click' }, result: { changes: { title: ['a', 'b'] } } }])).toBe(true);
     expect(evidenceMoved('value:E4', [{ call: { tool: 'type' }, result: { changes: { value: { ref: 'E5' } } } }])).toBe(false);
@@ -1366,7 +1036,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     const { nav } = apiMain();
     const bodies = [];
     const replies = [{ call: { tool: 'ask', args: { question: 'Square or Exponential?', options: ['Square', 'Exponential'] } } }, { call: { tool: 'fail', args: { why: 'x' } } }];
-    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true });
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }) });
     await loop.run('pick the function');
     await loop.answer('the exponential one');
     expect(bodies[1].history[0].result).toMatchObject({ answer: 'Exponential', said: 'the exponential one' });

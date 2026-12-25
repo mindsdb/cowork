@@ -54,9 +54,10 @@ export default function OnboardingItem({ step, done, onStart }: OnboardingItemPr
           {title}
         </span>
         {/* Collapsible description: the 0fr→1fr grid row animates height
-            open/closed without hard-coding a pixel value. */}
+            open/closed without hard-coding a pixel value. No `min-h-0` on
+            the clipped span, as in OnboardingChecklist. */}
         <span className="onboarding-step-desc">
-          <span className="overflow-hidden min-h-0">
+          <span className="overflow-hidden">
             <span className="block text-sm leading-snug text-[var(--ink-3)] mt-0.5">
               {description}
             </span>
