@@ -26,11 +26,13 @@
  * page's Start anyway. Each bring writes one line to desktop.log naming what
  * it did.
  */
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { CoordinatorBringTrigger } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { onFactoryProjectPicked } from '../factoryProject';
+import { stopUnfinished } from '../inbox/agentControl';
+import type { InboxAgent } from '../inbox/inboxModel';
 import type { StartCatalog } from '../start/StartPicks';
 import { bringCoordinatorWithNoClick } from './coordinatorOnStart';
 
@@ -44,21 +46,28 @@ export interface CoordinatorOnEntryOptions {
   readonly projectId: string | null;
   /* The menus the coordinator's start card offers, as the Start box gets them. */
   readonly catalog: StartCatalog;
+  /* The agents of the Inbox's newest snapshot, or none before the first. */
+  readonly agents: readonly Pick<InboxAgent, 'session_id' | 'line_code'>[] | undefined;
 }
 
-export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog }: CoordinatorOnEntryOptions): void {
+export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, agents }: CoordinatorOnEntryOptions): void {
   const signedOut = useFactorySignedOut();
   const hosted = factoryLaunch.supportsHostedClaude();
   const active = ready && !signedOut && hosted;
   /* Each entry's number, and the last entry that brought a coordinator. */
   const entry = useRef({ seq: 0, brought: 0, active: false });
   const bringing = useRef<AbortController | null>(null);
+  const newestAgents = useRef(agents);
+  useLayoutEffect(() => { newestAgents.current = agents; }, [agents]);
 
   const bring = useEffectEvent((trigger: CoordinatorBringTrigger, target: string) => {
     bringing.current?.abort();
     const controller = new AbortController();
     bringing.current = controller;
-    void bringCoordinatorWithNoClick(target, storeKey, catalog, controller.signal, () => entry.current.active).then(bring => {
+    void bringCoordinatorWithNoClick(target, storeKey, catalog, controller.signal, {
+      stillHere: () => entry.current.active,
+      stopUnfinished: sessionId => newestAgents.current?.some(agent => agent.session_id === sessionId && stopUnfinished(agent)) ?? false,
+    }).then(bring => {
       factoryLaunch.logCoordinatorBring?.({ trigger, projectId: target, bring });
     }).catch(() => {});
   });

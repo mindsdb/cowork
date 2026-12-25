@@ -363,6 +363,14 @@ export type NoClickBring = CoordinatorStep['kind'] | NoClickSkip | 'own_sign_in'
 const ENDING_WAIT_MS = 70_000;
 const ENDING_READ_MS = 1_000;
 
+/* What a bring with no click asks the window that sent it. */
+export interface NoClickWindow {
+  /* False once the user left Factory. */
+  readonly stillHere: () => boolean;
+  /* Whether the agent's row shows a pause or a Stop that hasn't finished. */
+  readonly stopUnfinished: (sessionId: string) => boolean;
+}
+
 interface NoClickResult {
   /* `ending`: the coordinator is on its way to Stopped, so the bring reads
      it again. */
@@ -377,11 +385,14 @@ const resumedFailures = new Set<string>();
 const DROPPED: NoClickResult = { did: 'dropped', outcome: 'dropped' };
 
 async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog: StartCatalog,
-  signal: AbortSignal): Promise<NoClickResult> {
+  signal: AbortSignal, stopUnfinished: NoClickWindow['stopUnfinished']): Promise<NoClickResult> {
   const read = await readCoordinatorOnStart(projectId, signal).catch(() => null);
   if (signal.aborted) return DROPPED;
   const step = noClickStep(read, resumedFailures);
-  if (step === 'running' && read?.coordinator?.state === 'stopping') return { did: 'ending', outcome: 'dropped' };
+  /* A Stop that still cuts the turn shows on the row alone: the read says
+     `working` until the turn ends. */
+  const running = step === 'running' ? read?.coordinator : null;
+  if (running && (running.state === 'stopping' || stopUnfinished(running.session_id))) return { did: 'ending', outcome: 'dropped' };
   if (typeof step === 'string') return { did: step, outcome: step === 'running' ? 'running' : 'dropped' };
   let freshPick: FactoryStartPick | undefined;
   if (step.kind === 'start') {
@@ -416,10 +427,10 @@ async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog
    `stillHere` says the user left Factory, and after ENDING_WAIT_MS, as when
    a paused coordinator still works on its turn. */
 export async function bringCoordinatorWithNoClick(projectId: string, storeKey: string, catalog: StartCatalog,
-  signal: AbortSignal, stillHere = () => true): Promise<NoClickBring> {
+  signal: AbortSignal, { stillHere, stopUnfinished }: NoClickWindow = { stillHere: () => true, stopUnfinished: () => false }): Promise<NoClickBring> {
   const until = Date.now() + ENDING_WAIT_MS;
   while (true) {
-    const { did } = await oneBring<NoClickResult>(projectId, () => bringOnceWithNoClick(projectId, storeKey, catalog, signal),
+    const { did } = await oneBring<NoClickResult>(projectId, () => bringOnceWithNoClick(projectId, storeKey, catalog, signal, stopUnfinished),
       result => result.outcome, joined => joined === 'dropped', joined => ({ did: 'joined', outcome: joined }));
     if (did !== 'ending') return did;
     if (Date.now() >= until) return 'running';

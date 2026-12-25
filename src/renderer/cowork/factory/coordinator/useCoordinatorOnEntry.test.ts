@@ -41,7 +41,7 @@ let reads: Record<string, { coordinator: FactoryCoordinatorSession | null; lifec
 
 function render(initial: Partial<CoordinatorOnEntryOptions> = {}) {
   const base: CoordinatorOnEntryOptions = {
-    storeKey: STORE, ready: false, projectId: ALPHA, catalog: {},
+    storeKey: STORE, ready: false, projectId: ALPHA, catalog: {}, agents: undefined,
   };
   const hook = renderHook((options: CoordinatorOnEntryOptions) => useCoordinatorOnEntry(options), { initialProps: { ...base, ...initial } });
   let current = { ...base, ...initial };
@@ -185,6 +185,30 @@ describe('entering Factory', () => {
       await seconds(1);
       expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(ending.session_id, { launchSeq: 7, harness: 'claude_code' });
       expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'resume' });
+    });
+
+    it('waits while a Stop still cuts its turn, which its row shows and its read does not', async () => {
+      const working = coordinator('working');
+      const row = (line_code: 'stopping_now' | 'stopped' | 'working') => [{ session_id: working.session_id, line_code }];
+      reads[ALPHA] = { coordinator: working };
+      const { update } = render({ ready: true, agents: row('stopping_now') });
+      await seconds(3);
+      expect(host.logCoordinatorBring).not.toHaveBeenCalled();
+      reads[ALPHA] = { coordinator: { ...working, state: 'stopping' } };
+      await seconds(2);
+      reads[ALPHA] = { coordinator: { ...working, state: 'stopped' } };
+      update({ agents: row('stopped') });
+      await seconds(1);
+      expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'resume' });
+      /* With no Stop under way, or one of another agent alone, a working coordinator needs nothing. */
+      for (const agents of [row('working'), [{ session_id: 'another', line_code: 'stopping_now' as const }]]) {
+        reads[ALPHA] = { coordinator: working };
+        host.logCoordinatorBring.mockClear();
+        update({ ready: false });
+        update({ ready: true, agents });
+        await seconds(0);
+        expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'running' });
+      }
     });
 
     it('leaves it once the user left Factory, and once the user picked another project', async () => {
