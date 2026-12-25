@@ -140,8 +140,10 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
         }}
       >
         {/* `inert` when collapsed keeps the hidden steps out of tab order
-            and the accessibility tree — height/opacity alone don't. */}
-        <div className="overflow-hidden min-h-0" inert={collapsed || undefined}>
+            and the accessibility tree — height/opacity alone don't.
+            No `min-h-0`: `overflow-hidden` already lets the row reach 0, and
+            with both, Safari keeps the height from the narrow sidebar. */}
+        <div className="overflow-hidden" inert={collapsed || undefined}>
           {progress}
           <div className="flex flex-col">
             {steps.map((step) => (
