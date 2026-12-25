@@ -545,6 +545,8 @@ ins.factory-ask__linear-changed { border-left-color: var(--success); background:
 .factory-ask__linear-mark { display: block; font-size: 11px; font-weight: 600; }
 .factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
 .factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+/* Keep the agent's failure count amber under the dark theme's general strong rule. */
+.factory-ask__quiet .factory-ask__test-failure { color: var(--warning-text); font-weight: 500; }
 .factory-ask__pr-body,
 .factory-ask__quiet,
 .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }

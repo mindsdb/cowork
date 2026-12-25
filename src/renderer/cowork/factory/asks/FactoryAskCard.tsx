@@ -1595,7 +1595,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
                 titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
               : <LinearWritePreview write={linear} label={linearHeading} workItem={workItem} />)}
             {open && linear?.kind === 'ticket' && <p className="factory-ask__quiet">{t('asks.linear.waits')}</p>}
-            {draftPr && <DraftPrLines draft={draftPr} />}
+            {draftPr && <DraftPrLines draft={draftPr} open={open} />}
             {repositoryReason && <p className="factory-ask__quiet">{repositoryReason}</p>}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {pageQuestion && <p className="factory-ask__finding-source">{sourceLine()}</p>}
@@ -1781,8 +1781,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone} title={answer.text}>{answer.text}</span>;
     const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
     /* Why an allowed draft PR didn't finish. The row keeps the reason's line
-       breaks and shows its first lines, and Details shows it in full in
-       place of the PR's last line (DraftPrLines), so its footer leaves it out. */
+       breaks and shows its first lines. Details shows it in full after
+       the test report (DraftPrLines), so its footer leaves it out. */
     const failed = draftPr?.failure ? <p className="factory-answer__note factory-answer__note--reason">
       <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
@@ -2065,8 +2065,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      the wrapper, which only catches them. A closed Anton card (answered,
      answered in its chat, or withdrawn) takes the closed row's neutral frame,
      so it never reads as a question that still waits. A draft PR card draws
-     no who-line while it is open, as the D-DraftPR board draws it: its agent
-     line names who asks. In an Auto work item it draws the line too, for its
+     no who-line while it is open. A supplied test report names the agent
+     that asked. In an Auto work item the card draws the line too, for its
      tag, as the Auto line board draws it. A Linear card always draws the
      line, since any agent on the work item may ask and nothing else on the
      card names it. Neither card folds, and their line is plain text. */

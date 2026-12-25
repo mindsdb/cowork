@@ -562,6 +562,13 @@
       "gone": "Questo elemento di lavoro non esiste più.",
       "stepDue": "{agent} ha ancora un passo che devi approvare."
     },
+    "deniedDraft": {
+      "title": "Bozza di PR rifiutata. Nessuna modifica è stata inviata.",
+      "revise": "Rimanda indietro con una nota",
+      "review": "Rivedi senza PR",
+      "local": "Le modifiche locali verranno esaminate senza una PR.",
+      "changed": "La richiesta di bozza di PR è cambiata. Controlla l’ultima richiesta."
+    },
     "start": {
       "label": "Agente successivo",
       "lineSignedOffPr": "{agent} ha aperto la PR #{number} e l’hai approvata. Avvia {next} quando sei pronto.",

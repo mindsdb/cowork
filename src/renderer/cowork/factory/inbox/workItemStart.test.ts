@@ -29,6 +29,17 @@ describe('startNextAgent', () => {
     expect(await startNextAgent(ID, 'review', true, signal)).toEqual({ kind: 'ask', ask_id: 'ask-2', opened: false });
   });
 
+  it('sends a note to Debug only with the denied draft opening that the user saw', async () => {
+    const denial = { ask_id: 'draft-5', opened_seq: 42, note: 'Recheck the failure.' };
+    expect(await startNextAgent(ID, 'debug', false, signal, denial)).toEqual({ kind: 'reconnecting' });
+    expect(authFetch).not.toHaveBeenCalled();
+    answer(201, { ask_id: 'redo' });
+    expect(await startNextAgent(ID, 'debug', true, signal, denial)).toEqual({ kind: 'ask', ask_id: 'redo', opened: true });
+    const [url, init] = vi.mocked(authFetch).mock.lastCall!;
+    expect(url).toBe(ROUTE + '/next-agent');
+    expect(JSON.parse(String(init?.body))).toEqual({ flow_agent: 'debug', denied_draft_pr: denial });
+  });
+
   it('answers the blocking ask on ask_open, and each other refusal by its code', async () => {
     answer(409, { error: 'ask_open', ask_id: 'ask-9' });
     expect(await startNextAgent(ID, 'review', true, signal)).toEqual({ kind: 'ask_open', ask_id: 'ask-9' });

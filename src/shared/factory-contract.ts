@@ -602,6 +602,11 @@ export interface DraftPrFailure {
   reason: string;
 }
 
+/* The requesting agent's report for this repository. Older asks have none. */
+export type DraftPrTestResult =
+  | { status: 'passed' | 'not_run' }
+  | { status: 'failed'; failed_count: number };
+
 /* Mirrored as DraftPr in cowork-server's cowork/factory/ask_records.py. A
    draft PR ask's push and PR: Allow once pushes `head` to `repo`
    (owner/name) and opens a draft PR into `base` whose title is `title` and
@@ -619,6 +624,7 @@ export interface DraftPr {
   body: string;
   merge_after: string[];
   agent: DraftPrAgent;
+  test_result?: DraftPrTestResult;
   /* The Depends-On lines the sidecar adds after `body`, after a blank line
      when `body` isn't empty. Missing when it adds none. */
   published_body_tail?: string;
@@ -640,19 +646,34 @@ function readDraftPrFailure(value: unknown): DraftPrFailure | null {
   return typeof reason === 'string' ? { missing: isOneOf(DRAFT_PR_MISSING, missing) ? missing : null, reason } : null;
 }
 
+function readTestResult(value: unknown): DraftPrTestResult | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const { status, failed_count } = value as Record<string, unknown>;
+  const fields = Object.keys(value).length;
+  if ((status === 'passed' || status === 'not_run') && fields === 1) return { status };
+  if (status === 'failed' && fields === 2 && typeof failed_count === 'number'
+    && Number.isSafeInteger(failed_count) && failed_count > 0) return { status, failed_count };
+  return null;
+}
+
 /* `value` as a draft PR, or null when it has another shape. The sidecar's
    model takes any string in each text field, defaults `merge_after` to an
    empty list, and leaves `published_body_tail` off when it is empty and
    `failure` off until an allow didn't finish. */
 export function readDraftPr(value: unknown): DraftPr | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed } = value as Record<string, unknown>;
+  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed, test_result: report } = value as Record<string, unknown>;
   if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string' || typeof title !== 'string'
     || typeof body !== 'string' || !isOneOf(DRAFT_PR_AGENTS, agent)
     || !Array.isArray(mergeAfter) || !mergeAfter.every((pr: unknown): pr is string => typeof pr === 'string')
     || (tail !== undefined && typeof tail !== 'string')) return null;
   const failure = readDraftPrFailure(failed);
-  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}), ...(failure && { failure }) };
+  const test_result = readTestResult(report);
+  if (report != null && !test_result) return null;
+  return {
+    repo, head, base, title, body, merge_after: mergeAfter, agent,
+    ...(test_result && { test_result }), ...(tail && { published_body_tail: tail }), ...(failure && { failure }),
+  };
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -4106,8 +4127,24 @@ export interface WorkItemEventsPage {
    and an unknown work item 404 `work_item_not_found`. */
 export const WORK_ITEM_NEXT_AGENT_PATH = `${FACTORY_WORK_ITEMS_PATH}/{work_item_id}/next-agent` as const;
 
+/* A settled Deny on the current writer. Echo the opening the user saw so
+   that an action cannot silently apply to a later retry. */
+export interface DeniedDraftPr {
+  readonly session_id: string;
+  readonly ask_id: string;
+  readonly opened_seq: number;
+}
+
+export interface DeniedDraftPrRequest {
+  readonly ask_id: string;
+  readonly opened_seq: number;
+  /* Required for another attempt by the writer, absent for Review. */
+  readonly note?: string;
+}
+
 export interface NextAgentRequest {
   readonly flow_agent: FlowAgent;
+  readonly denied_draft_pr?: DeniedDraftPrRequest;
 }
 
 export interface NextAgentReceipt {

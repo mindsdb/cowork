@@ -24,7 +24,7 @@
  * finished work and stuck work never read the same. An earlier attempt whose
  * work a later one did again is Stopped: its own work was never accepted.
  */
-import type { FlowAgent } from '../../../../shared/factory-contract';
+import { HOSTED_HARNESSES, isOneOf, type FlowAgent } from '../../../../shared/factory-contract';
 import type { StatusTone } from '../../components/collection/StatusDot';
 import { agentPart, buildsAPart, newestAgentOfStep, workItemAgents } from '../../../../shared/factory-worktree';
 import { holdsAgent, isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
@@ -214,7 +214,14 @@ export function agentPlace(snapshot: InboxSnapshot | null | undefined, agent: Pi
     agents, or null for one the snapshot doesn't list; `asks` are the
     snapshot's open asks. */
 export function agentWork(agent: InboxAgent, place: AgentPlace | null, asks: readonly FactoryAsk[]): AgentWork {
-  if (needsUser(agent, asks)) return 'needs_you';
+  /* A hosted agent can pause or stop with its sign-off still open. Keep
+     that ask on the stage and in the Inbox, but let the agent's row show
+     Stop or Resume unless another ask holds it. */
+  const stopped = agent.state === 'stopped' && (agent.line_code === 'stopped'
+    || agent.line_code === 'stopped_wrote_note' || agent.line_code === 'stopped_no_note');
+  const signOff = (agent.state === 'stopping' || stopped) && isOneOf(HOSTED_HARNESSES, agent.harness)
+    ? signOffAsk(asks, agent) : undefined;
+  if (needsUser(agent, signOff ? asks.filter(ask => ask !== signOff) : asks)) return 'needs_you';
   if (agentWorks(agent)) return 'working';
   /* A signed-off agent that failed or was interrupted later says so on its
      own row. One that a Stop ended reads Done still, since its work is, as

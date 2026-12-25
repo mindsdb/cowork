@@ -516,7 +516,13 @@
     "draftPr": {
       "question": "{head} pushen und auf {repo} einen PR-Entwurf nach {base} öffnen?",
       "mergesAfter": "Wird nach {prs} gemergt",
-      "agentLine": "{agent} hat seine Aufgaben abgeschlossen, und die Tests bestehen. Nichts erreicht GitHub, bevor Sie es erlauben.",
+      "tests": {
+        "unreported": "Es wurde kein Testlauf gemeldet.",
+        "passed": "Laut „{agent}“ waren die Tests erfolgreich.",
+        "not_run": "Laut „{agent}“ wurden keine Tests ausgeführt.",
+        "failed": "Laut „{agent}“ {count, plural, one {ist # Test fehlgeschlagen} other {sind # Tests fehlgeschlagen}}."
+      },
+      "waits": "Nichts erreicht GitHub, bevor Sie es erlauben.",
       "failed": {
         "connection": "Kein PR geöffnet: {repo} hat keine GitHub-Verbindung. Wählen Sie in den Projekteinstellungen eine aus.",
         "sign_in": "Kein PR geöffnet: GitHub akzeptiert die GitHub-Verbindung dieses Projekts nicht mehr. Verbinden Sie GitHub unter „{page}“ erneut.",

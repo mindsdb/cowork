@@ -215,6 +215,32 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     expect(h.calls).toEqual([]);
   });
 
+  it('shows a confirmed idle turn before the five-second poll without sending another key', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    await vi.advanceTimersByTimeAsync(500);
+    h.read('idle');
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'stopped']);
+    expect(h.claudeRow).toHaveBeenLastCalledWith(id, true);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'stopped']);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('keeps the early status check out of the two busy reads needed for Force Stop', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    h.read('busy');
+    await vi.advanceTimersByTimeAsync(3_000);
+    h.read('busy');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    h.read('busy');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'force_offered']);
+  });
+
   it('writes one Esc across repeated clicks, counts two distinct busy reads, and timestamps the confirming idle read', async () => {
     const h = harness();
     await h.stops.stopNow(id, false);

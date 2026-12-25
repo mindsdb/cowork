@@ -21,7 +21,7 @@ import {
   ASK_ID_MAX_CHARS, FACTORY_STATE_INCLUDES, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
   CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type StageStepDefinition, type StartHarness,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type ClaudeTrustWaitFolder, type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
+  type ClaudeTrustWaitFolder, type CloseHandoff, type DeniedDraftPr, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
@@ -311,6 +311,7 @@ export interface InboxWorkItem extends Omit<WorkItem, 'repositories'> {
      earlier Plan's draft left it, and whether Build waits for its Linear
      ticket; null off Plan and before that Sign off. */
   start_sign_off: StartSignOff | null;
+  denied_draft_pr?: DeniedDraftPr | null;
   /* Absent on older sidecars. Only an eligible Plan or Build hand-off carries a reference. */
   close_handoff?: CloseHandoff | null;
   /* True while a Start's go waits for its launch, or a Sign off's line waits
@@ -636,6 +637,7 @@ function workItem(value: unknown): InboxWorkItem {
   return {
     ...(row as unknown as WorkItem), repositories, changed_seq: changed, takes_linear_ticket: boolean(row.takes_linear_ticket),
     start_sign_off: startSignOff(row.start_sign_off),
+    ...(row.denied_draft_pr != null && { denied_draft_pr: deniedDraftPr(row.denied_draft_pr) }),
     ...(row.close_handoff != null && { close_handoff: readCloseHandoff(row.close_handoff) }),
     /* A sidecar from before `handoff_under_way` sends none, which reads as no
        hand-off under way. */
@@ -643,6 +645,15 @@ function workItem(value: unknown): InboxWorkItem {
     done_stage_session: optionalText(row.done_stage_session),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
+}
+
+function deniedDraftPr(value: unknown): DeniedDraftPr {
+  const row = record(value);
+  const opened_seq = count(row.opened_seq);
+  const ask_id = text(row.ask_id);
+  const session_id = text(row.session_id);
+  if (!opened_seq || !ask_id || !session_id) throw new MalformedBody();
+  return { session_id, ask_id, opened_seq };
 }
 
 /** Read the hand-off reference from the snapshot or from a saved Close. */

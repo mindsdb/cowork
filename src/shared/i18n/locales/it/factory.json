@@ -516,7 +516,13 @@
     "draftPr": {
       "question": "Eseguire il push di {head} e aprire una bozza di PR su {repo} verso {base}?",
       "mergesAfter": "Viene unita dopo {prs}",
-      "agentLine": "{agent} ha completato le sue attività e i test passano. Nulla arriva su GitHub finché non lo consenti.",
+      "tests": {
+        "unreported": "Non è stata segnalata alcuna esecuzione dei test.",
+        "passed": "Secondo {agent}, i test sono stati superati.",
+        "not_run": "Secondo {agent}, non è stato eseguito alcun test.",
+        "failed": "Secondo {agent}, {count, plural, one {# test non è riuscito} other {# test non sono riusciti}}."
+      },
+      "waits": "Nulla arriva su GitHub finché non lo consenti.",
       "failed": {
         "connection": "Nessuna PR aperta: {repo} non ha alcuna connessione GitHub. Scegline una nelle Impostazioni del progetto.",
         "sign_in": "Nessuna PR aperta: GitHub non accetta più la connessione GitHub di questo progetto. Riconnetti GitHub in {page}.",
