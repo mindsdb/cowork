@@ -177411,6 +177411,108 @@
       "text": "15374cedc773"
     }
   },
+  "factory:startBox.unlinkedTickets.could_not_check": {
+    "de": {
+      "from": "823e344d5a0c",
+      "text": "7d671047b314"
+    },
+    "es": {
+      "from": "823e344d5a0c",
+      "text": "858a91d1847f"
+    },
+    "fr": {
+      "from": "823e344d5a0c",
+      "text": "962ca223b67b"
+    },
+    "it": {
+      "from": "823e344d5a0c",
+      "text": "85a1041613d8"
+    },
+    "ja": {
+      "from": "823e344d5a0c",
+      "text": "10e2cc524fae"
+    },
+    "ko": {
+      "from": "823e344d5a0c",
+      "text": "52c1ce56e624"
+    },
+    "pt-BR": {
+      "from": "823e344d5a0c",
+      "text": "0c1c57385202"
+    },
+    "zh-CN": {
+      "from": "823e344d5a0c",
+      "text": "81fd4e309f80"
+    }
+  },
+  "factory:startBox.unlinkedTickets.createAgain": {
+    "de": {
+      "from": "088621988117",
+      "text": "831d42561b8b"
+    },
+    "es": {
+      "from": "088621988117",
+      "text": "a647ebda278a"
+    },
+    "fr": {
+      "from": "088621988117",
+      "text": "9276d0fee72f"
+    },
+    "it": {
+      "from": "088621988117",
+      "text": "20073833435c"
+    },
+    "ja": {
+      "from": "088621988117",
+      "text": "be09b351e2fc"
+    },
+    "ko": {
+      "from": "088621988117",
+      "text": "923f59f86360"
+    },
+    "pt-BR": {
+      "from": "088621988117",
+      "text": "ab2ce9efd5ae"
+    },
+    "zh-CN": {
+      "from": "088621988117",
+      "text": "1c8a9782bb6d"
+    }
+  },
+  "factory:startBox.unlinkedTickets.not_found": {
+    "de": {
+      "from": "e2c5b4713e2b",
+      "text": "da2249a86061"
+    },
+    "es": {
+      "from": "e2c5b4713e2b",
+      "text": "f2b4c7981836"
+    },
+    "fr": {
+      "from": "e2c5b4713e2b",
+      "text": "1889c3b81cb2"
+    },
+    "it": {
+      "from": "e2c5b4713e2b",
+      "text": "543fb1d2140f"
+    },
+    "ja": {
+      "from": "e2c5b4713e2b",
+      "text": "1be601734ab5"
+    },
+    "ko": {
+      "from": "e2c5b4713e2b",
+      "text": "80136712317e"
+    },
+    "pt-BR": {
+      "from": "e2c5b4713e2b",
+      "text": "b063a547446c"
+    },
+    "zh-CN": {
+      "from": "e2c5b4713e2b",
+      "text": "c713fde25dbd"
+    }
+  },
   "factory:startBox.unsupported": {
     "de": {
       "from": "983b96ec00df",

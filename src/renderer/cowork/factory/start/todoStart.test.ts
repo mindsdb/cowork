@@ -81,6 +81,8 @@ describe('todoStartRequest', () => {
       shown_mode: 'auto',
     });
     expect(request).not.toHaveProperty('repositories');
+    /* Without the field, the sidecar refuses no to-do for a ticket id its note names. */
+    expect(request).not.toHaveProperty('shown_ticket_refs');
   });
 
   it('sends the title for a to-do with no note page or an emptied note', () => {

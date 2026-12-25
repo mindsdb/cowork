@@ -286,6 +286,11 @@
       "pr_head_in_fork": "La rama de este PR está en un fork. Corregir mi PR solo hace push a una rama del repositorio de {project}.",
       "pr_not_yours": "Este PR es de otra persona: usa Revisión de PR."
     },
+    "unlinkedTickets": {
+      "not_found": "No se encontró {ref} en el equipo de Linear de este proyecto.",
+      "could_not_check": "Cowork no pudo comprobar {ref}.",
+      "createAgain": "{count, plural, one {Vuelve a hacer clic en Crear para continuar sin vincularlo.} other {Vuelve a hacer clic en Crear para continuar sin vincularlos.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "No se puede guardar la nota de este pendiente: el archivo de la página es un enlace simbólico.",
       "page_file_unreadable": "No se puede guardar la nota de este pendiente: Cowork no puede leer el archivo de la página.",

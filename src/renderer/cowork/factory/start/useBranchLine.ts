@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/factory-branch';
 import type { FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { factoryLaunch } from '../../../platform/host';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 
 /* How long an edit of the name rests before the ask checks it. */
 export const BRANCH_CHECK_DEBOUNCE_MS = 400;
@@ -48,8 +49,9 @@ export interface BranchLine {
  * The branch line's state on a next-agent ask for Build or Debug, or for Fix
  * my PR's Review, which takes the PR's branch (makesBranch). The ask
  * checks the name when it opens, when a Project changes, when the window
- * comes back into focus (unless a check still runs), after each edit has
- * rested for BRANCH_CHECK_DEBOUNCE_MS, and after each Start the branch route
+ * comes back into focus (unless a check still runs), when the work item's
+ * title changes while the user has typed no name, since the proposed name
+ * comes from the title, after each edit has rested for BRANCH_CHECK_DEBOUNCE_MS, and after each Start the branch route
  * refused, as that Start may have made the branch in some repositories. An
  * edit that rests while a check runs waits for it, so checks never stack in
  * the sidecar. A check answers only the name it asked about, so an answer for
@@ -79,7 +81,11 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
   /* An edit rested while a check ran: check again once it answers. */
   const queued = useRef(false);
   const requested = typed === null ? null : typed.trim();
-  const key = JSON.stringify([workItemId ?? null, flowAgent, kind, requested]);
+  const inboxSnapshot = useInboxSnapshot();
+  const title = inboxSnapshot?.work_items.find(item => item.id === workItemId)?.title ?? null;
+  /* A name proposed for an older title answers another key, so it neither
+     shows nor goes with a Start. */
+  const key = JSON.stringify([workItemId ?? null, flowAgent, kind, requested, typed === null ? title : null]);
   /* The key the last render committed, which a refusal that lands after an
      await reads: the Start box's work item exists only once its click's
      create answered, so the line the click began with named none. */

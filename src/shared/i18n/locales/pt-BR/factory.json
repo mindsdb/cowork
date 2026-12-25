@@ -286,6 +286,11 @@
       "pr_head_in_fork": "A branch deste PR está em um fork. Corrigir meu PR só faz push para uma branch no repositório de {project}.",
       "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
     },
+    "unlinkedTickets": {
+      "not_found": "{ref} não foi encontrado na equipe do Linear deste projeto.",
+      "could_not_check": "O Cowork não conseguiu verificar {ref}.",
+      "createAgain": "{count, plural, one {Clique em Criar novamente para continuar sem vinculá-lo.} other {Clique em Criar novamente para continuar sem vinculá-los.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "Não é possível salvar a nota deste afazer: o arquivo da página é um link simbólico.",
       "page_file_unreadable": "Não é possível salvar a nota deste afazer: o Cowork não consegue ler o arquivo da página.",

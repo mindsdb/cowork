@@ -286,6 +286,11 @@
       "pr_head_in_fork": "此 PR 的分支在复刻仓库中。“修复我的 PR”只推送到 {project} 仓库中的分支。",
       "pr_not_yours": "此 PR 属于其他人：请使用 PR 审查。"
     },
+    "unlinkedTickets": {
+      "not_found": "在此项目的 Linear 团队中未找到 {ref}。",
+      "could_not_check": "Cowork 无法检查 {ref}。",
+      "createAgain": "{count, plural, other {再次点击“创建”，即可在不关联的情况下继续。}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "无法保存此待办事项的笔记：页面的文件是符号链接。",
       "page_file_unreadable": "无法保存此待办事项的笔记：Cowork 无法读取页面的文件。",

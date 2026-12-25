@@ -350,6 +350,11 @@
       "pr_head_in_fork": "このPRのブランチはフォークにあります。「自分のPRを修正」は {project} のリポジトリ内のブランチにのみプッシュします。",
       "pr_not_yours": "このPRは他の人のものです。PRレビューを使ってください。"
     },
+    "unlinkedTickets": {
+      "not_found": "このプロジェクトの Linear チームに {ref} が見つかりませんでした。",
+      "could_not_check": "Coworkは {ref} を確認できませんでした。",
+      "createAgain": "{count, plural, other {リンクせずに続けるには、もう一度「作成」をクリックしてください。}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "このToDoのメモを保存できません（ページのファイルがシンボリックリンクです）。",
       "page_file_unreadable": "このToDoのメモを保存できません（Coworkがページのファイルを読み込めません）。",

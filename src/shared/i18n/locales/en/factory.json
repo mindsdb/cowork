@@ -286,6 +286,11 @@
       "pr_head_in_fork": "This PR’s branch is in a fork. Fix my PR pushes only to a branch in {project}’s repository.",
       "pr_not_yours": "This PR is someone else’s: use PR review."
     },
+    "unlinkedTickets": {
+      "not_found": "{ref} wasn’t found in this project’s Linear team.",
+      "could_not_check": "Cowork couldn’t check {ref}.",
+      "createAgain": "{count, plural, one {Click Create again to continue without linking it.} other {Click Create again to continue without linking them.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "This to-do’s note can’t be saved: the page’s file is a link.",
       "page_file_unreadable": "This to-do’s note can’t be saved: Cowork can’t read the page’s file.",
