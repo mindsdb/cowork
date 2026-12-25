@@ -1,0 +1,458 @@
+{
+ "version": "step-macros.12",
+ "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick. step-macros.4 adds widget_set: a control inside our widget page set to a value. step-macros.5 adds set_value count (zoom in twice: step up, count 2) and makes drag's what optional (absent = the selection). step-macros.6 adds widget_click of (bar|legend|row|button) and look target (dialog|last_object|last_message|results), both optional. step-macros.7 adds type_text submit (Return after typing: run a terminal command, put a value in a cell, go to a cell from the Name box), optional. step-macros.8 adds click of event and click when (now|today), both optional: a calendar event by its name, and which of its showings. step-macros.9 adds browse new_tab (open a new tab first, then the address), optional. step-macros.10 adds type_text and replace_text compose: words that describe the text instead of being it (\"tell her I'm running late\", \"write a nice reply thanking her\") come as compose with no text; the client says it is writing, gets the text from /voice/consult kind \"compose\" (the person's model) and types that. type_text text is absent only with compose. step-macros.11 adds context.pointed ({name, role, app}: the control under the pointer, sent when the words point) and confirm action create (with what and label: \"Create <what>?\", then the label pressed on yes), leave and send_invites, as the rules already ask them. step-macros.12 adds widget_minimize (to the dock, kept: \"minimize/hide/put away the widget\", never a close) and widget_restore (back from the dock; no title = the one minimized last), and context.widgets_minimized ([{title, status}], newest last).",
+ "pick_reply": {
+  "macro": "a name below, or one of the meta macros",
+  "params": "object per the macro's params",
+  "place": "{app?, window?, desktop?}: the scope said now (\"in Slack\", \"the other Chrome window\"); absent = memory",
+  "spelled": "string|null: letters said one by one, joined (\"M I N U R A\" -> \"MINURA\"); wins over the heard name",
+  "confidence": "0..1",
+  "alternatives": "[{macro, params}] up to 2, for a truly ambiguous instruction",
+  "rerun": "{macro, params}? on correct/yes/repeat when memory has last_macro or offer: the already-updated macro to run (correct{value:'MINURA'} -> search{text:'MINURA'})",
+  "by": "rule|model"
+ },
+ "macros": {
+  "app_open": {
+   "cat": "E1",
+   "params": {
+    "app": "string"
+   }
+  },
+  "window_pick": {
+   "cat": "E2",
+   "params": {
+    "app": "string?",
+    "title": "string?",
+    "which": "other|display:N|minimized?"
+   }
+  },
+  "go_back": {
+   "cat": "E3",
+   "params": {}
+  },
+  "desktop_switch": {
+   "cat": "E4",
+   "params": {
+    "n": "int?",
+    "dir": "left|right?"
+   }
+  },
+  "overview": {
+   "cat": "E4",
+   "params": {
+    "kind": "all_windows|app_windows|show_desktop"
+   }
+  },
+  "window_state": {
+   "cat": "E5",
+   "params": {
+    "state": "minimize|maximize|fullscreen|exit_fullscreen|restore"
+   }
+  },
+  "window_place": {
+   "cat": "E6",
+   "params": {
+    "where": "left|right|center|top|bottom|other_display|bigger|smaller"
+   }
+  },
+  "window_to_desktop": {
+   "cat": "E7",
+   "params": {
+    "n": "int?",
+    "all": "bool?"
+   }
+  },
+  "close": {
+   "cat": "E8",
+   "params": {
+    "what": "window|tab|app",
+    "app": "string?",
+    "title": "string? (the window or tab title)"
+   }
+  },
+  "scroll": {
+   "cat": "E9",
+   "params": {
+    "dir": "up|down|left|right",
+    "amount": "bit|page|top|bottom",
+    "area": "string?"
+   }
+  },
+  "scroll_find": {
+   "cat": "E10",
+   "params": {
+    "text": "string",
+    "dir": "up|down?"
+   }
+  },
+  "click": {
+   "cat": "E11-E14",
+   "params": {
+    "label": "string?",
+    "nth": "int? (1-based; -1 = last)",
+    "of": "string? (link|result|message|row|button|file|suggestion|bar|event)",
+    "there": "bool? (under the pointer)",
+    "button": "left|right|middle?",
+    "count": "1|2|3?",
+    "hover": "bool?",
+    "new_tab": "bool?",
+    "open": "bool? (open the item: a double click or Return)",
+    "when": "now|today? (an event's time: the one happening now, or today's)"
+   }
+  },
+  "type_text": {
+   "cat": "E15",
+   "params": {
+    "text": "string? (exact words; \"it\" = memory's last value; absent only with compose)",
+    "field": "string?",
+    "submit": "bool? (press Return after typing)",
+    "compose": "object? ({instruction, to?, kind?: message|email|reply, lang?}: the text to write, from /voice/consult kind compose)"
+   }
+  },
+  "replace_text": {
+   "cat": "E16",
+   "params": {
+    "text": "string? (absent = clear)",
+    "field": "string?",
+    "find": "string? (replace only this part of the field)",
+    "compose": "object? ({instruction, to?, kind?, lang?}: the draft rewritten, from /voice/consult kind compose)"
+   }
+  },
+  "edit_text": {
+   "cat": "E17",
+   "params": {
+    "op": "delete_word|delete_char|undo|redo|select_all|new_line|capitalize|select_word|move_cursor",
+    "count": "int? (repeat, default 1)",
+    "to": "line_end|line_start|doc_end|doc_start|word_left|word_right? (move_cursor)"
+   }
+  },
+  "submit": {
+   "cat": "E18",
+   "params": {}
+  },
+  "search": {
+   "cat": "E19",
+   "params": {
+    "text": "string",
+    "scope": "string? (direct_messages: the chat app's direct messages, opened before searching; absent = the app's own search)"
+   }
+  },
+  "open_place": {
+   "cat": "E20",
+   "params": {
+    "name": "string",
+    "kind": "dm|channel|group_dm|any?"
+   }
+  },
+  "press_keys": {
+   "cat": "E21",
+   "params": {
+    "combo": "string (\"escape\", \"tab\", \"down\", \"cmd+k\")",
+    "repeat": "int?"
+   }
+  },
+  "pick_option": {
+   "cat": "E22",
+   "params": {
+    "option": "string?",
+    "nth": "int?",
+    "menu": "string?"
+   }
+  },
+  "toggle": {
+   "cat": "E23",
+   "params": {
+    "label": "string",
+    "on": "bool? (absent = flip)"
+   }
+  },
+  "set_value": {
+   "cat": "E24",
+   "params": {
+    "label": "string?",
+    "value": "number?",
+    "step": "up|down?",
+    "unit": "percent?",
+    "count": "int? (with step: how many steps, default 1)"
+   }
+  },
+  "menu": {
+   "cat": "E25",
+   "params": {
+    "path": "string[]",
+    "settings": "bool?"
+   }
+  },
+  "tab": {
+   "cat": "E26",
+   "params": {
+    "op": "new|close|next|prev|index|reopen|title",
+    "index": "int?",
+    "title": "string?"
+   }
+  },
+  "browse": {
+   "cat": "E27",
+   "params": {
+    "op": "url|back|forward|refresh|open_link",
+    "url": "string?",
+    "new_tab": "bool? (open a new tab first: cmd+T)"
+   }
+  },
+  "find_on_page": {
+   "cat": "E28",
+   "params": {
+    "text": "string?",
+    "next": "bool?",
+    "dir": "next|previous?"
+   }
+  },
+  "list_rows": {
+   "cat": "E29",
+   "params": {
+    "op": "select|select_many|sort|expand|collapse",
+    "label": "string?",
+    "labels": "string[]?",
+    "column": "string?",
+    "order": "ascending|descending?",
+    "rows": "int[]? (select_many by row number)"
+   }
+  },
+  "drag": {
+   "cat": "E30",
+   "params": {
+    "what": "string? (absent = the selection or the last object)",
+    "to": "string",
+    "amount": "bit|some|lot? (a divider moved left or right: how far, from the words)"
+   }
+  },
+  "dialog": {
+   "cat": "E31",
+   "params": {
+    "button": "ok|cancel|dont_save|allow|replace|save"
+   }
+  },
+  "files": {
+   "cat": "E32",
+   "params": {
+    "op": "open_folder|open_file|new_folder",
+    "name": "string?"
+   }
+  },
+  "clipboard": {
+   "cat": "E33",
+   "params": {
+    "op": "copy|cut|paste|copy_link",
+    "into": "string? (paste: the field to paste in)",
+    "what": "string? (copy: the text on screen to copy)"
+   }
+  },
+  "system": {
+   "cat": "E34",
+   "params": {
+    "op": "volume_up|volume_down|volume_set|mute|unmute|dnd_on|dnd_off|screenshot|dismiss_notification",
+    "level": "int?"
+   }
+  },
+  "look": {
+   "cat": "E35",
+   "params": {
+    "question": "string?",
+    "target": "dialog|last_object|last_message|results? (what the question is about)"
+   }
+  },
+  "widget_show": {
+   "cat": "W",
+   "params": {
+    "title": "string?"
+   }
+  },
+  "widget_close": {
+   "cat": "W",
+   "params": {
+    "title": "string?",
+    "all": "bool?"
+   }
+  },
+  "widget_minimize": {
+   "cat": "W",
+   "params": {
+    "title": "string? (absent = the widget in view)"
+   }
+  },
+  "widget_restore": {
+   "cat": "W",
+   "params": {
+    "title": "string? (absent = the one minimized last)"
+   }
+  },
+  "widget_move": {
+   "cat": "W",
+   "params": {
+    "title": "string?",
+    "to": "here|desktop|all",
+    "desktop": "int?"
+   }
+  },
+  "widget_scroll": {
+   "cat": "W",
+   "params": {
+    "title": "string?",
+    "dir": "up|down",
+    "amount": "bit|page|top|bottom"
+   }
+  },
+  "widget_click": {
+   "cat": "W",
+   "params": {
+    "title": "string?",
+    "label": "string",
+    "of": "bar|legend|row|button?"
+   }
+  },
+  "widget_set": {
+   "cat": "W",
+   "params": {
+    "title": "string?",
+    "label": "string (the control: its label, or 'slider' when it is the only one)",
+    "value": "string|number"
+   }
+  },
+  "widget_change": {
+   "cat": "W",
+   "params": {
+    "title": "string?",
+    "change": "string",
+    "send": "bool? (false = only type it in the ask box)"
+   }
+  },
+  "confirm": {
+   "cat": "client",
+   "params": {
+    "action": "quit|close_window|send|delete_message|rename|trash|empty_trash|close_tab|create|leave|send_invites",
+    "target": "string?",
+    "to": "string?",
+    "text": "string?",
+    "app": "string?",
+    "window": "string?",
+    "reason": "string?",
+    "what": "string? (create: what is created, \"a new channel\")",
+    "label": "string? (create: the control pressed on yes)"
+   },
+   "means": "a destructive step asked first (rule 9); nothing destructive runs"
+  },
+  "refuse": {
+   "cat": "client",
+   "params": {
+    "reason": "secure_field|system_prompt"
+   },
+   "means": "never type secrets or answer system prompts"
+  },
+  "none": {
+   "cat": "E",
+   "params": {},
+   "means": "a fragment that isn't an instruction yet, or a filler after a finished action"
+  },
+  "open_view": {
+   "cat": "E",
+   "params": {
+    "view": "string",
+    "app": "string?"
+   },
+   "means": "an app's own view, e.g. Slack's Direct messages (\"messages\" while Slack is discussed)"
+  },
+  "context_menu": {
+   "cat": "E",
+   "params": {
+    "target": "string",
+    "item": "string"
+   },
+   "means": "right-click a thing and pick an item"
+  },
+  "name_lookup": {
+   "cat": "client",
+   "params": {
+    "heard": "string",
+    "prefix": "string?",
+    "app": "string?"
+   },
+   "means": "a heard name matching nothing visible or confirmed: open the switcher, type the first letter, read the suggestions, show the closest and ask in tandem"
+  }
+ },
+ "meta": {
+  "repeat": {
+   "params": {
+    "scale": "same|more|less"
+   },
+   "means": "again / one more / a bit more / less: the last macro, same target"
+  },
+  "undo": {
+   "params": {},
+   "means": "undo that / go back after an edit: the last macro's inverse"
+  },
+  "correct": {
+   "params": {
+    "value": "string?",
+    "wrong_target": "bool?"
+   },
+   "means": "no, it's M I N U R A (value) / wrong one (next candidate); replaces, never a new goal"
+  },
+  "recheck": {
+   "params": {},
+   "means": "you didn't type anything / you're looking right at it: re-read, say what is seen, rerun"
+  },
+  "stop": {
+   "params": {},
+   "means": "stop / wait / hold on"
+  },
+  "go_on": {
+   "params": {},
+   "means": "go on / continue after a stop"
+  },
+  "yes": {
+   "params": {},
+   "means": "okay / yes / sure after an offered step: run it"
+  },
+  "no": {
+   "params": {},
+   "means": "no after an either/or: ask for the name or a spelling; never a goal"
+  },
+  "scope": {
+   "params": {},
+   "means": "\"in Slack\" alone: sets the place only"
+  },
+  "ask": {
+   "params": {
+    "question": "string"
+   },
+   "means": "truly ambiguous: name both options"
+  },
+  "anton": {
+   "params": {
+    "request": "string"
+   },
+   "means": "not one step (multi-step work): handed to Anton, the only background work"
+  }
+ },
+ "request": {
+  "id": "case id (batch only)",
+  "say": "the utterance",
+  "context": {
+   "front_app": "string",
+   "place": "{app?, window?, desktop?}",
+   "screen_names": "[string] visible names (sidebar rows, switcher rows, buttons)",
+   "memory": {
+    "last_place": "{app, window?, desktop?}",
+    "last_object": "{kind, name?}",
+    "last_value": "string",
+    "candidates": "[string] best first",
+    "last_macro": "{macro, params}",
+    "offer": "{macro, params}",
+    "question": "{kind: either_or|yes_no|name, options?}",
+    "confirmed_names": "[string]"
+   },
+   "pointed": "{name, role, app}? the control under the pointer, when the words point (\"this one\", \"right here\")",
+   "widgets_minimized": "[{title, status?: ready|compiling|updating|failed}]? (or titles) the app's widgets minimized to the dock, newest last"
+  }
+ }
+}

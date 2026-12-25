@@ -1,8 +1,8 @@
 /*
- * Voice computer control v2 in the call, behind a flag (ENG-5836; `COWORK_VOICE_V2=1`, off by default).
+ * Voice computer control v2 in the call (ENG-5836): the desktop's only voice runtime.
  *
- * With it on, the steps the call already decides (`act_body`) run through the v2 runtime and executor
- * instead of going to the helper in one go:
+ * The steps the call decides (`act_body`) run through the v2 runtime and executor instead of going to
+ * the helper in one go:
  *  - each command is checked first against the world the step was decided on: the same desktop, the
  *    same window in front showing the same page, the same element table. A changed world means the step
  *    never reaches the helper, and the call hears "the window changed" as it does today;
@@ -45,6 +45,9 @@ export function createVoiceV2(deps: VoiceV2Deps) {
   const clearTimer = deps.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const planned = new Map<string, WorldSnapshot>();
   const extra = new Map<string, Record<string, unknown>>();
+  // How each of a step's commands landed, as the helper answered (its route, `via`, and whether it scrolled the
+  // element into view first): passed back with the step's results, nothing else of the answer.
+  const landed = new Map<string, Array<{ via?: string; scrolled?: boolean }>>();
   let world: VoiceWorld | null = null;
   let runtime: VoiceRuntime | null = null;
   let idle: unknown = null;
@@ -73,7 +76,12 @@ export function createVoiceV2(deps: VoiceV2Deps) {
       clearTimer,
       worldVersion: () => w.version(),
       executor: createExecutor({
-        act: (input, action) => ops.act({ ...(extra.get(action.id) ?? {}), ...input }),
+        act: async (input, action) => {
+          const answer = await ops.act({ ...(extra.get(action.id) ?? {}), ...input });
+          const r = (answer.results as Array<{ via?: unknown; scrolled?: unknown }> | undefined)?.[0];
+          if (landed.has(action.id)) landed.get(action.id)!.push({ ...(typeof r?.via === 'string' ? { via: r.via.slice(0, 40) } : {}), ...(typeof r?.scrolled === 'boolean' ? { scrolled: r.scrolled } : {}) });
+          return answer;
+        },
         world: () => w.snapshot(),
         plannedWorld: (a) => planned.get(a.id) ?? null,
         changed: () => w.invalidate({ elements: false }),
@@ -95,7 +103,7 @@ export function createVoiceV2(deps: VoiceV2Deps) {
   }
 
   /** Runs an /act body's commands (already checked by the call) as one v2 step; answers as the helper's act does. */
-  async function act(body: { table_id?: unknown; frame_seq?: unknown; commands: Cmd[] }): Promise<Record<string, unknown>> {
+  async function act(body: { table_id?: unknown; frame_seq?: unknown; commands: Cmd[]; front?: boolean }): Promise<Record<string, unknown>> {
     const ops = deps.ops();
     if (!ops) return { results: [{ ok: false, error: 'not_ready' }] };
     touch();
@@ -106,13 +114,18 @@ export function createVoiceV2(deps: VoiceV2Deps) {
     const tableId = typeof body.table_id === 'string' ? body.table_id : undefined;
     // Decided on the call's last read of that table: the world then, not now.
     const snap = decidedOn && tableId && decidedOn.elements?.table_id === tableId ? decidedOn : w.snapshot();
+    /* Keys for whatever is in front (a spoken "press escape", Ctrl+C, an arrow, Tab: how a CLI in a terminal is
+       steered): no window to match, so a title the program rewrites, or a window id the read missed, never stales
+       them (smoke test 7: Escape failed as stale_target in a terminal whose title spun). Another desktop still stops them. */
+    const toFront = body.front === true && !tableId && body.commands.every((c) => c.op === 'press');
     const action: RuntimeAction = {
       id, lane: 'fg', kind: 'helper.commands', args: { commands: body.commands }, source: 'call',
-      target: { ...(tableId ? { table_id: tableId } : {}), ...(snap.front?.window_id != null ? { window_id: snap.front.window_id } : {}) },
+      target: { ...(tableId ? { table_id: tableId } : {}), ...(snap.front?.window_id != null && !toFront ? { window_id: snap.front.window_id } : {}) },
       timeout_ms: V2_STEP_MS,
     };
     action.safe_points = safePointsFor(action);
     planned.set(id, snap);
+    landed.set(id, []);
     if (body.frame_seq !== undefined) extra.set(id, { frame_seq: body.frame_seq });
     const reader = r.reader({ dropOldEpoch: false, dropExpired: false });
     r.apply({ op: 'append', lane: 'fg', actions: [action], reason: 'act_body', by: 'call' });
@@ -126,9 +139,11 @@ export function createVoiceV2(deps: VoiceV2Deps) {
     });
     planned.delete(id);
     extra.delete(id);
+    const how = landed.get(id) ?? [];
+    landed.delete(id);
     touch();
     deps.trace?.('voice_v2_step', { outcome: outcome.type, commands: body.commands.length, ...(outcome.error ? { why: outcome.error } : {}) });
-    if (outcome.type === 'done') return { results: body.commands.map(() => ({ ok: true })) };
+    if (outcome.type === 'done') return { results: body.commands.map((_, i) => ({ ok: true, ...(how[i] ?? {}) })) };
     // A changed world reads as the helper's own stale target: "The window changed before I could act."
     const error = outcome.type === 'stopped' ? 'stopped' : outcome.error && /^(?:not_front|stale_target|element_missing|not_ready)$/.test(outcome.error) ? outcome.error : 'stale_target';
     // The real reason goes with it (ENG-5836, the owner's 18:33 call: "couldn't bring the app to the front" while Slack was in front).
@@ -147,6 +162,3 @@ export function createVoiceV2(deps: VoiceV2Deps) {
 }
 
 export type VoiceV2 = ReturnType<typeof createVoiceV2>;
-
-/** Whether v2 is on for this run: `COWORK_VOICE_V2=1` (off by default). */
-export const voiceV2Enabled = (env: Record<string, string | undefined>): boolean => env.COWORK_VOICE_V2 === '1';

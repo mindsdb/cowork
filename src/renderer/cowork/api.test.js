@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, voiceExtract, voiceAntonEpoch, extractBody, EXTRACT_LIMITS, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, voiceExtract, voiceAntonEpoch, voiceNext, extractBody, EXTRACT_LIMITS, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -2653,6 +2653,19 @@ describe('voiceConsult (ENG-5770)', () => {
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({ stop: true });
     globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
     expect(await voiceAntonEpoch({ stop: true })).toBe(false);
+  });
+
+  it('takes the loop\'s next step (step-loop.1) or tool call (computer-api.1) from POST /voice/next; anything else is unavailable', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ contract: 'computer-api.1', call: { tool: 'section.open', args: { section: 'E1' } }, by: 'decisions' }));
+    expect((await voiceNext({ goal: 'open launch q1', map: {} })).call.tool).toBe('section.open');
+    globalThis.fetch = vi.fn(async () => jsonRes({ contract: 'step-loop.1', step: { action: 'click' } }));
+    expect((await voiceNext({ goal: 'x', state: {} })).step.action).toBe('click');
+    globalThis.fetch = vi.fn(async () => jsonRes({ call: {} }));
+    expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: { code: 'map_resend', message: 'Send the whole map.' } }, false, 409));
+    expect(await voiceNext({ goal: 'x', map: { digest: 'd1' } })).toEqual({ unavailable: true, resend: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Conflict' }, false, 409));
+    expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true });
   });
 
   it('extracts a read\'s values for the act (POST /voice/extract); a server without it is unavailable', async () => {

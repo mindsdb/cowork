@@ -24,8 +24,66 @@ permissions:
   contents: read
 
 jobs:
+  # On a pull request, each install and contract job below runs only when the
+  # tested merge changes a file it reads. On a push to staging or main, and on a
+  # PR into main, this job skips, its outputs stay empty, and all five run, except
+  # the two that a release PR reuses from staging. They also all run when the changed
+  # paths can't be read. What no PR changes, such as PyPI or a runner's certificates,
+  # is checked in each staging pipeline run.
+  contract-changes:
+    if: github.event_name == 'pull_request' && github.base_ref != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release-install: ${{ steps.diff.outputs.release-install }}
+      locked-install: ${{ steps.diff.outputs.locked-install }}
+      nginx: ${{ steps.diff.outputs.nginx }}
+      spa: ${{ steps.diff.outputs.spa }}
+      signing: ${{ steps.diff.outputs.signing }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Which install and contract checks can the tested merge change?
+        id: diff
+        run: |
+          set -euo pipefail
+          paths="$RUNNER_TEMP/contract-paths"
+          if ! git diff --name-only --no-renames -z HEAD^1 HEAD > "$paths"; then
+            echo 'The changed paths are unavailable. Running every install and contract check.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          release=false locked=false nginx=false spa=false signing=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              .github/workflows/tests-unit.yml)
+                release=true locked=true nginx=true spa=true ;;
+              scripts/install_release_server.py|scripts/test_install_release_server.py|scripts/windows-setup-contract.mjs)
+                release=true ;;
+              scripts/install_locked_server.py|scripts/test_install_locked_server*.py)
+                locked=true ;;
+              scripts/test-nginx-logging.py|scripts/nginx-*|nginx.conf)
+                nginx=true ;;
+              scripts/spa_wrapper.py|scripts/test_spa_wrapper.py|src/renderer/index-web.html)
+                spa=true ;;
+            esac
+            case "$path" in
+              src/main/*|src/shared/*|src/renderer/cowork/preview/*|src/renderer/cowork/factory/library/mermaid/*|scripts/*|.github/*|assets/*|build/*|vendor/*|tests/*|package.json|package-lock.json|electron-builder.yml|build-config.json|tsconfig*.json|vitest.config.ts)
+                signing=true ;;
+            esac
+          done < "$paths"
+          {
+            echo "release-install=$release"
+            echo "locked-install=$locked"
+            echo "nginx=$nginx"
+            echo "spa=$spa"
+            echo "signing=$signing"
+          } >> "$GITHUB_OUTPUT"
+
   windows-signing-contract:
-    if: ${{ !inputs.reuse-staging }}
+    needs: contract-changes
+    if: ${{ !cancelled() && !inputs.reuse-staging && needs.contract-changes.outputs.signing != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -43,7 +101,8 @@ jobs:
       - run: npm exec -- vitest run src/main/packaging-version.invariant.test.ts src/main/ui-file-protocol.test.ts
 
   locked-server-install:
-    if: ${{ !inputs.reuse-staging }}
+    needs: contract-changes
+    if: ${{ !cancelled() && !inputs.reuse-staging && needs.contract-changes.outputs.locked-install != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -59,6 +118,8 @@ jobs:
           python -m unittest discover -s scripts -p 'test_install_locked_server*.py' -v
 
   release-server-install:
+    needs: contract-changes
+    if: ${{ !cancelled() && needs.contract-changes.outputs.release-install != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -262,6 +323,8 @@ jobs:
         run: npm exec -- vitest run --project main src/main/private-files.test.ts src/main/cowork-home.permissions.test.ts src/main/cowork-home.outside-homes.test.ts
 
   nginx-logging:
+    needs: contract-changes
+    if: ${{ !cancelled() && needs.contract-changes.outputs.nginx != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -272,6 +335,8 @@ jobs:
         run: python3 scripts/test-nginx-logging.py
 
   spa-wrapper:
+    needs: contract-changes
+    if: ${{ !cancelled() && needs.contract-changes.outputs.spa != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

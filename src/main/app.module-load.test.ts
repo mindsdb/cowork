@@ -14,7 +14,8 @@
  * module starts as it loads may fire before Electron is ready, and so before
  * the gate, whatever its delay, so the timers are fake while the modules
  * load, and every timer they started, and every timer those started, runs
- * before the check. A call through fs or child_process loaded with
+ * before the check. A repeating timer, such as app-health.ts's watch for a
+ * stalled main thread, fires once: it has no last run to wait for. A call through fs or child_process loaded with
  * `require` would not be seen, and none runs as the modules load:
  * ui-updater.ts loads child_process that way only inside `extractTarGz`.
  * Nor would a child process that reaches a guarded folder through `~`,
@@ -119,6 +120,7 @@ vi.mock('electron', () => {
 describe('app.ts as it loads, before the start gate', () => {
   const platform = process.platform;
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     Object.defineProperty(process, 'platform', { value: platform });
   });
@@ -135,6 +137,9 @@ describe('app.ts as it loads, before the start gate', () => {
     ];
     recorded.state.calls = [];
     vi.useFakeTimers();
+    vi.spyOn(globalThis, 'setInterval').mockImplementation(
+      ((run: () => void, ms?: number) => setTimeout(run, ms)) as unknown as typeof setInterval,
+    );
 
     await import('./app');
     await vi.runAllTimersAsync();
