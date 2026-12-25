@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import Input from '../components/ui/Input';
 import { RadioGroup, Radio } from '../components/ui/RadioGroup';
-import Ico from '../components/Icons';
 import type { PendingQuestion } from './api';
-import { DecisionTray } from './DecisionTray';
+import DecisionCard from '../components/DecisionCard';
+import './task-control.css';
 import { useTranslation } from '../../lib/i18n';
 
 export function QuestionCard({ pending, busy, onAnswer }: {
@@ -24,10 +24,12 @@ export function QuestionCard({ pending, busy, onAnswer }: {
       setError(reason instanceof Error ? reason.message : t('question.error'));
     }
   };
-  return <DecisionTray
+  return <DecisionCard
+    className="mt-5"
+    takesFocus
     label={t('question.label')}
-    kind={t('question.kind', { count: pending.questions.length })}
-    icon={Ico.user(12)}
+    question={pending.questions.length > 1 && t('question.kind', { count: pending.questions.length })}
+    error={error}
     onSubmit={() => void submit()}
     actions={{ primary: { label: busy ? t('question.sending') : t('question.continue'), type: 'submit', disabled: busy || !complete } }}
   >
@@ -36,7 +38,7 @@ export function QuestionCard({ pending, busy, onAnswer }: {
       {!question.isSecret && !!question.options?.length && <RadioGroup aria-labelledby={`${pending.id}-${question.id}-legend`} disabled={busy}
         value={question.options.some(option => option.label === answers[question.id]) ? answers[question.id] : ''}
         onValueChange={label => setAnswers(current => ({ ...current, [question.id]: label }))}>
-        {question.options.map((option, index) => <Radio value={option.label} variant="card" size="sm" className="code-question__option" key={`${option.label}-${index}`}>
+        {question.options.map((option, index) => <Radio value={option.label} size="sm" className="code-question__option" key={`${option.label}-${index}`}>
           <span><strong>{option.label}</strong>{option.description && <small>{option.description}</small>}</span>
         </Radio>)}
       </RadioGroup>}
@@ -47,6 +49,5 @@ export function QuestionCard({ pending, busy, onAnswer }: {
           onChange={value => setAnswers(current => ({ ...current, [question.id]: value }))} />
       </label>}
     </fieldset>)}
-    {error && <p className="code-decision__error" role="alert">{error}</p>}
-  </DecisionTray>;
+  </DecisionCard>;
 }

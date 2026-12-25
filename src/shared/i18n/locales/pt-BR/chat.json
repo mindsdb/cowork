@@ -389,7 +389,6 @@
   },
   "askUser": {
     "announcement": "O agente está fazendo uma pergunta",
-    "needsAnswer": "Precisa da sua resposta",
     "hintCustom": "…ou digite sua própria resposta abaixo.",
     "hintSelectOnly": "Escolha uma opção acima; uma resposta digitada não será aceita. Pule para digitar outra coisa.",
     "skip": "Pular",

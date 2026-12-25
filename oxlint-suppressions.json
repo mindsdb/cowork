@@ -20,11 +20,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/code/DecisionTray.tsx": {
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/DraftPullRequestSection.tsx": {
     "jsx-a11y/label-has-associated-control": {
       "count": 1
@@ -119,6 +114,11 @@
   },
   "src/renderer/cowork/components/ConfirmModal.tsx": {
     "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/DecisionCard.tsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
       "count": 1
     }
   },

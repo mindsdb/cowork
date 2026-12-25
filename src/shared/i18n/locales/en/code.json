@@ -1409,7 +1409,8 @@
     "allowWrites": "Allow edits",
     "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
     "viewUsage": "View usage",
-    "turnOnBalanceUse": "Turn on balance use"
+    "turnOnBalanceUse": "Turn on balance use",
+    "showDecision": "Show"
   },
   "composerNotices": {
     "thisModel": "This model",
@@ -1498,6 +1499,9 @@
     },
     "writesHeld": {
       "body": "This folder has no Git history to review or undo changes, so the agent asks before each edit."
+    },
+    "waiting": {
+      "title": "Waiting for your answer"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1591,6 @@
   "planDecision": {
     "error": "Could not continue. Try again.",
     "label": "Review plan",
-    "kind": "Plan ready",
     "cancelRevision": "Cancel revision",
     "revise": "Revise plan",
     "update": "Update plan",
@@ -1610,40 +1613,31 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "Terminal",
         "question": "Run this command?"
       },
       "fileChange": {
-        "label": "File change",
         "question": "Modify protected files?"
       },
       "network": {
-        "label": "Access",
         "question": "Grant additional access?"
       },
       "elevated": {
-        "label": "Elevated access",
         "question": "Approve elevated action?"
       },
       "site": {
-        "label": "Website",
         "question": "Connect to this site?"
       }
     },
     "deny": "Deny",
     "alwaysAllow": "Always allow",
-    "alwaysAllowTooltip": "Allow this now, and the commands named below for the rest of this task",
     "site": {
       "allowForTask": "Allow for this task",
-      "allowForTaskTooltip": "Allow this site for the rest of this task",
       "note": "Commands can send data to this site, including files they can read. Allow once lasts until this turn ends."
     },
     "label": "Approval required",
-    "kind": "Approval",
     "allowOnce": "Allow once",
     "fallbackQuestion": "The agent needs approval",
     "alwaysAllowKeeps": "For the rest of this task, Always allow allows every command that starts with:",
-    "confirm": "Click again to allow",
     "warnings": {
       "any_code": "This lets the agent run any code, not only this command.",
       "editable_scripts": "This runs scripts the agent can edit, so the agent can run any code through it."
@@ -1665,7 +1659,10 @@
       },
       "network": "Network access",
       "other": "It also grants this, as Codex sent it:"
-    }
+    },
+    "alwaysAllowMenu": "Always allow…",
+    "alwaysAllowQuestion": "Always allow commands like this?",
+    "back": "Back"
   },
   "promptReferences": {
     "desktopOnly": "Local file attachments are available in the desktop app.",

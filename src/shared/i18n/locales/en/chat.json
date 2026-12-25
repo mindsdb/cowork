@@ -389,7 +389,6 @@
   },
   "askUser": {
     "announcement": "The agent is asking a question",
-    "needsAnswer": "Needs your answer",
     "hintCustom": "…or type your own answer below.",
     "hintSelectOnly": "Pick an option above — a typed reply won't be accepted. Skip to type something else.",
     "skip": "Skip",

@@ -1409,7 +1409,8 @@
     "allowWrites": "Bearbeitungen erlauben",
     "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
     "viewUsage": "Nutzung anzeigen",
-    "turnOnBalanceUse": "Guthabennutzung aktivieren"
+    "turnOnBalanceUse": "Guthabennutzung aktivieren",
+    "showDecision": "Anzeigen"
   },
   "composerNotices": {
     "thisModel": "Dieses Modell",
@@ -1498,6 +1499,9 @@
     },
     "writesHeld": {
       "body": "Dieser Ordner hat keinen Git-Verlauf, mit dem sich Änderungen prüfen oder rückgängig machen lassen. Der Agent fragt daher vor jeder Bearbeitung."
+    },
+    "waiting": {
+      "title": "Wartet auf Ihre Antwort"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1591,6 @@
   "planDecision": {
     "error": "Fortfahren nicht möglich. Versuchen Sie es erneut.",
     "label": "Plan prüfen",
-    "kind": "Plan bereit",
     "cancelRevision": "Überarbeitung abbrechen",
     "revise": "Plan überarbeiten",
     "update": "Plan aktualisieren",
@@ -1610,40 +1613,31 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "Terminal",
         "question": "Diesen Befehl ausführen?"
       },
       "fileChange": {
-        "label": "Dateiänderung",
         "question": "Geschützte Dateien ändern?"
       },
       "network": {
-        "label": "Zugriff",
         "question": "Zusätzlichen Zugriff gewähren?"
       },
       "elevated": {
-        "label": "Erweiterter Zugriff",
         "question": "Erweiterte Aktion genehmigen?"
       },
       "site": {
-        "label": "Website",
         "question": "Mit dieser Website verbinden?"
       }
     },
     "deny": "Ablehnen",
     "alwaysAllow": "Immer erlauben",
-    "alwaysAllowTooltip": "Jetzt erlauben, ebenso die unten genannten Befehle für den Rest dieser Aufgabe",
     "site": {
       "allowForTask": "Für diese Aufgabe erlauben",
-      "allowForTaskTooltip": "Diese Website für den Rest dieser Aufgabe erlauben",
       "note": "Befehle können Daten an diese Website senden, auch Dateien, die sie lesen können. „Einmal erlauben“ gilt bis zum Ende dieses Durchgangs."
     },
     "label": "Genehmigung erforderlich",
-    "kind": "Genehmigung",
     "allowOnce": "Einmal erlauben",
     "fallbackQuestion": "Der Agent benötigt eine Genehmigung",
     "alwaysAllowKeeps": "Für den Rest dieser Aufgabe erlaubt „Immer erlauben“ jeden Befehl, der so beginnt:",
-    "confirm": "Zum Erlauben erneut klicken",
     "warnings": {
       "any_code": "Damit kann der Agent beliebigen Code ausführen, nicht nur diesen Befehl.",
       "editable_scripts": "Damit laufen Skripte, die der Agent bearbeiten kann, also kann er darüber beliebigen Code ausführen."
@@ -1665,7 +1659,10 @@
       },
       "network": "Netzwerkzugriff",
       "other": "Außerdem gewährt es Folgendes, so wie Codex es gesendet hat:"
-    }
+    },
+    "alwaysAllowMenu": "Immer erlauben…",
+    "alwaysAllowQuestion": "Befehle wie diesen immer erlauben?",
+    "back": "Zurück"
   },
   "promptReferences": {
     "desktopOnly": "Lokale Dateianhänge sind in der Desktop-App verfügbar.",

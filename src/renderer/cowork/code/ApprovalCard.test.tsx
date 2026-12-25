@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { ApprovalCard } from './ApprovalCard';
 
@@ -18,16 +19,22 @@ const approval = {
 };
 
 
+async function pickFromMenu(name: string) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'More actions' }));
+  await user.click(await screen.findByRole('menuitem', { name }));
+}
+
+
 describe('ApprovalCard', () => {
-  it('keeps deny, one-time approval, and narrow session approval distinct', () => {
+  it('answers with Deny or Allow once, and keeps Always allow in the menu', () => {
     const onDecision = vi.fn();
     render(<ApprovalCard approval={approval} busy={false} onDecision={onDecision} />);
     screen.getByRole('button', { name: 'Deny' }).click();
     screen.getByRole('button', { name: 'Allow once' }).click();
-    screen.getByRole('button', { name: 'Always allow' }).click();
-    expect(onDecision.mock.calls.map((call) => call[0])).toEqual(['deny', 'approve_once', 'approve_session']);
+    expect(onDecision.mock.calls.map((call) => call[0])).toEqual(['deny', 'approve_once']);
+    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull();
     expect(screen.getByText('C:\\work\\repo')).toBeInTheDocument();
-    expect(screen.getByText('Terminal')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Run this command?' })).toBeInTheDocument();
   });
 
@@ -48,7 +55,7 @@ describe('ApprovalCard', () => {
     );
   });
 
-  it('asks about a site by name and offers it for the turn or the task', () => {
+  it('asks about a site by name and offers it for the turn or the task', async () => {
     const onDecision = vi.fn();
     render(<ApprovalCard
       approval={{ ...approval, kind: 'site', title: 'Connect to a site', detail: 'A command wants to connect to example.net.',
@@ -60,7 +67,7 @@ describe('ApprovalCard', () => {
     expect(screen.getByText('example.net')).toBeInTheDocument();
     expect(screen.queryByText(/every command that starts with/)).not.toBeInTheDocument();
     screen.getByRole('button', { name: 'Allow once' }).click();
-    screen.getByRole('button', { name: 'Allow for this task' }).click();
+    await pickFromMenu('Allow for this task');
     expect(onDecision.mock.calls.map((call) => call[0])).toEqual(['approve_once', 'approve_session']);
   });
 
@@ -102,42 +109,55 @@ describe('ApprovalCard', () => {
 
   it('does not offer a session-wide decision without an engine policy amendment', () => {
     render(<ApprovalCard approval={{ ...approval, allow_session: false, session_rule: null }} busy={false} onDecision={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
 
-  it('names the words Always allow keeps before the click', () => {
-    render(<ApprovalCard approval={approval} busy={false} onDecision={vi.fn()} />);
-    expect(screen.getByText(/Always allow allows every command that starts with:/)).toHaveTextContent(/with: npm test$/);
-    expect(screen.getByText('npm test', { selector: 'code' })).toBeInTheDocument();
-  });
-
-  it('asks a second click to always allow an interpreter, and says why', () => {
+  it('names what Always allow covers, and its risk, before it takes effect', async () => {
     const onDecision = vi.fn();
     render(<ApprovalCard approval={{ ...approval, detail: 'python -m pytest', session_rule: 'python -m pytest', session_warning: 'any_code' }}
       busy={false} onDecision={onDecision} />);
-    const always = screen.getByRole('button', { name: 'Always allow' });
-    expect(always).toHaveAccessibleDescription('This lets the agent run any code, not only this command.');
-    fireEvent.click(always);
+    await pickFromMenu('Always allow…');
     expect(onDecision).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow · Click again to allow' }));
+    expect(screen.getByText(/Always allow allows every command that starts with:/)).toHaveTextContent(/with: python -m pytest$/);
+    expect(screen.getByText('This lets the agent run any code, not only this command.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
     expect(onDecision).toHaveBeenCalledExactlyOnceWith('approve_session');
+  });
+
+  it('confirms Always allow by click alone, and Escape goes back instead of denying', async () => {
+    const onDecision = vi.fn();
+    render(<ApprovalCard approval={approval} busy={false} onDecision={onDecision} />);
+    await pickFromMenu('Always allow…');
+    const card = screen.getByRole('region', { name: 'Approval required' });
+    fireEvent.keyDown(card, { key: 'Enter' });
+    fireEvent.keyDown(card, { key: 'Escape' });
+    expect(onDecision).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
+  });
+
+  it('never answers from a key pressed in its menu', async () => {
+    const onDecision = vi.fn();
+    const user = userEvent.setup();
+    render(<ApprovalCard approval={approval} busy={false} onDecision={onDecision} />);
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await screen.findByRole('menuitem', { name: 'Always allow…' });
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.keyDown(await screen.findByRole('menuitem', { name: 'Always allow…' }), { key: 'Enter' });
+    expect(onDecision).not.toHaveBeenCalled();
   });
 
   it('offers no Always allow when the server allows one but sends no rule to show', () => {
     render(<ApprovalCard approval={{ ...approval, allow_session: true, session_rule: null }} busy={false} onDecision={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     expect(screen.queryByText(/Always allow allows every command/)).toBeNull();
   });
 
-  it('starts a new approval unarmed after the one before it was armed', () => {
-    const onDecision = vi.fn();
-    const python = { ...approval, detail: 'python -m pytest', session_rule: 'python -m pytest', session_warning: 'any_code' as const };
-    const { rerender } = render(<ApprovalCard approval={python} busy={false} onDecision={onDecision} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
-    expect(screen.getByRole('button', { name: 'Always allow · Click again to allow' })).toBeInTheDocument();
-    rerender(<ApprovalCard approval={{ ...python, id: 'approval-2' }} busy={false} onDecision={onDecision} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
-    expect(onDecision).not.toHaveBeenCalled();
+  it('starts a new approval at its first step after the one before it was confirming', async () => {
+    const { rerender } = render(<ApprovalCard approval={approval} busy={false} onDecision={vi.fn()} />);
+    await pickFromMenu('Always allow…');
+    rerender(<ApprovalCard approval={{ ...approval, id: 'approval-2' }} busy={false} onDecision={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
   });
 
   it('takes focus when it appears so Enter allows once and Escape denies', () => {
@@ -175,7 +195,8 @@ describe('ApprovalCard', () => {
   it('disables every decision while an approval is being saved', () => {
     const onDecision = vi.fn();
     render(<ApprovalCard approval={approval} busy onDecision={onDecision} />);
-    for (const button of screen.getAllByRole('button')) {
+    for (const name of ['Deny', 'Allow once']) {
+      const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
       button.click();
     }

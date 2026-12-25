@@ -16,13 +16,11 @@ import {
 import { host } from '../../platform/host';
 import { saveApproveSteps, useBrowserPrefs } from '../lib/browserPrefs';
 import { parseBrowserStepPrompt, typedTextHasMarks, typedTextShown } from '../lib/browserStepPrompt';
-import BrowserStepPills from './BrowserStepPills';
 import { Switch } from './ui/Switch';
 import { MarkdownContent, MarkdownPlainText } from './markdown/MarkdownContent';
-import ChatCardShell from './ChatCardShell';
+import DecisionCard from './DecisionCard';
 import { cn } from '../lib/cn';
 import Ico from './Icons';
-import Kbd from './ui/Kbd';
 import { useTranslation } from '../../lib/i18n';
 
 // An option button. Hover is `enabled:` only and the cursor resets when
@@ -31,8 +29,8 @@ import { useTranslation } from '../../lib/i18n';
 // on both branches: preflight is off, so a button with no background falls
 // through to native chrome. Only unselected options dim: the chosen one is
 // the answer.
-const OPTION = 'flex w-full items-center gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors disabled:cursor-default';
-const OPTION_IDLE = 'bg-transparent text-ink enabled:hover:bg-surface-3 disabled:opacity-60';
+const OPTION = 'flex w-full items-start gap-3 rounded-lg border-0 px-2 py-1.5 text-left font-body text-sm transition-colors disabled:cursor-default';
+const OPTION_IDLE = 'bg-transparent text-ink enabled:hover:bg-surface-2 disabled:opacity-60';
 const OPTION_SELECTED = 'bg-accent-bg text-ink font-medium';
 
 /**
@@ -115,11 +113,10 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   // person approves what the brief shows.
   // Memoised: ChatView re-renders on every streamed delta, and each card
   // would otherwise re-parse its brief every time.
-  // A held browser step's card says its site and action as pills, under one
-  // short line, in place of anton's fenced address and step
-  // (lib/browserStepPrompt.js); any other prompt shows as written. The pills
-  // wrap rather than cut, so a long address keeps its owning domain on a
-  // phone. A typing step's text shows whole under them, line breaks kept,
+  // A held browser step's card says its action and site on one line, in place
+  // of anton's fenced address and step (lib/browserStepPrompt.js); any other
+  // prompt shows as written. The line wraps rather than cuts, so a long
+  // address keeps its owning domain on a phone. A typing step's text shows whole under them, line breaks kept,
   // with no height cap: nothing is typed before Approve, so this is the only
   // place the person reads what a send or a payment types, and a line out of
   // sight behind a scroll would be approved unread. Each line break and tab
@@ -132,12 +129,12 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   const stepPills = useMemo(() => (isBrowserStepCard(q) ? parseBrowserStepPrompt(prompt) : null), [q, prompt]);
   const promptBody = useMemo(
     () => (stepPills ? (
-      <div className="flex flex-col gap-1.5">
-        <MarkdownPlainText>
-          <strong className="font-semibold text-ink">{t('askUser.browserStep.title')}</strong>
-          {' '}<span className="text-ink-3">{t('askUser.browserStep.intro')}</span>
-        </MarkdownPlainText>
-        <BrowserStepPills pills={stepPills} wrap />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-3 [overflow-wrap:anywhere]">
+          <span className="min-w-0 flex-1 basis-40 font-medium">{stepPills.action}</span>
+          {stepPills.site ? <span title={stepPills.url} className="min-w-0 text-ink-2">{stepPills.site}</span> : null}
+        </div>
+        {settled ? null : <span className="text-xs text-ink-3">{t('askUser.browserStep.intro')}</span>}
         {stepPills.typed && !settled ? (
           <figure className="m-0 flex flex-col gap-1">
             <figcaption className="text-xs text-ink-3">
@@ -162,7 +159,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
         enableCharts={false}
       />
     ) : (
-      <MarkdownPlainText>{prompt.trim()}</MarkdownPlainText>
+      <div className="whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{prompt.trim()}</div>
     )),
     [prompt, stepPills, settled, t],
   );
@@ -255,14 +252,17 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   // enforces: a select-only question refuses typed text (it would be rejected
   // as an answer, and it cannot be sent as a message without deadlocking the
   // blocked turn), so the user learns it before hitting it.
-  const actions = settled ? null : {
-    leading: (
-      <span className="font-body text-xs leading-snug text-ink-4">
-        {q.allow_custom || reopened
-          ? t('askUser.hintCustom')
-          : t('askUser.hintSelectOnly')}
-      </span>
-    ),
+  // A held browser step is a yes or no, so its answers are buttons rather than
+  // a list where Approve reads like any other choice.
+  const options = q.options || [];
+  const approve = !reopened && isBrowserStepCard(q) && options.length === 2
+    ? options.find((o) => o.value === BROWSER_APPROVE_VALUE) : null;
+  const refuse = approve && options.find((o) => o !== approve);
+  const actions = settled ? null : approve ? {
+    primary: { label: approve.label || approve.value, onClick: () => onOption(approve.value), disabled: busy },
+    secondary: { label: refuse.label || refuse.value, onClick: () => onOption(refuse.value), disabled: busy },
+    overflow: [{ label: t('askUser.skip'), onClick: () => send({ skipped: true }), disabled: busy }],
+  } : {
     secondary: reopened ? null : { label: t('askUser.skip'), onClick: () => send({ skipped: true }), disabled: busy },
     primary: isMany
       ? { label: t('askUser.send'), onClick: () => send({ values: picked }), disabled: picked.length === 0 || busy }
@@ -286,9 +286,13 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   }[state];
 
   return (
-    <ChatCardShell
-      tone="question"
-      kind={!settled && t('askUser.needsAnswer')}
+    <DecisionCard
+      question={approve ? (stepPills ? t('askUser.browserStep.title') : null) : (
+        <span className="text-xs text-ink-3">
+          {q.allow_custom || reopened ? t('askUser.hintCustom') : t('askUser.hintSelectOnly')}
+        </span>
+      )}
+      error={!settled && refusal}
       actions={actions}
       state={state}
       receipt={receipt}
@@ -297,7 +301,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
           drop them for a leading heading or trailing list in the card. */}
       <div
         id={promptId}
-        className="mb-2 text-ink [&>.markdown-content>:first-child]:mt-0 [&>.markdown-content>:last-child]:mb-0"
+        className="text-ink [&>.markdown-content>:first-child]:mt-0 [&>.markdown-content>:last-child]:mb-0"
       >
         {promptBody}
       </div>
@@ -314,8 +318,8 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
           worse to a screen reader than an honest toggle group. `aria-pressed`
           is therefore set in BOTH modes — for single-select it reflects the
           server's recorded answer. */}
-      <div
-        className="group/opts flex flex-col gap-0.5"
+      {approve ? null : <div
+        className="-mx-2 flex flex-col"
         role="group"
         aria-labelledby={promptId}
         // 1–9 pick an option while focus is in the options (never from the
@@ -329,7 +333,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
           onOption(option.value);
         }}
       >
-        {(q.options || []).map((option, index) => {
+        {options.map((option, index) => {
           // Single-select submits on click, so "selected" only ever means
           // the server-confirmed answer. Multi-select stages picks locally
           // until Send, so before settling it must reflect that local
@@ -349,27 +353,30 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
               onClick={() => onOption(option.value)}
               className={cn(OPTION, isSelected ? OPTION_SELECTED : OPTION_IDLE)}
             >
-              <span className="flex min-w-0 flex-col gap-0.5">
+              {/* The number is the key that picks it; a pick-several option is a checkbox. */}
+              <span
+                aria-hidden
+                className={cn(
+                  'mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs',
+                  isMany && 'box-border rounded border border-solid',
+                  isSelected ? 'border-accent text-accent' : 'border-line-2 text-ink-4',
+                )}
+              >
+                {isSelected ? Ico.check(isMany ? 12 : 14) : !settled && !isMany && index < 9 ? index + 1 : null}
+              </span>
+              <span className="flex min-w-0 flex-col">
                 <span>{option.label || option.value}</span>
                 {option.detail ? (
                   <span className="text-xs font-normal text-ink-4">{option.detail}</span>
                 ) : null}
               </span>
-              {isSelected ? (
-                <span aria-hidden className="ml-auto inline-flex shrink-0 text-accent">{Ico.check(14)}</span>
-              ) : !settled && index < 9 ? (
-                // Shown only while the options have keyboard focus, when 1–9 work.
-                <span aria-hidden className="ml-auto hidden shrink-0 opacity-60 group-focus-within/opts:inline-flex"><Kbd>{index + 1}</Kbd></span>
-              ) : null}
             </button>
           );
         })}
-      </div>
-
-      {refusal && !settled ? <div role="alert" className="mt-2 text-xs text-danger">{refusal}</div> : null}
+      </div>}
 
       {offersSkip ? (
-        <div className="mt-2 flex items-center justify-end gap-2 px-3">
+        <div className="flex items-center gap-2">
           <span aria-hidden className="text-xs text-ink-4">{t('askUser.skipApprovals')}</span>
           <Switch
             size="sm"
@@ -380,6 +387,6 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
           />
         </div>
       ) : null}
-    </ChatCardShell>
+    </DecisionCard>
   );
 }

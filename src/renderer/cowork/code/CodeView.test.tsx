@@ -153,7 +153,7 @@ vi.mock('./ProjectSettingsModal', () => ({
     open || suspended ? <div>{open ? 'Project settings modal' : 'Project settings modal (suspended)'}<button type="button" onClick={onOpenConnectors}>Open Connectors from settings</button></div> : null
   ),
 }));
-vi.mock('./EventTimeline', () => ({ EventTimeline: () => <div>Timeline</div> }));
+vi.mock('./EventTimeline', () => ({ EventTimeline: ({ decision }: { decision?: React.ReactNode }) => <div>Timeline{decision}</div> }));
 vi.mock('../lib/analytics', async importOriginal => ({
   ...await importOriginal<typeof import('../lib/analytics')>(),
   trackBillingOpened: mocks.trackBillingOpened,

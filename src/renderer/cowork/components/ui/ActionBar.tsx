@@ -14,7 +14,7 @@
 //
 // Shortcuts are announced, not bound: `shortcut` sets `aria-keyshortcuts` and
 // shows a key hint in the tooltip, and the owning surface handles the key
-// (DecisionTray's `isTrayShortcut`), since only it knows when a key is free.
+// (DecisionCard's `onEnter`/`onEscape`), since only it knows when a key is free.
 //
 //   <ActionBar
 //     leading={<p>Runs outside the sandbox</p>}

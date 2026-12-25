@@ -1409,7 +1409,8 @@
     "allowWrites": "Autoriser les modifications",
     "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
     "viewUsage": "Voir l’utilisation",
-    "turnOnBalanceUse": "Activer l’utilisation du solde"
+    "turnOnBalanceUse": "Activer l’utilisation du solde",
+    "showDecision": "Afficher"
   },
   "composerNotices": {
     "thisModel": "Ce modèle",
@@ -1498,6 +1499,9 @@
     },
     "writesHeld": {
       "body": "Ce dossier n’a pas d’historique Git pour relire ou annuler les modifications ; l’agent demande donc avant chaque modification."
+    },
+    "waiting": {
+      "title": "En attente de votre réponse"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1591,6 @@
   "planDecision": {
     "error": "Impossible de continuer. Réessayez.",
     "label": "Relire le plan",
-    "kind": "Plan prêt",
     "cancelRevision": "Annuler la révision",
     "revise": "Réviser le plan",
     "update": "Mettre à jour le plan",
@@ -1610,40 +1613,31 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "Terminal",
         "question": "Exécuter cette commande ?"
       },
       "fileChange": {
-        "label": "Modification de fichiers",
         "question": "Modifier des fichiers protégés ?"
       },
       "network": {
-        "label": "Accès",
         "question": "Accorder un accès supplémentaire ?"
       },
       "elevated": {
-        "label": "Accès élevé",
         "question": "Approuver l’action avec privilèges élevés ?"
       },
       "site": {
-        "label": "Site web",
         "question": "Se connecter à ce site ?"
       }
     },
     "deny": "Refuser",
     "alwaysAllow": "Toujours autoriser",
-    "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes indiquées ci-dessous pour le reste de cette tâche",
     "site": {
       "allowForTask": "Autoriser pour cette tâche",
-      "allowForTaskTooltip": "Autoriser ce site pour le reste de cette tâche",
       "note": "Les commandes peuvent envoyer des données à ce site, y compris les fichiers qu’elles peuvent lire. Autoriser une fois vaut jusqu’à la fin de ce tour."
     },
     "label": "Approbation requise",
-    "kind": "Approbation",
     "allowOnce": "Autoriser une fois",
     "fallbackQuestion": "L’agent a besoin de votre approbation",
     "alwaysAllowKeeps": "Pour le reste de cette tâche, « Toujours autoriser » autorise toute commande qui commence par :",
-    "confirm": "Cliquez à nouveau pour autoriser",
     "warnings": {
       "any_code": "L’agent pourra exécuter n’importe quel code, pas seulement cette commande.",
       "editable_scripts": "Cela exécute des scripts que l’agent peut modifier, donc il peut exécuter n’importe quel code par ce biais."
@@ -1665,7 +1659,10 @@
       },
       "network": "Accès au réseau",
       "other": "Il accorde aussi ceci, tel que Codex l’a envoyé :"
-    }
+    },
+    "alwaysAllowMenu": "Toujours autoriser…",
+    "alwaysAllowQuestion": "Toujours autoriser les commandes de ce type ?",
+    "back": "Retour"
   },
   "promptReferences": {
     "desktopOnly": "Les pièces jointes de fichiers locaux sont disponibles dans l’application de bureau.",

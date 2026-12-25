@@ -389,7 +389,6 @@
   },
   "askUser": {
     "announcement": "Der Agent stellt eine Frage",
-    "needsAnswer": "Antwort erforderlich",
     "hintCustom": "…oder geben Sie unten Ihre eigene Antwort ein.",
     "hintSelectOnly": "Wählen Sie oben eine Option – eine eingegebene Antwort wird nicht akzeptiert. Überspringen Sie die Frage, um etwas anderes einzugeben.",
     "skip": "Überspringen",

@@ -112,7 +112,7 @@ describe('Approve on a commit-hold card', () => {
     expect(submitAnswer).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent("This approval request can't be checked, so nothing ran.");
     // Skip still answers it; there is no step to decline.
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await pickSkip();
     await flush();
     expect(declineBrowserStep).not.toHaveBeenCalled();
     expect(submitAnswer).toHaveBeenCalledWith('conv-1', unreadable, { skipped: true });
@@ -132,13 +132,20 @@ describe('Approve on a commit-hold card', () => {
   });
 });
 
+// Skip sits in the card's menu, beside Cancel and Approve.
+const pickSkip = async () => {
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'More actions' })); });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Skip' }));
+};
+const click = (name) => async () => { fireEvent.click(screen.getByRole('button', { name })); };
+
 describe('any other answer on a commit-hold card', () => {
   it.each([
-    ['Cancel', /Cancel/, { values: ['cancel'] }],
-    ['Skip', 'Skip', { skipped: true }],
-  ])('%s records no approval, and declines the held step before it answers', async (_case, name, payload) => {
+    ['Cancel', click(/Cancel/), { values: ['cancel'] }],
+    ['Skip', () => pickSkip(), { skipped: true }],
+  ])('%s records no approval, and declines the held step before it answers', async (_case, answer, payload) => {
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name }));
+    await answer();
     await flush();
     expect(approveBrowserStep).not.toHaveBeenCalled();
     expect(declineBrowserStep).toHaveBeenCalledWith('t-abc', PENDING);
@@ -150,7 +157,7 @@ describe('any other answer on a commit-hold card', () => {
     let settleDecline;
     declineBrowserStep.mockImplementation(() => new Promise((resolve) => { settleDecline = resolve; }));
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await pickSkip();
     await flush();
     expect(declineBrowserStep).toHaveBeenCalledWith('t-abc', PENDING);
     expect(submitAnswer).not.toHaveBeenCalled();
@@ -166,7 +173,7 @@ describe('any other answer on a commit-hold card', () => {
   ])('still answers the card after %s', async (_case, failure) => {
     declineBrowserStep.mockRejectedValue(failure());
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await pickSkip();
     await flush();
     expect(declineBrowserStep).toHaveBeenCalledTimes(1);
     expect(submitAnswer).toHaveBeenCalledWith('conv-1', HOLD, { skipped: true });
@@ -176,7 +183,7 @@ describe('any other answer on a commit-hold card', () => {
   it('declines nothing on the desktop, whose browser holds nothing', async () => {
     hostMock.isWeb = false;
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await pickSkip();
     await flush();
     expect(declineBrowserStep).not.toHaveBeenCalled();
     expect(submitAnswer).toHaveBeenCalledWith('conv-1', HOLD, { skipped: true });
@@ -196,7 +203,7 @@ describe('any other answer on a commit-hold card', () => {
     render(<AskUserCard step={card(HOLD)} conversationId="conv-1" onAnswered={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await pickSkip();
     await flush();
     expect(declineBrowserStep).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
@@ -390,11 +397,11 @@ describe("a held step's site and action", () => {
     render(<AskUserCard step={withPrompt(prompt('https://www.examplebank.com.account-review.secure-pay.example/checkout', SEND))} conversationId="c1" />);
     const site = screen.getByText('examplebank.com.account-review.secure-pay.example');
     expect(site.className).not.toContain('truncate');
-    expect(site.parentElement.className).not.toContain('max-w-[45%]');
-    expect(site.parentElement.className).toContain('whitespace-normal');
+    expect(site.parentElement.className).toContain('flex-wrap');
+    expect(site.parentElement.className).toContain('[overflow-wrap:anywhere]');
     const action = screen.getByText('Type into textbox "Message" and press Enter');
     expect(action.className).not.toContain('truncate');
-    expect(action.parentElement.className).toContain('whitespace-normal');
+    expect(action.parentElement).toBe(site.parentElement);
   });
 
   it('falls back to the prompt as written when it is in another shape', () => {

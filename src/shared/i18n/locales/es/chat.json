@@ -389,7 +389,6 @@
   },
   "askUser": {
     "announcement": "El agente te está haciendo una pregunta",
-    "needsAnswer": "Necesita tu respuesta",
     "hintCustom": "…o escribe tu propia respuesta abajo.",
     "hintSelectOnly": "Elige una opción de arriba; no se aceptará una respuesta escrita. Omite la pregunta para escribir otra cosa.",
     "skip": "Omitir",

@@ -1409,7 +1409,8 @@
     "allowWrites": "Permitir ediciones",
     "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
     "viewUsage": "Ver uso",
-    "turnOnBalanceUse": "Activar uso del saldo"
+    "turnOnBalanceUse": "Activar uso del saldo",
+    "showDecision": "Mostrar"
   },
   "composerNotices": {
     "thisModel": "Este modelo",
@@ -1498,6 +1499,9 @@
     },
     "writesHeld": {
       "body": "Esta carpeta no tiene historial de Git para revisar o deshacer cambios, así que el agente pregunta antes de cada edición."
+    },
+    "waiting": {
+      "title": "Esperando tu respuesta"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1591,6 @@
   "planDecision": {
     "error": "No se pudo continuar. Vuelve a intentarlo.",
     "label": "Revisar plan",
-    "kind": "Plan listo",
     "cancelRevision": "Cancelar revisión",
     "revise": "Revisar plan",
     "update": "Actualizar plan",
@@ -1610,40 +1613,31 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "Terminal",
         "question": "¿Ejecutar este comando?"
       },
       "fileChange": {
-        "label": "Cambio de archivos",
         "question": "¿Modificar archivos protegidos?"
       },
       "network": {
-        "label": "Acceso",
         "question": "¿Conceder acceso adicional?"
       },
       "elevated": {
-        "label": "Acceso elevado",
         "question": "¿Aprobar la acción elevada?"
       },
       "site": {
-        "label": "Sitio web",
         "question": "¿Conectar con este sitio?"
       }
     },
     "deny": "Denegar",
     "alwaysAllow": "Permitir siempre",
-    "alwaysAllowTooltip": "Permitir esto ahora y los comandos indicados abajo durante el resto de esta tarea",
     "site": {
       "allowForTask": "Permitir en esta tarea",
-      "allowForTaskTooltip": "Permitir este sitio durante el resto de esta tarea",
       "note": "Los comandos pueden enviar datos a este sitio, incluidos los archivos que pueden leer. Permitir una vez dura hasta que termine este turno."
     },
     "label": "Se requiere aprobación",
-    "kind": "Aprobación",
     "allowOnce": "Permitir una vez",
     "fallbackQuestion": "El agente necesita aprobación",
     "alwaysAllowKeeps": "Durante el resto de esta tarea, «Permitir siempre» permite cada comando que empiece por:",
-    "confirm": "Haz clic de nuevo para permitir",
     "warnings": {
       "any_code": "Esto permite al agente ejecutar cualquier código, no solo este comando.",
       "editable_scripts": "Esto ejecuta scripts que el agente puede editar, así que puede ejecutar cualquier código con ellos."
@@ -1665,7 +1659,10 @@
       },
       "network": "Acceso a la red",
       "other": "También concede esto, tal como lo envió Codex:"
-    }
+    },
+    "alwaysAllowMenu": "Permitir siempre…",
+    "alwaysAllowQuestion": "¿Permitir siempre comandos como este?",
+    "back": "Atrás"
   },
   "promptReferences": {
     "desktopOnly": "Los archivos locales adjuntos están disponibles en la app de escritorio.",

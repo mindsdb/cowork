@@ -17,7 +17,8 @@ import { MessageMermaid } from './MessageMermaid';
 import { parseChartConfig, parseChartIntent, validateMermaidSource } from './utils';
 import { highlightCode } from './hljs';
 import Ico from '../Icons';
-import ChatCardShell, { cardActions } from '../ChatCardShell';
+import ChatCardShell from '../ChatCardShell';
+import DecisionCard from '../DecisionCard';
 import { patchForm, setForm, getForm } from '../datavault/formStore';
 import { parseFormSpec } from '../datavault/parseFormSpec';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -263,8 +264,8 @@ export function MarkdownCode(props) {
     // render NOTHING in chat. Full `data-vault-form` blocks (initial
     // form appearance) still get a one-time pointer card.
     if (isPatch) return null;
-    // The pointer, its streaming placeholder and its parse error are one
-    // ChatCardShell card, the same frame as the other cards in the turn.
+    // The streaming placeholder and the parse error ask for nothing, so they are
+    // notices; the pointer waits on the person, so it is a DecisionCard.
     if (!complete) {
       return <ChatCardShell tone="connection" title={t('markdown.form.preparing')} className={FORM_CARD} />;
     }
@@ -288,14 +289,13 @@ export function MarkdownCode(props) {
       setForm(conversationId, formSpec);
     };
     return (
-      <ChatCardShell
-        tone="connection"
-        title={formSpec.title || t('chatView.transcript.connect')}
-        actions={cardActions([{ label: t('markdown.form.open'), onClick: reopenForm }])}
+      <DecisionCard
+        question={formSpec.subtitle || t('markdown.form.enterDetails')}
+        actions={{ primary: { label: t('markdown.form.open'), onClick: reopenForm } }}
         className={FORM_CARD}
       >
-        {formSpec.subtitle || t('markdown.form.enterDetails')}
-      </ChatCardShell>
+        <span className="font-medium">{formSpec.title || t('chatView.transcript.connect')}</span>
+      </DecisionCard>
     );
   }
 

@@ -1,7 +1,7 @@
-// ChatCardShell — the one frame for cards the agent drops into the transcript
-// with something for the user to do: failure, billing and usage notices
-// (ChatView's ActionCard), ask_user questions (AskUserCard), and the pointer
-// to a connection form (MarkdownCode's data-vault-form card).
+// ChatCardShell — the frame for notices in the transcript: failure, billing
+// and usage (ChatView's ActionCard), a Code task's outcome, and a connection
+// form that is still arriving or didn't parse. What the agent waits on the
+// person to decide is a DecisionCard instead.
 //
 //   <ChatCardShell kind="Billing" title="Task stopped" actions={{ primary, secondary }}>
 //     Your balance ran out before this task finished.
