@@ -3,10 +3,23 @@
 // is unique, so lost and doubled text show.
 import { createDocQueue } from './docQueue';
 import { applyOps, carry, runOps } from './lateOps';
-import { invertSteps, toOp } from './steps';
+import { invertSteps, runSteps, toOp } from './steps';
 import { diffText } from './textEdit';
 
 const blockIn = (doc, id) => doc.tabs.flatMap((t) => t.blocks).find((b) => b.id === id);
+
+/** The properties of a block that aren't text it is typed in, and change with its type. */
+const PROPS = ['type', 'done', 'indent', 'tone', 'title'];
+
+/** What became of the properties of `blocks` in `after`, as the log has it. */
+function propsSet(blocks, after) {
+  const was = new Map(blocks.map((b) => [b.id, b]));
+  return after.flatMap((b) => {
+    const changed = PROPS.filter((name) => (was.get(b.id)[name] ?? null) !== (b[name] ?? null));
+    const set = Object.fromEntries(changed.filter((name) => name in b).map((name) => [name, b[name]]));
+    return changed.length ? [{ id: b.id, set, drop: changed.filter((name) => !(name in b)) }] : [];
+  });
+}
 
 /** The ops that take `steps` back, as the server answers them. */
 function undoOps(tab, steps) {
@@ -23,6 +36,8 @@ export function createServer(doc) {
     docs: [doc],
     log: [null],
     applied: new Map(),
+    /** Letters of titles typed while someone else made their callout something else, or joined it to the block above. */
+    dropped: new Set(),
     now: () => server.docs.at(-1),
     rev: () => server.docs.length - 1,
     hash: (rev) => `h${rev}`,
@@ -39,11 +54,15 @@ export function createServer(doc) {
       const before = server.now();
       const after = applyOps(before, item.ops, { tab });
       if (!after) return 'gone';
-      const { steps: { t: steps = [] }, after: stepped } = runOps(before, item.ops, tab);
-      const set = after.tabs[0].blocks.flatMap((b) => {
-        const old = blockIn(stepped, b.id);
-        return old.done !== b.done ? [{ id: b.id, set: { done: b.done }, drop: [] }] : [];
-      });
+      const { steps: { t: steps = [] } } = runOps(before, item.ops, tab);
+      const stepped = runSteps(before.tabs[0], steps);
+      const set = propsSet(stepped.blocks, after.tabs[0].blocks);
+      const old = (id) => stepped.blocks.find((b) => b.id === id);
+      const titles = [
+        ...set.filter(({ drop }) => drop.includes('title')).map(({ id }) => old(id).title),
+        ...steps.flatMap((s, i) => ('merge' in s ? [runSteps(before.tabs[0], steps.slice(0, i)).blocks.find((b) => b.id === s.merge).title || ''] : [])),
+      ];
+      titles.forEach((title) => [...title].forEach((c) => server.dropped.add(c)));
       server.applied.set(client, seq);
       server.docs.push(after);
       server.log.push({
@@ -52,7 +71,10 @@ export function createServer(doc) {
           rev: server.rev(), by: 'user', doc: null, client, seq,
           undo: [
             ...set.filter(({ id }) => blockIn(before, id))
-              .map(({ id }) => ({ op: 'update', tab, id, set: { done: blockIn(before, id).done } })),
+              .map(({ id, set: put, drop }) => ({
+                op: 'update', tab, id,
+                set: Object.fromEntries([...Object.keys(put), ...drop].map((name) => [name, old(id)[name] ?? null])),
+              })),
             ...undoOps(before.tabs[0], steps),
           ],
           tabs: { t: { steps, cells: [], set, order: after.tabs[0].blocks.map((b) => b.id), touched: [] } },
@@ -98,27 +120,39 @@ export function createWorld(seed) {
       const { blocks } = now.tabs[0];
       if (!blocks.length) break;
       const i = rnd(blocks.length);
-      const { id: at, text } = blocks[i];
+      const { id: at, type } = blocks[i];
+      const field = type === 'callout' && rnd(3) === 0 ? 'title' : 'text';
+      const text = blocks[i][field] || '';
       const chars = [...text];
       const what = rnd(100);
       let op = null;
       if (what < 40) {
         const place = rnd(chars.length + 1);
-        op = { op: 'text', id: at, field: 'text', edit: diffText(text, [...chars.slice(0, place), typed(1, 3), ...chars.slice(place)].join('')) };
+        op = { op: 'text', id: at, field, edit: diffText(text, [...chars.slice(0, place), typed(1, 3), ...chars.slice(place)].join('')) };
       } else if (what < 55 && chars.length) {
         const place = rnd(chars.length);
         const cut = chars.splice(place, 1 + rnd(3));
         cut.forEach((c) => gone.add(c));
-        op = { op: 'text', id: at, field: 'text', edit: diffText(text, chars.join('')) };
+        op = { op: 'text', id: at, field, edit: diffText(text, chars.join('')) };
       } else if (what < 70) {
+        if (field === 'title') continue;
         const { text: _text, ...rest } = block('');
         op = { op: 'split', id: at, at: rnd(chars.length + 1), block: rest };
       } else if (what < 82 && i) {
+        // The editor joins no callout that has a title.
+        if (field === 'title' || blocks[i].title) continue;
         op = { op: 'merge', from: at, to: blocks[i - 1].id, at: [...blocks[i - 1].text].length, len: chars.length };
-      } else if (what < 87) op = { op: 'update', id: at, set: { done: !blocks[i].done } };
-      else if (what < 93) op = { op: 'insert', position: i ? { after: at } : 'start', blocks: [block(typed(0, 2))] };
+      } else if (what < 85) {
+        if (type === 'task') op = { op: 'update', id: at, set: { done: !blocks[i].done } };
+      } else if (what < 88) {
+        // A person who changes what kind of block it is does nothing else in that edit.
+        if (ops.length) continue;
+        n = 1;
+        op = { op: 'update', id: at, set: { type: type === 'task' ? 'callout' : 'task' } };
+        [...(blocks[i].title || '')].forEach((c) => gone.add(c));
+      } else if (what < 94) op = { op: 'insert', position: i ? { after: at } : 'start', blocks: [block(typed(0, 2))] };
       else if (deletes && blocks.length > 1) {
-        chars.forEach((c) => gone.add(c));
+        [...blocks[i].text, ...(blocks[i].title || '')].forEach((c) => gone.add(c));
         op = { op: 'delete', target: [at] };
       }
       if (!op) continue;
@@ -130,8 +164,8 @@ export function createWorld(seed) {
   return { rnd, typed, block, message };
 }
 
-const lettersOf = (doc) => doc.tabs[0].blocks.flatMap((b) => [...b.text]);
-const seen = (doc) => JSON.stringify(doc.tabs[0].blocks.map((b) => [b.id, b.text, b.done]));
+const lettersOf = (doc) => doc.tabs[0].blocks.flatMap((b) => [...(b.title || ''), ...b.text]);
+const seen = (doc) => JSON.stringify(doc.tabs[0].blocks.map((b) => [b.id, b.type, b.title || '', b.text, b.done]));
 
 /**
  * One run: `people` editors over one server, `acts` messages. `deletes`: blocks
@@ -210,7 +244,7 @@ export function simulate(seed, { people = 3, acts = 24, deletes = true, breaks =
     }
   };
   const act = ({ queue }) => {
-    if (undos && rnd(4) === 0) {
+    if (undos && rnd(2) === 0) {
       const kind = rnd(3) ? 'undo' : 'redo';
       const { step } = queue.busy() ? { step: null } : queue.step(kind);
       if (!step) return;
@@ -237,7 +271,7 @@ export function simulate(seed, { people = 3, acts = 24, deletes = true, breaks =
       const wire = editor.queue.next();
       if (wire) send(editor, wire);
     } else if (what < 75 && wires.length) serve();
-    else if (breaks && what < 78) enterAgain(editor);
+    else if (breaks && what < 85) enterAgain(editor);
     else if (editor.inbox.length) deliver(editor);
   }
 
@@ -245,7 +279,7 @@ export function simulate(seed, { people = 3, acts = 24, deletes = true, breaks =
   const letters = lettersOf(server.now());
   if (new Set(letters).size !== letters.length) wrong.add('text came twice');
   const here = new Set(letters);
-  if ([...typed].some((c) => !here.has(c) && !gone.has(c))) wrong.add('text was lost');
+  if ([...typed].some((c) => !here.has(c) && !gone.has(c) && !server.dropped.has(c))) wrong.add('text was lost');
   for (const { queue } of editors) if (seen(queue.view()) !== seen(server.now())) wrong.add('two people see different docs');
   return { wrong: [...wrong], refusals };
 }

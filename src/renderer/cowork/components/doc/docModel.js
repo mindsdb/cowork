@@ -655,6 +655,7 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
         if (next.type !== 'task') delete next.done;
         else next.done = !!next.done;
         if (next.type !== 'heading') delete next.level;
+        if (tab.blocks[i].type === 'callout' && next.type !== 'callout') delete next.title;
         if (next.type === 'callout' && !next.tone) next.tone = 'info';
         if (next.type === 'table') syncStatusOptions(next);
         mark(next);

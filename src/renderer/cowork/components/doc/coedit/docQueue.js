@@ -36,6 +36,9 @@ const TRY_AGAIN = new Set(['busy', 'access_unavailable', 'rate_limited', 'failed
 // How often in a row one edit may be answered "read the doc again" while the doc stays the same.
 const MOST_RELOADS = 3;
 
+// The properties of a block that hold what a person writes.
+const TYPED_IN = ['text', 'title', 'code', 'caption', 'alt', 'unit', 'x_label', 'y_label'];
+
 /** The words `ops` would have added, for the person to copy when an edit is refused. */
 export function typedText(ops) {
   return ops.flatMap((op) => {
@@ -44,9 +47,13 @@ export function typedText(ops) {
       case 'insert':
       case 'replace': return op.markdown ? [op.markdown] : (op.blocks || []).map((b) => b.text || b.code || '');
       case 'update_cell': return [String(op.value ?? '')];
+      case 'update': return [...TYPED_IN.map((name) => op.set[name]), ...(op.set.items || []).flatMap((i) => [i.label, i.value])];
+      case 'update_column': return [op.name];
+      case 'rename_tab':
+      case 'rename_doc': return [op.title];
       default: return [];
     }
-  }).filter((text) => text.trim()).join('\n');
+  }).filter((text) => typeof text === 'string' && text.trim()).join('\n');
 }
 
 const overAll = (steps) => Object.keys(steps).length > 0;
@@ -83,8 +90,17 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
     item.resolve?.(null);
     onDrop?.({ item, code, text: item.kind ? '' : typedText(item.ops) });
   };
-  /** The doc with the edit that is out applied: what the first waiting one was made on. */
-  const withSent = () => (sent && !sent.refused ? runOps(base, sent.ops, sent.item.tab).after : base);
+  /** The doc with the edit that is out applied; null when it can't be: others made its callout a paragraph, say. */
+  function trySent() {
+    try {
+      return runOps(base, sent.ops, sent.item.tab).after;
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      return null;
+    }
+  }
+  /** What the first waiting edit was made on. */
+  const withSent = () => (sent && !sent.refused && trySent()) || base;
 
   /** `base` with the edits on their way. A waiting one that has nothing left to do, or no place, is let go. */
   function show() {
@@ -117,12 +133,27 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
     steps = { ...steps, [kind]: takeOut(base, top, older, () => {}).reverse() };
   }
 
+  /** `list`, undo or redo steps made on `made`, over `theirs`. One that can't be taken back any more is let go without a word. */
+  const stepsOver = (made, list, theirs) => (overAll(theirs) ? carry(made, [...list].reverse(), theirs, () => {}).reverse() : list);
+
   /** Carry the undo and redo steps over what others did to `base`. */
   function carrySteps(theirs) {
-    if (!overAll(theirs)) return;
-    // A step that can't be taken back any more is let go without a word.
-    const over = (list) => carry(base, [...list].reverse(), theirs, () => {}).reverse();
-    steps = { undo: over(steps.undo), redo: over(steps.redo) };
+    steps = { undo: stepsOver(base, steps.undo, theirs), redo: stepsOver(base, steps.redo, theirs) };
+  }
+
+  /**
+   * The edit that is out is in the doc. If it was an undo or a redo, that step is
+   * taken, and those before it were made on the doc without it: `made`, which `news`
+   * leads on from. All the others go over `whole`, everything that is new since `base`.
+   */
+  function settleSteps(made, news, whole) {
+    const { kind, step } = sent.item;
+    const settled = (name) => {
+      const list = steps[name];
+      if (name === kind && list.at(-1)?.id === step) return stepsOver(made, list.slice(0, -1), news);
+      return stepsOver(base, list, whole);
+    };
+    steps = { undo: settled('undo'), redo: settled('redo') };
   }
 
   /** Someone else's change, `theirs` by tab, is about to be applied to `base`. */
@@ -161,10 +192,9 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
       waiting = carry(expected, waiting, news, drop);
     }
     const known = Array.isArray(edit.undo);
-    if (!known) carrySteps(stepsIn(edit)); // its undo was lost: the steps before it go on without it
+    // With its undo on top of them the other steps stay as they were made.
+    settleSteps(expected, news, known ? {} : stepsIn(edit));
     base = next;
-    const without = (list) => list.filter((s) => s.id !== item.step);
-    steps = { undo: without(steps.undo), redo: without(steps.redo) };
     if (known && edit.undo.length) {
       stepId += 1;
       const step = { ops: edit.undo, after: base, id: stepId };
@@ -215,7 +245,7 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
   /** Lines pasted in place of a line someone has typed in since: they go in after it instead. */
   function pasteAfter(code, { ops, tab, resolve }) {
     const [op, ...more] = ops;
-    if (code !== 'changed' || op.op !== 'replace' || !op.markdown || more.length) return null;
+    if (code !== 'changed' || op?.op !== 'replace' || !op.markdown || more.length) return null;
     return { tab, resolve, ops: [{ op: 'insert', position: { after: op.target }, markdown: op.markdown }] };
   }
 
@@ -281,12 +311,14 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
   /** Whether the doc read again already reads as the edit that is out would leave it. */
   function shows(now) {
     const { ops, item } = sent;
+    const made = trySent();
+    if (!made) return false;
     const text = ops.filter(isStepOp);
     const ids = new Set(text.flatMap((op) => [op.id, op.block?.id, op.from, op.to]));
     const read = (d) => JSON.stringify(d.tabs.flatMap((t) => t.blocks).filter((b) => ids.has(b.id))
       .map((b) => [b.id, b.text, b.title, b.code]));
     const rest = ops.filter((op) => !isStepOp(op));
-    return (!text.length || read(runOps(base, ops, item.tab).after) === read(now))
+    return (!text.length || read(made) === read(now))
       && (!rest.length || holdsEdit(now, rest, { tab: item.tab }));
   }
 
@@ -304,8 +336,9 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
       const forgotten = lastSeq === null && (wire.baseRev < evictedRev || sent.unsure);
       if (landed || (!sent.refused && forgotten && shows(now))) {
         const made = withSent();
-        waiting = carry(made, waiting, diffDocs(made, now), drop);
-        carrySteps(news);
+        const rest = diffDocs(made, now);
+        waiting = carry(made, waiting, rest, drop);
+        settleSteps(made, rest, news);
         sent = null;
         item.resolve?.({ doc: now });
       } else {
@@ -351,7 +384,6 @@ export function createDocQueue({ doc, state, onDrop, onMismatch }) {
     /** The edit out now, to be sent again. */
     out: () => sent?.wire ?? null,
     busy: () => !!sent || waiting.length > 0,
-    waiting: () => waiting.length,
     /** The pairs of blocks the edits on their way split or join: `[id, id]` each. */
     joins: () => [...(sent?.ops ?? []), ...waiting.flatMap((item) => item.ops)]
       .flatMap((op) => (op.op === 'split' ? [[op.id, op.block.id]] : op.op === 'merge' ? [[op.from, op.to]] : [])),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import shared from '../../../__fixtures__/docs-coedit/merge_examples.json';
 import edits from '../../../__fixtures__/docs-coedit/doc_edits.json';
-import { applyBatch, diffDocs } from './applyBatch';
+import { applyLogged, diffDocs } from './applyBatch';
 import { fromOp, invertSteps, runSteps, shift, toOp } from './steps';
 
 const tab = (blocks) => ({ id: 't', title: 'T', blocks });
@@ -60,15 +60,24 @@ describe('steps', () => {
 
 describe("the server's record of an edit", () => {
   it.each(edits.edits.map((e) => [e.name, e]))('%s leaves the doc the server has', (_name, { edit, after }) => {
-    expect(applyBatch(edits.before, { rev: edit.rev, edits: [edit] })).toEqual(after);
+    expect(applyLogged(edits.before, edit)).toEqual(after);
+  });
+
+  it.each([
+    [{ cells: [{ table: 'none', row: 'r', col: 'c', value: '1' }] }],
+    [{ set: [{ id: 'none', set: { done: true }, drop: [] }] }],
+    [{ order: ['none'] }],
+    [{ touched: ['none'] }],
+  ])('that names a block not here does not fit: %j', (made) => {
+    const tabs = { [edits.before.tabs[0].id]: { steps: [], cells: [], set: [], order: null, touched: [], ...made } };
+    expect(() => applyLogged(edits.before, { rev: 2, by: 'user', doc: null, tabs })).toThrow('refused: gone');
   });
 
   it('leaves the blocks and tabs it does not name as they were', () => {
     const { edit } = edits.edits.find((e) => e.name === 'text');
-    const after = applyBatch(edits.before, { rev: 2, at: '2026-12-25T10:00:00Z', edits: [edit] });
+    const after = applyLogged(edits.before, edit);
     expect(after.tabs[1]).toBe(edits.before.tabs[1]);
     expect(after.tabs[0].blocks[1]).toBe(edits.before.tabs[0].blocks[1]);
-    expect(after.updated_at).toBe('2026-12-25T10:00:00Z');
   });
 
   it.each(edits.edits.map((e) => [e.name, e]))('%s: what became of the text is told from the two docs alone', (_name, { after }) => {

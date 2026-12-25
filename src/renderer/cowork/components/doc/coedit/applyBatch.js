@@ -2,17 +2,14 @@
 // server's own way: cowork-server tests/doc_edits.py, `applied`). Blocks and
 // tabs a batch leaves alone stay the same objects.
 import { hasField, runSteps } from './steps';
-import { diffText } from './textEdit';
+import { Refused, diffText } from './textEdit';
 
 /** @typedef {import('../docModel').Doc} Doc */
 
-/** @returns {Doc} */
-export function applyBatch(doc, batch) {
-  const out = batch.edits.reduce(applyLogged, doc);
-  return { ...out, rev: batch.rev, ...(batch.at ? { updated_at: batch.at } : {}) };
-}
-
-/** `doc` with one edit of a batch applied. */
+/**
+ * `doc` with one edit of a batch applied. Refused "gone" when it names a block that isn't here.
+ * @returns {Doc}
+ */
 export function applyLogged(doc, edit) {
   const out = { ...doc, rev: edit.rev };
   if (edit.doc) {
@@ -30,18 +27,22 @@ export function applyLogged(doc, edit) {
 function withChanges(tab, made, edit) {
   const after = runSteps(tab, made.steps);
   const blocks = new Map(after.blocks.map((b) => [b.id, b]));
-  const change = (id, props) => blocks.set(id, { ...blocks.get(id), ...props });
+  const block = (id) => {
+    if (!blocks.has(id)) throw new Refused('gone');
+    return blocks.get(id);
+  };
+  const change = (id, props) => blocks.set(id, { ...block(id), ...props });
   for (const { table, row, col, value } of made.cells) {
-    const { rows } = blocks.get(table);
+    const { rows } = block(table);
     change(table, { rows: rows.map((r) => (r.id === row ? { ...r, cells: { ...r.cells, [col]: value } } : r)) });
   }
   for (const { id, set, drop } of made.set) {
-    const next = { ...blocks.get(id), ...set };
+    const next = { ...block(id), ...set };
     for (const name of drop) delete next[name];
     blocks.set(id, next);
   }
   for (const id of made.touched) change(id, { v: edit.rev, by: edit.by });
-  return { ...after, blocks: (made.order || after.blocks.map((b) => b.id)).map((id) => blocks.get(id)) };
+  return { ...after, blocks: (made.order || after.blocks.map((b) => b.id)).map(block) };
 }
 
 const TEXT_FIELDS = ['text', 'title', 'code'];

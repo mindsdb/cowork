@@ -74,8 +74,16 @@ function stepsOf(tab, op) {
   return [];
 }
 
-/** `tab` once `op`, whose steps are `made`, is applied: its text, and its blocks and their order. */
+/** `tab` once `op`, whose steps are `made`, is applied: its text, its blocks and their order, and what kind of block each is. */
 function advance(tab, op, made) {
+  if (op.op === 'update') {
+    return { ...tab, blocks: tab.blocks.map((b) => {
+      if (b.id !== op.id) return b;
+      const next = { ...b, ...op.set };
+      if (b.type === 'callout' && next.type !== 'callout') delete next.title;
+      return next;
+    }) };
+  }
   if (op.op !== 'move') return runSteps(tab, made);
   const rest = tab.blocks.filter((b) => !op.ids.includes(b.id));
   const { position } = op;
@@ -86,7 +94,8 @@ function advance(tab, op, made) {
 
 /**
  * What `ops` do to the text and the blocks of `doc`: the steps by tab, and the
- * doc after them. Everything else about it stays as it was.
+ * doc after them. Of what isn't text it only has what an `update` sets: which
+ * fields a block has text in depends on its type.
  * @returns {{ steps: TabSteps, after: Doc }}
  */
 export function runOps(doc, ops, tabId) {
@@ -211,7 +220,8 @@ export function takeOut(doc, item, rest, dropped) {
   return stillNeighbours(doc, carry(taken.after, rest, taken.back, dropped), dropped);
 }
 
-/** Without the joins whose two blocks have another between them again: the text would jump over it. */
+/** Without the joins whose two blocks have another between them again (the text would jump over it), and
+ * the titles typed in a callout that isn't one after all. */
 function stillNeighbours(doc, items, dropped) {
   const out = [];
   let rest = items;
@@ -230,12 +240,17 @@ function stillNeighbours(doc, items, dropped) {
   return out;
 }
 
-/** `doc` after `item`; null when it joins two blocks that aren't neighbours. */
+/** `doc` after `item`; null when it joins two blocks that aren't neighbours, or its block isn't of a kind that has that text. */
 function joined(doc, item) {
   let now = doc;
   for (const op of item.ops) {
     if (op.op === 'merge' && blockBefore(tabOf(now, op, item.tab).blocks, op.from) !== op.to) return null;
-    now = runOps(now, [op], item.tab).after;
+    try {
+      now = runOps(now, [op], item.tab).after;
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      return null;
+    }
   }
   return now;
 }

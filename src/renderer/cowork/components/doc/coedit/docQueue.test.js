@@ -316,6 +316,28 @@ describe('a refused edit', () => {
     expect(onDrop).toHaveBeenCalledTimes(2);
   });
 
+  it('with nothing left to do is no loss', () => {
+    const { queue, push, hear, onDrop, texts } = setup([p('a', 'x'), p('b', 'y')]);
+    push([{ op: 'delete', target: ['b'] }]);
+    queue.next();
+    hear([{ op: 'delete', target: ['b'] }]);
+    hear([{ op: 'insert', position: { after: 'a' }, blocks: [p('b', 'y')] }]);
+    expect(queue.refused(1, 'changed')).toBe('next');
+    expect([texts(), queue.busy()]).toEqual([['x', 'y'], false]);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it('that made a block a callout takes along the title typed in it, and gives it back', () => {
+    const { queue, push, onDrop } = setup([p('a', 'x')]);
+    push([{ op: 'update', id: 'a', set: { type: 'callout' } }]);
+    queue.next();
+    push([{ op: 'text', id: 'a', field: 'title', edit: ['Title'] }]);
+    queue.refused(1, 'invalid');
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ text: 'Title' }));
+    expect(queue.busy()).toBe(false);
+    expect(queue.view().tabs[0].blocks[0]).toEqual(p('a', 'x'));
+  });
+
   it('lines pasted into a line someone typed in go in after it', () => {
     const { queue, push, onDrop } = setup([p('a', '')]);
     push([{ op: 'replace', target: 'a', markdown: 'x\n\ny' }]);
@@ -334,6 +356,32 @@ describe('a refused edit', () => {
     queue.batch(batch({ rev: 2, by: 'user', tabs: {}, doc: { title: 'T', theme: null, tabs: [{ id: 'u', title: 'U' }] } }));
     expect(onDrop.mock.calls.map(([d]) => d.code)).toEqual(['gone']);
     expect(queue.view().title).toBe('New');
+  });
+});
+
+describe('a block made a callout', () => {
+  const callout = { op: 'update', id: 'a', set: { type: 'callout' } };
+  const title = { op: 'text', id: 'a', field: 'title', edit: ['Title'] };
+  const titleOf = (queue) => queue.view().tabs[0].blocks[0].title;
+
+  it('keeps the title typed in it while others type elsewhere', () => {
+    const { queue, push, hear, onDrop } = setup([p('a', 'x'), p('b', 'y')]);
+    push([callout]);
+    queue.next();
+    push([title]);
+    hear([text('b', ['z'])]);
+    expect(titleOf(queue)).toBe('Title');
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it('and given a title in one edit is saved as such', () => {
+    const { queue, push, batch, logged, onMismatch } = setup([p('a', 'x')]);
+    push([callout, title]);
+    queue.next();
+    const done = logged([], { own: true, seq: 1, undo: [], set: [{ id: 'a', set: { type: 'callout', tone: 'info', title: 'Title' }, drop: [] }] });
+    expect(queue.batch(batch(done))).toBe('applied');
+    expect([titleOf(queue), queue.busy()]).toEqual(['Title', false]);
+    expect(onMismatch).not.toHaveBeenCalled();
   });
 });
 
@@ -385,6 +433,18 @@ describe('the doc read again', () => {
     expect(texts()).toEqual(['other']);
     expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ code: 'unknown', text: ' more' }));
     expect(queue.next()).toBe(null);
+  });
+
+  it('that made another kind of the edited block gives the edit back, whatever became of it', () => {
+    for (const lastSeq of [1, null]) {
+      const { queue, push, readAgain, onDrop } = setup([{ id: 'a', type: 'callout', tone: 'info', text: 'x' }]);
+      push([{ op: 'text', id: 'a', field: 'title', edit: ['Title'] }]);
+      queue.next();
+      readAgain(after([p('a', 'x')], 4), { lastSeq: null });
+      readAgain(after([p('a', 'x')]), { lastSeq, evictedRev: 9 });
+      expect(onDrop.mock.calls.length + (lastSeq || 0)).toBe(1);
+      expect(queue.busy()).toBe(false);
+    }
   });
 
   it('without the edited block gives the edit back at once', () => {
@@ -452,6 +512,39 @@ describe('undo', () => {
     expect(all.texts()).toEqual(['long x']);
   });
 
+  it.each(['the doc is read again', 'the log has it without its undo'])('one saved whose answer was lost is not taken twice: %s', (how) => {
+    const all = setup([p('a', 'word rest')]);
+    typeIn(all, 'a', [[9, '!'], [{ d: 5 }]], [[9, { d: 1 }], ['word ']]);
+    const { step } = all.queue.step('undo');
+    all.push(step.ops, { kind: 'undo', step: step.id });
+    all.queue.next();
+    if (how.startsWith('the log')) all.save();
+    else all.readAgain({ ...start([p('a', 'so word rest!')]), rev: 9 }, { lastSeq: 3 });
+    const { step: before } = all.queue.step('undo');
+    all.push(before.ops, { kind: 'undo', step: before.id });
+    expect(all.texts()).toEqual([how.startsWith('the log') ? 'word rest' : 'so word rest']);
+  });
+
+  it('of what was typed in a title comes after that of the callout it was in, whatever others type', () => {
+    const all = setup([{ id: 'a', type: 'callout', tone: 'info', title: 'Note', text: 'x' }, p('b', 'y')]);
+    const say = (ops, undos, extra) => {
+      all.push(ops);
+      all.queue.next();
+      all.queue.batch(all.batch(all.logged(extra ? [] : ops, { own: true, seq: all.queue.out().seq, undo: undos, ...extra })));
+    };
+    const title = (edit) => ({ op: 'text', tab: 't', id: 'a', field: 'title', edit });
+    say([title([4, '!'])], [title([4, { d: 1 }])]);
+    say([{ op: 'update', id: 'a', set: { type: 'paragraph' } }],
+      [{ op: 'update', tab: 't', id: 'a', set: { type: 'callout', tone: 'info', title: 'Note!' } }],
+      { set: [{ id: 'a', set: { type: 'paragraph' }, drop: ['tone', 'title'] }] });
+    all.hear([text('b', ['z'])]);
+    const { step: back } = all.queue.step('undo');
+    all.push(back.ops, { kind: 'undo', step: back.id });
+    all.queue.next();
+    all.queue.batch(all.batch(all.logged([], { own: true, seq: all.queue.out().seq, undo: [], set: [{ id: 'a', set: back.ops[0].set, drop: [] }] })));
+    expect(all.queue.step('undo').step.ops).toEqual([title([4, { d: 1 }])]);
+  });
+
   it('of a deleted block someone brought back already does nothing', () => {
     const all = setup([p('a', 'x'), p('b', 'y')]);
     all.push([{ op: 'merge', from: 'b', to: 'a', at: 1, len: 1 }]);
@@ -499,5 +592,10 @@ it('the words an edit held are those typed, not the marks around them', () => {
     { op: 'insert', position: 'end', blocks: [p('c', 'three'), { id: 'd', type: 'divider' }] },
     { op: 'update_cell', table: 't', row: 'r', col: 'c', value: 'four' },
     { op: 'delete', target: ['a'] },
-  ])).toBe('one two\nthree\nfour');
+    { op: 'update', id: 'e', set: { type: 'callout', tone: 'info' } },
+    { op: 'update', id: 'f', set: { caption: 'five', src: 'a.png' } },
+    { op: 'update', id: 'g', set: { items: [{ id: 'i', label: 'six', value: '7' }] } },
+    { op: 'rename_tab', tab: 't', title: 'eight' },
+    { op: 'rename_doc', title: 'nine' },
+  ])).toBe('one two\nthree\nfour\nfive\nsix\n7\neight\nnine');
 });
