@@ -31,7 +31,9 @@ export function createHttpTransport({ projectRef, artifactId, clientId, api, sta
     const { status } = e;
     if (sent && status >= 400 && status < 500 && status !== 408 && status !== 429) {
       if (edit === sent) edit = null;
-      on.refused(sent.seq, e.code || (status === 413 ? 'too_big' : status === 403 ? 'forbidden' : status === 404 ? 'no_doc' : 'bad_op'));
+      // `permission_denied`: they may change no artifacts here any more, this doc with them.
+      const code = e.code === 'permission_denied' ? 'forbidden' : e.code;
+      on.refused(sent.seq, code || (status === 413 ? 'too_big' : status === 403 ? 'forbidden' : status === 404 ? 'no_doc' : 'bad_op'));
       if (stopStream && !closed) later(wanted ? 0 : POLL_MS);
       return;
     }

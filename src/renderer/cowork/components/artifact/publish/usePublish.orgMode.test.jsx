@@ -403,17 +403,19 @@ describe('usePublish on Cloud', () => {
     const readB = deferred();
     wsMock.loadArtifactAccess.mockImplementation((a) => (a.id === B.id
       ? readB.promise
-      : Promise.resolve({ accessMode: 'restricted', accessEmails: ['alice@x.com'], orgAllowed: false, ownerOnly: false, allowedTeamIds: [], allowedUserIds: [] })));
+      : Promise.resolve({ accessMode: 'restricted', accessEmails: ['alice@x.com'], orgAllowed: false, ownerOnly: false, allowedTeamIds: [], allowedUserIds: [], editorOffered: true })));
     const { result, rerender } = renderHook(
       ({ artifact }) => usePublish(artifact, { enabled: true }),
       { initialProps: { artifact: ORG_ARTIFACT } },
     );
     await waitFor(() => expect(result.current.accessLoaded).toBe(true));
+    expect(result.current.editorOffered).toBe(true);
 
     rerender({ artifact: B });
 
     await waitFor(() => expect(wsMock.loadArtifactAccess).toHaveBeenCalledWith(B));
     expect(result.current).toMatchObject({
+      editorOffered: false,
       accessLoaded: false, accessEmails: null, orgAllowed: null, ownerOnly: null, allowedTeamIds: null, allowedUserIds: null,
     });
     expect(artifactShareState(result.current)).toBe(ARTIFACT_SHARE_UNKNOWN);
