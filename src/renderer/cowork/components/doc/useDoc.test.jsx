@@ -1114,6 +1114,32 @@ describe('useDoc in a doc edited together', () => {
     expect(result.current.writeError).toBe(null); // dismissed for good
   });
 
+  it('says so while the server is away, and no longer than that', async () => {
+    const { result, editor, wait } = await together();
+    editor.refuse = () => 'busy';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One!' } }], { tab: 't' }); });
+    editor.offline = true;
+    act(() => { editor.say({ type: 'doc.reload' }); });
+    await wait(500);
+    const { writeError } = result.current;
+    expect(writeError).toMatchObject({ code: 'offline' });
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One!!' } }], { tab: 't' }); });
+    expect(result.current.writeError).toBe(writeError); // typing on says nothing new
+    Object.assign(editor, { offline: false, refuse: null });
+    await wait(10_000);
+    expect(texts(result.current.doc)).toEqual(['One!!']);
+    expect([result.current.writeError, result.current.saving]).toEqual([null, false]);
+  });
+
+  it('can be edited no more once the server says so', async () => {
+    const { result, editor, wait } = await together();
+    editor.refuse = () => 'forbidden';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One more' } }], { tab: 't' }); });
+    await wait(100);
+    expect(result.current.capabilities).toEqual({ canEdit: false, exportFormats: ['md'] });
+    expect(result.current.writeError).toMatchObject({ code: 'forbidden', lostText: ' more' });
+  });
+
   it('goes on alone from the doc the session left, before it is read again', async () => {
     const { result, backend, editor, transport, wait } = await together(alone);
     act(() => { result.current.apply(edit('b_1', 'One two'), { tab: 't' }); });

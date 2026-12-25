@@ -357,6 +357,11 @@ describe('in a doc edited together', () => {
     ]);
   });
 
+  it('an empty next block is joined all the same', () => {
+    const { ops } = deleteOps([p('b_1', 'one'), { id: 'b_2', type: 'paragraph' }], 0, 'one', together);
+    expect(ops.at(-1)).toEqual({ op: 'merge', from: 'b_2', to: 'b_1' });
+  });
+
   it('a callout with a title is not joined: its title has nowhere to go', () => {
     const blocks = [p('b_1', 'one '), { id: 'co', type: 'callout', title: 'Note', text: 'two' }];
     expect(deleteOps(blocks, 0, 'one ', together)).toEqual(deleteOps(blocks, 0, 'one '));
