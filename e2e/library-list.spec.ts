@@ -291,6 +291,46 @@ test('a folder\'s Sources show in its folder group, folded by subfolder, each fi
   await expect(row('Log').locator('time')).toHaveText('today, 9:00 AM');
 });
 
+test('the Images pill lists the image files in their folders, each row drawn as a read note\'s with the image icon and chip', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-16T09:00:00'));
+  await open(page, '?theme=dark&folder=1&images=1');
+  const panel = page.getByRole('tabpanel');
+  const group = panel.locator('section[aria-label="notes"]');
+  const row = (title: string) => group.locator('[data-page-id]', { hasText: title });
+  const box = (part: Locator) => part.evaluate(el => { const { x, width, height } = el.getBoundingClientRect(); return { x, width, height }; });
+  await page.getByRole('tab', { name: /^Sources/ }).click();
+  await group.getByRole('button', { name: /^reports, / }).click();
+  const note = row('Login flake: the cookie parser throws');
+  const noteRow = await box(note);
+  const noteChip = await box(note.locator('.factory-chip'));
+
+  const tabs = await page.getByRole('tab').allTextContents();
+  expect(tabs.slice(-3).map(tab => tab.replace(/\s+/g, ' '))).toEqual(['Sources 4', 'Images 5', 'Archived 2']);
+  await page.getByRole('tab', { name: /^Images/ }).click();
+  await expect(group.locator('.factory-group-bar')).toHaveText('notes 5');
+  await expect(panel.locator('section')).toHaveCount(1);
+  await expect(group.getByRole('button', { name: /^design, / })).toHaveCount(0);
+  await expect(group.getByRole('button', { name: 'reports, 4 images' })).toBeVisible();
+  await expect(group.locator('.factory-library-tree__count')).toHaveText('4');
+  await group.getByRole('button', { name: 'reports, 4 images' }).click();
+  const image = row('login-empty-cookie.png');
+  await expect(image.locator('time')).toHaveText('Sat, Dec 12');
+  await expect(image.locator('.factory-library-row__dot')).toHaveCount(0);
+  expect(await box(image)).toEqual(noteRow);
+  const chip = await box(image.locator('.factory-chip'));
+  expect([chip.x, chip.height]).toEqual([noteChip.x, noteChip.height]);
+  expect((await box(image.locator('.factory-library-row__book'))).width).toBe(14);
+  await expect(image.locator('.factory-library-row__title')).toHaveCSS('font-weight', '400');
+  // The files follow their folder's bar in the board's order, newest change first, and the root's own image comes last.
+  const titles = group.locator('.factory-library-row__title');
+  await expect.poll(async () => {
+    const names = await titles.allTextContents();
+    return [...names.slice(0, 2), ...names.slice(2, 4).sort(), ...names.slice(4)];
+  }).toEqual([
+    'export-timeout-trace.png', 'login-empty-cookie.png', 'login-flake-runs.gif', 'sync-retries.jpg', 'northwind-overview.png',
+  ]);
+});
+
 /* A notes folder shaped as a big project's: 8,864 Sources, the largest
    folder `projects/atlas/analysis` with 618 files. */
 test('opens a notes folder of 8,864 Sources and shows its first rows within a second, its folders folded with their counts', async ({ page }) => {

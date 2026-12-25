@@ -21,6 +21,7 @@ import {
 import type { PageSyncSummary } from '../../../../shared/library-linear';
 import { emptyTrayAnswer } from './trayFixtures';
 import { folderLevelAnswer, leftForFolderTree } from './folderTreeFixtures';
+import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
 
 /* The app mounts one ToastProvider above the Library, which shows Archive's Undo. */
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: ToastProvider });
@@ -174,10 +175,10 @@ function fixture(pages: PageSummary[]) {
       return new Response(null, { status: 204 });
     }
     if (!action && page.trashed_at) return json({}, 404);
-    /* The first read of a page with no version keeps its file as version 1,
+    /* The first read of a page with no version, but an image's, keeps its file as version 1,
        unless Cowork can't keep it, or answers `page_file_missing` when no
        file is there. */
-    if (!action && page.head_version === 0) {
+    if (!action && page.head_version === 0 && page.kind !== 'image') {
       const refusal = page.file_missing ? 'page_file_missing' : state.firstReadRefusals.get(id);
       if (refusal) return json({ detail: { error: refusal } }, refusal === 'store_busy' ? 503 : refusal === 'disk_full' ? 507 : 409);
       update(id, { head_version: 1 });
@@ -1320,7 +1321,9 @@ function linkedPage(kind: PageKind, id = 'pg_0123456789abcdef0123456789abcdef'):
   return { ...summary, page_id: id, kind, title: 'Linked ' + kind, path: kind + '/2026-12-03-linked-' + id + '.md' };
 }
 
-it.each([...Object.values(libraryKinds).flat(), 'note', 'resume'] as PageKind[])(
+/* An image opens on its own page, which shows no text (ImagePage). */
+const TEXT_KINDS = ([...Object.values(libraryKinds).flat(), 'note', 'resume'] as PageKind[]).filter(kind => kind !== 'image');
+it.each(TEXT_KINDS)(
   'opens a relative %s page through the Library, even when missing from the list', async kind => {
     const linked = linkedPage(kind);
     const state = fixture([summary, linked]);
@@ -1437,12 +1440,12 @@ it('opens a relative link to a file from the project\'s own Library folder whose
   fireEvent.click(await screen.findByRole('button', { name: 'Open runbook' }));
   expect(await screen.findByText('Runbook passage')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
-  // The list the window already holds names the page, so the link reads no list of its own.
+  // Only the sidecar knows whether the link names a different file on this volume.
   const linkListReads = vi.mocked(authFetch).mock.calls.filter(([url]) => {
     const { pathname, searchParams } = new URL(String(url));
     return pathname.endsWith('/pages') && !searchParams.has('include_trashed');
   });
-  expect(linkListReads).toEqual([]);
+  expect(linkListReads.map(([url]) => new URL(String(url)).searchParams.get('path'))).toEqual(['reports/runbook.md']);
 });
 
 /* When two listed files' paths differ from the link's only in case, the link
@@ -2489,7 +2492,7 @@ it('puts Archived after the kind pills, lists the newest archive first, and turn
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('tab', { name: 'All 1' });
   expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
-    'All 1', 'Findings 1', 'Plans 0', 'Answers 0', 'Project notes 0', 'Sources 0', 'Archived 3',
+    'All 1', 'Findings 1', 'Plans 0', 'Answers 0', 'Project notes 0', 'Sources 0', 'Images 0', 'Archived 3',
   ]);
   await waitFor(() => expect(displayButton()).toBeEnabled());
   await user.click(screen.getByRole('tab', { name: 'Archived 3' }));
@@ -3570,10 +3573,10 @@ it('counts on every pill only the pages the work item filter lets in, Archived t
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('tab', { name: 'All 4' });
   const pills = () => screen.getAllByRole('tab').map(tab => tab.textContent);
-  expect(pills()).toEqual(['All 4', 'Findings 1', 'Plans 2', 'Answers 0', 'Project notes 0', 'Sources 1', 'Archived 3']);
+  expect(pills()).toEqual(['All 4', 'Findings 1', 'Plans 2', 'Answers 0', 'Project notes 0', 'Sources 1', 'Images 0', 'Archived 3']);
   await filterWorkItem(user, 'Sync');
   await waitFor(() => expect(state.preferences.work_item_id).toBe(SYNC));
-  expect(pills()).toEqual(['All 2', 'Findings 0', 'Plans 1', 'Answers 0', 'Project notes 0', 'Sources 1', 'Archived 2']);
+  expect(pills()).toEqual(['All 2', 'Findings 0', 'Plans 1', 'Answers 0', 'Project notes 0', 'Sources 1', 'Images 0', 'Archived 2']);
   await user.click(screen.getByRole('tab', { name: 'Archived 2' }));
   expect(within(screen.getByRole('tabpanel')).getAllByText(/^Old /).map(title => title.textContent))
     .toEqual(['Old sync plan', 'Old sync notes']);
@@ -3621,7 +3624,7 @@ it("turns off the filter, the filter bar's buttons and every kind pill but the s
   expect(screen.getByRole('button', { name: 'Filter' })).toBeDisabled();
   expect(within(bar).getByRole('button', { name: 'Clear' })).toBeDisabled();
   expect(within(bar).getByRole('button', { name: 'Remove filter: Work item' })).toBeDisabled();
-  for (const name of ['Findings 1', 'Plans 1', 'Answers 0', 'Project notes 0', 'Sources 0']) {
+  for (const name of ['Findings 1', 'Plans 1', 'Answers 0', 'Project notes 0', 'Sources 0', 'Images 0']) {
     expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-disabled', 'true');
   }
   /* The shown pill and Archived stay open. */
@@ -4162,4 +4165,461 @@ it('keeps the stored draft of a folder page the list hasn\'t loaded, and drops o
   await waitFor(() => expect(localStorage.getItem(draftKey('gone'))).toBeNull());
   expect(localStorage.getItem(draftKey('d1'))).not.toBeNull();
   localStorage.clear();
+});
+
+/* The notes folder with images beside its notes: one at its root, two in a
+   folder of images alone, and one in a folder that also holds notes. */
+const image = (page_id: string, path: string, changes: Partial<PageSummary> = {}) =>
+  folderPage(page_id, 'image', path.split('/').at(-1)!, path, { head_version: 0, ...changes });
+const imagesFolder = () => [
+  ...notesFolder(),
+  image('i-top', 'overview.png'),
+  image('i-shot', 'shots/login.PNG'),
+  image('i-old', 'shots/old/login.gif'),
+  image('i-report', 'reports/trace.webp'),
+];
+const pillTexts = () => screen.getAllByRole('tab').map(tab => tab.textContent);
+async function pickImages(user: User) {
+  await user.click(await screen.findByRole('tab', { name: /^Images / }));
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+}
+
+it('counts the images on their own pill alone, and lists there only the folders that hold one', async () => {
+  const user = userEvent.setup();
+  const state = fixture(imagesFolder());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'All 7' });
+  const pills = ['All 7', 'Findings 1', 'Plans 0', 'Answers 0', 'Project notes 0', 'Sources 6', 'Images 4', 'Archived 0'];
+  expect(pillTexts()).toEqual(pills);
+  expect(pageRow('i-top')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^shots, / })).toBeNull();
+
+  await pickImages(user);
+  expect(state.preferences.kind_tab).toBe('images');
+  expect(pillTexts()).toEqual(pills);
+  expect(bars().map(bar => bar.textContent)).toEqual(['notes 4']);
+  expect(folderRow('shots')).toHaveAccessibleName('shots, 2 images');
+  expect(folderRow('reports')).toHaveAccessibleName('reports, 1 image');
+  expect(screen.queryByRole('button', { name: /^design, / })).toBeNull();
+  expect(pageRow('top')).toBeNull();
+  await openFolder('shots');
+  await waitFor(() => expect(pageRow('i-shot')).not.toBeNull());
+  expect(pageRow('i-old')).toBeNull();
+  const row = pageRow('i-shot')!;
+  expect(within(row).getByRole('button', { name: 'login.PNG' })).toBeInTheDocument();
+  expect(row.querySelector('.factory-library-row__book')).toHaveClass('lucide-image');
+  expect(row.querySelector('.factory-library-row__second')).toBeNull();
+  expectKindChip('i-shot', 'Image');
+
+  // Back in Sources, its folders and rows are as they were.
+  await user.click(screen.getByRole('tab', { name: 'Sources 6' }));
+  await waitFor(() => expect(pageRow('top')).not.toBeNull());
+  expect(pageRow('i-top')).toBeNull();
+  expect(folderRow('reports')).toHaveAccessibleName('reports, 3 pages');
+});
+
+it('keeps the pills\' counts and the folder\'s bar while a switch to Images reads the folder again', async () => {
+  const user = userEvent.setup();
+  fixture(imagesFolder());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'Images 4' });
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (new URL(url).searchParams.get('kind') === 'image') await held;
+    return serve(url, options);
+  });
+  await user.click(screen.getByRole('tab', { name: 'Images 4' }));
+  expect(await screen.findByText('Loading…')).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'All 7' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Images 4' })).toBeInTheDocument();
+  expect(bars().map(bar => bar.textContent)).toEqual(['notes 4']);
+  expect(screen.queryByText('No images yet.')).toBeNull();
+  release();
+  await waitFor(() => expect(pageRow('i-top')).not.toBeNull());
+  expect(screen.queryByText('Loading…')).toBeNull();
+});
+
+it('offers an image only what an image can take: Remind me later, Copy address and Archive', async () => {
+  const user = userEvent.setup();
+  const state = fixture(imagesFolder());
+  const actions = servePageActions(state);
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  resetFactoryVersionStoreForTests();
+  onTestFinished(resetFactoryVersionStoreForTests);
+  vi.mocked(authFetch).mockImplementation(async (url, options) => new URL(url).pathname.endsWith('/factory/version')
+    ? json({ factory_api_version: '0123456789ab', factory_api_markers: ['library-linear-upload'] }) : serve(url, options));
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  const menuOf = async (title: string) => {
+    await user.click(await screen.findByRole('button', { name: 'Page actions · ' + title }));
+    const items = (await screen.findAllByRole('menuitem')).map(item => item.textContent);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
+    return items;
+  };
+  expect(await menuOf('Top note')).toEqual(['Remind me laterZ', 'Mark unread', 'Copy address', 'Upload to Linear…', 'Archive']);
+  await pickImages(user);
+  expect(await menuOf('overview.png')).toEqual(['Remind me laterZ', 'Copy address', 'Archive']);
+
+  await user.click(screen.getByRole('checkbox', { name: 'Select overview.png' }));
+  const toolbar = within(screen.getByRole('toolbar', { name: '1 selected' }));
+  expect(toolbar.getAllByRole('button').map(button => button.textContent)).toEqual(['Remind me later', 'Archive']);
+  await user.click(toolbar.getByRole('button', { name: 'Archive' }));
+  await screen.findByRole('tab', { name: 'Archived 1' });
+  expect(actions.calls.map(call => [call.action, call.pages])).toEqual([['trash', [{ page_id: 'i-top', head_version: 0 }]]]);
+});
+
+it('keeps a waiting image out of All, its count and its selection, and lists it under Images', async () => {
+  const user = userEvent.setup();
+  const until = { until: '2030-01-01T09:00:00Z' };
+  const note = folderPage('note', 'source', 'Top note', 'top.md', { read_at: null, remind_later: until });
+  const state = fixture([note, image('i-wait', 'shots/wait.png', { read_at: null, remind_later: until })]);
+  const actions = servePageActions(state);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await display(user, 'Remind me later');
+  expect(pillTexts()).toEqual(expect.arrayContaining(['All 1', 'Sources 1', 'Images 1']));
+  expect(pageRow('i-wait')).toBeNull();
+  await user.click(screen.getByRole('checkbox', { name: 'Select Top note' }));
+  await user.click(screen.getByRole('button', { name: 'Mark read' }));
+  await waitFor(() => expect(actions.calls).toHaveLength(1));
+  expect(actions.calls[0].pages.map(page => page.page_id)).toEqual(['note']);
+  await user.click(screen.getByRole('tab', { name: 'Sources 1' }));
+  expect(pageRow('note')).not.toBeNull();
+  expect(pageRow('i-wait')).toBeNull();
+  await pickImages(user);
+  expect(pageRow('note')).toBeNull();
+  const row = pageRow('i-wait')!;
+  expect(row.querySelector('.factory-library-row__book')).toHaveClass('lucide-image');
+  expect(within(row).getByText('shots/wait.png')).toHaveClass('factory-library-row__second');
+  // A reminder that falls due clears a page's read time, and an image still shows no unread dot.
+  expect(within(row).queryByRole('img', { name: 'Unread' })).toBeNull();
+  await user.click(screen.getByRole('checkbox', { name: 'Select wait.png' }));
+  expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
+  await user.click(screen.getByRole('tab', { name: 'All 1' }));
+  expect(screen.queryByRole('toolbar')).toBeNull();
+  expect(pageRow('i-wait')).toBeNull();
+});
+
+it('shows an empty All and Sources when only an image waits for a reminder', async () => {
+  const user = userEvent.setup();
+  fixture([image('i-wait', 'shots/wait.png', { remind_later: { until: '2030-01-01T09:00:00Z' } })]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await display(user, 'Remind me later');
+  expect(pillTexts()).toEqual(expect.arrayContaining(['All 0', 'Sources 0', 'Images 1']));
+  expect(screen.getByText('No pages are waiting for a reminder.')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await user.click(screen.getByRole('tab', { name: 'Sources 0' }));
+  expect(screen.getByText('No pages are waiting for a reminder.')).toBeInTheDocument();
+  await pickImages(user);
+  expect(pageRow('i-wait')).not.toBeNull();
+});
+
+it('shows every image while Show: unread only is saved, with that choice off and the saved pick kept', async () => {
+  const user = userEvent.setup();
+  const state = fixture(imagesFolder());
+  state.preferences = { ...defaultPreferences, unread_only: true };
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'All 2' });
+  expect(displayButton()).toHaveAttribute('data-active');
+  await pickImages(user);
+  expect(screen.getByRole('tab', { name: 'All 2' })).toBeInTheDocument();
+  expect(bars().map(bar => bar.textContent)).toEqual(['notes 4']);
+  expect(folderRow('shots')).toHaveAccessibleName('shots, 2 images');
+  expect(displayButton()).toHaveAccessibleName('Display options: Unread first');
+  expect(displayButton()).not.toHaveAttribute('data-active');
+  await user.click(displayButton());
+  expect(await screen.findByRole('menuitemradio', { name: 'Show: unread only' })).toHaveAttribute('aria-disabled', 'true');
+  await user.click(screen.getByRole('menuitemradio', { name: 'Unread first' }));
+  expect(state.preferences.unread_only).toBe(true);
+});
+
+it('says there are no images, or that all of them wait for reminders, with a way to those', async () => {
+  const user = userEvent.setup();
+  const state = fixture(notesFolder());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await pickImages(user);
+  expect(await screen.findByText('No images yet.')).toBeInTheDocument();
+  expect(screen.getByText('PNG, JPEG, GIF and WebP files show here from the Library folder you pick in Project settings.')).toBeInTheDocument();
+  expect(bars()).toEqual([]);
+
+  state.pages = [...state.pages, { ...summary, page_id: 'w1', title: 'Waiting finding', remind_later: { until: '2030-01-01T09:00:00Z' } }];
+  act(() => Stream.instances[0].event('auth', 8));
+  await display(user, 'Remind me later');
+  expect(await screen.findByText('No images are waiting for a reminder.')).toBeInTheDocument();
+  await display(user, 'Unread first');
+  // A note that waits says nothing about the images.
+  expect(screen.getByText('No images yet.')).toBeInTheDocument();
+
+  state.pages = [...state.pages, image('i-wait', 'wait.png', { remind_later: { until: '2030-01-01T09:00:00Z' } })];
+  act(() => Stream.instances[0].event('auth', 9));
+  expect(await screen.findByText('All images are waiting for reminders.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'View reminders' }));
+  expect(pageRow('i-wait')).not.toBeNull();
+  expect(pageRow('w1')).toBeNull();
+});
+
+it('restores an archived image to its folder, and deletes one for good without its file', async () => {
+  const user = userEvent.setup();
+  const state = fixture([...imagesFolder(), image('i-gone', 'shots/gone.jpg', { trashed_at: summary.updated_at, delete_keeps_file: true })]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await pickImages(user);
+  await user.click(await screen.findByRole('button', { name: 'Page actions · overview.png' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await waitFor(() => expect(screen.getByRole('tab', { name: 'Images 3' })).toBeInTheDocument());
+  await user.click(screen.getByRole('tab', { name: 'Archived 2' }));
+  const row = pageRow('i-top')!;
+  expect(row.querySelector('.factory-library-row__book')).toHaveClass('lucide-image');
+  expectKindChip('i-top', 'Image');
+  await user.click(within(row).getByRole('button', { name: 'Restore · overview.png' }));
+  await user.click(await screen.findByRole('tab', { name: 'Images 4' }));
+  await waitFor(() => expect(pageRow('i-top')).not.toBeNull());
+
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  await user.click(screen.getByRole('button', { name: 'Delete · gone.jpg' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Delete this page for good?' }));
+  expect(dialog.getByText('shots/gone.jpg')).toBeInTheDocument();
+  await user.click(dialog.getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(state.pages.some(page => page.page_id === 'i-gone')).toBe(false));
+});
+
+it('counts the images as missing under Images while the Library folder is away, and the notes under the other pills', async () => {
+  const user = userEvent.setup();
+  const state = fixture(imagesFolder());
+  state.folder.away = true;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText('6 pages’ files are missing on disk.')).toBeInTheDocument();
+  await pickImages(user);
+  expect(screen.getByText('4 images are missing on disk.')).toBeInTheDocument();
+  expect(screen.queryByText(/pages’ files are missing/)).toBeNull();
+  // A Cowork page's file in the same folder is missing too, and it is no image.
+  state.pages = state.pages.map(page => page.page_id === 'p1' ? { ...page, file_missing: true } : page);
+  act(() => Stream.instances[0].event('auth', 8));
+  expect(await screen.findByText('1 page’s file is missing on disk.')).toBeInTheDocument();
+  expect(screen.getByText('4 images are missing on disk.')).toBeInTheDocument();
+});
+
+it('shows no missing line under Images while the away Library folder holds no image', async () => {
+  const user = userEvent.setup();
+  const state = fixture(notesFolder());
+  state.folder.away = true;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText('6 pages’ files are missing on disk.')).toBeInTheDocument();
+  await pickImages(user);
+  expect(await screen.findByText('No images yet.')).toBeInTheDocument();
+  expect(screen.queryByText(/missing on disk/)).toBeNull();
+});
+
+it('shows the folder\'s bar and no loading row offline from Show all pages, when only its images were read', async () => {
+  const state = fixture(imagesFolder());
+  state.preferences = { ...defaultPreferences, kind_tab: 'images', work_item_id: FIX_LOGIN };
+  const view = render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByText('No pages in Images match Fix login.');
+  view.rerender(<FactoryLibrary projects={[project]} serverOnline={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show all pages' }));
+  expect(screen.getByRole('button', { name: summary.title })).toBeInTheDocument();
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 1', 'notes 6']);
+  expect(screen.queryByText('Loading…')).toBeNull();
+  // The sidecar is back, and so is the saved pick.
+  view.rerender(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText('No pages in Images match Fix login.')).toBeInTheDocument();
+});
+
+it('keeps a note\'s failed Restore file through a visit to Images, and drops it once the list shows its file is back', async () => {
+  const user = userEvent.setup();
+  const state = fixture(imagesFolder().map(page => page.page_id === 'top' ? { ...page, file_missing: true } : page));
+  state.fileStatus = 500;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: 'Restore file · Top note' }));
+  const failed = 'Couldn’t restore the file of “Top note”.';
+  expect(await screen.findByText(failed)).toBeInTheDocument();
+  await pickImages(user);
+  await waitFor(() => expect(pageRow('i-top')).not.toBeNull());
+  expect(screen.getByText(failed)).toBeInTheDocument();
+  await user.click(screen.getByRole('tab', { name: /^All / }));
+  await waitFor(() => expect(pageRow('top')).not.toBeNull());
+  expect(screen.getByText(failed)).toBeInTheDocument();
+  state.pages = state.pages.map(page => ({ ...page, file_missing: false }));
+  act(() => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(screen.queryByText(failed)).toBeNull());
+});
+
+it('chooses a new time under Images for a note whose reminder the sidecar refused, and reads no page to do it', async () => {
+  const user = userEvent.setup();
+  const state = fixture(imagesFolder());
+  const actions = servePageActions(state);
+  actions.rejectPastReminder = true;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: 'Page actions · Top note' }));
+  await user.click(await screen.findByRole('menuitem', { name: /^Remind me later/ }));
+  await user.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+  await screen.findByRole('button', { name: 'Choose a new time' });
+  await pickImages(user);
+  await waitFor(() => expect(pageRow('i-top')).not.toBeNull());
+  await user.click(screen.getByRole('button', { name: 'Choose a new time' }));
+  await user.click(await screen.findByRole('menuitem', { name: /In a week/ }));
+  await screen.findByText('Reminder set for 1 page.');
+  expect(actions.calls.map(call => call.pages)).toEqual([[{ page_id: 'top', head_version: 1 }], [{ page_id: 'top', head_version: 1 }]]);
+  expect(pageReads('top')).toHaveLength(0);
+});
+
+it('retries a reminder across a folded folder and a second part after visiting Images', async () => {
+  const user = userEvent.setup();
+  const many = Array.from({ length: 250 }, (_, n) => folderPage('m' + n, 'source', 'Memo ' + n, `m${n}.md`,
+    { updated_at: new Date(Date.UTC(2026, 0, 1) + n * 60_000).toISOString() }));
+  const state = fixture([...many, folderPage('deep', 'source', 'Nested', 'saved/deep.md'), image('shot', 'test.png')]);
+  const actions = servePageActions(state);
+  actions.rejectPastReminder = true;
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('saved');
+  await user.click(await screen.findByRole('checkbox', { name: 'Select Nested' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Select Memo 249' }));
+  const before = state.levelReads.length;
+  layout.scrollTo(1_000_000);
+  await waitFor(() => expect(state.levelReads.length).toBeGreaterThan(before));
+  layout.scrollTo(1_000_000);
+  await user.click(await screen.findByRole('checkbox', { name: 'Select Memo 0' }));
+  await user.click(within(screen.getByRole('toolbar', { name: '3 selected' })).getByRole('button', { name: 'Remind me later' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+  await screen.findByRole('button', { name: 'Choose a new time' });
+  layout.scrollTo(0);
+  await user.click(await screen.findByRole('button', { name: /^saved, / }));
+  await waitFor(() => expect(pageRow('deep')).toBeNull());
+  await pickImages(user);
+  await waitFor(() => expect(pageRow('shot')).not.toBeNull());
+  await user.click(screen.getByRole('tab', { name: 'Sources 251' }));
+  await waitFor(() => expect(pageRow('m249')).not.toBeNull());
+  await user.click(screen.getByRole('button', { name: 'Choose a new time' }));
+  await screen.findByRole('menuitem', { name: /In a week/ });
+  // While the picker is open another window pushes Memo 249 out of the loaded part too.
+  state.pages = state.pages.map(page => page.page_id === 'm249' ? { ...page, updated_at: '2025-01-01T00:00:00Z' } : page);
+  await act(async () => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(pageRow('m249')).toBeNull());
+  await user.click(await screen.findByRole('menuitem', { name: /In a week/ }));
+  await screen.findByText('Reminders set for 3 pages.');
+  expect(actions.calls[1].pages).toEqual(actions.calls[0].pages);
+  expect(vi.mocked(authFetch).mock.calls.map(([url]) => new URL(url).searchParams.get('path')).filter(Boolean))
+    .toEqual(['saved/deep.md', 'm0.md']);
+});
+
+it('bounds reminder reads, cancels on navigation and retries the original batch after a failed lookup', async () => {
+  const user = userEvent.setup();
+  const shots = Array.from({ length: 6 }, (_, n) => image('shot' + n, `shot${n}.png`));
+  const state = fixture([...shots, summary]);
+  const actions = servePageActions(state);
+  actions.rejectPastReminder = true;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await pickImages(user);
+  for (const shot of shots) fireEvent.click(await screen.findByRole('checkbox', { name: 'Select ' + shot.title }));
+  await user.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Remind me later' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+  const retry = () => screen.findByRole('button', { name: 'Choose a new time' });
+  await retry();
+  await user.click(screen.getByRole('tab', { name: 'All 1' }));
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  const pending: { signal: AbortSignal; fail: () => void }[] = [];
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).searchParams.has('path')) return serve(url, options);
+    return new Promise<Response>((resolve, reject) => {
+      const signal = options!.signal!;
+      pending.push({ signal, fail: () => resolve(json({}, 503)) });
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  });
+  await user.click(await retry());
+  expect(pending).toHaveLength(4);
+  await pickImages(user);
+  expect(pending.splice(0).every(read => read.signal.aborted)).toBe(true);
+  await user.click(screen.getByRole('tab', { name: 'All 1' }));
+  await user.click(await retry());
+  expect(pending).toHaveLength(4);
+  await act(async () => pending[0].fail());
+  await screen.findByText("Couldn't open this page");
+  expect(pending.slice(1).every(read => read.signal.aborted)).toBe(true);
+  vi.mocked(authFetch).mockImplementation(serve);
+  await user.click(await retry());
+  await screen.findByRole('menuitem', { name: /In a week/ });
+  // Another window sets one of the reminders while the picker is open.
+  state.pages = state.pages.map(page => page.page_id === 'shot3' ? { ...page, remind_later: { until: '2030-01-01T09:00:00Z' } } : page);
+  await act(async () => Stream.instances[0].event('auth', 8));
+  await user.click(screen.getByRole('menuitem', { name: /In a week/ }));
+  await screen.findByText('Reminders set for 5 pages.');
+  expect(actions.calls[1].pages).toEqual(actions.calls[0].pages.filter(page => page.page_id !== 'shot3'));
+});
+
+it.each([['read', summary.updated_at], ['unread', null]])(
+  'says no image matches the work item filter, with no word of unread pages, while the listed page is %s and unread only is saved', async (_state, read_at) => {
+    const state = fixture([{ ...summary, read_at }, image('i-top', 'overview.png')]);
+    state.preferences = { ...defaultPreferences, kind_tab: 'images', unread_only: true, work_item_id: FIX_LOGIN };
+    render(<FactoryLibrary projects={[project]} serverOnline />);
+    expect(await screen.findByText('No pages in Images match Fix login.')).toBeInTheDocument();
+  });
+
+it('leaves Unread first on under Images while picks can\'t save, since it is the choice shown there', async () => {
+  const user = userEvent.setup();
+  const state = fixture(imagesFolder());
+  state.preferences = { ...defaultPreferences, kind_tab: 'images', unread_only: true };
+  const view = render(<FactoryLibrary projects={[project]} serverOnline />);
+  await waitFor(() => expect(pageRow('i-top')).not.toBeNull());
+  view.rerender(<FactoryLibrary projects={[project]} serverOnline={false} />);
+  await user.click(displayButton());
+  expect(await screen.findByRole('menuitemradio', { name: 'Unread first' })).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+it('names images while a folder\'s next part of them loads', async () => {
+  const many = Array.from({ length: 250 }, (_, n) => image('i' + n, `shot-${n}.png`));
+  const state = fixture(many);
+  state.preferences = { ...defaultPreferences, kind_tab: 'images' };
+  const layout = layOutRows();
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => new URL(url).searchParams.has('after')
+    ? new Promise<Response>(() => {}) : serve(url, options));
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await waitFor(() => expect(document.querySelector('.factory-library-tree [data-row-key]')).not.toBeNull());
+  await waitFor(() => {
+    layout.scrollTo(1_000_000);
+    expect(screen.getByText('Loading more images…')).toBeInTheDocument();
+  });
+});
+
+it('puts an image whose reminder fell due back in its place by date once it opens', async () => {
+  const user = userEvent.setup();
+  const state = fixture([
+    image('i-due', 'old.png', { read_at: null, updated_at: '2026-03-01T09:00:00Z' }),
+    image('i-new', 'new.png', { updated_at: '2026-12-10T09:00:00Z' }),
+  ]);
+  state.preferences = { ...defaultPreferences, kind_tab: 'images' };
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  const order = () => [...document.querySelectorAll<HTMLElement>('.factory-library-tree [data-page-id]')].map(row => row.dataset.pageId);
+  await waitFor(() => expect(order()).toEqual(['i-due', 'i-new']));
+  await user.click(screen.getByRole('button', { name: 'old.png' }));
+  await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
+  openList();
+  await waitFor(() => expect(order()).toEqual(['i-new', 'i-due']));
+});
+
+it('opens a relative link to an image the Library lists on the image\'s own page', async () => {
+  /* The note's partial list holds only the other spelling, in Reminders. */
+  const state = fixture([...imagesFolder(), image('other', 'shots/login.png', { remind_later: { until: '2030-01-01T09:00:00Z' } })]);
+  state.bodies.set('top', 'See [the screenshot](shots/login.PNG).');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Top note' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'the screenshot' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'login.PNG' })).toBeInTheDocument();
+  expect(pageReads('other')).toHaveLength(0);
+  expect(screen.getByText('Kind: Image')).toBeInTheDocument();
+  expect(screen.getByText('notes/shots')).toBeInTheDocument();
+  expect(screen.queryByRole('tab')).toBeNull();
+});
+
+it('offers a missing image Remove from the Library and no Restore file, since it has no version to write back', async () => {
+  const user = userEvent.setup();
+  fixture([...notesFolder(), image('i-top', 'overview.png', { file_missing: true })]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'Images 1' });
+  await pickImages(user);
+  expect(await screen.findByText('overview.png: its file is missing on disk.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Remove from the Library/ })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: /^Restore file/ })).toBeNull();
 });

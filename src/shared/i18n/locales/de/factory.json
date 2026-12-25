@@ -895,25 +895,26 @@
       "final": "Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
       "confirm": {
         "title": "Diesen Bibliotheksordner speichern?",
-        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien als Seiten auf und speichert neue Seiten dort. Die Agenten dieses Projekts können die Dateien in diesem Ordner lesen und ändern.",
+        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien und Bilder auf und speichert neue Seiten dort. Die Agenten dieses Projekts können die Dateien in diesem Ordner lesen und ändern.",
         "final": "Lassen Sie den Ordner unter diesem Pfad, denn Cowork findet ihn dort. Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
         "save": "Ordner speichern"
       },
-      "hint": "Cowork führt die Markdown-Dateien dieses Ordners als Seiten auf und speichert neue Seiten hier. Cowork überspringt, was die Dateien .gitignore und .coworkignore des Ordners nennen. Cowork committet und pusht den Ordner nie.",
+      "hint": "Cowork führt die Markdown-Dateien und Bilder dieses Ordners auf und speichert neue Seiten hier. Cowork überspringt, was die Dateien .gitignore und .coworkignore des Ordners nennen. Cowork committet und pusht den Ordner nie.",
       "look": "Nach neuen Dateien suchen",
       "looking": "Suche läuft…",
       "listed": "{count, plural, =0 {Keine neuen Dateien.} one {# neue Datei aufgeführt.} other {# neue Dateien aufgeführt.}}",
-      "unlistedFiles": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt: Sie ist größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihren Namen nicht verwenden.} other {# Markdown-Dateien wurden nicht aufgeführt: Sie sind größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihre Namen nicht verwenden.}}",
-      "unlistedCount": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt:} other {# Markdown-Dateien wurden nicht aufgeführt:}}",
+      "unlistedFiles": "{count, plural, one {# Datei wurde nicht aufgeführt: Sie ist größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihren Namen nicht verwenden.} other {# Dateien wurden nicht aufgeführt: Sie sind größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihre Namen nicht verwenden.}}",
+      "unlistedCount": "{count, plural, one {# Datei wurde nicht aufgeführt:} other {# Dateien wurden nicht aufgeführt:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "größer als {limit} MB",
           "unreadable": "Cowork kann sie nicht lesen",
-          "name": "Cowork kann ihren Namen nicht verwenden"
+          "name": "Cowork kann ihren Namen nicht verwenden",
+          "tooManyImages": "über dem Limit von {limit, number} Bildern"
         },
         "showAll": "Alle {count, number} anzeigen",
-        "title": "Markdown-Dateien, die Cowork nicht aufgeführt hat",
+        "title": "Dateien, die Cowork nicht aufgeführt hat",
         "more": "{count, plural, one {# weitere Datei wird nicht angezeigt.} other {# weitere Dateien werden nicht angezeigt.}}",
         "close": "Schließen"
       },
@@ -976,7 +977,7 @@
         }
       },
       "run": {
-        "finding": "Markdown-Dateien werden gesucht: bisher {found, number}",
+        "finding": "Dateien werden gesucht: bisher {found, number}",
         "listing": "{done, number} von {total, plural, one {# Datei} other {# Dateien}} werden aufgeführt",
         "watches": "Überwachung des Ordners wird eingerichtet…",
         "saveStopped": "Das Speichern wurde beim {phase, select, finding {Suchen nach Dateien} watches {Einrichten der Ordnerüberwachung} other {Aufführen der Dateien}} nach {listed, number} von {total, plural, one {# Datei} other {# Dateien}} angehalten. {reason} „Nach neuen Dateien suchen“ führt den Rest auf.",
@@ -2238,6 +2239,7 @@
         "answers": "Aus der Antwort {title}",
         "projectNotes": "Aus der Projektnotiz {title}",
         "sources": "Aus der Quelle {title}",
+        "images": "Aus dem Bild {title}",
         "other": "Aus der Seite {title}"
       },
       "onWorkItem": "{source} · zu {workItem}"

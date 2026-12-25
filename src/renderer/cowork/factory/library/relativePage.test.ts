@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRelativeSource, pagePathKey, relativePageTarget, resolveLibraryPath, samePagePath } from './relativePage';
+import { isRelativeSource, namesPageFile, pagePathKey, relativePageTarget, resolveLibraryPath, samePagePath } from './relativePage';
 
 /* The sidecar's library_read follows a page's links by the same rule, and
    its tests carry the same cases: cowork-server's
-   tests/factory/test_library_links.py. A case added here belongs there too. */
+   tests/factory/test_library_links.py. A case added here belongs there too,
+   but for a link to an image: only the window opens one. */
 
 const ID = 'pg_0123456789abcdef0123456789abcdef';
 const SOURCE = 'findings/2026-12-03-trace-pg_ffffffffffffffffffffffffffffffff.md';
@@ -33,6 +34,18 @@ describe('relativePageTarget', () => {
     expect(relativePageTarget(SOURCE, href)).toEqual({ id: null, path });
   });
 
+  it.each([
+    ['a PNG beside the source', 'login.png', 'findings/login.png'],
+    ['an image in another folder, its name in capitals', '../shots/Login%20page.PNG', 'shots/Login page.PNG'],
+    ['a JPEG', '../shots/login.jpg', 'shots/login.jpg'],
+    ['a JPEG by its long suffix', '../shots/login.jpeg', 'shots/login.jpeg'],
+    ['a GIF', '../shots/login.gif', 'shots/login.gif'],
+    ['a WebP', '../shots/login.webp', 'shots/login.webp'],
+  ])('resolves %s to its stored path, as the Library lists it', (_label, href, path) => {
+    expect(relativePageTarget(SOURCE, href)).toEqual({ id: null, path });
+    expect(namesPageFile(href)).toBe(true);
+  });
+
   it('resolves a link from a nested folder page against its own folder', () => {
     expect(relativePageTarget('archive/2025/q4/n9.md', '../../2026/n1.md')).toEqual({ id: null, path: 'archive/2026/n1.md' });
     expect(relativePageTarget('archive/2025/q4/n9.md', `../../../findings/x-${ID}.md`)).toEqual({ id: ID, path: `findings/x-${ID}.md` });
@@ -48,7 +61,8 @@ describe('relativePageTarget', () => {
     ['an encoded backslash', `..%5c2026-12-03-linked-${ID}.md`],
     ['a control character', `../plan/2026-12-03-linked-${ID}%00.md`],
     ['a segment that does not decode', `../plan%zz/2026-12-03-linked-${ID}.md`],
-    ['a file that is not Markdown', '../plan/notes.txt'],
+    ['a file the Library doesn\'t list', '../plan/notes.txt'],
+    ['an image of a type the Library doesn\'t list', '../plan/logo.svg'],
     ['a folder', '../plan/'],
     ['a page name followed by a dot segment', `../plan/2026-12-03-linked-${ID}.md/.`],
     ['a page name followed by a slash', `../plan/2026-12-03-linked-${ID}.md/`],

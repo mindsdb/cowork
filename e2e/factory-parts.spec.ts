@@ -2,6 +2,8 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
 import { buttonRow } from './helpers/button-row';
 import { workItemUuid } from '../src/renderer/cowork/factory/inbox/inboxFixtures';
+import { LIBRARY_KIND_ICONS } from '../src/renderer/cowork/factory/parts/kindIcons';
+import { WORK_KINDS } from '../src/shared/factory-contract';
 import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 import { QUEUE_ITEMS } from './factory-parts/queueFixture';
 
@@ -69,8 +71,9 @@ test('every chip is 22px tall', async ({ page }) => {
 test('every kind chip draws its icon in the muted ink, with no dot and no fill', async ({ page }) => {
   await open(page);
   const kinds = page.getByTestId('kinds').locator('.factory-chip');
-  await expect(kinds).toHaveCount(18);
-  await expect(kinds.locator('svg')).toHaveCount(18);
+  const count = WORK_KINDS.length + Object.keys(LIBRARY_KIND_ICONS).length;
+  await expect(kinds).toHaveCount(count);
+  await expect(kinds.locator('svg')).toHaveCount(count);
   for (const color of await kinds.locator('svg').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).color))) {
     expect(color).toBe('rgb(138, 151, 174)');
   }

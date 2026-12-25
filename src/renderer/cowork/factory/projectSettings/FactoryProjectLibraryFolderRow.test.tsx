@@ -53,7 +53,7 @@ const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.r
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
 const PLAN_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
-const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.';
+const HINT = 'Cowork lists this folder’s Markdown files and images, and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.';
 /* The row's own Save folder… and Saving…, named apart from Project settings' Save changes. */
 const SAVE = 'Save folder… · Library folder';
 const SAVING = 'Saving… · Library folder';
@@ -638,7 +638,7 @@ describe('the Library folder row', () => {
     await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
     const region = screen.getByRole('status');
-    const files = within(region).getByText('1 Markdown file wasn’t listed: it’s over 2 MB, Cowork can’t read it, or Cowork can’t use its name.');
+    const files = within(region).getByText('1 file wasn’t listed: it’s over 2 MB, Cowork can’t read it, or Cowork can’t use its name.');
     const folders = within(region).getByText('2 folders couldn’t be opened, so their files weren’t listed.');
     for (const line of [files, folders]) {
       const warning = line.closest('p');
@@ -657,14 +657,14 @@ describe('the Library folder row', () => {
     const region = screen.getByRole('status');
     await waitFor(() => expect(region).toHaveTextContent('Listed 2 new files.'));
     expect(region).toHaveTextContent(
-      '4,200 Markdown files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.');
+      '4,200 files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.');
     expect(region).toHaveTextContent('1 folder couldn’t be opened, so its files weren’t listed.');
 
     look = () => new Response(null, { status: 500 });
     await user.click(screen.getByRole('button', { name: 'Look for new files' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t look for new files. Try again.');
     expect(region).not.toHaveTextContent('Listed 2 new files.');
-    expect(region).toHaveTextContent('4,200 Markdown files weren’t listed');
+    expect(region).toHaveTextContent('4,200 files weren’t listed');
     expect(region).toHaveTextContent('1 folder couldn’t be opened');
 
     look = () => Response.json(listing(0));
@@ -810,8 +810,9 @@ describe("the files a listing skipped", () => {
   /* Each reason's text beside a skipped file's path. */
   const REASONS: Record<LibrarySkipReason, string> = {
     too_large: 'over 2 MB', unreadable: 'Cowork can’t read it', name: 'Cowork can’t use its name',
+    too_many_images: 'over the limit of 50,000 images',
   };
-  const TITLE = 'Markdown files Cowork didn’t list';
+  const TITLE = 'Files Cowork didn’t list';
   /* The first `count` skipped files, sorted by path, one reason after another. */
   const skippedFiles = (count: number): SkippedFile[] => Array.from({ length: count }, (_, index) => ({
     path: `notes/file-${index + 1}.md`, reason: LIBRARY_SKIP_REASONS[index % LIBRARY_SKIP_REASONS.length],
@@ -841,7 +842,7 @@ describe("the files a listing skipped", () => {
   it('names one skipped file under the count line, with its path as code and its reason, and offers no Show all', async () => {
     const [file] = skippedFiles(1);
     const { region } = await lookOnce(listing(0, { unlisted_files: 1, skipped_files: [file] }));
-    const count = within(region).getByText('1 Markdown file wasn’t listed:');
+    const count = within(region).getByText('1 file wasn’t listed:');
     expect(count.closest('p')).toHaveClass('text-warning-text');
     expect(count.closest('p')?.querySelector('svg')).toBeInTheDocument();
     expect(region).not.toHaveTextContent('it’s over 2 MB, Cowork can’t read it');
@@ -854,7 +855,7 @@ describe("the files a listing skipped", () => {
   it('names all three of three skipped files and offers no Show all', async () => {
     const files = skippedFiles(3);
     const { region } = await lookOnce(listing(0, { unlisted_files: 3, skipped_files: files }));
-    expect(within(region).getByText('3 Markdown files weren’t listed:')).toBeVisible();
+    expect(within(region).getByText('3 files weren’t listed:')).toBeVisible();
     expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.map(lineOf));
     expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
   });
@@ -889,7 +890,7 @@ describe("the files a listing skipped", () => {
   it('says in the dialog how many more files the capped list leaves out', async () => {
     const files = skippedFiles(2);
     const { user, region } = await lookOnce(listing(0, { unlisted_files: 4_200, skipped_files: files }));
-    expect(within(region).getByText('4,200 Markdown files weren’t listed:')).toBeVisible();
+    expect(within(region).getByText('4,200 files weren’t listed:')).toBeVisible();
     expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.map(lineOf));
     await user.click(screen.getByRole('button', { name: 'Show all 4,200' }));
     const dialog = screen.getByRole('dialog', { name: TITLE });
@@ -909,7 +910,7 @@ describe("the files a listing skipped", () => {
     await saveFolder(user);
     const region = screen.getByRole('status');
     await waitFor(() => expect(region).toHaveTextContent(/^Listed 6 new files\./));
-    expect(within(region).getByText('4 Markdown files weren’t listed:')).toBeVisible();
+    expect(within(region).getByText('4 files weren’t listed:')).toBeVisible();
     expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.slice(0, 3).map(lineOf));
     await user.click(screen.getByRole('button', { name: 'Show all 4' }));
     expect(textsOf(within(screen.getByRole('dialog', { name: TITLE })).getAllByRole('listitem'))).toEqual(files.map(lineOf));
@@ -918,7 +919,7 @@ describe("the files a listing skipped", () => {
   it("keeps the full sentence for a listing that counts skipped files and names none", async () => {
     const { region } = await lookOnce(listing(0, { unlisted_files: 2 }));
     expect(within(region).getByText(
-      '2 Markdown files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.')).toBeVisible();
+      '2 files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.')).toBeVisible();
     expect(within(region).queryByRole('listitem')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
   });
@@ -930,12 +931,12 @@ describe("the files a listing skipped", () => {
     render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
     const folders = (await screen.findByText('1 folder couldn’t be opened, so its files weren’t listed.')).closest('p');
-    const count = screen.getByText(/^4 Markdown files weren’t listed: they/).closest('p');
+    const count = screen.getByText(/^4 files weren’t listed: they/).closest('p');
 
     answer = listing(0, { unlisted_files: 4, unread_folders: 1, skipped_files: skippedFiles(4) });
     await user.click(screen.getByRole('button', { name: 'Look for new files' }));
     expect(await screen.findByRole('button', { name: 'Show all 4' })).toBeVisible();
-    expect(screen.getByText('4 Markdown files weren’t listed:').closest('p')).toBe(count);
+    expect(screen.getByText('4 files weren’t listed:').closest('p')).toBe(count);
     expect(screen.getByText('1 folder couldn’t be opened, so its files weren’t listed.').closest('p')).toBe(folders);
   });
 });
@@ -988,7 +989,7 @@ describe('the Save dialog', () => {
 
     const dialog = screen.getByRole('dialog', { name: DIALOG });
     expect(dialog).toHaveTextContent(
-      'Cowork copies this project’s pages into ~/auth-docs, lists the Markdown files already there as pages, and saves new pages there. This project’s agents can read and change the files in this folder.');
+      'Cowork copies this project’s pages into ~/auth-docs, lists the Markdown files and images already there, and saves new pages there. This project’s agents can read and change the files in this folder.');
     expect(dialog).toHaveTextContent(
       'Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.');
     const path = within(dialog).getByText('~/auth-docs');
@@ -1231,13 +1232,13 @@ describe('the run over the folder', () => {
     expect(gets(sent), 'no read before 500 ms').toBe(1);
     await elapse(1);
     expect(gets(sent), 'the first read lands by 500 ms, within a second of the click').toBe(2);
-    expect(await shown('Finding Markdown files: 1,200 so far')).toBeVisible();
-    progress('Finding Markdown files: 1,200 so far');
+    expect(await shown('Finding files: 1,200 so far')).toBeVisible();
+    progress('Finding files: 1,200 so far');
 
     get = () => Response.json(setting({ run: findingRun(7, 3_200) }));
     await elapse(POLL_MS);
     expect(gets(sent), 'the row reads again every 500 ms while the PATCH waits').toBe(3);
-    expect(await shown('Finding Markdown files: 3,200 so far')).toBeVisible();
+    expect(await shown('Finding files: 3,200 so far')).toBeVisible();
 
     save.answer(Response.json(savedWith(listingRun(7, 0, 3_200))));
     expect(await shown('Listing 0 of 3,200 files')).toBeVisible();
@@ -1263,7 +1264,7 @@ describe('the run over the folder', () => {
     const region = screen.getByRole('status');
     await settle(() => expect(region).toHaveTextContent('Listed 3,195 new files.'));
     expect(region).toHaveTextContent(
-      '5 Markdown files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.');
+      '5 files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.');
     expect(screen.queryByText(/^Setting up|^Listing|^Finding/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Look for new files' })).not.toHaveAttribute('aria-disabled', 'true');
 
@@ -1314,7 +1315,7 @@ describe('the run over the folder', () => {
     let get: Route = () => Response.json(savedWith(findingRun(8, 10, 'start')));
     sidecar({ get: () => get() });
     render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
-    expect(await shown('Finding Markdown files: 10 so far')).toBeVisible();
+    expect(await shown('Finding files: 10 so far')).toBeVisible();
     get = () => Response.json(savedWith(listedRun(8, 10, { kind: 'start', unlisted_files: 1 })));
     await elapse(POLL_MS);
     await settle(() => expect(screen.queryByText(/^Finding/)).toBeNull());

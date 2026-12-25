@@ -154,12 +154,12 @@ export function MissingFileLine({ title, named, restore, onRemove, removeDisable
    line with Restore file. Past it, one line counts them. */
 export const MISSING_LINES_UP_TO = 3;
 
-/* How many pages' files are missing on disk, for a list that holds more of
-   them than it gives a line each. Each page still shows its own line, with
-   Restore file, when it opens. */
-export function MissingFilesLine({ count }: { count: number }) {
+/* How many pages' files, or how many images, are missing on disk, for a list
+   that holds more of them than it gives a line each. Each page still shows its
+   own line, with Restore file if it has a version, when it opens. */
+export function MissingFilesLine({ count, images }: { count: number; images?: boolean }) {
   const { t } = useTranslation('factoryLibrary');
-  return <Alert variant="warning" role="status">{t('file.missingCount', { count })}</Alert>;
+  return <Alert variant="warning" role="status">{t(images ? 'images.missingCount' : 'file.missingCount', { count })}</Alert>;
 }
 
 /* What a Restore file request that didn't write the file ended with. A

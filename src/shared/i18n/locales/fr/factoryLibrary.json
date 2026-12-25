@@ -71,7 +71,16 @@
   "folders": {
     "label": "{name}, {count, plural, one {# page} other {# pages}}",
     "unreadLabel": "{name}, {count, plural, one {# page non lue} other {# pages non lues}}",
-    "loadingMore": "Chargement d’autres pages…"
+    "loadingMore": "Chargement d’autres pages…",
+    "imagesLabel": "{name}, {count, plural, one {# image} other {# images}}",
+    "loadingMoreImages": "Chargement d’autres images…"
+  },
+  "images": {
+    "emptyTitle": "Aucune image pour le moment.",
+    "emptyDescription": "Les fichiers PNG, JPEG, GIF et WebP du dossier de la bibliothèque que vous choisissez dans Paramètres du projet apparaissent ici.",
+    "allWaiting": "Toutes les images ont un rappel en attente.",
+    "noReminders": "Aucune image n’a de rappel en attente.",
+    "missingCount": "{count, plural, one {# image est introuvable sur le disque.} other {# images sont introuvables sur le disque.}}"
   },
   "unread": "Non lue",
   "markUnread": "Marquer comme non lue",
@@ -116,14 +125,16 @@
     "plans": "Plans",
     "answers": "Réponses",
     "projectNotes": "Notes du projet",
-    "sources": "Sources"
+    "sources": "Sources",
+    "images": "Images"
   },
   "kind": {
     "findings": "Constat",
     "plans": "Plan",
     "answers": "Réponse",
     "projectNotes": "Notes du projet",
-    "sources": "Source"
+    "sources": "Source",
+    "images": "Image"
   },
   "writers": {
     "start_work": "Planification",
@@ -323,6 +334,11 @@
       "yourDraft": "Votre brouillon",
       "mark": "Conflit :"
     }
+  },
+  "imagePage": {
+    "changed": "Modifié : {date}",
+    "tooLarge": "Cette image dépasse {limit} MB : Cowork ne peut donc pas l’afficher.",
+    "unsupported": "Cowork ne peut pas afficher ce fichier comme une image."
   },
   "imageIntake": {
     "tooLarge": "Cette image pèse {size}. Seules les images jusqu’à {limit} peuvent être ajoutées.",

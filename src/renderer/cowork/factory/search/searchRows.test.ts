@@ -68,9 +68,9 @@ it('names a Library writer by its kind, and one whose kind is unknown by its ses
   const finding: FactoryPageHit = { ...page, kind: 'findings', writer: 'build', work_item_title: item.title };
   expect(rows([
     { ...finding, writer_name: 'build-8cb51212' }, { ...finding, id: 'pg2', writer: null, writer_name: 'newer-8cb51212' },
-    { ...page, writer_is_user: true },
+    { ...page, writer_is_user: true }, { ...page, kind: 'image', title: 'login.png' },
   ]).map(row => row.subtitle)).toEqual([
-    'Finding · Build · Restore tests', 'Finding · newer-8cb51212 · Restore tests', 'Source · You',
+    'Finding · Build · Restore tests', 'Finding · newer-8cb51212 · Restore tests', 'Source · You', 'Image',
   ]);
 });
 
@@ -120,6 +120,25 @@ it('adds project labels only to otherwise indistinguishable results, including p
   expect(rows([docs, infra, sameName, unique]).map(row => row.subtitle)).toEqual([
     'Source · Docs · p1', 'Source · Infra', 'Source · Docs · p3', 'Source',
   ]);
+});
+
+it('adds the parent folder only to images that share a name within a project, preserving rank and destination', () => {
+  const image = { ...page, title: 'login.png', kind: 'image', project_id: 'p1', project_name: 'Docs' };
+  const hits = [
+    { ...image, id: 'pg2', path: 'web/screens/login.png' },
+    { ...image, id: 'pg3', path: 'mobile/screens/login.png' },
+    { ...image, id: 'pg4', path: 'login.png' },
+  ];
+  const read = (results: FactoryPageHit[]) => rows(parseFactorySearchResponse({ results }).results);
+  expect(read(hits).map(row => [row.id, row.subtitle])).toEqual([
+    ['pg2', 'Image · web/screens'], ['pg3', 'Image · mobile/screens'], ['pg4', 'Image · ./'],
+  ]);
+  const other = { ...image, id: 'pg5', path: 'web/screens/login.png', project_id: 'p2', project_name: 'Infra' };
+  const unique = { ...image, id: 'pg6', title: 'logout.png', path: 'web/screens/logout.png' };
+  expect(read([...hits, other, unique]).map(row => row.subtitle)).toEqual([
+    'Image · Docs · web/screens', 'Image · Docs · mobile/screens', 'Image · Docs · ./', 'Image · Infra', 'Image',
+  ]);
+  expect(read([image, { ...image, id: 'pg7' }]).map(row => row.subtitle)).toEqual(['Image · pg1', 'Image · pg7']);
 });
 
 it('uses a project ID for colliding labels when the project was removed', () => {

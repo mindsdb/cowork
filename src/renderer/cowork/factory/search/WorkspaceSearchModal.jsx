@@ -8,6 +8,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Modal } from '../../components/ui/Modal';
 import { useSearchLookup } from '../../components/useSearchLookup';
 import { shortcut } from '../../lib/shortcutLabel';
+import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
 import { highlightTitle } from './highlightTitle';
 import { openFactorySearchResult, revealsAgentRow } from './openFactorySearchResult';
 import { searchFactory } from './searchFactory';
@@ -15,6 +16,12 @@ import { searchGroups } from './searchRows';
 import { useFactorySearchQuery } from './useFactorySearchQuery';
 
 const glyphs = { work_item: SquareMenu, agent: SquareTerminal, page: Book, message: MessageSquare };
+/* A result's icon: its type's, or its own for a to-do and for an image page. */
+function hitIcon(hit) {
+  if (hit.type === 'work_item' && hit.item_type === 'todo') return Circle;
+  if (hit.type === 'page' && hit.kind === 'image') return LIBRARY_KIND_ICONS.images;
+  return glyphs[hit.type];
+}
 const styles = {
   viewport: { paddingTop: 'min(12vh, 96px)' },
   popup: { maxHeight: 'min(680px, calc(100dvh - min(12vh, 96px) - 12px))' },
@@ -54,7 +61,7 @@ function FactorySearchModal({ open, onClose, openView, models, snapshot, searchS
         <CommandList>{group => (
           <CommandGroup key={group.key} items={group.items} label={group.label}>{hit => (
             <CommandItem key={hit.type + '-' + hit.id} value={hit} title={hit.dateHover} onClick={() => choose(hit)}>
-              <span className="inline-flex shrink-0 text-ink-3"><Icon of={hit.item_type === 'todo' ? Circle : glyphs[hit.type]} size={16} /></span>
+              <span className="inline-flex shrink-0 text-ink-3"><Icon of={hitIcon(hit)} size={16} /></span>
               <span className="flex flex-col min-w-0 flex-1">
                 <span className="truncate text-[13.5px] font-medium text-ink">{highlightTitle(hit.title, query)}</span>
                 {hit.subtitle && <span className="truncate text-[12px] text-ink-3">{hit.subtitle}</span>}

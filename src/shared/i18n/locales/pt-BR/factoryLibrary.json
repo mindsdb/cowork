@@ -71,7 +71,16 @@
   "folders": {
     "label": "{name}, {count, plural, one {# página} other {# páginas}}",
     "unreadLabel": "{name}, {count, plural, one {# página não lida} other {# páginas não lidas}}",
-    "loadingMore": "Carregando mais páginas…"
+    "loadingMore": "Carregando mais páginas…",
+    "imagesLabel": "{name}, {count, plural, one {# imagem} other {# imagens}}",
+    "loadingMoreImages": "Carregando mais imagens…"
+  },
+  "images": {
+    "emptyTitle": "Ainda não há imagens.",
+    "emptyDescription": "Os arquivos PNG, JPEG, GIF e WebP da pasta da biblioteca que você escolhe nas Configurações do projeto aparecem aqui.",
+    "allWaiting": "Todas as imagens têm lembretes pendentes.",
+    "noReminders": "Nenhuma imagem tem um lembrete pendente.",
+    "missingCount": "{count, plural, one {# imagem está faltando no disco.} other {# imagens estão faltando no disco.}}"
   },
   "unread": "Não lida",
   "markUnread": "Marcar como não lida",
@@ -116,14 +125,16 @@
     "plans": "Planos",
     "answers": "Respostas",
     "projectNotes": "Notas do projeto",
-    "sources": "Fontes"
+    "sources": "Fontes",
+    "images": "Imagens"
   },
   "kind": {
     "findings": "Resultado",
     "plans": "Plano",
     "answers": "Resposta",
     "projectNotes": "Notas do projeto",
-    "sources": "Fonte"
+    "sources": "Fonte",
+    "images": "Imagem"
   },
   "writers": {
     "start_work": "Planejamento",
@@ -323,6 +334,11 @@
       "yourDraft": "Seu rascunho",
       "mark": "Conflito:"
     }
+  },
+  "imagePage": {
+    "changed": "Alterado: {date}",
+    "tooLarge": "Esta imagem tem mais de {limit} MB, então o Cowork não consegue mostrá-la.",
+    "unsupported": "O Cowork não consegue mostrar este arquivo como imagem."
   },
   "imageIntake": {
     "tooLarge": "Esta imagem tem {size}. Só é possível adicionar imagens de até {limit}.",

@@ -71,7 +71,16 @@
   "folders": {
     "label": "{name}, {count, plural, one {# page} other {# pages}}",
     "unreadLabel": "{name}, {count, plural, one {# unread page} other {# unread pages}}",
-    "loadingMore": "Loading more pages…"
+    "loadingMore": "Loading more pages…",
+    "imagesLabel": "{name}, {count, plural, one {# image} other {# images}}",
+    "loadingMoreImages": "Loading more images…"
+  },
+  "images": {
+    "emptyTitle": "No images yet.",
+    "emptyDescription": "PNG, JPEG, GIF and WebP files show here from the Library folder you pick in Project settings.",
+    "allWaiting": "All images are waiting for reminders.",
+    "noReminders": "No images are waiting for a reminder.",
+    "missingCount": "{count, plural, one {# image is missing on disk.} other {# images are missing on disk.}}"
   },
   "unread": "Unread",
   "markUnread": "Mark unread",
@@ -116,14 +125,16 @@
     "plans": "Plans",
     "answers": "Answers",
     "projectNotes": "Project notes",
-    "sources": "Sources"
+    "sources": "Sources",
+    "images": "Images"
   },
   "kind": {
     "findings": "Finding",
     "plans": "Plan",
     "answers": "Answer",
     "projectNotes": "Project notes",
-    "sources": "Source"
+    "sources": "Source",
+    "images": "Image"
   },
   "writers": {
     "start_work": "Plan",
@@ -323,6 +334,11 @@
       "yourDraft": "Your draft",
       "mark": "Clash:"
     }
+  },
+  "imagePage": {
+    "changed": "Changed {date}",
+    "tooLarge": "This image is over {limit} MB, so Cowork can’t show it.",
+    "unsupported": "Cowork can’t show this file as an image."
   },
   "imageIntake": {
     "tooLarge": "That image is {size}. Images up to {limit} can be added.",

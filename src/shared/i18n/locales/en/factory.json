@@ -895,25 +895,26 @@
       "final": "You can’t change or clear the Library folder after you save it.",
       "confirm": {
         "title": "Save this Library folder?",
-        "message": "Cowork copies this project’s pages into {path}, lists the Markdown files already there as pages, and saves new pages there. This project’s agents can read and change the files in this folder.",
+        "message": "Cowork copies this project’s pages into {path}, lists the Markdown files and images already there, and saves new pages there. This project’s agents can read and change the files in this folder.",
         "final": "Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.",
         "save": "Save folder"
       },
-      "hint": "Cowork lists this folder’s Markdown files as pages and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.",
+      "hint": "Cowork lists this folder’s Markdown files and images, and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.",
       "look": "Look for new files",
       "looking": "Looking…",
       "listed": "{count, plural, =0 {No new files.} one {Listed # new file.} other {Listed # new files.}}",
-      "unlistedFiles": "{count, plural, one {# Markdown file wasn’t listed: it’s over {limit} MB, Cowork can’t read it, or Cowork can’t use its name.} other {# Markdown files weren’t listed: they’re over {limit} MB, Cowork can’t read them, or Cowork can’t use their names.}}",
-      "unlistedCount": "{count, plural, one {# Markdown file wasn’t listed:} other {# Markdown files weren’t listed:}}",
+      "unlistedFiles": "{count, plural, one {# file wasn’t listed: it’s over {limit} MB, Cowork can’t read it, or Cowork can’t use its name.} other {# files weren’t listed: they’re over {limit} MB, Cowork can’t read them, or Cowork can’t use their names.}}",
+      "unlistedCount": "{count, plural, one {# file wasn’t listed:} other {# files weren’t listed:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "over {limit} MB",
           "unreadable": "Cowork can’t read it",
-          "name": "Cowork can’t use its name"
+          "name": "Cowork can’t use its name",
+          "tooManyImages": "over the limit of {limit, number} images"
         },
         "showAll": "Show all {count, number}",
-        "title": "Markdown files Cowork didn’t list",
+        "title": "Files Cowork didn’t list",
         "more": "{count, plural, one {# more file isn’t shown.} other {# more files aren’t shown.}}",
         "close": "Close"
       },
@@ -976,7 +977,7 @@
         }
       },
       "run": {
-        "finding": "Finding Markdown files: {found, number} so far",
+        "finding": "Finding files: {found, number} so far",
         "listing": "Listing {done, number} of {total, plural, one {# file} other {# files}}",
         "watches": "Setting up the folder’s watches…",
         "saveStopped": "The Save stopped while {phase, select, finding {finding files} watches {setting up the folder’s watches} other {listing files}}, after {listed, number} of {total, plural, one {# file} other {# files}}. {reason} Look for new files lists the rest.",
@@ -2238,6 +2239,7 @@
         "answers": "From the answer {title}",
         "projectNotes": "From the project note {title}",
         "sources": "From the source {title}",
+        "images": "From the image {title}",
         "other": "From the page {title}"
       },
       "onWorkItem": "{source} · on {workItem}"

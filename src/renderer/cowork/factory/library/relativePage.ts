@@ -42,20 +42,32 @@ export function resolveLibraryPath(source: string, href: string): LibraryPath | 
 /* The name of a file Cowork writes ends in the page's id. */
 const PAGE_FILE = /-(pg_[0-9a-f]{32})\.md$/;
 
-/* A Markdown file's name, in any case, as a listing of a project's own
-   Library folder takes one (cowork-server's folder_page_location,
-   cowork/factory/library.py). */
+/* The name of a file that is a page, in any case: a Markdown file, or an image
+   of a type a listing of a project's own Library folder takes (cowork-server's
+   folder_page_location, cowork/factory/library.py, and names_image_file,
+   cowork/factory/library_contracts.py). */
+const LISTED_FILE = /\.(?:md|png|jpe?g|gif|webp)$/i;
 const MARKDOWN_FILE = /\.md$/i;
 
-/* True when the last segment of a relative link's path names a Markdown file,
-   the only file a relative link opens: a page's file Cowork wrote, or a file
-   the listing found in a project's own Library folder. */
-export function namesPageFile(path: string): boolean {
+/* Whether the last segment of a relative link's path decodes to such a name. */
+function endsIn(path: string, name: RegExp): boolean {
   try {
-    return MARKDOWN_FILE.test(decodeURIComponent(path.split('/').at(-1) ?? ''));
+    return name.test(decodeURIComponent(path.split('/').at(-1) ?? ''));
   } catch {
     return false;
   }
+}
+
+/* True when the last segment of a relative link's path names a file that can
+   be a page, the only file a relative link opens: a page's file Cowork wrote,
+   or a file the listing found in a project's own Library folder. */
+export function namesPageFile(path: string): boolean {
+  return endsIn(path, LISTED_FILE);
+}
+
+/* True when that file is a Markdown file, and no image. */
+export function namesMarkdownFile(path: string): boolean {
+  return endsIn(path, MARKDOWN_FILE);
 }
 
 /* A stored page path's folded key, as the sidecar's path_key
@@ -69,10 +81,9 @@ export function namesPageFile(path: string): boolean {
    other. So it is never a page's own key. The sidecar keys the pages of a
    project's own Library folder by how that folder's volume compares names,
    so on a volume that tells case apart, `Both.md` and `both.md` are two pages
-   that share this key. The desktop therefore resolves a link by its exact
-   path first, and by this key only to pick the one page that matches it
-   (pageIdAt in pages.ts), so a link to `Strasse.md` in a folder that holds
-   only `Straße.md` opens that page. */
+   that share this key. Only an exact path in the desktop's partial list
+   can resolve a link. For other spellings, pageIdAt in pages.ts uses
+   this key on the pages the sidecar returns for the path. */
 export function pagePathKey(path: string): string {
   return path.split('/')
     .map(part => Array.from(part.normalize('NFD'), foldCharacter).join('').normalize('NFC'))
@@ -103,6 +114,6 @@ export interface RelativePageTarget {
 export function relativePageTarget(source: string, href: string): RelativePageTarget | null {
   if (!isRelativeSource(href)) return null;
   const resolved = resolveLibraryPath(source, href);
-  if (!resolved || !MARKDOWN_FILE.test(resolved.last)) return null;
+  if (!resolved || !LISTED_FILE.test(resolved.last)) return null;
   return { id: resolved.last.match(PAGE_FILE)?.[1] ?? null, path: resolved.parts.join('/') };
 }

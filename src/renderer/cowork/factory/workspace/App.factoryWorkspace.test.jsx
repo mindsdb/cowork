@@ -175,19 +175,38 @@ vi.mock('../useFactoryVersion', async (importOriginal) => ({
   useFactoryVersion: () => ({ result: spies.factoryVersion, refresh: vi.fn() }),
 }));
 // Like the real window, it reads its first project once, on mount. Its byline
-// button stands in for a Library page's work item title.
+// button stands in for a Library page's work item title, and its two page
+// buttons for rows, whose opened page reports as the real one does.
 vi.mock('../library/FactoryLibrary', async () => {
   const { useState } = await import('react');
   const { useWorkItemOpener } = await import('../inbox/workItemOpener');
   const { workItemUuid } = await import('../inbox/inboxFixtures');
   return {
-    FactoryLibraryWindow: function FactoryLibraryWindowMock({ initialProjectId }) {
+    FactoryLibraryWindow: function FactoryLibraryWindowMock({ initialProjectId, onOpenPage }) {
       const [project] = useState(initialProjectId ?? 'none');
       const openWorkItem = useWorkItemOpener();
       return <>
         <output>Library project: {project}</output>
         <button type="button" disabled={!openWorkItem} onClick={() => openWorkItem(workItemUuid(2))}>B runs</button>
+        <button type="button" onClick={() => onOpenPage({ id: 'pg_image', title: 'login.png' })}>login.png</button>
+        <button type="button" onClick={() => onOpenPage({ id: 'pg_finding', title: 'Login flake' })}>Login flake</button>
       </>;
+    },
+  };
+});
+vi.mock('../library/FactoryLibraryTab', async () => {
+  const { useEffect } = await import('react');
+  const { workItemUuid } = await import('../inbox/inboxFixtures');
+  return {
+    FactoryLibraryTab: function FactoryLibraryTabMock({ pageId, onOutcome }) {
+      useEffect(() => {
+        onOutcome(pageId === 'pg_image'
+          ? { outcome: 'ready', title: 'login.png', kind: 'image', project: { id: 'general-id', name: 'general' } }
+          : { outcome: 'ready', title: 'Login flake', kind: 'findings', workItem: { id: workItemUuid(2), title: 'B runs' } });
+        // One report per page, as the page's own first read makes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [pageId]);
+      return <output>Page {pageId}</output>;
     },
   };
 });
@@ -1094,6 +1113,24 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('region', { name: 'New work item' })).toBeNull();
     await user.keyboard('{Control>}[[{/Control}');
     expect(shownView('New work item')).toBeVisible();
+  });
+
+  it('keeps Library marked on an opened page with no work item, and unmarks it on a work item\'s page', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    const row = within(factoryNav()).getByRole('button', { name: 'Library' });
+    await user.click(row);
+    expect(row).toHaveAttribute('aria-current', 'page');
+
+    await user.click(await screen.findByRole('button', { name: 'login.png' }));
+    expect(await screen.findByText('Page pg_image')).toBeVisible();
+    await waitFor(() => expect(row).toHaveAttribute('aria-current', 'page'));
+
+    await user.click(row);
+    await user.click(await screen.findByRole('button', { name: 'Login flake' }));
+    expect(await screen.findByText('Page pg_finding')).toBeVisible();
+    await waitFor(() => expect(row).not.toHaveAttribute('aria-current'));
   });
 
   it('keeps a Cowork draft and the Code workspace across 30 seconds in Factory', async () => {

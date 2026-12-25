@@ -335,7 +335,7 @@ import {
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
   FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
+  LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_IMAGE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
   LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_RUN_KINDS, LIBRARY_FOLDER_RUN_PHASES, LIBRARY_SKIP_REASONS, LIBRARY_SKIPPED_FILES_LIMIT,
   type LibraryFolderClashKind, type LibraryFolderRefusal, type LibraryFolderRefused, type LibraryFolderRun, type SkippedFile,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
@@ -4911,7 +4911,7 @@ describe('the send record contract with the sidecar', () => {
 describe('the Library folder contract with the sidecar', () => {
   const folderValues = {
     FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_SKIPPED_FILES_LIMIT,
+    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_IMAGE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_SKIPPED_FILES_LIMIT,
   };
 
   it('pins the routes, the limits, the over-limit kinds, the skip reasons, the refusal codes and the run kinds and phases', () => {
@@ -4920,11 +4920,12 @@ describe('the Library folder contract with the sidecar', () => {
       FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
       FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH: '/api/v1/factory/projects/{project_id}/library-folder/plan',
       LIBRARY_FOLDER_FILE_LIMIT: 50_000,
+      LIBRARY_FOLDER_IMAGE_LIMIT: 50_000,
       LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 1_000_000,
       LIBRARY_SKIPPED_FILES_LIMIT: 1000,
     });
     expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
-    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'unreadable', 'name']);
+    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'unreadable', 'name', 'too_many_images']);
     expect(LIBRARY_FOLDER_REFUSALS).toEqual([
       'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
@@ -5755,6 +5756,8 @@ const searchHits = [
     harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', state: 'working', group: 'working' },
   { ...searchProject, type: 'page', id: 'pg_12', title: 'Login flake findings', kind: 'findings', writer: 'build', writer_name: 'Build 2', writer_is_user: false,
     work_item_title: 'Fix the login flake' },
+  { ...searchProject, type: 'page', id: 'pg_13', title: 'login.png', kind: 'image', path: 'screens/login.png',
+    writer: null, writer_name: null, writer_is_user: false, work_item_title: null },
   { ...searchProject, type: 'message', id: 'mail_12', title: 'Login flake fixture', sender_id: 'session-12',
     sender_name: 'start-12', recipient_name: 'user', recipient_fallback: null, work_item_title: 'Fix the login flake',
     created_at: searchTimestamp },
@@ -5778,7 +5781,7 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
     'run', '--locked', '--inexact', '--directory', searchSidecar!, 'python', '-c', script,
   ], { encoding: 'utf8', input: JSON.stringify({ results: searchHits }) }));
   expect(contract.path).toBe(FACTORY_SEARCH_PATH);
-  expect(searchHits.map(hit => hit.type)).toEqual(FACTORY_SEARCH_TYPES);
+  expect([...new Set(searchHits.map(hit => hit.type))]).toEqual(FACTORY_SEARCH_TYPES);
   expect(contract.blockingAskKinds).toEqual([...BLOCKING_ASK_KINDS].sort());
   const { results } = parseFactorySearchResponse(contract.response);
   expect(results).toEqual(searchHits);
@@ -5788,7 +5791,8 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
   expect(open.mock.calls.map(([route]) => route)).toEqual([
     { kind: 'workItem', id: '00000031-0000-4000-8000-000000000031', title: 'Fix the login flake', workKind: 'small_fix' },
     { kind: 'agent', id: 'session-12' },
-    { kind: 'page', id: 'pg_12', title: 'Login flake findings' }, { kind: 'agent', id: 'session-12' },
+    { kind: 'page', id: 'pg_12', title: 'Login flake findings' }, { kind: 'page', id: 'pg_13', title: 'login.png' },
+    { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
 

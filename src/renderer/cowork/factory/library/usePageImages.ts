@@ -8,6 +8,7 @@ import { withIntrinsicSize } from './svgIntrinsicSize';
 
 const NOT_FOUND: PageImageResult = { kind: 'notFound' };
 const TOO_LARGE: PageImageResult = { kind: 'tooLarge' };
+const UNSUPPORTED: PageImageResult = { kind: 'unsupported' };
 const FAILED: PageImageResult = { kind: 'failed' };
 
 /* Page-file reads in flight at once. Chromium sends at most six requests at a
@@ -94,6 +95,7 @@ function createPageImages(pageId: string, pagePath: string): PageImageStore {
       // The route's own refusal. Any other 404, such as a sidecar without the route, is a failure.
       if (response.status === 404) return await refusalDetail(response) === 'not_found' ? NOT_FOUND : FAILED;
       if (response.status === 413) return TOO_LARGE;
+      if (response.status === 415) return UNSUPPORTED;
       if (!response.ok) return FAILED;
       let blob = await response.blob();
       const type = blob.type.toLowerCase();
@@ -144,7 +146,7 @@ function createPageImages(pageId: string, pagePath: string): PageImageStore {
     broken(path, url) {
       const entry = entries.get(path);
       if (entry?.result?.kind !== 'shown' || entry.result.url !== url) return;
-      entry.result = FAILED;
+      entry.result = UNSUPPORTED;
       URL.revokeObjectURL(url);
       notify();
     },
@@ -181,7 +183,9 @@ function createPageImages(pageId: string, pagePath: string): PageImageStore {
  * revokes its URLs. A new version of the same page, or new text, moves to
  * the next generation, which asks again for every image its text names, since
  * a save can rewrite an image file in place under the same text. Once that
- * version renders, the images it no longer names are dropped.
+ * version renders, the images it no longer names are dropped. An image's own
+ * page has no text and stays at version 0, so ImagePage passes the file's
+ * revision as `text` and counts the reads it asks again in `version`.
  */
 export function usePageImages(
   pageId: string, pagePath: string | undefined, text: string, version?: number,

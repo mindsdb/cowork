@@ -3,7 +3,7 @@
  * (WORK_KINDS) and one per Library group (libraryKinds). glyphs.ts says which
  * icons keep the board's own geometry.
  */
-import { ArrowRightLeft, Bug, ChevronsUp, GitPullRequest, GitPullRequestArrow, Lightbulb, Lock, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Bug, ChevronsUp, GitPullRequest, GitPullRequestArrow, Image, Lightbulb, Lock, type LucideIcon } from 'lucide-react';
 import type { WorkKind } from '../../../../shared/factory-contract';
 import type { LibraryGroup } from '../library/pages';
 import {
@@ -33,4 +33,5 @@ export const LIBRARY_KIND_ICONS: Readonly<Record<LibraryGroup, LucideIcon>> = {
   answers: BubbleGlyph,
   projectNotes: NoteGlyph,
   sources: PaperclipGlyph,
+  images: Image,
 };

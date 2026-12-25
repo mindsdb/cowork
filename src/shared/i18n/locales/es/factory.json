@@ -895,25 +895,26 @@
       "final": "No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
       "confirm": {
         "title": "¿Guardar esta carpeta de la biblioteca?",
-        "message": "Cowork copia las páginas de este proyecto en {path}, muestra como páginas los archivos Markdown que ya hay allí y guarda allí las páginas nuevas. Los agentes de este proyecto pueden leer y cambiar los archivos de esta carpeta.",
+        "message": "Cowork copia las páginas de este proyecto en {path}, muestra los archivos Markdown y las imágenes que ya hay allí y guarda allí las páginas nuevas. Los agentes de este proyecto pueden leer y cambiar los archivos de esta carpeta.",
         "final": "Mantén la carpeta en esta ruta, porque Cowork la busca allí. No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
         "save": "Guardar carpeta"
       },
-      "hint": "Cowork muestra los archivos Markdown de esta carpeta como páginas y guarda aquí las páginas nuevas. Omite lo que indican los archivos .gitignore y .coworkignore de la carpeta. Nunca hace commit ni push de la carpeta.",
+      "hint": "Cowork muestra los archivos Markdown y las imágenes de esta carpeta y guarda aquí las páginas nuevas. Omite lo que indican los archivos .gitignore y .coworkignore de la carpeta. Nunca hace commit ni push de la carpeta.",
       "look": "Buscar archivos nuevos",
       "looking": "Buscando…",
       "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
-      "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: supera los {limit} MB, Cowork no puede leerlo o Cowork no puede usar su nombre.} other {No se listaron # archivos Markdown: superan los {limit} MB, Cowork no puede leerlos o Cowork no puede usar sus nombres.}}",
-      "unlistedCount": "{count, plural, one {No se listó # archivo Markdown:} other {No se listaron # archivos Markdown:}}",
+      "unlistedFiles": "{count, plural, one {No se listó # archivo: supera los {limit} MB, Cowork no puede leerlo o Cowork no puede usar su nombre.} other {No se listaron # archivos: superan los {limit} MB, Cowork no puede leerlos o Cowork no puede usar sus nombres.}}",
+      "unlistedCount": "{count, plural, one {No se listó # archivo:} other {No se listaron # archivos:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "supera los {limit} MB",
           "unreadable": "Cowork no puede leerlo",
-          "name": "Cowork no puede usar su nombre"
+          "name": "Cowork no puede usar su nombre",
+          "tooManyImages": "supera el límite de {limit, number} imágenes"
         },
         "showAll": "Mostrar los {count, number}",
-        "title": "Archivos Markdown que Cowork no listó",
+        "title": "Archivos que Cowork no listó",
         "more": "{count, plural, one {No se muestra # archivo más.} other {No se muestran # archivos más.}}",
         "close": "Cerrar"
       },
@@ -976,7 +977,7 @@
         }
       },
       "run": {
-        "finding": "Buscando archivos Markdown: {found, number} hasta ahora",
+        "finding": "Buscando archivos: {found, number} hasta ahora",
         "listing": "Listando {done, number} de {total, plural, one {# archivo} other {# archivos}}",
         "watches": "Preparando la vigilancia de la carpeta…",
         "saveStopped": "El guardado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, number} de {total, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
@@ -2238,6 +2239,7 @@
         "answers": "De la respuesta {title}",
         "projectNotes": "De la nota del proyecto {title}",
         "sources": "De la fuente {title}",
+        "images": "De la imagen {title}",
         "other": "De la página {title}"
       },
       "onWorkItem": "{source} · en {workItem}"

@@ -8,7 +8,7 @@ const expectedTabs = {
   answer: 'answers', explainer: 'answers', how_to: 'answers',
   readme: 'projectNotes', context: 'projectNotes', state: 'projectNotes', log: 'projectNotes',
   learned: 'projectNotes', bill_of_materials: 'projectNotes',
-  source: 'sources', note: undefined, resume: undefined,
+  source: 'sources', image: 'images', note: undefined, resume: undefined,
 } satisfies Record<PageKind, keyof typeof libraryKinds | undefined>;
 
 it('puts each Library kind in its designated tab and hides work-item and resume notes', () => {

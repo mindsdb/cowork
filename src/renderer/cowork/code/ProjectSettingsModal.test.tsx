@@ -830,7 +830,7 @@ describe('ProjectSettingsModal', () => {
       await user.click(screen.getByRole('button', { name: 'Save folder… · Library folder' }));
       library = { ...unsaved, run: run(0) };
       await user.click(within(screen.getByRole('dialog', { name: 'Save this Library folder?' })).getByRole('button', { name: 'Save folder' }));
-      expect(await screen.findByText('Finding Markdown files: 1,200 so far', {}, { timeout: 1_000 })).toBeVisible();
+      expect(await screen.findByText('Finding files: 1,200 so far', {}, { timeout: 1_000 })).toBeVisible();
 
       view.rerender(dialog(false));
       const closed = reads();

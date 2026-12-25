@@ -78,6 +78,19 @@ it('opens the existing search box with account-scoped results in Factory order a
   expect(props.onSelect).not.toHaveBeenCalled();
 });
 
+it('names an image as one, with the image icon, and opens its page', async () => {
+  const image = { type: 'page', id: 'img1', title: 'login-flake.png', kind: 'image', writer: null, work_item_title: null };
+  vi.mocked(authFetch).mockImplementation(async () => json([page, image]));
+  const { props } = setup();
+  query('login flake');
+  const [note, shot] = within(await screen.findByRole('group', { name: 'Library' })).getAllByRole('option');
+  expect(note.querySelector('svg')).toHaveClass('lucide-book');
+  expect(shot.querySelector('svg')).toHaveClass('lucide-image');
+  expect(shot).toHaveTextContent('login-flake.pngImage');
+  fireEvent.click(shot);
+  expect(props.openView.mock.calls[0][0]).toMatchObject({ kind: 'page', id: 'img1', title: 'login-flake.png' });
+});
+
 it('keeps dated, running, closed, combined, and snoozed work items identifiable', async () => {
   const variants = [
     { id: 'run', title: 'Running item', running: true },

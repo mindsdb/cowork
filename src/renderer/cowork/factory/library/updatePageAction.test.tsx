@@ -156,7 +156,7 @@ it('offers an update on the nine analysis kinds only', () => {
   const kinds = {
     findings: true, plan: true, design: true, how_to: true, learned: true, explainer: true, architecture: true,
     security: true, bill_of_materials: true,
-    answer: false, readme: false, context: false, state: false, log: false, source: false, note: false, resume: false,
+    answer: false, readme: false, context: false, state: false, log: false, source: false, image: false, note: false, resume: false,
   } satisfies Record<PageKind, boolean>;
   for (const [kind, offered] of Object.entries(kinds)) expect([kind, canUpdateWithAgent(kind as PageKind)]).toEqual([kind, offered]);
 });

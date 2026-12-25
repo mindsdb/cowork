@@ -3,7 +3,7 @@
    pages a main list read with `folder_tree=true` leaves out. Names compare
    exactly, as a case-sensitive volume's do. */
 import { FACTORY_LIBRARY_FOLDER_TREE_PATH, LIBRARY_FOLDER_LEVEL_MAX } from '../../../../shared/factory-contract';
-import { isFolderTreePage, type FolderLevel, type FolderNode, type PageSummary } from './pages';
+import { isFolderTreePage, type FolderLevel, type FolderNode, type ListedFileKind, type PageSummary } from './pages';
 
 /* Whether a main list read leaves the page out: it asked with
    `folder_tree=true` and the page shows in the folder group. */
@@ -18,42 +18,47 @@ function levelOrder(a: PageSummary, b: PageSummary): number {
 }
 
 /* Each folder of the Library folder by its path, '' for its root: how many
-   folder group pages it holds at any depth and how many are unread, its
-   folders, and its own files in the sidecar's order. */
+   notes and images of the folder group it holds at any depth and how many
+   notes are unread, its folders, and its own files of each kind in the
+   sidecar's order. */
 interface Levels {
-  counts: Map<string, { total: number; unread: number }>;
+  counts: Map<string, Pick<FolderNode, 'total' | 'unread' | 'images'>>;
   folders: Map<string, Map<string, FolderNode>>;
-  own: Map<string, PageSummary[]>;
+  own: Record<ListedFileKind, Map<string, PageSummary[]>>;
 }
 
 function indexLevels(pages: readonly PageSummary[], projectId: string): Levels {
-  const levels: Levels = { counts: new Map(), folders: new Map(), own: new Map() };
+  const levels: Levels = { counts: new Map(), folders: new Map(), own: { source: new Map(), image: new Map() } };
   for (const page of pages) {
     if (page.project_id !== projectId || !isFolderTreePage(page)) continue;
     const parts = page.path.split('/');
-    const unread = page.read_at ? 0 : 1;
+    const image = page.kind === 'image';
+    const count = (held: Pick<FolderNode, 'total' | 'unread' | 'images'>) => {
+      held.images += image ? 1 : 0;
+      held.total += image ? 0 : 1;
+      held.unread += image || page.read_at ? 0 : 1;
+    };
+    const ownOfKind = levels.own[image ? 'image' : 'source'];
     for (let depth = 0; depth < parts.length; depth += 1) {
       const dir = parts.slice(0, depth).join('/');
-      const count = levels.counts.get(dir) ?? { total: 0, unread: 0 };
-      count.total += 1;
-      count.unread += unread;
-      levels.counts.set(dir, count);
+      const counts = levels.counts.get(dir) ?? { total: 0, unread: 0, images: 0 };
+      count(counts);
+      levels.counts.set(dir, counts);
       if (depth === parts.length - 1) {
-        const own = levels.own.get(dir) ?? [];
+        const own = ownOfKind.get(dir) ?? [];
         own.push(page);
-        levels.own.set(dir, own);
+        ownOfKind.set(dir, own);
         continue;
       }
       const name = parts[depth];
       const folders = levels.folders.get(dir) ?? new Map<string, FolderNode>();
-      const node = folders.get(name) ?? { name, path: parts.slice(0, depth + 1).join('/'), total: 0, unread: 0 };
-      node.total += 1;
-      node.unread += unread;
+      const node = folders.get(name) ?? { name, path: parts.slice(0, depth + 1).join('/'), total: 0, unread: 0, images: 0 };
+      count(node);
       folders.set(name, node);
       levels.folders.set(dir, folders);
     }
   }
-  for (const own of levels.own.values()) own.sort(levelOrder);
+  for (const own of [...levels.own.source.values(), ...levels.own.image.values()]) own.sort(levelOrder);
   return levels;
 }
 
@@ -81,10 +86,12 @@ export function folderLevelAnswer(
   const dir = searchParams.get('dir') ?? '';
   const limit = Math.min(Number(searchParams.get('limit') ?? 200), LIBRARY_FOLDER_LEVEL_MAX);
   const start = Number(searchParams.get('after') ?? 0);
-  const files = own.get(dir) ?? [];
+  const kind: ListedFileKind = searchParams.get('kind') === 'image' ? 'image' : 'source';
+  const files = own[kind].get(dir) ?? [];
   const level: FolderLevel = {
-    dir, folder_name: folderName, total: counts.get(dir)?.total ?? 0, unread: counts.get(dir)?.unread ?? 0, away,
-    folders: [...folders.get(dir)?.values() ?? []].map(node => ({ ...node })).sort((a, b) => a.name.localeCompare(b.name)),
+    dir, folder_name: folderName, ...counts.get(dir) ?? { total: 0, unread: 0, images: 0 }, away,
+    folders: [...folders.get(dir)?.values() ?? []].filter(node => (kind === 'image' ? node.images : node.total) > 0)
+      .map(node => ({ ...node })).sort((a, b) => a.name.localeCompare(b.name)),
     pages: files.slice(start, start + limit), next: start + limit < files.length ? String(start + limit) : null,
   };
   return Response.json(level);

@@ -239,6 +239,8 @@ export interface FactoryAgentHit extends SearchRecord {
 export interface FactoryPageHit extends SearchRecord {
   readonly type: 'page';
   readonly kind: string;
+  /** An image's path relative to its Library folder. Older sidecars omit it. */
+  readonly path?: string;
   readonly writer: FlowAgent | null;
   readonly writer_name?: string | null;
   readonly writer_is_user?: boolean;
@@ -2427,6 +2429,12 @@ export const FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH = FACTORY_PROJECT_LIBRARY_
    Save refuses a larger folder, and a listing that finds more lists nothing. */
 export const LIBRARY_FOLDER_FILE_LIMIT = 50_000;
 
+/* The most image files, at any depth, a listing of a Library folder takes.
+   Images never count toward LIBRARY_FOLDER_FILE_LIMIT. Past this limit the
+   listing takes no more images and goes on for Markdown files, and its
+   skipped files say `too_many_images`. */
+export const LIBRARY_FOLDER_IMAGE_LIMIT = 50_000;
+
 /* The most entries of any kind a walk of a Library folder visits before it
    stops. Save refuses such a folder as library_folder_too_many_entries, and a
    listing that visits more lists nothing. */
@@ -2443,14 +2451,16 @@ export const LIBRARY_FOLDER_LIMITS = [
 ] as const;
 export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
 
-/* Why a listing skipped a Markdown file, the sidecar's LibrarySkipReason. */
+/* Why a listing skipped a Markdown or an image file, the sidecar's LibrarySkipReason. */
 export const LIBRARY_SKIP_REASONS = [
-  /* Over LIBRARY_MAX_BODY_BYTES. */
+  /* A Markdown file over LIBRARY_MAX_BODY_BYTES. */
   'too_large',
   /* The sidecar couldn't open or read it. */
   'unreadable',
   /* A name a page can't hold. */
   'name',
+  /* An image past LIBRARY_FOLDER_IMAGE_LIMIT. */
+  'too_many_images',
 ] as const;
 export type LibrarySkipReason = (typeof LIBRARY_SKIP_REASONS)[number];
 

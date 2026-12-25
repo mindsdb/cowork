@@ -959,25 +959,26 @@
       "final": "保存後は、ライブラリのフォルダーの変更も解除もできません。",
       "confirm": {
         "title": "このライブラリのフォルダーを保存しますか？",
-        "message": "Cowork はこのプロジェクトのページを{path}にコピーし、そこにすでにある Markdown ファイルをページとして一覧に表示し、新しいページをそこに保存します。このプロジェクトのエージェントは、このフォルダー内のファイルを読み取り、変更できます。",
+        "message": "Cowork はこのプロジェクトのページを{path}にコピーし、そこにすでにある Markdown ファイルと画像を一覧に表示し、新しいページをそこに保存します。このプロジェクトのエージェントは、このフォルダー内のファイルを読み取り、変更できます。",
         "final": "Cowork はこのパスでフォルダーを見つけるため、フォルダーはこのパスに置いたままにしてください。保存後は、ライブラリのフォルダーの変更も解除もできません。",
         "save": "フォルダーを保存"
       },
-      "hint": "Cowork はこのフォルダー内の Markdown ファイルをページとして一覧に表示し、新しいページをここに保存します。フォルダーの .gitignore ファイルと .coworkignore ファイルで指定されたものはスキップします。フォルダーのコミットやプッシュは行いません。",
+      "hint": "Cowork はこのフォルダー内の Markdown ファイルと画像を一覧に表示し、新しいページをここに保存します。フォルダーの .gitignore ファイルと .coworkignore ファイルで指定されたものはスキップします。フォルダーのコミットやプッシュは行いません。",
       "look": "新しいファイルを探す",
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
-      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。{limit} MB を超えている、Cowork が読み取れない、または Cowork がその名前を使えないファイルです。}}",
-      "unlistedCount": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした：}}",
+      "unlistedFiles": "{count, plural, other {ファイル#件を一覧に追加できませんでした。{limit} MB を超えている、Cowork が読み取れない、または Cowork がその名前を使えないファイルです。}}",
+      "unlistedCount": "{count, plural, other {ファイル#件を一覧に追加できませんでした：}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "{limit} MB を超えています",
           "unreadable": "Cowork が読み取れません",
-          "name": "Cowork がこの名前を使えません"
+          "name": "Cowork がこの名前を使えません",
+          "tooManyImages": "画像の上限{limit, number}件を超えています"
         },
         "showAll": "{count, number}件をすべて表示",
-        "title": "Cowork が一覧に追加しなかった Markdown ファイル",
+        "title": "Cowork が一覧に追加しなかったファイル",
         "more": "{count, plural, other {ほかに#件のファイルは表示されていません。}}",
         "close": "閉じる"
       },
@@ -1040,7 +1041,7 @@
         }
       },
       "run": {
-        "finding": "Markdown ファイルを検索中: これまでに{found, number}件",
+        "finding": "ファイルを検索中: これまでに{found, number}件",
         "listing": "一覧に追加中: {total, plural, other {#件}}中{done, number}件",
         "watches": "フォルダーの監視を設定中…",
         "saveStopped": "保存は{phase, select, finding {ファイルの検索中} watches {フォルダーの監視の設定中} other {ファイルの一覧への追加中}}に、{total, plural, other {#件}}中{listed, number}件の時点で停止しました。{reason}「新しいファイルを探す」で残りを一覧に追加します。",
@@ -2238,6 +2239,7 @@
         "answers": "回答「{title}」から",
         "projectNotes": "プロジェクトノート「{title}」から",
         "sources": "資料「{title}」から",
+        "images": "画像「{title}」から",
         "other": "ページ「{title}」から"
       },
       "onWorkItem": "{source} · 作業項目: {workItem}"

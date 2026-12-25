@@ -33,7 +33,8 @@ function readHit(value: unknown): FactorySearchHit {
         model: nullableText(row.model), effort: nullableText(row.effort), state: oneOf(SESSION_STATES, row.state), group: oneOf(AGENT_GROUPS, row.group) };
     case 'page':
       if (row.writer_is_user !== undefined && typeof row.writer_is_user !== 'boolean') throw new MalformedBody();
-      return { ...base, type, kind: text(row.kind), writer: role(row.writer), work_item_title: nullableText(row.work_item_title),
+      return { ...base, type, kind: text(row.kind), ...(row.path == null ? {} : { path: text(row.path) }),
+        writer: role(row.writer), work_item_title: nullableText(row.work_item_title),
         writer_name: nullableText(row.writer_name ?? null), writer_is_user: row.writer_is_user ?? false };
     case 'message':
       return { ...base, type, sender_id: text(row.sender_id), sender_name: text(row.sender_name), recipient_name: nullableText(row.recipient_name),

@@ -7,7 +7,7 @@ import {
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import {
-  LIBRARY_MAX_BODY_BYTES, type LibraryFolderLimit, type LibraryFolderRefusal,
+  LIBRARY_FOLDER_IMAGE_LIMIT, LIBRARY_MAX_BODY_BYTES, type LibraryFolderLimit, type LibraryFolderRefusal,
   type LibraryFolderRefused, type LibraryFolderRun, type LibrarySkipReason, type ProjectLibraryFolder, type ProjectPageFileOffer,
   type SkippedFile,
 } from '../../../../shared/factory-contract';
@@ -253,12 +253,14 @@ function WarningLine({ children }: { children: ReactNode }) {
 }
 
 /* Why a listing skipped a file. The size limit is the one the count line
-   names. */
+   names, and the images' limit is their own. */
 function skipReasonText({ t, reason, limit }: { t: TFunction; reason: LibrarySkipReason; limit: string }): string {
   switch (reason) {
     case 'too_large': return t('projectSettings.libraryFolder.skipped.reasons.tooLarge', { limit });
     case 'unreadable': return t('projectSettings.libraryFolder.skipped.reasons.unreadable');
     case 'name': return t('projectSettings.libraryFolder.skipped.reasons.name');
+    case 'too_many_images':
+      return t('projectSettings.libraryFolder.skipped.reasons.tooManyImages', { limit: LIBRARY_FOLDER_IMAGE_LIMIT });
   }
 }
 
@@ -379,7 +381,7 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * Save folder… asks first in a dialog, and only that dialog's Save folder
  * saves it: desktop main checks it against the agent config folders the login
  * shell names, and the sidecar copies the project's earlier pages into it and
- * lists its Markdown files as pages. Before the dialog opens, the row asks the
+ * lists its Markdown files and images. Before the dialog opens, the row asks the
  * sidecar's plan which of the folder's own README.md, context.md, state.md
  * and log.md the Save may make the project's pages, and the dialog lists
  * each one to make or keep (LibraryFolderProjectPageFiles). The Save sends
