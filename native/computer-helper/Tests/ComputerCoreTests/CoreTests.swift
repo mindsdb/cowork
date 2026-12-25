@@ -54,9 +54,17 @@ import Testing
 
     @Test func clickPlansDownUpPerCount() {
         let evs = EventPlanner.plan(.click(x: 10, y: 20, button: .right, count: 2))
-        #expect(evs.map(\.kind) == [.mouseMove, .mouseDown, .mouseUp, .mouseDown, .mouseUp])
-        #expect(evs[3].clickState == 2)
-        #expect(evs[1].button == .right)
+        // The pointer rests before the first press, and each press is held (a browser ignored them sent at once).
+        #expect(evs.map(\.kind) == [.mouseMove, .sleep, .mouseDown, .sleep, .mouseUp, .mouseDown, .sleep, .mouseUp])
+        #expect(evs[5].clickState == 2)
+        #expect(evs[2].button == .right)
+        #expect(evs[1].ms == EventPlanner.pointerSettleMs)
+    }
+
+    @Test func scrollRestsThePointerFirst() {
+        let evs = EventPlanner.plan(.scroll(x: 5, y: 6, dx: 0, dy: 400))
+        #expect(evs.map(\.kind) == [.mouseMove, .sleep, .scroll])
+        #expect(evs[2].dy == -10)
     }
 
     @Test func dragHasEightSteps() {
@@ -325,6 +333,48 @@ import Testing
     }
 }
 
+/// The owner's "double ESC doesn't work": Esc twice stops everything whenever a call is live or voice work is
+/// pending, not only while a step acts; and the first Esc of a pair never uses the pair up.
+@Suite struct EscTwiceTests {
+    private func esc(_ a: inout InputArbiter, _ t: Double, busy: Bool = false, armed: Bool = false) -> InputArbiter.Decision {
+        a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: busy, armed: armed)
+    }
+    @Test func aLiveIdleCallOrPendingWorkStopsOnEscTwice() {
+        var a = InputArbiter()
+        let d1 = esc(&a, 0, armed: true)
+        #expect(d1 == .ignore)
+        let d2 = esc(&a, 0.4, armed: true)
+        #expect(d2 == .escape)
+    }
+    @Test func aSingleEscStopsNothingAndNoCallNoWorkIsTheKeyAsUsual() {
+        var a = InputArbiter()
+        let d3 = esc(&a, 0, armed: true)
+        #expect(d3 == .ignore)
+        let d4 = esc(&a, 3, armed: true)
+        #expect(d4 == .ignore)
+        var idle = InputArbiter()
+        let d5 = esc(&idle, 0)
+        #expect(d5 == .ignore)
+        let d6 = esc(&idle, 0.3)
+        #expect(d6 == .ignore)
+    }
+    @Test func theSecondEscCountsAfterTheFirstEndedTheStep() {
+        // The first Esc is a takeover while a step acts; the step stops, nothing is busy, the call already ended.
+        var a = InputArbiter()
+        let d7 = esc(&a, 0, busy: true)
+        #expect(d7 == .userInput)
+        let d8 = esc(&a, 0.5)
+        #expect(d8 == .escape)
+        var latch = StopLatch()
+        let s9 = latch.set(.userInput)
+        #expect(s9)
+        let s10 = latch.set(.escape)
+        #expect(s10)
+        let s11 = latch.set(.escape)
+        #expect(!s11)
+    }
+}
+
 @Suite struct WindowScopeTests {
     @Test func walksTheWindowInFrontAndWhatFloatsOnItOnlyNamingTheOthers() {
         // Two Chrome windows and a dialog: the front one and the dialog are read, the other is named.
@@ -342,4 +392,16 @@ import Testing
         #expect(named.count == WindowScope.maxNamed)
         #expect(WindowScope.titles(["Signup form - Google Chrome", "", "  Docs  "]) == ["Signup form - Google Chrome", "Docs"])
     }
+}
+
+@Test func theFocusedElementSaysSoAndNoOtherDoes() {
+    var item = ElementItem(role: "textarea", name: "Notes", value: nil, enabled: true, layer: nil, dialog: nil, x: 1, y: 1, w: 2, h: 2)
+    #expect(item.json["focused"] == nil)
+    item.focused = true
+    #expect(item.json["focused"] as? Bool == true)
+}
+
+@Test func aSwitchIsListedAsASwitchNotACheckbox() {
+    #expect(ElementNaming.role("AXCheckBox", subrole: "AXSwitch") == "switch")
+    #expect(ElementNaming.role("AXCheckBox") == "checkbox")
 }

@@ -1066,8 +1066,9 @@ export async function runComputerTask(task, {
     task.update({ doing: { action: call.name, target: call.name === 'type' && call.arguments.input ? String(call.arguments.input) : label } });
     let done = await nav('act_body', { body });
     if (done?.ask) {
-      // Main asks before this one: the yes allows it, on this same table, once.
-      const yes = await askFor(done.ask);
+      // Main asks before this one: the yes allows it, on this same table, once. A key that would post a message
+      // (Return in a chat's box) names the box main asked about.
+      const yes = done.target ? await confirmStep(task, nav, confirmQuestion(done.ask, task.get().objective.inputs, where), done.target, { timeoutS: confirmTimeoutS }) : await askFor(done.ask);
       if (!yes || halted()) return task.get();
       done = await nav('act_body', { body });
       if (done?.ask) return task.finish('failed', `"${done.ask}" still wasn't allowed.`);

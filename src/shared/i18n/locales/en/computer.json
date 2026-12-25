@@ -76,10 +76,14 @@
     "disclosureScreen": "Screen and accessibility text go to your model provider ({provider}).",
     "disclosureMasked": "Only while a request runs: pictures of your screen, with password fields blacked out, and the text of the app in front.",
     "disclosureVoice": "Your voice goes to MindsHub only during a call, to turn it into text.",
-    "disclosureSafety": "Safety checks use {decider, select, own {your organization's decision model} mindshub {MindsHub's Jev} other {no model}}. By default only deleting something asks you first; choose more under Ask before.",
+    "disclosureSafety": "Safety checks use {decider, select, own {your organization's decision model} mindshub {MindsHub's Jev} other {no model}}. By default deleting something and sending, posting or calling ask you first; change this under Ask before.",
     "yourProvider": "your provider",
     "askBeforeTitle": "Ask before",
     "askBeforeHelp": "{agent} clicks and types without asking, except for what you turn on here. Then it asks once, on screen and out loud.",
+    "showOrbTitle": "Show the orb while acting",
+    "showOrbHelp": "While {agent} uses your computer by voice, a small orb flies to what it is about to click or type in, and shows what it does there.",
+    "askAntonScreenTitle": "Ask before {agent} uses the screen",
+    "askAntonScreenHelp": "When {agent} needs your screen for its own work, it waits until you stop typing and then goes ahead. Turn this on to have it ask you first.",
     "askDelete": "Deleting something",
     "askBuy": "Buying or paying",
     "askSend": "Sending, posting or calling",
@@ -139,6 +143,26 @@
     "ask": "Ask about this",
     "askSend": "Ask",
     "open": "Open in Cowork",
-    "close": "Close"
+    "close": "Close",
+    "askPlaceholder": "Ask anything…",
+    "generating": "Making the widget",
+    "waiting": "Waiting for the first update…",
+    "failed": "Couldn't make the widget.",
+    "dismiss": "Dismiss",
+    "updateFailed": "Couldn't change the widget; it stays as it was.",
+    "minimize": "Minimize"
+  },
+  "dock": {
+    "label": "{count, plural, one {# minimized widget} other {# minimized widgets}}",
+    "title": "Minimized · {count}",
+    "untitled": "Untitled widget",
+    "restore": "Restore {title} ({status})",
+    "close": "Close {title}",
+    "status": {
+      "compiling": "compiling",
+      "updating": "updating",
+      "ready": "ready",
+      "failed": "failed"
+    }
   }
 }
