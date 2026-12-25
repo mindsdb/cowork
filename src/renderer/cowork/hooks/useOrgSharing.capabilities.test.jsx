@@ -79,6 +79,19 @@ describe('useSharingCapabilities', () => {
     expect(api.capabilities).toHaveBeenCalledTimes(2);
   });
 
+  it('drops the previous error when a sharing surface reopens', async () => {
+    api.capabilities.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(ACME);
+    const { result, rerender } = renderHook((active) => useSharingCapabilities(active), { initialProps: true });
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    rerender(false);
+    expect(result.current.status).toBe('idle');
+    rerender(true);
+    expect(result.current.status).toBe('loading');
+    expect(result.current.capabilities).toEqual(SHARING_OFF);
+    await waitFor(() => expect(result.current.capabilities).toEqual(ACME));
+    expect(api.capabilities).toHaveBeenCalledTimes(2);
+  });
+
   it('asks nothing while inactive', () => {
     const { result } = renderHook(() => useSharingCapabilities(false));
     expect(result.current.status).toBe('idle');

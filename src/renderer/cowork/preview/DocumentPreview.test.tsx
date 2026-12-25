@@ -179,6 +179,15 @@ describe('closing or switching files', () => {
     expect(frameStub.mounts).toHaveLength(0);
   });
 
+  it('keeps the current file when the parent recreates its fetch callback', async () => {
+    const { rerender, props } = mount();
+    await mountedFrame();
+    const replacement = vi.fn(async () => bytesResponse());
+    rerender(<DocumentPreview {...props} fetchFile={replacement} />);
+    expect(replacement).not.toHaveBeenCalled();
+    expect(frameStub.mounts).toHaveLength(1);
+  });
+
   it('mounts a new frame for the next file', async () => {
     const { rerender, props } = mount();
     await mountedFrame();

@@ -236,29 +236,33 @@ export function DraftPullRequestSection({
     void onDeliveryPolicyChange(next).catch(() => setPolicy(previous));
   };
 
-  const load = useCallback(async (quiet = false) => {
+  const readPlan = useCallback(() => {
     const generation = ++requestGeneration.current;
-    if (!quiet) setLoading(true);
-    try {
-      const next = await codingApi.deliveryPlan(sessionId);
+    return codingApi.deliveryPlan(sessionId).then((next) => {
       if (requestGeneration.current !== generation) return;
       setPlan(next);
       setError('');
       const readyIds = next.items.filter((item) => item.status === 'ready').map((item) => item.folder_id);
       setSelectedFolders((current) => current.length ? current.filter((id) => readyIds.includes(id)) : readyIds);
-    } catch (reason) {
+    }).catch((reason: unknown) => {
       if (requestGeneration.current !== generation) return;
       setError(reason instanceof Error ? reason.message : i18n.t('draftPullRequest.loadError', { ns: 'code' }));
-    } finally {
+    }).finally(() => {
       if (requestGeneration.current === generation) setLoading(false);
-    }
+    });
   }, [sessionId]);
 
-  useEffect(() => { void load(); }, [load, refreshKey]);
+  const load = useCallback(() => {
+    setLoading(true);
+    return readPlan();
+  }, [readPlan]);
+
+  useEffect(() => { void readPlan(); }, [readPlan, refreshKey]);
   // Adjusted during render, so a new task never commits a frame of the previous one's draft.
-  const [seen, setSeen] = useState({ sessionId, taskTitle, deliveryPolicy });
-  if (seen.sessionId !== sessionId || seen.taskTitle !== taskTitle || seen.deliveryPolicy !== deliveryPolicy) {
-    setSeen({ sessionId, taskTitle, deliveryPolicy });
+  const [seen, setSeen] = useState({ sessionId, taskTitle, deliveryPolicy, refreshKey });
+  if (seen.sessionId !== sessionId || seen.taskTitle !== taskTitle || seen.deliveryPolicy !== deliveryPolicy || seen.refreshKey !== refreshKey) {
+    setSeen({ sessionId, taskTitle, deliveryPolicy, refreshKey });
+    if (seen.sessionId !== sessionId || seen.refreshKey !== refreshKey) setLoading(true);
     if (seen.sessionId !== sessionId || seen.taskTitle !== taskTitle) {
       setTitle(taskTitle);
       setCommitMessage(taskTitle);
@@ -277,11 +281,11 @@ export function DraftPullRequestSection({
   const hasPublishedPullRequests = !!plan?.items.some((item) => item.status === 'published');
   useEffect(() => {
     if (!hasPublishedPullRequests) return undefined;
-    const refresh = () => { if (isAppVisible()) void load(true); };
+    const refresh = () => { if (isAppVisible()) void readPlan(); };
     const timer = window.setInterval(refresh, REFRESH_INTERVAL_MS);
     const unsubscribeVisibility = subscribeAppVisibility(refresh);
     return () => { window.clearInterval(timer); unsubscribeVisibility(); };
-  }, [hasPublishedPullRequests, load]);
+  }, [hasPublishedPullRequests, readPlan]);
 
   if (!loading && !plan?.items.length && !error && !pendingDrafts) return null;
   const items = plan?.items || [];

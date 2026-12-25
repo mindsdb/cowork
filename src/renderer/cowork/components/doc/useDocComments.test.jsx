@@ -2,7 +2,7 @@
 // desktop, and on the web once the owner switched them on (or a reviewer's
 // review entry answered).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactReview: vi.fn(),
@@ -60,6 +60,26 @@ describe('useDocComments', () => {
     const { result } = open();
     await waitFor(() => expect(result.current.enabled).toBe(true));
     expect(enableDraftComments).not.toHaveBeenCalled();
+  });
+
+  it('waits for a new grant on switch and skips provisioning an abandoned doc', async () => {
+    host.isWeb = true;
+    let finish;
+    vi.mocked(loadArtifactReview)
+      .mockResolvedValueOnce({ capabilities: { canEdit: false } })
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockRejectedValueOnce(new Error('not available'));
+    const { result, rerender } = renderHook((artifactId) => useDocComments({ projectRef: 'p1', artifactId, enabled: true }),
+      { initialProps: ID });
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    vi.mocked(useArtifactComments).mockClear();
+    rerender('a'.repeat(32));
+    expect(result.current.enabled).toBe(false);
+    expect(useArtifactComments).not.toHaveBeenCalledWith('artifact', expect.any(String), { enabled: true });
+    rerender('b'.repeat(32));
+    await act(async () => { finish({ capabilities: { canEdit: true } }); });
+    expect(enableDraftComments).not.toHaveBeenCalled();
+    expect(result.current.enabled).toBe(false);
   });
 
   it('has no comments when the review entry is refused', async () => {

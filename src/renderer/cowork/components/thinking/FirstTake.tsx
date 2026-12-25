@@ -33,12 +33,11 @@ export function useTypedText(text: string, { reduced = prefersReducedMotion() } 
     target.current = text.length;
   });
 
+  // Keep the cursor at the end if motion is enabled again mid-sentence.
+  if (reduced && shown !== text.length) setShown(text.length);
+
   useEffect(() => {
-    if (reduced) {
-      setShown(text.length);
-      return undefined;
-    }
-    if (shown >= text.length) return undefined;
+    if (reduced || shown >= text.length) return undefined;
     const step = Math.max(1, Math.ceil(text.length / CATCH_UP_TICKS));
     const id = setTimeout(() => setShown((n) => Math.min(target.current, n + step)), TICK_MS);
     return () => clearTimeout(id);

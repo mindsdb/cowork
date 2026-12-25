@@ -139,21 +139,20 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
   // Whether the newest status read is still out.
   const reading = useRef(false);
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(() => {
     lastRead.current += 1;
     const read = lastRead.current;
     reading.current = true;
-    try {
-      const answer = await readBrowseStatus();
+    return readBrowseStatus().then((answer) => {
       if (read !== lastRead.current) return;
       setStatus(answer);
       setReadFailed(false);
-    } catch {
+    }, () => {
       // A failed read keeps the last answer, if there was one.
       if (read === lastRead.current) setReadFailed(true);
-    } finally {
+    }).finally(() => {
       if (read === lastRead.current) reading.current = false;
-    }
+    });
   }, []);
 
   useEffect(() => {

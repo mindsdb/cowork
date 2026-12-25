@@ -215,6 +215,7 @@ function DocumentPreviewBody({ source, fetchFile, download, openInDefaultApp, on
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
   const [summary, setSummary] = useState<RenderSummary | null>(null);
   const [failure, setFailure] = useState<PreviewFailure | null>(null);
+  const initialRequest = useRef({ fetchFile, url: source.url, previewType: source.previewType });
   const onLoadErrorRef = useRef(onLoadError);
   useInsertionEffect(() => {
     onLoadErrorRef.current = onLoadError;
@@ -225,16 +226,17 @@ function DocumentPreviewBody({ source, fetchFile, download, openInDefaultApp, on
      goes to onLoadError, and a bundle that didn't load fails the preview as
      internal only once the file has arrived. */
   useEffect(() => {
+    const { fetchFile: fetchSource, url, previewType } = initialRequest.current;
     const controller = new AbortController();
     const { signal } = controller;
-    const bundleLoad = loadPreviewBundle(previewBundles, source.previewType).catch((cause: unknown) => {
+    const bundleLoad = loadPreviewBundle(previewBundles, previewType).catch((cause: unknown) => {
       throw previewError('internal', "The preview's renderer bundle did not load.", { cause });
     });
     /* Marks the rejection handled for the time before load() awaits it, and
        for when the file fails first and load() never does. */
     bundleLoad.catch(() => undefined);
     const load = async () => {
-      const response = await fetchFile(source.url, signal);
+      const response = await fetchSource(url, signal);
       const bytes = await readPreviewBytes(response, PREVIEW_PARENT_LIMITS.maxBytes, signal);
       return { bytes, bundle: await bundleLoad };
     };

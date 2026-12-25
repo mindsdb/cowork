@@ -242,17 +242,16 @@ export default function CodeView({
   }, [catalog.engines, engineId, canSlashCommands, canFork, canControls, canTerminal, canExtensions]);
   const project = useProjectActions(session?.id, active);
 
-  const [seenView, setSeenView] = useState({ selectedId, connectorsOpen });
-  if (seenView.selectedId !== selectedId || seenView.connectorsOpen !== connectorsOpen) {
-    setSeenView({ selectedId, connectorsOpen });
+  const [seenView, setSeenView] = useState({ selectedId, connectorsOpen, newTask, projectsOpen, tasksOpen, skillsOpen });
+  if (seenView.selectedId !== selectedId || seenView.connectorsOpen !== connectorsOpen
+      || seenView.newTask !== newTask || seenView.projectsOpen !== projectsOpen
+      || seenView.tasksOpen !== tasksOpen || seenView.skillsOpen !== skillsOpen) {
+    setSeenView({ selectedId, connectorsOpen, newTask, projectsOpen, tasksOpen, skillsOpen });
     // The setup belongs to the task whose commit stopped; switching tasks drops it.
     if (seenView.selectedId !== selectedId) setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
     // Leaving Connectors by any other route (the sidebar, opening a task) ends
     // the hand-back, so a later standalone visit adds nothing to that project.
     if (seenView.connectorsOpen !== connectorsOpen && !connectorsOpen) setConnectorReturn(null);
-  }
-
-  useEffect(() => {
     setReviewOpen(codeFixtureReviewOpen());
     setFilesOpen(false);
     setPreviewOpen(false);
@@ -267,8 +266,11 @@ export default function CodeView({
     setRecoveryComputerId('');
     setRecoveryError('');
     setReferenceRequest(null);
-    return () => { recoveryRequest.current++; };
-  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId, setActionError]);
+  }
+
+  // Invalidate pending recovery work on navigation and unmount.
+  useEffect(() => () => { recoveryRequest.current++; },
+    [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId]);
 
   // Keep the editor across explicit Connectors round trips, including a new
   // project with no ID. Other navigation still closes it. This runs during

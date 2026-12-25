@@ -174,6 +174,22 @@ describe('ChatView shared browser pane', () => {
     resetBrowserPrefsForTests();
   });
 
+  it('keeps a phone browser minimized through updates and expands a new session', async () => {
+    setWidth(390);
+    const onSend = vi.fn();
+    const chat = (session) => (
+      <ChatView task={task('mobile', [pastTurn[0], liveTurn(session)])} onSend={onSend} browserOn />
+    );
+    const { rerender } = render(chat('t-abc'));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(pane().querySelector('.browser-panel__dock-min')); });
+    rerender(chat('t-abc'));
+    expect(pane().classList.contains('is-collapsed')).toBe(true);
+    rerender(chat('t-next'));
+    await act(async () => {});
+    expect(pane().classList.contains('is-collapsed')).toBe(false);
+  });
+
   it('never opens for a past Browser step while the browser is off, and mints nothing', async () => {
     render(<ChatView task={task('p-off', pastTurn)} onSend={vi.fn()} />);
     await act(async () => {});
