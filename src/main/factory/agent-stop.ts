@@ -463,10 +463,11 @@ export function createAgentStops(deps: StopDependencies) {
       observer.timer = setTimeout(() => { void poll(); }, pollMs);
       observer.timer.unref();
     }
-    async function poll() {
+    async function poll(early = false) {
       if (!current()) return;
-      const row = await readClaude(sessionId);
+      const row = await readClaude(sessionId, early);
       if (!current()) return;
+      if (early && (row?.status !== 'idle' || row.waitingFor)) return;
       if (row && !sameTurn(cmd, row)) {
         forget(sessionId);
         return;
@@ -497,8 +498,11 @@ export function createAgentStops(deps: StopDependencies) {
         if (result === 'retry') gap = undefined;
         if (result === 'accepted' && outcome === 'force_offered') observer.command.force_offered = true;
       }
-      if (current()) schedule();
+      if (!early && current()) schedule();
     }
+    // The regular poll starts five seconds after delivery. Check for a confirmed idle turn sooner
+    // after our own Esc, without counting another busy read toward Force Stop or repeating the key.
+    if (lastSeq !== undefined && !cmd.force) later(() => { void poll(true); }, 2_000);
     schedule();
   }
 

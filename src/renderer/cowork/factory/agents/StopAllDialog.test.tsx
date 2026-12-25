@@ -30,7 +30,7 @@ describe("Pause all's dialog", () => {
   it('says each working agent writes its note and pauses, the coordinator too, and offers Cancel, Stop with its caption, and Pause all', async () => {
     const dialog = await shown();
     expect(dialog.getByText('Each working agent, the coordinator included, writes a note on where it is, then pauses. '
-      + 'Idle agents stop as they are. Resuming any agent brings the coordinator back first.')).toBeVisible();
+      + 'Idle agents stop as they are. Open sign-offs stay in the Inbox. Resuming any agent brings the coordinator back first.')).toBeVisible();
     expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
     expect(dialog.getByRole('button', { name: 'Stop' }))
       .toHaveAccessibleDescription('Stops every agent right away, without the notes. An agent that is already pausing finishes its note.');

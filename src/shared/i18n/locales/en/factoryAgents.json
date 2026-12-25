@@ -234,7 +234,7 @@
   "stopAll": {
     "action": "Pause all",
     "title": "Pause all agents?",
-    "body": "Each working agent, the coordinator included, writes a note on where it is, then pauses. Idle agents stop as they are. Resuming any agent brings the coordinator back first.",
+    "body": "Each working agent, the coordinator included, writes a note on where it is, then pauses. Idle agents stop as they are. Open sign-offs stay in the Inbox. Resuming any agent brings the coordinator back first.",
     "stopNowCaption": "Stops every agent right away, without the notes. An agent that is already pausing finishes its note.",
     "failed": "Cowork couldn’t pause the agents. Try again.",
     "stopFailed": "Cowork couldn’t stop the agents. Try again."
