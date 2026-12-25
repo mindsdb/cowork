@@ -725,3 +725,26 @@ describe('set_theme', () => {
     expect(undoStillApplies({ ...plain(), theme: null }, redo)).toBe(true);
   });
 });
+
+describe('undo of one property or one cell', () => {
+  const doc = (task, value) => ({
+    title: 'Plan',
+    tabs: [{ id: 't_1', title: 'Plan', blocks: [task, { id: 'tbl', type: 'table', columns: [], rows: [{ id: 'r', cells: { c: value, d: 'x' } }] }] }],
+  });
+  const task = { id: 'b_1', type: 'task', text: 'Tea', done: true };
+  const after = doc(task, 'new');
+
+  it('applies while that property reads as it was left, whatever was typed beside it', () => {
+    const undo = { after, ops: [{ op: 'update', id: 'b_1', set: { done: false } }] };
+    expect(undoStillApplies(doc({ ...task, text: 'Green tea' }, 'new'), undo)).toBe(true);
+    expect(undoStillApplies(doc({ ...task, done: false }, 'new'), undo)).toBe(false);
+    expect(undoStillApplies({ ...after, tabs: [{ ...after.tabs[0], blocks: [] }] }, undo)).toBe(false);
+  });
+
+  it('applies while that cell reads as it was left', () => {
+    const undo = { after, ops: [{ op: 'update_cell', table: 'tbl', row: 'r', col: 'c', value: 'old' }] };
+    expect(undoStillApplies(doc({ ...task, text: 'Green tea' }, 'new'), undo)).toBe(true);
+    expect(undoStillApplies(doc(task, 'newer'), undo)).toBe(false);
+    expect(undoStillApplies({ ...after, tabs: [{ ...after.tabs[0], blocks: [] }] }, undo)).toBe(false);
+  });
+});
