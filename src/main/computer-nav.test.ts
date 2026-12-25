@@ -246,71 +246,10 @@ describe('createComputerNav: act_body', () => {
     expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true });
   });
 
-  it('a spoken yes counts only for the question main asked, while it waits, and only once', async () => {
-    let t = 0;
-    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => t });
-    ops.confirm.mockResolvedValue({ ok: true, approved: false, reason: 'cancel' });
-    const nav = createComputerNav(deps);
-    expect(nav.confirmSpoken()).toEqual({ ok: false });
-    await nav.observe('zoom.us');
-    await nav.confirm('Join Meet?', 'c2');
-    expect(nav.confirmSpoken()).toEqual({ ok: true });
-    expect(nav.confirmSpoken()).toEqual({ ok: false });
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true });
-    await nav.confirm('Join Meet?', 'c2');
-    t += 60_000;
-    expect(nav.confirmSpoken()).toEqual({ ok: false });
-    // A pill that ran out or got Esc leaves nothing to approve.
-    ops.confirm.mockResolvedValueOnce({ ok: true, approved: false, reason: 'timeout' });
-    await nav.confirm('Join Meet?', 'c2');
-    expect(nav.confirmSpoken()).toEqual({ ok: false });
-  });
-
-  it('step-by-step voice: its spoken question about a send is the one confirmation, no pill (step mode only, a send control only)', async () => {
-    let t = 0;
-    let stepMode = true;
-    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => t, voiceStepMode: () => stepMode });
-    const nav = createComputerNav(deps);
-    await nav.observe('zoom.us');
-    // Asked out loud about "Meet" (c2): the spoken yes lets that press through once, and no pill came up.
-    expect(nav.askSpoken('c2')).toEqual({ ok: true });
-    expect(nav.confirmSpoken()).toEqual({ ok: true });
-    // The step reads the window again before it presses: the yes still holds for that Send control.
-    await nav.observe('zoom.us');
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
-    expect(ops.confirm).not.toHaveBeenCalled();
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
-    // Not a send control, a question that ran out, or step mode off: nothing to approve.
-    expect(nav.askSpoken('c3')).toEqual({ ok: false });
-    expect(nav.askSpoken('c2')).toEqual({ ok: true });
-    t += 61_000;
-    expect(nav.confirmSpoken()).toEqual({ ok: false });
-    stepMode = false;
-    expect(nav.askSpoken('c2')).toEqual({ ok: false });
-    expect(nav.confirmSpoken()).toEqual({ ok: false });
-  });
-
-  it('a spoken yes holds for the element asked about only: another control with the same label elsewhere is asked again (the review of #2127)', async () => {
-    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => 0, voiceStepMode: () => true });
-    const nav = createComputerNav(deps);
-    await nav.observe('zoom.us');
-    expect(nav.askSpoken('c2')).toEqual({ ok: true });
-    expect(nav.confirmSpoken()).toEqual({ ok: true });
-    // The next read shows a "Meet" button somewhere else (another row's): not the one asked about.
-    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, items: TABLE.map((i) => (i.n === 2 ? { ...i, y: 600 } : i)) } } as never);
-    await nav.observe('zoom.us');
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
-    // Moved a little (a re-layout): still the one asked about.
-    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, items: TABLE.map((i) => (i.n === 2 ? { ...i, y: 220 } : i)) } } as never);
-    await nav.observe('zoom.us');
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
-  });
-
   it('Return in a chat app\'s message box is a send: with sending asking, it stops and asks about what the box shows', async () => {
     const t = 0;
     let send = true;
-    let stepMode = true;
-    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send }), now: () => t, voiceStepMode: () => stepMode });
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send }), now: () => t });
     const box = { n: 7, role: 'textarea', name: 'Message #general', value: 'see you at 3', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 40, path: 'Slack', focused: true };
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Slack', items: [...TABLE, box] } } as never);
     const nav = createComputerNav(deps);
@@ -323,15 +262,10 @@ describe('createComputerNav: act_body', () => {
     send = false;
     expect(await nav.actBody(enter)).toMatchObject({ ok: true });
     send = true;
-    // The pill's yes (or step mode's spoken one) for that box lets one Return through.
+    // The pill's yes for that box lets one Return through.
     expect(await nav.confirm('Send it?', 'c7')).toMatchObject({ approved: true });
     expect(await nav.actBody(enter)).toMatchObject({ ok: true });
     expect(await nav.actBody(enter)).toMatchObject({ ask: 'Send "see you at 3"' });
-    expect(nav.askSpoken('c7')).toEqual({ ok: true });
-    expect(nav.confirmSpoken()).toEqual({ ok: true });
-    expect(await nav.actBody(enter)).toMatchObject({ ok: true });
-    stepMode = false;
-    expect(nav.askSpoken('c7')).toEqual({ ok: false });
   });
 
   it('a mail app sends on cmd+Return, not Return; another app\'s Return is never a send', async () => {
@@ -1129,7 +1063,7 @@ describe("a browser's tabs (owner retest)", () => {
 
 /* ENG-5822: a task that names an app on Windows. The Start menu lists "Word" under an
    AppUserModelID; the running app is "Microsoft Word", winword.exe. The renderer reads it by
-   resolve's bundle, else its name (computerNav.js targetOf). */
+   resolve's bundle, else its name. */
 describe('a named app on Windows, from the Start menu to an act', () => {
   const fixture = JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', 'start-menu-apps.json'), 'utf8')) as { apps: unknown[] };
   const startMenu = parseStartApps(JSON.stringify(fixture.apps));
@@ -1890,8 +1824,8 @@ describe('typing into a terminal, and the clipboard', () => {
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type' }] })).toEqual({ error: 'There was nothing to type.' });
   });
 
-  it('Return after text typed in a terminal is a send: it asks about what was typed, and a spoken yes lets that one Return go (the owner\'s 05:33 call)', async () => {
-    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), voiceStepMode: () => true });
+  it('Return after text typed in a terminal is a send: it asks about what was typed (the owner\'s 05:33 call)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
     const nav = createComputerNav(deps);
     await nav.observe('Terminal');
@@ -1903,11 +1837,6 @@ describe('typing into a terminal, and the clipboard', () => {
     // Typed in one step, Return in the next.
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }] })).toMatchObject({ ok: true });
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "ship it" to the terminal' });
-    // The spoken yes: that Return goes, once; then nothing is left to send, and a bare Return is just a key.
-    expect(nav.askSpoken('terminal')).toEqual({ ok: true });
-    expect(nav.confirmSpoken()).toEqual({ ok: true });
-    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
-    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
   });
 
   it('a newline typed into a chat app\'s message box is a send: asked about, like Return (the review of #2127)', async () => {
@@ -1960,23 +1889,20 @@ describe('typing into a terminal, and the clipboard', () => {
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
   });
 
-  it("the classic path: main's confirm about a terminal's Return holds a yes for it (the pill's, or a spoken one), once", async () => {
+  it("the classic path: main's confirm about a terminal's Return holds the pill's yes for it, once", async () => {
     // The review of #2127 (item 5): confirm() kept a question only for c<n> targets, so a yes about 'terminal' approved nothing.
-    for (const spoken of [false, true]) {
-      const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
-      ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
-      ops.confirm.mockResolvedValue(spoken ? { ok: true, approved: false, reason: 'cancel' } : { ok: true, approved: true, reason: 'approve' });
-      const nav = createComputerNav(deps);
-      await nav.observe('Terminal');
-      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }] })).toMatchObject({ ok: true });
-      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "ship it" to the terminal', target: 'terminal' });
-      expect((await nav.confirm('Send "ship it" to the terminal?', 'terminal')).approved).toBe(!spoken);
-      if (spoken) expect(nav.confirmSpoken()).toEqual({ ok: true });
-      // The step reads the window again before the key: the yes still holds for that terminal, once.
-      await nav.observe('Terminal');
-      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }), String(spoken)).toMatchObject({ ok: true });
-      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'again' }, { op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "again" to the terminal' });
-    }
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
+    ops.confirm.mockResolvedValue({ ok: true, approved: true, reason: 'approve' });
+    const nav = createComputerNav(deps);
+    await nav.observe('Terminal');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }] })).toMatchObject({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "ship it" to the terminal', target: 'terminal' });
+    expect((await nav.confirm('Send "ship it" to the terminal?', 'terminal')).approved).toBe(true);
+    // The step reads the window again before the key: the yes still holds for that terminal, once.
+    await nav.observe('Terminal');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'again' }, { op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "again" to the terminal' });
   });
 
   it("copies a field's text, never a password's; sets and reads the clipboard", async () => {

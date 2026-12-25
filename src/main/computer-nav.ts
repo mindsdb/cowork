@@ -1,5 +1,5 @@
 // The voice call's computer navigation (ENG-5770; Windows too, ENG-5822): main's side
-// of the voice steps' loop (lib/voice/computerNav.js). The loop is
+// of the call's computer work. The first loop (since replaced in calls by the step loop's map and api_call) was
 // observe -> POST /decide (purpose voice_step, the observe answer in its
 // state) -> /act: cowork-server ranks the element table, cuts it to 25
 // controls, has the decisions model pick a step and answers that step's
@@ -38,7 +38,7 @@ import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type Dem
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { aimOf, type AimOf } from '../shared/voice-aim';
-import { ASK_BEFORE_DEFAULTS, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, pressesOnce, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, pressesOnce, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
@@ -148,8 +148,6 @@ export interface NavDeps {
   now: () => number;
   /** The "Ask before" switches, from main's own store (never from an act's arguments), and their save. */
   askBefore?: () => AskBefore;
-  /** Step-by-step voice is on (COWORK_VOICE_STEP_MODE): its spoken question about a send is the one confirmation. */
-  voiceStepMode?: () => boolean;
   saveAskBefore?: (ask: AskBefore) => void;
   /** The installed apps (computer-actions.ts createAppCatalog), where the OS lists them. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
@@ -197,7 +195,7 @@ export interface NavDeps {
   /** The action orb (voice-aim.ts): flies to a step's target before the step runs; resolves as it lands. */
   aim?: (aim: AimOf & { label: string }) => Promise<void>;
   /** How long a press waits for the screen to change before it clicks with the pointer, then says nothing changed
-      (PRESS_VERIFY_MS in the app, with a voice flag on; 0 or absent: a press is not verified). */
+      (PRESS_VERIFY_MS in the app; 0 or absent: a press is not verified). */
   pressVerifyMs?: number;
   /** The steps ended: the orb shows how, then goes home into the widget orb. */
   aimEnd?: (how: 'done' | 'stuck' | 'stopped' | 'ask') => void;
@@ -746,24 +744,18 @@ export function createComputerNav(deps: NavDeps) {
 
   /* The person's yes, for one action only: the table, the item and its label
      main's own confirm asked about. It is made only by main's pill answering
-     yes, or by a spoken yes reported while that very question is pending
-     (confirm_spoken), and the click it allows uses it up. */
-  // `spoken.at`: the element asked about (its role and middle), so a yes holds only for that one across reads.
-  type Approval = { table_id: string; n: number; label: string; spoken?: { app: string; until: number; at?: { role: string; x: number; y: number } } };
-  // How far an element's middle may move between the question and its press (a re-layout, a scroll of a few rows).
-  const SPOKEN_NEAR_PX = 48;
+     yes, and the click it allows uses it up. */
+  // `spoken`: a terminal's Return, held by its app across the reads before the key, while it lasts.
+  type Approval = { table_id: string; n: number; label: string; spoken?: { app: string; until: number } };
   // What this side typed into a terminal since its last Return there: a Return now would send it.
   const TERM_TYPED_MS = 10 * 60_000;
   let termTyped: { app: string; text: string; at: number } | null = null;
-  let pendingAsk: (Approval & { until: number }) | null = null;
   let approval: Approval | null = null;
   function takeApproval(item: HelperItem, label: string): boolean {
-    // A spoken step's yes holds across the reads between the question and the press (each step reads the window
-    // again): the same Send control by its label, in the same app, while it lasts.
-    const at = approval?.spoken?.at;
-    const near = !at || (item.role === at.role && Math.abs(item.x - at.x) <= SPOKEN_NEAR_PX && Math.abs(item.y - at.y) <= SPOKEN_NEAR_PX);
+    // A terminal's yes holds across the reads between the question and the key (each step reads the window again):
+    // the same app, while it lasts.
     const ok = !!approval && !!last && approval.label === label && (approval.spoken
-      ? deps.now() <= approval.spoken.until && last.source === 'app' && last.app === approval.spoken.app && near
+      ? deps.now() <= approval.spoken.until && last.source === 'app' && last.app === approval.spoken.app
       : approval.table_id === last.table_id && approval.n === item.n);
     if (ok) approval = null;
     return ok;
@@ -771,7 +763,7 @@ export function createComputerNav(deps: NavDeps) {
 
   /* The step loop's computer-api call run confirmed (api_call with `confirmed`: the person's spoken yes to that very
      call, after its grace): main's guard lets that call's one guarded press or key through, once (the review of #2127:
-     a confirmed send or delete was held again forever). Step mode only. The pass lives in the call's own async
+     a confirmed send or delete was held again forever). The pass lives in the call's own async
      context, so nothing else running meanwhile (Anton's lane, a step the window sends) can use it up; and only a
      call that was asked about (api_ask, or main's own ask for it) within ASKED_CALL_MS can run confirmed, so no
      `confirmed` from the window alone turns a question off. */
@@ -798,36 +790,8 @@ export function createComputerNav(deps: NavDeps) {
     return until !== undefined && until >= deps.now();
   }
 
-  /* Step-by-step voice asks about a send out loud, once ("Send 'see you at 3' to Dana?"), and the person's
-     spoken yes is the only confirmation (the owner: "yes should be enough"): the question is main's, for the one
-     Send control of the table it names, with no pill; confirm_spoken turns the yes into the approval its press
-     uses up. Only with step mode on, only for a send control, and only for a minute. Typed and other paths keep
-     the pill (confirm). */
-  const VOICE_ASK_MS = 60_000;
-  function askSpoken(target: string): { ok: boolean } {
-    if (!deps.voiceStepMode?.()) return { ok: false };
-    // A terminal's Return (guardKey): the question is about what was typed there, in that app.
-    if (target === 'terminal' && last?.source === 'app') {
-      pendingAsk = { table_id: last.table_id, n: -1, label: 'terminal', until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2 } };
-      approval = null;
-      return { ok: true };
-    }
-    const n = /^c(\d+)$/.exec(target)?.[1];
-    const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
-    if (!item || !last || last.source !== 'app' || (riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send' && !isMessageBox(last.app, item.role, String(item.name ?? ''), windowTitle([...last.items.values()])))) return { ok: false };
-    pendingAsk = { table_id: last.table_id, n: item.n, label: clip(item.name, MAX_LABEL_CHARS), until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2, at: { role: item.role, x: item.x, y: item.y } } };
-    approval = null;
-    return { ok: true };
-  }
-
-  /** A spoken yes to the question main's confirm asked (the pill closed as the person answered out loud). */
-  function confirmSpoken(): { ok: boolean } {
-    if (!pendingAsk || deps.now() > pendingAsk.until) { pendingAsk = null; return { ok: false }; }
-    const { until: _until, ...asked } = pendingAsk;
-    approval = asked;
-    pendingAsk = null;
-    return { ok: true };
-  }
+  // How long a terminal's Return the pill approved stays approved across the reads before the key.
+  const TERMINAL_YES_MS = 60_000;
 
   /* The table item a command acts on: by number, or a click by the smallest box holding it. */
   function itemFor(command: Record<string, unknown>): HelperItem | undefined {
@@ -1013,11 +977,10 @@ export function createComputerNav(deps: NavDeps) {
     const at = item && last?.source === 'app' ? { x: item.x, y: item.y, frame_seq: last.frame_seq } : null;
     const countdown = Math.round(Math.min(MAX_VOICE_COUNTDOWN_S, Math.max(MIN_VOICE_COUNTDOWN_S, countdownS)));
     // What this question is about, for one approval: an item in the table, or a terminal's Return (guardKey's target
-    // 'terminal', what was typed there: held by its app across the reads before the key, as askSpoken holds it);
-    // none otherwise.
+    // 'terminal', what was typed there: held by its app across the reads before the key); none otherwise.
     const until = deps.now() + (countdown + 5) * 1000;
-    pendingAsk = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS), until }
-      : target === 'terminal' && last?.source === 'app' ? { table_id: last.table_id, n: -1, label: 'terminal', until, spoken: { app: last.app, until: until + VOICE_ASK_MS } }
+    const yes: Approval | null = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS) }
+      : target === 'terminal' && last?.source === 'app' ? { table_id: last.table_id, n: -1, label: 'terminal', spoken: { app: last.app, until: until + TERMINAL_YES_MS } }
         : null;
     approval = null;
     try {
@@ -1025,12 +988,7 @@ export function createComputerNav(deps: NavDeps) {
         id: `voice-${deps.now().toString(36)}`, summary: clip(summary, 200) || 'Go ahead?', detail: '', target: at, countdown_s: countdown,
       });
       const reason = String(answer.reason || '');
-      if (answer.approved === true && pendingAsk) {
-        const { until: _until, ...yes } = pendingAsk;
-        approval = yes;
-      }
-      // Closed for a spoken answer, or never shown: confirm_spoken may still approve this one question.
-      if (answer.approved === true || (reason !== 'cancel' && reason !== 'no_widget')) pendingAsk = null;
+      if (answer.approved === true && yes) approval = yes;
       return { approved: answer.approved === true, reason, shown: reason !== 'no_widget' };
     } catch {
       return { approved: false, reason: 'no_widget', shown: false };
@@ -1925,7 +1883,6 @@ export function createComputerNav(deps: NavDeps) {
       return (run.run(call, { confirmed: false, quick }) as unknown as Promise<Record<string, unknown>>)
         .then((answer) => { if (answer && typeof answer === 'object' && answer.ask) noteAskedCall(call); return answer; });
     }
-    if (deps.voiceStepMode?.() !== true) return run.run(call, { confirmed: true }) as unknown as Promise<Record<string, unknown>>;
     return confirmedPass.run({ left: 1 }, () => run.run(call, { confirmed: true }) as unknown as Promise<Record<string, unknown>>);
   }
 
@@ -2367,7 +2324,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, map, apiCall, noteAskedCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, apiCall, noteAskedCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2411,9 +2368,6 @@ const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 
    nothing, so their navigation rows are clicked with the pointer from the start. */
 // Long enough for a chat app's channel switch to render and its title to follow (Slack's can take over a second).
 export const PRESS_VERIFY_MS = 2000;
-/** Whether a step-by-step voice experiment is on (COWORK_VOICE_STEP_MODE or COWORK_VOICE_LOOP is 1 or true). */
-export const voiceStepsOn = (env: Record<string, string | undefined>): boolean =>
-  /^(?:1|true)$/i.test(env.COWORK_VOICE_STEP_MODE ?? '') || /^(?:1|true)$/i.test(env.COWORK_VOICE_LOOP ?? '');
 const PRESS_POLL_MS = 150;
 const CHROMIUM_APPS = /^(?:slack|google chrome|chrome|chromium|brave browser|microsoft edge|arc|vivaldi|opera|visual studio code|code|cursor|discord|microsoft teams|teams|notion|figma|obsidian|spotify|linear|whatsapp|signal|postman)$/i;
 const NAV_ROLES = /^(?:row|cell|link|treeitem|listitem|outlinerow)$/i;
@@ -2499,8 +2453,6 @@ export function registerComputerNav(
     }
     // `confirmed` and `ask` from the window are not read: main keeps both.
     if (op === 'act_body') return nav.actBody(given.body);
-    if (op === 'confirm_spoken') return nav.confirmSpoken();
-    if (op === 'voice_ask') return nav.askSpoken(typeof given.target === 'string' ? given.target.slice(0, 20) : '');
     // Settings › Computer control › Ask before: kept by main.
     if (op === 'ask_before') return { ask: nav.askBefore() };
     if (op === 'show_orb') return { on: nav.showOrb() };

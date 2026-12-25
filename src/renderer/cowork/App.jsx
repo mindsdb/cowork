@@ -171,7 +171,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract, voiceAntonEpoch, voiceStep, voiceNext} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, voiceV2, voiceAntonEpoch, voiceNext} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -227,13 +227,13 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapshot';
+import { callSnapshot, lookingTask } from './lib/voice/callSnapshot';
 import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { answerAntonRequest } from './lib/voice/antonRequests';
-import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteHeard, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteHeard, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
@@ -243,12 +243,10 @@ import { useVoiceFeed } from './lib/voice/useVoiceFeed';
 import VoiceFeed from './components/VoiceFeed';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
-import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
-import { createStepTurns } from './lib/voice/stepTurn';
+import { createComputerTasks } from './lib/voice/computerTasks';
 import { SEND_ASK, createStepLoop } from './lib/voice/stepLoop';
 import { sayLine } from './lib/voice/speechArbiter';
 import { createAimThinking } from './lib/voice/aimThinking';
-import { getAskBefore } from './lib/voice/computerAskPrefs';
 import {
   callNeedActions, createCallNeeds, openNeeds,
 } from './lib/voice/callNeeds';
@@ -916,7 +914,7 @@ function AppCore() {
   const callNeedsSeenRef = useRef({});
   const noteCallNeedsRef = useRef(null);
   // The call's computer task (ENG-5770, lib/voice/computerTasks.js): the
-  // executor, its narrator and the intent router over one TaskState.
+  // step loop and the quick moves said plainly.
   const computerTasksRef = useRef(null);
   // What is on the person's screen, for the operator (ENG-5770, lib/voice/screenContext.js).
   const screenContextRef = useRef(null);
@@ -960,11 +958,9 @@ function AppCore() {
     context: () => callContextRef.current?.() || '',
     recap: () => computerRecapRef.current,
     // What the person heard, every line, for the operator: "what did you just say?", and no repeats.
-    onSaid: (line) => { noteSpoken(voiceHistoryRef.current, line); computerTasksRef.current?.said?.(line); },
+    onSaid: (line) => { noteSpoken(voiceHistoryRef.current, line); },
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
-    // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.
-    keepListening: () => computerTasksRef.current?.state() != null,
     // The computer run waits on its question: nothing it asks about was done, so a claim of it is unbacked.
     waitingOnYes: () => computerTasksRef.current?.waitingOnYes?.() === true,
     // A desktop with a computer host: the call works on the screen (its claim rule, hand-overs and quiet rules).
@@ -983,7 +979,7 @@ function AppCore() {
       const routed = computerTasksRef.current?.heard(said);
       // Dev (the voice test harness): what was heard, and what the intent router made of it.
       if (import.meta.env?.DEV) {
-        sendDevText(host.computerNav, 'heard', { text: said, task: computerTasksRef.current?.state()?.status || null });
+        sendDevText(host.computerNav, 'heard', { text: said, task: null });
         void Promise.resolve(routed).then((verdict) => sendDevText(host.computerNav, 'route', { said, tool: verdict?.tool || null })).catch(() => {});
       }
     },
@@ -1019,25 +1015,17 @@ function AppCore() {
       desktopRuntime: () => host.voiceRuntimeHere(),
       // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), on the desktop.
       plan: (body) => voiceV2('plan', body),
-      // Single step first: a one-command ask is resolved, never planned, unless it fails (ENG-5836).
-      routeV2: (body) => voiceV2('route', body),
-      resolveV2: (body) => voiceV2('resolve', body),
-      nextV2: (body) => voiceV2('next', body),
-      turnV2: (body) => voiceV2('turn', body),
-      // draft.12: the think tier (the person's LLM answers from the screen).
-      thinkV2: (body) => voiceV2('think', body),
       // When this call started: the planner's context and the feed are this call's only.
       callSince: () => callStartRef.current,
       // "Open the widget again" when main has shown none this run: the widget the call's work made, floated again.
-      askAnton: ({ request, feedId, produces = null }) => callActionsRef.current?.ask_anton({ request, task_id: 'new', separate: true, feedId }, { produces }),
       reopenWidget: (name = '') => reopenWorkWidgetRef.current(name),
       // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
       onStop: () => { void voiceAntonEpoch({ stop: true }); },
-      /* The step loop, only when the shell was started with COWORK_VOICE_LOOP=1: each request is a goal the server
-         decides one step at a time (POST /voice/next), each step run in front and checked. A step's own `say` is
-         spoken as it runs, through the arbiter as a line it owes (never dropped as progress). */
-      stepLoop: host.voiceLoop ? createStepLoop({
-        nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext), os: host.computerOs() === 'win32' ? 'win' : 'mac', api: host.voiceComputerApi, decider: host.voiceDecider,
+      /* The step loop: each request is a goal the server decides one step at a time (POST /voice/next, over the
+         computer map and API), each step run in front and checked. A step's own `say` is spoken as it runs, through the
+         arbiter as a line it owes (never dropped as progress). */
+      stepLoop: createStepLoop({
+        nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext),
         // `background`: a report the run makes on its own (a watched send's reply): it waits for the floor and drops once
         // a newer request is made (useVoiceCall's tell); `stale`: the run let it go.
         // `asks`: the run's question said again in other words (its send can't be confirmed): asked, never dropped as
@@ -1048,54 +1036,19 @@ function AppCore() {
         log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
         // A yes's grace: "OK, sending it." said, the words heard while it plays read, before the step runs.
         grace: (asked) => computerTasksRef.current?.confirmGrace(asked) ?? { choice: 'failed' },
-      }) : null,
+      }),
       // The person's words answered the run's question: the call never asks it again (the owner's 05:50 call).
       onAnswered: () => callNeedsSeenRef.current.voiceCall?.answered?.(),
       // When the voice last spoke, and the quick check of words said after a yes (POST /voice/v2/confirm).
       spokeAt: () => callNeedsSeenRef.current.voiceCall?.spokeAt?.() ?? 0,
       classifyConfirm: (body) => voiceV2('confirm', body),
-      // Step-by-step mode, only when the shell was started with COWORK_VOICE_STEP_MODE=1.
-      // A stuck step consults the person's reasoning model once (POST /voice/consult, kind "step"); "One moment." when slow.
-      stepTurn: host.voiceStepMode && !host.voiceLoop ? createStepTurns({
-        nav: (op, args) => host.computerNav(op, args), step: aimThinking(voiceStep), os: host.computerOs() === 'win32' ? 'win' : 'mac', callSince: () => callStartRef.current,
-        // A consult and a compose (the consult route) think on the action orb too.
-        consult: aimThinking((body) => voiceConsult(body)), consultOutcome: voiceConsultOutcome,
-        say: (line) => callNeedsSeenRef.current.voiceCall?.tell(sayLine(line), { source: 'step-consult', priority: 2, said: line, line, ack: true, ackWithin: 1500, event: `step-consult:${Date.now()}` }),
-        log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
-      }) : null,
-      // Jev deciding: the action orb thinks.
-      decide: aimThinking(decideTool),
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
       resolveApp: (name) => host.computerNav('resolve_app', { name }),
       // Through the call's speech arbiter: the narrator's item says how much it matters.
       tell: (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item),
-      endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
-      // Settings › Agent › Computer control › Ask before, read at each step.
-      askBefore: getAskBefore,
       // This app's own window to the front: "open Cowork", and a task's result.
       showApp: () => showCoworkRef.current(),
-      // What a finished task did, in the call's history for the server to remember.
-      onFinished: (result, id) => {
-        // Dev (the voice test harness): how each task ended.
-        if (import.meta.env.DEV) sendDevText(host.computerNav, 'task_end', { id, status: result?.status || null, app: result?.app || null, objective: result?.objective || null, outcome: result?.outcome || null });
-        noteComputerResult(voiceHistoryRef.current, result, id);
-        // Kept by main for the next calls (30 minutes, this account's only).
-        void Promise.resolve(host.computerNav?.('remember_result', { result })).catch(() => {});
-        // A read's latest items (who, the gist) show whole in the answer card; the summary is said.
-        if (result.items?.length) {
-          setCallDetail(itemLines(result.items));
-          setCallDetailRead(true);
-        }
-      },
-      // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
-      consult: voiceConsult,
-      consultOutcome: voiceConsultOutcome,
-      // Look, then act: the values a read found (POST /voice/extract).
-      extract: voiceExtract,
-      // Dev only: each step for evals/voice_agent, written by main when
-      // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
-      record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
       log: import.meta.env.DEV ? (line) => {
         console.debug('[computer-task]', line);
         sendDevText(host.computerNav, line && typeof line === 'object' && 'intent' in line ? 'route_log' : 'task_log', line && typeof line === 'object' ? line : { line: String(line) });
@@ -6161,8 +6114,7 @@ function AppCore() {
       const fromScreen = !feedId && /\n\nData read from the screen \(/.test(String(request || ''));
       work.feedId = feedId || (fromScreen ? `anton-${Date.now().toString(36)}` : '');
       if (fromScreen) {
-        const after = computerTasksRef.current?.lastGoal?.() || '';
-        void host.computerNav?.('store_write', { kind: 'goal', by: 'conversation', text: String(request).split('\n\n')[0].slice(0, 300), goal_id: work.feedId, ...(after ? { after } : {}) })?.catch?.(() => {});
+        void host.computerNav?.('store_write', { kind: 'goal', by: 'conversation', text: String(request).split('\n\n')[0].slice(0, 300), goal_id: work.feedId })?.catch?.(() => {});
         void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, tier: 'agent' })?.catch?.(() => {});
       }
       let sent;
@@ -6408,9 +6360,9 @@ function AppCore() {
     owns: (words) => computerTasksRef.current?.owns?.(words) === true,
     // The computer run's own line comes back said as it is: no operator round to compose it again.
     asIs: (name, result) => name === 'operate_computer' && computerTasksRef.current?.spokenAsIs?.(result) === true,
-    // The voice loop is on (COWORK_VOICE_LOOP) and the computer can be used now (desktop, Computer control on and
-    // allowed): only then is an unbacked screen claim handed to it; otherwise the operator's words are said as they are.
-    canOperate: () => host.voiceLoop && host.computerScreenReady() === true,
+    // The computer can be used now (desktop, Computer control on and allowed), so the step loop runs: only then is an
+    // unbacked screen claim handed to it; otherwise the operator's words are said as they are.
+    canOperate: () => host.computerScreenReady() === true,
     // Anton has an open question: only then may a bare yes go to it.
     antonAsking: () => tasksRef.current.some((t) => openNeeds(liveStepsRef.current[t.id]).length > 0),
     history: voiceHistoryRef.current,
@@ -6698,7 +6650,7 @@ function AppCore() {
     const pending = () => voiceWorkPending({ tasks: computerTasksRef.current, generating: generatingRef.current, updating: updatingWidgetRef.current, callWork: callWorkRef.current });
     const report = () => host.computerControl.reportCallState(callSnapshot(
       voiceCallRef.current, callHandsFreeRef.current,
-      lookingRef.current ? lookingTask(lookingRef.current) : taskSnapshot(computerTasksRef.current?.current()?.get()),
+      lookingRef.current ? lookingTask(lookingRef.current) : null,
       agentLabelRef.current, callDetailRef.current, pending(),
     ));
     report();

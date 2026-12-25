@@ -1,10 +1,10 @@
 /*
- * The review of #2127 (blocker 3): on the step loop's API path (COWORK_VOICE_LOOP with COWORK_VOICE_COMPUTER_API), a
+ * The review of #2127 (blocker 3): on the step loop's API path (computer-api.1), a
  * send the person said yes to could never run: the loop parked its question without telling main, so main's own
  * guard held the confirmed call again, forever. This runs the renderer's loop (createStepLoop, api) through main's
  * real computer code (createComputerNav, its computer-api.1 and its guard, nothing mocked between them) on a fake
- * mail app with a Send button (made-up names). The yes lets that one call's Send through, once; without a yes, or
- * with step mode off, main still holds it.
+ * mail app with a Send button (made-up names). The yes lets that one call's Send through, once; without a yes, main
+ * still holds it.
  */
 import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error -- the renderer's voice lib is plain JS
@@ -15,7 +15,7 @@ import { directV2 } from '../lib/direct-v2';
 
 const TITLE = 'Lunch on Friday - Example Mail';
 
-function mail({ stepMode = true } = {}) {
+function mail() {
   // `hold`: a test's pause inside the next read (the read a step's guard checks against).
   const s = { presses: [] as number[], hold: null as null | (() => Promise<void>) };
   const items: HelperItem[] = [
@@ -52,7 +52,7 @@ function mail({ stepMode = true } = {}) {
     supported: () => true,
     computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: vi.fn() }),
     openPrivacy: vi.fn(), downscale: vi.fn(), pane: () => null, record: null, appName: 'Cowork', dryRun: false,
-    now: () => Date.now(), askBefore: () => ({ delete: true, buy: false, send: true }), voiceStepMode: () => stepMode,
+    now: () => Date.now(), askBefore: () => ({ delete: true, buy: false, send: true }),
     v2: directV2((body) => (ops as unknown as ComputerOps).act(body)),
   };
   const nav = createComputerNav(deps);
@@ -61,8 +61,6 @@ function mail({ stepMode = true } = {}) {
     if (op === 'map') return nav.map(2, false);
     if (op === 'api_call') return nav.apiCall(args.call as never, args.confirmed === true);
     if (op === 'api_ask') return nav.noteAskedCall(args.call as never);
-    if (op === 'voice_ask') return nav.askSpoken(String(args.target ?? ''));
-    if (op === 'confirm_spoken') return nav.confirmSpoken();
     return {};
   };
   return { s, nav, rendererNav };
@@ -80,7 +78,7 @@ describe('the step loop API path: a confirmed Send runs through main\'s own guar
     const w = mail();
     const send = { tool: 'click', args: { element: await sendRef(w.nav) } };
     const replies = [{ call: send, by: 'decisions' }, { call: send, by: 'confirmed' }, { call: { tool: 'answer', args: { text: 'Sent it.' } }, by: 'decisions' }];
-    const loop = createStepLoop({ nav: w.rendererNav, next: vi.fn(async () => replies.shift()), api: true });
+    const loop = createStepLoop({ nav: w.rendererNav, next: vi.fn(async () => replies.shift()) });
     const asked = String(await loop.run('send the lunch email'));
     expect(asked).toMatch(/Send/);
     expect(w.s.presses).toEqual([]);
@@ -93,7 +91,7 @@ describe('the step loop API path: a confirmed Send runs through main\'s own guar
     const w = mail();
     const send = { tool: 'click', args: { element: await sendRef(w.nav) } };
     const replies = [{ call: { tool: 'ask', args: { question: 'Send the lunch email to Dana?', confirm: send } }, by: 'decisions' }, { call: send, by: 'confirmed' }, { call: { tool: 'answer', args: { text: 'Sent it.' } }, by: 'decisions' }];
-    const loop = createStepLoop({ nav: w.rendererNav, next: vi.fn(async () => replies.shift()), api: true });
+    const loop = createStepLoop({ nav: w.rendererNav, next: vi.fn(async () => replies.shift()) });
     expect(String(await loop.run('send the lunch email'))).toBe('Send the lunch email to Dana?');
     expect(await loop.answer('yes')).toBe('Sent it.');
     expect(w.s.presses).toEqual([2]);
@@ -114,11 +112,6 @@ describe('the step loop API path: a confirmed Send runs through main\'s own guar
     const freshCall = { tool: 'click', args: { element: await sendRef(fresh.nav) } };
     expect(await fresh.nav.apiCall(freshCall as never, true)).toMatchObject({ ask: expect.any(String) });
     expect(fresh.s.presses).toEqual([]);
-    const off = mail({ stepMode: false });
-    const offCall = { tool: 'click', args: { element: await sendRef(off.nav) } };
-    expect(await off.nav.apiCall(offCall as never, false)).toMatchObject({ ask: expect.any(String) });
-    expect(await off.nav.apiCall(offCall as never, true)).toMatchObject({ ask: expect.any(String) });
-    expect(off.s.presses).toEqual([]);
   });
 
   // The pass is the confirmed call's own: a guarded press that something else sends meanwhile (Anton's lane, a step

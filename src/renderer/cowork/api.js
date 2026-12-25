@@ -3726,8 +3726,10 @@ async function zdrNoted(request) {
    arguments}]}) out, with `route`: how the server routed it (its
    X-Operator-Route; "decision" when the decisions model chose the calls and
    no words come with them). The app runs the calls (lib/voice/operator.js). */
-/** What this client does itself, for /voice/operate's `client_caps`. */
+/** What this client does itself, for /voice/operate's `client_caps`; `voice_loop` too where the step loop runs
+ * (the desktop with Computer control on and usable): the person's own words are its operate_computer goal. */
 const VOICE_CLIENT_CAPS = ['silent_after_task'];
+const VOICE_LOOP_CAP = 'voice_loop';
 
 export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
   // The actions on this computer the operator may offer (ENG-5766): only the
@@ -3743,10 +3745,11 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
-      // What this client does itself (cowork-server #1449): a computer task's narrator says its start and
-      // result, so the operator answers operate_computer's results with no words. Older servers ignore it.
-      client_caps: VOICE_CLIENT_CAPS,
-      // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
+      // What this client does itself (cowork-server #1449): the computer run says its own result, so the operator
+      // answers operate_computer's results with no words; the step loop takes the person's words as the goal.
+      // Older servers ignore it.
+      client_caps: host.computerScreenReady?.() === true ? [...VOICE_CLIENT_CAPS, VOICE_LOOP_CAP] : VOICE_CLIENT_CAPS,
+      // The running computer task, compact, when the caller gives one.
       ...(taskState ? { task_state: taskState } : {}),
       // With Computer control on: the frontmost app that isn't this one
       // (`screen`, lib/voice/screenContext.js) and what Anton is doing here (`work`).
@@ -3765,35 +3768,10 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
   return answer && typeof answer === 'object' ? { ...answer, route } : answer;
 }
 
-/* The stuck ladder's consult (ENG-5770, cowork-server POST /voice/consult):
-   {mode: "plan" | "help", objective, app, last_steps, observe (elements
-   only), images (help: the window now, and at the last look), stuck (why,
-   and what else is on screen)} in, {plan: [step], next, act?, confident,
-   where?} out: `act` is `next`'s /act body over the observe sent, run as a
-   decided step's is (a server without it: `next` alone, run only when it
-   needs no table). A server without it (404) answers
-   {unavailable: true}: the ladder then asks the person. */
-export async function voiceConsult(body) {
-  try {
-    return await req('/voice/consult', {
-      method: 'POST',
-      timeoutMs: 30_000,
-      headers: await hubHeaders(),
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (err?.status === 404 || err?.status === 405) return { unavailable: true };
-    throw err;
-  }
-}
-
-/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind the server's
-   voice_v2_enabled switch): resolve | plan | route | next | turn | think | confirm, each
-   {say, given, task, items, single, answer} in and {by, ms, actions | ask | cannot | escalate, op?,
-   route?, picked?} out. A server without it, or with it off (404), one that refuses it (403: ZDR,
-   or Computer control off), or any failure answers {unavailable: true}: the call takes the step
-   task (/decide) instead. */
-export const VOICE_V2_JOBS = ['resolve', 'plan', 'route', 'next', 'turn', 'think', 'confirm'];
+/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}): plan (Anton's desktop requests, a round
+   of actions over the planner's view) and confirm (the quick check of words said after a yes). A server without it
+   (404), one that refuses it (403: ZDR, or Computer control off), or any failure answers {unavailable: true}. */
+export const VOICE_V2_JOBS = ['plan', 'confirm'];
 /* ENG-5836: a voice stop or a new epoch, for Anton's desktop tool (cowork-server POST /voice/anton/epoch):
    its pending requests end now. 404 (the tool off, or an older server): nothing to do. Never throws. */
 export async function voiceAntonEpoch(body) {
@@ -3805,29 +3783,19 @@ export async function voiceAntonEpoch(body) {
   }
 }
 
-/* Step-by-step voice (ENG-5770, POST /voice/step): {say, context} in, one macro and its params out. Never throws:
-   a server without it, or any failure, answers {unavailable: true} and the turn goes today's way. */
-export async function voiceStep(body) {
-  try {
-    const answer = await req('/voice/step', { method: 'POST', timeoutMs: 15_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
-    return answer && typeof answer === 'object' && typeof answer.macro === 'string' ? answer : { unavailable: true };
-  } catch {
-    return { unavailable: true };
-  }
-}
-
-/* The voice step loop (ENG-5836 step-loop.1, POST /voice/next): the goal, the screen now and every step so far in,
-   one exact next step out. Never throws: a server without it, or any failure, answers {unavailable: true}. */
+/* The voice step loop (ENG-5836 computer-api.1, POST /voice/next): the goal, the world map and every step so far in,
+   one tool call out. Never throws: any failure answers {unavailable: true}; a server without the route (404: one older
+   than the step loop on by default) adds `missing`, so the call says it needs a server update. */
 export async function voiceNext(body) {
   try {
     const answer = await req('/voice/next', { method: 'POST', timeoutMs: 30_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
-    // A step (step-loop.1, over a state) or a tool call (computer-api.1, over a map).
-    const ok = answer && typeof answer === 'object' && ((answer.step && typeof answer.step.action === 'string') || (answer.call && typeof answer.call.tool === 'string'));
+    const ok = answer && typeof answer === 'object' && answer.call && typeof answer.call.tool === 'string';
     return ok ? answer : { unavailable: true };
   } catch (err) {
     // A run's map sent by its digest that the server no longer holds (409 map_resend): the loop sends it whole.
     const code = err?.code || err?.body?.detail?.code;
     if (err?.status === 409 && code === 'map_resend') return { unavailable: true, resend: true };
+    if (err?.status === 404) return { unavailable: true, missing: true };
     return { unavailable: true };
   }
 }
@@ -3840,94 +3808,6 @@ export async function voiceV2(job, body) {
   } catch {
     return { unavailable: true };
   }
-}
-
-/* A read's values for a task that acts on them (ENG-5770, POST /voice/extract):
-   `goal` (what the person asked), `read` ({app, lines}: what the read app's
-   window says) and the call's `recent` words in; {found: {name: value},
-   missing: [name], note} out. Never throws: a server without it (404), one
-   that refuses it (403: ZDR, or Computer control off), a body it won't take
-   (422), no model (`note: "unavailable"`) or any other failure answers
-   {found: {}, missing: [], note: "unavailable"}, and the task asks the person
-   for the values instead. */
-export const EXTRACT_LIMITS = { goal: 2000, app: 200, lines: 400, line: 1000, recent: 12, said: 1000 };
-const UNAVAILABLE = () => ({ found: {}, missing: [], note: 'unavailable' });
-
-/** The extract body, clipped to what the server takes: the last lines and the latest words are the ones kept. */
-export function extractBody({ goal, read, recent = [] }) {
-  const L = EXTRACT_LIMITS;
-  const clip = (v, most) => String(v ?? '').slice(0, most);
-  const lines = (Array.isArray(read?.lines) ? read.lines : []).slice(-L.lines).map((l) => clip(l, L.line));
-  return {
-    goal: clip(goal, L.goal),
-    read: { app: clip(read?.app, L.app), lines },
-    recent: (Array.isArray(recent) ? recent : []).slice(-L.recent).map((r) => clip(r, L.said)),
-  };
-}
-
-export async function voiceExtract(body) {
-  let answer;
-  try {
-    answer = await req('/voice/extract', {
-      method: 'POST',
-      timeoutMs: 30_000,
-      headers: await hubHeaders(),
-      body: JSON.stringify(extractBody(body || {})),
-    });
-  } catch {
-    return UNAVAILABLE();
-  }
-  const found = {};
-  if (answer?.found && typeof answer.found === 'object') {
-    Object.entries(answer.found).forEach(([k, v]) => { if (typeof v === 'string' || typeof v === 'number') found[k] = String(v); });
-  }
-  return {
-    found,
-    missing: Array.isArray(answer?.missing) ? answer.missing.map(String) : [],
-    note: typeof answer?.note === 'string' ? answer.note : '',
-  };
-}
-
-/* Whether a consult's plan worked (POST /voice/consult/outcome): one that
-   did is a lesson the server may keep. Never throws. */
-export async function voiceConsultOutcome(id, worked) {
-  try {
-    await req('/voice/consult/outcome', { method: 'POST', timeoutMs: 10_000, headers: await hubHeaders(), body: JSON.stringify({ id, worked: Boolean(worked) }) });
-  } catch { /* a lesson missed: nothing for the person to know */ }
-}
-
-/* The tool router (ENG-5770, cowork-server POST /decide): a `purpose` whose
-   tools the server holds ("voice_intent", "voice_step") or your own `tools`
-   (OpenAI tool schemas), never both, and `state` in; the decision model's pick out as
-   {tool_calls: [{id, name, arguments, p}], ms, model, fast_path}. No call
-   means nothing cleared the threshold: the caller decides what then.
-   `images`: data URLs, a step's window frame (phase 2); the server sends
-   them only to a model that takes images. */
-export async function decide({ tools, state, images, model, threshold, purpose, signal } = {}) {
-  const answer = await req('/decide', {
-    method: 'POST',
-    timeoutMs: 15_000,
-    signal,
-    headers: await hubHeaders(),
-    body: JSON.stringify({
-      tools, state, ...(images?.length ? { images } : {}), ...(model ? { model } : {}),
-      ...(typeof threshold === 'number' ? { threshold } : {}), ...(purpose ? { purpose } : {}),
-    }),
-  });
-  return { ...answer, tool_calls: toolCallsOf(answer) };
-}
-
-/* A decide answer's calls as {id, name, arguments: object, p}, from the flat
-   form or OpenAI's ({function: {name, arguments: "<json>"}}). */
-export function toolCallsOf(answer) {
-  return (answer?.tool_calls || []).map((call) => {
-    const fn = call?.function || {};
-    let args = call?.arguments ?? fn.arguments ?? {};
-    if (typeof args === 'string') {
-      try { args = JSON.parse(args); } catch { args = {}; }
-    }
-    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0), ...(call?.produces && typeof call.produces === 'object' ? { produces: call.produces } : {}) };
-  }).filter((call) => call.name);
 }
 
 /* How an operator round was routed (`llm` or the quick router's choice), which

@@ -2,7 +2,7 @@
 // whose own label deletes, buys or pays, or sends, posts or calls. Each kind
 // is one category with its label words, in this one table, which the
 // Settings › Agent › Computer control "Ask before" switches and the guard
-// (main's computer-nav.ts, the renderer's computerNav.js) both read. By
+// (main's computer-nav.ts and its computer-api.1) both read. By
 // default deleting and sending (posting, calling) ask: what goes
 // to another person is shown first and asked about once (the owner: "just
 // show what you are about to send and ask for confirmation, should be the

@@ -3,7 +3,7 @@
  * a go-to that picked an untitled window and then said "already in front", and a scroll that went to the sidebar.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChange, pressChanged, pressStateOf, scrollSized, SCROLL_PAGE, voiceStepsOn, type HelperItem, type NavDeps } from './computer-nav';
+import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChange, pressChanged, pressStateOf, scrollSized, SCROLL_PAGE, type HelperItem, type NavDeps } from './computer-nav';
 import type { RuntimeAction } from './voice-runtime';
 import { isStandardWindow, pickWindow, type HelperAnyWindow } from './computer-screen';
 import type { ComputerOps } from './computer-bridge';
@@ -135,13 +135,6 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
     await w.nav.planGiven('Notes Lab');
     await w.nav.runActions([{ id: 's', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g');
     expect(w.state.clicks.map((c) => c.op)).toEqual(['el_press']);
-  });
-
-  it('the app checks presses only with a step-by-step voice flag', () => {
-    expect(voiceStepsOn({})).toBe(false);
-    expect(voiceStepsOn({ COWORK_VOICE_COMPUTER_API: '1' })).toBe(false);
-    expect(voiceStepsOn({ COWORK_VOICE_LOOP: '1' })).toBe(true);
-    expect(voiceStepsOn({ COWORK_VOICE_STEP_MODE: 'true' })).toBe(true);
   });
 
   it('off unless the app sets pressVerifyMs, and never for a step in the middle of a batch', async () => {
