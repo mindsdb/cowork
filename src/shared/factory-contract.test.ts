@@ -293,7 +293,8 @@ import {
   STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS,
   STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, STOP_OBSERVATION_REASONS, WRAP_UP_TEXT,
   type StopAllRequest, type StopObservation, type StopRequest,
-  AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
+  AGENT_VIEW_PATH, AGENT_VIEW_SCREEN_DIALOGS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES,
+  AGENT_VIEW_WAITING_FOR_MAX_CHARS,
   factoryRedirectsPath,
   keptUpdatePage,
   LIBRARY_PAGE_ID_PATTERN,
@@ -2607,15 +2608,43 @@ describe('the factory launch contract with the sidecar', () => {
     expect(AGENT_VIEW_SESSIONS_MAX).toBe(256);
     expect(AGENT_VIEW_WAITING_FOR_MAX_CHARS).toBe(200);
     expect(AGENT_VIEW_STATUSES).toEqual(['busy', 'waiting', 'idle']);
+    expect(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS).toBe(200);
+    expect(AGENT_VIEW_SCREEN_DIALOGS).toEqual(['permission', 'unreadable']);
+    expect(FACTORY_API_MARKERS).toContain('agent-view-screen-dialog');
   });
 
-  it.skipIf(!sidecar)('matches the paired sidecar agent-view route and bounds', () => {
-    const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS };
+  /* The marker states the whole rule (agent-list.ts's postedScreen): every
+     other `unreadable` reading posts null, and only a screen the sidecar
+     accepted counts as the last one sent; it tells a screen read that found
+     no dialog from a tab with no screen to read (screen_lost); it says a
+     null agent with header_shown false is a header off the screen or one
+     whose name couldn't be read;
+     and it names the one view desktop main recognizes over a dialog, the
+     transcript view (claude-screen.ts's coveringViewShows). */
+  it('states in the agent-view screen marker when desktop main sends unreadable, the agent, header_shown, the transcript view and screen_lost', () => {
+    const marker = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', 'agent-view-screen-dialog.md'), 'utf8');
+    expect(marker).toContain("Desktop main sends `unreadable` only while the agent's row reads `waiting` for something other than `dialog open`, or while the "
+      + "row doesn't read `waiting` for `dialog open` and the last screen the sidecar accepted for that session in its launch was a dialog of the same shape.");
+    expect(marker).toContain('`screen` is null when desktop main read the screen and found no such dialog. When the tab has no screen to read (no mirror, a '
+      + 'dropped mirror or a host that is gone), `screen` is null and `screen_lost` is true.');
+    expect(marker).toContain("`header_shown` says whether that header was on the screen with a name desktop main could read; when it is false, `agent` is "
+      + "null because the header was off the screen or its name couldn't be read, not because the dialog is the agent's own.");
+    expect(marker).toContain('`screen` is left out when one read timed out or threw, or when the transcript view that Claude Code draws over the dialog '
+      + 'hides it, so that poll keeps the last reading.');
+    expect(marker).toContain("and in `agent` the name Claude Code draws in the dialog's header for the teammate or subagent that asks, null for the agent's own dialog.");
+    expect(marker.endsWith('Terminal-only ask.\n')).toBe(true);
+  });
+
+  it.skipIf(!sidecar)('matches the paired sidecar agent-view route, bounds and screen dialogs', () => {
+    const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
-      'import json, sys; from cowork.factory import contract; print(json.dumps({k: getattr(contract, k) for k in sys.argv[1:]}))',
+      'import json, sys; from typing import get_args; from cowork.factory import contract; '
+        + 'print(json.dumps([{k: getattr(contract, k) for k in sys.argv[1:]}, list(get_args(contract.AgentViewScreenDialog))]))',
       ...Object.keys(mirrors),
     ], { encoding: 'utf8', timeout: 25000 });
-    expect(JSON.parse(result)).toEqual(mirrors);
+    const [values, dialogs] = JSON.parse(result) as [typeof mirrors, string[]];
+    expect(values).toEqual(mirrors);
+    expect([...AGENT_VIEW_SCREEN_DIALOGS].sort()).toEqual(dialogs.sort());
   }, 30000);
 
   /* The sidecar's agent-view models forbid unknown fields, so a field renamed
@@ -2624,29 +2653,74 @@ describe('the factory launch contract with the sidecar', () => {
     const listed: ClaudeProcess = {
       sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', launchSeq: 41, pid: 4242,
       spawnedAt: Date.UTC(2026, 11, 6, 9, 29, 30, 120), claudePath: '/Users/me/.local/bin/claude', env: {},
+      readScreen: async () => ({ kind: 'unread', reason: 'no_mirror' }),
     };
     const unlisted: ClaudeProcess = {
       ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000002', launchSeq: 7, pid: 4243, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 1),
     };
+    const unreadable: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000003', launchSeq: 8, pid: 4244, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 2),
+    };
+    /* A tab whose screen read failed, whose session leaves the screen out. */
+    const unread: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000004', launchSeq: 9, pid: 4245, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 3),
+    };
+    /* A tab with no screen to read, whose session sends screen_lost. */
+    const lost: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000005', launchSeq: 10, pid: 4246, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 4),
+    };
+    const headerOff: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000006', launchSeq: 11, pid: 4247, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 5),
+    };
+    /* A tool label and an agent's name at their bound, which the sidecar's
+       max_length takes. */
+    const label = `Claude Docs — ${'Create doc, tab, or comment '.repeat(8)}`;
+    const agent = `worker-${'3'.repeat(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS)}`;
     const body = {
       polled_at: '2026-12-06T09:30:05.000Z',
       sessions: [
-        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }),
-        agentViewSession(unlisted, null),
+        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' },
+          { dialog: { dialog: 'permission', tool: label, agent, header_shown: true }, shape: null, lost: false }, null),
+        agentViewSession(unlisted, null, { dialog: null, shape: null, lost: false }, null),
+        /* A dialog the session posted on its last poll, redrawn while its row lags. */
+        agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null },
+          { dialog: { dialog: 'unreadable', tool: null, agent: null, header_shown: false }, shape: { title: ' Bash command', question: null }, lost: false },
+          { title: ' Bash command', question: ' Do you want to proceed?' }),
+        agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined, null),
+        agentViewSession(lost, { pid: lost.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: null, shape: null, lost: true }, null),
+        /* A tall dialog whose header is off the top, so its null agent says
+           nothing of whose dialog it is. */
+        agentViewSession(headerOff, { pid: headerOff.pid, status: 'waiting', waitingFor: 'permission prompt' },
+          { dialog: { dialog: 'permission', tool: 'Bash', agent: null, header_shown: false }, shape: null, lost: false }, null),
       ],
     } satisfies AgentViewRequest;
+    expect(body.sessions[0].screen?.tool).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
+    expect(body.sessions[0].screen?.agent).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
+    expect(body.sessions[0].screen?.header_shown).toBe(true);
+    expect(body.sessions[2].screen).toEqual({ dialog: 'unreadable', tool: null, agent: null, header_shown: false });
+    expect('screen' in body.sessions[3]).toBe(false);
+    expect(body.sessions[5].screen).toEqual({ dialog: 'permission', tool: 'Bash', agent: null, header_shown: false });
+    expect(body.sessions.map(session => session.screen_lost)).toEqual([undefined, undefined, undefined, undefined, true, undefined]);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
       'from cowork.factory.ask_records import ReplaceReason, TerminalReason',
-      'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewSession, AgentViewStatus',
+      'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewScreen, AgentViewSession, AgentViewStatus',
       'raw = sys.stdin.read()',
       'poll = AgentViewPoll.model_validate_json(raw)',
       'body = json.loads(raw)',
       'pairs = [(AgentViewPoll, body)] + [(AgentViewSession, s) for s in body["sessions"]]',
       'pairs += [(AgentViewRow, s["row"]) for s in body["sessions"] if s["row"] is not None]',
+      'pairs += [(AgentViewScreen, s["screen"]) for s in body["sessions"] if s.get("screen") is not None]',
+      'assert [s.screen.model_dump() if s.screen else None for s in poll.sessions] == [s.get("screen") for s in body["sessions"]]',
+      '# A reading without header_shown, as an older desktop sends, reads as a header on the screen.',
+      'assert AgentViewScreen.model_validate({"dialog": "permission", "tool": "Bash", "agent": None}).header_shown is True',
+      '# The sidecar tells a left-out screen from a null one, and a lost screen from a read with no dialog.',
+      'assert ["screen" in s.model_fields_set for s in poll.sessions] == ["screen" in s for s in body["sessions"]]',
+      'assert [s.screen_lost for s in poll.sessions] == [s.get("screen_lost", False) for s in body["sessions"]]',
+      'optional = {"screen", "screen_lost"}',
       'for model, fields in pairs:',
-      '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
+      '    assert set(fields) | (optional if model is AgentViewSession else set()) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
       'spawns = [round(s.spawned_at.timestamp() * 1000) for s in poll.sessions]',
       'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns, list(get_args(ReplaceReason))]))',
     ].join('\n')], { input: JSON.stringify(body), encoding: 'utf8', timeout: 25_000 });
@@ -2655,7 +2729,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
     /* The reasons a Replace ask's proposal names, which the card and the Inbox's row say. */
     expect([...REPLACE_REASONS].sort()).toEqual(replaceReasons.sort());
-    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt]);
+    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt, unreadable.spawnedAt, unread.spawnedAt, lost.spawnedAt, headerOff.spawnedAt]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the sidecar stop protocol and every stop row label', () => {
@@ -5953,14 +6027,15 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
    the team skill folders marker, the Undo time marker, the Create waits for
-   Start marker, the Claude Code folder trust and trust wait markers, and the
-   message sessions marker, and the markers of a screen read's text box and of
-   a send typed into a running turn say the same on each side, byte for byte,
-   so a change to their text on one side shows here. */
+   Start marker, the Claude Code folder trust and trust wait markers, the
+   message sessions marker, the markers of a screen read's text box and of
+   a send typed into a running turn, and the agent-view screen marker say the
+   same on each side, byte for byte, so a change to their text on one side
+   shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
   `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
-  'tray-screen-box-text.md', 'typed-while-working.md',
+  'tray-screen-box-text.md', 'typed-while-working.md', 'agent-view-screen-dialog.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
