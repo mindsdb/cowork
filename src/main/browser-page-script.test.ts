@@ -1665,6 +1665,7 @@ describe('covered elements', () => {
   });
 
   it('keeps a list box visible under the face a site draws over it, and not under someone else\'s cover', () => {
+    const LONG_OPTION = 'Slim fit, stretch cotton, machine washable, '.repeat(3).trim();
     // Amazon's sort: the select sits under an aria-hidden button showing the chosen option.
     document.body.innerHTML = `
       <span id="sort"><label for="sort-select" aria-hidden="true">Sort by:</label><select id="sort-select" role="combobox" aria-label="Sort by:">
@@ -1672,7 +1673,9 @@ describe('covered elements', () => {
         id="face" aria-hidden="true"><span><span id="face-text" aria-hidden="true">Sort by: Featured</span></span></span></span>
       <span><select id="size" aria-label="Size"><option>M</option></select></span><div id="banner"><span id="banner-text" aria-hidden="true">Sale</span></div>
       <div><select id="qty" aria-label="Qty"><option>1</option></select><div id="loading" aria-hidden="true"></div></div>
-      <div><select id="stock" aria-label="Stock"><option>1</option></select><span id="badge" aria-hidden="true">Only 1 left</span></div>`;
+      <div><select id="stock" aria-label="Stock"><option>1</option></select><span id="badge" aria-hidden="true">Only 1 left</span></div>
+      <div><select id="pick" aria-label="Pick"><option>1</option></select><span id="arrow" aria-hidden="true">Qty: 1 ▾</span></div>
+      <div><select id="style" aria-label="Style"><option>${LONG_OPTION}</option></select><span id="style-face" aria-hidden="true">Style: ${LONG_OPTION}</span></div>`;
     place(byId('sort-select'), 600, 10, 150, 24);
     place(byId('face'), 600, 10, 150, 24);
     place(byId('face-text'), 600, 10, 150, 24);
@@ -1683,13 +1686,20 @@ describe('covered elements', () => {
     place(byId('loading'), 0, 190, 300, 50);
     place(byId('stock'), 10, 300, 80, 24);
     place(byId('badge'), 10, 300, 80, 24);
-    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'), byId('stock'), byId('badge'));
+    place(byId('pick'), 10, 400, 80, 24);
+    place(byId('arrow'), 10, 400, 80, 24);
+    place(byId('style'), 10, 500, 80, 24);
+    place(byId('style-face'), 10, 500, 80, 24);
+    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'),
+      byId('stock'), byId('badge'), byId('pick'), byId('arrow'), byId('style'), byId('style-face'));
     const page = snapshot(freshWorld());
     expect(entry(page, 'Sort by:')).toMatchObject({ role: 'combobox', value: 'Featured' });
     expect(entry(page, 'Sort by:').offscreen).toBeUndefined();
     expect(entry(page, 'Size').offscreen).toBe(true);
     expect(entry(page, 'Qty').offscreen).toBe(true);
     expect(entry(page, 'Stock').offscreen).toBe(true);
+    expect(entry(page, 'Pick').offscreen).toBeUndefined();
+    expect(entry(page, 'Style').offscreen).toBeUndefined();
   });
 
   it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {
