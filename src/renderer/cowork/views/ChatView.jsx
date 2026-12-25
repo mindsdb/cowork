@@ -2798,6 +2798,8 @@ export default function ChatView({
   deletingTurnMessageId = null,
   onSubmitDataVaultForm,
   onNavigateToConnectors,
+  /** Opens a connection's settings in Connect Apps and Data (the side panel's Manage tools). */
+  onManageConnectionTools,
   // Opens a saved custom connector's connect form from its draft card.
   onConnectCustomConnector,
   onDismissConnectForm,
@@ -5263,6 +5265,10 @@ export default function ChatView({
           onAddNotionPages={onAddNotionProjectPages}
           onFetchNotionPages={onFetchNotionProjectPages}
           onRemoveNotionPage={onRemoveNotionProjectPage}
+          connections={connectors || []}
+          disabledConnections={disabledConnections}
+          onToggleConnection={onUpdateConnectorMute}
+          onManageTools={onManageConnectionTools}
         />
       </RailPanel>
       </>)}

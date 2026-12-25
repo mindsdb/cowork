@@ -64,7 +64,7 @@ describe('the widget state machine', () => {
 });
 
 describe('the call in the widget', () => {
-  const call = { phase: 'live' as const, micOn: true, handsFree: false, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null as CallTask | null, agentName: 'Anton', detail: '' };
+  const call = { phase: 'live' as const, micOn: true, handsFree: false, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null as CallTask | null, agentName: 'Anton', detail: '', pending: false };
   const send = (c: typeof call | Record<string, unknown>, from: WidgetModel = INITIAL_WIDGET) => widgetReducer(from, { type: 'event', event: { kind: 'call', call: c as typeof call } });
 
   it('listens while the microphone is open, works while Anton speaks or works, and is done when the call ends', () => {
@@ -137,7 +137,7 @@ describe('the call in the widget', () => {
 });
 
 describe('connecting, from the ask to a live microphone', () => {
-  const call = (phase: string) => ({ phase, micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' }) as never;
+  const call = (phase: string) => ({ phase, micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false }) as never;
   const run = (actions: WidgetAction[]) => actions.reduce(widgetReducer, INITIAL_WIDGET as WidgetModel);
   const callEvent = (phase: string): WidgetAction => ({ type: 'event', event: { kind: 'call', call: call(phase) } });
 
@@ -170,7 +170,7 @@ describe('one answer card per turn (review)', () => {
 
 describe('the caption: one line beside the widget (ENG-5770 owner retest)', () => {
   const fade = { status: 4000, notice: 6000 };
-  const liveCall = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' } as const;
+  const liveCall = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false } as const;
   const caption = (model: WidgetModel, shown: ReturnType<typeof widgetLine>, statusText = '', legend = '', notice = '') => widgetCaption({ model, shown, statusText, legend, notice, fade });
   const line = (status: ReturnType<typeof widgetLine>['status'], detail = '') => ({ status, doing: null, label: '', detail });
 

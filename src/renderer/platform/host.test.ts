@@ -473,6 +473,38 @@ describe('electron mode (bridge present)', () => {
     expect(host.codeModeAvailable).toBe(false);
   });
 
+  it('voiceStepMode is on only when the shell says so (COWORK_VOICE_STEP_MODE); off on an older shell', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceStepMode: true };
+    expect((await importHost()).voiceStepMode).toBe(true);
+    (window as unknown as Record<string, unknown>).antontron = { voiceStepMode: false };
+    expect((await importHost()).voiceStepMode).toBe(false);
+    (window as unknown as Record<string, unknown>).antontron = {};
+    expect((await importHost()).voiceStepMode).toBe(false);
+  });
+
+  it('voiceLoop is on only when the shell says so (COWORK_VOICE_LOOP); off on an older shell', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceLoop: true };
+    expect((await importHost()).voiceLoop).toBe(true);
+    (window as unknown as Record<string, unknown>).antontron = {};
+    expect((await importHost()).voiceLoop).toBe(false);
+  });
+
+  it("voiceDecider is 'simple' only when the shell says so (COWORK_VOICE_DECIDER=simple); '' otherwise and on an older shell", async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceDecider: 'simple' };
+    expect((await importHost()).voiceDecider).toBe('simple');
+    (window as unknown as Record<string, unknown>).antontron = { voiceDecider: 'fancy' };
+    expect((await importHost()).voiceDecider).toBe('');
+    (window as unknown as Record<string, unknown>).antontron = {};
+    expect((await importHost()).voiceDecider).toBe('');
+  });
+
+  it('voiceComputerApi is on only when the shell says so (COWORK_VOICE_COMPUTER_API); off on an older shell', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceComputerApi: true };
+    expect((await importHost()).voiceComputerApi).toBe(true);
+    (window as unknown as Record<string, unknown>).antontron = {};
+    expect((await importHost()).voiceComputerApi).toBe(false);
+  });
+
   it('hears the in-app browser registration only on a shell that hosts the browser', async () => {
     const stop = vi.fn();
     const subscribe = vi.fn(() => stop);
@@ -2080,11 +2112,68 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     await Promise.resolve();
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
     await expect(host.computerNav('observe', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
-    expect(computerNav).not.toHaveBeenCalled();
+    // Nothing reaches main but the question whether it runs v2.
+    expect(computerNav.mock.calls.every(([op]) => op === 'v2_state')).toBe(true);
+    // Computer control's own switches are main's, read and saved whatever the switch says; nothing else goes that way.
+    await host.computerSetting('set_ask_anton_screen', { on: true });
+    expect(computerNav).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: true });
+    await expect(host.computerSetting('act_body' as never, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
+    expect(computerNav).not.toHaveBeenCalledWith('act_body', expect.anything());
+    // A computer host all the same: the voice call works on the screen here, whatever the switch says.
+    expect(host.computerHostHere()).toBe(true);
     turn(true);
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']);
     turn(false);
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
+  });
+
+  // ENG-5836: main's runtime (v2) is read from main itself, whatever Computer control says, and read again on each
+  // of its statuses until main answers: a window that loads before main takes calls still finds it (the mount race).
+  it("finds main's voice runtime even when main isn't answering yet at load, and then offers the widget tools", async () => {
+    let ready = false;
+    const computerNav = vi.fn(async (op: string) => {
+      if (!ready) throw new Error('No handler registered');
+      return op === 'v2_state' ? { on: true } : { ok: true };
+    });
+    const { bridge: computer, turn } = computerBridge(false);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn(), computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    await vi.waitFor(() => expect(computerNav).toHaveBeenCalledWith('v2_state', {}));
+    expect(host.voiceRuntimeHere()).toBe(false);
+    const heard = vi.fn();
+    const off = host.onVoiceRuntime(heard);
+    // Main takes calls now; the next status (the switch, or its first read) asks again.
+    ready = true;
+    turn(false);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    // Known, but with Computer control off nothing of it is offered (host.computerNav refuses its ops), as on staging.
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
+    off();
+    // Known now: a later subscriber hears at once, and nothing asks main again.
+    const later = vi.fn();
+    host.onVoiceRuntime(later);
+    expect(later).toHaveBeenCalledTimes(1);
+    const asked = computerNav.mock.calls.length;
+    turn(true);
+    expect(computerNav.mock.calls.length).toBe(asked);
+    expect(host.voiceRuntimeHere()).toBe(true);
+    // The floating widgets' tools, a control set inside a widget among them (never a "Done" with nothing run).
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen', 'widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore']);
+    turn(false);
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
+  });
+
+  it("an older main, with no v2, never says yes: no runtime and no widget tools", async () => {
+    const computerNav = vi.fn(async () => ({ error: "That step wasn't one I can take." }));
+    const { bridge: computer, turn } = computerBridge(true);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn(), computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    turn(true);
+    await vi.waitFor(() => expect(computerNav).toHaveBeenCalledTimes(3));
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']);
   });
 
   it('are offered the same by a Windows shell that names its helper (ENG-5822): a capability, not the OS', async () => {
@@ -2116,6 +2205,9 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     if (bridge) (window as unknown as Record<string, unknown>).antontron = bridge;
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual([]);
+    expect(host.computerHostHere()).toBe(false);
+    expect(host.voiceRuntimeHere()).toBe(false);
+    await expect(host.computerSetting('ask_before', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac or a PC.');
     // No accessibility read, act or frame is reached: the bridge isn't called.
     for (const op of ['observe', 'act_body'] as const) {

@@ -15,6 +15,8 @@ namespace CoworkComputerHelper;
 sealed class InputWatch
 {
     public Func<bool> Busy { get; set; } = () => false;
+    /// <summary>A voice call is live or voice work is pending (main's set_busy `armed`): Esc twice stops it all.</summary>
+    public Func<bool> Armed { get; set; } = () => false;
     public Action<InputArbiter.Decision>? OnDecision { get; set; }
     public Action? OnEscapeKey { get; set; }
     public Action<TalkTracker.Edge, string>? OnTalk { get; set; }
@@ -86,7 +88,7 @@ sealed class InputWatch
         foreach (var e in poll.Feed(sample))
         {
             if (e.Kind == ObservedInput.InputKind.KeyDown && e.KeyCode == Keys.EscapeVk) OnEscapeKey?.Invoke();
-            var d = arbiter.Observe(e, Busy());
+            var d = arbiter.Observe(e, Busy(), Armed());
             if (d != InputArbiter.Decision.Ignore) OnDecision?.Invoke(d);
         }
     }

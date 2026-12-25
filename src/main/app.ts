@@ -4,7 +4,7 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, clipboard as systemClipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard as systemClipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -19,15 +19,16 @@ import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
-import { createAskBeforeStore } from './computer-ask-before';
-import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
-import { createVoiceV2, voiceV2Enabled } from './voice-v2';
+import { createAskBeforeStore, createSwitchStore } from './computer-ask-before';
+import { callLogPath, createComputerNav, createFocusHistory, PRESS_VERIFY_MS, registerComputerNav, voiceStepsOn } from './computer-nav';
+import { createVoiceV2 } from './voice-v2';
 import { createVoiceStore } from './voice-store';
 import { createVoiceAnton } from './voice-anton';
 import { createWidgetCanvas, registerWidgetWindow, type WidgetCard } from './voice-widgets';
 import { createDesktopRegistry } from './voice-desktops';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
+import { macScreenshotFolder, setVolume, takeScreenshot, type SystemDeps, type VolumeAsk } from './voice-system';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
@@ -43,6 +44,7 @@ import { hasRequiredTokens } from './oauth-connect-result';
 import { setRefreshToken, deleteRefreshToken, getRefreshToken as getOAuthRefreshToken } from './keychain-service';
 import { serverMayReceiveTokens, serverTrust } from './app-secret';
 import { fetchNotionPage as fetchNotionPageInMain, searchNotionPages as searchNotionPagesInMain } from './notion-pages';
+import { fetchConnectionToolContext } from './connection-tool-context';
 import { publishWithApproval as publishWithApprovalInMain } from './publish-approval';
 import { forgetAccessMode, handOverAfterConnect, isAccessMode, setConnectionAccessMode, syncAppHeldMcpConnections } from './mcp-app-held';
 import { cancelCustomMcpConnects, connectCustomMcp } from './custom-mcp-connect';
@@ -147,6 +149,7 @@ const DEV_HELPER_OS = computerOsOf(process.platform) !== null && !app.isPackaged
 import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
+import { watchAllContents, watchMainLag } from './app-health';
 
 /* One Cowork per build kind. A second launch hands over to the first window and
    exits before it is ready, so it never starts a server of its own or stops the
@@ -349,7 +352,7 @@ const computerControl: ComputerHost = new ComputerHost({
    from before the widget has none, so the app-bundled one loads then. */
 /* A floating widget's page (ENG-5836 Phase 7), with its card in the query. */
 function loadArtifactWidget(win: BrowserWindow, card: WidgetCard): void {
-  const query = `card=${encodeURIComponent(JSON.stringify({ title: card.title, artifact: card.artifact }))}`;
+  const query = `card=${encodeURIComponent(JSON.stringify({ title: card.title, artifact: card.artifact, ...(card.generating ? { generating: true } : {}) }))}`;
   const source = mainRendererSource;
   if (source.kind === 'dev-server') {
     void win.loadURL(`${new URL(ARTIFACT_WIDGET_PAGE, `${source.url}/`).href}?${query}`);
@@ -1529,6 +1532,8 @@ function setupIPC() {
   // Desktop only, for the same reason: these read pages with the app-held token.
   ipcMain.handle(IPC.NOTION_SEARCH_PAGES, (_event, opts) => searchNotionPagesInMain(opts?.name, opts?.query));
   ipcMain.handle(IPC.NOTION_FETCH_PAGE, (_event, opts) => fetchNotionPageInMain(opts?.name, opts?.page));
+  // Desktop only: the side panel's MCP tool listing opens sessions with stored tokens.
+  ipcMain.handle(IPC.CONNECTIONS_TOOL_CONTEXT, (_event, opts) => fetchConnectionToolContext(opts?.disabledConnections));
   // Desktop only: an approval to send connections' credentials needs the app secret.
   ipcMain.handle(IPC.PUBLISH_WITH_APPROVAL, (_event, opts) => publishWithApprovalInMain(opts));
 
@@ -2031,6 +2036,8 @@ function setupIPC() {
   registerKeepAwakeHandlers();
   // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
   const computerAskBefore = createAskBeforeStore(path.join(app.getPath('userData'), 'computer-ask-before.json'));
+  const computerShowOrb = createSwitchStore(path.join(app.getPath('userData'), 'computer-show-orb.json'));
+  const computerAskAntonScreen = createSwitchStore(path.join(app.getPath('userData'), 'computer-ask-anton-screen.json'));
   // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
   const appCatalog = computerOs ? createAppCatalog(computerOs) : null;
   appCatalog?.start();
@@ -2050,8 +2057,8 @@ function setupIPC() {
   });
   registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
-  // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
-  const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
+  // ENG-5836 Phase 7: the call's floating widgets.
+  const widgetCanvas = createWidgetCanvas({
     create: (options) => widgetShellWindow(new BrowserWindow(options)),
     webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
     load: (win, card) => loadArtifactWidget(win, card),
@@ -2059,16 +2066,45 @@ function setupIPC() {
     now: () => Date.now(),
     // Keys or the pointer in the last second: the person is at it, so no widget takes focus.
     typing: () => powerMonitor.getSystemIdleTime() < 1,
-  }) : null;
-  // ENG-5836 v1.12: the desktops Cowork made, with v2 on (the only ones it may remove), kept under the home.
+    // Minimized widgets go into the orb (the "Talk to your Mac" widget), its list there.
+    dock: { changed: (items) => computerControl.dockChanged(items), flewIn: (id, at) => computerControl.dockFlewIn(id, at), flewOut: (id, at) => computerControl.dockFlewOut(id, at) },
+  });
+  computerControl.setDock((id, op) => widgetCanvas.dockOp(id, op));
+  // ENG-5836 v1.12: the desktops Cowork made (the only ones it may remove), kept under the home.
   const desktopsFile = path.join(coworkHome(), 'memory', 'voice_v2', 'desktops.json');
-  const coworkDesktops = voiceV2Enabled(process.env) ? createDesktopRegistry({
+  const coworkDesktops = createDesktopRegistry({
     now: () => Date.now(),
     read: () => { try { return fs.readFileSync(desktopsFile, 'utf8'); } catch { return ''; } },
     write: (text) => { fs.mkdirSync(path.dirname(desktopsFile), { recursive: true }); fs.writeFileSync(desktopsFile, text, 'utf8'); },
-  }) : null;
+  });
   const computerNav = createComputerNav({
     canvas: widgetCanvas,
+    // Step-by-step mode's system steps: the volume (osascript, PowerShell) and a screenshot saved where the OS keeps them.
+    system: (() => {
+      const deps: SystemDeps = {
+        platform: process.platform,
+        execFile: runComputerFile,
+        capture: async () => {
+          const d = screen.getPrimaryDisplay();
+          const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+          const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+          const shot = sources.find((s) => s.display_id === String(d.id)) ?? sources[0];
+          return shot && !shot.thumbnail.isEmpty() ? shot.thumbnail.toPNG() : null;
+        },
+        screenshotFolder: async () => {
+          if (process.platform === 'darwin') return macScreenshotFolder(runComputerFile, app.getPath('home'), path.join);
+          const dir = path.join(app.getPath('pictures'), 'Screenshots');
+          await fs.promises.mkdir(dir, { recursive: true });
+          return dir;
+        },
+        writeNew: (file, bytes) => fs.promises.writeFile(file, bytes, { flag: 'wx' }),
+        join: path.join,
+        now: () => new Date(),
+      };
+      return { volume: (ask: VolumeAsk) => setVolume(deps, ask), screenshot: () => takeScreenshot(deps) };
+    })(),
+    // The helper clicks in screen points: the same as Electron's on a Mac; physical pixels on Windows.
+    cursor: () => { const p = screen.getCursorScreenPoint(); return process.platform === 'win32' ? screen.dipToScreenPoint(p) : p; },
     desktops: coworkDesktops,
     supported: () => computerControl.supported(),
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
@@ -2135,7 +2171,21 @@ function setupIPC() {
     // A browser's tabs: its own scripting on a Mac (osascript, never a shell), its tab strip through the helper on Windows.
     tabs: computerOs?.browserTabs() ?? null,
     askBefore: () => computerAskBefore.get(),
+    // The step loop (COWORK_VOICE_LOOP) asks about a send out loud the same way.
+    voiceStepMode: () => voiceStepsOn(process.env),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
+    // The action orb: out of the widget orb to each voice step's target, while "Show the orb while acting" is on.
+    showOrb: () => computerShowOrb.get(),
+    saveShowOrb: (on) => computerShowOrb.set(on),
+    // "Ask before Anton uses the screen": off by default, Anton's desktop work waits for a quiet moment and goes.
+    askAntonScreen: () => computerAskAntonScreen.get(),
+    saveAskAntonScreen: (on) => computerAskAntonScreen.set(on),
+    aim: (aim) => (computerShowOrb.get() ? computerControl.aim(aim) : Promise.resolve()),
+    aimEnd: (how) => computerControl.aimEnd(how),
+    // With COWORK_VOICE_STEP_MODE or COWORK_VOICE_LOOP: every press checked (the screen changed, or one pointer click
+    // where it is safe, or said as nothing changed; computer-nav). Off otherwise: a press is pressed once, as before.
+    pressVerifyMs: voiceStepsOn(process.env) ? PRESS_VERIFY_MS : 0,
+    aimStage: (stage) => { if (stage === 'clear' || computerShowOrb.get()) computerControl.aimStage(stage); },
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     // switch_app: the same matching and launch as open_app.
     openApp: (name) => openComputerApp(name, computerActionDeps()),
@@ -2144,11 +2194,10 @@ function setupIPC() {
     // A task finished on one call is known on the next, for the account signed in.
     results: computerResults,
     focus: computerFocus,
-    // ENG-5836: v2's runtime runs the call's steps, behind COWORK_VOICE_V2=1 (off by default).
     // ENG-5836 Phase 6: how long the person has been idle (keys and pointer), for the background lane.
     idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
-    // ENG-5836 P3: the call's context store, with v2 on; dev builds also keep it as JSONL beside the call logs.
-    store: voiceV2Enabled(process.env) ? createVoiceStore({
+    // ENG-5836 P3: the call's context store; dev builds also keep it as JSONL beside the call logs.
+    store: createVoiceStore({
       now: () => Date.now(),
       append: !app.isPackaged
         ? async (line) => {
@@ -2157,13 +2206,14 @@ function setupIPC() {
           await fs.promises.appendFile(path.join(dir, `${new Date().toISOString().slice(0, 10)}.jsonl`), line, 'utf8');
         }
         : null,
-    }) : null,
-    v2: voiceV2Enabled(process.env) ? createVoiceV2({
+    }),
+    // ENG-5836: v2's runtime runs the call's steps, the only one.
+    v2: createVoiceV2({
       ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
       now: () => Date.now(),
-      ...(widgetCanvas ? { widgets: () => widgetCanvas.ids() } : {}),
-      ...(coworkDesktops ? { coworkDesktops: () => coworkDesktops.ids() } : {}),
-    }) : null,
+      widgets: () => widgetCanvas.ids(),
+      coworkDesktops: () => coworkDesktops.ids(),
+    }),
     account: () => {
       const active = readActiveAccount(coworkHome());
       return active.kind === 'signed-in' ? active.accountId : active.kind;
@@ -2227,6 +2277,10 @@ async function purgeHttpCacheOnUpgrade(): Promise<void> {
 // One line per startup step up to [channels], so the stdout of a startup that
 // dies natively names the last step it reached.
 diagnostic("main.app", "INFO", "boot_modules_loaded", '[boot] modules loaded');
+
+// Why the app stopped answering, if it does: every window's renderer, and the main thread's stalls (app-health).
+watchAllContents(app);
+watchMainLag();
 
 app.whenReady().then(async () => {
   diagnostic("main.app", "INFO", "boot_app_ready", '[boot] app ready');
