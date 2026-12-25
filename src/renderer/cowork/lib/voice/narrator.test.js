@@ -159,7 +159,7 @@ describe('a slow step', () => {
     expect(timers.at(-1).ms).toBe(SLOW_STEP_MS);
     fire();
     expect(lines()).toHaveLength(1);
-    expect(lines()[0].text).toMatch(/say exactly this now, once, and nothing more: "Still looking\."$/);
+    expect(lines()[0].text).toMatch(/^If the person isn't talking, tell them: Still looking\.$/);
     expect(lines()[0].item).toMatchObject({ source: 'task-slow', priority: 3, key: 'slow' });
     // Nothing more until the next step starts its own clock.
     fire();
@@ -221,7 +221,7 @@ describe('the executor\'s milestone line', () => {
     const t = createTaskState({ text: 'x' });
     t.subscribe((state, before) => narrator.observe(state, before));
     narrator.say('Let me open Clock.', t.get());
-    expect(said().at(-1).text).toMatch(/say exactly this now, once, and nothing more: "Let me open Clock\."$/);
+    expect(said().at(-1).text).toMatch(/^If the person isn't talking, tell them: Let me open Clock\.$/);
     const item = said().at(-1).item;
     expect(item).toMatchObject({ source: 'task-line', priority: 3, key: 'milestone', said: 'Let me open Clock.' });
     t.finish('done');

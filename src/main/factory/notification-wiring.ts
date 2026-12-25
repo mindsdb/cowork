@@ -8,7 +8,9 @@ import { answeredSend, FactoryActivityNotifier, isActivityFailureCandidate, refr
 import { createNotificationAuthorizationReader, type NotificationAuthorization } from './notification-authorization';
 import { NotificationPreferencesStore, registerNotificationPreferencesIpc } from './notification-preferences';
 import { FactoryAskNotifier } from './ask-notifier';
-import { dropDoneFactoryChatDrafts, factorySendRecordChanged, factoryWorkItemClosed, launchSidecarTarget } from './launch-wiring';
+import {
+  dropDoneFactoryChatDrafts, factorySendRecordChanged, factorySnapshotRead, factoryWorkItemClosed, launchSidecarTarget,
+} from './launch-wiring';
 import { changedSendRecord } from './send-queue';
 import { notificationLanguage } from './notification-language';
 import { startFactoryNotifierStream } from './notifier-stream';
@@ -135,6 +137,7 @@ export function registerFactoryNotifications(
       /* The stream checked that the snapshot is the active store's. */
       const store = activeStoreRoot();
       if (store) dropDoneFactoryChatDrafts(store, state.sessions);
+      factorySnapshotRead();
     },
     onEvent: async (event, readBefore, readProjectLabel) => {
       const record = changedSendRecord(event);

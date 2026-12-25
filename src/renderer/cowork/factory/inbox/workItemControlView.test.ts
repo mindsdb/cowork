@@ -244,6 +244,27 @@ describe('startCard', () => {
     expect(view).toEqual({ kind: 'next', current: expect.objectContaining({ session_id: 'build' }), start: 'review', signedOff: true, pr: 812 });
   });
 
+  it('binds a denial only to the current idle writer without another hand-off', () => {
+    const denial = { ask_id: 'push', opened_seq: 95, session_id: 'build' };
+    const item = { denied_draft_pr: denial };
+    const signed = signOff('build', 'so-1', 'sign_off', true);
+    const debug = agent('debug', ID, { flow_agent: 'debug', state: 'idle', group: 'idle' });
+    const debugDenial = { ...denial, session_id: 'debug' };
+    expect(startCard(entry({ flow_step: 'debug', work_kind: 'debug', denied_draft_pr: debugDenial }, [debug]), []))
+      .toMatchObject({ kind: 'denied', writer: 'debug', start: 'review', denial: debugDenial });
+    expect(startCard(entry({ ...item, prs: [pr] }, [idleBuild]), signed))
+      .toMatchObject({ kind: 'denied', writer: 'build', start: 'review', denial });
+    expect(startCard(entry({ denied_draft_pr: debugDenial }, [idleBuild]), signed)).toBeNull();
+    expect(startCard(entry(item, [agent('build', ID)]), signed)).toBeNull();
+    expect(startCard(entry({ ...item, handoff_under_way: true }, [idleBuild]), signed)).toBeNull();
+    expect(startCard(entry({ ...item, state: 'done' }, [idleBuild]), signed)).toBeNull();
+    const other = ask('next', { kind: 'next_agent', work_item_id: ID, session_id: 'build',
+      handoff: { kind: 'next', flow_agent: 'build', note: null, report_written: true } });
+    expect(startCard(entry(item, [idleBuild], [other]), signed)).toBeNull();
+    const reviewer = agent('review', ID, { flow_agent: 'review', state: 'idle', group: 'idle' });
+    expect(startCard(entry({ flow_step: 'review', denied_draft_pr: { ...denial, session_id: 'review' } }, [reviewer]), [])).toBeNull();
+  });
+
   /* Build's Sign off left its draft PR due, so the route refuses Review as
      draft_pr_due until Build hands off itself. */
   it("offers nothing while the current agent's draft PR is due after its Sign off, and the next agent once it handed off", () => {

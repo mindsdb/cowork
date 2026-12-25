@@ -2138,6 +2138,27 @@ describe('Work items and the work item page', () => {
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 
+  /* The sidecar opens this ask from the agent list's poll when the agent's
+     screen shows a permission dialog that no hook reported, as a connector
+     tool's can be: no grant, only its Terminal answers, and nothing sent. */
+  it("offers only Open Terminal on a permission the agent's screen showed, in the Inbox and on the work item page", async () => {
+    const summary = 'Permission: Claude Docs — Create doc, tab, or comment';
+    state.open_asks = [ask('screen-permission', {
+      kind: 'permission', harness: 'claude_code', source: 'agent_view', work_item_id: workItemUuid(1), session_id: 'a1',
+      summary, grant: null, answerable_in: ['tab'], sent_at: null,
+    })];
+    render(<Window />);
+    await openStream();
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]));
+    await openFirstItem();
+    await openAnswers();
+    const card = answerCard(summary);
+    expect(card.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(card.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(card.queryByRole('button', { name: 'Deny' })).toBeNull();
+    expect(card.queryByRole('textbox')).toBeNull();
+  });
+
   /* An AskUserQuestion whose multi-select option label holds ", " is one the
      Inbox can't answer, so the sidecar leaves it to the tab and keeps its
      questions for display; a blank text keeps its place too. */

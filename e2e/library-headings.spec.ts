@@ -288,7 +288,7 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
       return { color: style.color, line: style.textDecorationLine,
         label: getComputedStyle(element.closest('dd')!.previousElementSibling!).color };
     });
-    expect(await drawn()).toEqual({ color: 'rgb(34, 211, 238)', line: 'none', label: 'rgb(138, 151, 174)' });
+    expect(await drawn()).toEqual({ color: 'rgb(90, 203, 218)', line: 'none', label: 'rgb(138, 151, 174)' });
     const screenshot = process.env.LIBRARY_BYLINE_SCREENSHOT;
     if (screenshot) {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -344,7 +344,7 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
     /* The board's heading takes 6 px under it and its column's 4 px gap, so 10 px reach the first entry. */
     expect(styles.heading).toMatchObject({ color: 'rgb(138, 151, 174)', size: '11.5px', weight: '600', below: '10px' });
     expect(styles.other).toMatchObject({ color: 'rgb(138, 151, 174)', size: '12.5px', padding: '3px 8px' });
-    expect(styles.current).toMatchObject({ color: 'rgb(242, 246, 255)', weight: '400', bar: 'rgb(34, 211, 238)' });
+    expect(styles.current).toMatchObject({ color: 'rgb(242, 246, 255)', weight: '400', bar: 'rgb(90, 203, 218)' });
     expect(styles.gap).toBe(4);
   });
 

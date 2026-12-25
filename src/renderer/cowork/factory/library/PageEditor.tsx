@@ -1,6 +1,6 @@
 import {
-  Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
-  type Ref, type RefObject,
+  Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  type ReactNode, type Ref, type RefObject,
 } from 'react';
 import type { Extension } from '@codemirror/state';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -262,6 +262,40 @@ export async function storeOpenPageEdit(pageId: string): Promise<StoredEdit | nu
 
 function newerBody(one: StoredBody | null, other: StoredBody | null): StoredBody | null {
   return one && other ? (other.version > one.version ? other : one) : one ?? other;
+}
+
+/* The version an open edit's draft builds on. */
+interface EditBase {
+  version: number;
+}
+
+/* The base of each page's open edit while its draft holds a change that isn't
+   saved, for a place outside the edit that says the page moved on under it. */
+const editBases = new Map<string, EditBase>();
+const editBaseListeners = new Set<() => void>();
+
+function subscribeToEditBases(listener: () => void): () => void {
+  editBaseListeners.add(listener);
+  return () => { editBaseListeners.delete(listener); };
+}
+
+/* Publishes the base until the returned function runs. An edit that ends
+   after the page's next edit published its own base leaves that one. */
+function publishEditBase(pageId: string, version: number): () => void {
+  const base: EditBase = { version };
+  editBases.set(pageId, base);
+  for (const listener of editBaseListeners) listener();
+  return () => {
+    if (editBases.get(pageId) !== base) return;
+    editBases.delete(pageId);
+    for (const listener of editBaseListeners) listener();
+  };
+}
+
+/* The version the page's open edit builds on while its draft holds a change
+   that isn't saved, or undefined when no edit holds one. */
+export function usePageEditBase(pageId: string): number | undefined {
+  return useSyncExternalStore(subscribeToEditBases, () => editBases.get(pageId)?.version);
 }
 
 /* What the editor shows. `checking`: a draft on another version than the
@@ -1032,6 +1066,10 @@ export function PageEditSession({
   useEffect(() => () => {
     if (viewKey !== null) setViewEditMark(viewKey, markOwner, null);
   }, [viewKey, markOwner]);
+  /* The work item's Findings card reads the base. Typing changes neither the
+     mark nor the base, so it publishes nothing. */
+  const changedBase = mark === null ? null : baseVersion;
+  useEffect(() => (changedBase === null ? undefined : publishEditBase(opened.page_id, changedBase)), [opened, changedBase]);
   /* The view offers the edit's save to the workspace's Cmd-S, which runs it
      while focus sits outside every view. */
   useEffect(() => {

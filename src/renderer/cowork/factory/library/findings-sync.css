@@ -1,35 +1,37 @@
-.library-findings-sync {
+.library-linear-sync {
   display: flex;
   align-items: center;
+  gap: 10px;
+  padding: 0 22px 4px;
+  font-size: 12.5px;
+  line-height: 18.75px;
+  color: var(--ink-3);
+}
+/* The line stays one line: a long project name gives way, and nothing else does. */
+.library-linear-sync > * { flex: none; }
+.library-linear-sync > .library-linear-sync__place { flex: 0 1 auto; min-width: 0; }
+.library-linear-sync__where { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* With the space before it, the number stands 6px from the words, as the icon does. */
+.library-linear-sync__where b { margin-inline-start: 2.5px; color: var(--ink); font-weight: 500; }
+.library-linear-sync__status { display: inline-flex; }
+/* A narrow column, as with Details open beside it, can't hold the longest words on one line, and the menu must stay in reach. */
+@container library-main (width < 500px) {
+  .library-linear-sync { flex-wrap: wrap; row-gap: 4px; }
+  .library-linear-sync > .library-linear-sync__place { max-width: 100%; }
+}
+.library-linear-sync__end { display: inline-flex; align-items: center; gap: 6px; }
+.library-linear-sync__open { display: inline-flex; align-items: center; gap: 4px; color: var(--factory-link-ink); }
+.library-linear-sync__open:not(:hover) { text-decoration: none; }
+.library-linear-sync__consent {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 5px 10px;
   padding: 0 22px 4px;
   font-size: 12.5px;
   line-height: 18.75px;
   color: var(--ink-3);
 }
-.library-findings-sync__chip, .library-findings-sync__status, .library-findings-sync__consent {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.library-findings-sync__chip {
-  padding: 2px 6px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  color: var(--ink-2);
-}
-.library-findings-sync__status svg { flex: none; }
-.library-findings-sync__status[data-tone="done"] svg { color: var(--success); }
-.library-findings-sync__status[data-tone="working"] svg { color: var(--accent); }
-.library-findings-sync__status[data-tone="waiting"] svg { color: var(--warning); }
-.library-findings-sync__status[data-tone="failed"] svg { color: var(--danger); }
-.library-linear-sync .library-findings-sync__status[data-tone="waiting"] { color: var(--warning-text); }
-.library-linear-sync .library-findings-sync__status[data-tone="failed"] { color: var(--danger); }
-.library-linear-sync .library-findings-sync__label { flex: none; }
-.library-linear-sync__reason { min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
-.library-findings-sync__consent { flex-wrap: wrap; }
 .library-findings-clash { margin: 8px 0 12px; color: var(--ink-2); }
 .library-findings-clash__actions {
   display: flex;

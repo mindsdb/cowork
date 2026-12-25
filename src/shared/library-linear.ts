@@ -30,15 +30,20 @@ export interface UploadPreview {
   destination: PageDestination;
 }
 
-export interface PageSyncState {
-  page_id: string;
-  state: 'local' | 'needs_consent' | 'stopped' | 'pending' | 'synced' | 'conflict' | 'unavailable';
-  destination: PageDestination | null;
-  document_url: string | null;
+/** A linked page's sync as the Library list answers it, from what the sidecar stored at its last pass. */
+export interface PageSyncSummary {
+  state: 'needs_consent' | 'stopped' | 'pending' | 'synced' | 'conflict' | 'unavailable';
   last_synced_at: string | null;
   error: string | null;
   /** The Library path of the image that `error` names. */
   error_image: string | null;
+}
+
+export interface PageSyncState extends Omit<PageSyncSummary, 'state'> {
+  page_id: string;
+  state: PageSyncSummary['state'] | 'local';
+  destination: PageDestination | null;
+  document_url: string | null;
   common_version: number | null;
   conflict_version: number | null;
   /** Whether the conflict only asks which of Linear's links are the page's images. Nobody edited the page here. */

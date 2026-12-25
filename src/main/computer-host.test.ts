@@ -135,6 +135,23 @@ describe('turning the feature on and off', () => {
     expect(tray.destroy).toHaveBeenCalled();
   });
 
+  // cowork-server #1485 gives Anton its desktop tool only to a desktop that answers /voice/anton; released servers
+  // forbid unknown body fields but take any boolean permission, so it rides there.
+  it('says it answers Anton\'s desktop tool (permissions.voice_anton) once the handler is set, registering again then', async () => {
+    const { h, calls } = host();
+    await h.serverStarted();
+    expect((calls.find((c) => c.method === 'PUT')!.body as { permissions: Record<string, boolean> }).permissions).not.toHaveProperty('voice_anton');
+    h.setVoiceAnton(async () => ({ ok: true }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2));
+    expect((calls.filter((c) => c.method === 'PUT')[1].body as { permissions: Record<string, boolean> }).permissions).toEqual({ screen: false, accessibility: false, microphone: true, voice_anton: true });
+    h.setVoiceAnton(async () => ({ ok: true }));
+    await h.serverStarted();
+    const puts = calls.filter((c) => c.method === 'PUT');
+    expect(puts).toHaveLength(3);
+    expect((puts[2].body as { permissions: Record<string, boolean> }).permissions.voice_anton).toBe(true);
+    await h.stop();
+  });
+
   it('registers again after a server restart', async () => {
     const { h, calls } = host();
     await h.serverStarted();
@@ -343,7 +360,7 @@ describe('the widget\'s typed request and its voice', () => {
     expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'talk_down', expect.any(Number));
     listeners.get('computer:call-request')!({ sender: {}, senderFrame: {} }, 'dance');
     expect(win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control').map(([, a]) => a)).toEqual(['talk_down']);
-    const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+    const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
     // Only the app's window reports the call.
     listeners.get('computer:call-state')!({ senderFrame: { id: 'other' } }, live);
     expect(widget.sendEvent).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'call' }));
@@ -397,13 +414,44 @@ describe('the widget\'s typed request and its voice', () => {
     await made.h.stop();
   });
 
-  it('ends the call on Esc twice', async () => {
+  it('stops everything voice runs and ends the call on Esc twice', async () => {
     const made = host();
     const win = fakeMainWindow();
     made.mainWin.current = win;
     await made.h.serverStarted();
     made.spawned[0].emit({ event: 'stopped', reason: 'escape' });
-    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'end', expect.any(Number)));
+    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_all', expect.any(Number)));
+    expect(made.widget.sendEvent).toHaveBeenCalledWith({ kind: 'stop' });
+    await made.h.stop();
+  });
+
+  it('arms Esc twice while a call is live or voice work is pending, never otherwise (the owner\'s "double ESC doesn\'t work")', async () => {
+    const made = host();
+    const win = fakeMainWindow();
+    made.mainWin.current = win;
+    await made.h.serverStarted();
+    made.spawned[0].emit({ event: 'ready', permissions: {} });
+    await vi.waitFor(() => expect(made.h.helperState()).toBe('ready'));
+    const listeners = new Map<string, (event: unknown, value: unknown) => void>();
+    made.h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
+    const arm = () => made.spawned[0].requests.filter((r) => r.method === 'set_busy').map((r) => r.params);
+    const state = (over: Record<string, unknown>) => listeners.get('computer:call-state')!({ senderFrame: win.webContents.mainFrame }, { phase: 'idle', micOn: false, handsFree: false, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false, ...over });
+    // No call, no work: nothing armed, nothing sent; an Esc isn't even logged.
+    state({});
+    expect(arm()).toEqual([]);
+    made.spawned[0].emit({ event: 'escape_key' });
+    expect(win.webContents.send).not.toHaveBeenCalledWith('computer:call-control', 'stop_key', expect.any(Number));
+    // A live call with no step running (between steps): armed, not busy.
+    state({ phase: 'live', micOn: true });
+    await vi.waitFor(() => expect(arm().at(-1)).toEqual({ busy: false, armed: true }));
+    made.spawned[0].emit({ event: 'escape_key' });
+    expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_key', expect.any(Number));
+    // The call ended while Anton's desktop do or a widget change goes on: still armed.
+    state({ phase: 'ended', pending: true });
+    expect(arm().at(-1)).toEqual({ busy: false, armed: true });
+    // All done: disarmed, so Esc is the person's own key again.
+    state({ phase: 'ended' });
+    expect(arm().at(-1)).toEqual({ busy: false, armed: false });
     await made.h.stop();
   });
 
@@ -552,7 +600,7 @@ describe('the widget\'s turn', () => {
   it('tells the helper the whole turn is busy', async () => {
     const { h, spawned, tray } = await ready();
     expect(await h.onSubmit('open Safari')).toBe(true);
-    await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_busy', params: { busy: true } })));
+    await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_busy', params: { busy: true, armed: true } })));
     expect(tray.setBusy).toHaveBeenLastCalledWith(true);
     await h.stop();
   });
@@ -584,14 +632,14 @@ describe('the widget\'s turn', () => {
     setSwitch({ enabled: false, reason: 'disabled' });
     const requests = spawned[0].requests;
     await h.refresh();
-    expect(requests.filter((r) => r.method === 'set_busy').map((r) => r.params)).toEqual([{ busy: true }, { busy: false }]);
+    expect(requests.filter((r) => r.method === 'set_busy').map((r) => r.params)).toEqual([{ busy: true, armed: true }, { busy: false, armed: false }]);
   });
 
   it('clears a busy turn when the widget goes away', async () => {
     const { h, spawned, tray } = await ready();
     await h.onSubmit('open Mail');
     h.widgetGone();
-    await vi.waitFor(() => expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: false }));
+    await vi.waitFor(() => expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: false, armed: false }));
     expect(tray.setBusy).toHaveBeenLastCalledWith(false);
     await h.stop();
   });
@@ -601,10 +649,10 @@ describe('the widget\'s turn', () => {
     vi.useFakeTimers();
     await h.onSubmit('open Mail');
     vi.advanceTimersByTime(TURN_IDLE_MS - 1);
-    expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: true });
+    expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: true, armed: true });
     vi.advanceTimersByTime(1);
     vi.useRealTimers();
-    await vi.waitFor(() => expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: false }));
+    await vi.waitFor(() => expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: false, armed: false }));
     await h.stop();
   });
 
@@ -616,13 +664,13 @@ describe('the widget\'s turn', () => {
     vi.advanceTimersByTime(TURN_IDLE_MS - 60_000);
     h.turnActivity();
     vi.advanceTimersByTime(TURN_IDLE_MS - 60_000);
-    expect(busy()).toEqual({ busy: true });
+    expect(busy()).toEqual({ busy: true, armed: true });
     vi.advanceTimersByTime(60_000);
     vi.useRealTimers();
-    await vi.waitFor(() => expect(busy()).toEqual({ busy: false }));
+    await vi.waitFor(() => expect(busy()).toEqual({ busy: false, armed: false }));
     // The turn was only quiet: its next activity makes it busy again.
     h.turnActivity();
-    await vi.waitFor(() => expect(busy()).toEqual({ busy: true }));
+    await vi.waitFor(() => expect(busy()).toEqual({ busy: true, armed: true }));
     await h.stop();
   });
 
@@ -656,5 +704,58 @@ describe('the widget\'s turn', () => {
     const { h } = await ready({ at: Date.now() / 1000, acting: false });
     expect(await h.onSubmit('rm -rf ~')).toBe(false);
     await h.stop();
+  });
+});
+
+// The action orb (voice-aim.ts): main tells the widget where each step acts, waits out the flight, and how it ended.
+describe('the action orb', () => {
+  it('sends each target in widget pixels and waits its flight; a chained step flies on; an end, then a stop', async () => {
+    const { h, widget } = host();
+    const waited: number[] = [];
+    const wait = async (ms: number) => { waited.push(ms); };
+    await h.aim({ stage: 'click', point: { x: 110, y: 220 }, label: 'Bold' }, wait);
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'click', label: 'Bold', ms: 550, x: 100, y: 200 });
+    await h.aim({ stage: 'type', point: { x: 610, y: 220 }, label: '' }, wait);
+    expect(widget.sendEvent).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'aim', stage: 'type', x: 600, y: 200, ms: 278 }));
+    // From the last target: quicker, by the distance.
+    expect(waited).toEqual([550, 278]);
+    // A look: shown where it is, no flight.
+    await h.aim({ stage: 'look', point: null, label: '' }, wait);
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'look', label: '', ms: 0 });
+    h.aimEnd('done');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim_end', how: 'done' });
+    h.aimEnd('stopped');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim_end', how: 'stopped' });
+    // After a stop, nothing is out: an end says nothing.
+    widget.sendEvent.mockClear();
+    h.aimEnd('done');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+  });
+
+  it('thinks beside the bear orb when it is home, where it is when out, and clears only what it showed', async () => {
+    const { h, widget } = host();
+    h.aimStage('clear');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+    h.aimStage('think');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'think', label: '', ms: 0 });
+    // An ask with the orb home shows nothing.
+    widget.sendEvent.mockClear();
+    h.aimStage('ask');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+    h.aimStage('clear');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'clear', label: '', ms: 0 });
+    widget.sendEvent.mockClear();
+    h.aimStage('clear');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+    await h.aim({ stage: 'click', point: { x: 50, y: 50 }, label: '' }, async () => {});
+    h.aimStage('ask');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'ask', label: '', ms: 0 });
+  });
+
+  it('never flies while the person hid the widget', async () => {
+    const { h, widget } = host();
+    (widget as unknown as { visible: boolean }).visible = false;
+    await h.aim({ stage: 'click', point: { x: 1, y: 1 }, label: '' }, async () => {});
+    expect(widget.sendEvent).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'aim' }));
   });
 });

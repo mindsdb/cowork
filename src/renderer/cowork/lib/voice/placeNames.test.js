@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { arrivedAt, closestPlaces, placeLabels, placeName, placeTokens, ratio, resolvePlace, sayLabel, spokenPlace } from './placeNames';
 
 // The server's resolver cases (cowork-server draft.12 fixtures/place_names.json): client and server agree on every one.
-const { cases, place_name: placeNameCases } = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/place_names.json'), 'utf8'));
+const { cases, place_name: placeNameCases, arrived: arrivedCases } = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/place_names.json'), 'utf8'));
 
 describe('resolvePlace (ENG-5836, the owner\'s 18:33 call: "daily dot" for acme_daily_stats)', () => {
   it.each(cases.map((c) => [c.spoken, c]))('"%s"', (_spoken, c) => {
@@ -15,6 +15,10 @@ describe('resolvePlace (ENG-5836, the owner\'s 18:33 call: "daily dot" for acme_
   });
   it.each(placeNameCases.map((c) => [c.label, c]))('the place label "%s" (place_name)', (_label, c) => {
     expect(placeName(c.label)).toBe(c.name);
+  });
+  // #1485 2c36d1b80 (the owner's 03:33 call): arrival by the resolver's matcher, words run together either way.
+  it.each(arrivedCases.map((c) => [`${c.spoken} / ${c.window}`, c]))('arrived: %s', (_name, c) => {
+    expect(arrivedAt({ stage: { window: c.window, elements: [] } }, c.label, c.spoken)).toBe(c.want);
   });
   it('one place per row: a channel and its details button count once, "x, 3 unread" is x', () => {
     const given = { stage: { elements: [
@@ -52,5 +56,17 @@ describe("the place said, and whether it's there (the owner's 19:42 call)", () =
     expect(closestPlaces('marketing', L)).toEqual([]);
     expect(sayLabel('acme_daily_stats')).toBe('acme daily stats');
     expect(placeLabels({ stage: { elements: [{ role: 'row', label: 'general' }, { role: 'button', label: 'Send', enabled: false }, { role: 'textfield', label: 'Message' }, { role: 'radiobutton', label: 'design' }] } })).toEqual(['general', 'design']);
+  });
+});
+
+// The owner's 03:33 call (#1485 2c36d1b80): the arrival target is the channel, never the app.
+describe('spokenPlace: the name after called / named / call / about', () => {
+  it.each([
+    ['Open the Slack channel called Acme Hub daily stats.', 'Acme Hub daily stats'],
+    ["And there's a channel there call daily stats or something like that.", 'daily stats'],
+    ['the channel about acme payments', 'acme payments'],
+    ['Go to the Slack channel', ''],
+  ])('"%s" → "%s"', (said, want) => {
+    expect(spokenPlace(said)).toBe(want);
   });
 });

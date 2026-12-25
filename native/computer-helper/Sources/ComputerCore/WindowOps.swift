@@ -10,7 +10,8 @@ public enum WindowOp: String, Sendable, CaseIterable {
     public static let minSide: CGFloat = 120
 
     /// The frame for a geometry step (move, resize, frame, tile, maximize); nil for the others or a bad ask.
-    /// `side` for tile: left, right, top, bottom (halves) or the four quarters (top_left…).
+    /// `side` for tile: left, right, top, bottom (halves), the four quarters (top_left…), or center, bigger, smaller
+    /// (the window as it is, centred; a quarter bigger or a fifth smaller about its own centre), always kept on its display.
     public func frame(current: CGRect, visible: CGRect, x: Double?, y: Double?, width: Double?, height: Double?, side: String?) -> CGRect? {
         var out: CGRect
         switch self {
@@ -36,6 +37,12 @@ public enum WindowOp: String, Sendable, CaseIterable {
             case "top_right": out = CGRect(x: v.minX + hw, y: v.minY, width: hw, height: hh)
             case "bottom_left": out = CGRect(x: v.minX, y: v.minY + hh, width: hw, height: hh)
             case "bottom_right": out = CGRect(x: v.minX + hw, y: v.minY + hh, width: hw, height: hh)
+            case "center", "bigger", "smaller":
+                let scale: CGFloat = side == "bigger" ? 1.25 : side == "smaller" ? 0.8 : 1
+                let w = min(max(current.width * scale, Self.minSide), v.width), h = min(max(current.height * scale, Self.minSide), v.height)
+                let mid = side == "center" ? CGPoint(x: v.midX, y: v.midY) : CGPoint(x: current.midX, y: current.midY)
+                // Centred where it was (or on the display), then moved back onto the display where it would spill off.
+                out = CGRect(x: min(max(mid.x - w / 2, v.minX), v.maxX - w), y: min(max(mid.y - h / 2, v.minY), v.maxY - h), width: w, height: h)
             default: return nil
             }
         default:
@@ -46,6 +53,13 @@ public enum WindowOp: String, Sendable, CaseIterable {
         out.size.width = min(max(out.width, Self.minSide), visible.width)
         out.size.height = min(max(out.height, Self.minSide), visible.height)
         return out.integral
+    }
+
+    /// Whether a window took the frame it was sent (within a few points: an app may round, or keep a minimum).
+    /// A window that kept its own size or place did not, and the step is not said done.
+    public static func settled(want: CGRect, got: CGRect, tolerance: CGFloat = 24) -> Bool {
+        abs(want.minX - got.minX) <= tolerance && abs(want.minY - got.minY) <= tolerance
+            && abs(want.width - got.width) <= tolerance && abs(want.height - got.height) <= tolerance
     }
 }
 

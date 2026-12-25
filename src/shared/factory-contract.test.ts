@@ -293,7 +293,8 @@ import {
   STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS,
   STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, STOP_OBSERVATION_REASONS, WRAP_UP_TEXT,
   type StopAllRequest, type StopObservation, type StopRequest,
-  AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
+  AGENT_VIEW_PATH, AGENT_VIEW_SCREEN_DIALOGS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES,
+  AGENT_VIEW_WAITING_FOR_MAX_CHARS,
   factoryRedirectsPath,
   keptUpdatePage,
   LIBRARY_PAGE_ID_PATTERN,
@@ -1152,6 +1153,19 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
      DraftPr from the opening event's bounded preview, even when the body is
      cut there. validate_answer takes Allow once or Deny alone on a draft PR
      ask: no rule, no note and no send_back. */
+  it('rejects contradictory or malformed test results and preserves a missing report', () => {
+    const draft = { repo: 'acme/api', head: 'fix', base: 'main', title: 'Fix it', body: '', agent: 'build', merge_after: [] };
+    expect(parseDraftPr(draft)).toEqual(draft);
+    expect(parseDraftPr({ ...draft, test_result: null })).toEqual(draft);
+    for (const test_result of [
+      {}, { status: 'passed', failed_count: 2 }, { status: 'not_run', failed_count: 0 }, { status: 'unknown' },
+      ...[undefined, 0, -1, true, '2', 0.5, Number.MAX_SAFE_INTEGER + 1].map(failed_count => ({ status: 'failed', failed_count })),
+    ]) {
+      expect(readDraftPr({ ...draft, test_result })).toBeNull();
+      expect(() => parseDraftPr({ ...draft, test_result })).toThrow();
+    }
+  });
+
   it.skipIf(!sidecar)("matches the paired sidecar's draft PR, its question, its preview and the answers it takes", () => {
     const sent: DraftPrAnswer[] = [{ decision: 'allow_once' }, { decision: 'deny' }];
     const refused = [{ decision: 'allow_once', rule: null }, { decision: 'send_back' }, { decision: 'deny', note: 'Not yet' }, { decision: 'allow_rule' }];
@@ -1169,9 +1183,9 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'body = "Waits for the cookie.\\n\\nPassed 50 runs.\\n"',
       'drafts = [',
       '    DraftPr(repo="mindsdb/cowork", head="jdoe/ENG-123-login-flake", base="staging", title="Fix the flaky login test", body=body,',
-      '            merge_after=["mindsdb/cowork-server#12"], agent="build", published_body_tail=_published_body_tail(body=body, depends_on=depends_on)),',
-      '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug"),',
-      '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="",',
+      '            test_result={"status":"failed","failed_count":2}, merge_after=["mindsdb/cowork-server#12"], agent="build", published_body_tail=_published_body_tail(body=body, depends_on=depends_on)),',
+      '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug", test_result={"status":"not_run"}),',
+      '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="", test_result={"status":"passed"},',
       '            merge_after=["mindsdb/cowork-server#12"], agent="review", published_body_tail=_published_body_tail(body="", depends_on=depends_on)),',
       '    DraftPr(repo="mindsdb/cowork", head="build/a", base="staging", title="A", body="", agent="build",',
       '            failure=DraftPrFailure(missing="contents", reason="No write access")),',
@@ -2594,15 +2608,43 @@ describe('the factory launch contract with the sidecar', () => {
     expect(AGENT_VIEW_SESSIONS_MAX).toBe(256);
     expect(AGENT_VIEW_WAITING_FOR_MAX_CHARS).toBe(200);
     expect(AGENT_VIEW_STATUSES).toEqual(['busy', 'waiting', 'idle']);
+    expect(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS).toBe(200);
+    expect(AGENT_VIEW_SCREEN_DIALOGS).toEqual(['permission', 'unreadable']);
+    expect(FACTORY_API_MARKERS).toContain('agent-view-screen-dialog');
   });
 
-  it.skipIf(!sidecar)('matches the paired sidecar agent-view route and bounds', () => {
-    const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS };
+  /* The marker states the whole rule (agent-list.ts's postedScreen): every
+     other `unreadable` reading posts null, and only a screen the sidecar
+     accepted counts as the last one sent; it tells a screen read that found
+     no dialog from a tab with no screen to read (screen_lost); it says a
+     null agent with header_shown false is a header off the screen or one
+     whose name couldn't be read;
+     and it names the one view desktop main recognizes over a dialog, the
+     transcript view (claude-screen.ts's coveringViewShows). */
+  it('states in the agent-view screen marker when desktop main sends unreadable, the agent, header_shown, the transcript view and screen_lost', () => {
+    const marker = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', 'agent-view-screen-dialog.md'), 'utf8');
+    expect(marker).toContain("Desktop main sends `unreadable` only while the agent's row reads `waiting` for something other than `dialog open`, or while the "
+      + "row doesn't read `waiting` for `dialog open` and the last screen the sidecar accepted for that session in its launch was a dialog of the same shape.");
+    expect(marker).toContain('`screen` is null when desktop main read the screen and found no such dialog. When the tab has no screen to read (no mirror, a '
+      + 'dropped mirror or a host that is gone), `screen` is null and `screen_lost` is true.');
+    expect(marker).toContain("`header_shown` says whether that header was on the screen with a name desktop main could read; when it is false, `agent` is "
+      + "null because the header was off the screen or its name couldn't be read, not because the dialog is the agent's own.");
+    expect(marker).toContain('`screen` is left out when one read timed out or threw, or when the transcript view that Claude Code draws over the dialog '
+      + 'hides it, so that poll keeps the last reading.');
+    expect(marker).toContain("and in `agent` the name Claude Code draws in the dialog's header for the teammate or subagent that asks, null for the agent's own dialog.");
+    expect(marker.endsWith('Terminal-only ask.\n')).toBe(true);
+  });
+
+  it.skipIf(!sidecar)('matches the paired sidecar agent-view route, bounds and screen dialogs', () => {
+    const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
-      'import json, sys; from cowork.factory import contract; print(json.dumps({k: getattr(contract, k) for k in sys.argv[1:]}))',
+      'import json, sys; from typing import get_args; from cowork.factory import contract; '
+        + 'print(json.dumps([{k: getattr(contract, k) for k in sys.argv[1:]}, list(get_args(contract.AgentViewScreenDialog))]))',
       ...Object.keys(mirrors),
     ], { encoding: 'utf8', timeout: 25000 });
-    expect(JSON.parse(result)).toEqual(mirrors);
+    const [values, dialogs] = JSON.parse(result) as [typeof mirrors, string[]];
+    expect(values).toEqual(mirrors);
+    expect([...AGENT_VIEW_SCREEN_DIALOGS].sort()).toEqual(dialogs.sort());
   }, 30000);
 
   /* The sidecar's agent-view models forbid unknown fields, so a field renamed
@@ -2611,29 +2653,74 @@ describe('the factory launch contract with the sidecar', () => {
     const listed: ClaudeProcess = {
       sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', launchSeq: 41, pid: 4242,
       spawnedAt: Date.UTC(2026, 11, 6, 9, 29, 30, 120), claudePath: '/Users/me/.local/bin/claude', env: {},
+      readScreen: async () => ({ kind: 'unread', reason: 'no_mirror' }),
     };
     const unlisted: ClaudeProcess = {
       ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000002', launchSeq: 7, pid: 4243, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 1),
     };
+    const unreadable: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000003', launchSeq: 8, pid: 4244, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 2),
+    };
+    /* A tab whose screen read failed, whose session leaves the screen out. */
+    const unread: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000004', launchSeq: 9, pid: 4245, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 3),
+    };
+    /* A tab with no screen to read, whose session sends screen_lost. */
+    const lost: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000005', launchSeq: 10, pid: 4246, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 4),
+    };
+    const headerOff: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000006', launchSeq: 11, pid: 4247, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 5),
+    };
+    /* A tool label and an agent's name at their bound, which the sidecar's
+       max_length takes. */
+    const label = `Claude Docs — ${'Create doc, tab, or comment '.repeat(8)}`;
+    const agent = `worker-${'3'.repeat(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS)}`;
     const body = {
       polled_at: '2026-12-06T09:30:05.000Z',
       sessions: [
-        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }),
-        agentViewSession(unlisted, null),
+        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' },
+          { dialog: { dialog: 'permission', tool: label, agent, header_shown: true }, shape: null, lost: false }, null),
+        agentViewSession(unlisted, null, { dialog: null, shape: null, lost: false }, null),
+        /* A dialog the session posted on its last poll, redrawn while its row lags. */
+        agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null },
+          { dialog: { dialog: 'unreadable', tool: null, agent: null, header_shown: false }, shape: { title: ' Bash command', question: null }, lost: false },
+          { title: ' Bash command', question: ' Do you want to proceed?' }),
+        agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined, null),
+        agentViewSession(lost, { pid: lost.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: null, shape: null, lost: true }, null),
+        /* A tall dialog whose header is off the top, so its null agent says
+           nothing of whose dialog it is. */
+        agentViewSession(headerOff, { pid: headerOff.pid, status: 'waiting', waitingFor: 'permission prompt' },
+          { dialog: { dialog: 'permission', tool: 'Bash', agent: null, header_shown: false }, shape: null, lost: false }, null),
       ],
     } satisfies AgentViewRequest;
+    expect(body.sessions[0].screen?.tool).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
+    expect(body.sessions[0].screen?.agent).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
+    expect(body.sessions[0].screen?.header_shown).toBe(true);
+    expect(body.sessions[2].screen).toEqual({ dialog: 'unreadable', tool: null, agent: null, header_shown: false });
+    expect('screen' in body.sessions[3]).toBe(false);
+    expect(body.sessions[5].screen).toEqual({ dialog: 'permission', tool: 'Bash', agent: null, header_shown: false });
+    expect(body.sessions.map(session => session.screen_lost)).toEqual([undefined, undefined, undefined, undefined, true, undefined]);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
       'from cowork.factory.ask_records import ReplaceReason, TerminalReason',
-      'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewSession, AgentViewStatus',
+      'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewScreen, AgentViewSession, AgentViewStatus',
       'raw = sys.stdin.read()',
       'poll = AgentViewPoll.model_validate_json(raw)',
       'body = json.loads(raw)',
       'pairs = [(AgentViewPoll, body)] + [(AgentViewSession, s) for s in body["sessions"]]',
       'pairs += [(AgentViewRow, s["row"]) for s in body["sessions"] if s["row"] is not None]',
+      'pairs += [(AgentViewScreen, s["screen"]) for s in body["sessions"] if s.get("screen") is not None]',
+      'assert [s.screen.model_dump() if s.screen else None for s in poll.sessions] == [s.get("screen") for s in body["sessions"]]',
+      '# A reading without header_shown, as an older desktop sends, reads as a header on the screen.',
+      'assert AgentViewScreen.model_validate({"dialog": "permission", "tool": "Bash", "agent": None}).header_shown is True',
+      '# The sidecar tells a left-out screen from a null one, and a lost screen from a read with no dialog.',
+      'assert ["screen" in s.model_fields_set for s in poll.sessions] == ["screen" in s for s in body["sessions"]]',
+      'assert [s.screen_lost for s in poll.sessions] == [s.get("screen_lost", False) for s in body["sessions"]]',
+      'optional = {"screen", "screen_lost"}',
       'for model, fields in pairs:',
-      '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
+      '    assert set(fields) | (optional if model is AgentViewSession else set()) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
       'spawns = [round(s.spawned_at.timestamp() * 1000) for s in poll.sessions]',
       'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns, list(get_args(ReplaceReason))]))',
     ].join('\n')], { input: JSON.stringify(body), encoding: 'utf8', timeout: 25_000 });
@@ -2642,7 +2729,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
     /* The reasons a Replace ask's proposal names, which the card and the Inbox's row say. */
     expect([...REPLACE_REASONS].sort()).toEqual(replaceReasons.sort());
-    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt]);
+    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt, unreadable.spawnedAt, unread.spawnedAt, lost.spawnedAt, headerOff.spawnedAt]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the sidecar stop protocol and every stop row label', () => {
@@ -3813,7 +3900,7 @@ describe('the factory launch contract with the sidecar', () => {
      among them. The sidecar's general WorkItem refuses those fields. */
   const windowSnapshotWorkItem = {
     ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true, start_sign_off: { session_id: 'plan-2', linear_ticket_due: true },
-    handoff_under_way: true, done_stage_session: 'plan-2',
+    handoff_under_way: true, done_stage_session: 'plan-2', denied_draft_pr: null,
     close_handoff: { session_id: 'plan-2', sign_off_seq: 8, next_agent: 'build', handoff_seq: 9 },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z', repositories: ['cowork'], repositories_from: 'ticket' },
@@ -3890,24 +3977,37 @@ describe('the factory launch contract with the sidecar', () => {
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
     asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
     delete_keeps_file: false, is_findings_document: false,
+    linear_sync: { state: 'unavailable', last_synced_at: '2026-12-04T10:30:00Z', error: 'image_upload_failed', error_image: 'images/flow.png' },
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
     const pageOnlySidecarFields = { open_asks: 0, docs_artifact_id: null, created_at: '2026-12-04T10:00:00Z', body_markdown: null };
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.library_contracts import PageListItem, PageReminder',
+      'from cowork.factory.library_contracts import PageLinearSync, PageListItem, PageReminder',
       'from cowork.factory.work_item_contracts import Origin, Part, PullRequestRef, SavedPrompt, SourceLink, WorkItem, WorkItemRepository',
       'item, page = json.load(sys.stdin)',
       'WorkItem.model_validate(item)',
       'for model, body in [(WorkItem, item), (SourceLink, item["sources"][1]), (Origin, item["origin"]),',
       '                    (WorkItemRepository, item["repositories"][0]), (Part, item["parts"][0]), (PullRequestRef, item["prs"][0]),',
-      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"])]:',
+      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"]),',
+      '                    (PageLinearSync, page["linear_sync"])]:',
       '    assert set(body) == set(model.model_fields), (model.__name__, sorted(body), sorted(model.model_fields))',
       'print(json.dumps(sorted(PageListItem.model_validate(page).model_dump(mode="json"))))',
     ].join('\n')], { input: JSON.stringify([windowWorkItem, { ...windowPageSummary, ...pageOnlySidecarFields }]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
   }, 30_000);
+
+  it('refuses a malformed denial reference before offering a next-agent action', () => {
+    for (const denied_draft_pr of [
+      { session_id: 'writer', ask_id: 'a', opened_seq: 0 },
+      { session_id: 'writer', ask_id: 'a', opened_seq: Number.MAX_SAFE_INTEGER + 1 },
+      { session_id: '', ask_id: 'a', opened_seq: 1 },
+      { session_id: 'writer', opened_seq: 1 },
+    ]) {
+      expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 12, work_items: [{ ...windowSnapshotWorkItem, denied_draft_pr }] })).toThrow();
+    }
+  });
 
   /* The sidecar's SnapshotWorkItem, CoordinatorSuggestion and StartSignOff
      take the window's snapshot work item, its suggestion and its Plan's Sign
@@ -3917,6 +4017,7 @@ describe('the factory launch contract with the sidecar', () => {
      its way, and the suggestion, null for a work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
+      denied_draft_pr: { session_id: 'build-1', ask_id: 'draft-2', opened_seq: 11 },
       start_sign_off: null, handoff_under_way: false, done_stage_session: null, close_handoff: null, suggestion: null } satisfies Required<InboxWorkItem>;
     const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
@@ -3937,9 +4038,9 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
     expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way, item.close_handoff,
-      item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, false, null, false, null, null],
+      item.suggestion, item.denied_draft_pr])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion, undefined],
+      [unsuggested.id, unsuggested.changed_seq, false, null, false, null, null, unsuggested.denied_draft_pr],
     ]);
   }, 30_000);
 });
@@ -5732,7 +5833,7 @@ describe("the work item page's reads and its next-agent route", () => {
     expectTypeOf<keyof WorkItemEventsPage>().toEqualTypeOf<'items' | 'as_of_seq' | 'epoch' | 'more'>();
     expectTypeOf<keyof WorkItemEvent>().toEqualTypeOf<
       'seq' | 'kind' | 'at' | 'session_id' | 'work_item_id' | 'harness' | 'source' | 'data'>();
-    expectTypeOf<keyof NextAgentRequest>().toEqualTypeOf<'flow_agent'>();
+    expectTypeOf<keyof NextAgentRequest>().toEqualTypeOf<'flow_agent' | 'denied_draft_pr'>();
     expectTypeOf<keyof NextAgentReceipt>().toEqualTypeOf<'ask_id'>();
     expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
     expect(NEXT_AGENT_REFUSALS).toEqual([
@@ -5789,11 +5890,13 @@ describe("the work item page's reads and its next-agent route", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, typing',
       'from cowork.factory import contract',
-      'from cowork.factory.handoff_answers import NextAgentAnswer, NextAgentRefusal, NextAgentRefused, NextAgentRequest',
+      'from cowork.factory.schemas import DeniedDraftPr',
+      'from cowork.factory.handoff_answers import DeniedDraftPrRequest, NextAgentAnswer, NextAgentRefusal, NextAgentRefused, NextAgentRequest',
       'from cowork.factory.next_agent_routes import router',
       'routes = [route for route in router.routes if getattr(route, "path", None) == "/work-items/{work_item_id}/next-agent"]',
       'codes = list(typing.get_args(contract.NextAgentRefusalCode))',
       'print(json.dumps({',
+      '  "denial": sorted(DeniedDraftPr.model_fields), "choice": sorted(DeniedDraftPrRequest.model_fields),',
       '  "request": sorted(NextAgentRequest.model_fields), "extra": NextAgentRequest.model_config.get("extra"),',
       '  "flow_agents": list(typing.get_args(NextAgentRequest.model_fields["flow_agent"].annotation)),',
       '  "answer": sorted(NextAgentAnswer.model_fields), "refusal": sorted(NextAgentRefusal.model_fields),',
@@ -5807,7 +5910,8 @@ describe("the work item page's reads and its next-agent route", () => {
       statuses: Record<string, number>;
     };
     expect(contract).toMatchObject({
-      request: ['flow_agent'], extra: 'forbid', flow_agents: [...FLOW_AGENTS], answer: ['ask_id'], refusal: ['ask_id', 'error'],
+      denial: ['ask_id', 'opened_seq', 'session_id'], choice: ['ask_id', 'note', 'opened_seq'],
+      request: ['denied_draft_pr', 'flow_agent'], extra: 'forbid', flow_agents: [...FLOW_AGENTS], answer: ['ask_id'], refusal: ['ask_id', 'error'],
       error: true, routes: [[['POST'], 201]],
     });
     /* The router's own paths leave out the /api/v1/factory prefix that FACTORY_WORK_ITEMS_PATH carries. */
@@ -5923,14 +6027,15 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
    the team skill folders marker, the Undo time marker, the Create waits for
-   Start marker, the Claude Code folder trust and trust wait markers, and the
-   message sessions marker, and the markers of a screen read's text box and of
-   a send typed into a running turn say the same on each side, byte for byte,
-   so a change to their text on one side shows here. */
+   Start marker, the Claude Code folder trust and trust wait markers, the
+   message sessions marker, the markers of a screen read's text box and of
+   a send typed into a running turn, and the agent-view screen marker say the
+   same on each side, byte for byte, so a change to their text on one side
+   shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
   `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
-  'tray-screen-box-text.md', 'typed-while-working.md',
+  'tray-screen-box-text.md', 'typed-while-working.md', 'agent-view-screen-dialog.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

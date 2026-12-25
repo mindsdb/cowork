@@ -562,6 +562,13 @@
       "gone": "This work item is gone.",
       "stepDue": "{agent} still has a step for you to approve."
     },
+    "deniedDraft": {
+      "title": "Draft PR denied. Nothing was pushed.",
+      "revise": "Send back with a note",
+      "review": "Review without a PR",
+      "local": "Review will check the local changes without a PR.",
+      "changed": "This draft PR request changed. Check the latest request."
+    },
     "start": {
       "label": "Next agent",
       "lineSignedOffPr": "{agent} opened PR #{number}, and you signed it off. Start {next} when you’re ready.",

@@ -234,7 +234,7 @@
   "stopAll": {
     "action": "Metti tutti in pausa",
     "title": "Mettere in pausa tutti gli agenti?",
-    "body": "Ogni agente al lavoro, compreso il coordinatore, scrive una nota sul punto in cui si trova, poi va in pausa. Gli agenti inattivi si arrestano così come sono. Riprendendo un agente, torna prima il coordinatore.",
+    "body": "Ogni agente al lavoro, compreso il coordinatore, scrive una nota sul punto in cui si trova, poi va in pausa. Gli agenti inattivi si arrestano così come sono. Le richieste di benestare in sospeso restano nella Posta in arrivo. Riprendendo un agente, torna prima il coordinatore.",
     "stopNowCaption": "Arresta subito ogni agente, senza le note. Un agente che sta già andando in pausa finisce la sua nota.",
     "failed": "Cowork non è riuscito a mettere in pausa gli agenti. Riprova.",
     "stopFailed": "Cowork non è riuscito ad arrestare gli agenti. Riprova."

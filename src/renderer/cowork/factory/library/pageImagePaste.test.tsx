@@ -574,6 +574,58 @@ describe('pasting an image into a page', () => {
   });
 
   it.each([
+    ['![', 2],
+    ['![]', 3],
+    ['![](', 4],
+  ])('replaces an empty image with the pasted one when the caret is after its %s', async (_before, column) => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Above\n\nA ![]() B' });
+    placeCaret(view, 'Above\n\nA '.length + column);
+    paste(view, [image('x.png', KB)]);
+    expect(view.state.sliceDoc()).toBe('Above\n\nA  B');
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`Above\n\nA ![x](${LINK}) B`);
+  });
+
+  it('keeps an empty image when the paste refuses every image of it, and takes it away for an upload the Library refuses', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: '![]()' });
+    placeCaret(view, 4);
+    paste(view, [image('huge.png', 11 * MB)]);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(view.state.sliceDoc()).toBe('![]()');
+    expect(upload).not.toHaveBeenCalled();
+    paste(view, [image('photo.png', KB)]);
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(view.state.sliceDoc()).toBe('');
+  });
+
+  it.each([
+    ['before an empty image', '![]()', 0, (link: string) => `${link}![]()`],
+    ['after an empty image', '![]()', 5, (link: string) => `![]()${link}`],
+    ['between two empty images', '![]()![]()', 5, (link: string) => `![]()${link}![]()`],
+    ['in an image with an address', '![](a.png)', 4, (link: string) => `![](${link}a.png)`],
+    ['in an image with a description', '![a]()', 5, (link: string) => `![a](${link})`],
+  ])('writes the link at the caret and removes nothing %s', async (_where, text, at, saved) => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text });
+    placeCaret(view, at);
+    paste(view, [image('x.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(saved(`![x](${LINK})`));
+  });
+
+  it('leaves text pasted into an empty image to the editor, which writes it as the address', () => {
+    const { upload } = heldUpload();
+    const view = renderEditor({ upload, text: '![]()' });
+    placeCaret(view, 4);
+    paste(view, [], { 'text/plain': 'https://example.test/a.png' });
+    expect(view.state.sliceDoc()).toBe('![](https://example.test/a.png)');
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['a fenced code block', '```\ncode\n```\n', '```\nco'.length],
     ['inline code', 'Use `x` here', 'Use `'.length],
   ])('uploads nothing pasted inside %s, and says why in a red line', (_where, text, at) => {

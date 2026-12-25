@@ -148,6 +148,84 @@ function page(scene: Scene = {}) {
 /* What waits on the user, which leads the right side under Overview's document. */
 const overview = () => screen.getByRole('region', { name: 'What needs you' });
 
+describe('the choice after a denied draft PR', () => {
+  const opening = { ask_id: 'draft-2', opened_seq: 27 };
+  const denied = { ...opening, session_id: 'build' };
+  const scene: Scene = { item: { prs: [PR], denied_draft_pr: denied }, events: SIGN_OFF };
+  const review = () => within(overview()).getByRole('button', { name: 'Review without a PR' });
+  const revise = () => within(overview()).getByRole('button', { name: 'Send back with a note' });
+  const send = () => within(overview()).getByRole('button', { name: 'Send back' });
+
+  it('waits for a live stream, then opens and focuses the Review ask without starting Review', async () => {
+    const user = userEvent.setup();
+    const { again } = page({ ...scene, live: false });
+    expect(overview()).toHaveTextContent('Draft PR denied. Nothing was pushed.');
+    expect(review()).toBeDisabled();
+    expect(revise()).toBeDisabled();
+    again(scene);
+    expect(review()).toHaveAttribute('title', 'Review will check the local changes without a PR.');
+    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+    serve('POST', '/next-agent', 201, { ask_id: 'local-review' });
+    await user.click(review());
+    expect(posts('/next-agent')).toEqual([{ flow_agent: 'review', denied_draft_pr: opening }]);
+    expect(review()).toBeDisabled();
+    expect(revise()).toBeDisabled();
+    const next = handoffAsk('local-review', 'next_agent', 'next', { summary: 'Start Review?' });
+    again({ ...scene, openAsks: [next] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Start Review?' })).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Review without a PR' })).toBeNull();
+    expect(overview()).toHaveTextContent('Review will check the local changes without a PR.');
+    expect(posts('/next-agent')).toHaveLength(1);
+    again({ events: SIGNED_OFF });
+    expect(overview()).not.toHaveTextContent('Review will check the local changes without a PR.');
+  });
+
+  it('focuses the note, validates it in code points, and sends it only to the writer', async () => {
+    const user = userEvent.setup();
+    page(scene);
+    await user.click(revise());
+    const note = screen.getByRole('textbox', { name: 'What should Build change?' });
+    expect(note).toHaveFocus();
+    await user.type(note, '  ');
+    expect(send()).toBeDisabled();
+    await user.clear(note);
+    await user.paste('🙂'.repeat(4001));
+    expect(send()).toBeDisabled();
+    expect(note).toHaveAccessibleDescription('Use 4,000 characters or fewer.');
+    await user.clear(note);
+    await user.paste('🙂'.repeat(4000));
+    expect(send()).toBeEnabled();
+    await user.clear(note);
+    await user.type(note, 'Fix both failing tests.');
+    serve('POST', '/next-agent', 201, { ask_id: 'redo' });
+    await user.click(send());
+    expect(posts('/next-agent')).toEqual([{ flow_agent: 'build', denied_draft_pr: { ...opening, note: 'Fix both failing tests.' } }]);
+  });
+
+  it('cancels without sending and discards the previous note and refusal on a new opening', async () => {
+    const user = userEvent.setup();
+    const { again } = page(scene);
+    await user.click(revise());
+    await user.keyboard('Old note{Escape}');
+    expect(revise()).toHaveFocus();
+    expect(posts('/next-agent')).toEqual([]);
+    await user.click(revise());
+    const note = screen.getByRole('textbox', { name: 'What should Build change?' });
+    expect(note).toHaveValue('');
+    await user.type(note, 'Recheck this change.');
+    serve('POST', '/next-agent', 409, { error: 'draft_pr_due' });
+    await user.click(send());
+    expect(await within(overview()).findByRole('alert')).toHaveTextContent('This draft PR request changed.');
+    again({ events: SIGN_OFF, item: { denied_draft_pr: { ...denied, opened_seq: 57 } } });
+    expect(within(overview()).queryByRole('alert')).toBeNull();
+    await user.click(revise());
+    expect(screen.getByRole('textbox', { name: 'What should Build change?' })).toHaveValue('');
+    await user.click(within(overview()).getByRole('button', { name: 'Cancel' }));
+    expect(revise()).toHaveFocus();
+    expect(posts('/next-agent')).toHaveLength(1);
+  });
+});
+
 describe('the Start card', () => {
   const signedOff: Scene = { item: { prs: [PR] }, events: SIGNED_OFF };
 

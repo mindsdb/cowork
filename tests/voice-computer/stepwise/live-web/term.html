@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The live step-by-step eval's terminal fixture (ENG-5836, the owner's 05:33 call): a terminal that, like Terminal's
+     own view, has no text field in its accessibility tree. Keys go to the screen (a key catcher hidden from the
+     accessibility tree, as Terminal's view takes typed text without being a field); Return runs the line (nothing
+     runs: it is only recorded). All made up; never a real shell. -->
+<html lang="en"><head><meta charset="utf-8"><title>demo — zsh — 80×24</title>
+<style>body { margin: 0; background: #111; } #screen { width: 100vw; height: 100vh; color: #ddd; font: 14px Menlo, monospace; padding: 10px; box-sizing: border-box; outline: none; white-space: pre-wrap; }
+#keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; }</style></head>
+<body><div id="screen" role="log" aria-label="demo — zsh"></div><input id="keys" aria-hidden="true" tabindex="-1" autocomplete="off" spellcheck="false">
+<script>
+const screen = document.getElementById('screen');
+const keys = document.getElementById('keys');
+const S = { line: '', ran: [] };
+window.S = { get line() { return S.line; }, get ran() { return [...S.ran]; } };
+const draw = () => { screen.textContent = `${S.ran.map((r) => `demo % ${r}\n`).join('')}demo % ${S.line}`; };
+keys.addEventListener('input', () => { S.line = keys.value; draw(); });
+keys.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 'c') { keys.value = ''; S.line = ''; draw(); e.preventDefault(); return; }
+  if (e.key === 'Enter') { S.ran.push(S.line); keys.value = ''; S.line = ''; draw(); e.preventDefault(); }
+});
+const hold = () => keys.focus();
+window.setup = hold;
+addEventListener('focus', hold);
+document.addEventListener('mousedown', (e) => { e.preventDefault(); hold(); });
+keys.addEventListener('blur', () => setTimeout(hold, 0));
+draw();
+hold();
+</script></body></html>

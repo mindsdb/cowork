@@ -295,13 +295,14 @@ final class Executor {
                         try requirePosting()
                         try requireNotSelf(point, forbidden: forbidden)
                         try post(EventPlanner.plan(.click(x: point.x, y: point.y, button: .left, count: 1)))
-                        return ["via": "hid-events", "observed": NSNull()]
+                        // `scrolled`: it was scrolled into view first (the log tells how each press landed).
+                        return ["via": "hid-events", "scrolled": scrolled, "observed": NSNull()]
                     case .scrollAndRetry:
                         scrolled = true
                         node.perform("AXScrollToVisible")
                         usleep(150_000)
                     case .axPress:
-                        if node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
+                        if node.perform(kAXPressAction) { return ["via": "ax-press", "scrolled": scrolled, "observed": NSNull()] }
                         throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
                     case .fail:
                         throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
@@ -318,10 +319,22 @@ final class Executor {
         case .elSet(_, let text):
             // The background lane: the value by Accessibility, or nothing. Never the focus, the pointer or keys.
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
-            guard node.isSettable(kAXValueAttribute), node.set(kAXValueAttribute, text as CFString) else {
+            let role = node.role
+            let value: CFTypeRef = SetValue.number(role: role, text: text).map { NSNumber(value: $0) } ?? (text as CFString)
+            guard node.isSettable(kAXValueAttribute), node.set(kAXValueAttribute, value) else {
                 throw Failure(code: "not_settable", message: "That field can't be set without using the screen.")
             }
-            return ["via": "ax-set", "observed": ["value": ElementNaming.capped(node.string(kAXValueAttribute) ?? "")]]
+            // A set the element didn't take is not done: the caller goes another way, or says so.
+            var shown = ""
+            for _ in 0..<5 {
+                shown = node.string(kAXValueAttribute) ?? (node.attr(kAXValueAttribute) as? NSNumber)?.stringValue ?? ""
+                if SetValue.took(text, readBack: shown, role: role) { break }
+                usleep(60_000)
+            }
+            guard SetValue.took(text, readBack: shown, role: role) || !SetValue.numericRoles.contains(role) else {
+                throw Failure(code: "not_settable", message: "That control didn't take the value.")
+            }
+            return ["via": "ax-set", "observed": ["value": ElementNaming.capped(shown)]]
         case .elType(_, let text):
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
             if !focus() { try clickCenter() }

@@ -562,6 +562,13 @@
       "gone": "Este elemento de trabajo ya no existe.",
       "stepDue": "{agent} todavía tiene un paso que debes aprobar."
     },
+    "deniedDraft": {
+      "title": "PR en borrador rechazada. No se envió ningún cambio.",
+      "revise": "Devolver con una nota",
+      "review": "Revisar sin PR",
+      "local": "Se revisarán los cambios locales sin una PR.",
+      "changed": "La solicitud de PR en borrador cambió. Consulta la solicitud más reciente."
+    },
     "start": {
       "label": "Siguiente agente",
       "lineSignedOffPr": "{agent} abrió la PR #{number} y la aprobaste. Inicia {next} cuando quieras.",

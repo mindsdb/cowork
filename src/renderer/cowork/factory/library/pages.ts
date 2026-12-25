@@ -1,5 +1,6 @@
 import { authFetch, BASE } from '../../api';
 import { FACTORY_LIBRARY_FOLDER_TREE_PATH, type FlowAgent, type TrayWriterContext } from '../../../../shared/factory-contract';
+import type { PageSyncSummary } from '../../../../shared/library-linear';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { pagePathKey, samePagePath, type RelativePageTarget } from './relativePage';
 
@@ -73,6 +74,8 @@ export interface PageSummary {
   writer_flow_agent: FlowAgent | null;
   /** The work item already owns the Linear document and its sync controls. */
   is_findings_document?: boolean;
+  /** The page's Linear sync, or null for a page with none. Absent on a sidecar that predates it. */
+  linear_sync?: PageSyncSummary | null;
   work_item_id: string | null;
   work_item_title: string | null;
   /* The page's newest version. A file the Save of a project's own Library

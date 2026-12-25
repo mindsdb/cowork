@@ -1,4 +1,4 @@
-import { Fragment, StrictMode } from 'react';
+import { Fragment, Profiler, StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
@@ -19,7 +19,7 @@ import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
 import { onClosingSaveFailure, type ClosingSaveFailure } from './closingSaveFailures';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { ImageEditor } from './imageIntake';
-import { PageEditSession, saveOpenPageEdit } from './PageEditor';
+import { PageEditSession, saveOpenPageEdit, usePageEditBase } from './PageEditor';
 import { clearPageDraft, flushPageDrafts } from './pageDraft';
 import type { StatusLine } from './StatusRegion';
 import { settledPageSaves } from './usePageSave';
@@ -171,6 +171,9 @@ const previewYaml = shownTwice('p54');
 const previewHeadingTyped = shownTwice('p55');
 const previewHeadingsUnmade = shownTwice('p56');
 const previewIdleWalk = shownTwice('p57');
+/* Findings pages for the tests of the open edit's base, as a place outside the edit reads it. */
+const basePublished = shownTwice('p58');
+const baseHandedOver = shownTwice('p59');
 
 const NOTE_5 = '# Fix login\n\nThe cookie parser throws.\n\nRetry once.\n';
 const NOTE_6 = '# Fix login\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
@@ -223,7 +226,7 @@ afterEach(async () => {
     pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenRead, droppedThenClosed,
     droppedThenDiscarded, droppedThenMerged, describedPaste, describedDrop, describedRefusal, describedStart,
     previewWalked, previewTyped, previewDropped, previewDragged, previewLinked, previewSources, previewMerged, previewRule,
-    previewYaml, previewHeadingTyped, previewHeadingsUnmade, previewIdleWalk,
+    previewYaml, previewHeadingTyped, previewHeadingsUnmade, previewIdleWalk, basePublished, baseHandedOver,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -3317,4 +3320,61 @@ it('posts no save and makes no version past the idle wait after the caret walks 
   expect(state.saves).toEqual([]);
   expect(state.versions).toHaveLength(1);
   expect(bar()).toHaveTextContent(/^$/);
+});
+
+/* A place outside the page's edit that reads its base. */
+function BaseReader({ pageId }: { pageId: string }) {
+  return <output data-testid="edit-base">{usePageEditBase(pageId) ?? 'none'}</output>;
+}
+
+it('tells a place outside the edit which version a changed draft builds on, and draws nothing there as the user types', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(basePublished, [NOTE_5]);
+  const drawn = vi.fn();
+  const shown = (headVersion: number) => <>
+    <Profiler id="base" onRender={drawn}><BaseReader pageId={basePublished.page_id} /></Profiler>
+    {session(pageDetail(basePublished, 1, NOTE_5), headVersion)}
+  </>;
+  const page = render(shown(1));
+  const view = await openEditor();
+  const base = screen.getByTestId('edit-base');
+  expect(base).toHaveTextContent('none');
+
+  append(view, 'Check');
+  expect(base).toHaveTextContent('1');
+  drawn.mockClear();
+  append(view, ' the logs.\n');
+  expect(drawn).not.toHaveBeenCalled();
+
+  /* Merge moves the draft onto the newer version, with its change still unsaved. */
+  agentSaves(state, NOTE_6);
+  page.rerender(shown(2));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(base).toHaveTextContent('2'));
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+
+  pressSave();
+  expect(await screen.findByText('Saved, version 3')).toBeInTheDocument();
+  expect(base).toHaveTextContent('none');
+
+  append(view, 'More.\n');
+  expect(base).toHaveTextContent('3');
+  page.rerender(<BaseReader pageId={basePublished.page_id} />);
+  expect(screen.getByTestId('edit-base')).toHaveTextContent('none');
+});
+
+it('keeps the base of the page\'s newest edit when the edit it replaced ends after it opened', async () => {
+  const state = sidecar(baseHandedOver, [PAGE_1]);
+  const held = hold();
+  const edit = (key: string) => <Fragment key={key}>{session(pageDetail(baseHandedOver, 1, PAGE_1), 1)}</Fragment>;
+  const reader = <BaseReader pageId={baseHandedOver.page_id} />;
+  const page = render(<>{reader}{edit('first')}</>);
+  append(await openEditor(), 'More.\n');
+  state.saveWait = held.wait;
+  /* The second edit restores the draft the first one is saving. */
+  page.rerender(<>{reader}{edit('first')}{edit('second')}</>);
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await held.release();
+  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
+  expect(screen.getByTestId('edit-base')).toHaveTextContent('1');
 });

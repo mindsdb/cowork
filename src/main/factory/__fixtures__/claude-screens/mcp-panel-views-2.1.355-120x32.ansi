@@ -1,0 +1,457 @@
+7[r8[?25h[?25l[?2004h[?2031h[?1004h[<u[>5u[>4;2m]0;Claude Code]9;4;0;[?2026h[2G[38;2;215;119;87m▐[48;2;0;0;0m▛███▛█[12G[0;1mClaude Code [0;38;2;168;168;168mv2.1.355[m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀  [38;2;168;168;168mHaiku 5.5 with medium effort · Claude Ultra[m
+ [38;2;215;119;87m▝▝  [6G ▝▝  [11G [38;2;168;168;168m/tmp/cowork-fixtures/claude-code-2.1.355/screens/xxxxxxxxxxxxxxxxxxxxxxxxxxxxx/proj[m
+
+
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+❯ [2mTry "create a util logging.py that…"[m
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;168;168;168m⏸ [5Gmanual mode on[m
+[3G[3A[?25h[?2026l]0;✳ Claude Code[?2026h[3B[20G[A[38;2;168;168;168m· [22G? for shortcuts · [40G← [42Gfor agents[m[3G[2A[?25h[?2026l[>0q[?u]7501;?[c[c[2K[8m[16G ─[6n[16G é[6n[16G ❤️[6n[16G 1️⃣[6n[16G 🇯🇵[6n[16G 👩🏽‍❤️‍💋‍👨🏿[6n[16G 🥱[6n[16G 🫠[6n[16G 🩷[6n[16G 🫩[6n[16G 🫪[6n[16G ─[2b[6n[16G [6n[c[m[2K[?2026h[3B[3A❯ [2mTry "create a util logging.py that…"[m[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts · [40G← [42Gfor agents[m[K
+[K[3G[3A[?25h[?2026l[?2026h[3B[K  [38;2;255;193;7mYou've used 83% of your weekly limit · [42Gresets Dec 25 at 1am (America/Louisville) · [86G/usage-credits to keep using Cla…[m
+[3G[4A[?25h[?2026l[?2026h[?25l[4B[K[3G[4A/[K
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api                 Build and debug apps that use the Claude API[m[K
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G100 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Am[6G[2B[38;2;177;185;249;1mm[22mcp  [33G[1mM[22manage MCP servers[m[K[6G[B[1mm[0;38;2;168;168;168model     [33GSwitch [0;1mm[0;38;2;168;168;168model (currently Haiku 5.5)[m[K[6G[B[1mm[0;38;2;168;168;168memory      [33GEdit CLAUDE.[0;1mm[0;38;2;168;168;168md files and memory settings[6G[B[0;1mm[8G[0;38;2;168;168;168mbile[12X[33GShow QR code to download the Claude [0;1mm[71G[0;38;2;168;168;168mbile app[m[K[7G[B[38;2;168;168;168mnow[33GTurn the snow off or on[m[K[6G[B[38;2;168;168;168mplugin ([0;1mm[0;38;2;168;168;168marketplace)[33G[0;1mM[0;38;2;168;168;168manage Claude Code plugins[m[K[6G[B[38;2;168;168;168mco[0;1mm[0;38;2;168;168;168mputer-use[33GLet Claude work in the apps on your [0;1mM[0;38;2;168;168;168mac[7G[Buto-[0;1mm[0;38;2;168;168;168mode-setup[33GTeach auto [0;1mm[46G[0;38;2;168;168;168mde about your environmen[71G[m[K[6G[B[38;2;168;168;168mre[0;1mm[0;38;2;168;168;168mote-env[33GChoose the default environ[0;1mm[0;38;2;168;168;168ment for cloud agents[6G[Bre[0;1mm[10G[0;38;2;168;168;168mte-control [33GControl this session fro[0;1mm [0;38;2;168;168;168myour phone or claude.ai/code[6G[Bfewer-per[0;1mm[0;38;2;168;168;168mission-prompts   Pre-approve safe read-only co[0;1mm[0;38;2;168;168;168mmands based on your usage[6G[Bter[0;1mm[0;38;2;168;168;168minal-setup[33GCheck ter[0;1mm[0;38;2;168;168;168minal setup (Shift+Enter already works in Ghostty)[6G[Btea[0;1mm[0;38;2;168;168;168m-onboarding[33GHelp tea[0;1mm[0;38;2;168;168;168mmates ramp on Claude Code with a guide from your usage[6G[Brena[0;1mm[0;38;2;168;168;168me[33GRena[0;1mm[40G[0;38;2;168;168;168mthe current conversation[m[K[6G[B[38;2;168;168;168mi[0;1mm[0;38;2;168;168;168mport[33GI[0;1mm[0;38;2;168;168;168mport config from another AI coding agent[m[K[7G[B[38;2;168;168;168m36 more[m[K[5G[17A[?25h[?2026l[?2026h[18B[5G[18Ac[7G[2B[38;2;177;185;249;1mc[33G[22mM[40G[1mMC[6G[B[0;38;2;168;168;168mclaude-api[33GBuild and debug apps that use the Claude API[6G[Bdoctor[33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+           [33Gbloated memory files, slow hooks, updates, permissions[6G[Bfewer-permission-prompts   Pre-approve safe read-only commands based on your usage[6G[Bstatus[14X[33GShow version, account, model, [0;1mMC[0;38;2;168;168;168mP servers, and setup warnings
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/mcp[8G[2B[1mp[42GP[65G[5B[39mP[m[7G[7A[?25h[?2026l[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/mcp[39m                                                                                                                  
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[17A[?2026l[?2026h[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mMCP servers[m
+  [38;2;168;168;168m8 servers[m
+
+    [1mclaude.ai[m
+  [38;2;177;185;249m❯ [5G[38;2;78;186;101m✔ [7G[38;2;177;185;249mclaude.ai Claude Docs[37G[38;2;168;168;168m9 tools[m
+
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)[m
+    [38;2;78;186;101m✔ [7G[measel[37G[38;2;168;168;168m1 tool[m
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools[m
+
+    [1mOther MCPs[m
+    [38;2;255;107;128m✘ [7G[mbroken-srv
+    [38;2;78;186;101m✔ [7G[mclaude-artifacts[37G[38;2;168;168;168m43 tools[m
+    [38;2;168;168;168m◯ [7G[mcomputer-use
+    [38;2;168;168;168m… [7G[mhttp-srv[37G[38;2;168;168;168mreconnecting (3/3)…[m
+    [38;2;78;186;101m✔ [7G[mrec-srv[37G[38;2;168;168;168m1 tool[m
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[16A[?2026l[?2026h[16B[6A    [38;2;255;107;128m✘[15G[m[K[3G[10A[?2026l[?2026h[16B[K[20A  [1mclaude.ai Claude Docs
+  [0;38;2;168;168;168mMCP server
+
+  [0;1mStatus:    [21G[0;38;2;78;186;101m✔ [23G[mconnected
+  [1mProtocol:         [m2026-07-28[K
+  [1mURL:[21G[mhttps://api.anthropic.com
+  [1mConfig location:  [mclaude.ai[K
+  [1mCapabilities:[21G[m9 tools[K
+[K
+  [38;2;177;185;249m❯ [5GView tools
+    [mClear authentication
+    Reconnect[K
+    Disable in this project[K
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K[3G[10A[?2026l[?2026h[7B[K[16A  [1mTools for c[19G.ai Claude Docs
+  [0;38;2;168;168;168m9 tools[m[K
+
+  [38;2;177;185;249m❯ [5GCreate doc, tab, or comment
+    [mRead content   [11X[40G[38;2;168;168;168mread-only
+    [mUpdate content[K
+    Delete all or part of a document   [38;2;168;168;168mdestructive
+    [mRead comments and history[40G[38;2;168;168;168mread-only
+    [mMake changes
+    guide     [40G[38;2;168;168;168mread-only
+    [mexport[14X[40G[38;2;168;168;168mread-only
+    [mrefresh_connected_table
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to go back
+[m[K
+[K[3G[12A[?2026l[?2026h[11B[K[14A  [1mCreate doc, tab, or comment[m[K
+  [38;2;168;168;168mclaude.ai Claude Docs
+
+  [0;1mTool name:  [mcreate[K
+  [1mFull name:  [mmcp__claude_ai_Claude_Docs__create
+[K
+  [38;2;168;168;168mesc to go back[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[6A[?2026l[?2026h[K[A  [1mDescription[m[K
+  Create one object in a doc: a tab, its contents, a comment, an upload record. A comment you start: ~25 words, even
+  where earlier ones ran longer (more only if asked for detail), each source linked on the words that name it.
+
+  [1mParameters[m
+    ● [7Gobject [38;2;168;168;168m(required)[m: [38;2;168;168;168mstring[m
+    ● [7Gengine: [38;2;168;168;168mstring[m
+    ● [7Gpayload [38;2;168;168;168m(required)[m: [38;2;168;168;168munknown[m
+    ● [7Gcontainer: [38;2;168;168;168mobject[m
+    ● [7Gverbose: [38;2;168;168;168mboolean[m
+    ● [7GopId: [38;2;168;168;168mstring[m
+    ● [7Gartifact: [38;2;168;168;168mstring[m
+
+  [38;2;168;168;168mesc to go back[m
+[?2026l[?2026h[K[20A  [1mTools for claude.ai Claude Docs
+  [0;38;2;168;168;168m9 tools[m[K
+
+  [38;2;177;185;249m❯ [5GCreate doc, tab, or comment
+    [mRead content[23X[40G[38;2;168;168;168mread-only
+    [mUpdate content
+    Delete all or part of a document   [38;2;168;168;168mdestructive
+    [mRead comments and history          [38;2;168;168;168mread-only[m[K
+    Make changes[K
+    guide[40G[38;2;168;168;168mread-only
+    [mexport  [40G[38;2;168;168;168mread-only
+    [mrefresh_connected_table[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to go back
+[m[K
+[K
+[K
+[K
+[K
+[K[3G[16A[?2026l[?2026h[11B[K[14A  [1mclaude.ai C[19G Docs[m[K
+  [38;2;168;168;168mMCP server
+
+  [0;1mStatus:           [0;38;2;78;186;101m✔ [23G[mconnected
+  [1mProtocol:         [m2026-07-28[K
+  [1mURL:              [mhttps://api.anthropic.com
+  [1mConfig location:  [mclaude.ai[K
+  [1mCapabilities:     [m9 tools[K
+[K
+  [38;2;177;185;249m❯ [5GView tools[m[K
+    Clear authentication[K
+    Reconnect[K
+    Disable in this project
+    Back[K
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back[m
+[3G[7A[?2026l[?2026h[7B[K[16A  [1mMCP servers[m[K
+  [38;2;168;168;168m8 servers[m[K
+
+    [1mclaude.ai[m[K
+  [38;2;177;185;249m❯ [5G[38;2;78;186;101m✔ [7G[38;2;177;185;249mclaude.ai Claude Docs   [37G[38;2;168;168;168m9 tools
+[m[K
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)
+    [38;2;78;186;101m✔ [7G[measel    [21G       [37G[38;2;168;168;168m1 tool
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools
+[m[K
+    [1mOther MCPs[m[K
+    [38;2;255;107;128m✘ [7G[mbroken-srv
+    [38;2;78;186;101m✔ [7G[mclaude-artifacts     [37G[38;2;168;168;168m43 tools
+    ◯ [8G[momputer-use
+    [38;2;255;107;128m✘ [7G[mhttp-srv
+    [38;2;78;186;101m✔ [7G[mrec-srv                       [38;2;168;168;168m1 tool[m[K
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[16A[?2026l[?2026h[16B[16A   [7Gclaude.ai Claude Docs[3B  [38;2;177;185;249m❯[7Geasel[m[3G[?2026l[?2026h[13B[K[20A  [1measel[m[K
+  [38;2;168;168;168mMCP server
+
+  [0;1mStatus:        [0;38;2;78;186;101m✔ [20G[mconnected
+  [1mAuth:          [0;38;2;78;186;101m✔ [20G[mauthenticated[K
+  [1mURL:[18G[mhttp://127.0.0.1:58084
+  [1mPlugin:        [mcc-plugin-easel[K
+  [1mCapabilities:  [m1 tool[K
+[K
+  [38;2;177;185;249m❯ [5GView tools
+    [mReconnect[K
+    Disable in this project
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K
+[K[3G[10A[?2026l[?2026h[6B[K[15A  [1mMCP servers
+  [0;38;2;168;168;168m8 servers[m[K
+
+    [1mclaude.ai[m[K
+    [38;2;78;186;101m✔ [7G[mclaude.ai Claude Docs         [38;2;168;168;168m9 tools
+[m[K
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)
+  [38;2;177;185;249m❯ [5G[38;2;78;186;101m✔ [7G[38;2;177;185;249measel            [37G[38;2;168;168;168m1 tool
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools
+[m[K
+    [1mOther MCPs
+    [0;38;2;255;107;128m✘ [7G[mbroken-srv[K
+    [38;2;78;186;101m✔ [8G[mlaude-artifacts[37G[38;2;168;168;168m43 tools
+    ◯ [7G[mcomputer-use
+    [38;2;255;107;128m✘ [7G[mhttp-srv[K
+    [38;2;78;186;101m✔ [7G[mrec-srv[37G[38;2;168;168;168m1 tool[m
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[13A[?2026l[?2026h[13B[13A   [7Geasel
+  [38;2;177;185;249m❯[7Gplugin:claude-platform:docs[m[3G[?2026l[?2026h[12B[K[20A  [1mplugin:claude-platform:docs
+  [0;38;2;168;168;168mMCP server
+
+  [0;1mStatus:        [0;38;2;78;186;101m✔ [20G[mconnected
+  [1mAuth:          [0;38;2;168;168;168m◯ [20G[mnot signed in[K
+  [1mURL:[18G[mhttps://platform.claude.com
+  [1mPlugin:        [mclaude-platform[K
+  [1mCapabilities:  [m4 tools[K
+[K
+  [38;2;177;185;249m❯ [5GView tools
+    [mAuthenticate
+    Reconnect[K
+    Disable in this project[K
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K[3G[10A[?2026l[?2026h[7B[K[16A  [1mMCP servers[m[K
+  [38;2;168;168;168m8 servers[m[K
+
+    [1mclaude.ai[m[K
+    [38;2;78;186;101m✔ [7G[mclaude.ai Claude Docs         [38;2;168;168;168m9 tools
+[m[K
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)
+    [38;2;78;186;101m✔ [7G[measel             [37G[38;2;168;168;168m1 tool
+  [38;2;177;185;249m❯ [5G[38;2;78;186;101m✔ [7G[38;2;177;185;249mplugin:claude-platform:docs   [38;2;168;168;168m4 tools
+[m[K
+    [1mOther MCPs[m[K
+    [38;2;255;107;128m✘ [7G[mbroken-srv
+    [38;2;78;186;101m✔ [7G[mclaude-artifacts     [37G[38;2;168;168;168m43 tools
+    ◯ [8G[momputer-use
+    [38;2;255;107;128m✘ [7G[mhttp-srv
+    [38;2;78;186;101m✔ [7G[mrec-srv                       [38;2;168;168;168m1 tool[m[K
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[12A[?2026l[?2026h[12B[12A   [7Gplugin:claude-platform:docs[3B  [38;2;177;185;249m❯[7Gbroken-srv[m[3G[?2026l[?2026h[9B[K[20A  [1mbroken-srv[m[K
+  [38;2;168;168;168mMCP server
+
+  [0;1mStatus:    [21G[0;38;2;255;107;128m✘ [23G[mfailed
+  [1mIssue:            [mENOENT: no such file or directory, posix_spawn 'stdio'
+  [1mLog:[21G[m~/Library/Caches/claude-cli-nodejs/-tmp-cowork-fixtures-claude-code-2.1.355-screens-xxxxxxxxxxxxxx
+                    xxxxxxxxxxxxxxx-proj/mcp-logs-broken-srv/2026-12-23T14-16-23-234Z.jsonl
+  [1mConfig location:  [mDynamically configured
+[K
+  [38;2;177;185;249m❯ [5GReconnect
+    [mDisable in this project
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K
+[K
+[K[3G[10A[?2026l[?2026h[5B[K[14A  [1mMCP servers
+  [0;38;2;168;168;168m8 servers[m[K
+
+    [1mclaude.ai[m[K
+    [38;2;78;186;101m✔ [7G[mclaude.ai Claude Docs         [38;2;168;168;168m9 tools[m[K
+[K
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)[m[K
+    [38;2;78;186;101m✔ [7G[measel        [12X[33G    [38;2;168;168;168m1 tool
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools
+[m[K
+    [1mOther MCPs[m[K
+  [38;2;177;185;249m❯ [5G[38;2;255;107;128m✘ [7G[38;2;177;185;249mbroken-srv
+    [38;2;78;186;101m✔ [7G[mclaude-artifacts[37G[38;2;168;168;168m43 tools
+    ◯ [7G[mcomputer-use[K
+    [38;2;255;107;128m✘ [7G[mhttp-srv
+    [38;2;78;186;101m✔ [7G[mrec-srv[37G[38;2;168;168;168m1 tool[m
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[9A[?2026l[?2026h[9B[9A   [7Gbroken-srv
+  [38;2;177;185;249m❯[7Gclaude-artifacts[m[3G[?2026l[?2026h[8B[K[20A  [1mclaude-artifacts
+  [0;38;2;168;168;168mMCP server
+
+  [0;1mStatus:    [21G[0;38;2;78;186;101m✔ [23G[mconnected
+  [1mAuth:             [0;38;2;78;186;101m✔ [23G[mauthenticated[K
+  [1mProtocol:[21G[m2026-07-28
+  [1mURL:              [mhttps://api.anthropic.com
+  [1mConfig location:  [mDynamically configured
+  [1mCapabilities:     [m43 tools[K
+
+  [38;2;177;185;249m❯ [5GView tools
+    [mReconnect[K
+    Disable in this project[K
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K[3G[9A[?2026l[?2026h[6B[K[16A  [1mMCP servers[m[K
+  [38;2;168;168;168m8 servers[m[K
+
+    [1mclaude.ai[m[K
+    [38;2;78;186;101m✔ [7G[mclaude.ai Claude Docs         [38;2;168;168;168m9 tools
+[m[K
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)[m[K
+    [38;2;78;186;101m✔ [7G[measel        [12X[33G    [38;2;168;168;168m1 tool
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools
+
+    [0;1mOther MCPs
+    [0;38;2;255;107;128m✘ [7G[mbroken-srv
+  [38;2;177;185;249m❯ [5G[38;2;78;186;101m✔ [7G[38;2;177;185;249mclaude-artifacts     [37G[38;2;168;168;168m43 tools
+    ◯ [8G[momputer-use
+    [38;2;255;107;128m✘ [7G[mhttp-srv
+    [38;2;78;186;101m✔ [7G[mrec-srv                       [38;2;168;168;168m1 tool[m[K
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[8A[?2026l[?2026h[8B[8A   [7Gclaude-artifacts
+  [38;2;177;185;249m❯[7Gcomputer-use[m[3G[?2026l[?2026h[7B[K[20A  [1mcomputer-use
+  [0;38;2;168;168;168mMCP server
+
+  [0;1mStatus:    [21G[0;38;2;168;168;168m◯ [23G[mdisabled
+  [1mConfig location:  [mDynamically configured[K
+
+  [38;2;177;185;249m❯ [5GEnable[m[K
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[13A[?2026l[?2026h[4B[K[10A  [1mMCP server[14G[m[K
+  [38;2;168;168;168m8 servers[m[K
+
+    [1mclaude.ai[m[K
+    [38;2;78;186;101m✔ [7G[mclaude.ai Claude Docs         [38;2;168;168;168m9 tools
+
+    [0;1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)
+    [38;2;78;186;101m✔ [7G[measel[37G[38;2;168;168;168m1 tool
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools
+[m[K
+    [1mOther MCPs[m
+    [38;2;255;107;128m✘ [7G[mbroken-srv
+    [38;2;78;186;101m✔ [7G[mclaude-artifacts[37G[38;2;168;168;168m43 tools[m
+  [38;2;177;185;249m❯ [5G[38;2;168;168;168m◯ [7G[38;2;177;185;249mcomputer-use[m
+    [38;2;255;107;128m✘ [7G[mhttp-srv
+    [38;2;78;186;101m✔ [7G[mrec-srv[37G[38;2;168;168;168m1 tool[m
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[7A[?2026l[?2026h[7B[7A   [7Gcomputer-use
+  [38;2;177;185;249m❯[7Ghttp-srv[m[3G[?2026l[?2026h[6B[K[20A  [1mhttp-s[11G[m[K
+  [38;2;168;168;168mMCP server
+
+  [0;1mStatus:    [21G[0;38;2;255;107;128m✘ [23G[mfailed
+  [1mIssue:            [mECONNREFUSED: Unable to connect. Is the computer able to access the url?
+  [1mAuth:[21G[0;38;2;168;168;168m◯ [23G[mnot authenticated
+  [1mURL:              [mhttp://127.0.0.1:9
+  [1mConfig location:  [mDynamically configured
+[K
+  [38;2;177;185;249m❯ [5GAuthenticate
+    [mReconnect[K
+    Disable in this project
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K
+[K[3G[10A[?2026l[?2026h[6B[K[15A  [1mMCP servers
+  [0;38;2;168;168;168m8 servers[m[K
+
+    [1mclaude.ai[m[K
+    [38;2;78;186;101m✔ [7G[mclaude.ai Claude Docs         [38;2;168;168;168m9 tools[m[K
+[K
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)[m[K
+    [38;2;78;186;101m✔ [7G[measel        [12X[33G    [38;2;168;168;168m1 tool
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools
+[m[K
+    [1mOther MCPs
+    [0;38;2;255;107;128m✘ [7G[mbroken-srv[K
+    [38;2;78;186;101m✔ [8G[mlaude-artifacts[37G[38;2;168;168;168m43 tools
+    ◯ [7G[mcomputer-use
+  [38;2;177;185;249m❯ [5G[38;2;255;107;128m✘ [7G[38;2;177;185;249mhttp-srv[m[K
+    [38;2;78;186;101m✔ [7G[mrec-srv[37G[38;2;168;168;168m1 tool[m
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[6A[?2026l[?2026h[6B[6A   [7Ghttp-srv
+  [38;2;177;185;249m❯[7Grec-srv[m[3G[?2026l[?2026h[5B[K[20A  [1mrec-srv[m[K
+  [38;2;168;168;168mMCP server
+
+  [0;1mStatus:    [21G[0;38;2;78;186;101m✔ [23G[mconnected
+  [1mConfig location:  [mDynamically configured[K
+  [1mCapabilities:[21G[m1 tool
+[K
+  [38;2;177;185;249m❯ [5GView tools[m[K
+    Reconnect[K
+    Disable in this project
+    Back[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to go back
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[12A[?2026l

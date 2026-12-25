@@ -15,6 +15,8 @@ describe('fastCommand', () => {
     expect(fastCommand('go to the News tab in Safari')).toEqual({ kind: 'tab.switch', args: { title: 'News' }, target: { app: 'Safari' } });
     expect(fastCommand('Press enter.')).toEqual({ kind: 'key.press', args: { combo: 'return' } });
     expect(fastCommand('reload the page')).toEqual({ kind: 'key.shortcut', args: { name: 'reload' } });
+    // Smoke test 3: the line heard in pieces, after "Alright".
+    for (const said of ['. Can you refresh this page', 'Alright. Can you refresh this page', 'Okay, would you reload the page?']) expect(fastCommand(said), said).toEqual({ kind: 'key.shortcut', args: { name: 'reload' } });
     expect(fastCommand('Copy this.')).toEqual({ kind: 'clip.copy' });
   });
   it('leaves requests, questions and long lines to the operator', () => {
