@@ -16,6 +16,12 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const TURN_DELETE_BY_ID_SERVER = '0.26.9.27.1';
 const JUST_BELOW_IT = '0.26.9.27.0';
 
+// Computer control in calls needs /voice/next on by default (cowork-server
+// #1596). Staging froze on 2026-12-25 without it, so every 2026 server lacks it
+// and the first release that has it is dated 2027.
+const VOICE_NEXT_ALWAYS_ON_SERVER = '0.27.1.1.1';
+const LAST_SERVER_WITHOUT_IT = '0.26.12.31.9';
+
 /** The floor exactly as the publish workflow reads it. */
 function publishedFloor(): string {
   return execFileSync(
@@ -37,5 +43,12 @@ describe('the OTA server floor published with the UI bundle', () => {
       minServerVersion: publishedFloor(),
       serverVersion: JUST_BELOW_IT,
     })).not.toBeNull();
+  });
+
+  it(`is at least ${VOICE_NEXT_ALWAYS_ON_SERVER}, so a server without the always-on /voice/next never gets the bundle`, () => {
+    for (const server of [LAST_SERVER_WITHOUT_IT, '0.26.12.22.2', '0.26.12.25.1rc1']) {
+      expect(uiServerCompatSkipReason({ minServerVersion: publishedFloor(), serverVersion: server })).not.toBeNull();
+    }
+    expect(uiServerCompatSkipReason({ minServerVersion: publishedFloor(), serverVersion: VOICE_NEXT_ALWAYS_ON_SERVER })).toBeNull();
   });
 });
