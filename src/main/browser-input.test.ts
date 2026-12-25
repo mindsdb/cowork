@@ -708,6 +708,8 @@ describe('runStep', () => {
     type Slider = {
       now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean; paired?: boolean;
       shows?: (now: number) => string; end?: 'min' | 'max'; partner?: number;
+      // The numbers an arrow stops at, in order, when its moves are uneven; a page moves none then.
+      stops?: number[];
     };
     /* A slider that moves with the keys the step sends, as Kayak's layover filter does. */
     const sliding = (start: Slider) => {
@@ -720,6 +722,15 @@ describe('runStep', () => {
           // A range slider's Home or End takes its first or last handle, and the later keys with it.
           if (start.paired && (key === 'Home' || key === 'End')) other = true;
           if (other) continue;
+          if (start.stops) {
+            const at = start.stops.indexOf(now);
+            const last = start.stops.length - 1;
+            if (key === 'Home') now = start.stops[0];
+            else if (key === 'End') now = start.stops[last];
+            else if (key === 'ArrowRight' || key === 'ArrowUp') now = start.stops[Math.min(at + 1, last)];
+            else if (key === 'ArrowLeft' || key === 'ArrowDown') now = start.stops[Math.max(at - 1, 0)];
+            continue;
+          }
           const step = start.reversed ? -start.step : start.step;
           const moves: Record<string, number> = {
             ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step,
@@ -871,6 +882,22 @@ describe('runStep', () => {
         const { stepHost, page } = sliding({ now: 2, min: 0, max: 30, step: 2, page: 0, shows: (n) => `Fri ${clock12(live(n))}` });
         await select(stepHost, '9:00');
         expect(await page.slider(599)).toMatchObject({ now: 12, text: 'Fri 10:21 AM' });
+      });
+
+      it('takes the arrow move inside the span searched, where arrows move further on another part of the scale', async () => {
+        // An hour per number: 1 per arrow up to 10, then 10 per arrow.
+        const stops = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30];
+        const { stepHost, page } = sliding({ now: 0, min: 0, max: 30, step: 1, stops, shows: (n) => clock24(n * 60) });
+        await select(stepHost, '5:00');
+        expect(await page.slider(599)).toMatchObject({ now: 5, text: '05:00' });
+      });
+
+      it('lands guesses on a scale that moves a tenth per arrow', async () => {
+        // A tenth of an hour, 6 minutes, per arrow on a scale of 0–23 hours.
+        const stops = Array.from({ length: 231 }, (_, i) => i / 10);
+        const { stepHost, page } = sliding({ now: 0, min: 0, max: 23, step: 0.1, stops, shows: (n) => clock24(Math.round(n * 60)) });
+        await select(stepHost, '9:20');
+        expect(await page.slider(599)).toMatchObject({ now: 9.4, text: '09:24' });
       });
 
       it('refuses a time on a slider whose text shows none, without a key', async () => {
