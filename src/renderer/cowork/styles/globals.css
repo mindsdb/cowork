@@ -4023,8 +4023,7 @@ body[data-theme="dark"] .mshell__drawer-title {
    minimum the rest of the mobile shell uses. */
 @media (hover: none), (pointer: coarse) {
   .chat-card-shell .btn,
-  .chat-artifact-card__actions .btn,
-  .chat-artifact-card__tools .btn { min-height: 44px; }
+  .chat-artifact-card__actions .btn { min-height: 44px; }
 }
 
 /* ─── Inline artifact card in the transcript ─────────────────────────────
@@ -4033,71 +4032,22 @@ body[data-theme="dark"] .mshell__drawer-title {
    a phone — so a viewport breakpoint would leave the action row overflowing
    on exactly the desktop case it was reported on. */
 .chat-transcript-col { container: chat-col / inline-size; }
-/* A small window onto the artifact, on the railed card treatment: the head
-   cells carry their own inset, and the footer cells are the rail. The skill
-   draft card (SkillCard) is the same object row, so it uses this grid too. */
+/* One row for anything the agent made (ResultCard), with an inline
+   artifact's live page (ENG-4684) under it. */
 .card.chat-artifact-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "tile text actions"
-    "loc  loc  tools";
   align-items: center;
+  gap: var(--space-2-5) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
 }
-/* An inline artifact (ENG-4684): its live page runs the card's full width
-   between the head and the location bar. */
-.card.chat-artifact-card.is-inline {
-  grid-template-areas:
-    "tile  text  actions"
-    "frame frame frame"
-    "loc   loc   tools";
-}
+.chat-artifact-card__actions { min-width: 0; }
 .chat-artifact-card__frame {
-  grid-area: frame;
+  grid-column: 1 / -1;
   min-width: 0;
+  margin: 0 calc(var(--space-3) * -1) calc(var(--space-2-5) * -1);
   border-top: 1px solid var(--line);
 }
-/* Head spacing lives on the cells, not a grid gap, so the footer cells meet
-   with no seam of card surface between them. */
-.chat-artifact-card__tile    { grid-area: tile;    margin: var(--space-3) var(--space-3) var(--space-2-5); }
-.chat-artifact-card__text    { grid-area: text;    margin: var(--space-3) var(--space-3) var(--space-2-5) 0; }
-.chat-artifact-card__actions { grid-area: actions; margin: var(--space-3) var(--space-3) var(--space-2-5) 0; min-width: 0; }
-/* Footer — the path as a location bar, with the secondary actions at its end.
-   Each cell is a `.card__rail` so the strip reads as one. */
-.chat-artifact-card__loc,
-.chat-artifact-card__status,
-.chat-artifact-card__tools {
-  min-height: 34px;
-  box-sizing: border-box;
-}
-.chat-artifact-card__loc,
-.chat-artifact-card__status {
-  grid-area: loc;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  padding: 0 var(--space-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chat-artifact-card__loc svg { flex: none; color: var(--ink-4); }
-/* No secondary actions: the bar runs the full width. */
-.chat-artifact-card__loc:last-child,
-.chat-artifact-card__status:last-child { grid-column: 1 / -1; }
-.chat-artifact-card__tools {
-  grid-area: tools;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 var(--space-2) 0 0;
-  min-width: 0;
-}
-/* The title truncates before the primary action moves. Only below this does
-   the head stop holding a readable title beside the button, and it drops
-   under the title in the text column, so the tile column stays a column
-   instead of leaving a hole beside a right-aligned button. */
 /* Home greeting: at rest the orb sits 58px left of the 640px text column.
    Below ~756px of home width (676px inside its 40px side padding) there is
    no room for it and it would run into the sidebar edge, so it hides; the
@@ -4108,23 +4058,11 @@ body[data-theme="dark"] .mshell__drawer-title {
   }
 }
 
+/* Below this the row can't hold a readable title beside its button, so the
+   button drops under the title, in the text column. */
 @container chat-col (max-width: 400px) {
-  .card.chat-artifact-card {
-    grid-template-areas:
-      "tile text    text"
-      "tile actions actions"
-      "loc  loc     tools";
-    align-items: start;
-  }
-  .card.chat-artifact-card.is-inline {
-    grid-template-areas:
-      "tile  text    text"
-      "tile  actions actions"
-      "frame frame   frame"
-      "loc   loc     tools";
-  }
-  .chat-artifact-card__text    { margin-bottom: 0; }
-  .chat-artifact-card__actions { margin: var(--space-2) var(--space-3) var(--space-2-5) 0; }
+  .card.chat-artifact-card { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .chat-artifact-card__actions { grid-column: 2; }
 }
 
 /* ─── Shared turn-action toolbar ──────────────────────────────────────────

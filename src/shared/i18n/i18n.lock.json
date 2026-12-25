@@ -50115,40 +50115,6 @@
       "text": "a5574109f020"
     }
   },
-  "chat:connectorDraft.button.done": {
-    "de": {
-      "from": "b5c120b316c2",
-      "text": "5e2338e21142"
-    },
-    "es": {
-      "from": "b5c120b316c2",
-      "text": "3a660ff5fb7c"
-    },
-    "fr": {
-      "from": "b5c120b316c2",
-      "text": "166301d01bba"
-    },
-    "it": {
-      "from": "b5c120b316c2",
-      "text": "2a4e8552e04a"
-    },
-    "ja": {
-      "from": "b5c120b316c2",
-      "text": "725ff212bc1f"
-    },
-    "ko": {
-      "from": "b5c120b316c2",
-      "text": "f700b8ce7c80"
-    },
-    "pt-BR": {
-      "from": "b5c120b316c2",
-      "text": "db14b511e33a"
-    },
-    "zh-CN": {
-      "from": "b5c120b316c2",
-      "text": "1bd91a7d0c53"
-    }
-  },
   "chat:connectorDraft.button.save": {
     "de": {
       "from": "6528339f7f88",

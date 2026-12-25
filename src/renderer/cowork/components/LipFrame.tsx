@@ -57,7 +57,7 @@ export default function LipFrame({
           <NoticeText title={title}>{body}</NoticeText>
         </p>
         <div className="composer-lip__actions">
-          {actions && <ActionBar size="xs" quiet menuSide="top" {...actions} />}
+          {actions && <ActionBar size="xs" emphasis="text" menuSide="top" {...actions} />}
           <MoreNotices count={more} onShow={onShowMore} />
           {onDismiss && (
             <Button icon size="xs" variant="subtle" aria-label={t('composerLip.dismiss')} onClick={onDismiss}><Icon of={X} size={12} /></Button>

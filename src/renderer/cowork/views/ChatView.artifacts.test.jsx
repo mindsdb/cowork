@@ -222,7 +222,8 @@ describe('an artifact in the chat', () => {
 
   it('opens with the Share panel from the card\'s Share, as opened from the chat card', () => {
     render(<ChatView task={task()} />);
-    clickIn('Report', 'Share');
+    clickIn('Report', 'More actions');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
     expect(artifactPane().dataset).toMatchObject({ title: 'Report', share: 'yes', shareEntry: 'chat_card' });
   });
 
@@ -231,7 +232,8 @@ describe('an artifact in the chat', () => {
     clickIn('Report', 'Preview');
     expect(artifactPane().dataset.share).toBe('no');
     click('Publish');
-    clickIn('Report', 'Share');
+    clickIn('Report', 'More actions');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
     expect(artifactPane().dataset).toMatchObject({ published: 'https://pub/x', share: 'yes' });
   });
 

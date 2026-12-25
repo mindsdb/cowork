@@ -35,7 +35,7 @@ import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
 import { ChatHeaderPlacement, MobileChatHeaderTarget } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
-import { ActionBar, Badge, Card, Collapsible, Tooltip } from '../components/ui';
+import { Badge, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
@@ -69,6 +69,7 @@ import HandOverCard from '../components/HandOverCard';
 import ChatCardShell, { cardActions } from '../components/ChatCardShell';
 import LipFrame, { QueueFrame, QueueItem } from '../components/LipFrame';
 import NoticeText from '../components/NoticeText';
+import ResultCard from '../components/ResultCard';
 import { DataVaultFormPanel } from '../components/datavault/DataVaultFormPanel';
 import { getForm as getDataVaultForm, setForm as setDataVaultForm, subscribe as subscribeDataVaultForm, clearForm as clearDataVaultForm } from '../components/datavault/formStore';
 import { FormErrorBoundary } from '../components/datavault/FormErrorBoundary';
@@ -1318,7 +1319,6 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const openInAppAction = !deleted && !orgMode && hasBridge && canPreviewDoc && openTarget === 'preview'
     ? { label: t('chatView.artifactCard.open'), onClick: openInDefaultApp, tooltip: t('chatView.artifactCard.openInDefaultApp') }
     : null;
-  const secondaryAction = sharedLinkAction || downloadAction || openInAppAction;
   /*
    * Share offers the viewer's own Share dialog, so it follows the viewer's rule
    * for showing it: a page or document the person may edit, and not a full-stack
@@ -1426,66 +1426,19 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       </div>
     );
   }
-  /*
-   * Whole-card click → preview. The inner buttons (the primary action,
-   * Title) all stopPropagation so their own handlers run instead of
-   * bubbling up to this. Disabled paths fall through to a status toast
-   * instead of opening, mirroring the prior button behaviour. Cursor +
-   * hover lift mark the entire surface as interactive at a glance.
-   */
+  const [action, ...more] = [openAction, shareAction, sharedLinkAction, downloadAction, openInAppAction].filter(Boolean);
   return (
-    <>
-      {/* Outside the Card on purpose: Card renders role="button", and ARIA
-          treats a button's non-focusable descendants as presentational, so a
-          region nested inside it can be left out of the accessibility tree.
-          It mounts empty because `status` starts null, which is what lets
-          aria-live see a content CHANGE when an action fills it. */}
-      <div className="sr-only" role="status" aria-live="polite">{status?.text ?? ''}</div>
-    {/* Inline, the card is a group, not a button: a live page cannot sit
-        inside a role="button" (its content would leave the accessibility
-        tree), and its clicks belong to the page. The title and Preview still
-        open the viewer. */}
-    <Card
-      as="div"
-      interactive={canActivate && !framed}
-      flat
-      padding="none"
-      onActivate={canActivate && !framed ? handleOpen : undefined}
-      role={framed ? 'group' : undefined}
-      aria-label={deleted
-        ? t('chatView.artifactCard.deletedAriaLabel', { title: artifact.title })
-        : framed
-          ? artifact.title
-          : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-      className={cn('railed chat-artifact-card', framed && 'is-inline')}
-      data-active={active || undefined}
-      data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
-      data-testid={superseded ? 'artifact-inline-superseded' : undefined}
-    >
-      <div
-        className={cn(
-          'chat-artifact-card__tile grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-accent-bg text-accent',
-          deleted && 'opacity-70',
-        )}
-      >
-        {thumbSrc ? (
-          <img src={thumbSrc} alt={artifact.title || t('chatView.artifactCard.thumbnailAlt')} className="block size-full object-cover" />
-        ) : (
-          isImage ? Ico.image(16) : (artifact.icon === 'doc' ? Ico.doc(16) : Ico.sparkle(16))
-        )}
-      </div>
-      <div className="chat-artifact-card__text flex min-w-0 flex-col gap-0.5">
-        {/* The title is a keyboard stop of its own: it opens what the card
-            opens, and carries the reason in `title` when there is nowhere to
-            go. Preflight is off, so the native button chrome is reset here. */}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); if (canActivate) openArtifact(liveInline ? liveInlineViewRef.current : null); }}
-          disabled={!canActivate}
-          title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-          className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
-        >{artifact.title}</button>
-        <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
+    <ResultCard
+      tile={thumbSrc ? (
+        <img src={thumbSrc} alt={artifact.title || t('chatView.artifactCard.thumbnailAlt')} className="block size-full object-cover" />
+      ) : isImage ? Ico.image(16) : artifact.icon === 'doc' ? Ico.doc(16) : Ico.sparkle(16)}
+      title={artifact.title}
+      onOpen={canActivate ? handleOpen : null}
+      // A live frame opens the viewer on the place its page is at.
+      onOpenTitle={() => openArtifact(liveInline ? liveInlineViewRef.current : null)}
+      openHint={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
+      meta={(
+        <>
           {superseded ? (
             <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
               <button
@@ -1497,86 +1450,38 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           ) : (
             <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : kindText}</span>
           )}
-          {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
-        </span>
-        {/* A disabled button takes no hover, so its reason is said here, in
-            the text column: beside the button it would widen the actions
-            track and squeeze the title to nothing. */}
-        {!deleted && primaryAction && primaryReason && (
-          <span className="font-body text-xs text-ink-4">{primaryReason}</span>
-        )}
-      </div>
-      {/* The card is role="button" with a whole-surface click and Enter/Space
-          handler. Actions, and the overflow menu whose events React bubbles
-          through its portal, must not also open the preview. Only Enter and
-          Space stop here: other keys (Cmd+K, Cmd+N, Escape) must still reach
-          the window-level shortcut listeners. */}
-      <div
-        className="chat-artifact-card__actions"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-      >
-        {shareAction ? (
-          /* Preview stays the filled action, with Share a full outlined
-             button after it: ActionBar would put its secondary before the
-             primary, in the quiet style. */
-          <div className="flex min-w-0 flex-wrap items-center justify-start gap-1.5">
-            {openAction && (
-              <Tooltip content={openAction.tooltip} side="top">
-                <Button size="sm" variant="primary" disabled={openAction.disabled} onClick={openAction.onClick}>
-                  {openAction.label}
-                </Button>
-              </Tooltip>
+          {deleted
+            ? <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>
+            : previewText && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0 truncate" title={previewText}>{previewText}</span>
+              </>
             )}
-            <Tooltip content={shareAction.tooltip} side="top">
-              <Button size="sm" variant="default" onClick={shareAction.onClick}>{shareAction.label}</Button>
-            </Tooltip>
-          </div>
-        ) : (
-          <ActionBar size="sm" align="start" className="flex-wrap" primary={openAction} />
-        )}
-      </div>
-      {framed && (
-        <div className="chat-artifact-card__frame">
-          <ArtifactInlinePreview
-            artifact={artifact}
-            title={artifact.title || ''}
-            revisionId={versionRevisionId || undefined}
-            onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
-            onView={liveInline ? (view) => { liveInlineViewRef.current = view; } : null}
-          />
-        </div>
+        </>
       )}
-      {/* The footer is the artifact's location bar: the path at rest, and the
-          result of an action for the moment it is on screen. One or the
-          other, so a long message never crushes the path beside it. */}
-      {status ? (
-        <span
-          className={cn('card__rail chat-artifact-card__status text-xs', status.kind === 'error' ? 'text-danger' : 'text-accent')}
-        >
-          {status.text}
-        </span>
-      ) : (
-        <span className="card__rail chat-artifact-card__loc text-xs text-ink-3" title={previewText}>
-          {Ico.folder(12)}
-          <span className="min-w-0 truncate">{previewText}</span>
-        </span>
+      status={status}
+      note={!deleted && primaryAction && primaryReason}
+      action={action}
+      more={more.map(({ label, onClick, disabled }) => ({ label, onClick, disabled }))}
+      frame={framed && (
+        <ArtifactInlinePreview
+          artifact={artifact}
+          title={artifact.title || ''}
+          revisionId={versionRevisionId || undefined}
+          onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
+          onView={liveInline ? (view) => { liveInlineViewRef.current = view; } : null}
+        />
       )}
-      {secondaryAction && (
-        <div
-          className="card__rail chat-artifact-card__tools"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-        >
-          <ActionBar
-            size="xs"
-            secondary={secondaryAction}
-            overflow={[sharedLinkAction && downloadAction]}
-          />
-        </div>
-      )}
-    </Card>
-    </>
+      aria-label={deleted
+        ? t('chatView.artifactCard.deletedAriaLabel', { title: artifact.title })
+        : framed
+          ? artifact.title
+          : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
+      data-active={active || undefined}
+      data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
+      data-testid={superseded ? 'artifact-inline-superseded' : undefined}
+    />
   );
 }
 

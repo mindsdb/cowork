@@ -67,8 +67,9 @@ export interface ActionBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   leading?: ReactNode;
   size?: ActionBarSize;
   align?: 'start' | 'end';
-  /** Text buttons only, the primary in the accent: for a bar on a tinted line. */
-  quiet?: boolean;
+  /** How loud the primary is: outlined for a row among others, accent text
+   *  for a bar on a tinted line. */
+  emphasis?: 'filled' | 'outlined' | 'text';
   menuSide?: 'top' | 'bottom';
   /** Accessible name of the overflow trigger and its menu. */
   overflowLabel?: string;
@@ -125,7 +126,7 @@ export function ActionBar({
   leading,
   size = 'sm',
   align = 'end',
-  quiet = false,
+  emphasis = 'filled',
   menuSide = 'bottom',
   overflowLabel,
   className,
@@ -140,7 +141,7 @@ export function ActionBar({
       {leading && <div className="min-w-0 flex-1">{leading}</div>}
       {tertiary && <ActionButton action={tertiary} size={size} variant={tertiary.tone === 'danger' ? 'danger' : 'subtle'} />}
       {secondary && <ActionButton action={secondary} size={size} variant={secondary.tone === 'danger' ? 'danger' : tertiary ? 'default' : 'subtle'} />}
-      {primary && <ActionButton action={primary} size={size} accent={quiet} variant={quiet ? 'subtle' : primary.tone === 'danger' ? 'danger-solid' : 'primary'} />}
+      {primary && <ActionButton action={primary} size={size} accent={emphasis === 'text'} variant={emphasis === 'text' ? 'subtle' : emphasis === 'outlined' ? 'default' : primary.tone === 'danger' ? 'danger-solid' : 'primary'} />}
       {items.length > 0 && (
         <Menu
           trigger={(
