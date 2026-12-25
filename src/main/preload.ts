@@ -122,15 +122,6 @@ contextBridge.exposeInMainWorld('antontron', {
   // switch explicitly disables it; hosted web receives no Electron bridge
   // and therefore cannot expose the feature.
   codeModeAvailable: process.env.COWORK_CODE_MODE_AVAILABLE !== 'false',
-  // Step-by-step voice (ENG-5770): off unless COWORK_VOICE_STEP_MODE is 1 or true.
-  voiceStepMode: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? ''),
-  // The voice step loop (ENG-5836 step-loop.1): off unless COWORK_VOICE_LOOP is 1 or true.
-  voiceLoop: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_LOOP ?? ''),
-  // The loop over computer-map.1 and computer-api.1 (ENG-5836, the rebuild): off unless COWORK_VOICE_COMPUTER_API is 1
-  // or true (with COWORK_VOICE_LOOP).
-  voiceComputerApi: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_COMPUTER_API ?? ''),
-  // On that loop, which decider the server runs: 'simple' when COWORK_VOICE_DECIDER is simple, else today's ('').
-  voiceDecider: /^simple$/i.test(process.env.COWORK_VOICE_DECIDER ?? '') ? 'simple' : '',
   // This shell's main process guards the document preview frame
   // (document-preview-guard.ts). The renderer previews .xlsx, .docx, .pptx
   // and .pdf files only when this is true, so an older shell keeps opening
