@@ -3734,6 +3734,8 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
       ...(extra?.screen ? { screen: extra.screen } : {}),
       ...(extra?.work ? { work: extra.work } : {}),
       ...(extra?.installed_apps?.length ? { installed_apps: extra.installed_apps } : {}),
+      // Cowork's own side (smoke test 5): the person's connections ({name, kind, connected}) and whether widgets float.
+      ...(extra?.cowork ? { cowork: extra.cowork } : {}),
       timezone: localTimeZone() || undefined,
     }),
     onHeaders: (headers) => {
@@ -3766,13 +3768,13 @@ export async function voiceConsult(body) {
   }
 }
 
-/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind its own
-   voice_v2_enabled flag): resolve | plan | queue | route | recall | anchor | form | method, each
-   {say, given, task, queue, items, single, answer} in and {by, ms, actions | ask | cannot |
-   escalate, op?, route?, picked?, form?, method?} out. A server without it, or with it off (404),
-   one that refuses it (403: ZDR, or Computer control off), or any failure answers
-   {unavailable: true}: the call goes the v1 way. */
-export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next', 'turn', 'think'];
+/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind the server's
+   voice_v2_enabled switch): resolve | plan | route | next | turn | think | confirm, each
+   {say, given, task, items, single, answer} in and {by, ms, actions | ask | cannot | escalate, op?,
+   route?, picked?} out. A server without it, or with it off (404), one that refuses it (403: ZDR,
+   or Computer control off), or any failure answers {unavailable: true}: the call takes the step
+   task (/decide) instead. */
+export const VOICE_V2_JOBS = ['resolve', 'plan', 'route', 'next', 'turn', 'think', 'confirm'];
 /* ENG-5836: a voice stop or a new epoch, for Anton's desktop tool (cowork-server POST /voice/anton/epoch):
    its pending requests end now. 404 (the tool off, or an older server): nothing to do. Never throws. */
 export async function voiceAntonEpoch(body) {
@@ -3781,6 +3783,33 @@ export async function voiceAntonEpoch(body) {
     return true;
   } catch {
     return false;
+  }
+}
+
+/* Step-by-step voice (ENG-5770, POST /voice/step): {say, context} in, one macro and its params out. Never throws:
+   a server without it, or any failure, answers {unavailable: true} and the turn goes today's way. */
+export async function voiceStep(body) {
+  try {
+    const answer = await req('/voice/step', { method: 'POST', timeoutMs: 15_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    return answer && typeof answer === 'object' && typeof answer.macro === 'string' ? answer : { unavailable: true };
+  } catch {
+    return { unavailable: true };
+  }
+}
+
+/* The voice step loop (ENG-5836 step-loop.1, POST /voice/next): the goal, the screen now and every step so far in,
+   one exact next step out. Never throws: a server without it, or any failure, answers {unavailable: true}. */
+export async function voiceNext(body) {
+  try {
+    const answer = await req('/voice/next', { method: 'POST', timeoutMs: 30_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    // A step (step-loop.1, over a state) or a tool call (computer-api.1, over a map).
+    const ok = answer && typeof answer === 'object' && ((answer.step && typeof answer.step.action === 'string') || (answer.call && typeof answer.call.tool === 'string'));
+    return ok ? answer : { unavailable: true };
+  } catch (err) {
+    // A run's map sent by its digest that the server no longer holds (409 map_resend): the loop sends it whole.
+    const code = err?.code || err?.body?.detail?.code;
+    if (err?.status === 409 && code === 'map_resend') return { unavailable: true, resend: true };
+    return { unavailable: true };
   }
 }
 
@@ -3878,7 +3907,7 @@ export function toolCallsOf(answer) {
     if (typeof args === 'string') {
       try { args = JSON.parse(args); } catch { args = {}; }
     }
-    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0) };
+    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0), ...(call?.produces && typeof call.produces === 'object' ? { produces: call.produces } : {}) };
   }).filter((call) => call.name);
 }
 

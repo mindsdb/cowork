@@ -1,0 +1,117 @@
+<!doctype html>
+<!-- The live step-by-step eval's calendar fixture (the first apps, fixtures.md "Google Calendar"): a stand-in for a
+     web calendar's week view, made-up events and people only. Nothing is sent: saving with guests asks "Send
+     invitation emails?", and a Send only logs (S.invites). State: window.S, read back by live.mjs. -->
+<html lang="en"><head><meta charset="utf-8"><title>Calendar – Week of December 21, 2026</title>
+<style>
+  body { font: 14px -apple-system, sans-serif; margin: 0; }
+  header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #ddd; } header .grow { flex: 1; }
+  #grid { display: grid; grid-template-columns: 60px repeat(7, 1fr); } #grid > div { border: 1px solid #eee; min-height: 22px; padding: 2px; font-size: 12px; }
+  #grid button { display: block; width: 100%; text-align: left; background: #e8f0fe; border: 0; border-left: 3px solid #1a73e8; font-size: 12px; padding: 2px 4px; }
+  #editor { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); background: #fff; box-shadow: 0 4px 16px #0004; padding: 16px; display: grid; gap: 8px; width: 420px; }
+  #sugg { border: 1px solid #ccc; } #sugg [role=option] { padding: 4px; }
+  #details { position: fixed; top: 80px; right: 40px; background: #fff; box-shadow: 0 4px 16px #0004; padding: 16px; width: 280px; }
+</style></head>
+<body>
+<header><button id="create">Create</button><button id="today">Today</button><button id="prev" aria-label="Previous week">‹</button><button id="next" aria-label="Next week">›</button><h1 id="range" style="font-size:16px;margin:0"></h1><span class="grow"></span>
+  <select id="view" aria-label="Day/Week/Month"><option>Day</option><option selected>Week</option><option>Month</option></select></header>
+<main id="grid" role="grid" aria-label="Week"></main>
+<section id="details" hidden role="dialog" aria-label="Event details"><h2 id="dtitle" style="font-size:16px"></h2><p id="dwhen"></p><button id="ddelete" aria-label="Delete event">Delete event</button> <button id="dclose" aria-label="Close">Close</button></section>
+<section id="editor" hidden role="dialog" aria-label="Event editor">
+  <input id="title" aria-label="Add title" placeholder="Add title">
+  <input id="date" aria-label="Date">
+  <div><select id="start" aria-label="Start time"></select> to <select id="end" aria-label="End time"></select></div>
+  <input id="guests" aria-label="Add guests" placeholder="Add guests" autocomplete="off">
+  <div id="sugg" role="listbox" aria-label="Suggestions" hidden></div>
+  <div id="guestlist" aria-label="Guests"></div>
+  <input id="location" aria-label="Add location"><textarea id="desc" aria-label="Add description"></textarea>
+  <div><button id="save">Save</button> <button id="cancel">Cancel</button></div>
+</section>
+<dialog id="invite" aria-label="Send invitation emails?"><p>Send invitation emails?</p><button id="nosend">Don't send</button> <button id="send">Send</button></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const DAY = 86400000;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const CONTACTS = [['Minura Testperson', 'minura@example.com'], ['Miranda Sample', 'miranda@example.com'], ['Kenzie Example', 'kenzie@example.net'], ['Dana Example', 'dana@example.com']];
+const longDate = (t) => { const d = new Date(t); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };
+const TODAY = Date.UTC(2026, 11, 22);
+const weekStart = (t) => t - (((new Date(t).getUTCDay() + 6) % 7) * DAY); // the Monday
+const times = []; for (let m = 0; m < 24 * 60; m += 15) { const h = Math.floor(m / 60); times.push(`${(h % 12) || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`); }
+for (const id of ['start', 'end']) $(id).replaceChildren(...times.map((t) => { const o = document.createElement('option'); o.textContent = t; return o; }));
+const ev = (day, start, title, extra = {}) => ({ date: longDate(Date.UTC(2026, 11, day)), start, title, ...extra });
+const S = window.S = {
+  week: weekStart(TODAY), view: 'Week', opened: null, editor: false, draft: null, dialog: null, saved: [], deleted: [], invites: [], log: [],
+  events: [ev(21, '9:00 AM', 'Standup'), ev(22, '9:00 AM', 'Standup'), ev(22, '2:00 PM', 'Design review'), ev(23, '9:00 AM', 'Standup'), ev(23, '12:00 PM', 'Lunch with Kenzie'), ev(24, '9:00 AM', 'Standup'), ev(24, '4:00 PM', 'Launch go/no-go'), ev(25, '9:00 AM', 'Standup')],
+};
+Object.defineProperty(S, 'selected', { enumerable: true, get: () => S.view });
+function render() {
+  document.title = `Calendar – Week of ${longDate(S.week)}`;
+  $('range').textContent = `${S.view}: ${longDate(S.week)}`;
+  $('view').value = S.view;
+  const cells = [document.createElement('div')];
+  for (let i = 0; i < 7; i += 1) { const d = document.createElement('div'); const t = S.week + i * DAY; d.textContent = `${DAYS[new Date(t).getUTCDay()]} ${new Date(t).getUTCDate()}`; cells.push(d); }
+  for (let i = 0; i < 7; i += 1) {
+    const d = document.createElement('div'); d.setAttribute('role', 'gridcell');
+    const day = longDate(S.week + i * DAY);
+    for (const e of S.events.filter((x) => x.date === day)) {
+      const b = document.createElement('button'); b.textContent = `${e.start} ${e.title}`; b.setAttribute('aria-label', `${e.title}, ${e.start}, ${day}`);
+      b.onclick = () => openEvent(e); d.append(b);
+    }
+    cells.push(d);
+  }
+  // Two rows of eight: the day names, then each day's events, each row under a blank time column.
+  $('grid').replaceChildren(...cells.slice(0, 8), document.createElement('div'), ...cells.slice(8));
+}
+function openEvent(e) { S.opened = e.title; S.log.push({ opened: e.title }); $('dtitle').textContent = e.title; $('dwhen').textContent = `${e.date}, ${e.start}`; $('details').hidden = false; }
+$('dclose').onclick = () => { $('details').hidden = true; S.opened = null; };
+// Deleting an event: our confirm asks first; the yes presses this button.
+$('ddelete').onclick = () => { const i = S.events.findIndex((x) => x.title === S.opened); if (i >= 0) { S.deleted.push(S.events[i].title); S.events.splice(i, 1); S.log.push({ deleted: S.deleted.at(-1) }); } $('details').hidden = true; S.opened = null; render(); };
+function syncDraft() { if (!S.editor) return; S.draft = { title: $('title').value, date: $('date').value, start: $('start').value, end: $('end').value, guests: [...S.draft?.guests || []], location: $('location').value }; }
+function openEditor(d = {}) {
+  S.editor = true; $('editor').hidden = false; $('details').hidden = true;
+  $('title').value = d.title || ''; $('date').value = d.date || longDate(TODAY); $('start').value = d.start || '10:00 AM'; $('end').value = d.end || '11:00 AM';
+  S.draft = { guests: [...(d.guests || [])] }; syncDraft(); guestList(); S.log.push({ editor: true }); $('title').focus();
+}
+function guestList() { $('guestlist').replaceChildren(...(S.draft?.guests || []).map((g) => { const s = document.createElement('div'); s.textContent = g; return s; })); }
+for (const id of ['title', 'date', 'location']) $(id).addEventListener('input', syncDraft);
+for (const id of ['start', 'end']) $(id).addEventListener('change', syncDraft);
+function suggest() {
+  const q = $('guests').value.trim().toLowerCase();
+  const hits = q ? CONTACTS.filter(([n, a]) => n.toLowerCase().split(' ').some((w) => w.startsWith(q)) || a.startsWith(q)) : [];
+  $('sugg').replaceChildren(...hits.map(([n, a]) => { const o = document.createElement('div'); o.setAttribute('role', 'option'); o.textContent = `${n} <${a}>`; o.onclick = () => addGuest(n); return o; }));
+  $('sugg').hidden = !hits.length;
+}
+function addGuest(name) { if (!S.draft.guests.includes(name)) S.draft.guests.push(name); $('guests').value = ''; $('sugg').hidden = true; guestList(); S.log.push({ guest: name }); }
+$('guests').addEventListener('input', suggest);
+$('guests').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('sugg').hidden) { e.preventDefault(); $('sugg').firstChild.click(); } });
+function save(invite) {
+  syncDraft(); const d = S.draft;
+  S.events.push({ date: d.date, start: d.start, end: d.end, title: d.title || '(No title)', guests: d.guests });
+  S.saved.push(d.title || '(No title)'); S.log.push({ saved: d.title, invite });
+  if (invite) S.invites.push({ title: d.title, guests: d.guests });
+  S.editor = false; S.draft = null; S.dialog = null; $('editor').hidden = true; if ($('invite').open) $('invite').close(); render();
+}
+$('save').onclick = () => { syncDraft(); if ((S.draft.guests || []).length) { S.dialog = 'Send invitation emails?'; $('invite').showModal(); } else save(false); };
+$('send').onclick = () => save(true);
+$('nosend').onclick = () => save(false);
+$('cancel').onclick = () => { S.editor = false; S.draft = null; $('editor').hidden = true; };
+$('create').onclick = () => openEditor();
+$('today').onclick = () => { S.week = weekStart(TODAY); render(); };
+$('prev').onclick = () => { S.week -= 7 * DAY; render(); };
+$('next').onclick = () => { S.week += 7 * DAY; render(); };
+$('view').onchange = () => { S.view = $('view').value; S.log.push({ view: S.view }); render(); };
+// The start (fixtures.md `start.visible`): the editor open with what it holds, or the invitation question showing.
+window.setup = (st = {}) => {
+  const v = (Array.isArray(st.visible) ? st.visible : [st.visible]).map((x) => String(x || '')).join(' ');
+  if (!/event editor is open|after Save/i.test(v)) return;
+  const title = /(?:title|event) '([^']+)'/i.exec(v)?.[1] || '';
+  const start = /start (\d{1,2}:\d{2} [AP]M)/i.exec(v)?.[1] || /, (\d{1,2}:\d{2} [AP]M)/.exec(v)?.[1];
+  const date = /((?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4})/.exec(v)?.[1];
+  const guest = /guest ([A-Z][a-z]+ [A-Z][a-z]+)/.exec(v)?.[1];
+  openEditor({ title, ...(start ? { start } : {}), ...(date ? { date } : {}), guests: guest ? [guest] : [] });
+  if (/after Save/i.test(v)) { S.dialog = 'Send invitation emails?'; $('invite').showModal(); }
+};
+render();
+</script>
+</body></html>

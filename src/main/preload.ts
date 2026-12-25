@@ -2,7 +2,8 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
-import type { CallAction, CallState, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
+import type { DockOp } from '../shared/widget-dock';
+import type { CallAction, CallState, MainCallAction, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -80,12 +81,13 @@ const computerControl: ComputerControlBridge = {
   turnActivity: () => ipcRenderer.send(IPC.COMPUTER_TURN_ACTIVITY),
   setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
   orbMenu: (x: number, y: number) => ipcRenderer.send(IPC.COMPUTER_ORB_MENU, { x, y }),
+  dock: (id: number, op: DockOp) => ipcRenderer.invoke(IPC.COMPUTER_WIDGET_DOCK, { id, op }),
   cancelTurn: () => ipcRenderer.send(IPC.COMPUTER_TURN_CANCEL),
   callControl: (action: CallAction) => ipcRenderer.send(IPC.COMPUTER_CALL_REQUEST, action),
   setVoiceAvailable: (available: boolean) => ipcRenderer.send(IPC.COMPUTER_VOICE_AVAILABLE, available === true),
   // `at`: when main handed it on (epoch ms), for timing the call's start.
-  onCallControl: (cb: (action: CallAction, at?: number) => void) => {
-    const listener = (_: IpcRendererEvent, action: CallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
+  onCallControl: (cb: (action: MainCallAction, at?: number) => void) => {
+    const listener = (_: IpcRendererEvent, action: MainCallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
     ipcRenderer.on(IPC.COMPUTER_CALL_CONTROL, listener);
     return () => { ipcRenderer.removeListener(IPC.COMPUTER_CALL_CONTROL, listener); };
   },
@@ -120,6 +122,15 @@ contextBridge.exposeInMainWorld('antontron', {
   // switch explicitly disables it; hosted web receives no Electron bridge
   // and therefore cannot expose the feature.
   codeModeAvailable: process.env.COWORK_CODE_MODE_AVAILABLE !== 'false',
+  // Step-by-step voice (ENG-5770): off unless COWORK_VOICE_STEP_MODE is 1 or true.
+  voiceStepMode: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? ''),
+  // The voice step loop (ENG-5836 step-loop.1): off unless COWORK_VOICE_LOOP is 1 or true.
+  voiceLoop: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_LOOP ?? ''),
+  // The loop over computer-map.1 and computer-api.1 (ENG-5836, the rebuild): off unless COWORK_VOICE_COMPUTER_API is 1
+  // or true (with COWORK_VOICE_LOOP).
+  voiceComputerApi: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_COMPUTER_API ?? ''),
+  // On that loop, which decider the server runs: 'simple' when COWORK_VOICE_DECIDER is simple, else today's ('').
+  voiceDecider: /^simple$/i.test(process.env.COWORK_VOICE_DECIDER ?? '') ? 'simple' : '',
   // This shell's main process guards the document preview frame
   // (document-preview-guard.ts). The renderer previews .xlsx, .docx, .pptx
   // and .pdf files only when this is true, so an older shell keeps opening
@@ -270,6 +281,24 @@ contextBridge.exposeInMainWorld('antontron', {
     const listener = (_: IpcRendererEvent, ask: unknown) => cb(ask);
     ipcRenderer.on(IPC.VOICE_WIDGET_ASK, listener);
     return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_ASK, listener);
+  },
+  // A widget's page: a change said by voice, to type into its ask row and send (W3).
+  onWidgetFill: (cb: (fill: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, fill: unknown) => cb(fill);
+    ipcRenderer.on(IPC.VOICE_WIDGET_FILL, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_FILL, listener);
+  },
+  // A widget's page: "minimize the widget" by voice; it folds itself as its − does.
+  onWidgetFold: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on(IPC.VOICE_WIDGET_FOLD, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_FOLD, listener);
+  },
+  // A generating widget's page: the task's progress lines and its end (W4).
+  onWidgetProgress: (cb: (update: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, update: unknown) => cb(update);
+    ipcRenderer.on(IPC.VOICE_WIDGET_PROGRESS, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_PROGRESS, listener);
   },
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.

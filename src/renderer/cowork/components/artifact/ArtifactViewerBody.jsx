@@ -119,6 +119,8 @@ export function ArtifactViewerBody({
     url: previewUrl,
     doc: previewDoc = '',
     kind: previewKind,
+    // The app's theme for a page that follows it (ArtifactViewer): a see-through frame in that color scheme.
+    frameTheme = null,
     frameName,
     iframeRef,
     view: previewView = null,
@@ -302,7 +304,8 @@ export function ArtifactViewerBody({
           // overlay stops the pointer, inert stops keys and Tab.
           inert={sessionEnded}
           style={{
-            width: '100%', height: '100%', border: 0, background: '#fff',
+            width: '100%', height: '100%', border: 0,
+            ...(frameTheme ? { background: 'transparent', colorScheme: frameTheme } : { background: '#fff' }),
             opacity: iframeReady ? 1 : 0, transition: 'opacity var(--dur-layout) ease',
             // A page cut off with nothing to scroll: as tall as it asks,
             // scaled to fit (usePreviewFit).

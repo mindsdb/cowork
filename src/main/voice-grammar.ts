@@ -11,7 +11,9 @@ export type FastAction = Pick<RuntimeAction, 'kind' | 'args' | 'target'>;
 /** Longer than this is a request, not a command: the operator takes it. */
 export const FAST_MAX_WORDS = 8;
 
-const LEAD = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you|hey)[,\s]+)*/i;
+// Fillers and asking before the command, and the punctuation a line heard in pieces starts with (smoke test 3:
+// ". Can you refresh this page" after "Alright" went to the model, which said "Refreshing…" and did nothing).
+const LEAD = /^(?:[\s.,!?…]+|(?:ok(?:ay)?|alright|all\s+right|now|and|so|please|can\s+you|could\s+you|would\s+you|hey)[,.!\s]+)*/i;
 const TAIL = /[\s,]*(?:please|for\s+me|now|thanks?(?:\s+you)?)?[.!?]*$/i;
 const THIS = /^(?:this|that|it|the\s+(?:window|app)|this\s+(?:window|app)|the\s+current\s+(?:window|app))$/i;
 const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };

@@ -38,10 +38,33 @@ enum WindowSteps {
             guard node.isSettable(kAXPositionAttribute) || node.isSettable(kAXSizeAttribute) else { return ["ok": false, "error": "not_settable"] }
             var origin = to.origin
             var size = to.size
+            // A Chromium browser with its page tree on (AXEnhancedUserInterface, which reading it turns on) animates
+            // a frame change and drops the size: off while the frame is set, then back as it was.
+            let app = AXNode.application(pid: w.pid)
+            let enhanced = (app.attr("AXEnhancedUserInterface") as? Bool) == true
+            if enhanced { app.set("AXEnhancedUserInterface", kCFBooleanFalse) }
+            defer { if enhanced { app.set("AXEnhancedUserInterface", kCFBooleanTrue) } }
             // Position, size, then position again: a window clamped by its display settles where it was sent.
             if let p = AXValueCreate(.cgPoint, &origin) { node.set(kAXPositionAttribute, p) }
             if let s = AXValueCreate(.cgSize, &size) { node.set(kAXSizeAttribute, s) }
             if let p = AXValueCreate(.cgPoint, &origin) { node.set(kAXPositionAttribute, p) }
+            // Done only when the window shows the frame it was sent (live eval: a window kept its size and the
+            // step said it was moved to the left half).
+            // An app may apply a frame a beat later (Chromium does): give it a moment, and send it once more.
+            for attempt in 0..<6 {
+                if let got = node.frame, WindowOp.settled(want: to, got: got) { break }
+                Thread.sleep(forTimeInterval: 0.08)
+                if attempt == 2 {
+                    if let s = AXValueCreate(.cgSize, &size) { node.set(kAXSizeAttribute, s) }
+                    if let p = AXValueCreate(.cgPoint, &origin) { node.set(kAXPositionAttribute, p) }
+                }
+            }
+            if let got = node.frame, !WindowOp.settled(want: to, got: got) {
+                var out = result(op, false, node)
+                out["error"] = "not_applied"
+                out["wanted"] = ["x": to.minX, "y": to.minY, "width": to.width, "height": to.height]
+                return out
+            }
             return result(op, true, node)
         }
     }

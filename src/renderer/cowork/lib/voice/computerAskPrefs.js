@@ -23,20 +23,23 @@ function read() {
   }
 }
 
+// Main's switches win over this device's copy. Read through host.computerSetting, whatever Computer control says;
+// `loaded` only once main has answered, so a read that failed is tried again.
 let loaded = false;
-// Main's switches, once: they win over this device's copy.
+let loading = false;
 function load() {
-  if (loaded) return;
-  loaded = true;
-  if (!host.computerCapabilities().includes('open_app')) return;
-  void Promise.resolve(host.computerNav('ask_before', {}))
+  if (loaded || loading) return;
+  loading = true;
+  void Promise.resolve(host.computerSetting('ask_before', {}))
     .then((answer) => {
       if (!answer?.ask) return;
+      loaded = true;
       current = askBeforeOf(answer.ask);
       try { window.localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* shown, not kept */ }
       listeners.forEach((fn) => fn());
     })
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => { loading = false; });
 }
 
 /** The switches now: {delete, buy, send}. */
@@ -52,8 +55,9 @@ export function setAskBefore(category, value) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(current));
   } catch { /* kept for this session */ }
-  // Main's guard reads its own copy.
-  if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav('set_ask_before', { ask: current })).catch(() => {});
+  // Main's guard reads its own copy. Before main has answered, only the switch changed goes: this device's copy of
+  // the others may be older than main's (a send:false from before sending asked by default) and must not overwrite it.
+  void Promise.resolve(host.computerSetting('set_ask_before', { ask: loaded ? current : { [category]: value === true } })).catch(() => {});
   listeners.forEach((fn) => fn());
 }
 
@@ -71,4 +75,5 @@ export function useAskBefore() {
 export function resetAskBeforeForTests() {
   current = null;
   loaded = false;
+  loading = false;
 }

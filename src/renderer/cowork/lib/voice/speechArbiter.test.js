@@ -53,6 +53,23 @@ function timeline() {
 }
 
 describe('the speech arbiter', () => {
+  it('the watchdog lets go of a line sent that never started (the owner\'s 05:24 call)', () => {
+    const { arbiter, sent, log, item } = timeline();
+    arbiter.submit(item('delegation-result', P2, { retry: false }));
+    expect(sent).toHaveLength(1);
+    expect(arbiter.stuck()).toBe(true);
+    expect(arbiter.busy()).toBe(true);
+    arbiter.unstick();
+    expect(arbiter.stuck()).toBe(false);
+    expect(arbiter.busy()).toBe(false);
+    expect(log.some((e) => e.event === 'speech_drop' && e.why === 'unstuck')).toBe(true);
+    // Something playing is never let go.
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Hello there.');
+    arbiter.unstick();
+    expect(arbiter.busy()).toBe(true);
+  });
+
   it('logs what each item is: its key, its words and what it sends (dev, the voice test harness)', () => {
     const { arbiter, log, item } = timeline();
     arbiter.submit(item('task-done', P1, { key: 't1:done', said: 'Filled the form.' }));
@@ -320,6 +337,43 @@ describe('the speech arbiter, one thing said once', () => {
       expect(sent).toHaveLength(1);
     });
 
+    it("never drops a question as acknowledged after a short line it corrects (the owner's 04:52 call)", () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak('Done. Want me to send it?', 800);
+      advance(GAP_MS + 10);
+      const unsure = "I typed it but can't confirm it's there. Send anyway?";
+      arbiter.submit(item('step-loop', P2, { said: unsure, ack: true, ackWithin: 1500 }));
+      advance(200);
+      // A plain ack line is still dropped there; the same words as a question are said.
+      expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', source: 'step-loop', why: 'acknowledged' }));
+      arbiter.submit(item('step-loop', P1, { said: unsure, ack: true, ackWithin: 1500, question: true }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('says a hold line ("One moment.") seconds after "On it.", unless the voice spoke within ackWithin', () => {
+      const { arbiter, sent, item, speak, advance } = timeline();
+      speak('On it.', 300);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('step-consult', P2, { said: 'One moment.', ack: true, ackWithin: 1500 }));
+      advance(200);
+      expect(sent).toEqual([]);
+      advance(2000);
+      arbiter.submit(item('step-consult', P2, { said: 'One moment.', ack: true, ackWithin: 1500 }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('never drops a question the person has not answered: the same step question asked again is said again', () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak('Which channel do you mean?', 1200);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { said: 'Which channel do you mean?', asks: true }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+      expect(log).not.toContainEqual(expect.objectContaining({ event: 'speech_drop', why: 'similar' }));
+    });
+
     it('drops what says the same as a line heard in the last 30 s: a failure said by the narrator, then by the operator', () => {
       const { arbiter, sent, log, item, speak, advance } = timeline();
       speak("It didn't work: Terminal has no window open.", 1500);
@@ -469,14 +523,14 @@ describe('the speech arbiter, review of one thing said once (ENG-5770 overnight)
 
 // ENG-5836, the owner's 17:03 call: a task's result went to GPT-Live and was never voiced.
 describe('a result is never lost to silence (rule 9)', () => {
-  const DONE = "If the person isn't talking, say this now: Tell the person what is new.";
+  const DONE = "If the person isn't talking, tell them: Here is what is new.";
   it('a result that never starts is sent once more, plainly; still nothing, it is unsaid and shown another way', () => {
     const { arbiter, sent, log, unsaid, advance, item } = timeline();
     arbiter.submit(item('task-done', P2, { content: DONE, event: 't1:end' }));
     expect(sent).toHaveLength(1);
     advance(START_WAIT_MS + 10);
     expect(sent).toHaveLength(2);
-    expect(sent[1].content).toBe('Say this now: Tell the person what is new.');
+    expect(sent[1].content).toBe('Tell the person: Here is what is new.');
     expect(log.some((e) => e.event === 'speech_retry')).toBe(true);
     advance(START_WAIT_MS + 10);
     expect(sent).toHaveLength(2);
@@ -696,5 +750,136 @@ describe('a pause mid-word is not the end of the reply (the owner\'s 20:48 call:
     advance(AUDIO_END_MS + 50);
     expect(log.filter((e) => e.event === 'response_start')).toHaveLength(1);
     expect(log.filter((e) => e.event === 'response_done')).toHaveLength(1);
+  });
+});
+
+// ENG-5836, the owner's 03:34 call: "Rethinking that." was recalled, played anyway in the question's place, and the
+// question ("Do you mean acmehub daily stats or acmehub payments?") was never said.
+describe('a question is heard, or asked again (rule 11)', () => {
+  const QUESTION = 'I couldn\'t get to Acme Hub daily stats in Slack. Do you mean acmehub daily stats or acmehub payments?';
+  it('a recalled line that plays in its place is not the question: sent once more, through its resend', () => {
+    const { arbiter, sent, recalled, log, advance, item } = timeline();
+    let stale = false;
+    arbiter.submit(item('v2-heads-up', P3, { said: 'Rethinking that.', stale: () => stale }));
+    expect(sent).toHaveLength(1);
+    advance(5000);
+    stale = true;
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: `Ask the person this now: "${QUESTION}"` }));
+    expect(recalled).toEqual(['Rethinking that.']);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    // GPT-Live plays the recalled line anyway, as the response to the question.
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Rethinking that.');
+    advance(500);
+    arbiter.agentAudio(false);
+    advance(AUDIO_END_MS + 10);
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_retry', why: 'not_said', source: 'delegation-result' }));
+    advance(GAP_MS + 200);
+    expect(resent).toEqual([`Ask the person this now: "${QUESTION}"`]);
+  });
+
+  it('a response that asks it (in other words) is the question: nothing sent again', () => {
+    const { arbiter, log, advance, item } = timeline();
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: 'again' }));
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('I couldn\'t find it. Did you mean acmehub daily stats, or acmehub payments?');
+    advance(1500);
+    arbiter.agentAudio(false);
+    advance(AUDIO_END_MS + GAP_MS + 300);
+    expect(log.some((e) => e.event === 'speech_retry')).toBe(false);
+    expect(resent).toEqual([]);
+  });
+
+  it('a question that never starts goes again through its resend, once', () => {
+    const { arbiter, advance, item, log } = timeline();
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: 'Ask it now.' }));
+    advance(START_WAIT_MS + 10);
+    expect(resent).toEqual(['Ask it now.']);
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_retry', source: 'delegation-result' }));
+  });
+
+  it('a result that played as something else is asked again only once (no loop)', () => {
+    const { arbiter, advance, item } = timeline();
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: 'again' }));
+    for (let i = 0; i < 3; i += 1) {
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('Checking.');
+      advance(400);
+      arbiter.agentAudio(false);
+      advance(AUDIO_END_MS + GAP_MS + 200);
+    }
+    expect(resent).toEqual(['again']);
+  });
+});
+
+// The owner's 05:49 call (2026-12-24): one phrasing for everything spoken; a question answered is never asked again;
+// a background report waits for the floor.
+describe("the owner's 05:49 call", () => {
+  it('sayLine: a plain instruction, no "exactly", no quotes, no "once, and nothing more"; plainly drops the condition', async () => {
+    const { sayLine } = await import('./speechArbiter');
+    expect(sayLine('OK, sending it.')).toBe('Tell the person: OK, sending it.');
+    expect(sayLine('Want me to send it?', { asks: true })).toBe('Ask the person: Want me to send it?');
+    expect(sayLine('Still looking.', { ifQuiet: true })).toBe("If the person isn't talking, tell them: Still looking.");
+    expect(plainly(sayLine('Still looking.', { ifQuiet: true }))).toBe('Tell the person: Still looking.');
+    for (const line of [sayLine('a'), sayLine('b?', { asks: true }), sayLine('c', { ifQuiet: true })]) expect(line).not.toMatch(/exactly|once, and nothing more|"/);
+  });
+
+  it('answered: a question sent and not started is dropped, never retried; one queued is dropped too', () => {
+    const { arbiter, sent, log, advance, item } = timeline();
+    arbiter.submit(item('delegation-result', P2, { said: 'Send it to the terminal?', asks: true, retry: true }));
+    expect(sent).toHaveLength(1);
+    arbiter.submit(item('step-ask', P2, { said: 'Which one?', question: true }));
+    arbiter.answered();
+    advance(START_WAIT_MS * 3);
+    expect(sent).toHaveLength(1);
+    expect(log.filter((e) => e.event === 'speech_drop' && e.why === 'answered')).toHaveLength(2);
+    expect(log.some((e) => e.event === 'speech_retry')).toBe(false);
+  });
+
+  it('answered: a question playing is never asked again after it', () => {
+    const { arbiter, sent, advance, item, speak } = timeline();
+    arbiter.submit(item('delegation-result', P2, { said: 'Send it to the terminal?', asks: true, retry: true }));
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Sure, sending it now.');
+    arbiter.answered();
+    advance(300);
+    arbiter.agentAudio(false);
+    advance(START_WAIT_MS * 3);
+    speak('', 10);
+    advance(START_WAIT_MS * 3);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('wait: an item that waits for the floor is passed over until it does not, the rest go on', () => {
+    const { arbiter, sent, advance, item } = timeline();
+    let busy = true;
+    arbiter.submit(item('step-loop', P2, { wait: () => busy }));
+    arbiter.submit(item('task-done', P2, { retry: false }));
+    advance(200);
+    expect(sent.map((s) => s.content)).toEqual(['task-done']);
+    advance(START_WAIT_MS + 500);
+    expect(sent).toHaveLength(1);
+    busy = false;
+    advance(500);
+    expect(sent.map((s) => s.content)).toEqual(['task-done', 'step-loop']);
+  });
+});
+
+describe("the owner's 06:37 call", () => {
+  it('a line given up on and owed that goes stale is told it no longer applies, and never queued again', () => {
+    const { arbiter, sent, recalled, advance, item } = timeline();
+    let stale = false;
+    arbiter.submit(item('delegation-result', P2, { said: 'The window shows three tabs.', retry: true, stale: () => stale }));
+    advance(START_WAIT_MS * 2 + 20);
+    expect(sent).toHaveLength(2);
+    stale = true;
+    arbiter.personSpeech();
+    advance(START_WAIT_MS * 3);
+    expect(sent).toHaveLength(2);
+    expect(recalled).toEqual(['The window shows three tabs.']);
   });
 });
