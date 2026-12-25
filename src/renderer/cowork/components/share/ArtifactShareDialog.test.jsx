@@ -78,11 +78,16 @@ describe('ArtifactShareDialog', () => {
       await user.keyboard('{Escape}');
       return listed;
     };
-    const shared = { accessEmails: ['eve@partner.com'], roles: { 'team:t-design': 'commenter', 'email:eve@partner.com': 'viewer' } };
+    const shared = {
+      accessEmails: ['eve@partner.com'], orgAllowed: true,
+      roles: { org: 'viewer', 'team:t-design': 'commenter', 'email:eve@partner.com': 'viewer' },
+    };
     const { rerender } = render(<ArtifactShareDialog pub={controller(shared)} title="Weather" onClose={vi.fn()} />);
     expect(await options('Design team')).toEqual(['Viewer', 'Commenter']);
+    expect(await options('Anyone at MindsDB')).toEqual(['Viewer', 'Commenter']);
     rerender(<ArtifactShareDialog pub={controller({ ...shared, editorOffered: true })} title="Weather" onClose={vi.fn()} />);
     expect(await options('Design team')).toEqual(['Viewer', 'Commenter', 'Editor']);
+    expect(await options('Anyone at MindsDB')).toEqual(['Viewer', 'Commenter', 'Editor']);
     expect(await options('eve@partner.com')).toEqual(['Viewer', 'Commenter']);
   });
 
