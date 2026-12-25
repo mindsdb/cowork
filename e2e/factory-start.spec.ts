@@ -395,11 +395,11 @@ test("a coordinator's message shows Copy on hover in Cowork's own row, with noth
   await expect(actions).toHaveCSS('opacity', '1');
   const after = await box(list);
   expect(after.height).toBe(before.height);
-  /* 4px under the text, 28px tall. */
+  /* 4px under the text, as tall as the design system's 24px quiet icon buttons. */
   const row = await box(replies.first().locator('.turn-actions'));
   const text = await box(replies.first().locator('p').last());
   expect(row.y - text.y - text.height).toBeCloseTo(4, 0);
-  expect(row.height).toBe(28);
+  expect(row.height).toBe(24);
   await shot('coordinator-copy', list);
 });
 
