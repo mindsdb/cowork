@@ -87,6 +87,12 @@ const allLost = (kept, lost) => (!kept || !lost ? lost || kept
 /** The server failed, or took too long to answer: the edit may have landed or not. */
 const outcomeUnknown = (e) => e?.code === 'timeout' || (typeof e?.status === 'number' && e.status >= 500);
 
+/** What the person may do in a doc edited together. A server from before editors says nothing of
+ * the agent: the doc's own answer stands. */
+const rightsIn = ({ canEdit, canAskAgent }) => ({
+  canEditDoc: canEdit, ...(canAskAgent !== undefined && { canAddressWithAgent: canAskAgent }),
+});
+
 /** The server's copy with the edits still waiting replayed on it. */
 const withQueue = (r) => r.queue.reduce((d, item) => applyLocal(d, item.ops, { tab: item.tab }) || d, r.base);
 
@@ -132,7 +138,8 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
       // The read and the stream start together, so a newer copy from the
       // stream can land before this answer.
       if (!r.base || res.doc.rev >= r.base.rev) r.base = res.doc;
-      setCapabilities(res.capabilities || null);
+      // A read that comes after the doc was joined knows nothing of an editor's rights.
+      setCapabilities(r.session ? { ...res.capabilities, ...rightsIn(r.session.snapshot()) } : res.capabilities || null);
       setCard(res.card || null);
       r.hasCard = !!res.card;
       setError(null);
@@ -355,8 +362,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
       const now = session.snapshot();
       setDoc(now.doc);
       setSaving(now.saving);
-      // A server from before editors says nothing of the agent: the doc's own answer stands.
-      const rights = { canEditDoc: now.canEdit, ...(now.canAskAgent !== undefined && { canAddressWithAgent: now.canAskAgent }) };
+      const rights = rightsIn(now);
       setCapabilities((cur) => (Object.entries(rights).every(([k, v]) => cur?.[k] === v) ? cur : { ...cur, ...rights }));
       setWriteError((cur) => {
         if (!now.offline) return null;
