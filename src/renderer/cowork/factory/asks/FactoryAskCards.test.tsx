@@ -346,6 +346,22 @@ describe('Factory ask cards', () => {
     expect(button).toBeDisabled();
   });
 
+  /* The sidecar opens this ask from the agent list's poll when the agent's
+     screen shows a permission dialog no hook reported: no grant, only its
+     Terminal answers, and nothing sent. */
+  it("offers Open Terminal alone on a Claude Code permission the agent's screen showed, as a card and as a row", async () => {
+    const shown: FactoryAsk = { ...base, harness: 'claude_code', source: 'agent_view', grant: null, answerable_in: ['tab'], sent_at: null,
+      summary: 'Permission: Claude Docs — Create doc, tab, or comment' };
+    const view = render(list([shown]));
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+    for (const name of ['Allow once', 'Deny']) expect(screen.queryByRole('button', { name })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+    view.rerender(<FactoryAskCards layout="rows" asks={[shown]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
   it('shows the refusal in every card frame and keeps terminal, sent and closed cards inert', () => {
     const refused = { ...base, kind: 'plan_review' as const, refused_at: base.opened_at };
     const frame = () => list([refused]);

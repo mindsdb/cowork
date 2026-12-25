@@ -319,6 +319,13 @@
   margin-top: 2px;
 }
 
+.factory-start__refusal-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .factory-start__refusal + .factory-start__picks-failed {
   margin-top: 8px;
 }

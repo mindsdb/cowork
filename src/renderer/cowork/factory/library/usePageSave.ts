@@ -96,6 +96,11 @@ export interface UsePageSave {
      so a noteChange() right after already writes them. */
   rebase(baseVersion: number, body?: string, file?: DraftFile): void;
   clearRace(): void;
+  /* The stored body of `baseVersion`, when the window holds it: the text the
+     tray quotes. The snapshot's own, so a render that reads both agrees. */
+  stored: StoredBody | null;
+  /* The same, as of now, for a caller that just awaited a save. */
+  storedNow(): StoredBody | null;
   /* Closes the saver now, as the editor's close does: an unsaved draft goes
      out as a closing save, which settledPageSaves() waits for. Answers what
      that save left. The editor's own close afterwards answers the same save. */
@@ -188,6 +193,7 @@ interface SaveSnapshot {
   ownVersions: ReadonlySet<number>;
   race: PageSaveRace | null;
   draftFailure: PageDraftWriteFailure | null;
+  stored: StoredBody | null;
 }
 
 /* A post whose answer never came back: what it sent, its id among them, and
@@ -272,7 +278,9 @@ class PageSaver {
     this.base = baseVersion;
     this.baseBody = baseBody === null ? null : { version: baseVersion, body: baseBody };
     this.settings = settings;
-    this.snapshot = { state: { kind: 'clean' }, baseVersion, ownVersions: this.own, race: null, draftFailure: null };
+    this.snapshot = {
+      state: { kind: 'clean' }, baseVersion, ownVersions: this.own, race: null, draftFailure: null, stored: this.baseBody,
+    };
   }
 
   configure(settings: SaverSettings): void {
@@ -285,6 +293,8 @@ class PageSaver {
   };
 
   getSnapshot = (): SaveSnapshot => this.snapshot;
+
+  storedNow = (): StoredBody | null => this.baseBody;
 
   open(): void {
     this.closed = false;
@@ -563,9 +573,9 @@ class PageSaver {
     const state = this.stateNow();
     const shown = this.snapshot;
     if (sameState(shown.state, state) && shown.baseVersion === this.base && shown.ownVersions === this.own
-      && shown.race === this.race && shown.draftFailure === this.draftFailure) return;
+      && shown.race === this.race && shown.draftFailure === this.draftFailure && shown.stored === this.baseBody) return;
     this.snapshot = {
-      state, baseVersion: this.base, ownVersions: this.own, race: this.race, draftFailure: this.draftFailure,
+      state, baseVersion: this.base, ownVersions: this.own, race: this.race, draftFailure: this.draftFailure, stored: this.baseBody,
     };
     for (const listener of this.listeners) listener();
   }
@@ -603,6 +613,7 @@ export function usePageSave({
     retry: saver.retry,
     rebase: saver.rebase,
     clearRace: saver.clearRace,
+    storedNow: saver.storedNow,
     close: saver.close,
   };
 }

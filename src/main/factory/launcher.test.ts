@@ -6919,6 +6919,7 @@ describe('the running Claude Code processes the agent list follows', () => {
     const listed = {
       sessionId: SESSION, launchSeq: 41, pid: 4242, spawnedAt: expect.any(Number), claudePath: '/opt/claude/bin/claude',
       env: { ...TAB_ENV, TERM: 'xterm-256color', COLORTERM: 'truecolor', COWORK_SESSION_FOLDER: `${ACCOUNT_HOME}/factory/sessions/${SESSION}` },
+      readScreen: expect.any(Function),
     };
     expect(launcher.claudeProcesses()).toEqual([listed]);
     await launcher.setVisible(SESSION, false);
@@ -6931,6 +6932,20 @@ describe('the running Claude Code processes the agent list follows', () => {
     expect(changed).toHaveBeenCalledTimes(2);
     expect(launcher.claudeProcesses()).toEqual([]);
     expect(launcher.cliRunning()).toBe(false);
+  });
+
+  it("reads its own tab's screen from that tab's pty host, and no screen once the tab exits", async () => {
+    const h = harness({ preflight: WITH_TAB_ENV });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.launch('ask_1');
+    const [listed] = launcher.claudeProcesses();
+    const screen: ScreenSnapshot = { cols: 40, rows: [[{ text: ' Do you want to proceed?', dim: false }]] };
+    h.hosts[0].screen = screen;
+    await expect(listed.readScreen()).resolves.toEqual({ kind: 'read', screen });
+    expect(h.hosts[0].screenReads).toBe(1);
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await expect(listed.readScreen()).resolves.toEqual({ kind: 'unread', reason: 'host_gone' });
+    expect(h.hosts[0].screenReads).toBe(1);
   });
 
   it('takes the spawn time from the pty host\u2019s started message, and a new launch of the session takes its own', async () => {

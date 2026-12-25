@@ -7,6 +7,8 @@ import {
   TRAY_OPEN_STATES,
   type SessionState,
   type TrayAnchor,
+  type TrayNote,
+  type TraySentPassage,
   type TraySendRow,
   type TraySendState,
   type TrayWriter,
@@ -97,6 +99,28 @@ export function placeNote(anchor: TrayAnchor, rendered: RenderedText): TrayPlace
     ...found, passage: rendered.text.slice(found.start, found.end), before: before.words, after: after.words,
     cutBefore: before.cut, cutAfter: after.cut,
   };
+}
+
+/* Where a passage a send carried is on the page now. A note may move before
+   it is sent, so among identical quotes it takes the one nearest the line
+   the writer received. */
+export function placeSent(passage: Pick<TraySentPassage, 'anchor' | 'line' | 'resolved_version'>, rendered: RenderedText) {
+  return resolveAnchor({ ...passage.anchor, block_line: passage.line, version: passage.resolved_version }, rendered);
+}
+
+/* Every note's and every sent passage's place on one version's text, as the
+   tray's send reads them. */
+export function placeTray(pageId: string, version: number, rendered: RenderedText,
+  notes: readonly TrayNote[], sends: readonly TraySendRow[]): TrayPlacements {
+  const sent = new Map<string, number>();
+  for (const send of sends) {
+    if (send.state === 'returned' || send.page_id !== pageId) continue;
+    for (const passage of send.passages ?? []) {
+      const placed = passage.anchor.page_id === pageId ? placeSent(passage, rendered) : null;
+      if (placed && 'start' in placed) sent.set(passage.note_id, placed.line);
+    }
+  }
+  return { pageId, version, byNote: new Map(notes.map(note => [note.note_id, placeNote(note.anchor, rendered)])), sent };
 }
 
 /* The words a row shows around its quote. A passage the reader found keeps

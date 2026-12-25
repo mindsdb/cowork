@@ -3,8 +3,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { flushSync } from 'react-dom';
 import { diagnostic } from '../../../../shared/diagnostics';
 import {
-  firstAgentFor, isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_ITEM_MODES, WORK_KINDS,
-  type FactoryStartPick, type FactoryStartRequest, type StartHarness, type StartOwnPicks, type WorkItemMode, type WorkKind,
+  firstAgentFor, isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, TICKET_REF_RESULTS, WORK_ITEM_MODES, WORK_KINDS,
+  type FactoryStartPick, type FactoryStartRequest, type StartHarness, type StartOwnPicks, type UnlinkedTicket, type WorkItemMode, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -27,7 +27,7 @@ import { samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStar
 import { noteModePick, useStartPrefill } from './useStartPrefill';
 import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useFactoryAccount';
 import { SignInLine } from '../account/FactorySignIn';
-import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartModeChanged, startRequestBody, StartRequestError } from './startRequest';
+import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartModeChanged, startRequestBody, StartRequestError, StartTicketsUnlinked } from './startRequest';
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, StartPicks, startEffortLevels, supportedStartPick, useOpeningPick, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
@@ -387,6 +387,15 @@ function StartDraftForm({
   /* A Fix my PR the sidecar refused for its PR, with the draft it refused:
      the line shows, and Create stays off, until the text, kind or Project changes. */
   const [prRefusal, setPrRefusal] = useState<{ message: string; text: string; kind: WorkKind | null; projectId: string } | null>(null);
+  /* The ticket ids the sidecar couldn't link, with the draft it refused: the
+     lines show, and the next Create names the ids as `shown_ticket_refs`,
+     only while the text and the Project are still those. Create stays on. */
+  const [unlinked, setUnlinked] = useState<{ tickets: readonly UnlinkedTicket[]; text: string; projectId: string } | null>(null);
+  const unlinkedIn = (box: StartDraft) => (unlinked && unlinked.text === box.text
+    && unlinked.projectId === (box.projectId ?? initialProjectId) ? unlinked.tickets : []);
+  /* The control that held focus at the click of a Create refused for its
+     ticket ids. The click turned it off, so focus fell to the page's body. */
+  const refocus = useRef<HTMLElement | null>(null);
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
   const projectLabel = project ? project.display_name || project.name : '';
   const claude = factoryLaunch.supportsHostedClaude();
@@ -457,6 +466,7 @@ function StartDraftForm({
   }
   function resetDraft(projectId: string | null) {
     setError('');
+    setUnlinked(null);
     images.dropUploads();
     save(freshDraft(projectId));
     setGeneration(value => value + 1);
@@ -583,6 +593,7 @@ function StartDraftForm({
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
     if (!projectId || (!latest.request && !draftOpening)) return;
+    const focused = document.activeElement;
     creating.current = true;
     setBusy(true);
     setError('');
@@ -596,6 +607,7 @@ function StartDraftForm({
       ...startRequestBody({
         projectId, text: latest.text, kind: latest.kind, pick: shownPick, opening: draftOpening, memoryLevel: null,
         updatePageId: latest.updatePageId, ownPicks: ownPicks.harness || ownPicks.effort ? ownPicks : undefined,
+        shownTicketRefs: unlinkedIn(latest).map(ticket => ticket.ref),
       }),
       ...(latest.mode ? { mode: latest.mode } : { shown_mode: shownMode }),
     };
@@ -623,13 +635,17 @@ function StartDraftForm({
          before it makes the work item, so that refusal says the request made
          nothing even on a replay: the draft drops it, the box reads the
          project's mode again, and the next click sends a new request with
-         the mode the pill shows then. */
-      if ((!replay || cause instanceof StartModeChanged) && cause instanceof StartCreateRefused) {
+         the mode the pill shows then. It checks the ticket ids only before
+         that too, so their refusal releases a replay the same way. */
+      if ((!replay || cause instanceof StartModeChanged || cause instanceof StartTicketsUnlinked) && cause instanceof StartCreateRefused) {
         save({ ...latest, request: null, ...(isOneOf(UPDATE_PAGE_REFUSALS, cause.refusal) && { updatePageId: undefined }) });
       }
       if (cause instanceof StartModeChanged) noteModePick(request.project_id);
       if (cause instanceof PrFixRefused) {
         setPrRefusal({ message: cause.message, text: request.text, kind: request.work_kind, projectId: request.project_id });
+      } else if (cause instanceof StartTicketsUnlinked) {
+        setUnlinked({ tickets: cause.tickets, text: request.text, projectId: request.project_id });
+        refocus.current = focused instanceof HTMLElement ? focused : null;
       } else setError(cause instanceof StartRequestError ? cause.message : t('startBox.createFailed'));
     } finally {
       creating.current = false;
@@ -646,6 +662,19 @@ function StartDraftForm({
      clone or an agent's sign-in: the first agent's card reads those. */
   const canCreate = !busy && !switching && !signedOut && !images.saving && !prRefused && Boolean(project && draft.text.trim())
     && (draft.request !== null || (draftOpening !== null && !modeUnread));
+  /* Focus goes back once the control is on again, so a second ⌘↵ needs no
+     pointer. Create turns on only after the box reads its picks again. Focus
+     the user moved meanwhile stays. */
+  useLayoutEffect(() => {
+    const control = refocus.current;
+    if (!control || busy) return;
+    const fell = document.activeElement === null || document.activeElement === document.body;
+    if (fell && control.isConnected && control.matches(':disabled')) return;
+    refocus.current = null;
+    if (fell) control.focus();
+  }, [busy, canCreate]);
+  const unlinkedTickets = unlinkedIn(draft);
+  const unlinkedId = useId();
   /* While a request waits for its answer, the box shows what it sent. */
   const frozen = busy || draft.request !== null;
   /* Why Create is off, when the user can fix it here. The box never asks for
@@ -693,10 +722,11 @@ function StartDraftForm({
       <ComposerFrame key={generation} className="factory-start__frame factory-start__frame--box p-3">
         <fieldset className="m-0 min-w-0 border-0 p-0" disabled={frozen}>
           <textarea ref={description} className="factory-start__text"
-            aria-label={t('startBox.description')} aria-describedby={offReason ? offReasonId : undefined} placeholder={t('startBox.placeholder')} value={draft.text}
+            aria-label={t('startBox.description')} aria-describedby={[offReason && offReasonId, unlinkedTickets.length > 0 && unlinkedId].filter(Boolean).join(' ') || undefined} placeholder={t('startBox.placeholder')} value={draft.text}
             onChange={event => edit({ text: event.target.value })}
             onPaste={images.onPaste} onDragOver={images.onDragOver} onDrop={images.onDrop} />
-          {!draft.request && project && onOpenConnectors && onOpenProjectConnections && hasLinearIssueLink(draft.text) &&
+          {!draft.request && project && onOpenConnectors && onOpenProjectConnections
+            && (hasLinearIssueLink(draft.text) || unlinkedTickets.some(ticket => ticket.result === 'could_not_check')) &&
             <LinearConnectionNotice key={project.id} projectId={project.id} inventory={connectors}
               onConnect={onOpenConnectors} onSelect={() => onOpenProjectConnections(project)} />}
         </fieldset>
@@ -766,6 +796,14 @@ function StartDraftForm({
         : offReason && offReason !== savingWords && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
       {prRefused && <div role="alert" className="factory-start__refusal">
         <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
+      </div>}
+      {unlinkedTickets.length > 0 && <div id={unlinkedId} role="alert" className="factory-start__refusal">
+        <X size={14} aria-hidden="true" />
+        <div className="factory-start__refusal-lines">
+          {TICKET_REF_RESULTS.flatMap(result => unlinkedTickets.filter(ticket => ticket.result === result))
+            .map(({ ref, result }) => <span key={ref}>{t('startBox.unlinkedTickets.' + result, { ref })}</span>)}
+          <span>{t('startBox.unlinkedTickets.createAgain', { count: unlinkedTickets.length })}</span>
+        </div>
       </div>}
       {/* A failed read shows only while Create waits on it: with no opening, or
           with the kind's mode unread. While Cowork's service doesn't answer,

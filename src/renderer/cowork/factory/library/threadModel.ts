@@ -29,8 +29,9 @@ export type ThreadWriteResult = 'accepted' | 'rejected' | 'unknown';
 /* A reply to a coordinator that isn't running sent nothing: its start
    didn't go (`not_started`), the started coordinator didn't show in time
    (`starting`), or a Replace card past its offer holds sends to it
-   (`replacing`). */
-export type ReplyResult = ThreadWriteResult | 'returned' | 'not_started' | 'starting' | 'replacing';
+   (`replacing`). `page_newer` and `page_unsaved`: an open edit of the page
+   kept the reply back, since its words aren't in a stored version. */
+export type ReplyResult = ThreadWriteResult | 'page_newer' | 'page_unsaved' | 'returned' | 'not_started' | 'starting' | 'replacing';
 
 export function limitThreadText(value: string): string {
   return value.slice(0, codePointsAfter(value, 0, TRAY_NOTE_MAX_CHARS));

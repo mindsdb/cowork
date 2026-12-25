@@ -70,6 +70,30 @@ it('keeps the typed draft across a refreshed snapshot and cancels back to the la
   expect(screen.getByRole('heading', { name: 'Rename from another window' })).toBeVisible();
 });
 
+/* A source's title can arrive while the field is open. */
+it('sends nothing for an untouched field after the title changed underneath', async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<WorkItemTitle item={workItem(12, { title: 'Fix ENG-1234' })} />);
+  await user.click(screen.getByRole('button', { name: 'Fix ENG-1234' }));
+  rerender(<WorkItemTitle item={workItem(12, { title: 'Login fails on Safari' })} />);
+  expect(screen.getByRole('textbox')).toHaveValue('Fix ENG-1234');
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('button', { name: 'Login fails on Safari' })).toHaveFocus();
+  expect(patchWorkItem).not.toHaveBeenCalled();
+});
+
+it.each(['Fix the login', 'Login fails on Safari'])('saves an edited draft after the title changed underneath, even one that equals the new title (%s)', async (typed) => {
+  const user = userEvent.setup();
+  vi.mocked(patchWorkItem).mockResolvedValue(answeredWorkItem(12, { title: typed }));
+  const { rerender } = render(<WorkItemTitle item={workItem(12, { title: 'Fix ENG-1234' })} />);
+  await user.click(screen.getByRole('button', { name: 'Fix ENG-1234' }));
+  await user.clear(screen.getByRole('textbox'));
+  await user.type(screen.getByRole('textbox'), typed);
+  rerender(<WorkItemTitle item={workItem(12, { title: 'Login fails on Safari' })} />);
+  await user.keyboard('{Enter}');
+  expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(12), { title: typed });
+});
+
 it("draws its actions at the row's end, keeps them and the meta beside the field, and opens the field from its handle", async () => {
   const handle = createRef<WorkItemTitleHandle>();
   render(<WorkItemTitle ref={handle} item={workItem(12, { title: 'Fix import' })} meta={<span>NW-1</span>}

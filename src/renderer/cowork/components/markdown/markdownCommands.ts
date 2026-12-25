@@ -193,48 +193,77 @@ function toggleFence(state: EditorState, range: SelectionRange): { changes: Chan
   return { changes, range: rangeLike(range, set.mapPos(range.from, 1), set.mapPos(range.to, -1)) };
 }
 
+/* Where the marks that a press would take off sit: just inside the selection
+   or just outside it. Null when a press adds marks instead. An underscore
+   with a letter or digit beyond it is part of a word, as in snake_case, so
+   it never counts as a mark. Italic also takes off the stars that others
+   write it with. */
+function wrapAround(state: EditorState, { from, to }: SelectionRange, mark: string): 'inside' | 'outside' | null {
+  const size = mark.length;
+  /* Whether marks that end at `open` and start at `close` delimit the text
+     between them, rather than sit inside a word. */
+  const delimits = (open: number, close: number) =>
+    mark !== '_' || !(isWordCharacterAt(state, open - 1) || isWordCharacterAt(state, close));
+  const inside = to - from >= 2 * size && state.sliceDoc(from, from + size) === mark && state.sliceDoc(to - size, to) === mark;
+  if (inside && delimits(from, to)) return 'inside';
+  const outside = state.sliceDoc(from - size, from) === mark && state.sliceDoc(to, to + size) === mark;
+  if (outside && delimits(from - size, to + size)) return 'outside';
+  return mark === '_' && from < to ? starsAround(state, from, to) : null;
+}
+
+/* The same for italics written with a star. Stars side by side are one run:
+   two are bold, and one or three hold an italic. An escaped star, and a star
+   beside a space as in 2 * 3, mark nothing. */
+function starsAround(state: EditorState, from: number, to: number): 'inside' | 'outside' | null {
+  const text = state.sliceDoc(from, to);
+  const before = state.sliceDoc(state.doc.lineAt(from).from, from);
+  const after = state.sliceDoc(to, state.doc.lineAt(to).to);
+  const openIn = /^\**/.exec(text)![0].length;
+  const closeIn = /\**$/.exec(text)![0].length;
+  const openOut = /\**$/.exec(before)![0].length;
+  const closeOut = /^\**/.exec(after)![0].length;
+  const words = text.slice(openIn, text.length - closeIn);
+  if (words === '' || words !== words.trim() || before.charAt(before.length - openOut - 1) === '\\' || words.endsWith('\\')) return null;
+  if ((openIn + openOut) % 2 === 0 || (closeIn + closeOut) % 2 === 0) return null;
+  if (openIn > 0 && closeIn > 0) return 'inside';
+  return openOut > 0 && closeOut > 0 ? 'outside' : null;
+}
+
 /* Bold, Italic and Code: wraps the selection in `mark`, and the same press
    unwraps it, whether the marks sit just inside the selection or just
    outside it. The words stay selected. Spaces and line breaks at the
    selection's edges stay outside the marks. With nothing selected, a pair
    of marks goes in with the caret between them, and a second press takes
-   the empty pair out again. An underscore with a letter or digit beyond it
-   is part of a word, as in snake_case, so it never unwraps. */
+   the empty pair out again. */
 function toggleWrap(mark: string): StateCommand {
   return ({ state, dispatch }) => {
     if (state.readOnly) return false;
     const size = mark.length;
-    /* Whether marks that end at `open` and start at `close` delimit the text
-       between them, rather than sit inside a word. */
-    const delimits = (open: number, close: number) =>
-      mark !== '_' || !(isWordCharacterAt(state, open - 1) || isWordCharacterAt(state, close));
     return run(state, dispatch, state.changeByRange(range => {
       const { from, to } = range;
-      /* Joined with "\n", so each line break counts one, as a position does,
-         whatever the file's own line break. */
-      const text = state.doc.sliceString(from, to);
       if (mark === '`' && touchedLines(state, range).length > 1) return toggleFence(state, range);
-      const before = state.sliceDoc(from - size, from);
-      const after = state.sliceDoc(to, to + size);
-      const marksOutside = before === mark && after === mark && delimits(from - size, to + size);
+      const wrap = wrapAround(state, range, mark);
       if (range.empty) {
-        if (marksOutside) {
+        if (wrap) {
           return { changes: { from: from - size, to: to + size }, range: EditorSelection.cursor(from - size) };
         }
         return { changes: { from, insert: mark + mark }, range: EditorSelection.cursor(from + size) };
       }
-      if (text.length >= 2 * size && text.startsWith(mark) && text.endsWith(mark) && delimits(from, to)) {
+      if (wrap === 'inside') {
         return {
           changes: [{ from, to: from + size }, { from: to - size, to }],
           range: rangeLike(range, from, to - 2 * size),
         };
       }
-      if (marksOutside) {
+      if (wrap === 'outside') {
         return {
           changes: [{ from: from - size, to: from }, { from: to, to: to + size }],
           range: rangeLike(range, from - size, to - size),
         };
       }
+      /* Joined with "\n", so each line break counts one, as a position does,
+         whatever the file's own line break. */
+      const text = state.doc.sliceString(from, to);
       const start = from + (text.length - text.trimStart().length);
       const end = to - (text.length - text.trimEnd().length);
       if (start >= end) return { changes: { from: to, insert: mark + mark }, range: EditorSelection.cursor(to + size) };
@@ -391,6 +420,69 @@ export const FORMAT_COMMANDS: Readonly<Record<MarkdownFormat, StateCommand>> = {
   numberedList: toggleNumberedList,
   taskList: toggleTaskList,
 };
+
+/* ---------- What the selection holds ---------- */
+
+const WRAP_MARKS = { bold: '**', italic: '_', code: '`' } as const;
+
+/* The lines a range formats: those it touches, less the blank ones among several. */
+function formattedLines(state: EditorState, range: SelectionRange): Line[] {
+  const touched = touchedLines(state, range);
+  return touched.length > 1 ? touched.filter(line => !BLANK.test(line.text)) : touched;
+}
+
+/* Whether a press of Bold, Italic, Code or Bulleted list would take the
+   format off the whole selection, which the toolbar draws as pressed. A
+   selection that is bold only in part reads as not bold, since the press
+   adds marks. Link always adds one. */
+export function holdsFormat(state: EditorState, format: 'bold' | 'italic' | 'code' | 'bulletedList'): boolean {
+  if (format === 'bulletedList') return textStyle(state) === 'bulletedList';
+  return state.selection.ranges.every(range =>
+    !range.empty && !(format === 'code' && touchedLines(state, range).length > 1)
+      && wrapAround(state, range, WRAP_MARKS[format]) !== null);
+}
+
+/* The style of the selection's lines, as the toolbar's Text menu names it. */
+export const TEXT_STYLES = ['text', 'heading', 'numberedList', 'taskList', 'quote'] as const;
+export type TextStyle = typeof TEXT_STYLES[number];
+
+function lineStyle(text: string): TextStyle | 'bulletedList' {
+  const shape = parseLine(text);
+  if (hasLineFormat(shape, text, 'quote')) return 'quote';
+  if (shape.marker) return shape.marker.task !== '' ? 'taskList' : shape.marker.kind === 'ordered' ? 'numberedList' : 'bulletedList';
+  return HEADING_MARK.test(shape.body) ? 'heading' : 'text';
+}
+
+/* The one style every line of the selection has, or null for a mix. */
+export function textStyle(state: EditorState): TextStyle | 'bulletedList' | null {
+  const styles = new Set(state.selection.ranges.flatMap(range => formattedLines(state, range).map(line => lineStyle(line.text))));
+  return styles.size === 1 ? [...styles][0] : null;
+}
+
+/* Text: each line loses its quote marks, its list mark and its heading
+   mark, and keeps its indent. */
+const clearLineFormats: StateCommand = ({ state, dispatch }) => {
+  if (state.readOnly) return false;
+  const changes = new Map<number, ChangeSpec>();
+  for (const line of state.selection.ranges.flatMap(range => formattedLines(state, range))) {
+    const { lead, marker, body } = parseLine(line.text);
+    const indent = /^[ \t]*/.exec(line.text)?.[0].length ?? 0;
+    const marks = lead.length + (marker ? marker.raw.length + marker.task.length : 0);
+    const content = marks + (HEADING_MARK.exec(body)?.[0].length ?? 0);
+    if (content > indent) changes.set(line.number, { from: line.from + indent, to: line.from + content });
+  }
+  if (changes.size === 0) return false;
+  return run(state, dispatch, { changes: [...changes.values()] });
+};
+
+/* Gives the selection's lines one style. A pick of the style they all have
+   changes nothing, where the format's own button would take it off. */
+export function setTextStyle(style: TextStyle): StateCommand {
+  return target => {
+    if (textStyle(target.state) === style) return false;
+    return (style === 'text' ? clearLineFormats : FORMAT_COMMANDS[style])(target);
+  };
+}
 
 /* The letter each format key takes with Cmd, or Ctrl off macOS. Factory's
    window key handler leaves these chords to the editor's text. */

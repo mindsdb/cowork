@@ -83,7 +83,7 @@ Connect GitHub before you try the sample. When you have exactly one GitHub accou
 
 ![The Connect form, with Authorize with GitHub marked 1](images/04b-authorize-github.png)
 
-With GitHub connected, an agent can push a branch and open a draft pull request, each time only after you click **Allow once**. With Linear connected, you can paste a Linear issue's link in New work item, and an agent can make tickets, each after you approve it.
+With GitHub connected, an agent can push a branch and open a draft pull request, each time only after you click **Allow once**. With Linear connected, you can paste a Linear issue's link in New work item, or type the bare id of a ticket in the project's team, such as ENG-123. The work item links the ticket and takes its title, and a title Cowork can't read right away fills in later. If you rename the work item, your name stays. If Cowork can't find or check an id, the box says so and makes nothing, and a second click on **Create** makes the work item without that link. An agent can also make tickets, each after you approve it.
 
 **If GitHub refuses the connection.** GitHub can refuse Cowork's GitHub connection, for example when your organization hasn't approved it, or when your account can't write to the repository. The draft PR ask then ends with "No PR opened:" and the reason, such as "the … organization on GitHub hasn't let this project's GitHub connection in". A Claude Code or Codex agent then does the same work with your own tools in its terminal. It asks to run `git push`, then `gh pr create --draft`, and each command waits for your **Allow once**. Sign in to `gh` with `gh auth login` before you start. A pull request opened this way doesn't show on the work item, so the agent gives you its link. An owner of the organization can approve the connection on GitHub, which fixes it for good.
 
@@ -152,7 +152,7 @@ Only members of the mindsdb organization on GitHub can push to the sample. For a
 
 Review doesn't ask anyone on GitHub to review the pull request, so ask your reviewers yourself. When Review signs off, the work item's page reads "Review is signed off. Close the work item when you're ready." Click **Close** when you're done with it.
 
-To comment on a Library page, select some text, and press n or click **Note** in the bar that shows over the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, under **Comments and notes**. The tray's **Send to** button sends them to the agent that wrote the page, either to discuss them or to make a new work item from them. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
+To comment on a Library page, select some text, in Read or in Edit, and press ⌘⇧N or click **Note** in the bar that shows at the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, under **Comments and notes**. The tray's **Send to** button sends them to the agent that wrote the page, either to discuss them or to make a new work item from them. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
 
 ![A Library page with a line selected, with the Note button marked 1](images/11-library-note.png)
 

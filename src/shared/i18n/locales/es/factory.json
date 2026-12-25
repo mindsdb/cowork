@@ -286,6 +286,11 @@
       "pr_head_in_fork": "La rama de este PR está en un fork. Corregir mi PR solo hace push a una rama del repositorio de {project}.",
       "pr_not_yours": "Este PR es de otra persona: usa Revisión de PR."
     },
+    "unlinkedTickets": {
+      "not_found": "No se encontró {ref} en el equipo de Linear de este proyecto.",
+      "could_not_check": "Cowork no pudo comprobar {ref}.",
+      "createAgain": "{count, plural, one {Vuelve a hacer clic en Crear para continuar sin vincularlo.} other {Vuelve a hacer clic en Crear para continuar sin vincularlos.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "No se puede guardar la nota de este pendiente: el archivo de la página es un enlace simbólico.",
       "page_file_unreadable": "No se puede guardar la nota de este pendiente: Cowork no puede leer el archivo de la página.",
@@ -1535,7 +1540,7 @@
     "sentTab": "Enviados",
     "countLine": "{count, plural, one {# nota en esta página} other {# notas en esta página}}",
     "emptyTitle": "Aún no hay notas.",
-    "emptyBody": "Selecciona texto en la página y pulsa h para resaltar o n para añadir una nota.",
+    "emptyBody": "Selecciona texto en la página y pulsa {highlight} para resaltar o {note} para añadir una nota.",
     "loading": "Cargando tus notas…",
     "loadError": "No se han podido cargar tus notas.",
     "retry": "Reintentar",
@@ -1557,7 +1562,10 @@
       "takeBack": "No se han podido devolver las notas a la bandeja.",
       "coordinator": "El coordinador no se inició, así que tus notas se quedan en la bandeja. Abre la página del coordinador para iniciarlo.",
       "coordinatorStarting": "El coordinador aún se está iniciando, así que tus notas se quedan en la bandeja. Vuelve a enviar cuando esté listo.",
-      "coordinatorReplacing": "El coordinador se está reemplazando, así que tus notas se quedan en la bandeja. Termina el reemplazo en la página del coordinador y vuelve a enviar."
+      "coordinatorReplacing": "El coordinador se está reemplazando, así que tus notas se quedan en la bandeja. Termina el reemplazo en la página del coordinador y vuelve a enviar.",
+      "pageNewer": "Hay una versión más reciente de esta página pendiente, así que no se envió nada. Combínala primero y vuelve a enviar.",
+      "pageUnsaved": "La página no se guardó, así que no se envió nada. Guárdala y vuelve a enviar.",
+      "wordsChanged": "Las palabras de estas notas cambiaron en la página, así que no se envió nada."
     },
     "send": "Enviar",
     "sending": "Enviando…",
@@ -1678,9 +1686,16 @@
     },
     "toolbar": {
       "label": "Selección",
+      "style": "Estilo de texto",
+      "text": "Texto",
+      "checklist": "Lista de tareas",
       "highlight": "Resaltar",
       "note": "Nota",
       "todo": "Pendiente"
+    },
+    "draft": {
+      "newer": "Hay una versión más reciente de esta página pendiente. Combínala primero y vuelve a intentarlo.",
+      "failed": "La página no se guardó, así que no se añadió nada. Inténtalo de nuevo."
     }
   },
   "sendQueue": {

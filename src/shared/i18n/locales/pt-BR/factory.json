@@ -286,6 +286,11 @@
       "pr_head_in_fork": "A branch deste PR está em um fork. Corrigir meu PR só faz push para uma branch no repositório de {project}.",
       "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
     },
+    "unlinkedTickets": {
+      "not_found": "{ref} não foi encontrado na equipe do Linear deste projeto.",
+      "could_not_check": "O Cowork não conseguiu verificar {ref}.",
+      "createAgain": "{count, plural, one {Clique em Criar novamente para continuar sem vinculá-lo.} other {Clique em Criar novamente para continuar sem vinculá-los.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "Não é possível salvar a nota deste afazer: o arquivo da página é um link simbólico.",
       "page_file_unreadable": "Não é possível salvar a nota deste afazer: o Cowork não consegue ler o arquivo da página.",
@@ -1535,7 +1540,7 @@
     "sentTab": "Enviados",
     "countLine": "{count, plural, one {# nota nesta página} other {# notas nesta página}}",
     "emptyTitle": "Nenhuma nota ainda.",
-    "emptyBody": "Selecione um texto na página e pressione h para destacar ou n para anotar.",
+    "emptyBody": "Selecione um texto na página e pressione {highlight} para destacar ou {note} para anotar.",
     "loading": "Carregando suas notas…",
     "loadError": "Não foi possível carregar suas notas.",
     "retry": "Tentar novamente",
@@ -1557,7 +1562,10 @@
       "takeBack": "Não foi possível devolver as notas à bandeja.",
       "coordinator": "O coordenador não iniciou, então suas notas ficam na bandeja. Abra a página do coordenador para iniciá-lo.",
       "coordinatorStarting": "O coordenador ainda está iniciando, então suas notas ficam na bandeja. Envie de novo assim que ele estiver pronto.",
-      "coordinatorReplacing": "O coordenador está sendo substituído, então suas notas ficam na bandeja. Conclua a substituição na página do coordenador e envie de novo."
+      "coordinatorReplacing": "O coordenador está sendo substituído, então suas notas ficam na bandeja. Conclua a substituição na página do coordenador e envie de novo.",
+      "pageNewer": "Há uma versão mais recente desta página aguardando, então nada foi enviado. Mescle-a primeiro e envie novamente.",
+      "pageUnsaved": "A página não foi salva, então nada foi enviado. Salve-a e envie novamente.",
+      "wordsChanged": "As palavras destas notas mudaram na página, então nada foi enviado."
     },
     "send": "Enviar",
     "sending": "Enviando…",
@@ -1678,9 +1686,16 @@
     },
     "toolbar": {
       "label": "Seleção",
+      "style": "Estilo do texto",
+      "text": "Texto",
+      "checklist": "Lista de verificação",
       "highlight": "Destacar",
       "note": "Nota",
       "todo": "Afazer"
+    },
+    "draft": {
+      "newer": "Há uma versão mais recente desta página aguardando. Mescle-a primeiro e tente novamente.",
+      "failed": "A página não foi salva, então nada foi adicionado. Tente novamente."
     }
   },
   "sendQueue": {

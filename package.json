@@ -173,8 +173,12 @@
     "rehype-slug": "6.0.0",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
     "smol-toml": "^1.9.1",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.6.0",
+    "unified": "^11.0.5",
+    "vfile": "^6.0.3"
   },
   "allowScripts": {
     "keytar@7.9.0": true

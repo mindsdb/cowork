@@ -262,11 +262,14 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
   const placementKey = placementChanged ? [thread.revision, version, line].join(':') : null;
   const savePlacement = () => line === null ? actions.change(thread, 'orphan', version) : actions.move(thread, version, line);
   useEffect(() => {
-    if (!tray.connected || !current || !placementKey || lastAttempt.current === placementKey) return;
+    /* A reply may be saving the page, and names the revision it started
+       from, so a new place waits for it. */
+    if (!tray.connected || !current || busy || !placementKey || lastAttempt.current === placementKey) return;
+    if (line === null && tray.holdsOrphans) return;
     lastAttempt.current = placementKey;
     const save = line === null ? actions.change(thread, 'orphan', version) : actions.move(thread, version, line);
     void save.then(saved => { if (!saved) setFailedAttempt(placementKey); });
-  }, [actions, thread, line, version, placementKey, current, tray.connected]);
+  }, [actions, thread, line, version, placementKey, current, busy, tray.connected, tray.holdsOrphans]);
 
   async function run(action: () => Promise<boolean>, showError = true) {
     if (disabled || locked.current) return false;
@@ -389,6 +392,7 @@ export function SendThreads({ threads, drafts, tray, picking, onPick }: ThreadPi
   const { t } = useTranslation('factory');
   const rail = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
+  const { onThreadShown } = tray;
   const lastTarget = useRef<ReaderTray['threadTarget']>(null);
   const unpin = useRef<() => void>(() => undefined);
   const anchored = threads.filter(thread => thread.top !== null && !isResolved(thread))
@@ -436,7 +440,8 @@ export function SendThreads({ threads, drafts, tray, picking, onPick }: ThreadPi
     unpin.current();
     unpin.current = pinInView(card);
     card.focus({ preventScroll: true });
-  }, [tray.threadTarget, targetId, threads]);
+    onThreadShown?.();
+  }, [tray.threadTarget, targetId, threads, onThreadShown]);
   useEffect(() => () => unpin.current(), []);
   return <div className="library-thread-margin" ref={rail}>
     <div className="library-thread-stack" ref={cards}>

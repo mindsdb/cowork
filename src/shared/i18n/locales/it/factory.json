@@ -286,6 +286,11 @@
       "pr_head_in_fork": "Il branch di questa PR è in un fork. Correggi la mia PR fa push solo su un branch nel repository di {project}.",
       "pr_not_yours": "Questa PR è di qualcun altro: usa Revisione PR."
     },
+    "unlinkedTickets": {
+      "not_found": "{ref} non è stato trovato nel team Linear di questo progetto.",
+      "could_not_check": "Cowork non è riuscito a verificare {ref}.",
+      "createAgain": "{count, plural, one {Fai di nuovo clic su Crea per continuare senza collegarlo.} other {Fai di nuovo clic su Crea per continuare senza collegarli.}}"
+    },
     "todoNoteRefusals": {
       "page_file_link": "Impossibile salvare la nota di questo elemento da fare: il file della pagina è un collegamento simbolico.",
       "page_file_unreadable": "Impossibile salvare la nota di questo elemento da fare: Cowork non riesce a leggere il file della pagina.",
@@ -1535,7 +1540,7 @@
     "sentTab": "Inviati",
     "countLine": "{count, plural, one {# nota in questa pagina} other {# note in questa pagina}}",
     "emptyTitle": "Ancora nessuna nota.",
-    "emptyBody": "Seleziona del testo nella pagina, poi premi h per evidenziare o n per aggiungere una nota.",
+    "emptyBody": "Seleziona del testo nella pagina, poi premi {highlight} per evidenziare o {note} per aggiungere una nota.",
     "loading": "Caricamento delle tue note…",
     "loadError": "Impossibile caricare le tue note.",
     "retry": "Riprova",
@@ -1557,7 +1562,10 @@
       "takeBack": "Impossibile riportare le note nel vassoio.",
       "coordinator": "Il coordinatore non si è avviato, quindi le tue note restano nel vassoio. Apri la pagina del coordinatore per avviarlo.",
       "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi le tue note restano nel vassoio. Invia di nuovo appena è pronto.",
-      "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi le tue note restano nel vassoio. Completa la sostituzione nella pagina del coordinatore, poi invia di nuovo."
+      "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi le tue note restano nel vassoio. Completa la sostituzione nella pagina del coordinatore, poi invia di nuovo.",
+      "pageNewer": "È in attesa una versione più recente di questa pagina, quindi non è stato inviato nulla. Uniscila prima, poi invia di nuovo.",
+      "pageUnsaved": "La pagina non è stata salvata, quindi non è stato inviato nulla. Salvala, poi invia di nuovo.",
+      "wordsChanged": "Le parole di queste note sono cambiate nella pagina, quindi non è stato inviato nulla."
     },
     "send": "Invia",
     "sending": "Invio in corso…",
@@ -1678,9 +1686,16 @@
     },
     "toolbar": {
       "label": "Selezione",
+      "style": "Stile del testo",
+      "text": "Testo",
+      "checklist": "Lista di controllo",
       "highlight": "Evidenzia",
       "note": "Nota",
       "todo": "Da fare"
+    },
+    "draft": {
+      "newer": "È in attesa una versione più recente di questa pagina. Uniscila prima, poi riprova.",
+      "failed": "La pagina non è stata salvata, quindi non è stato aggiunto nulla. Riprova."
     }
   },
   "sendQueue": {
