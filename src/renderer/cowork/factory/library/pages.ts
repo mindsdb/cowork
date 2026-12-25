@@ -160,6 +160,12 @@ export interface PageDetail extends PageSummary {
   watcher_stopped?: WatcherStopped | null;
 }
 
+/* The file whose card the page's text shows for a link to it, by the name the
+   card reads as. Only a source page has one. */
+export function attachmentNameOf(page: Pick<PageDetail, 'kind' | 'attachment'>): string | undefined {
+  return page.kind === 'source' ? page.attachment?.name : undefined;
+}
+
 /* Who saved a page version, as the sidecar's `PageActor.kind` names it
    (cowork-server, cowork/factory/library_contracts.py). `auto` saves each
    line of a work item's Auto decision log, a page with no writer. */

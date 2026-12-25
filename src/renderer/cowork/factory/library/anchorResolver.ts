@@ -64,7 +64,7 @@ export interface ResolveOptions {
 
 /* Elements whose edges separate words, so the last word of one never fuses
    with the first word of the next. Any `[data-line]` element counts too. */
-const BLOCK_TAGS = new Set([
+export const BLOCK_TAGS: ReadonlySet<string> = new Set([
   'address', 'article', 'aside', 'blockquote', 'br', 'caption', 'dd', 'details', 'div', 'dl', 'dt',
   'figcaption', 'figure', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main',
   'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'ul',
@@ -95,8 +95,8 @@ function normalizeSpace(value: string): string {
 
 /* One word of the rendered text and where it came from: `length` code units
    at `start` in the text, read from `node`'s value at `nodeStart`. A diagram
-   block's words come from its source and an image's from its alt text, so
-   `atom` is set and `node` is that element, which a DOM range covers whole. */
+   block's words come from its source, an image's from its alt text and a file
+   card's from its file's name, so `atom` is set and `node` is that element, which a DOM range covers whole. */
 export interface RenderedSegment {
   readonly node: Node;
   readonly nodeStart: number;
@@ -121,31 +121,59 @@ export function readRenderedSegments(container: HTMLElement): { rendered: Render
   return { rendered: walkRendered(container, segments), segments };
 }
 
-function walkRendered(container: HTMLElement, segments: RenderedSegment[] | null): RenderedText {
-  const parts: string[] = [];
-  let length = 0;
-  let pendingSpace = false;
-  const blocks: RenderedBlock[] = [];
+/* Writes a page's rendered text word by word. The reader's DOM and
+   renderedSource's parse of the file both write through it, so the two hold
+   the same text: one space for each run of whitespace and each block edge,
+   and none at the text's start or end. */
+export class RenderedTextWriter {
+  private readonly parts: string[] = [];
+  private readonly blocks: RenderedBlock[] = [];
+  private length = 0;
+  private pendingSpace = false;
 
-  /* Whitespace inside `value`, before a word or at its end, separates that
-     word from the text before it. */
-  const append = (value: string, node: Node, atom: boolean) => {
+  /* Writes the words of `value`. `onWord` gets each word's place in the text,
+     its index in `value` and its length. Whitespace inside `value`, before a
+     word or at its end, separates that word from the text before it. */
+  words(value: string, onWord?: (start: number, index: number, length: number) => void) {
     let end = 0;
     for (const match of value.matchAll(WORDS)) {
       const word = match[0];
-      if (match.index > 0) pendingSpace = true;
-      if (pendingSpace && length > 0) {
-        parts.push(' ');
-        length += 1;
+      if (match.index > 0) this.pendingSpace = true;
+      if (this.pendingSpace && this.length > 0) {
+        this.parts.push(' ');
+        this.length += 1;
       }
-      pendingSpace = false;
-      segments?.push({ node, nodeStart: atom ? 0 : match.index, start: length, length: word.length, atom });
-      parts.push(word);
-      length += word.length;
+      this.pendingSpace = false;
+      onWord?.(this.length, match.index, word.length);
+      this.parts.push(word);
+      this.length += word.length;
       end = match.index + word.length;
     }
-    if (end < value.length) pendingSpace = true;
-  };
+    if (end < value.length) this.pendingSpace = true;
+  }
+
+  /* Writes a block's content between two edges, and lists its span when it
+     has a source line. */
+  block(line: number | null, content: () => void) {
+    this.pendingSpace = true;
+    const from = this.length;
+    content();
+    this.pendingSpace = true;
+    /* A block that wrote words after earlier text opened with the one space
+       that separates it from that text; its span starts after it. */
+    if (line !== null) this.blocks.push({ line, start: this.length > from && from > 0 ? from + 1 : from, end: this.length });
+  }
+
+  finish(): RenderedText {
+    return { text: this.parts.join(''), blocks: this.blocks };
+  }
+}
+
+function walkRendered(container: HTMLElement, segments: RenderedSegment[] | null): RenderedText {
+  const writer = new RenderedTextWriter();
+  const append = (value: string, node: Node, atom: boolean) => writer.words(value, (start, index, length) => {
+    segments?.push({ node, nodeStart: atom ? 0 : index, start, length, atom });
+  });
 
   const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -153,31 +181,27 @@ function walkRendered(container: HTMLElement, segments: RenderedSegment[] | null
       return;
     }
     if (!(node instanceof Element) || node.matches(SKIPPED)) return;
-    const lineAttr = node.getAttribute('data-line');
-    const isBlock = lineAttr !== null || BLOCK_TAGS.has(node.localName);
-    if (isBlock) pendingSpace = true;
-    const from = length;
     /* A diagram's source identifies the same block while it loads, as a
        picture, and with its source disclosure open. An image's alt text
        stands for it while it loads, shows, or shows as alt text with a note,
-       and its Zoom control adds no words. */
-    const diagramSource = node.getAttribute('data-mermaid-source');
-    const imageAlt = node.getAttribute('data-image-alt');
-    if (diagramSource !== null) append(diagramSource, node, true);
-    else if (imageAlt !== null) append(imageAlt, node, true);
-    else node.childNodes.forEach(walk);
-    if (!isBlock) return;
-    pendingSpace = true;
-    const line = Number(lineAttr);
-    if (lineAttr !== null && Number.isInteger(line) && line >= 1) {
-      /* A block that wrote words after earlier text opened with the one
-         space that separates it from that text; its span starts after it. */
-      blocks.push({ line, start: length > from && from > 0 ? from + 1 : from, end: length });
+       and its Zoom control adds no words. A file card reads as its file's
+       name, without its buttons, whose words follow the user's language. */
+    const atom = node.getAttribute('data-mermaid-source') ?? node.getAttribute('data-image-alt') ?? node.getAttribute('data-project-file');
+    const content = () => {
+      if (atom !== null) append(atom, node, true);
+      else node.childNodes.forEach(walk);
+    };
+    const lineAttr = node.getAttribute('data-line');
+    if (lineAttr === null && !BLOCK_TAGS.has(node.localName)) {
+      content();
+      return;
     }
+    const line = Number(lineAttr);
+    writer.block(lineAttr !== null && Number.isInteger(line) && line >= 1 ? line : null, content);
   };
 
   walk(container);
-  return { text: parts.join(''), blocks };
+  return writer.finish();
 }
 
 /* The line blockLineAt gives each offset of the text, and the offset one

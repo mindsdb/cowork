@@ -5166,6 +5166,15 @@ export interface FactoryStartRequest {
    *  START_MODE_CHANGED and makes nothing, so the box reads the mode again
    *  before a Start. A request that sends `mode` doesn't send this. */
   readonly shown_mode?: WorkItemMode;
+  /** The ticket ids of the last TICKETS_UNLINKED answer, as the New work item
+   *  box shows them, at most SHOWN_TICKET_REFS_MAX, in upper case. The box
+   *  sends it on every Create, empty on the first click. When it is empty and
+   *  the text holds a bare ticket id that links nothing, the sidecar answers
+   *  409 TICKETS_UNLINKED and makes nothing. When it names ids, the sidecar
+   *  reads every id again, links those that now resolve and makes the work
+   *  item without the rest. A request without the field, as a to-do's Start, is never refused
+   *  for one. */
+  readonly shown_ticket_refs?: readonly string[];
   /** True, as the window always sends it: the sidecar creates the work item
    *  and opens its first agent's Next agent ask with no go, with or without a
    *  coordinator, so the agent starts on the user's Start there. The sidecar
@@ -5370,6 +5379,29 @@ export const REPOSITORY_NOT_CLONED = 'repository_not_cloned';
    (`shown_mode`), when its work item would start in another mode. The body's
    `mode` names that mode. The sidecar makes nothing for it. */
 export const START_MODE_CHANGED = 'mode_changed';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
+   of a Start whose text holds bare ticket ids that link nothing, when its
+   `shown_ticket_refs` (start_box.py's FactoryStartRequest) is empty. The body's `tickets` holds each id (UnlinkedTicket). The sidecar makes
+   nothing for it. */
+export const TICKETS_UNLINKED = 'tickets_unlinked';
+
+/* Mirrored as TicketRefResult in cowork-server's cowork/factory/contract.py:
+   why a bare ticket id links nothing. Linear has no such ticket in the
+   project's team, or Cowork couldn't ask. */
+export const TICKET_REF_RESULTS = ['not_found', 'could_not_check'] as const;
+export type TicketRefResult = (typeof TICKET_REF_RESULTS)[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py: the most ids a
+   Start names in `shown_ticket_refs`. */
+export const SHOWN_TICKET_REFS_MAX = 10;
+
+/* Mirrored in cowork-server's cowork/factory/source_titles.py: a bare ticket
+   id that links nothing, and why. */
+export interface UnlinkedTicket {
+  readonly ref: string;
+  readonly result: TicketRefResult;
+}
 
 /* The depths the coordinator's suggestion names. A depth shapes Start work
    only: `lean` runs it at the lowest effort its model takes from `low` up,

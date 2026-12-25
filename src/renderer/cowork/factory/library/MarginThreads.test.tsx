@@ -337,6 +337,16 @@ describe('passage comments and replies in the Library margin', () => {
     },
   );
 
+  it('records no thread as orphaned while the user types in an edit of the page, and does once they stop', () => {
+    const api = actions();
+    const store = tray(api);
+    const { rerender } = render(reader(store));
+    rerender(reader({ ...store, holdsOrphans: true }, 'A replacement page.', 4));
+    expect(api.change).not.toHaveBeenCalled();
+    rerender(reader({ ...store, holdsOrphans: false }, 'A replacement page.', 4));
+    expect(api.change).toHaveBeenCalledExactlyOnceWith(comment, 'orphan', 4);
+  });
+
   it('does not loop after a failed orphan write and offers a manual retry', async () => {
     const api = actions();
     vi.mocked(api.change).mockResolvedValueOnce(false);
@@ -564,6 +574,7 @@ describe('thread drafts and placement on a newer head', () => {
     select(container, 'replacement');
     fireEvent.click(button('Attach here'));
     expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Comment draft');
+    await waitFor(() => expect(button('Add comment')).toBeEnabled());
     fireEvent.click(button('Add comment'));
     await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ version: 4, quote: 'replacement' }),
       'Comment draft', expect.any(String)));

@@ -137,7 +137,11 @@ import {
   type SessionState,
   COORDINATOR_RUNNING,
   REPOSITORY_NOT_CLONED,
+  SHOWN_TICKET_REFS_MAX,
   START_MODE_CHANGED,
+  TICKET_REF_RESULTS,
+  TICKETS_UNLINKED,
+  type UnlinkedTicket,
   FIRST_AGENTS,
   firstAgentFor,
   PR_FIX_REFUSALS,
@@ -2792,6 +2796,7 @@ describe('the factory launch contract with the sidecar', () => {
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
       update_page_id: 'pg_0123456789abcdef0123456789abcdef', work_item_id: '00000031-0000-4000-8000-000000000031',
       note_base_version: 3, mode: 'auto', coordinator_prepares: true, own_picks: { harness: true, model: true, effort: false },
+      shown_ticket_refs: ['ENG-99999'],
     } satisfies FactoryStartRequest;
     const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12', last_seq: 12 } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
@@ -2823,7 +2828,9 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from pydantic import TypeAdapter',
-      'from cowork.factory.contract import FACTORY_WORK_ITEMS_PATH, START_MODE_CHANGED',
+      'from cowork.factory.contract import FACTORY_WORK_ITEMS_PATH, SHOWN_TICKET_REFS_MAX, START_MODE_CHANGED, TICKETS_UNLINKED, TicketRefResult',
+      'from typing import get_args',
+      'from cowork.factory.source_titles import UnlinkedTicket',
       'from cowork.factory.events import MemoryLevel, PrefillSource',
       'from cowork.factory.kind_pick_contract import CODEX_START_EFFORTS, FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, StartPrefill',
       'from cowork.factory.work_item_contracts import WorkKind',
@@ -2859,7 +2866,8 @@ describe('the factory launch contract with the sidecar', () => {
       'del legacy["harness"], legacy["engine_permission_mode"], legacy["launch_mode"]',
       'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
-      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED]))',
+      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED,',
+      '                  [TICKETS_UNLINKED, list(get_args(TicketRefResult)), SHOWN_TICKET_REFS_MAX, UnlinkedTicket(ref="ENG-99999", result="not_found").model_dump(mode="json")]]))',
     ].join('\n')], {
       input: JSON.stringify([
         /* A window leaves `own_picks` out where the user made no pick, which the sidecar reads as null. */
@@ -2868,9 +2876,11 @@ describe('the factory launch contract with the sidecar', () => {
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
     });
-    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern, modeChanged] = JSON.parse(output);
+    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern, modeChanged, unlinked] = JSON.parse(output);
     expect(path).toBe(FACTORY_WORK_ITEMS_PATH);
     expect(modeChanged).toBe(START_MODE_CHANGED);
+    expect(unlinked).toEqual([TICKETS_UNLINKED, [...TICKET_REF_RESULTS], SHOWN_TICKET_REFS_MAX,
+      { ref: 'ENG-99999', result: 'not_found' } satisfies UnlinkedTicket]);
     expect([rowPath, prefillPath]).toEqual([FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH]);
     expect(sources.sort()).toEqual([...PREFILL_SOURCES].sort());
     expect(codexEfforts).toEqual(CODEX_START_EFFORTS);

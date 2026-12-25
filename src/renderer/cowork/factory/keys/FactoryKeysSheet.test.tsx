@@ -24,7 +24,7 @@ describe('Factory Keys', () => {
 
     const groups = [
       ['Anywhere in Factory', '⌘123 ⌘K ⌘N C ⇧C A ⌘B ?'],
-      ['On a Library page', 'h n ] ⌘↵'],
+      ['On a Library page', '⌘⇧H ⌘⇧N ⌘⇧C ] ⌘↵'],
       ['In a list', 'JK ↵ ⇧J ⌘A / E X Z esc'],
       ['Tabs', '⌘W ⌘⇧T ⌃Tab ⌃⇧Tab'],
       ['On a work item', 'F2 P D E X Z'],

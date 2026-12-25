@@ -20,7 +20,7 @@ import { ActivityView } from '../../src/renderer/cowork/factory/inbox/WorkItemAc
 import '../../src/renderer/cowork/factory/coordinator/coordinator-panel.css';
 import { HarnessMenu } from '../../src/renderer/cowork/factory/harness/HarnessMenu';
 import '../../src/renderer/cowork/factory/inbox/work-item-page.css';
-import { SelectionToolbar } from '../../src/renderer/cowork/factory/library/trayReader';
+import { SelectionToolbar } from '../../src/renderer/cowork/factory/library/SelectionToolbar';
 import { AccessChip, AttentionChip, PillsRow, PropertyChip, UltracodeChip, ViewPill } from '../../src/renderer/cowork/factory/parts';
 import { StartPicks } from '../../src/renderer/cowork/factory/start/StartPicks';
 import rawManifest from '../../src/renderer/visual-fixtures/home-gallery.manifest.json';
@@ -89,7 +89,7 @@ export function SharedParts() {
         <Button icon variant="subtle" size="sm" toggle data-active="" aria-label="Filtered"><Icon of={Info} size={16} /></Button>
       </div>
       <div data-testid="shared-toolbar" style={{ position: 'relative', height: 50 }}>
-        <SelectionToolbar at={{ top: 0, left: 22 }} picking={false} onHighlight={ignore} onNote={ignore} onComment={ignore}
+        <SelectionToolbar at={{ top: 0, bottom: 0, left: 22 }} container={null} picking={false} onLeave={ignore} onHighlight={ignore} onNote={ignore} onComment={ignore}
           onTodo={ignore} onAttach={attach} onCancel={ignore} />
       </div>
       {/* The coordinator's row (CoordinatorPanel.tsx): its picks in Cowork's composer toolbar. */}

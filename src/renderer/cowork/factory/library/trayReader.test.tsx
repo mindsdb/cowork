@@ -56,6 +56,9 @@ const PAGE_HTML = [
   '<p data-line="7">Part <em>b</em>is done.</p>',
 ].join('');
 
+const HIGHLIGHT_KEYS = '{Meta>}{Shift>}h{/Shift}{/Meta}';
+const NOTE_KEYS = '{Meta>}{Shift>}n{/Shift}{/Meta}';
+
 describe('the selection mapper', () => {
   const cases: { name: string; range: (root: HTMLElement) => Range; quote: string }[] = [
     { name: 'a whole word inside one text node', quote: 'runs',
@@ -360,7 +363,7 @@ describe('the reader with a tray', () => {
     await waitFor(() => expect(block).toHaveClass(TRAY_MARK));
   });
 
-  it('highlights the selection with h and opens the note box with n, naming the version it shows', async () => {
+  it('highlights the selection with ⌘⇧H and opens the note box with ⌘⇧N, naming the version it shows', async () => {
     const user = userEvent.setup();
     const tray = fakeTray();
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
@@ -368,7 +371,7 @@ describe('the reader with a tray', () => {
     expect(pane).toHaveAttribute('data-reader-tray');
     pane.focus();
     select(container, 'runs passed');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     expect(tray.onHighlight).toHaveBeenCalledWith(expect.objectContaining({
       page_id: 'pg', version: 3, block_line: 3, quote: 'runs passed', end_quote: null,
       prefix: 'Login flake 17 of 20 ', suffix: '. Every failure follows a login ',
@@ -376,7 +379,7 @@ describe('the reader with a tray', () => {
     await waitFor(() => expect(window.getSelection()?.isCollapsed).toBe(true));
 
     select(container, 'Every failure');
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     const box = screen.getByRole('dialog', { name: 'Note on the selection' });
     expect(within(box).getByText('Every failure')).toBeInTheDocument();
     const add = within(box).getByRole('button', { name: 'Add note' });
@@ -399,7 +402,7 @@ describe('the reader with a tray', () => {
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     readerOf(container).focus();
     select(container, 'Part b');
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     const field = screen.getByRole('textbox', { name: 'Note' });
     await user.type(field, 'Why?');
     await user.click(screen.getByRole('button', { name: 'Add note' }));
@@ -417,7 +420,7 @@ describe('the reader with a tray', () => {
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     readerOf(container).focus();
     select(container, 'runs passed');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     expect(window.getSelection()?.isCollapsed).toBe(false);
     select(container, 'Part b');
     await act(async () => { saving.settle(true); });
@@ -434,7 +437,7 @@ describe('the reader with a tray', () => {
     </>);
     readerOf(container).focus();
     select(container, 'Part b');
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     await user.type(screen.getByRole('textbox', { name: 'Note' }), 'Why?');
     await user.click(screen.getByRole('button', { name: 'Add note' }));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
@@ -457,7 +460,7 @@ describe('the reader with a tray', () => {
       document.dispatchEvent(new Event('selectionchange'));
     });
     expect(screen.queryByRole('toolbar')).toBeNull();
-    await user.keyboard('hn');
+    await user.keyboard(HIGHLIGHT_KEYS + NOTE_KEYS);
     expect(tray.onHighlight).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(window.getSelection()?.toString()).toBe('runs passed');
@@ -496,7 +499,7 @@ describe('the reader with a tray', () => {
     expect(screen.getByRole('toolbar', { name: 'Selection' })).toBeInTheDocument();
   });
 
-  it('shows Highlight and Note above a selection on the page', async () => {
+  it('shows Highlight and Note at a selection on the page', async () => {
     const tray = fakeTray();
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     await act(async () => {
@@ -504,8 +507,11 @@ describe('the reader with a tray', () => {
       document.dispatchEvent(new Event('selectionchange'));
     });
     const toolbar = screen.getByRole('toolbar', { name: 'Selection' });
+    /* The reader's page takes no formats. */
+    expect(within(toolbar).getAllByRole('button').map(button => button.textContent || button.getAttribute('aria-label')))
+      .toEqual([expect.stringMatching(/^Highlight/), expect.stringMatching(/^Note/), 'More actions']);
     fireEvent.click(within(toolbar).getByRole('button', { name: /Highlight/ }));
-    expect(tray.onHighlight).toHaveBeenCalledWith(expect.objectContaining({ quote: 'runs passed' }));
+    await waitFor(() => expect(tray.onHighlight).toHaveBeenCalledWith(expect.objectContaining({ quote: 'runs passed' })));
     await act(async () => { document.dispatchEvent(new Event('selectionchange')); });
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
@@ -532,7 +538,8 @@ describe('the reader with a tray', () => {
       document.dispatchEvent(new Event('selectionchange'));
     });
     const toolbar = () => screen.getByRole('toolbar', { name: 'Selection' });
-    expect(toolbar().style.top).toBe('60px');
+    /* 6 px under the selection's bottom. */
+    expect(toolbar().style.top).toBe('124px');
     top = 136;
     const column = bodyOf(container).parentElement!;
     act(() => {
@@ -540,7 +547,7 @@ describe('the reader with a tray', () => {
         if (observer.targets.includes(column)) observer.callback([], observer as unknown as ResizeObserver);
       }
     });
-    expect(toolbar().style.top).toBe('96px');
+    expect(toolbar().style.top).toBe('160px');
   });
 
   it('moves an open note box with its passage when the header above the page grows, keeping the words typed in it', async () => {
@@ -564,7 +571,7 @@ describe('the reader with a tray', () => {
       header={<header>Login flake</header>} />);
     select(container, 'runs passed');
     readerOf(container).focus();
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     const box = screen.getByRole('dialog', { name: 'Note on the selection' });
     expect(box.style.top).toBe('126px');
     const field = within(box).getByRole('textbox', { name: 'Note' });
@@ -593,7 +600,7 @@ describe('the reader with a tray', () => {
     /* A box opened again starts empty. */
     select(container, 'runs passed');
     readerOf(container).focus();
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     expect(within(screen.getByRole('dialog', { name: 'Note on the selection' })).getByRole('textbox')).toHaveValue('');
   });
 
@@ -606,7 +613,7 @@ describe('the reader with a tray', () => {
     </>);
     screen.getByRole('textbox', { name: 'Search' }).focus();
     select(container, 'runs passed');
-    await user.keyboard('h]{Meta>}{Enter}{/Meta}');
+    await user.keyboard(HIGHLIGHT_KEYS + ']{Meta>}{Enter}{/Meta}');
     expect(tray.onHighlight).not.toHaveBeenCalled();
     expect(tray.onToggle).not.toHaveBeenCalled();
     expect(tray.onSend).not.toHaveBeenCalled();
@@ -615,7 +622,7 @@ describe('the reader with a tray', () => {
     expect(tray.onToggle).toHaveBeenCalledTimes(1);
     expect(tray.onSend).toHaveBeenCalledTimes(2);
     window.getSelection()?.removeAllRanges();
-    await user.keyboard('hn');
+    await user.keyboard(HIGHLIGHT_KEYS + NOTE_KEYS);
     expect(tray.onHighlight).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -636,33 +643,36 @@ describe('the reader with a tray', () => {
     expect(tray.onToggle).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps h and n off with Option or Shift held', () => {
+  it('leaves h and n alone without their whole chord', async () => {
     const tray = fakeTray();
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     const pane = readerOf(container);
     pane.focus();
     select(container, 'runs passed');
-    fireEvent.keyDown(pane, { key: 'h', altKey: true });
-    fireEvent.keyDown(pane, { key: 'H', shiftKey: true });
-    fireEvent.keyDown(pane, { key: 'n', altKey: true });
-    fireEvent.keyDown(pane, { key: 'N', shiftKey: true });
+    for (const key of ['h', 'n']) {
+      for (const held of [{}, { shiftKey: true }, { metaKey: true }, { altKey: true }, { metaKey: true, shiftKey: true, altKey: true }]) {
+        expect(fireEvent.keyDown(pane, { key, ...held })).toBe(true);
+      }
+    }
+    await act(async () => undefined);
     expect(tray.onHighlight).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  /* Caps Lock turns h into 'H' with no Shift, as Factory's other letter
-     keys read it (FactoryKeysHost). */
-  it('highlights with H and opens the note box with N while Caps Lock is on', () => {
+  /* Shift gives the letter in upper case, and Caps Lock with Shift in lower
+     case, on some layouts. */
+  it.each([['metaKey', 'H', 'N'], ['ctrlKey', 'h', 'n']] as const)('takes the chords with %s, and the letter in either case', async (command, h, n) => {
     const tray = fakeTray();
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     const pane = readerOf(container);
     pane.focus();
     select(container, 'runs passed');
-    fireEvent.keyDown(pane, { key: 'H' });
-    expect(tray.onHighlight).toHaveBeenCalledWith(expect.objectContaining({ quote: 'runs passed' }));
+    expect(fireEvent.keyDown(pane, { key: h, [command]: true, shiftKey: true })).toBe(false);
+    await waitFor(() => expect(tray.onHighlight).toHaveBeenCalledWith(expect.objectContaining({ quote: 'runs passed' })));
     select(container, 'Every failure');
-    fireEvent.keyDown(pane, { key: 'N' });
+    fireEvent.keyDown(pane, { key: n, [command]: true, shiftKey: true });
     expect(screen.getByRole('dialog', { name: 'Note on the selection' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveFocus();
   });
 
   it('sends nothing on Cmd+Enter or Ctrl+Enter in the note box', async () => {
@@ -671,7 +681,7 @@ describe('the reader with a tray', () => {
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     readerOf(container).focus();
     select(container, 'Part b');
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     const field = screen.getByRole('textbox', { name: 'Note' });
     await user.type(field, 'Why?');
     await user.keyboard('{Meta>}{Enter}{/Meta}{Control>}{Enter}{/Control}');
@@ -687,7 +697,7 @@ describe('the reader with a tray', () => {
     expect(pane).not.toHaveAttribute('tabindex');
     const html = pane.innerHTML;
     select(container, 'runs passed');
-    await user.keyboard('hn]');
+    await user.keyboard(HIGHLIGHT_KEYS + NOTE_KEYS + ']');
     expect(pane.innerHTML).toBe(html);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -706,7 +716,7 @@ describe('the reader with a tray, when its props change', () => {
     expect(container.querySelector('[data-line="5"]')).not.toHaveClass(TRAY_MARK);
     readerOf(container).focus();
     select(container, 'New preface.');
-    await user.keyboard('h');
+    await user.keyboard(HIGHLIGHT_KEYS);
     expect(tray.onHighlight).toHaveBeenCalledWith(expect.objectContaining({ version: 4, block_line: 1, quote: 'New preface.' }));
   });
 
@@ -716,7 +726,7 @@ describe('the reader with a tray, when its props change', () => {
     const { container, rerender } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     readerOf(container).focus();
     select(container, 'Part b');
-    await user.keyboard('n');
+    await user.keyboard(NOTE_KEYS);
     rerender(<LibraryReader pageId="pg" text={TEXT} version={3} line={5} loadPage={noPage} tray={tray} />);
     expect(screen.getByRole('dialog', { name: 'Note on the selection' })).toBeInTheDocument();
     expect(container.querySelector('[data-line="3"]')).toHaveClass(TRAY_MARK);
@@ -755,7 +765,7 @@ describe('the reader with a tray, when its props change', () => {
 describe('Capture from the reader', () => {
   beforeEach(() => vi.mocked(openCapture).mockClear());
 
-  it('opens Capture on the selection with ⇧C, with the page and its line, and keeps the key from Factory', () => {
+  it.each([['⇧C', {}], ['⌘⇧C', { metaKey: true }]])('opens Capture on the selection with %s, with the page and its line, and keeps the key from Factory', (_, held) => {
     const factoryKeys = vi.fn();
     window.addEventListener('keydown', factoryKeys);
     try {
@@ -763,14 +773,14 @@ describe('Capture from the reader', () => {
       const pane = readerOf(container);
       pane.focus();
       select(container, 'Every failure follows');
-      expect(fireEvent.keyDown(pane, { key: 'C', shiftKey: true })).toBe(false);
+      expect(fireEvent.keyDown(pane, { key: 'C', shiftKey: true, ...held })).toBe(false);
       expect(openCapture).toHaveBeenCalledExactlyOnceWith({
         quote: 'Every failure follows', origin: { page_id: 'pg', session_id: null, url: null, line: 3 },
       });
       expect(factoryKeys).not.toHaveBeenCalled();
-      /* With nothing selected, ⇧C goes on to Factory's own key. */
+      /* With nothing selected, the key goes on to Factory's own. */
       window.getSelection()?.removeAllRanges();
-      expect(fireEvent.keyDown(pane, { key: 'C', shiftKey: true })).toBe(true);
+      expect(fireEvent.keyDown(pane, { key: 'C', shiftKey: true, ...held })).toBe(true);
       expect(factoryKeys).toHaveBeenCalledOnce();
       expect(openCapture).toHaveBeenCalledOnce();
     } finally {
@@ -789,6 +799,7 @@ describe('Capture from the reader', () => {
   });
 
   it('opens Capture from the selection toolbar’s To-do and hides the toolbar', async () => {
+    const user = userEvent.setup();
     const tray = fakeTray();
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
     await act(async () => {
@@ -796,7 +807,8 @@ describe('Capture from the reader', () => {
       document.dispatchEvent(new Event('selectionchange'));
     });
     const toolbar = screen.getByRole('toolbar', { name: 'Selection' });
-    fireEvent.click(within(toolbar).getByRole('button', { name: /^To-do/ }));
+    await user.click(within(toolbar).getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^To-do/ }));
     expect(openCapture).toHaveBeenCalledExactlyOnceWith({
       quote: 'runs passed', origin: { page_id: 'pg', session_id: null, url: null, line: 3 },
     });

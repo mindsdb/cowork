@@ -11,6 +11,14 @@ export interface WorkItemTitleHandle {
   rename: () => void;
 }
 
+/* An open field: its text, and the title it opened on. The item's title can
+   change under an open field, as when its source's title arrives, so whether
+   the user edited the text is read against the title they saw. */
+interface TitleEdit {
+  readonly opened: string;
+  readonly draft: string;
+}
+
 export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, ref }: {
   item: WorkItemWithoutRepositories;
   navigationActive?: boolean;
@@ -24,7 +32,7 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, 
   ref?: Ref<WorkItemTitleHandle>;
 }) {
   const { t } = useTranslation('factoryInbox');
-  const [draft, setDraft] = useState<string | null>(null);
+  const [edit, setEdit] = useState<TitleEdit | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -33,10 +41,10 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, 
   const restoreFocus = useRef(false);
   const pending = useRef(false);
   const hint = useId();
-  const editing = draft !== null;
+  const editing = edit !== null;
 
   function open() {
-    setDraft(current => current ?? item.title);
+    setEdit(current => current ?? { opened: item.title, draft: item.title });
   }
   usePageAction('rename', item.id, navigationActive, open);
   useImperativeHandle(ref, () => ({ rename: open }));
@@ -53,13 +61,13 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, 
   function finish() {
     restoreFocus.current = field.current === document.activeElement || retry.current === document.activeElement;
     setFailed(false);
-    setDraft(null);
+    setEdit(null);
   }
 
   async function save() {
-    if (draft === null || pending.current) return;
-    const title = draft.trim();
-    if (!title || title === item.title) {
+    if (edit === null || pending.current) return;
+    const title = edit.draft.trim();
+    if (!title || title === edit.opened) {
       finish();
       return;
     }
@@ -89,9 +97,9 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, 
      the ticket, the state and the buttons after it in the same row. */
   return <div className="factory-wi-title factory-wi-title--editing">
     <div className="factory-wi-title__field">
-      <Input ref={field} value={draft} readOnly={saving} aria-busy={saving} aria-label={t('page.title')} aria-describedby={hint}
+      <Input ref={field} value={edit.draft} readOnly={saving} aria-busy={saving} aria-label={t('page.title')} aria-describedby={hint}
         style={{ height: 36, fontSize: 20, fontWeight: 600, padding: '0 10px' }}
-        onChange={setDraft} onKeyDown={event => {
+        onChange={draft => setEdit(current => current && { ...current, draft })} onKeyDown={event => {
           if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
           if (event.key === 'Escape' && !pending.current) {
             event.preventDefault();

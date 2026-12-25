@@ -2,7 +2,10 @@ import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import { LibraryHttpError } from './pages';
 import { factoryTray } from '../../../platform/host';
 import { THREAD_CHANGED, listThreads, writeThread, type ReaderThreads, type ReplyResult, type ThreadWriteResult } from './threadModel';
-import { useTrayList, type LibraryTray } from './useLibraryTray';
+import { resolveAnchor } from './anchorResolver';
+import { hasOpenPageEdit } from './PageEditor';
+import { readRenderedSource } from './renderedSource';
+import { storeForSend, useTrayList, type LibraryTray } from './useLibraryTray';
 
 /** A successful change refreshes every pane showing this page. Send events
  * also refresh its replies, including answers received while the page is open. */
@@ -20,6 +23,9 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
     window.addEventListener(THREAD_CHANGED, listen);
     return () => window.removeEventListener(THREAD_CHANGED, listen);
   }, [pageId]);
+  /* Where each reply this window sent named its passage. A reply whose
+     receipt was lost goes again with the same place, whatever saved since. */
+  const places = useRef(new Map<string, { version: number; line: number }>());
   const list = useTrayList(pageId, listThreads, connected, changed, elsewhere, String(headVersion));
   async function act<T>(perform: () => Promise<T>, failed: T): Promise<T> {
     const signal = pageAccess.current?.signal;
@@ -60,6 +66,18 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
     }, false),
     reply: (thread, to, text, version, line, requestId, explicit) => act<ReplyResult>(async () => {
       if (thread.page_id !== pageId || thread.state !== 'open') return 'rejected';
+      /* The reply names the passage on the version that holds the user's
+         words, so an open edit of the page saves first. */
+      let place = places.current.get(requestId) ?? { version, line };
+      const stored = !places.current.has(requestId) && hasOpenPageEdit(pageId) ? await storeForSend(pageId) : null;
+      if (typeof stored === 'string') return stored === 'pageNewer' ? 'page_newer' : 'page_unsaved';
+      if (stored && stored.version > version) {
+        const { rendered } = readRenderedSource(stored.body, { attachmentName: stored.attachmentName });
+        const found = resolveAnchor({ ...thread.anchor, block_line: line }, rendered);
+        if (!('line' in found) || !('start' in found)) return 'rejected';
+        place = { version: stored.version, line: found.line };
+      }
+      places.current.set(requestId, place);
       /* A reply to a coordinator that isn't running starts it, and then
          waits in its queue until it's ready. A Replace card past its offer
          holds it. */
@@ -70,7 +88,7 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
       }
       const outcome = await factoryTray.send({ pageId, notes: [], to, sendAnyway: false,
         harness: to === 'writer' ? tray.writerHarness : tray.coordinatorHarness,
-        threadReply: { thread_id: thread.thread_id, revision: thread.revision, version, line, to, text, request_id: requestId, to_explicit: explicit },
+        threadReply: { thread_id: thread.thread_id, revision: thread.revision, ...place, to, text, request_id: requestId, to_explicit: explicit },
       });
       if (outcome.kind === 'returned') return outcome.sendId === null ? 'rejected' : 'returned';
       return outcome.kind === 'typed' || outcome.kind === 'queued' || outcome.kind === 'proposed'

@@ -7,7 +7,6 @@
    ProjectFileLinkContext renderer, and as inert text without one. */
 
 import { createContext, createElement, useContext } from 'react';
-import rehypeSlug from 'rehype-slug';
 
 import i18n from '../../../lib/i18n';
 import { LibraryMermaid } from '../../factory/library/mermaid/LibraryMermaid';
@@ -16,143 +15,10 @@ import { namesPageFile } from '../../factory/library/relativePage';
 import { passageComponents } from './ReaderPassages';
 import { isLibraryHref, parseLibraryHref, parseRelativeLibraryHref } from './libraryAddresses';
 import { isSafeExternalHref } from './markdownLinks';
-import { rehypeNeedsYourWord } from './needsYourWord';
+import { LINE_TAGS, parseProjectFileHref } from './readerPipeline';
 import { validateMermaidSource } from './utils';
+export { isProjectFileHref, parseProjectFileHref, readerPlugins } from './readerPipeline';
 export { isLibraryHref, libraryMarkdownAddress, parseLibraryHref, parseRelativeLibraryHref } from './libraryAddresses';
-
-// The blocks a link to a line can land on, and a highlight can hold.
-const _LINE_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'blockquote', 'table']);
-
-// rehype-katex draws a <pre> whose <code> has `language-math` as display math.
-const _isDisplayMath = (node) => node.tagName === 'pre' && node.children?.some((c) => (
-  c.tagName === 'code' && [].concat(c.properties?.className || []).includes('language-math')
-));
-
-// Read labels before KaTeX adds parallel HTML and MathML representations.
-// An image contributes its alternative text, including in an image-only heading.
-// Text only assistive tech reads, such as an item's state, isn't part of a label.
-function passageText(node) {
-  if (node.type === 'text') return node.value;
-  if (node.tagName === 'img') return node.properties?.alt || '';
-  if ([].concat(node.properties?.className || []).includes('sr-only')) return '';
-  return node.children?.map(passageText).join('') || '';
-}
-
-/* rehype plugin: copy each block's first source line into `data-line`.
-   It runs after rehype-sanitize, which keeps every node's `position`
-   (hast-util-sanitize's `patch`), so the line comes from the parser and a
-   page's author can't set one. rehype-katex, which runs next, replaces a
-   display formula's <pre> with its own markup, so that <pre> moves into a
-   <div> that keeps the line. */
-export function rehypeSourceLines() {
-  const walk = (node) => {
-    const children = node.children || [];
-    children.forEach((child, index) => {
-      if (child.type !== 'element') return;
-      const line = child.position?.start?.line;
-      if (line && _LINE_TAGS.has(child.tagName)) {
-        const label = passageText(child).trim();
-        const displayMath = _isDisplayMath(child);
-        const target = displayMath
-          ? { type: 'element', tagName: 'div', properties: {}, children: [child] }
-          : child;
-        target.properties.dataLine = line;
-        if (/^h[1-6]$/.test(child.tagName)) {
-          delete child.properties.id;
-          child.properties.dataHeadingLabel = label;
-        } else {
-          target.data = { ...target.data, passageLabel: label.split(/\r?\n/, 1)[0] };
-        }
-        if (displayMath) {
-          children[index] = target;
-          return;
-        }
-      }
-      walk(child);
-    });
-  };
-  return walk;
-}
-
-/* Parents a paragraph can't sit in. */
-const _NO_PARAGRAPH = new Set(['ul', 'ol', 'table', 'thead', 'tbody', 'tr']);
-
-/* rehype plugin: draw each of `labels`, a label by the number of its line,
-   in bold as a paragraph of its own right before the outermost element that
-   starts on that line, once. A paragraph can't sit in a list or a table, so
-   there the label goes inside the child that starts on its line. The
-   paragraph has no line of its own, so it takes no `data-line`. */
-export function rehypeLineLabels({ labels = null } = {}) {
-  return (tree) => {
-    if (!labels?.size) return;
-    const pending = new Map(labels);
-    const walk = (node) => {
-      const next = [];
-      for (const child of node.children || []) {
-        const line = child.type === 'element' ? child.position?.start?.line : undefined;
-        if (line && pending.has(line) && !_NO_PARAGRAPH.has(node.tagName)) {
-          next.push({ type: 'element', tagName: 'p', properties: {}, children: [
-            { type: 'element', tagName: 'strong', properties: {}, children: [{ type: 'text', value: pending.get(line) }] },
-          ] });
-          pending.delete(line);
-        }
-        if (child.type === 'element') walk(child);
-        next.push(child);
-      }
-      node.children = next;
-    };
-    walk(tree);
-  };
-}
-
-/* rehype plugin: mark an image that is its paragraph's only content, so it
-   keeps a block's spacing, while an image in a sentence keeps the sentence's
-   line height. */
-export function rehypeStandaloneImages() {
-  const walk = (node) => {
-    for (const child of node.children || []) {
-      if (child.type !== 'element') continue;
-      if (child.tagName === 'p') {
-        const content = child.children.filter(c => !(c.type === 'text' && !c.value.trim()));
-        if (content.length === 1 && content[0].tagName === 'img') content[0].properties.dataStandalone = true;
-      }
-      walk(child);
-    }
-  };
-  return walk;
-}
-
-// Slugging here gives each Markdown document its own namespace and duplicate
-// counter. The shared renderer inserts these steps immediately after sanitize.
-// The Needs your word section goes first, so each block's passage label reads as drawn.
-// `lineLabels` holds the labels rehypeLineLabels draws before blocks.
-export function readerPlugins(lineLabels = null, asWritten = false) {
-  /* The findings view removes question keys. An approval keeps them. */
-  return [...(asWritten ? [] : [rehypeNeedsYourWord]), [rehypeLineLabels, { labels: lineLabels }], rehypeSourceLines, rehypeStandaloneImages,
-    [rehypeSlug, { prefix: 'doc-' }]];
-}
-
-const _PROJECT_FILE_SCHEME = 'project-file:';
-
-export function isProjectFileHref(href) {
-  return typeof href === 'string' && href.startsWith(_PROJECT_FILE_SCHEME);
-}
-
-/* `project-file:<name>`, the name percent-encoded, → { name }. The name is a
-   file at the root of the page's project, so only a plain file name parses:
-   not empty, no `/`, `\` or NUL, and no leading dot (which also refuses `.`
-   and `..`). A malformed escape or any other name → null. */
-export function parseProjectFileHref(href) {
-  if (!isProjectFileHref(href)) return null;
-  let name;
-  try {
-    name = decodeURIComponent(href.slice(_PROJECT_FILE_SCHEME.length));
-  } catch {
-    return null;
-  }
-  if (!name || name.startsWith('.') || /[/\\]/.test(name) || name.includes('\0')) return null;
-  return { name };
-}
 
 const _LINK_CLASS = 'text-accent underline-offset-2 hover:underline focus-visible:underline '
   + 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-sm '
@@ -225,7 +91,7 @@ function headingComponents(components) {
 
 /* The reader's component overrides, laid over MarkdownContent's own. */
 export function readerComponents(components, pageId) {
-  const passages = passageComponents(components, pageId, _LINE_TAGS);
+  const passages = passageComponents(components, pageId, LINE_TAGS);
   return {
     ...passages,
     ...headingComponents(passages),
