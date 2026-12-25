@@ -599,10 +599,11 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
   await host.withInput((input) => keysToNumber(host, input, id, target, start, deadline));
 }
 
-/* Moves slider `id` from `start` to `target` on its scale with keys, and a drag where those fall short, until `deadline`. */
+/* Moves slider `id` from `start` to `target` on its scale with keys, and a drag where those fall short, until `deadline`.
+   Returns the least move of one arrow it saw, 0 for none. */
 async function keysToNumber(
   host: StepHost, input: AgentInput, id: number, target: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
-): Promise<void> {
+): Promise<number> {
   const focus = await host.page.focus(id, false);
   if (!focus.ok) throw focusRefused(id, focus.reason);
   let presses = 0;
@@ -633,13 +634,18 @@ async function keysToNumber(
   let flipped = false;
   let pages = true;
   let dragTried = false;
+  let arrow = 0;
   while (now !== target && !greyed && presses < SLIDER_MAX_PRESSES && Date.now() < deadline) {
     const rising = target > now;
     const paging = pages && Math.abs(target - now) > (start.max - start.min) / 10;
     const key = paging ? (rising ? 'PageUp' : 'PageDown') : (rising ? keys.up : keys.down);
     const before = now;
     now = await press(key);
-    if (greyed) return;
+    if (greyed) return arrow;
+    if (!paging && Number.isFinite(now) && now !== before) {
+      const moved = Math.abs(now - before);
+      arrow = arrow === 0 ? moved : Math.min(arrow, moved);
+    }
     const toward = rising ? now > before : now < before;
     const past = rising ? now > target : now < target;
     if (paging && (!toward || past)) {
@@ -649,14 +655,14 @@ async function keysToNumber(
     } else if (now === before) {
       // An arrow the site rounds away (1 ms on a scale of hours) moves nothing: a drag still can.
       if (!dragTried) await dragSlider(host, input, id, target, start, deadline);
-      return;
+      return arrow;
     } else if (!toward) {
-      if (flipped) return;
+      if (flipped) return arrow;
       keys = { up: keys.down, down: keys.up };
       flipped = true;
     } else if (past) {
       if (Math.abs(before - target) < Math.abs(now - target)) await press(rising ? keys.down : keys.up);
-      return;
+      return arrow;
     } else {
       const needed = Math.abs(target - now) / Math.abs(now - before);
       const pressMs = (Date.now() - keysFrom) / presses;
@@ -673,6 +679,7 @@ async function keysToNumber(
       if (more > 0) now = await read();
     }
   }
+  return arrow;
 }
 
 /* A time of day as a step gives it, "9:00", "09:30" or "9:00 PM": minutes into the day. */
@@ -708,7 +715,8 @@ const SLIDER_GREYED_QUIET_MS = 2_000;
 /* Moves slider `id` to time `wanted` (minutes into the day) by what it shows, as numbers on its scale map to
    times unevenly. The handle first goes to the lowest end it reaches: a time before that one's is the next day's,
    so a scale past midnight still rises. A range's maximum handle ends on the latest time not after `wanted`,
-   any other handle on the earliest not before it; with none such, on the nearer end. One budget for all moves. */
+   any other handle on the earliest not before it; with none such, on the nearer end. One budget for all moves.
+   Guesses fall on the numbers the handle stops at, spaced by the least move of one arrow seen so far. */
 async function sliderToTime(
   host: StepHost, input: AgentInput, id: number, wanted: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
 ): Promise<void> {
@@ -716,8 +724,11 @@ async function sliderToTime(
   const lookUntil = Date.now() + (deadline - Date.now()) * SLIDER_TIME_LOOK_SHARE;
   let reading = start;
   let moves = 0;
+  const whole = Number.isInteger(start.min) && Number.isInteger(start.max);
+  let arrow = 0;
   const moveTo = async (target: number, until = lookUntil): Promise<boolean> => {
-    await keysToNumber(host, input, id, target, reading, until);
+    const moved = await keysToNumber(host, input, id, target, reading, until);
+    if (moved > 0) arrow = arrow === 0 ? moved : Math.min(arrow, moved);
     moves += 1;
     let now = await host.page.slider(id);
     // A site can grey its filters while the results reload: the handle must not stay at the end it went to first.
@@ -745,8 +756,8 @@ async function sliderToTime(
   let below: { n: number; t: number | null } = { n: reading.now, t: base };
   let above: { n: number; t: number | null } = { n: highest, t: null };
   const read = new Set([reading.now]);
-  const whole = Number.isInteger(start.min) && Number.isInteger(start.max);
-  const done = () => (whole && above.t !== null && above.n - below.n <= 1) || above.n <= below.n;
+  const grain = (): number => arrow || (whole ? 1 : 0);
+  const done = () => (grain() > 0 && above.t !== null && above.n - below.n <= grain()) || above.n <= below.n;
   for (let round = 0; moves < SLIDER_TIME_MOVES - 1 && Date.now() < lookUntil && !past(base) && !done(); round += 1) {
     let guess: number;
     if (above.t === null) {
@@ -757,8 +768,11 @@ async function sliderToTime(
     } else {
       guess = (below.n + above.n) / 2;
     }
-    if (whole) guess = Math.round(guess);
-    if (above.t !== null) guess = Math.min(Math.max(guess, below.n + (whole ? 1 : 0)), above.n - (whole ? 1 : 0));
+    const step = grain();
+    if (above.t !== null) {
+      if (step > 0) guess = below.n + Math.round((guess - below.n) / step) * step;
+      guess = Math.min(Math.max(guess, below.n + step), above.n - step);
+    }
     if (read.has(guess)) break;
     read.add(guess);
     if (!(await moveTo(guess))) break;

@@ -865,6 +865,14 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: 12 });
       });
 
+      it('guesses only numbers an arrow can reach when one arrow moves the handle two and a page moves it none', async () => {
+        // Kayak's take-off: 0 is 1:30 AM, 2 is 3:19 AM, 10 is 8:57 AM, 12 is 10:21 AM, 20 is 3:58 PM, 30 is 11:00 PM.
+        const live = (n: number) => (n <= 2 ? 90 + n * 55 : n <= 20 ? 199 + Math.round((n - 2) * 42.2) : 958 + Math.round((n - 20) * 42.2));
+        const { stepHost, page } = sliding({ now: 2, min: 0, max: 30, step: 2, page: 0, shows: (n) => `Fri ${clock12(live(n))}` });
+        await select(stepHost, '9:00');
+        expect(await page.slider(599)).toMatchObject({ now: 12, text: 'Fri 10:21 AM' });
+      });
+
       it('refuses a time on a slider whose text shows none, without a key', async () => {
         const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 1440, step: 10 });
         await expect(select(stepHost, '9:00')).rejects.toMatchObject({
