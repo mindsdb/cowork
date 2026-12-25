@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { FindingsSyncState } from '../../../../shared/factory-contract';
 import { useAppVisible } from '../../code/useAppVisible';
 import { readFindingsSync, WorkItemRequestError } from '../workItems';
-import { refusalFrom, UploadRefusal, uploadProblem, type UploadProblem } from './linearUpload';
+import { ACTION_FAILURE_MS, refusalFrom, UploadRefusal, uploadProblem, type UploadProblem } from './linearUpload';
 
 export function findingsProblem(cause: unknown): UploadProblem {
   if (cause instanceof WorkItemRequestError) {
@@ -13,7 +13,8 @@ export function findingsProblem(cause: unknown): UploadProblem {
   }
   const error = typeof cause === 'string' ? new UploadRefusal(cause) : cause;
   if (!(error instanceof UploadRefusal)) return { key: 'findingsSync.offline', image: null };
-  if (error.code.includes('connection')) return { key: 'findingsSync.disconnected', image: null };
+  if (error.code === 'connection_ambiguous') return { key: 'linearUpload.connectionAmbiguous', image: null };
+  if (error.code.includes('connection')) return { key: 'linearUpload.connection', image: null };
   if (error.code === 'document_unavailable') return { key: 'findingsSync.documentUnavailable', image: null };
   if (error.code === 'destination_changed' || error.code === 'out_of_scope') return { key: 'findingsSync.destinationChanged', image: null };
   if (error.code === 'team_unknown') return { key: 'linearUpload.teamUnknown', image: null };
@@ -80,7 +81,7 @@ export function useFindingsSync(itemId: string | null, pageId: string, head: num
       if (visit.current === owner && state.page_id === pageId) setResult(state);
     } catch (cause) {
       // Keep the action's refusal visible through the status read that follows it.
-      if (visit.current === owner) setFailure({ pageId, problem: findingsProblem(cause), until: Date.now() + 10_000 });
+      if (visit.current === owner) setFailure({ pageId, problem: findingsProblem(cause), until: Date.now() + ACTION_FAILURE_MS });
     } finally {
       // A new head can arrive while Stop waits. Only navigation invalidates its answer.
       setPending(current => current === request ? null : current);

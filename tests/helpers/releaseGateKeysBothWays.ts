@@ -468,7 +468,7 @@ function keyRig(r: KeyRow, shown: ScreenSnapshot): KeyRig {
     },
   });
   queue = createSendQueue({
-    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, comesBack: () => false, trustStep: () => false, readAgent, clock,
+    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, typesFixedLine: () => {}, comesBack: () => false, trustStep: () => false, readAgent, clock,
     scope: () => 'account:org', newRecordId: () => RECORD_ID, newAttemptId: () => `ra_${'2'.padStart(32, '0')}`, push: () => {},
   });
   return { tab, counter, typing, queue, clock, deliveries };

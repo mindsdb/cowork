@@ -16,9 +16,10 @@ const OK: ContinueResult = { ok: true };
 const CALL_TIMEOUT_MS = 5_000;
 const SIGNAL_WAIT_MS = 20_000;
 const SIGNAL_POLL_MS = 150;
+const CUT_OFF_READ_MS = 1_000;
 
 export interface ResumeDependencies {
-  readonly launcher: Pick<FactoryLauncher, 'resumeProcess' | 'relaunch' | 'typingTerminal'>;
+  readonly launcher: Pick<FactoryLauncher, 'resumeProcess' | 'relaunch' | 'typingTerminal' | 'endStopped'>;
   readonly connect: () => StopConnection | null;
   readonly fetch: typeof fetch;
   readonly turns: TypingTurns;
@@ -413,6 +414,22 @@ export function createAgentResume(deps: ResumeDependencies) {
     return coordinatorPrompt !== undefined ? OK : receipt;
   }
 
+  /* Ends the process of a coordinator's launch `launchSeq` once Stop all cut
+     its Resume off before the prompt went out. The coordinator read Stopped
+     throughout, so the sidecar's Stop all left it out. Another Resume of the
+     coordinator takes the process over. */
+  async function endCutOff(connection: StopConnection, id: string, launchSeq: number): Promise<void> {
+    const key = JSON.stringify([connection.storeKey, id]);
+    const deadline = now() + HELD_GO_HOOK_WAIT_MS;
+    while (connection.current() && now() < deadline) {
+      const slot = { afterEnter: false, entered: false };
+      const end = await deps.turns.take(id, slot, async () =>
+        slot.afterEnter || active.has(key) ? 'gone' : deps.launcher.endStopped({ session_id: id, launch_seq: launchSeq }));
+      if (end !== 'later') return;
+      await sleep(CUT_OFF_READ_MS);
+    }
+  }
+
   async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[], coordinatorPrompt?: string, reviewed = false): Promise<ContinueResult> {
     const entry = offer;
     if (!entry?.connection.current() || entry.preview.agent.session_id !== id || entry.preview.revision !== revision) return STALE;
@@ -431,6 +448,17 @@ export function createAgentResume(deps: ResumeDependencies) {
     const keys = ids.map(sessionId => JSON.stringify([connection.storeKey, sessionId]));
     if (keys.some(key => active.has(key)) || edits.some(edit => !ids.includes(edit.session_id))) return STALE;
     for (const key of keys) active.add(key);
+    const cutOff: { readonly id: string; readonly launchSeq: number }[] = [];
+    const resumeOne = async (target: ResumeTarget, shown: ResumePreview, prompt?: string): Promise<ContinueResult> => {
+      const key = JSON.stringify([connection.storeKey, target.session_id]);
+      const result = settled(key, await deliver(untilStopAll, connection, target, shown, edits, prompt));
+      const process = deps.launcher.resumeProcess(target.session_id);
+      if (!result.ok && stopAlls !== begun && !submitted.has(key) && target.flow_agent === 'coordinator' && target.harness === 'claude_code'
+        && process?.info.running && process.info.launchSeq !== undefined) {
+        cutOff.push({ id: target.session_id, launchSeq: process.info.launchSeq });
+      }
+      return result;
+    };
     try {
       const replace = await missing(connection, preview.agent);
       if (replace !== Boolean(preview.agent.replacement)) return STALE;
@@ -477,7 +505,7 @@ export function createAgentResume(deps: ResumeDependencies) {
       let actual = replace ? { ...confirmed, agent: { ...confirmed.agent, replacement: true } } : confirmed;
       if (actual.coordinator) {
         const key = JSON.stringify([connection.storeKey, actual.coordinator.session_id]);
-        const coordinator = settled(key, await deliver(untilStopAll, connection, actual.coordinator, actual, edits));
+        const coordinator = await resumeOne(actual.coordinator, actual);
         if (!coordinator.ok) {
           const pending = submitted.get(key);
           if (pending) pendingCoordinators.set(workerKey, { key, pending });
@@ -490,11 +518,14 @@ export function createAgentResume(deps: ResumeDependencies) {
         })) return STALE;
         actual = replace ? { ...current, agent: { ...current.agent, replacement: true } } : current;
       }
-      const result = settled(workerKey, await deliver(untilStopAll, connection, actual.agent, actual, edits, coordinatorPrompt));
+      const result = await resumeOne(actual.agent, actual, coordinatorPrompt);
       if (result.ok && offer === entry) offer = null;
       return result;
     } catch { return UNAVAILABLE; }
-    finally { for (const key of keys) active.delete(key); }
+    finally {
+      for (const key of keys) active.delete(key);
+      for (const { id: cutOffId, launchSeq } of cutOff) void endCutOff(connection, cutOffId, launchSeq).catch(() => {});
+    }
   }
 
   async function replaceCoordinator(id: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult> {

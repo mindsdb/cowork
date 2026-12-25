@@ -31,7 +31,7 @@ export function Chip({ lead, className, children, ...rest }: ChipProps) {
 }
 
 /* The tints replace the chip's own border, fill and ink. */
-const ATTENTION = 'border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] text-warning-text';
+export const ATTENTION = 'border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] text-warning-text';
 const ULTRACODE = 'border-[color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] text-[color:var(--factory-ultracode-ink)]';
 
 /* A chip with a tip takes the hover border and a faint ink fill while hovered

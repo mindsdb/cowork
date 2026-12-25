@@ -3,6 +3,7 @@ import type { AskProposal, FactoryAsk } from '../asks/types';
 import type { WorkItemPart } from '../workItems';
 import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
+import { stageRowView } from './stageRowView';
 import { agentWork, stageState, stepAnswered, stopApproved, wasSentBack, workDot, workTone } from './stageState';
 
 const ID = workItemUuid(12);
@@ -125,6 +126,44 @@ describe('a stop with its history read', () => {
 
 describe('an agent', () => {
   const item = (fields: Partial<InboxWorkItem> = {}, agents: InboxAgent[] = [plan, idleBuild]) => entryOf(fields, agents);
+
+  it.each<[string, Partial<InboxAgent>, string]>([
+    ['writes its note', { state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' }, 'working'],
+    ['stops immediately', { group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume' }, 'stopped'],
+    ['finishes its note', { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' }, 'stopped'],
+    ['stops without a note', { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note', action_code: 'resume' }, 'stopped'],
+  ])('shows its own state when it %s while its stage and Inbox still ask for sign-off', (_when, fields, work) => {
+    for (const harness of ['claude_code', 'codex_tab'] as const) {
+      const signer = build({ ...fields, harness });
+      const signOff = own('sign_off', { harness, source: 'mcp', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+      const entry = entryOf({ agent_step: 'sign_off' }, [plan, signer], [signOff]);
+      expect(agentWork(signer, entry, entry.asks)).toBe(work);
+      expect(entry.standing).toBe('needs_you');
+      expect(stageRowView(entry, signer, [])).toMatchObject({ mode: 'handoff', state: 'needs_you', ask: signOff });
+    }
+  });
+
+  it('keeps other asks visible beside a sign-off, even once the agent wrote its note', () => {
+    const pausing = build({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' });
+    const paused = build({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
+    for (const kind of ['permission', 'question', 'skill_stop', 'kept_ask'] as const) {
+      const entry = entryOf({}, [plan, paused], [own('sign_off'), own(kind, { ask_id: 'a2' })]);
+      expect(agentWork(paused, entry, entry.asks)).toBe('needs_you');
+      if (kind !== 'kept_ask') expect(agentWork(pausing, null, entry.asks)).toBe('needs_you');
+    }
+  });
+
+  it.each<[Partial<InboxAgent>]>([
+    [{ group: 'working', state: 'working', line_code: 'working' }],
+    [{ harness: 'codex_engine', group: 'stopped', state: 'stopped', line_code: 'stopped' }],
+    [{ harness: 'anton', group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' }],
+    [{ harness: 'codex_tab', group: 'stopped', state: 'stopped', line_code: 'not_back', action_code: 'resume' }],
+    [{ group: 'needs_you', state: 'needs_you', line_code: 'stop_wrap_up_waits_ask', action_code: 'stop_now' }],
+  ])('keeps the sign-off visible outside a hosted pause or stop (%o)', fields => {
+    const signer = build(fields);
+    const entry = entryOf({}, [plan, signer], [own('sign_off')]);
+    expect(agentWork(signer, entry, entry.asks)).toBe('needs_you');
+  });
 
   it('reads Done while idle once its stage is, and Stopped before that', () => {
     expect(agentWork(plan, item(), [])).toBe('done');

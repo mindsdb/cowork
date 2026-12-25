@@ -602,6 +602,11 @@ export interface DraftPrFailure {
   reason: string;
 }
 
+/* The requesting agent's report for this repository. Older asks have none. */
+export type DraftPrTestResult =
+  | { status: 'passed' | 'not_run' }
+  | { status: 'failed'; failed_count: number };
+
 /* Mirrored as DraftPr in cowork-server's cowork/factory/ask_records.py. A
    draft PR ask's push and PR: Allow once pushes `head` to `repo`
    (owner/name) and opens a draft PR into `base` whose title is `title` and
@@ -619,6 +624,7 @@ export interface DraftPr {
   body: string;
   merge_after: string[];
   agent: DraftPrAgent;
+  test_result?: DraftPrTestResult;
   /* The Depends-On lines the sidecar adds after `body`, after a blank line
      when `body` isn't empty. Missing when it adds none. */
   published_body_tail?: string;
@@ -640,19 +646,34 @@ function readDraftPrFailure(value: unknown): DraftPrFailure | null {
   return typeof reason === 'string' ? { missing: isOneOf(DRAFT_PR_MISSING, missing) ? missing : null, reason } : null;
 }
 
+function readTestResult(value: unknown): DraftPrTestResult | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const { status, failed_count } = value as Record<string, unknown>;
+  const fields = Object.keys(value).length;
+  if ((status === 'passed' || status === 'not_run') && fields === 1) return { status };
+  if (status === 'failed' && fields === 2 && typeof failed_count === 'number'
+    && Number.isSafeInteger(failed_count) && failed_count > 0) return { status, failed_count };
+  return null;
+}
+
 /* `value` as a draft PR, or null when it has another shape. The sidecar's
    model takes any string in each text field, defaults `merge_after` to an
    empty list, and leaves `published_body_tail` off when it is empty and
    `failure` off until an allow didn't finish. */
 export function readDraftPr(value: unknown): DraftPr | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed } = value as Record<string, unknown>;
+  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed, test_result: report } = value as Record<string, unknown>;
   if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string' || typeof title !== 'string'
     || typeof body !== 'string' || !isOneOf(DRAFT_PR_AGENTS, agent)
     || !Array.isArray(mergeAfter) || !mergeAfter.every((pr: unknown): pr is string => typeof pr === 'string')
     || (tail !== undefined && typeof tail !== 'string')) return null;
   const failure = readDraftPrFailure(failed);
-  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}), ...(failure && { failure }) };
+  const test_result = readTestResult(report);
+  if (report != null && !test_result) return null;
+  return {
+    repo, head, base, title, body, merge_after: mergeAfter, agent,
+    ...(test_result && { test_result }), ...(tail && { published_body_tail: tail }), ...(failure && { failure }),
+  };
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -3957,8 +3978,9 @@ export interface StopObservation {
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    Desktop main POSTs what `claude agents --json` lists for the Claude Code
-   processes it launched, each matched to its tab by pid, and the sidecar
-   answers the current turn of each live tab that had a row. A session id
+   processes it launched, each matched to its tab by pid, with the dialog
+   that blocks each agent on its tab's screen, and the sidecar answers the
+   current turn of each live tab that had a row. A session id
    stays within STOP_SESSION_ID_MAX_CHARS. */
 export const AGENT_VIEW_PATH = '/api/v1/factory/agent-view';
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most
@@ -3979,6 +4001,52 @@ export interface AgentViewRow {
   readonly waiting_for: string | null;
 }
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest tool
+   label, and the longest agent name, one screen read carries. Desktop main
+   cuts each at this many UTF-16 code units and keeps the text well-formed,
+   as it cuts waiting_for. */
+export const AGENT_VIEW_SCREEN_TOOL_MAX_CHARS = 200;
+/* Mirrored in cowork-server's cowork/factory/contract.py as
+   AgentViewScreenDialog. The dialog that blocks the agent on its tab's
+   screen (claude-screen.ts's readScreenDialog): Claude Code's tool
+   permission dialog, or a dialog that is neither that nor one Factory
+   handles elsewhere or leaves alone on purpose. Desktop main posts
+   `unreadable` only while the session's row reads `waiting` for something
+   other than "dialog open", or while the row doesn't read `waiting` for
+   "dialog open" and the last screen the sidecar accepted for the session in
+   its launch was a dialog of the same shape, with the same first row or the
+   same row over its first choice (AgentViewSession.screen). */
+export const AGENT_VIEW_SCREEN_DIALOGS = ['permission', 'unreadable'] as const;
+export type AgentViewScreenDialog = typeof AGENT_VIEW_SCREEN_DIALOGS[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. What desktop main
+   read off a Claude Code tab's screen mirror at the poll. */
+export interface AgentViewScreen {
+  readonly dialog: AgentViewScreenDialog;
+  /* The label Claude Code draws for the tool a permission dialog asks about,
+     as "Bash" or "Claude Docs — Create doc, tab, or comment", or the part of
+     an MCP tool's label a narrow window left, "…" included, as "rec4-srv —
+     Publish V…"; null when the screen shows none desktop main can read, and
+     always for `unreadable`. */
+  readonly tool: string | null;
+  /* The name Claude Code draws in a permission dialog's header for the
+     teammate or subagent that asks, as "worker3" for " Edit file · from the
+     worker3 agent"; null for the agent's own dialog, when the header is off
+     the screen, and always for `unreadable`. */
+  readonly agent: string | null;
+  /* Whether the dialog's header row, the tool's title row that carries
+     " · from the worker3 agent" for another agent's dialog, was on the
+     screen, so `agent` was read off it. false when the header is off the
+     top, as for a dialog taller than a short window, when it holds
+     " · from" but no name desktop main can read, as one cut with "…", or
+     when the window cut it with "…" before a whole " · from the <name>
+     agent" could show, as " Bash command · fr…" or " Bash comm…", where a
+     null `agent` says only that the name couldn't be read, not that the
+     dialog is the agent's own; false always for `unreadable`. Desktop main sends it on
+     every reading; the sidecar reads a reading without it as true. */
+  readonly header_shown?: boolean;
+}
+
 export interface AgentViewSession {
   readonly session_id: string;
   readonly launch_seq: number;
@@ -3987,6 +4055,29 @@ export interface AgentViewSession {
   readonly spawned_at: string;
   /* null: the list had no row with this pid. */
   readonly row: AgentViewRow | null;
+  /* The dialog that blocks the agent. Desktop main posts a `permission`
+     reading whatever the row says. It posts an `unreadable` reading when
+     the row reads `waiting` with waiting_for other than "dialog open", and
+     when the row doesn't read `waiting` for "dialog open" and the last
+     screen the sidecar accepted (answered 200) for this session in this
+     launch was a dialog, `permission` or `unreadable`, of the same shape
+     (claude-screen.ts's readDialogShape and sameDialogShape: the same first
+     row or the same row over the first choice), so a dialog already on the
+     screen keeps posting through a redraw while the row lags; any other
+     `unreadable` reading, a dialog of another shape included, posts null.
+     null: desktop main read the screen and no dialog that blocks the agent
+     shows, or, with screen_lost, the tab has no screen to read. Left out:
+     this one read timed out or threw, or Claude Code's transcript view,
+     which it draws over the whole screen, hid any dialog under it
+     (claude-screen.ts's coveringViewShows), and the sidecar keeps its last
+     reading. */
+  readonly screen?: AgentViewScreen | null;
+  /* true, with a null screen: the tab has no screen to read for as long as
+     its pty host lasts (no mirror, a dropped mirror or a host that is
+     gone). Left out otherwise, which the sidecar reads as false, so a null
+     screen without it means desktop main read the screen and found no
+     dialog. */
+  readonly screen_lost?: boolean;
 }
 
 export interface AgentViewRequest {
@@ -4100,8 +4191,24 @@ export interface WorkItemEventsPage {
    and an unknown work item 404 `work_item_not_found`. */
 export const WORK_ITEM_NEXT_AGENT_PATH = `${FACTORY_WORK_ITEMS_PATH}/{work_item_id}/next-agent` as const;
 
+/* A settled Deny on the current writer. Echo the opening the user saw so
+   that an action cannot silently apply to a later retry. */
+export interface DeniedDraftPr {
+  readonly session_id: string;
+  readonly ask_id: string;
+  readonly opened_seq: number;
+}
+
+export interface DeniedDraftPrRequest {
+  readonly ask_id: string;
+  readonly opened_seq: number;
+  /* Required for another attempt by the writer, absent for Review. */
+  readonly note?: string;
+}
+
 export interface NextAgentRequest {
   readonly flow_agent: FlowAgent;
+  readonly denied_draft_pr?: DeniedDraftPrRequest;
 }
 
 export interface NextAgentReceipt {

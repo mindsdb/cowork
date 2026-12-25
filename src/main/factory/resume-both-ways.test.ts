@@ -179,7 +179,7 @@ async function playResume({ steps, box = '', later, duringWait, footer = NORMAL_
   const deps: ResumeDependencies = {
     launcher: {
       resumeProcess: () => ({ info: { running: true, sessionId: SESSION, launchSeq: 12, harness: 'claude_code' } as HostedAgentInfo, relaunched: false, resumeSeq: 12 }),
-      relaunch: vi.fn(), typingTerminal: () => terminal as unknown as TypingTerminal,
+      relaunch: vi.fn(), typingTerminal: () => terminal as unknown as TypingTerminal, endStopped: async () => 'ended',
     },
     connect: () => ({ origin: 'http://127.0.0.1:26866', headers: {}, generation: 'one', storeKey: 'u/o', current: () => true }),
     fetch: async request => {

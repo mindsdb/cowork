@@ -261,7 +261,7 @@ export function createRig(first: ScreenSnapshot, options: RigOptions = {}): Rig 
     },
   });
   queue = createSendQueue({
-    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, comesBack: () => false, trustStep: () => false, readAgent, clock,
+    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, typesFixedLine: () => {}, comesBack: () => false, trustStep: () => false, readAgent, clock,
     scope: () => 'account:org', newRecordId: () => RECORD_ID, newAttemptId: () => `ra_${'1'.padStart(32, '0')}`, push: () => {},
   });
   const made = queue;

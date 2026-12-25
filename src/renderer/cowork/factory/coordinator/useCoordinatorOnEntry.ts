@@ -19,10 +19,12 @@
  * What a bring does is noClickStep's answer, so a coordinator the user chose
  * Leave it stopped for stays stopped, an open Replace card waits for its
  * answer, and a failed coordinator resumes at most once per launch in an app
- * run. A start runs only on a MindsHub pick: on the user's own sign-in the
- * page's start card waits for the user's click. A launch warning holds the
- * go for the page's Start anyway. Each bring writes one line to desktop.log
- * naming what it did.
+ * run. A coordinator still on its way to Stopped resumes once it is there,
+ * unless the user left Factory or picked another project meanwhile. A start
+ * runs only on a MindsHub pick: on the user's own sign-in the page's start
+ * card waits for the user's click. A launch warning holds the go for the
+ * page's Start anyway. Each bring writes one line to desktop.log naming what
+ * it did.
  */
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { CoordinatorBringTrigger } from '../../../../shared/factory-launch';
@@ -56,7 +58,7 @@ export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog }: C
     bringing.current?.abort();
     const controller = new AbortController();
     bringing.current = controller;
-    void bringCoordinatorWithNoClick(target, storeKey, catalog, controller.signal).then(bring => {
+    void bringCoordinatorWithNoClick(target, storeKey, catalog, controller.signal, () => entry.current.active).then(bring => {
       factoryLaunch.logCoordinatorBring?.({ trigger, projectId: target, bring });
     }).catch(() => {});
   });

@@ -2,17 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PageSyncState } from '../../../../shared/library-linear';
 import { useTranslation } from '../../../lib/i18n';
 import { isAppVisible, subscribeAppVisibility } from '../../code/useAppVisible';
-import { useConfirm } from '../../components/ConfirmModal';
-import Button from '../../components/ui/Button';
-import { LinearSyncIndicators } from './FindingsSync';
+import { LinearSyncLine, linearSyncMenu, useStopQuestion } from './FindingsSync';
+import { linearSyncStatus } from './linearSyncStatus';
 import {
-  pageLinearApi, problemValues, UploadRefusal, uploadProblem, usePageLinearSupported, type UploadProblem,
+  ACTION_FAILURE_MS, pageLinearApi, UploadRefusal, uploadProblem, usePageLinearSupported, type UploadProblem,
 } from './linearUpload';
 import type { PageSummary } from './pages';
 import { UploadLinearDialog } from './UploadLinearDialog';
-
-/* How long the reason for a failed action stays at least, so the read that follows the action doesn't take it away. */
-const ACTION_FAILURE_MS = 10_000;
 
 type PageAction = 'retry' | 'apply' | 'discard' | 'stop';
 
@@ -122,39 +118,26 @@ export function PageLinearSync({ page, sync, connected, editBase }: {
 }) {
   const { t } = useTranslation('factoryLibrary');
   const [reviewing, setReviewing] = useState<string | null>(null);
-  const [confirm, confirmation] = useConfirm();
+  const [mayStop, question] = useStopQuestion();
   const { state, problem, busy, stopping, act } = sync;
   /* Only a page known to be linked says anything about Linear, also when its status can't be read. A page whose
      approval stopped before its first upload keeps its destination, so the person can approve it again. */
   if (!state?.destination || state.state === 'local' || (state.state === 'needs_consent' && !state.error)) return null;
-  const approve = state.state === 'needs_consent';
-  const failed = state.state === 'unavailable' || approve || !!problem;
-  const newer = editBase !== undefined && state.common_version !== null && editBase < state.common_version;
-  /* While an action runs, the line says so instead of repeating the failure that the action answers. */
-  const status = busy ? 'pending' : failed ? 'unavailable' : state.state === 'stopped' ? 'stopped' : newer ? 'newer'
-    : state.state === 'pending' ? 'pending' : 'synced';
   const { destination } = state;
-  const label = destination.kind === 'issue' ? destination.label.split(' ', 1)[0] : destination.label;
-  const shown = problem ?? uploadProblem(new UploadRefusal(state.error ?? '', state.error_image), 'reader');
-  const reason = approve && !problem ? t('linearUpload.pageChanged') : t(shown.key, problemValues(shown));
-  const blocked = !connected || busy;
+  const review = () => setReviewing(page.page_id);
   async function stop() {
-    /* An unsettled conflict leaves the page with Linear's text, and its panel goes with the sync. */
-    if (state?.conflict_version != null && !await confirm({ title: t('linearUpload.stopTitle'),
-      message: t('linearUpload.stopConflict'), confirmLabel: t('findingsSync.stop') })) return;
-    void act('stop');
+    if (await mayStop(state?.conflict_version)) void act('stop');
   }
-  return <div className="library-findings-sync library-linear-sync">
-    <LinearSyncIndicators label={label} documentUrl={state.document_url} status={status} lastSync={state.last_synced_at}
-      reason={status === 'unavailable' ? reason : undefined}>
-      {approve ? <Button size="sm" variant="subtle" disabled={blocked} onClick={() => setReviewing(page.page_id)}>
-        {t('linearUpload.review')}</Button>
-        : failed && <Button size="sm" variant="subtle" disabled={blocked} onClick={() => void act('retry')}>{t('retry')}</Button>}
-    </LinearSyncIndicators>
-    {state.state !== 'stopped' && <Button size="sm" variant="subtle" disabled={!connected || stopping}
-      onClick={() => void stop()}>{t('findingsSync.stop')}</Button>}
-    {confirmation}
+  const on = state.state !== 'stopped';
+  return <LinearSyncLine label={destination.kind === 'issue' ? destination.label.split(' ', 1)[0] : destination.label}
+    documentUrl={state.document_url}
+    status={linearSyncStatus({ kind: 'page', sync: state, failure: problem, busy, blocked: !connected, editBase })}
+    onAct={click => click === 'review' ? review() : void act('retry')}
+    menu={linearSyncMenu(t, { on, canSync: on && state.state !== 'needs_consent' && connected && !busy,
+      /* Stop doesn't wait for a retry, which can take minutes. */
+      canSwitch: connected && !stopping, onSync: () => void act('retry'), onStop: () => void stop(), onStart: review })}>
+    {question}
     {reviewing === page.page_id && <UploadLinearDialog page={page} onClose={() => setReviewing(null)}
       onLinked={() => { setReviewing(null); sync.refresh(); }} />}
-  </div>;
+  </LinearSyncLine>;
 }

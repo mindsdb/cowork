@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CoordinatorLifecycle, FactoryCoordinator, FactoryCoordinatorSession } from '../../../../shared/factory-contract';
 
 const host = vi.hoisted(() => ({
@@ -167,6 +167,58 @@ describe('entering Factory', () => {
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  describe('while the coordinator is on its way to Stopped', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const seconds = (count: number) => act(() => vi.advanceTimersByTimeAsync(count * 1_000));
+
+    it('resumes it once it is there', async () => {
+      const ending = coordinator('stopping');
+      reads[ALPHA] = { coordinator: ending };
+      render({ ready: true });
+      await seconds(5);
+      expect(host.resumeStopped).not.toHaveBeenCalled();
+      expect(host.logCoordinatorBring).not.toHaveBeenCalled();
+      reads[ALPHA] = { coordinator: { ...ending, state: 'stopped' } };
+      await seconds(1);
+      expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(ending.session_id, { launchSeq: 7, harness: 'claude_code' });
+      expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'resume' });
+    });
+
+    it('leaves it once the user left Factory, and once the user picked another project', async () => {
+      const ending = coordinator('stopping');
+      reads[ALPHA] = { coordinator: ending };
+      reads[BETA] = { coordinator: coordinator('working') };
+      const { update } = render({ ready: true });
+      await seconds(2);
+      update({ ready: false });
+      reads[ALPHA] = { coordinator: { ...ending, state: 'stopped' } };
+      await seconds(5);
+      expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'dropped' });
+      reads[ALPHA] = { coordinator: ending };
+      update({ ready: true });
+      await seconds(2);
+      act(() => pickFactoryProject(STORE, BETA));
+      reads[ALPHA] = { coordinator: { ...ending, state: 'stopped' } };
+      await seconds(5);
+      expect(host.logCoordinatorBring).toHaveBeenCalledWith({ trigger: 'pick', projectId: BETA, bring: 'running' });
+      expect(host.resumeStopped).not.toHaveBeenCalled();
+    });
+
+    it('gives up after a little over a minute, as on a pause whose turn runs on', async () => {
+      const ending = coordinator('stopping');
+      reads[ALPHA] = { coordinator: ending };
+      render({ ready: true });
+      await seconds(65);
+      expect(host.logCoordinatorBring).not.toHaveBeenCalled();
+      await seconds(10);
+      expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'running' });
+      reads[ALPHA] = { coordinator: { ...ending, state: 'stopped' } };
+      await seconds(10);
+      expect(host.resumeStopped).not.toHaveBeenCalled();
+    });
   });
 
   it('resumes a failed coordinator once per launch in an app run', async () => {

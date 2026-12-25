@@ -554,7 +554,10 @@ export interface FactoryLauncher {
   /* Ends the process of a coordinator that stopped, and answers once it is
      gone. Its launch, queued sends and conversation stay, and its page offers
      Resume. The user's unsent text in its terminal keeps the process. */
-  endStopped(coordinator: StoppedCoordinator): Promise<StoppedProcessEnd>;
+  endStopped(coordinator: Pick<StoppedCoordinator, 'session_id' | 'launch_seq'>): Promise<StoppedProcessEnd>;
+  /* The send queue types `text`, a fixed line of Cowork's with no word of the
+     user's, into the session's tab next (HostedTab.fixedLine). */
+  typesFixedLine(sessionId: string, text: string): void;
   /* A hook the session's Claude Code ran, as the hook relay saw it. A
      UserPromptSubmit goes on to the tab's restore watch. */
   claudeHook(sessionId: string, hook: ClaudeHookSeen): void;
@@ -878,6 +881,9 @@ interface HostedTab {
   /* The start line the launch gave Claude Code as its first prompt, which
      endStopped tells from the user's words. */
   readonly startLine?: string;
+  /* The last fixed line of Cowork's that the send queue typed into the tab,
+     which endStopped tells from the user's words too. */
+  fixedLine?: string;
   /* The folders the go's or the relaunch's answer names for the agent to
      read and never write (GoCheckPick.read_folders): the project's Library
      `images/`. A Chat send types an image's quoted path in one of them as a
@@ -3922,7 +3928,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const signal = await deps.client.resumeSignal(sessionId);
       if (signal?.launch_seq !== launchSeq || signal.state !== 'stopped') return 'later';
       const terminal = launcher.typingTerminal(sessionId);
-      const hold = terminal && await terminalHold(terminal, [...RESUME_INPUTS, WRAP_UP_TEXT, ...(tab.startLine === undefined ? [] : [tab.startLine])]);
+      const ownTexts = [...RESUME_INPUTS, WRAP_UP_TEXT, tab.startLine, tab.fixedLine].filter(text => text !== undefined);
+      const hold = terminal && await terminalHold(terminal, ownTexts);
       if (hold) return hold === 'unsent_text' ? 'kept' : 'later';
       /* No await between these checks and the end, so nothing the user does
          in between is cut. */
@@ -3932,6 +3939,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await ended(tab, null, 'relaunch');
       offerResume(tab);
       return 'ended';
+    },
+    typesFixedLine(sessionId, text) {
+      const tab = currentTab(sessionId);
+      if (tab?.host) tab.fixedLine = text;
     },
     async worktreeAuthority(sessionId) {
       const scope = deps.currentScope();
@@ -4171,15 +4182,20 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       deps.redirects.resize(sessionId, Math.min(cols, 1000));
     },
     /* Claude Code tabs only: the agent-list poll runs `claude agents`, and a
-       Codex tab's environment holds its tokens. */
+       Codex tab's environment holds its tokens. Each process reads its own
+       tab's screen while that tab's host still runs it. */
     claudeProcesses() {
-      return [...tabs.values()]
-        .filter(tab => (tab.info.harness ?? 'claude_code') === 'claude_code'
-          && tab.host !== null && tab.exit === null && tab.rowState === 'confirmed' && tab.scope === deps.currentScope())
-        .map(tab => ({
+      return [...tabs.values()].flatMap((tab): ClaudeProcess[] => {
+        const host = tab.host;
+        if ((tab.info.harness ?? 'claude_code') !== 'claude_code' || host === null || tab.exit !== null
+          || tab.rowState !== 'confirmed' || tab.scope !== deps.currentScope()) return [];
+        const running = () => tabs.get(tab.info.sessionId) === tab && tab.host === host && tab.exit === null;
+        return [{
           sessionId: tab.info.sessionId, launchSeq: tab.launchSeq, pid: tab.row.pid, spawnedAt: tab.spawnedAt,
           claudePath: tab.cliPath, env: tab.env,
-        }));
+          readScreen: () => (running() ? host.readScreen() : Promise.resolve(HOST_GONE)),
+        }];
+      });
     },
     cliRunning() {
       return [...tabs.values()].some(tab => tab.host !== null && tab.exit === null);

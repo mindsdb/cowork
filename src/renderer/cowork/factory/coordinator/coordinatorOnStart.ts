@@ -12,9 +12,12 @@
  * bring's go held (heldStart) for the page's start card.
  *
  * A Stop ends a Claude Code coordinator's process before the coordinator
- * reads Stopped. A Stopped coordinator whose process still runs in this app,
- * as one that keeps the user's unsent text in its Terminal or one that runs
- * Codex, is there to take the user's words, so a bring leaves it alone.
+ * reads Stopped, so a bring with no click waits for that end first
+ * (bringCoordinatorWithNoClick). A Stopped coordinator whose process still
+ * runs in this app is there to take the user's words, so a bring leaves it
+ * alone: one that keeps the user's unsent text in its Terminal, one that
+ * runs Codex, or one whose process Cowork couldn't end within a minute, as
+ * with a dialog open there.
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -353,8 +356,17 @@ export function startAsCoordinatorBring(projectId: string, start: () => Promise<
    the user left, so the go waits held for the project's page. */
 export type NoClickBring = CoordinatorStep['kind'] | NoClickSkip | 'own_sign_in' | 'joined' | 'dropped' | 'held';
 
+/* How long a bring with no click waits for a coordinator on its way to
+   Stopped, a little over the minute after which the sidecar reads it Stopped
+   anyway (`_CLAIM_TIMEOUT` in cowork-server's cowork/factory/stop_commands.py),
+   and how often it reads the coordinator meanwhile. */
+const ENDING_WAIT_MS = 70_000;
+const ENDING_READ_MS = 1_000;
+
 interface NoClickResult {
-  readonly did: NoClickBring;
+  /* `ending`: the coordinator is on its way to Stopped, so the bring reads
+     it again. */
+  readonly did: NoClickBring | 'ending';
   /* What the bring ended in, for a bring that waited for this one. */
   readonly outcome: BringOutcome;
 }
@@ -369,6 +381,7 @@ async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog
   const read = await readCoordinatorOnStart(projectId, signal).catch(() => null);
   if (signal.aborted) return DROPPED;
   const step = noClickStep(read, resumedFailures);
+  if (step === 'running' && read?.coordinator?.state === 'stopping') return { did: 'ending', outcome: 'dropped' };
   if (typeof step === 'string') return { did: step, outcome: step === 'running' ? 'running' : 'dropped' };
   let freshPick: FactoryStartPick | undefined;
   if (step.kind === 'start') {
@@ -396,12 +409,23 @@ async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog
    beside it. It brings what noClickStep answers. A start runs only on a
    MindsHub pick: on the user's own sign-in it waits for the user's click on
    the page's start card. A resume runs on either. A launch acknowledges no
-   warning, so a warning holds its go for the page's Start anyway. */
+   warning, so a warning holds its go for the page's Start anyway.
+
+   A coordinator on its way to Stopped is read again until it is there, with
+   the project free for another bring between the reads. The wait ends once
+   `stillHere` says the user left Factory, and after ENDING_WAIT_MS, as when
+   a paused coordinator still works on its turn. */
 export async function bringCoordinatorWithNoClick(projectId: string, storeKey: string, catalog: StartCatalog,
-  signal: AbortSignal): Promise<NoClickBring> {
-  const done = await oneBring<NoClickResult>(projectId, () => bringOnceWithNoClick(projectId, storeKey, catalog, signal),
-    result => result.outcome, joined => joined === 'dropped', joined => ({ did: 'joined', outcome: joined }));
-  return done.did;
+  signal: AbortSignal, stillHere = () => true): Promise<NoClickBring> {
+  const until = Date.now() + ENDING_WAIT_MS;
+  while (true) {
+    const { did } = await oneBring<NoClickResult>(projectId, () => bringOnceWithNoClick(projectId, storeKey, catalog, signal),
+      result => result.outcome, joined => joined === 'dropped', joined => ({ did: 'joined', outcome: joined }));
+    if (did !== 'ending') return did;
+    if (Date.now() >= until) return 'running';
+    await new Promise(resolve => setTimeout(resolve, ENDING_READ_MS));
+    if (!stillHere()) return 'dropped';
+  }
 }
 
 export interface CoordinatorOnStart {

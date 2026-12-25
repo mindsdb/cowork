@@ -1688,6 +1688,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     storeSidecar: (scope) => createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: () => storeSidecarTarget(scope) }),
     typing,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    typesFixedLine: (sessionId, text) => currentLauncher.typesFixedLine(sessionId, text),
     comesBack: (sessionId) => currentLauncher.comesBack(sessionId),
     trustStep: (sessionId) => currentLauncher.runsTrustStep(sessionId),
     readAgent: (sessionId) => wired.list.read(sessionId, false),
@@ -1735,6 +1736,13 @@ export function factoryWorkItemClosed(): void {
    nothing to wait for, so the poll starts again here and learns whose process
    to end. */
 export function factoryCoordinatorStopped(): void {
+  void agentStops?.ready();
+}
+
+/* The notifier stream read a new snapshot, as it does at Cowork's start and
+   once a project was deleted: the Stop poll learns which deleted projects'
+   coordinators it still has to end. */
+export function factorySnapshotRead(): void {
   void agentStops?.ready();
 }
 

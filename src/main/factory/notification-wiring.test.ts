@@ -17,6 +17,7 @@ const test = vi.hoisted(() => ({
   dropDone: vi.fn(),
   workItemClosed: vi.fn(),
   coordinatorStopped: vi.fn(),
+  snapshotRead: vi.fn(),
   stream: undefined as {
     onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void;
     onEvent(event: unknown, readBefore: unknown, readProjectLabel: () => Promise<string | null>): Promise<void>;
@@ -43,6 +44,7 @@ vi.mock('./launch-wiring', () => ({
   dropDoneFactoryChatDrafts: test.dropDone,
   factoryWorkItemClosed: test.workItemClosed,
   factoryCoordinatorStopped: test.coordinatorStopped,
+  factorySnapshotRead: test.snapshotRead,
 }));
 vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
   test.stream = options;
@@ -66,6 +68,7 @@ beforeEach(() => {
   test.dropDone.mockClear();
   test.workItemClosed.mockClear();
   test.coordinatorStopped.mockClear();
+  test.snapshotRead.mockClear();
 });
 
 const unknown = async () => 'unknown' as const;
@@ -227,6 +230,13 @@ it("hands each snapshot's agents to the Chat drafts' Done drop, for the store th
   test.store = null;
   test.stream!.onSnapshot({ epoch: 1, as_of_seq: 5, open_asks: [], sessions, work_items: [] }, 5);
   expect(test.dropDone).toHaveBeenCalledOnce();
+});
+
+it("asks the Stop poll at every new snapshot, which finds a deleted project's coordinator still to end", () => {
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  expect(test.snapshotRead).not.toHaveBeenCalled();
+  for (const seq of [4, 5]) test.stream!.onSnapshot({ epoch: 1, as_of_seq: seq, open_asks: [], sessions: [], work_items: [] }, seq);
+  expect(test.snapshotRead).toHaveBeenCalledTimes(2);
 });
 
 it("asks the Stop poll for the closed item's agents when a work item closes, and only then", async () => {

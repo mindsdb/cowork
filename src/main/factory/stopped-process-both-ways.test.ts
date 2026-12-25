@@ -8,11 +8,13 @@
    which this file wrote in an export of that commit, the factory-m0 commit
    the branch starts from (STOPPED_PROCESS_BOTH_WAYS_OUT names the file to
    write). There no Stop ends a process. This file imports nothing the change
-   adds, so it runs unchanged at the base. The bar:
+   adds, and calls what it adds only where it is there, so it runs unchanged
+   at the base. The bar:
 
    - Must end: a coordinator at an empty box, whatever the user typed and
-     cleared or sent long ago, and one whose box holds only a prompt of
-     Cowork's that Claude Code put back after a stop cut its turn.
+     cleared or sent long ago and in whichever vim mode, and one whose box
+     holds only a prompt of Cowork's that Claude Code put back after a stop
+     cut its turn.
    - Must stay: the user's unsent text, a turn, a dialog, a key or an Enter
      just pressed, a screen Cowork can't read, a coordinator the sidecar no
      longer reads Stopped, and every agent the answer doesn't list. */
@@ -23,6 +25,7 @@ import { expect, it, vi } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import type { GoCheckAnswer, SessionState } from '../../shared/factory-contract';
+import { coordinatorLine } from '../../shared/factory-send-queue';
 import { wireAgentList } from './agent-list';
 import type { ScreenRead } from './claude-screen';
 import type { LaunchClient } from './launch-client';
@@ -36,6 +39,8 @@ const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000007';
 const FOOTER = '  ⏸ manual mode on · ? for shortcuts';
 const DIALOG_FOOTER = '  Esc to cancel';
 const DRAFT = 'ask the build agent';
+const PREPARE = coordinatorLine('coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c');
+const SUGGEST = coordinatorLine('coordinator_suggest', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c');
 
 type Step = { readonly user: string } | { readonly wait: number };
 const LONG_AGO = { wait: 60_000 } as const;
@@ -48,6 +53,10 @@ interface Cell {
   readonly turnRuns?: true;
   readonly state?: SessionState;
   readonly unlisted?: true;
+  /* Claude Code's config sets vim's keys, and the screen shows normal mode. */
+  readonly vim?: true;
+  /* A fixed line that the send queue typed into the tab before the stop. */
+  readonly fixedLine?: string;
 }
 
 const ENDS: Readonly<Record<string, Cell>> = {
@@ -58,9 +67,14 @@ const ENDS: Readonly<Record<string, Cell>> = {
   "Resume's prompt, put back by the stop": { box: 'continue' },
   "the pause's request, put back by the stop": { box: 'Write your resume card, then stop.' },
   "the launch's start line, put back by the stop": { box: 'Coordinate.' },
+  "an empty box in vim's normal mode": { vim: true },
+  "New work item's line, put back by the stop": { fixedLine: PREPARE, box: PREPARE },
+  "Capture's line, put back by the stop": { fixedLine: SUGGEST, box: SUGGEST },
 };
 
 const STAYS: Readonly<Record<string, Cell>> = {
+  "the user's words after New work item's line": { fixedLine: PREPARE, steps: [{ user: ' today' }, LONG_AGO], box: PREPARE + ' today' },
+  "text the user has not sent, in vim's normal mode": { vim: true, steps: [{ user: DRAFT }, LONG_AGO], box: DRAFT },
   'text the user has not sent': { steps: [{ user: DRAFT }, LONG_AGO], box: DRAFT },
   'a command the user has not sent': { steps: [{ user: '/model' }, LONG_AGO], box: '/model' },
   "the user's own prompt, put back by the stop": { steps: [{ user: DRAFT }, { user: '\r' }, LONG_AGO], box: DRAFT },
@@ -137,12 +151,14 @@ async function run(name: string, cell: Cell): Promise<Outcome> {
     restoreWorktrees: async () => { throw new Error('every folder is in place'); }, folderExists: async () => true, realpath: async path => path,
     transcriptPermissionMode: async () => ({ kind: 'none' }),
     mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }), newUuid: () => '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
-    redirects, readEditorMode: async () => 'normal', forkPtyHost: host, killProcessGroup: () => {}, signalWriter: () => true,
+    redirects, readEditorMode: async () => (cell.vim ? 'vim' : 'normal'), forkPtyHost: host, killProcessGroup: () => {}, signalWriter: () => true,
     writerGroupStopped: async () => false, quitting: () => false, emit: () => {}, startTimeoutMs: 1_000, claudeExitWaitMs: 20, now: clock,
   };
   const launcher = createFactoryLauncher(deps);
   const launched = await launcher.launch('ask_1');
   if (!launched.ok) throw new Error(`the launch failed: ${JSON.stringify(launched)}`);
+  const typing: { typesFixedLine?(sessionId: string, text: string): void } = launcher;
+  if (cell.fixedLine) typing.typesFixedLine?.(SESSION, cell.fixedLine);
   for (const step of cell.steps ?? []) {
     if ('wait' in step) skipped += step.wait;
     else launcher.write(SESSION, step.user, 41);

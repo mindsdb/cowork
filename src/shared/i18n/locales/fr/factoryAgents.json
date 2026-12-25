@@ -234,7 +234,7 @@
   "stopAll": {
     "action": "Tout mettre en pause",
     "title": "Mettre tous les agents en pause ?",
-    "body": "Chaque agent au travail, coordinateur compris, écrit une note sur où il en est, puis se met en pause. Les agents inactifs s’arrêtent tels quels. Reprendre un agent relance d’abord le coordinateur.",
+    "body": "Chaque agent au travail, coordinateur compris, écrit une note sur où il en est, puis se met en pause. Les agents inactifs s’arrêtent tels quels. Les demandes de validation en attente restent dans la Boîte de réception. Reprendre un agent relance d’abord le coordinateur.",
     "stopNowCaption": "Arrête tous les agents immédiatement, sans les notes. Un agent déjà en train de se mettre en pause termine sa note.",
     "failed": "Cowork n’a pas pu mettre les agents en pause. Réessayez.",
     "stopFailed": "Cowork n’a pas pu arrêter les agents. Réessayez."

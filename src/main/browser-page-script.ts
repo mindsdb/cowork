@@ -449,16 +449,28 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
   const textOf = (el: Element): string => (el as HTMLElement).innerText ?? el.textContent ?? '';
 
-  /* A label's own words: a label that wraps its control would otherwise name a
-     list box after every option in it. */
+  const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
+  const hiddenPart = (el: Element): boolean =>
+    el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
+
+  /* A label's words, with pictures by alt and no style sheets, hidden parts or its control below it;
+     the label itself is read even hidden, as aria-labelledby targets often are. */
+  const LABEL_TEXT_CHARS = 500;
   const labelText = (label: Element, control: Element): string => {
     let text = '';
-    const walk = (node: Node) => {
-      if (node === control) return;
-      if (node.nodeType === 3) text += node.textContent || '';
-      else node.childNodes.forEach(walk);
+    const walk = (node: Node, top: boolean) => {
+      if ((node === control && !top) || text.length > LABEL_TEXT_CHARS) return;
+      if (node.nodeType === 3) {
+        text += node.textContent || '';
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const el = node as Element;
+      if (NO_TEXT_TAGS.has(tagOf(el)) || (!top && hiddenPart(el))) return;
+      if (tagOf(el) === 'img') text += ` ${el.getAttribute('alt') || ''} `;
+      el.childNodes.forEach((child) => walk(child, false));
     };
-    walk(label);
+    walk(label, true);
     return text;
   };
 
@@ -467,7 +479,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const text = clean(labelledBy.split(/\s+/).map((id) => doc.getElementById(id)?.textContent || '').join(' '), 120);
+      const text = clean(labelledBy.split(/\s+/).map((id) => {
+        const target = doc.getElementById(id);
+        return target ? labelText(target, el) : '';
+      }).join(' '), 120);
       if (text) return text;
     }
     const labels = (el as HTMLInputElement).labels;
@@ -656,15 +671,21 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* A spot around the point where the hit test finds `el` in the viewport, at
      the centre of a part or at two more points along it; null when another
      element covers every part. A hit in one of its labels is a hit, since
-     custom check boxes hide the real input under a styled label. No element
-     at a point means the document has no layout, so nothing counts as
-     covered, and a pointer-events none element gives its whole part. */
+     custom check boxes hide the real input under a styled label. So is a hit
+     in a list box's face: an aria-hidden sibling a site draws over it that
+     shows its chosen option. No element at a point means the document has no
+     layout, so nothing counts as covered, and a pointer-events none element
+     gives its whole part. */
   const hitPart = (el: Element, box: Box): Box | null => {
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
     const enclosing = el.parentElement?.closest('label') ?? null;
+    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 120) : '';
+    const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
+      && clean(at.textContent, 500).includes(chosen);
     const isOwn = (at: Node): boolean => at === el || at === enclosing
-      || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el);
+      || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el)
+      || (chosen !== '' && at.nodeType === 1 && isFace(at as Element));
     for (const part of parts) {
       const x = part.x + part.width / 2;
       const y = part.y + part.height / 2;
@@ -714,7 +735,6 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      order; a new line where the next text sits on another line. Text inside
      `listed` is left out: the model reads it in the element list or a grid.
      A document with no layout (no box for its body) gives its whole text. */
-  const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
   const screenText = (body: HTMLElement, listed: Set<Element>): string => {
     const bodyBox = boxOf(body);
     if (bodyBox.width <= 0 && bodyBox.height <= 0) return textOf(body);

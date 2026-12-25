@@ -239,6 +239,8 @@ export default defineConfig({
             'src/renderer/cowork/components/markdown/livePreview/blocks.test.ts',
             'src/renderer/cowork/components/markdown/livePreview/caretRules.test.ts',
             'src/renderer/cowork/components/markdown/livePreview/widgets.test.tsx',
+            // The "/" menu, whose popup reads the menu's state as props through the compiler.
+            'src/renderer/cowork/components/markdown/blockMenu.test.tsx',
             'src/renderer/cowork/factory/library/PageEditor.test.tsx',
           ],
           setupFiles: ['tests/setup-env.ts', 'tests/setup-renderer.ts'],

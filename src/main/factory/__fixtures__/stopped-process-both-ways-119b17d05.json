@@ -35,6 +35,31 @@
   "settled": false
  },
  {
+  "cell": "an empty box in vim's normal mode",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "New work item's line, put back by the stop",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "Capture's line, put back by the stop",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "the user's words after New work item's line",
+  "runs": true,
+  "settled": false
+ },
+ {
+  "cell": "text the user has not sent, in vim's normal mode",
+  "runs": true,
+  "settled": false
+ },
+ {
   "cell": "text the user has not sent",
   "runs": true,
   "settled": false

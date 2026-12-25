@@ -851,6 +851,17 @@ export interface SavedConnectorResult {
   user_label?: string | null;
 }
 
+export interface ToolContextTool { name: string; description: string; est_tokens: number }
+export interface ConnectionToolContext {
+  engine: string;
+  name: string;
+  tools: ToolContextTool[];
+  est_tokens: number;
+  error: 'unavailable' | null;
+}
+export function fetchConnectionToolContext(
+  disabledConnections?: { engine: string; name: string; datasource_id?: number }[],
+): Promise<ConnectionToolContext[] | null>;
 /**
  * Never rejects: a failed read is an empty list. `includeUnavailable` also
  * lists connectors the hosted build can't run, flagged `cloud_available: false`.
@@ -1340,6 +1351,9 @@ export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;
 /** Voice computer control v2 (ENG-5836): POST /voice/v2/{job}; {unavailable: true} when the server can't serve it. */
 export const VOICE_V2_JOBS: readonly string[];
 export function voiceV2(job: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
+export function voiceStep(body: { say: string; context: Record<string, unknown> }): Promise<Record<string, any>>;
+/** ENG-5836 step-loop.1: the goal, the screen and the steps so far in; one next step out ({unavailable: true} on any failure). */
+export function voiceNext(body: Record<string, unknown>): Promise<Record<string, any>>;
 /** ENG-5836: tells the server a new stop epoch for Anton's desktop work (its runs end); true when it took it. */
 export function voiceAntonEpoch(body?: Record<string, unknown>): Promise<boolean>;
 export function voiceExtract(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): Promise<{ found: Record<string, string>; missing: string[]; note: string }>;

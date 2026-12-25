@@ -339,8 +339,8 @@ test('draws one column under 900px of page, with the session window at least 8 r
    500 and 85%. */
 const HANDOFF_BUTTONS = ['Revise plan', /’s picks: /, /^Start build/, 'More actions'] as const;
 
-/* The accent, #22D3EE, at `alpha`, as Chromium gives a color-mix() back. */
-const accentAt = (alpha: number) => new RegExp(`^(color\\(srgb 0\\.133333 0\\.827451 0\\.933333 / ${alpha}\\)|rgba\\(34, 211, 238, ${alpha}\\))$`);
+/* The accent, #5ACBDA, at `alpha`, as Chromium gives a color-mix() back. */
+const accentAt = (alpha: number) => new RegExp(`^(color\\(srgb 0\\.352941 0\\.79607[89] 0\\.854902 / ${alpha}\\)|rgba\\(90, 203, 218, ${alpha}\\))$`);
 
 async function handOffParts(stage: Locator) {
   const parts = [];
@@ -367,7 +367,7 @@ test("ends the stage line with the sign-off's buttons, and draws nothing under t
   expect(row.x + row.width - (more.x + more.width)).toBeCloseTo(12, 0);
   const startButton = stage.getByRole('button', { name: /^Start build/ });
   await expect(startButton).toHaveCSS('border-left-color', accentAt(0.45));
-  await expect(startButton).toHaveCSS('border-top-color', 'rgb(34, 211, 238)');
+  await expect(startButton).toHaveCSS('border-top-color', 'rgb(90, 203, 218)');
   const key = startButton.locator('kbd');
   expect(await key.evaluate(node => getComputedStyle(node).fontFamily)).toBe(await startButton.evaluate(node => getComputedStyle(node).fontFamily));
   await expect(key).toHaveCSS('font-weight', '500');
@@ -503,14 +503,14 @@ test("folds Build's done steps into one chip, and wraps the buttons under them w
   for (const name of ['Revise build', /’s picks: /, /^Start review/, 'More actions']) await expect(stage.getByRole('button', { name })).toBeVisible();
   expect((await box(stage.locator('.factory-stage-row__line'))).height).toBe(48);
   const fold = stage.getByRole('button', { name: '7 steps done' });
-  await expect(fold.locator('svg').first()).toHaveCSS('color', 'rgb(34, 211, 238)');
+  await expect(fold.locator('svg').first()).toHaveCSS('color', 'rgb(90, 203, 218)');
   await expect(fold.locator('.factory-stage-row__done-at')).toHaveCSS('font-size', '12px');
   await fold.click();
   const list = page.getByRole('dialog', { name: 'Build’s steps' });
   await expect(list).toBeVisible();
   const first = list.getByRole('listitem').first();
   await expect(first).toHaveCSS('color', 'rgb(199, 210, 229)');
-  await expect(first.locator('svg')).toHaveCSS('color', 'rgb(34, 211, 238)');
+  await expect(first.locator('svg')).toHaveCSS('color', 'rgb(90, 203, 218)');
   await expect(first.locator('.factory-stage-row__done-at')).toHaveCSS('font-size', '12px');
   await expect(list.getByRole('list')).toHaveCSS('row-gap', '2px');
   await expect(list.getByRole('listitem')).toHaveText([

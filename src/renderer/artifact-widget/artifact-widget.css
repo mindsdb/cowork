@@ -1,0 +1,179 @@
+/* A floating widget's window (ENG-5836, the owner's "put some love into it"): a HUD panel. Dark glass with a cyan
+   hairline, a soft glow and corner brackets; a compact header strip (status dot, small caps title, icon buttons);
+   an inline ask row; the widget's frame scrolls inside with a thin cyan scrollbar. The window is transparent:
+   the OS blurs what is behind it (vibrancy on macOS, acrylic on Windows), the panel tints it.
+   The HUD stays dark in the dark theme; the light theme gets the same panel in light glass. Fonts and the
+   accent come from the app's tokens (globals.css). */
+html, body, #root { margin: 0; height: 100%; background: transparent !important; }
+
+body {
+  --aw-glass: rgb(6 14 26 / 0.78);
+  --aw-ink: #dff6ff;
+  --aw-ink-2: rgb(223 246 255 / 0.62);
+  --aw-cyan: #3fb6d9;
+  --aw-line: rgb(63 182 217 / 0.4);
+  --aw-hair: rgb(63 182 217 / 0.22);
+  --aw-glow: 0 0 0 1px rgb(63 182 217 / 0.08), 0 0 18px rgb(63 182 217 / 0.18), 0 10px 30px rgb(0 0 0 / 0.45);
+  --aw-hover: rgb(63 182 217 / 0.14);
+  --aw-field: rgb(2 8 16 / 0.55);
+}
+body[data-theme='light'] {
+  --aw-glass: rgb(244 250 253 / 0.86);
+  --aw-ink: #0b3442;
+  --aw-ink-2: rgb(11 52 66 / 0.6);
+  --aw-cyan: var(--accent, #1F9CB0);
+  --aw-line: rgb(31 156 176 / 0.45);
+  --aw-hair: rgb(31 156 176 / 0.22);
+  --aw-glow: 0 0 0 1px rgb(31 156 176 / 0.06), 0 0 16px rgb(31 156 176 / 0.14), 0 8px 24px rgb(15 40 50 / 0.18);
+  --aw-hover: rgb(31 156 176 / 0.12);
+  --aw-field: rgb(255 255 255 / 0.75);
+}
+
+.aw-panel {
+  position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column;
+  background: var(--aw-glass); color: var(--aw-ink);
+  border: 1px solid var(--aw-line); border-radius: 2px; box-shadow: var(--aw-glow);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  font: 12px/1.4 var(--font-sans, system-ui, sans-serif);
+  overflow: hidden;
+}
+/* The corner brackets: two L-shaped hairlines in the accent, top left and bottom right (and their mirrors). */
+.aw-corner { position: absolute; width: 10px; height: 10px; border: 0 solid var(--aw-cyan); pointer-events: none; z-index: 2; }
+.aw-corner--tl { top: 3px; left: 3px; border-top-width: 2px; border-left-width: 2px; }
+.aw-corner--tr { top: 3px; right: 3px; border-top-width: 2px; border-right-width: 2px; }
+.aw-corner--bl { bottom: 3px; left: 3px; border-bottom-width: 2px; border-left-width: 2px; }
+.aw-corner--br { bottom: 3px; right: 3px; border-bottom-width: 2px; border-right-width: 2px; }
+
+/* The header strip: the whole strip drags the window, its buttons don't. */
+.aw-header {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--aw-hair); user-select: none; cursor: default; touch-action: none;
+}
+.aw-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--aw-cyan); box-shadow: 0 0 6px var(--aw-cyan); }
+.aw-title {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--aw-ink);
+}
+.aw-actions { flex: none; display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+.aw-icon {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--aw-ink-2); cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.aw-icon:hover, .aw-icon[aria-pressed='true'] { color: var(--aw-cyan); background: var(--aw-hover); }
+.aw-icon:focus-visible { outline: 1px solid var(--aw-cyan); outline-offset: 1px; color: var(--aw-cyan); }
+.aw-icon svg { width: 14px; height: 14px; }
+
+/* "Ask about this": a row under the header, like the HUD's conversation line. */
+.aw-ask { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--aw-hair); }
+.aw-ask-mark { flex: none; color: var(--aw-cyan); font: 600 11px/1 var(--font-mono, ui-monospace, monospace); }
+.aw-field {
+  flex: 1; min-width: 0; height: 24px; padding: 0 8px; box-sizing: border-box;
+  background: var(--aw-field); color: var(--aw-ink); border: 1px solid var(--aw-hair); border-radius: 4px;
+  font: 12px/1 var(--font-mono, ui-monospace, monospace); outline: none;
+}
+.aw-field::placeholder { color: var(--aw-ink-2); }
+.aw-field:focus { border-color: var(--aw-line); box-shadow: 0 0 0 2px var(--aw-hover); }
+
+/* The widget itself: it scrolls inside past 80% of the screen (main fits the window to it up to there). */
+/* The panel's content (header, ask row, body): a column the panel's height bounds. Its own rule, never utility classes
+   this window's CSS may not carry (the owner's screenshot: as a plain block it grew with the steps, the body never
+   got a height to scroll in, and the panel cut the newest step off below its fold). */
+.aw-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.aw-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--aw-line) transparent; }
+/* The window being made: its body never scrolls; the HUD fills it and its list of steps is what scrolls (the owner's
+   screenshot: the body overflowed, the list never had a scrollbar of its own, and the newest step sat below the fold). */
+.aw-body--fill { overflow: hidden; display: flex; flex-direction: column; }
+.aw-body--fill > .aw-gen { flex: 1; height: auto; min-height: 0; }
+.aw-body::-webkit-scrollbar { width: 6px; height: 6px; }
+.aw-body::-webkit-scrollbar-thumb { background: var(--aw-line); border-radius: 3px; }
+.aw-body::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-icon { transition: none; }
+}
+
+/* W2: every control in the panel takes clicks, wherever a drag strip is. */
+.aw-icon, .aw-ask, .aw-field, .aw-gen-close { -webkit-app-region: no-drag; }
+/* W3: a change said by voice, typed in where the person sees it. */
+.aw-ask--voice .aw-field { color: var(--aw-cyan, #5ee7ff); }
+
+/* W4: the generating HUD (the widget being made). */
+.aw-dot--working { animation: aw-pulse 1.2s ease-in-out infinite; }
+.aw-dot--failed { background: #ff5d6c; box-shadow: 0 0 8px #ff5d6c; }
+.aw-gen { position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; min-height: 200px; overflow: hidden; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.aw-gen-scan { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 0%, rgba(94, 231, 255, 0.10) 48%, rgba(94, 231, 255, 0.22) 50%, transparent 52%); background-size: 100% 220%; animation: aw-scan 2.6s linear infinite; }
+.aw-gen-bar { height: 3px; background: rgba(94, 231, 255, 0.12); border-radius: 2px; overflow: hidden; }
+.aw-gen-bar > span { display: block; height: 100%; background: linear-gradient(90deg, rgba(94, 231, 255, 0.5), #5ee7ff); box-shadow: 0 0 8px #5ee7ff; transition: width 400ms ease-out; }
+/* The steps as the chat's timeline: a glyph per kind on a thin rail, the words wrapping beside it; an entry grows in
+   place. The list scrolls, following its newest entry while the person is at the bottom. */
+.aw-gen-lines {
+  list-style: none; margin: 0; padding: 0 4px 0 0; display: flex; flex-direction: column; gap: 6px; font-size: 11px; line-height: 1.45; color: var(--aw-ink);
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--aw-line) transparent;
+}
+.aw-gen-line { position: relative; display: flex; gap: 10px; animation: aw-line-in 240ms ease-out both; }
+.aw-gen-line:not(:last-child)::before { content: ''; position: absolute; left: 7px; top: 18px; bottom: -6px; width: 1px; background: var(--aw-hair); }
+.aw-gen-glyph { flex: none; display: grid; place-items: center; width: 15px; height: 15px; margin-top: 1px; color: var(--aw-cyan, #5ee7ff); }
+.aw-gen-tick { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.aw-gen-text { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* A finished tool, skill or code step is dimmed, as in the chat's timeline; messages stay in full. */
+.aw-gen-line--tool[data-status='done'], .aw-gen-line--skill[data-status='done'], .aw-gen-line--code[data-status='done'] { opacity: 0.6; }
+.aw-gen-text .text-ink-4 { color: var(--aw-ink-2); }
+/* A finished tool step steps back; Anton's words and the running step don't. */
+.aw-gen-line[data-status='done']:is(.aw-gen-line--skill, .aw-gen-line--code, .aw-gen-line--tool) { color: var(--aw-ink-2); }
+.aw-gen-line[data-status='failed'] .aw-gen-glyph { color: #ff5d6c; }
+.aw-gen-line--idle { opacity: 0.6; }
+.aw-gen-time { flex: none; font-size: 10px; color: var(--aw-ink-2); }
+.aw-gen-failed { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #ffb3ba; }
+.aw-gen-failed p { margin: 0; }
+.aw-gen-close { align-self: flex-start; font: inherit; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 10px; color: var(--aw-ink); background: transparent; border: 1px solid var(--aw-line); border-radius: 2px; cursor: pointer; }
+.aw-gen--failed .aw-gen-scan { display: none; }
+/* A change to a widget on screen: the HUD laid over it (a dark glass), the widget showing through until it's replaced. */
+.aw-live { position: relative; }
+.aw-gen--over { position: absolute; inset: 0; min-height: 0; background: rgba(6, 14, 22, 0.82); backdrop-filter: blur(2px); }
+body[data-theme='light'] .aw-gen--over { background: rgba(240, 248, 252, 0.88); }
+@keyframes aw-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes aw-scan { from { background-position: 0 -120%; } to { background-position: 0 120%; } }
+@keyframes aw-line-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .aw-dot--working, .aw-gen-scan, .aw-gen-line { animation: none; }
+  .aw-gen-bar > span { transition: none; }
+}
+
+/* − (the owner's dock): the panel folds into a glowing teal dot: the corner brackets fold in, a scan line sweeps
+   down, the title flickers out, and the panel closes to a circle at its centre; main then hides the window and the
+   orb's window flies the dot into the orb. Shown again, the same in reverse. Reduced motion: a fade. */
+.aw-sweep { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 3; pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent, var(--aw-cyan), transparent); box-shadow: 0 0 10px var(--aw-cyan); }
+.aw-panel::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; z-index: 4;
+  background: radial-gradient(circle, #fff 0%, var(--aw-cyan) 45%, transparent 75%); box-shadow: 0 0 14px 4px var(--aw-cyan); opacity: 0; pointer-events: none;
+}
+.aw-panel--folding, .aw-panel--folded { animation: aw-fold 460ms cubic-bezier(.65, 0, .35, 1) forwards; }
+.aw-panel--unfolding { animation: aw-fold 460ms cubic-bezier(.65, 0, .35, 1) reverse both; }
+.aw-panel--folding::after, .aw-panel--folded::after { animation: aw-dot 460ms ease-in forwards; }
+.aw-panel--unfolding::after { animation: aw-dot 460ms ease-out reverse both; }
+.aw-panel--folding .aw-sweep { animation: aw-sweep 300ms ease-in forwards; }
+.aw-panel--unfolding .aw-sweep { animation: aw-sweep 300ms 160ms ease-out reverse both; }
+.aw-panel--folding .aw-title, .aw-panel--folded .aw-title { animation: aw-flicker 240ms steps(1, end) forwards; }
+.aw-panel--unfolding .aw-title { animation: aw-flicker 240ms 220ms steps(1, end) reverse both; }
+.aw-panel--folding .aw-corner, .aw-panel--folded .aw-corner { transition: inset 300ms cubic-bezier(.65, 0, .35, 1), opacity 300ms; opacity: 0; }
+.aw-panel--folding .aw-corner--tl, .aw-panel--folded .aw-corner--tl { top: calc(50% - 10px); left: calc(50% - 10px); }
+.aw-panel--folding .aw-corner--tr, .aw-panel--folded .aw-corner--tr { top: calc(50% - 10px); right: calc(50% - 10px); }
+.aw-panel--folding .aw-corner--bl, .aw-panel--folded .aw-corner--bl { bottom: calc(50% - 10px); left: calc(50% - 10px); }
+.aw-panel--folding .aw-corner--br, .aw-panel--folded .aw-corner--br { bottom: calc(50% - 10px); right: calc(50% - 10px); }
+.aw-corner { transition: top 300ms, left 300ms, right 300ms, bottom 300ms, opacity 300ms; }
+.aw-panel--still.aw-panel--folding, .aw-panel--still.aw-panel--folded { animation: aw-fade 150ms linear forwards; }
+.aw-panel--still.aw-panel--unfolding { animation: aw-fade 150ms linear reverse both; }
+.aw-panel--still::after, .aw-panel--still .aw-sweep, .aw-panel--still .aw-title { animation: none !important; }
+@keyframes aw-fold {
+  0% { clip-path: inset(0 round 2px); }
+  45% { clip-path: inset(calc(50% - 34px) calc(50% - 70px) round 34px); }
+  100% { clip-path: inset(calc(50% - 7px) calc(50% - 7px) round 50%); }
+}
+@keyframes aw-dot { 0%, 40% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes aw-sweep { 0% { opacity: 1; top: 0; } 100% { opacity: 0.2; top: 100%; } }
+@keyframes aw-flicker { 0% { opacity: 1; } 20% { opacity: 0.2; } 40% { opacity: 0.9; } 60% { opacity: 0.1; } 80% { opacity: 0.6; } 100% { opacity: 0; } }
+@keyframes aw-fade { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .aw-corner { transition: none; }
+}

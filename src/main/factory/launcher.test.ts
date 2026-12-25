@@ -1000,6 +1000,43 @@ describe('Claude Code on MindsHub', () => {
       expect(await launcher.endStopped({ ...STOPPED, launch_seq: 42 })).toBe('ended');
     });
 
+    it("ends it when the box holds only the send queue's last fixed line, and keeps the user's words after it", async () => {
+      const line = 'Prepare work item 3f9a1c2e for Plan';
+      const { launcher, host } = await stoppedTab({}, inputScreen(line + ' today'));
+      launcher.typesFixedLine(SESSION, line);
+      expect(await launcher.endStopped(STOPPED)).toBe('kept');
+      host.screen = inputScreen(line);
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+    });
+
+    it('answers for a process already on its way out only once it is gone', async () => {
+      const { launcher, host } = await stoppedTab({ host: () => new FakeHost(undefined, () => {}), overrides: { claudeExitWaitMs: 60_000 } });
+      const ending = launcher.endStopped(STOPPED);
+      await vi.waitFor(() => expect(host.hangUps).toBe(1));
+      const answered = vi.fn();
+      const second = launcher.endStopped(STOPPED).then(answered);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(answered).not.toHaveBeenCalled();
+      host.post({ type: 'exit', exitCode: 129 });
+      await second;
+      expect(answered).toHaveBeenCalledExactlyOnceWith('gone');
+      expect(await ending).toBe('ended');
+    });
+
+    it.each(['the window comes to hold an Enter', 'Cowork quits'])('waits when %s while it reads the screen', async (change) => {
+      let quitting = false;
+      const { h, launcher, host } = await stoppedTab({ overrides: { quitting: () => quitting } });
+      const read = host.readScreen.bind(host);
+      const reads = vi.spyOn(host, 'readScreen').mockImplementation(() => {
+        if (change === 'Cowork quits') quitting = true;
+        else vi.mocked(h.deps.redirects.submitHeld).mockReturnValue(true);
+        return read();
+      });
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      expect(reads).toHaveBeenCalledOnce();
+      expect(host.hangUps).toBe(0);
+    });
+
     it.each<[string, HarnessOptions]>([
       ['the sidecar no longer reads it stopped', { signal: () => signal({ state: 'working' }) }],
       ['the sidecar names a newer launch', { signal: () => signal({ launch_seq: 42 }) }],
@@ -5750,6 +5787,7 @@ describe('the send queue over the launcher', () => {
         typeText: async () => ({ kind: 'not_typed' }),
       },
       terminal: (sessionId) => launcher.typingTerminal(sessionId),
+      typesFixedLine: (sessionId, text) => launcher.typesFixedLine(sessionId, text),
       comesBack: (sessionId) => launcher.comesBack(sessionId),
       trustStep: (sessionId) => launcher.runsTrustStep(sessionId),
       readAgent: async () => null,
@@ -6996,6 +7034,7 @@ describe('the running Claude Code processes the agent list follows', () => {
     const listed = {
       sessionId: SESSION, launchSeq: 41, pid: 4242, spawnedAt: expect.any(Number), claudePath: '/opt/claude/bin/claude',
       env: { ...TAB_ENV, TERM: 'xterm-256color', COLORTERM: 'truecolor', COWORK_SESSION_FOLDER: `${ACCOUNT_HOME}/factory/sessions/${SESSION}` },
+      readScreen: expect.any(Function),
     };
     expect(launcher.claudeProcesses()).toEqual([listed]);
     await launcher.setVisible(SESSION, false);
@@ -7008,6 +7047,20 @@ describe('the running Claude Code processes the agent list follows', () => {
     expect(changed).toHaveBeenCalledTimes(2);
     expect(launcher.claudeProcesses()).toEqual([]);
     expect(launcher.cliRunning()).toBe(false);
+  });
+
+  it("reads its own tab's screen from that tab's pty host, and no screen once the tab exits", async () => {
+    const h = harness({ preflight: WITH_TAB_ENV });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.launch('ask_1');
+    const [listed] = launcher.claudeProcesses();
+    const screen: ScreenSnapshot = { cols: 40, rows: [[{ text: ' Do you want to proceed?', dim: false }]] };
+    h.hosts[0].screen = screen;
+    await expect(listed.readScreen()).resolves.toEqual({ kind: 'read', screen });
+    expect(h.hosts[0].screenReads).toBe(1);
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await expect(listed.readScreen()).resolves.toEqual({ kind: 'unread', reason: 'host_gone' });
+    expect(h.hosts[0].screenReads).toBe(1);
   });
 
   it('takes the spawn time from the pty host\u2019s started message, and a new launch of the session takes its own', async () => {
@@ -7128,6 +7181,22 @@ describe('Stop on a Claude Code tab through the agent list', () => {
     expect(outcomes).toEqual(['dialog']);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(host.written).toEqual([]);
+  });
+
+  it("ends a deleted project's coordinator as End agent does: the sidecar records it, then its process stops", async () => {
+    const h = harness();
+    const launcher = createFactoryLauncher(h.deps);
+    const { stops } = wireAgentList(launcher, {
+      run: async () => ({ ok: true, stdout: '[]' }), connect: () => ({ ...TARGET, storeKey: 'store', current: () => true }),
+      fetch: async () => Response.json({ commands: [], pending: false, ending_coordinators: [SESSION] }),
+      homeDir: '/Users/me', typingTurns: createTypingTurns(),
+    });
+    await launcher.launch('ask_1');
+    expect(launcher.cliRunning()).toBe(true);
+    await stops.ready();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.client.endSession).toHaveBeenCalledExactlyOnceWith(SESSION, null, undefined);
+    expect(launcher.cliRunning()).toBe(false);
   });
 });
 

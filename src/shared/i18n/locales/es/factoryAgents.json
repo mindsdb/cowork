@@ -234,7 +234,7 @@
   "stopAll": {
     "action": "Pausar todos",
     "title": "¿Pausar todos los agentes?",
-    "body": "Cada agente que trabaja, incluido el coordinador, escribe una nota sobre dónde está y luego se pausa. Los agentes inactivos se detienen tal como están. Al reanudar cualquier agente, primero vuelve el coordinador.",
+    "body": "Cada agente que trabaja, incluido el coordinador, escribe una nota sobre dónde está y luego se pausa. Los agentes inactivos se detienen tal como están. Las solicitudes de visto bueno pendientes permanecen en la Bandeja de entrada. Al reanudar cualquier agente, primero vuelve el coordinador.",
     "stopNowCaption": "Detiene todos los agentes de inmediato, sin las notas. Un agente que ya se está pausando termina su nota.",
     "failed": "Cowork no pudo pausar los agentes. Inténtalo de nuevo.",
     "stopFailed": "Cowork no pudo detener los agentes. Inténtalo de nuevo."

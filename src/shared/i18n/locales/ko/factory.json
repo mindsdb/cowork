@@ -580,7 +580,13 @@
     "draftPr": {
       "question": "{head}을(를) 푸시하고 {repo}에 {base} 대상 초안 PR을 열까요?",
       "mergesAfter": "{prs} 이후에 병합됩니다",
-      "agentLine": "{agent}이(가) 작업을 마쳤고 테스트를 통과했습니다. 허용하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
+      "tests": {
+        "unreported": "테스트 실행에 대한 보고가 없습니다.",
+        "passed": "‘{agent}’의 보고에 따르면 테스트를 통과했습니다.",
+        "not_run": "‘{agent}’의 보고에 따르면 테스트를 실행하지 않았습니다.",
+        "failed": "‘{agent}’의 보고에 따르면 {count, plural, other {테스트 #개가 실패했습니다}}."
+      },
+      "waits": "허용하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
       "failed": {
         "connection": "PR이 열리지 않았습니다. {repo}에 GitHub 연결이 없습니다. 프로젝트 설정에서 선택하세요.",
         "sign_in": "PR이 열리지 않았습니다. GitHub에서 이 프로젝트의 GitHub 연결을 더 이상 허용하지 않습니다. {page}에서 GitHub를 다시 연결하세요.",

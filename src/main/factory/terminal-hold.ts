@@ -12,7 +12,7 @@ export const TERMINAL_KEY_QUIET_MS = 1_000;
    Cowork can't read, which a later read settles. */
 export type TerminalHold = 'unsent_text' | 'terminal_busy';
 
-export type CheckedTerminal = Pick<TypingTerminal, 'editorMode' | 'inputMark' | 'keyAgeMs' | 'screen' | 'userKeysSince'>;
+export type CheckedTerminal = Pick<TypingTerminal, 'inputMark' | 'keyAgeMs' | 'screen' | 'userKeysSince'>;
 
 /* The one of Cowork's own `texts` that a Claude Code box holds, exactly and
    alone, or undefined. A stop before the agent answered makes Claude Code put
@@ -25,16 +25,16 @@ export function ownWordsIn(screen: ScreenSnapshot | null, texts: readonly string
 
 /* What holds the end of the process in `terminal`, or null for nothing.
    `ownTexts` are the prompts Cowork itself gave the agent (ownWordsIn). The
-   last check runs in the caller's step, so an end right after the answer cuts
-   no key typed during the read. */
+   end types nothing, so the box reads the same in vim's normal mode, where
+   Cowork can't type. The last check runs in the caller's step, so an end
+   right after the answer cuts no key typed during the read. */
 export async function terminalHold(terminal: CheckedTerminal, ownTexts: readonly string[] = []): Promise<TerminalHold | null> {
   const mark = terminal.inputMark();
   if (terminal.keyAgeMs() < TERMINAL_KEY_QUIET_MS) return 'terminal_busy';
-  const editorMode = await terminal.editorMode();
   const screen = screenOf(await terminal.screen());
-  const verdict = readScreenVerdict(screen, editorMode);
+  const verdict = readScreenVerdict(screen, 'normal');
   const own = verdict.kind === 'text' && ownWordsIn(screen, ownTexts) !== undefined;
   if (verdict.kind === 'text' && !own) return 'unsent_text';
-  if ((verdict.kind !== 'clear' && !own) || readScreenTurn(screen, editorMode) === 'working' || terminal.userKeysSince(mark)) return 'terminal_busy';
+  if ((verdict.kind !== 'clear' && !own) || readScreenTurn(screen, 'normal') === 'working' || terminal.userKeysSince(mark)) return 'terminal_busy';
   return null;
 }

@@ -78,8 +78,9 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
     else if (preview.coordinator) preview = { ...preview, coordinator: { ...preview.coordinator, launch_seq: 13, turn_seq: 0 } };
     return { ok: true as const, ...(prior.info.harness === 'codex_tab' && { codexLaunchSeq: 13 }) };
   });
+  const endStopped = vi.fn<ResumeDependencies['launcher']['endStopped']>(async () => 'ended');
   const deps: ResumeDependencies = {
-    launcher: { resumeProcess: id => processes.get(id) ?? null, relaunch, typingTerminal: terminal },
+    launcher: { resumeProcess: id => processes.get(id) ?? null, relaunch, typingTerminal: terminal, endStopped },
     connect: () => connection, fetch: fetcher, turns: createTypingTurns(), missingTranscript: vi.fn(async () => false), stopPrevious: vi.fn(async () => true),
     deliverNonterminal: vi.fn(async () => ({})), launchContinuation: vi.fn(async () => null),
     now: () => at, sleep: vi.fn(async ms => { at += ms; }),
@@ -92,7 +93,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
   });
   const resume = createAgentResume(deps);
   return {
-    ...resume, deps, receipts, confirmations, onReceipt, events, processes, signals, typingContext, relaunch,
+    ...resume, deps, receipts, confirmations, onReceipt, events, processes, signals, typingContext, relaunch, endStopped,
     setPreview: (newValue: ResumePreview) => { preview = newValue; },
     disconnect: () => { current = false; },
     click: () => resume.continueStoppedAgent(agent.session_id, 'v1', []),
@@ -446,6 +447,46 @@ describe('explicit resume from a note', () => {
     expect(await h.previewStoppedAgent('worker')).toMatchObject({ agent: { state: 'stopped' } });
     expect(await h.click()).toEqual({ ok: true });
     expect(h.relaunch).toHaveBeenCalledOnce();
+  });
+
+  /* Stop all comes once the click's relaunch started the process. */
+  function stopAllAfterStart(h: ReturnType<typeof harness>) {
+    const start = h.relaunch.getMockImplementation()!;
+    h.relaunch.mockImplementationOnce(async (id, options) => {
+      const started = await start(id, options);
+      h.cancelForStopAll();
+      return started;
+    });
+  }
+
+  it("ends the process a coordinator's cut-off Resume started, asking again until its screen can answer", async () => {
+    const h = afterRestart(target('coord', { flow_agent: 'coordinator' }));
+    stopAllAfterStart(h);
+    h.endStopped.mockResolvedValueOnce('later');
+    await h.previewStoppedAgent('coord');
+    expect(await h.click()).toEqual({ ok: false, reason: 'stale' });
+    await vi.waitFor(() => expect(h.endStopped).toHaveBeenCalledTimes(2));
+    expect(h.endStopped).toHaveBeenLastCalledWith({ session_id: 'coord', launch_seq: 13 });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it("leaves the process of another agent's cut-off Resume, and of a coordinator whose prompt went out before Stop all", async () => {
+    const worker = afterRestart();
+    stopAllAfterStart(worker);
+    await worker.previewStoppedAgent('worker');
+    expect(await worker.click()).toEqual({ ok: false, reason: 'stale' });
+    const coordinator = afterRestart(target('coord', { flow_agent: 'coordinator' }));
+    const type = vi.mocked(typeStopPrompt).getMockImplementation()!;
+    vi.mocked(typeStopPrompt).mockImplementationOnce(async (...args) => {
+      const typed = await type(...args);
+      coordinator.cancelForStopAll();
+      return typed;
+    });
+    await coordinator.previewStoppedAgent('coord');
+    expect(await coordinator.click()).toEqual({ ok: true });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(worker.endStopped).not.toHaveBeenCalled();
+    expect(coordinator.endStopped).not.toHaveBeenCalled();
   });
 
   it('starts neither agent once the user stopped every agent during the confirmation', async () => {

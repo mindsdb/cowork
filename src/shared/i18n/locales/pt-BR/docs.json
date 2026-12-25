@@ -171,6 +171,13 @@
       "ask": "Pedir ao agente para escrever…"
     }
   },
+  "blocks": {
+    "title": "Blocos",
+    "checklist": "Lista de verificação",
+    "codeBlock": "Bloco de código",
+    "placeholder": "Digite para filtrar os blocos",
+    "footer": "↑↓ para escolher · ↵ para adicionar · Esc para fechar. O Markdown à direita inicia o mesmo bloco."
+  },
   "tone": {
     "info": "Informação",
     "success": "Sucesso",

@@ -1,12 +1,11 @@
 import { expect, it } from 'vitest';
 import { fixtureScreens, inputScreen } from '../../../tests/helpers/claudeScreens';
 import type { ScreenRead, ScreenSnapshot } from './claude-screen';
-import type { EditorMode } from './redirects';
 import { TERMINAL_KEY_QUIET_MS, terminalHold, type CheckedTerminal } from './terminal-hold';
 
-function terminal(screen: ScreenSnapshot | null, fields: { keyAge?: number; typedDuringRead?: boolean; editorMode?: EditorMode } = {}): CheckedTerminal {
+function terminal(screen: ScreenSnapshot | null, fields: { keyAge?: number; typedDuringRead?: boolean } = {}): CheckedTerminal {
   return {
-    editorMode: async () => fields.editorMode ?? 'normal', inputMark: () => 0, keyAgeMs: () => fields.keyAge ?? Infinity,
+    inputMark: () => 0, keyAgeMs: () => fields.keyAge ?? Infinity,
     screen: async (): Promise<ScreenRead> => (screen ? { kind: 'read', screen } : { kind: 'unread', reason: 'no_mirror' }),
     userKeysSince: () => fields.typedDuringRead ?? false,
   };
@@ -32,7 +31,14 @@ it('holds for a key just typed, a key typed during the read and a screen it cann
 });
 
 it('holds at every recorded screen whose box is not clear, such as a dialog, a menu or a draft', async () => {
+  /* Vim's normal mode keeps Cowork from typing into an empty box, and the end types nothing. */
+  const emptyInVim = ['vim-normal-empty', 'vim-normal-after-submit', 'sv-finished-normal', 'sv-finished-normal-2'];
   const taken = (await fixtureScreens()).filter(fixture => !fixture.check.clear);
-  expect(taken.length).toBeGreaterThan(0);
-  for (const { label, screen, editorMode } of taken) expect(await terminalHold(terminal(screen, { editorMode })), label).not.toBeNull();
+  expect(taken.map(({ label }) => label)).toEqual(expect.arrayContaining([...emptyInVim, 'vim-normal-draft']));
+  for (const { label, screen } of taken) {
+    const hold = await terminalHold(terminal(screen));
+    if (emptyInVim.includes(label)) expect(hold, label).toBeNull();
+    else if (label === 'vim-normal-draft') expect(hold, label).toBe('unsent_text');
+    else expect(hold, label).not.toBeNull();
+  }
 });

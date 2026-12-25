@@ -1,5 +1,5 @@
 {
- "about": "The place resolver's shared fixtures (draft.11): spoken words, the labels seen (sidebar and switcher rows, after place_name), and the label it resolves to (want), the two it asks between (ask), or none. Scoring: the share of the spoken words a label has (equal, a prefix of 4+ letters, a close spelling, or two spoken words run together as one of its words), then the share of the label's words said; one goes when it leads by PLACE_MARGIN on either, else ask the top two (best share, then most of the label said, then fewest words, then first seen). Thresholds: voice_v2.PLACE_MIN_SCORE 0.5, PLACE_MARGIN 0.25, PLACE_FUZZY 0.8, PLACE_MIN_TOKEN 4. place_name: the label a row names a place by, or \"\" (message text with quotes, ?, !, a cut …; a control acting on a place such as \"Channel details for #x\"; over six words); \"x, 3 unread\" is x.",
+ "about": "The place resolver's shared fixtures (draft.11): spoken words, the labels seen (sidebar and switcher rows, after place_name), and the label it resolves to (want), the two it asks between (ask), or none. Scoring: the share of the spoken words a label has (equal, a prefix of 4+ letters, a close spelling, or two spoken words run together as one of its words), then the share of the label's words said; one goes when it leads by PLACE_MARGIN on either, else ask the top two (best share, then most of the label said, then fewest words, then first seen). Thresholds: voice_v2.PLACE_MIN_SCORE 0.5, PLACE_MARGIN 0.25, PLACE_FUZZY 0.8, PLACE_MIN_TOKEN 4. place_name: the label a row names a place by, or \"\" (message text with quotes, ?, !, a cut …; a control acting on a place such as \"Channel details for #x\"; over six words); \"x, 3 unread\" is x. arrived: whether the front window (title, or a heading) is the place: every word of the label (else the spoken name) matched by the same rule, words run together either way; the app's own name never counts.",
  "cases": [
   {
    "spoken": "daily dot",
@@ -192,6 +192,23 @@
     "acme_daily_stats_archive_old_q1"
    ],
    "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "acmehub daily stats",
+   "labels": [
+    "acme_hub_daily_stats",
+    "acme_hub_payments",
+    "general"
+   ],
+   "want": "acme_hub_daily_stats"
+  },
+  {
+   "spoken": "Acme Hub daily stats",
+   "labels": [
+    "acmehub_daily_stats",
+    "acmehub_payments"
+   ],
+   "want": "acmehub_daily_stats"
   }
  ],
  "place_name": [
@@ -218,6 +235,38 @@
   {
    "label": "Dana Example",
    "name": "Dana Example"
+  }
+ ],
+ "arrived": [
+  {
+   "window": "acmehub_daily_stats (Channel) - Acme - Slack",
+   "spoken": "Acme Hub daily stats",
+   "label": "",
+   "want": true
+  },
+  {
+   "window": "acme hub daily stats - Acme - Slack",
+   "spoken": "acmehub daily stats",
+   "label": "",
+   "want": true
+  },
+  {
+   "window": "acmehub_daily_stats (Channel) - Acme - Slack",
+   "spoken": "Acme Hub daily stats",
+   "label": "acmehub_daily_stats",
+   "want": true
+  },
+  {
+   "window": "general (Channel) - Acme - Slack",
+   "spoken": "Acme Hub daily stats",
+   "label": "",
+   "want": false
+  },
+  {
+   "window": "Acme - Slack",
+   "spoken": "slack",
+   "label": "",
+   "want": false
   }
  ]
 }

@@ -13,6 +13,7 @@ import {
   STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StoppedCoordinator, type StoppedProcessEnd, type StopKeyReceipt, type StopPromptContext,
   type StopPromptResult, type StopPromptTerminal, type StopTerminal,
 } from './agent-stop';
+import type { EndAgentResult } from '../../shared/factory-launch';
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TypingTerminal } from './launcher';
 import { createRedirectCounter, type SendContext } from './redirects';
@@ -61,6 +62,7 @@ function harness(commands = [cmd]) {
   const releaseStoppedWriter = vi.fn(async (_holder: CleanupHolder, release: () => Promise<boolean>) => release());
   const endClosedAgent = vi.fn<(agent: ClosingAgent) => Promise<unknown>>(async () => ({ ok: true }));
   const endStopped = vi.fn<(coordinator: StoppedCoordinator) => Promise<StoppedProcessEnd>>(async () => 'ended');
+  const endCoordinator = vi.fn<(sessionId: string) => Promise<EndAgentResult>>(async () => ({ ok: true }));
   const stops = createAgentStops({
     connect: () => {
       if (!connected) return null;
@@ -69,9 +71,10 @@ function harness(commands = [cmd]) {
         current: () => current && bound === document };
     },
     fetch, claudeRow, terminal: () => (hasTerminal ? terminal : null), typingTurns, releaseStoppedWriter, endClosedAgent, endStopped,
+    endCoordinator,
   });
   return {
-    stops, releaseStoppedWriter, endClosedAgent, endStopped, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
+    stops, releaseStoppedWriter, endClosedAgent, endStopped, endCoordinator, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -177,6 +180,40 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     expect(h.endClosedAgent).not.toHaveBeenCalled();
   });
 
+  it("ends a deleted project's coordinator once, tries a failed end again, and logs one line for it", async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness([]);
+    let finish: (value: EndAgentResult) => void = () => undefined;
+    h.endCoordinator.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockRejectedValueOnce(new Error('gone'));
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: true, ending_coordinators: [id] }));
+    await h.stops.ready();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.endCoordinator).toHaveBeenCalledExactlyOnceWith(id);
+    finish({ ok: false, reason: 'failed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.endCoordinator).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.endCoordinator).toHaveBeenCalledTimes(3);
+    const lines = warned.mock.calls.filter(call => call.some(part => String(part).includes('factory_deleted_project_coordinator_end_failed')));
+    expect(lines).toHaveLength(1);
+    warned.mockRestore();
+    // Once the end committed, the sidecar lists nothing and stops the poll.
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: false }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    const polls = h.fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.fetch).toHaveBeenCalledTimes(polls);
+    expect(h.endClosedAgent).not.toHaveBeenCalled();
+  });
+
+  it.each([[['']], [[7]], ['not-a-list']])('ends nothing from a batch with unreadable ending coordinators (%o)', async ending => {
+    const h = harness([]);
+    h.fetch.mockResolvedValueOnce(Response.json({ commands: [], pending: false, ending_coordinators: ending }));
+    await expect(h.stops.ready()).resolves.toBe(false);
+    expect(h.endCoordinator).not.toHaveBeenCalled();
+  });
+
   it('backs off an inconclusive writer observation and stops polling after it succeeds', async () => {
     const h = harness([]);
     const holder = { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' };
@@ -191,6 +228,18 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([1, 6])('waits as long for a stopped writer after %i polls in a row, then doubles the wait', async polls => {
+    const h = harness([]);
+    const holder = { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' };
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: false, cleanup_holders: [holder] }));
+    h.releaseStoppedWriter.mockResolvedValue(false);
+    for (let poll = 0; poll < polls; poll++) await h.stops.ready();
+    for (const [wait, tries] of [[4_999, 0], [1, 1], [9_999, 1], [1, 2]]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(polls + tries);
+    }
   });
 
   it('dispatches a new Stop while another stopped writer waits for cleanup', async () => {
@@ -214,6 +263,32 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     h.releaseStoppedWriter.mockImplementationOnce(async (_holder, release) => { h.changeStore(); return release(); });
     await h.stops.ready();
     expect(h.calls).toEqual([]);
+  });
+
+  it('shows a confirmed idle turn before the five-second poll without sending another key', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    await vi.advanceTimersByTimeAsync(500);
+    h.read('idle');
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'stopped']);
+    expect(h.claudeRow).toHaveBeenLastCalledWith(id, true);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'stopped']);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('keeps the early status check out of the two busy reads needed for Force Stop', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    h.read('busy');
+    await vi.advanceTimersByTimeAsync(3_000);
+    h.read('busy');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    h.read('busy');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'force_offered']);
   });
 
   it('writes one Esc across repeated clicks, counts two distinct busy reads, and timestamps the confirming idle read', async () => {
