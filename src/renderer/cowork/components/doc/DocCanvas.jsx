@@ -21,6 +21,8 @@
 // editing on the person's request (agentLocks): read-only, a spinner in the
 // gutter, and no edit from beside them (a merge, a selection across them)
 // reaches them.
+// In a doc edited together (TogetherContext) each op that takes a field's text
+// carries `was`, the text it was made from, for others may have typed since.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import PageHead from './PageHead';
 import TextBlock from './TextBlock';
@@ -34,9 +36,10 @@ import AskAgent from './AskAgent';
 import { selectionPick, useCanvasSelection } from './useCanvasSelection';
 import { useFocusAfterCommit } from './useFocusAfterCommit';
 import { useSlashMenu } from './useSlashMenu';
-import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, splitAtCaret } from './caret';
+import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, hasFocus, splitAtCaret } from './caret';
 import { EditRootContext, useEditableRoot } from './editRoot';
-import { crossEditPlan } from './crossEdit';
+import { crossEditPlan, selectionSpan } from './crossEdit';
+import { followCaret } from './coedit/followCaret';
 import { touchesLocked } from './agentLocks';
 import { blockCopy, selectionBlocks } from './docClipboard';
 import {
@@ -44,6 +47,7 @@ import {
   matchShortcut, oneLine, pasteOps, pastesAsBlocks, turnIntoSet,
 } from './canvasOps';
 import { blockPlainText, isListBlock, isTextBlock, makeBlock } from './docModel';
+import { useTogether } from './coedit/TogetherContext';
 import { useTranslation } from '../../../lib/i18n';
 
 const NO_ITEMS = [];
@@ -94,11 +98,28 @@ export default function DocCanvas({
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
   const single = doc.tabs.length === 1;
 
+  const shared = useTogether();
+  const together = !!shared;
+  /**
+   * `ops` with what their fields showed. What was typed in those goes first, as an edit
+   * of its own: a split or a change of kind the server refuses then takes no words with it.
+   */
+  const takeText = useCallback((ops) => (!together ? ops : ops.map((op) => {
+    const fields = op.op === 'split' ? ['text'] : op.op === 'update' && typeof op.set !== 'function' ? ['text', 'title'].filter((f) => f in op.set) : [];
+    const was = { ...op.was };
+    for (const field of fields) {
+      const h = handles.current.get(field === 'title' ? titleKey(op.id) : op.id);
+      if (!h || field in was) continue;
+      h.flush();
+      was[field] = h.shown();
+    }
+    return fields.length ? { ...op, was } : op;
+  })), [together]);
   // An edit of a locked block answers false: a field's commit is then refused
   // (EditableText keeps it while the caret is there and puts it back after).
   const run = useCallback(
-    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab?.id })),
-    [apply, tab?.id, locked],
+    (ops) => (touchesLocked(ops, locked) ? false : apply(takeText(ops), { tab: tab?.id })),
+    [apply, tab?.id, locked, takeText],
   );
   const handle = (id) => handles.current.get(id);
   const blockEl = (id) => root.current?.querySelector(`[data-block-id="${id}"]`);
@@ -110,6 +131,7 @@ export default function DocCanvas({
   const perform = ({ ops, write, focus }) => {
     // Nothing of it happens: the fields keep what they show.
     if (touchesLocked(ops, locked)) return;
+    const made = takeText(ops);
     /** @type {{ id: string, text: string }[]} */ ([]).concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
     // A block these ops delete had its text read into them (a merge): what it
     // still holds must not be committed once it is gone.
@@ -117,7 +139,7 @@ export default function DocCanvas({
       handle(id)?.discard();
       handle(titleKey(id))?.discard();
     });
-    run(ops);
+    apply(made, { tab: tab?.id });
     if (focus) focusBlock(focus.id, focus.where);
   };
   /** An edit over a selection across blocks (editRoot): the selection goes, what was typed or pasted takes its place. */
@@ -141,6 +163,7 @@ export default function DocCanvas({
     const plan = crossEditPlan(blocksRoot.current, range, {
       text: kind !== 'paste' ? text : asBlocks ? '' : oneLine(text),
       split: kind === 'split' || asBlocks,
+      together,
     });
     if (!plan) return;
     const to = plan.focus;
@@ -148,14 +171,22 @@ export default function DocCanvas({
     const key = (id, field) => (field === 'title' ? titleKey(id) : id);
     perform({
       ops: asBlocks ? [...plan.ops, ...pasteOps({ id: plan.first }, text, false)] : plan.ops,
-      write: plan.ops.filter((op) => op.op === 'update').flatMap((op) => Object.entries(op.set)
-        .filter(([field]) => field === 'text' || field === 'title').map(([field, value]) => ({ id: key(op.id, field), text: value }))),
+      write: plan.write.map((w) => ({ id: key(w.id, w.field), text: w.text })),
       focus: to && { id: key(to.id, to.field), where: to.where },
     });
     if (!to) window.getSelection()?.removeAllRanges();
     if (images.length) insertImages(images, { id: plan.first });
   };
   const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
+  const tabId = tab?.id;
+  useEffect(() => shared?.add({
+    moved: (change) => {
+      const { leaf, range } = selectionSpan(blocksRoot.current);
+      if (!range?.collapsed || leaf?.dataset.docLeaf !== 'text' || !hasFocus(leaf)) return;
+      const to = followCaret(change, tabId, { id: leaf.dataset.block, offset: caretOffset(leaf) ?? 0 });
+      if (to) focusBlock(to.id, to.offset);
+    },
+  }), [shared, tabId, focusBlock]);
   /** "Copy as Markdown" over the selection the bar was raised for; the live one when it is still in the page. */
   const copySelection = () => {
     const range = selectionPick(blocksRoot.current)?.range ?? toolbar.range;
@@ -180,8 +211,7 @@ export default function DocCanvas({
     if (!images.length || !canImage) return;
     let after = b?.id;
     if (forLine && b) {
-      handle(b.id)?.set('');
-      if (b.text) run([{ op: 'update', id: b.id, set: { text: '' } }]);
+      perform({ ops: b.text ? [{ op: 'update', id: b.id, set: { text: '' } }] : [], write: { id: b.id, text: '' } });
     }
     for (const file of images) {
       const src = await onUploadImage(file);
@@ -200,10 +230,8 @@ export default function DocCanvas({
         pickFor.current = b;
         picker.current?.click();
       } else if (item.type === 'ask') {
-        const h = handle(b.id);
-        h?.set('');
-        if (b.text) run([{ op: 'update', id: b.id, set: { text: '' } }]);
-        setAskFor({ rect: h?.el()?.getBoundingClientRect(), blockIds: [b.id], quote: '', mode: 'write' });
+        perform({ ops: b.text ? [{ op: 'update', id: b.id, set: { text: '' } }] : [], write: { id: b.id, text: '' } });
+        setAskFor({ rect: handle(b.id)?.el()?.getBoundingClientRect(), blockIds: [b.id], quote: '', mode: 'write' });
       } else if (INSERTABLE.some((i) => i.type === item.type)) {
         insertForLine(b, item.type);
       } else {
@@ -315,12 +343,12 @@ export default function DocCanvas({
       }
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); perform(enterOps(b, splitAtCaret(el))); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); perform(enterOps(b, splitAtCaret(el), { together })); return; }
     if (e.key === 'Backspace' || e.key === 'Delete') {
       const st = caretState(el);
       const r = e.key === 'Backspace'
-        ? st.atStart && backspaceOps(blocks, i, api.read())
-        : st.atEnd && deleteOps(blocks, i, api.read());
+        ? st.atStart && backspaceOps(blocks, i, api.read(), { together })
+        : st.atEnd && deleteOps(blocks, i, api.read(), { together });
       if (r) { e.preventDefault(); perform(r); }
       return;
     }
@@ -377,7 +405,8 @@ export default function DocCanvas({
     editable: canEdit,
     dataBlock: b.id,
     leaf: 'text',
-    onCommit: (text) => run([{ op: 'update', id: b.id, set: { text } }]),
+    // A block someone else took away commits as it goes, when its handle is no longer here to say what it showed.
+    onCommit: (text, was) => run([{ op: 'update', id: b.id, set: { text }, ...(together ? { was: { text: was } } : {}) }]),
     onKeyDown: onKeyDown(b, i),
     onInput: onInput(b),
     onPaste: onPaste(b),
@@ -496,6 +525,7 @@ export default function DocCanvas({
 
   return (
     <div className={`doc-page ${commentable ? 'doc-page--commenting' : ''}`} ref={root} onDragOver={onDragOver} onDrop={onDrop}
+      onCompositionStart={(e) => shared?.setComposing(selectionSpan(blocksRoot.current).leaf || e.target)} onCompositionEnd={() => shared?.setComposing(null)}
       onClickCapture={commentable ? commentOnClick : undefined}>
       {canImage && (
         <input ref={picker} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden

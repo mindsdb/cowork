@@ -71,11 +71,12 @@ const blockIdOf = (el) => el.closest('[data-block-id]')?.dataset.blockId;
  * after its title) is emptied. A callout's title is plain text, never
  * Markdown, and nothing from another block joins into it.
  *
- * Returns `{ ops, focus, first }`: `focus` is where the caret goes
- * (`{ id, field, where }`, or null), `first` the block the edit lands in;
- * null when nothing changes.
+ * Returns `{ ops, write, focus, first }`: `write` is what each field changed then
+ * holds (`{ id, field, text }`), `focus` where the caret goes (`{ id, field, where }`,
+ * or null), `first` the block the edit lands in; null when nothing changes.
+ * `together` as in canvasOps: a line split or joined is an op of its own.
  */
-export function crossEditPlan(root, range, { text = '', split = false } = {}) {
+export function crossEditPlan(root, range, { text = '', split = false, together = false } = {}) {
   const leaves = [...root.querySelectorAll(LEAF)].filter((el) => range.intersectsNode(el));
   const startLeaf = leafOf(range.startContainer);
   const endLeaf = leafOf(range.endContainer);
@@ -83,7 +84,7 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
   const last = endLeaf ?? leaves.at(-1);
   const covered = [...root.querySelectorAll('[data-block-id]')].filter((el) => covers(range, el)).map((el) => el.dataset.blockId);
 
-  if (!first) return covered.length ? { ops: [{ op: 'delete', target: covered }], focus: null } : null;
+  if (!first) return covered.length ? { ops: [{ op: 'delete', target: covered }], write: [], focus: null } : null;
 
   const headRange = document.createRange();
   headRange.selectNodeContents(first);
@@ -106,9 +107,13 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
   const tailAsText = endInLast && plain(z) ? escapeMd(tail) : tail;
 
   const ops = [];
+  const write = [];
+  // What comes after the blocks covered whole have gone: only neighbours join.
+  let join = null;
   const drop = new Set(covered.filter((id) => id !== a.id && id !== z.id));
   let focus = { ...a, where: headRange.toString().length + text.length };
   const set = (who, value) => {
+    write.push({ ...who, text: value });
     const prior = ops.find((op) => op.op === 'update' && op.id === who.id);
     if (prior) prior.set[who.field] = value;
     else ops.push({ op: 'update', id: who.id, set: { [who.field]: value } });
@@ -119,7 +124,17 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
     .forEach((who) => set(who, ''));
 
   const joins = first !== last && a.id !== z.id && !split && a.field === 'text' && z.field === 'text';
-  if (first === last || joins || (!endInLast && a.id !== z.id)) {
+  if (joins && together) {
+    set(a, head + typed);
+    set(z, tail);
+    write.splice(-2, 2, { ...a, text: head + typed + tail });
+    join = { op: 'merge', from: z.id, to: a.id };
+  } else if (first === last && split && together && !plain(a)) {
+    const { text: _text, ...block } = makeBlock('paragraph');
+    ops.push({ op: 'split', id: a.id, before: head + typed, after: tail, block });
+    write.push({ ...a, text: head + typed });
+    focus = { id: block.id, field: 'text', where: 0 };
+  } else if (first === last || joins || (!endInLast && a.id !== z.id)) {
     // One field takes the edit; a last block selected to its end, or joined, goes.
     if (first === last) set(a, head + typed + (split ? '' : tail));
     else set(a, head + typed + (joins ? tail : ''));
@@ -136,8 +151,9 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
     set(z, tail);
     if (split) focus = { ...z, where: 0 };
   }
-  if (!drop.size) return { ops, focus, first: a.id };
+  const joined = join ? [join] : [];
+  if (!drop.size) return { ops: [...ops, ...joined], write, focus, first: a.id };
   // A field emptied in a block that then goes needs no update of its own.
   const kept = ops.filter((op) => op.op !== 'update' || !drop.has(op.id));
-  return { ops: [...kept, { op: 'delete', target: [...drop] }], focus, first: a.id };
+  return { ops: [...kept, { op: 'delete', target: [...drop] }, ...joined], write, focus, first: a.id };
 }

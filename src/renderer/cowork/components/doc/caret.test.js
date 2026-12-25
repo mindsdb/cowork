@@ -1,7 +1,7 @@
 // Caret and selection helpers over a real (happy-dom) contentEditable.
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
-  applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, placeCaret, splitAtCaret, wrapSelection,
+  applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, holdRange, keepSelection, placeCaret, splitAtCaret, wrapSelection,
 } from './caret';
 
 function editable(html) {
@@ -155,5 +155,84 @@ describe('wrapSelection and applyInlineFormat', () => {
     } finally {
       document.execCommand = had;
     }
+  });
+});
+
+describe('keepSelection', () => {
+  const at = (n) => (n > 2 ? n + 3 : n);
+
+  it('moves the caret with its words, into other marks if need be', () => {
+    const el = editable('one two');
+    el.focus();
+    select(el.firstChild, 5);
+    keepSelection(el, () => { el.innerHTML = 'on<b>xxxe</b> two'; }, at);
+    expect(caretOffset(el)).toBe(8);
+    expect(window.getSelection().anchorNode.nodeValue).toBe(' two');
+  });
+
+  it('keeps a selection as long as its words, and the end that is in another field', () => {
+    const el = editable('one two');
+    const other = editable('below');
+    el.focus();
+    select(el.firstChild, 1, other.firstChild, 3);
+    const moved = vi.fn((n) => n + 2);
+    keepSelection(el, () => { el.innerHTML = 'zzone two'; }, moved);
+    expect(moved.mock.calls).toEqual([[1, true]]);
+    const range = window.getSelection().getRangeAt(0);
+    expect([range.startOffset, range.endContainer.parentElement, range.endOffset]).toEqual([3, other, 3]);
+  });
+
+  it('puts the caret in a field emptied by others', () => {
+    const el = editable('one');
+    el.focus();
+    select(el.firstChild, 2);
+    keepSelection(el, () => { el.innerHTML = ''; }, () => 0);
+    expect(window.getSelection().anchorNode).toBe(el);
+  });
+
+  it('tells the start of a line from the end of the one above', () => {
+    const el = editable('one<br>two');
+    el.focus();
+    select(el.lastChild, 0);
+    keepSelection(el, () => { el.innerHTML = 'xone<br>two'; }, (n) => n + 1);
+    expect([window.getSelection().anchorNode, window.getSelection().anchorOffset]).toEqual([el.lastChild, 0]);
+    select(el.firstChild, 4);
+    keepSelection(el, () => { el.innerHTML = 'one<br>two'; }, (n) => n - 1);
+    expect([window.getSelection().anchorNode, window.getSelection().anchorOffset]).toEqual([el.firstChild, 3]);
+  });
+
+  it('moves a range held elsewhere with its words, until it is let go', () => {
+    const el = editable('one two');
+    const range = document.createRange();
+    range.setStart(el.firstChild, 4);
+    range.setEnd(el.firstChild, 7);
+    const letGo = holdRange(range);
+    keepSelection(el, () => { el.innerHTML = 'zz<b>one</b> two'; }, (n) => n + 2);
+    expect([range.startContainer, range.startOffset, range.endOffset]).toEqual([el.lastChild, 1, 4]);
+    letGo();
+    const set = vi.spyOn(range, 'setStart');
+    keepSelection(el, () => { el.innerHTML = 'one two'; }, (n) => n - 2);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('takes no focus from a button', () => {
+    const el = editable('one');
+    const button = document.body.appendChild(document.createElement('button'));
+    select(el.firstChild, 2);
+    button.focus();
+    const set = vi.spyOn(window.getSelection(), 'setBaseAndExtent');
+    keepSelection(el, () => { el.innerHTML = 'xone'; }, (n) => n + 1);
+    expect(el.textContent).toBe('xone');
+    expect(set).not.toHaveBeenCalled();
+    set.mockRestore();
+  });
+
+  it('leaves a selection elsewhere alone', () => {
+    const el = editable('one');
+    const other = editable('below');
+    select(other.firstChild, 2);
+    keepSelection(el, () => { el.innerHTML = 'two'; }, () => 0);
+    expect(window.getSelection().anchorNode).toBe(other.firstChild);
+    expect(window.getSelection().anchorOffset).toBe(2);
   });
 });

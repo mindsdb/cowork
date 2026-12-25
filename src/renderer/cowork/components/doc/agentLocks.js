@@ -73,7 +73,10 @@ export function lockedBlocks(artifactId) {
 export function opsBlockIds(ops) {
   return (ops || []).flatMap((op) => {
     switch (op.op) {
-      case 'update': return [op.id];
+      case 'update':
+      case 'text':
+      case 'split': return [op.id];
+      case 'merge': return [op.from, op.to];
       case 'delete': return op.target;
       case 'replace': return [op.target];
       case 'move': return op.ids;

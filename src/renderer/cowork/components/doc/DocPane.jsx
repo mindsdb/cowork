@@ -37,7 +37,12 @@ import { useDoc } from './useDoc';
 import { lockBlocks, lockedBlocks, releaseMissing, releaseWritten, touchesLocked, useLockedBlocks } from './agentLocks';
 import { noteArtifactRenamed } from '../../lib/artifactsStore';
 import { PendingEdits, useSaveIndicator } from './useSaveIndicator';
-import { downloadDocExport, fetchDoc, fetchDocClipboard, fetchDocMarkdown, followDoc, postDocOps, uploadDocImage } from './docApi';
+import {
+  downloadDocExport, fetchDoc, fetchDocChanges, fetchDocClipboard, fetchDocMarkdown, fetchDocState, followDoc, joinDoc, postDocOps,
+  uploadDocImage,
+} from './docApi';
+import { TogetherContext } from './coedit/TogetherContext';
+import { getRealtimeConnection } from '../../../lib/realtimeConnection';
 import { DocImageLoader } from './blocks';
 import { blockPlainText, isTextBlock } from './docModel';
 import { placeCaret } from './caret';
@@ -72,7 +77,9 @@ import './doc.css';
 import './docPane.css';
 
 // The app's own server, as the transport useDoc reads and writes through.
-const LOCAL_TRANSPORT = { fetchDoc, followDoc, postDocOps };
+const LOCAL_TRANSPORT = {
+  fetchDoc, followDoc, postDocOps, joinDoc, fetchDocState, fetchDocChanges, realtime: getRealtimeConnection,
+};
 const NO_TABS = new Set();
 const NO_FLASH = {};
 const NO_BLOCKS = new Set();
@@ -128,7 +135,11 @@ export function deletionNotice(doc, ops, tabId) {
 
 /** What a refused edit's banner says: the server's words are the agent's, naming ops by number. */
 export function writeErrorText(e) {
-  return tr(e?.code === 'too_big' || e?.status === 413 ? 'notice.editTooBig' : 'notice.editFailed');
+  if (e?.code === 'too_big' || e?.code === 'too_long' || e?.status === 413) return tr('notice.editTooBig');
+  // These two only come of a doc edited together.
+  if (e?.code === 'gone' || e?.code === 'changed') return tr('notice.editConflict');
+  if (e?.code === 'forbidden') return tr('notice.editNoAccess');
+  return tr('notice.editFailed');
 }
 
 export default function DocPane({
@@ -145,7 +156,7 @@ export default function DocPane({
   const refuseStep = useCallback((ops) => touchesLocked(ops, lockedBlocks(artifactId)), [artifactId]);
   const {
     doc, status, error, capabilities, card, apply: applyOps, undo, redo, flash, agentActive, saving, writeError,
-    clearWriteError,
+    clearWriteError, together,
   } = useDoc({ projectRef, artifactId, transport: LOCAL_TRANSPORT, refuseStep });
   const locked = useLockedBlocks(artifactId);
   // The agent's write landing on a locked block, or the block going, unlocks it.
@@ -199,7 +210,8 @@ export default function DocPane({
   // chat's next message. One object per pick: the chat tells a pick a message
   // already took from a new one by it.
   const selection = useRef(/** @type {{ tab: string, selection: { blockIds: string[], quote?: string } } | null} */ (null));
-  const editable = capabilities?.canEdit !== false;
+  const own = capabilities?.canEdit !== false;
+  const editable = capabilities?.canEditDoc ?? own;
   // Every "Edit with agent" entry in the canvas hangs off this handler. The
   // server's canAddressWithAgent already includes the right to edit (and, in
   // org mode, to run the agent); missing capabilities keep the entry, as they
@@ -716,7 +728,7 @@ export default function DocPane({
             </button>
           </Tooltip>
         )}
-        {doc && editable && <VersionMenu history={history} />}
+        {doc && own && <VersionMenu history={history} />}
         {doc && canShare && <ArtifactShareButton controller={pub} title={doc.title || ''} followsEdits headerAction={exportMenu} />}
         {/* Export rides in the Share dialog's header (ENG-5283); here only
             where there is no Share button. */}
@@ -733,7 +745,7 @@ export default function DocPane({
             card to the doc's owner only, and a delete needs it. */}
         {doc && (
           <MoreActionsMenu
-            canManage={editable}
+            canManage={own}
             deleteDisabled={!card || deletion.busy || !!pub.busy}
             onDelete={deletion.request}
             triggerClassName="doc-iconbtn"
@@ -768,14 +780,18 @@ export default function DocPane({
       </header>
 
       {version && <VersionBanner history={history} />}
-      {/* No stale refusals here: the app sends no ifRev, and its server
-          rebases every edit onto the doc as it stands. */}
       {writeError && (
         <div className="doc-banner" role="alert">
           {offline
             ? t('pane.offline')
             : writeErrorText(writeError)}
+          {writeError.lostText && <q className="doc-banner__lost" title={writeError.lostText}>{writeError.lostText}</q>}
           <span className="doc-banner__spacer" />
+          {writeError.lostText && (
+            <button type="button" className="doc-addbtn" onClick={async () => { if (await copyText(writeError.lostText)) clearWriteError(); }}>
+              {t('notice.copyLost')}
+            </button>
+          )}
           {!offline && <button type="button" className="doc-addbtn" onClick={clearWriteError}>{t('pane.dismiss')}</button>}
         </div>
       )}
@@ -817,6 +833,7 @@ export default function DocPane({
                         onAdd={addOnPage} unseen={version ? NO_TABS : unseen} editable={pageEditable} apply={apply} />
                     )}
                     <div {...(tabbed ? { role: 'tabpanel', id: `${tabsId}-panel`, 'aria-labelledby': tabElementId(tabsId, shownTab.id) } : {})}>
+                      <TogetherContext.Provider value={version ? null : together}>
                       <PendingEdits.Provider value={onPendingChange}>
                         <DocImageLoader.Provider value={loadImage}>
                         <DocThemeContext.Provider value={diagramTheme}>
@@ -845,6 +862,7 @@ export default function DocPane({
                         </DocThemeContext.Provider>
                         </DocImageLoader.Provider>
                       </PendingEdits.Provider>
+                      </TogetherContext.Provider>
                     </div>
                   </div>
                   {railSide === 'right' && rail}

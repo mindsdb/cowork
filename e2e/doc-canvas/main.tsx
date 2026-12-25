@@ -5,14 +5,19 @@
 // "Edit with agent" locks the blocks asked about, as DocPane does (agentLocks),
 // keeping each request on window.docAsks; window.agentWrite(id, text) stands in
 // for the agent's write landing on a block; window.setDocTheme(theme) gives the
-// page a theme, as DocPane draws it.
+// page a theme, as DocPane draws it. ?together: the doc is edited as one open in
+// several places, and window.othersEdit(ops, steps) is someone else's edit.
 import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import DocCanvas from '../../src/renderer/cowork/components/doc/DocCanvas';
 import { DocThemeContext } from '../../src/renderer/cowork/components/doc/DiagramView';
 import { themedProps } from '../../src/renderer/cowork/components/doc/docThemeStyle';
 import { applyLocal, settleOps } from '../../src/renderer/cowork/components/doc/docModel';
 import { lockBlocks, releaseWritten, useLockedBlocks } from '../../src/renderer/cowork/components/doc/agentLocks';
+import { TogetherContext } from '../../src/renderer/cowork/components/doc/coedit/TogetherContext';
+import { asEdits } from '../../src/renderer/cowork/components/doc/coedit/editorOps';
+import { applyOps } from '../../src/renderer/cowork/components/doc/coedit/lateOps';
 import { copyRich } from '../../src/renderer/cowork/lib/clipboard';
 import '../../src/renderer/lib/i18n';
 import '../../src/renderer/cowork/styles/tailwind.css';
@@ -27,6 +32,7 @@ declare global {
     docAsks: { blockIds: string[]; request: string }[];
     agentWrite: (id: string, text: string) => void;
     setDocTheme: (theme: Record<string, unknown> | null) => void;
+    othersEdit: (ops: unknown[], steps: unknown[]) => void;
   }
 }
 window.docOps = [];
@@ -106,6 +112,23 @@ const query = new URLSearchParams(window.location.search);
 const start = docs[query.get('doc') ?? ''] ?? initial;
 if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
 
+// What docSession does for the fields, without a server.
+type Field = { commit?: () => void; settle?: () => void; moved?: (change: unknown) => void };
+const fields = new Set<Field>();
+let composing = false;
+const shared = !query.has('together') ? null : {
+  add: (field: Field) => { fields.add(field); return () => { fields.delete(field); }; },
+  composing: () => composing,
+  setComposing: (on: boolean) => {
+    composing = on;
+    if (!on) fields.forEach((f) => f.settle?.());
+  },
+  together: () => true,
+  waiting: () => false,
+  commit: () => {},
+  moved: () => {},
+};
+
 function Live() {
   const [doc, setDoc] = useState(start);
   const [theme, setTheme] = useState<Record<string, unknown> | null>(null);
@@ -113,10 +136,10 @@ function Live() {
   // The newest copy, as useDoc holds it ahead of the render.
   const now = useRef(doc);
   const apply = (asked: unknown[], opts: unknown) => {
-    const ops = settleOps(now.current, asked, opts);
+    const ops = shared ? asEdits(now.current, asked, opts) : settleOps(now.current, asked, opts);
     if (!ops.length) return Promise.resolve(null);
     window.docOps.push(ops);
-    now.current = applyLocal(now.current, ops, opts) || now.current;
+    now.current = (shared ? applyOps : applyLocal)(now.current, ops, opts) || now.current;
     setDoc(now.current);
     return Promise.resolve(null);
   };
@@ -126,6 +149,13 @@ function Live() {
   };
   useEffect(() => {
     window.setDocTheme = setTheme;
+    window.othersEdit = (ops, steps) => {
+      fields.forEach((f) => f.commit?.());
+      const before = now.current;
+      now.current = applyOps(before, ops, { tab: 't_1' });
+      fields.forEach((f) => f.moved?.({ before, after: now.current, steps: { t_1: steps } }));
+      flushSync(() => setDoc(now.current));
+    };
     window.agentWrite = (id, text) => {
       now.current = applyLocal(now.current, [{ op: 'update', id, set: { text } }], { tab: 't_1' }) || now.current;
       setDoc(now.current);
@@ -136,10 +166,12 @@ function Live() {
     <div className="doc-root" style={{ height: '100vh', display: 'flex' }}>
       <div className="doc-themed" {...themedProps(theme)}>
         <div className="doc-scroll">
+          <TogetherContext.Provider value={shared}>
           <DocThemeContext.Provider value={JSON.stringify(theme)}>
             <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
               locked={locked} />
           </DocThemeContext.Provider>
+          </TogetherContext.Provider>
         </div>
       </div>
     </div>

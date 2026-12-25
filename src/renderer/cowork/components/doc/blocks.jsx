@@ -7,6 +7,7 @@ import DiagramView from './DiagramView';
 import EditableText from './EditableText';
 import { isDiagram } from './docModel';
 import { useFlushOnUnmount, usePendingEdit } from './useSaveIndicator';
+import { useTogether } from './coedit/TogetherContext';
 import { copyText } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 import { CODE_LANGUAGES, fitsDocCodeLimit, highlightCode, isDocCodeLanguage } from '../markdown/hljs';
@@ -102,6 +103,9 @@ export function CodeBlock({ block, editable, onOps }) {
   // waiting, as the save indicator says; and committed if the block goes
   // first, as EditableText's text is.
   const { setDirty } = usePendingEdit();
+  // The code the draft was made from: others may change the block meanwhile.
+  const from = useRef(block.code || '');
+  const together = useTogether();
   // The language as typed while its box has the focus; otherwise the block's
   // own, so a change from the agent or another window shows.
   const [lang, setLang] = useState(/** @type {string | null} */ (null));
@@ -133,7 +137,9 @@ export function CodeBlock({ block, editable, onOps }) {
   useLayoutEffect(syncLayer, [markup]);
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
   useEffect(() => {
-    if (document.activeElement !== ref.current) setDraft(block.code || '');
+    if (document.activeElement === ref.current) return;
+    from.current = block.code || '';
+    setDraft(from.current);
   }, [block.code]);
   useEffect(() => {
     const el = ref.current;
@@ -146,7 +152,11 @@ export function CodeBlock({ block, editable, onOps }) {
   const edit = (next) => { setDraft(next); setDirty(true); };
   const commit = () => {
     setDirty(false);
-    if (draft !== (block.code || '')) onOps([{ op: 'update', id: block.id, set: { code: draft } }]);
+    const was = from.current;
+    // Edited together, only what this person typed goes; with nothing typed, others' code shows.
+    if (together && draft === was) setDraft(block.code || '');
+    else if (draft !== (block.code || '')) onOps([{ op: 'update', id: block.id, set: { code: draft }, ...(together ? { was: { code: was } } : {}) }]);
+    from.current = together && draft === was ? block.code || '' : draft;
   };
   useFlushOnUnmount(commit);
   return (

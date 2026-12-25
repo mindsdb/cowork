@@ -14,19 +14,27 @@
 // `leaf` names the doc field it edits ('text', 'title') when it sits in the
 // canvas's editable root (editRoot.js): the root then hands it its keys, input
 // and paste, and says when the caret comes in and goes.
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+// In a doc edited together (TogetherContext) a leaf also takes what others type
+// in the same text: what is typed here goes out first, then the merged text
+// comes in under the caret. `onCommit(next, was)` then says what the text was
+// typed on, as `shown` in the handle does: the owner may have a newer one.
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
 import { escapeHtml, htmlToInline, inlineToHtml } from './docModel';
-import { caretOffset, placeCaret } from './caret';
+import { caretOffset, keepSelection, linesOf, placeCaret } from './caret';
 import { useFlushOnUnmount, usePendingEdit } from './useSaveIndicator';
 import { useEditRoot } from './editRoot';
 import { oneLine } from './canvasOps';
+import { useTogether } from './coedit/TogetherContext';
+import { diffText, lengthOf, movedBy, sliceOf } from './coedit/textEdit';
 
 export const COMMIT_MS = 450;
+// While others are here typing goes out this often, not only once it pauses.
+export const TOGETHER_COMMIT_MS = 200;
 
 /** What a parent holds of a field through its ref.
  * @typedef {{
  *   el: () => HTMLElement | null, flush: (leaving?: boolean) => void, read: () => string,
- *   set: (v: string) => void, discard: () => void, focus: (where?: string | number) => void,
+ *   shown: () => string, set: (v: string) => void, discard: () => void, focus: (where?: string | number) => void,
  * }} EditableHandle */
 
 const EditableText = forwardRef(function EditableText(
@@ -65,6 +73,10 @@ const EditableText = forwardRef(function EditableText(
   const lastValue = useRef(value);
   const refused = useRef(false);
   const { dirty, setDirty } = usePendingEdit();
+  const shared = useTogether();
+  const together = leaf ? shared : null;
+  // Counts the times the field has to look at `value` again.
+  const [looks, lookAgain] = useReducer((n) => n + 1, 0);
 
   const read = useCallback(() => {
     if (!el.current) return '';
@@ -99,14 +111,15 @@ const EditableText = forwardRef(function EditableText(
     if (dirty.current) {
       setDirty(false);
       const next = read();
-      refused.current = next !== lastValue.current && commit.current?.(next) === false;
+      refused.current = next !== lastValue.current
+        && (together ? commit.current?.(next, lastValue.current) : commit.current?.(next)) === false;
       if (!refused.current) lastValue.current = next;
     }
     if (leaving && refused.current) {
       refused.current = false;
       write(lastValue.current);
     }
-  }, [read, dirty, setDirty, write]);
+  }, [read, dirty, setDirty, write, together]);
 
   useLayoutEffect(() => {
     write(value);
@@ -114,15 +127,52 @@ const EditableText = forwardRef(function EditableText(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  /** The merged text in, under a caret that stays where it was in the words. */
+  const merge = useCallback((v) => {
+    const html = (text) => (plain ? escapeHtml(text) : inlineToHtml(text));
+    if (html(v) !== html(lastValue.current)) {
+      const breaks = () => /\n*$/.exec(linesOf(el.current))[0].length;
+      const before = linesOf(el.current);
+      const had = breaks();
+      const rewrite = () => {
+        write(v);
+        // A line begun at the end is on the page only: the doc's text ends with its last words.
+        for (let n = breaks(); n < had; n++) el.current.append(document.createElement('br'));
+        markEmpty();
+      };
+      keepSelection(el.current, rewrite, (at, late) => {
+        const after = linesOf(el.current);
+        const moved = movedBy(diffText(before, after), lengthOf(before.slice(0, at)), late);
+        return sliceOf(after, 0, moved).length;
+      });
+    }
+    lastValue.current = v;
+  }, [plain, write, markEmpty]);
+
+  // Before paint, and before the canvas puts the caret into the text written here.
+  useLayoutEffect(() => {
     if (value === lastValue.current || same?.(value, lastValue.current)) return;
     const focused = hasCaret();
+    if (together) {
+      // An input method holds the text it composes in: written over, it breaks.
+      if (focused && together.composing()) return;
+      if (dirty.current) {
+        flush();
+        lookAgain(); // `value` is from before what was just sent
+        return;
+      }
+      refused.current = false;
+      merge(value);
+      return;
+    }
     if (dirty.current && focused) return; // their edit wins
     const offset = focused ? caretOffset(el.current) : null;
     write(value);
     lastValue.current = value;
     if (focused && offset != null) placeCaret(el.current, Math.min(offset, (el.current.textContent || '').length));
-  }, [value, same, write, hasCaret, dirty]);
+  }, [value, looks, same, write, merge, flush, hasCaret, dirty, together]);
+
+  useLayoutEffect(() => together?.add({ commit: flush, settle: lookAgain }), [together, flush]);
 
   useFlushOnUnmount(flush);
 
@@ -130,6 +180,7 @@ const EditableText = forwardRef(function EditableText(
     el: () => el.current,
     flush,
     read,
+    shown: () => lastValue.current,
     /** Replace the content now (structural edits: split, merge, type change). */
     set: (v) => {
       cancelCommit();
@@ -147,11 +198,24 @@ const EditableText = forwardRef(function EditableText(
     focus: (where = 'end') => placeCaret(el.current, where),
   }), [flush, read, write, setDirty]);
 
+  const schedule = () => {
+    if (!together?.together()) {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => flush(), COMMIT_MS);
+      return;
+    }
+    // Sent behind an edit still on its way, it would only wait there: better that it gathers more.
+    const send = () => {
+      if (together.waiting()) timer.current = setTimeout(send, TOGETHER_COMMIT_MS);
+      else flush();
+    };
+    timer.current ??= setTimeout(send, TOGETHER_COMMIT_MS);
+  };
+
   const handleInput = (e) => {
     setDirty(true);
     markEmpty();
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => flush(), COMMIT_MS);
+    schedule();
     onInput?.(e, { read, el: el.current });
   };
 
