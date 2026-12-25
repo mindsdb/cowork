@@ -450,25 +450,40 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const textOf = (el: Element): string => (el as HTMLElement).innerText ?? el.textContent ?? '';
 
   const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
-  /* A label's words, with pictures by alt and no style sheets or its control below it. Hidden
-     parts stay: the hold reads this name, so a hidden "Delete" in a label still holds. */
+  const hiddenPart = (el: Element): boolean =>
+    el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
+
+  /* Labels' words, with pictures by alt and no style sheets or the control below them. Hidden
+     parts stay, since the hold reads this name, but come after the shown words, so a long
+     hidden hint can't cut a shown "Delete" off the name. A label itself counts as shown, as
+     aria-labelledby targets are often hidden. */
   const LABEL_TEXT_CHARS = 500;
-  const labelText = (label: Element, control: Element): string => {
-    let text = '';
-    const walk = (node: Node, top: boolean) => {
-      if ((node === control && !top) || text.length > LABEL_TEXT_CHARS) return;
+  const labelsText = (labels: Element[], control: Element): string => {
+    let shown = '';
+    let hidden = '';
+    const add = (words: string, inHidden: boolean) => {
+      if (inHidden) hidden += words;
+      else shown += words;
+    };
+    const walk = (node: Node, top: boolean, inHidden: boolean) => {
+      if ((node === control && !top) || shown.length + hidden.length > LABEL_TEXT_CHARS) return;
       if (node.nodeType === 3) {
-        text += node.textContent || '';
+        add(node.textContent || '', inHidden);
         return;
       }
       if (node.nodeType !== 1) return;
       const el = node as Element;
       if (NO_TEXT_TAGS.has(tagOf(el))) return;
-      if (tagOf(el) === 'img') text += ` ${el.getAttribute('alt') || ''} `;
-      el.childNodes.forEach((child) => walk(child, false));
+      const below = inHidden || (!top && hiddenPart(el));
+      if (tagOf(el) === 'img') add(` ${el.getAttribute('alt') || ''} `, below);
+      el.childNodes.forEach((child) => walk(child, false, below));
     };
-    walk(label, true);
-    return text;
+    for (const label of labels) {
+      walk(label, true, false);
+      add(' ', false);
+      add(' ', true);
+    }
+    return clean(`${shown} ${hidden}`, 120);
   };
 
   const nameOf = (el: Element, role: string): string => {
@@ -476,15 +491,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const text = clean(labelledBy.split(/\s+/).map((id) => {
-        const target = doc.getElementById(id);
-        return target ? labelText(target, el) : '';
-      }).join(' '), 120);
+      const targets = labelledBy.split(/\s+/).map((id) => doc.getElementById(id)).filter((target) => target !== null);
+      const text = labelsText(targets, el);
       if (text) return text;
     }
     const labels = (el as HTMLInputElement).labels;
     if (labels && labels.length) {
-      const text = clean(Array.from(labels).map((label) => labelText(label, el)).join(' '), 120);
+      const text = labelsText(Array.from(labels), el);
       if (text) return text;
     }
     const tag = tagOf(el);

@@ -200,17 +200,19 @@ describe('the isolated-world page read', () => {
       <button data-box id="add" aria-labelledby="add shirt">Add to cart</button><h2 id="shirt">Blue Shirt</h2>`;
     layout();
     const names = snapshot(freshWorld()).elements.map((e) => e.name);
-    expect(names).toEqual(['Dark Blue/Navy $24.30 with 10 percent savings$24.30', 'Prime', 'Free shipping (filter)', 'Quantity', 'Add to cart Blue Shirt']);
+    expect(names).toEqual(['Dark Blue/Navy $24.30 $24.30 with 10 percent savings', 'Prime', 'Free shipping (filter)', 'Quantity', 'Add to cart Blue Shirt']);
   });
 
   it('keeps a hidden commit word of a label in the name, since the hold reads it', () => {
     document.body.innerHTML = `
       <button data-box aria-labelledby="rm"></button><span id="rm"><span aria-hidden="true">Delete</span> Blue Shirt</span>
       <button data-box aria-labelledby="bin"></button><span id="bin"><span style="display:none">Delete</span> Red Shirt</span>
-      <label><input data-box type="checkbox"><span hidden>Delete</span> Green Shirt</label>`;
+      <label><input data-box type="checkbox"><span hidden>Delete</span> Green Shirt</label>
+      <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(4)}</span>Delete</label>`;
     layout();
     const names = snapshot(freshWorld()).elements.map((e) => e.name);
-    expect(names).toEqual(['Delete Blue Shirt', 'Delete Red Shirt', 'Delete Green Shirt']);
+    expect(names.slice(0, 3)).toEqual(['Blue Shirt Delete', 'Red Shirt Delete', 'Green Shirt Delete']);
+    expect(names[3]).toMatch(/^Delete Removes the item/);
   });
 
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
