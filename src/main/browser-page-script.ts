@@ -454,9 +454,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
 
   /* Labels' words, with pictures by alt and no style sheets or the control below them. Hidden
-     parts stay, since the hold reads this name for a "Delete". Shown and hidden words each keep
-     a share of the name, so a long title or a long hidden hint can't cut the other's "Delete"
-     off. A label itself counts as shown, as aria-labelledby targets are often hidden. */
+     parts stay, since the hold reads this name for a "Delete". They go past the shown words'
+     120 characters instead of taking room from them, so neither cuts the other's "Delete" off.
+     A label itself counts as shown, as aria-labelledby targets are often hidden. */
   const LABEL_TEXT_CHARS = 500;
   const HIDDEN_NAME_CHARS = 40;
   const labelsText = (labels: Element[], control: Element): string => {
@@ -484,9 +484,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       add(' ', false);
       add(' ', true);
     }
-    const hiddenText = clean(hidden, 120);
-    const shownText = clean(shown, hiddenText ? Math.max(119 - hiddenText.length, 120 - HIDDEN_NAME_CHARS) : 120);
-    return clean(`${shownText} ${hiddenText}`, 120);
+    return `${clean(shown, 120)} ${clean(hidden, HIDDEN_NAME_CHARS)}`.trim();
   };
 
   const nameOf = (el: Element, role: string): string => {

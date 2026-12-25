@@ -211,14 +211,16 @@ describe('the isolated-world page read', () => {
       <label><input data-box type="checkbox"><span hidden>Delete</span> Green Shirt</label>
       <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(4)}</span>Delete</label>
       <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(14)}</span>Delete</label>
-      <button data-box aria-labelledby="long"></button><span id="long"><span aria-hidden="true">Delete</span> ${LONG_TITLE}</span>`;
+      <button data-box aria-labelledby="long"></button><span id="long"><span aria-hidden="true">Delete</span> ${LONG_TITLE}</span>
+      <button data-box aria-labelledby="tab"></button><span id="tab">${LONG_TITLE.slice(0, 93)} Delete<span hidden>Opens in a new tab..</span></span>`;
     layout();
     const names = snapshot(freshWorld()).elements.map((e) => e.name);
     expect(names.slice(0, 3)).toEqual(['Blue Shirt Delete', 'Red Shirt Delete', 'Green Shirt Delete']);
     expect(names[3]).toMatch(/^Delete Removes the item/);
     expect(names[4]).toMatch(/^Delete Removes the item/);
     expect(names[5]).toMatch(/^Amazon Essentials .* Delete$/);
-    expect(names.every((name) => name.length <= 120)).toBe(true);
+    expect(names[6]).toMatch(/^Amazon Essentials .* Delete Opens in a new tab\.\.$/);
+    expect(names.every((name) => name.length <= 161)).toBe(true);
   });
 
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
