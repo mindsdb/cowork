@@ -4,18 +4,19 @@ import {
   FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
   type StopRequest, type TrayPrompt, isOneOf,
 } from '../../shared/factory-contract';
-import { checkTypedBox, readBoxWritten, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
+import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
 import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import type { EndAgentResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
+import { ownWordsIn } from './terminal-hold';
 import type { EditorMode, NotClearCause, SendContext } from './redirects';
 import {
   clearOnceBoxShows, clearCoworkWordsNow, readRecentPrompts, recentPromptsOf, type TurnSlot, type TypingTurns,
 } from './tray-send';
 import {
-  typeMessage, type ScreenAnswer, type TerminalWriteReceipt, type TypingClock, type TypingHarness, type TypingStep, type WrittenPart, writtenParts,
+  typeMessage, type ScreenAnswer, type TerminalWriteReceipt, type TypingClock, type TypingHarness, type TypingStep, type WrittenPart,
 } from './terminal-typing';
 
 interface StopCommand {
@@ -33,6 +34,9 @@ interface StopCommand {
   asked_since_prompt: boolean;
   recent_prompts: TrayPrompt[];
 }
+
+/* What a receipt names of the stop it is for. */
+type StopIdentity = Pick<StopCommand, 'session_id' | 'attempt_id'>;
 
 interface StopWatch extends StopCommand {
   sent_at: string;
@@ -56,10 +60,25 @@ export interface ClosingAgent {
   launch_seq: number;
 }
 
+/* A Claude Code coordinator that stopped while its process runs
+   (cowork-server's stop_commands.StoppedCoordinator). Its row reads Stopped
+   once `process_settled` is reported for `attempt_id`. */
+export interface StoppedCoordinator {
+  session_id: string;
+  attempt_id: string;
+  launch_seq: number;
+}
+
+/* What became of a stopped coordinator's process: `ended`, `gone` when this
+   app runs none for that launch, `kept` for the user's unsent text, or
+   `later` when it can't end yet. */
+export type StoppedProcessEnd = 'ended' | 'gone' | 'kept' | 'later';
+
 interface StopBatch {
   commands: StopCommand[];
   cleanup_holders?: CleanupHolder[];
   ending_agents?: ClosingAgent[];
+  stopped_coordinators?: StoppedCoordinator[];
   /** The session ids of deleted projects' coordinators that haven't ended (cowork-server's deleted_projects). */
   ending_coordinators?: string[];
   watches?: StopWatch[];
@@ -137,6 +156,8 @@ interface StopDependencies {
   releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
   /** Ends a closed work item's agent through End agent's path (launcher.ts's end), with the close's body. */
   endClosedAgent(agent: ClosingAgent): Promise<unknown>;
+  /** Ends a stopped coordinator's process and keeps its conversation for a Resume (launcher.ts's endStopped). */
+  endStopped(coordinator: StoppedCoordinator): Promise<StoppedProcessEnd>;
   /** Ends a deleted project's coordinator through End agent's path (launcher.ts's end). */
   endCoordinator(sessionId: string): Promise<EndAgentResult>;
 }
@@ -182,12 +203,20 @@ function closingAgent(value: unknown): value is ClosingAgent {
     && typeof value.launch_seq === 'number' && Number.isSafeInteger(value.launch_seq) && value.launch_seq > 0;
 }
 
+function stoppedCoordinator(value: unknown): value is StoppedCoordinator {
+  return record(value) && validStopSessionId(value.session_id)
+    && typeof value.attempt_id === 'string' && value.attempt_id.length > 0
+    && typeof value.launch_seq === 'number' && Number.isSafeInteger(value.launch_seq) && value.launch_seq > 0;
+}
+
 function batch(v: unknown): v is StopBatch {
   return record(v) && typeof v.pending === 'boolean' && Array.isArray(v.commands)
     && v.commands.every(command) && new Set(v.commands.map(c => c.session_id)).size === v.commands.length
     && (v.watches === undefined || (Array.isArray(v.watches) && v.watches.every(watch)))
     && (v.cleanup_holders === undefined || (Array.isArray(v.cleanup_holders) && v.cleanup_holders.every(cleanupHolder)))
     && (v.ending_agents === undefined || (Array.isArray(v.ending_agents) && v.ending_agents.every(closingAgent)))
+    && (v.stopped_coordinators === undefined
+      || (Array.isArray(v.stopped_coordinators) && v.stopped_coordinators.every(stoppedCoordinator)))
     && (v.ending_coordinators === undefined
       || (Array.isArray(v.ending_coordinators) && v.ending_coordinators.every(validStopSessionId)));
 }
@@ -293,9 +322,7 @@ export async function typeStopPrompt(
   const screen = claude ? screenOf(await terminal.screen()) : null;
   const verdict = claude ? readScreenVerdict(screen, editorMode) : await codexVerdict();
   const { ownTexts = [], ...context } = prompt;
-  const ownText = claude && verdict.kind === 'text'
-    ? ownTexts.map(own => writtenParts([{ kind: 'typed', text: own }], harness, 'empty')).find(words => readBoxWritten(screen, '', words) === 'whole')
-    : undefined;
+  const ownText = claude && verdict.kind === 'text' ? ownWordsIn(screen, ownTexts) : undefined;
   /* Vim's normal mode takes letters as commands. The Esc that left the box
      there counts as one of vim's keys, so going back to insert mode doesn't
      end the hold. */
@@ -369,6 +396,9 @@ export function createAgentStops(deps: StopDependencies) {
   const endsUnderway = new Set<string>();
   /* The coordinators whose end failed, so the retries log one diagnostic each. */
   const failedCoordinatorEnds = new Set<string>();
+  /* The stopped coordinators whose process ends now, by attempt, for the same
+     reason. */
+  const stoppedEndsUnderway = new Set<string>();
   let readyTimer: NodeJS.Timeout | undefined;
   let holderRetryMs = pollMs;
   let generation = 0;
@@ -417,7 +447,7 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   async function observe(
-    connection: StopConnection, cmd: StopCommand, outcome: StopObservationOutcome, at = new Date().toISOString(),
+    connection: StopConnection, cmd: StopIdentity, outcome: StopObservationOutcome, at = new Date().toISOString(),
     fields: ReceiptFields = {},
   ) {
     const body: StopObservation = {
@@ -433,7 +463,7 @@ export function createAgentStops(deps: StopDependencies) {
   /* Retry only the receipt, retaining the time of the original action. A lost grant
      must be released without typing. A lost delivery receipt must never resend the input. */
   async function report(
-    connection: BoundConnection, cmd: StopCommand, outcome: StopObservationOutcome, at = new Date().toISOString(),
+    connection: BoundConnection, cmd: StopIdentity, outcome: StopObservationOutcome, at = new Date().toISOString(),
     options: ReportOptions = {},
   ) {
     if (connection.lifecycle !== generation) return;
@@ -666,6 +696,29 @@ export function createAgentStops(deps: StopDependencies) {
     void end().catch(() => undefined).finally(() => { endsUnderway.delete(sessionId); });
   }
 
+  /* Ends a stopped coordinator's process in its terminal's turn with tray
+     sends and wrap-ups, so none is half typed as it goes, and reports only
+     once the process is gone, since the row reads Stopped from then on. The
+     sidecar lists the coordinator until that receipt, so the poll that
+     follows asks again after `later`. */
+  async function endStopped(connection: BoundConnection, coordinator: StoppedCoordinator) {
+    const { session_id: sessionId, attempt_id: attemptId } = coordinator;
+    if (stoppedEndsUnderway.has(attemptId)) return;
+    stoppedEndsUnderway.add(attemptId);
+    const slot: TurnSlot = { afterEnter: false, entered: false };
+    try {
+      /* The typing this end waited behind pressed Enter, so a turn starts. */
+      const end = await deps.typingTurns.take(sessionId, slot, async () => (slot.afterEnter ? 'later' : deps.endStopped(coordinator)));
+      if (end === 'later') return;
+      if (end === 'kept') diagnostic('main.factory.agent-stop', 'INFO', 'factory_stopped_coordinator_kept', { session_id: sessionId, reason: 'unsent_text' });
+      await report(connection, coordinator, 'process_settled');
+    } catch (error) {
+      diagnostic('main.factory.agent-stop', 'WARNING', 'factory_stopped_coordinator_end_failed', { session_id: sessionId }, error);
+    } finally {
+      stoppedEndsUnderway.delete(attemptId);
+    }
+  }
+
   async function endCoordinator(sessionId: string) {
     const result = await deps.endCoordinator(sessionId).catch((): EndAgentResult => ({ ok: false, reason: 'failed' }));
     if (result.ok) {
@@ -740,6 +793,7 @@ export function createAgentStops(deps: StopDependencies) {
     const dispatched = Promise.allSettled(reply.commands.map(c => dispatch(connection, c)));
     for (const agent of reply.ending_agents ?? []) endOnce(agent.session_id, () => deps.endClosedAgent(agent));
     for (const sessionId of reply.ending_coordinators ?? []) endOnce(sessionId, () => endCoordinator(sessionId));
+    for (const coordinator of reply.stopped_coordinators ?? []) void endStopped(connection, coordinator);
     let retryHolder = false;
     for (const holder of reply.cleanup_holders ?? []) {
       if (!await releaseHolder(connection, holder)) retryHolder = true;

@@ -19,16 +19,20 @@
  * What a bring does is noClickStep's answer, so a coordinator the user chose
  * Leave it stopped for stays stopped, an open Replace card waits for its
  * answer, and a failed coordinator resumes at most once per launch in an app
- * run. A start runs only on a MindsHub pick: on the user's own sign-in the
- * page's start card waits for the user's click. A launch warning holds the
- * go for the page's Start anyway. Each bring writes one line to desktop.log
- * naming what it did.
+ * run. A coordinator still on its way to Stopped resumes once it is there,
+ * unless the user left Factory or picked another project meanwhile. A start
+ * runs only on a MindsHub pick: on the user's own sign-in the page's start
+ * card waits for the user's click. A launch warning holds the go for the
+ * page's Start anyway. Each bring writes one line to desktop.log naming what
+ * it did.
  */
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { CoordinatorBringTrigger } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { onFactoryProjectPicked } from '../factoryProject';
+import { stopUnfinished } from '../inbox/agentControl';
+import type { InboxAgent } from '../inbox/inboxModel';
 import type { StartCatalog } from '../start/StartPicks';
 import { bringCoordinatorWithNoClick } from './coordinatorOnStart';
 
@@ -42,21 +46,28 @@ export interface CoordinatorOnEntryOptions {
   readonly projectId: string | null;
   /* The menus the coordinator's start card offers, as the Start box gets them. */
   readonly catalog: StartCatalog;
+  /* The agents of the Inbox's newest snapshot, or none before the first. */
+  readonly agents: readonly Pick<InboxAgent, 'session_id' | 'line_code'>[] | undefined;
 }
 
-export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog }: CoordinatorOnEntryOptions): void {
+export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, agents }: CoordinatorOnEntryOptions): void {
   const signedOut = useFactorySignedOut();
   const hosted = factoryLaunch.supportsHostedClaude();
   const active = ready && !signedOut && hosted;
   /* Each entry's number, and the last entry that brought a coordinator. */
   const entry = useRef({ seq: 0, brought: 0, active: false });
   const bringing = useRef<AbortController | null>(null);
+  const newestAgents = useRef(agents);
+  useLayoutEffect(() => { newestAgents.current = agents; }, [agents]);
 
   const bring = useEffectEvent((trigger: CoordinatorBringTrigger, target: string) => {
     bringing.current?.abort();
     const controller = new AbortController();
     bringing.current = controller;
-    void bringCoordinatorWithNoClick(target, storeKey, catalog, controller.signal).then(bring => {
+    void bringCoordinatorWithNoClick(target, storeKey, catalog, controller.signal, {
+      stillHere: () => entry.current.active,
+      stopUnfinished: sessionId => newestAgents.current?.some(agent => agent.session_id === sessionId && stopUnfinished(agent)) ?? false,
+    }).then(bring => {
       factoryLaunch.logCoordinatorBring?.({ trigger, projectId: target, bring });
     }).catch(() => {});
   });

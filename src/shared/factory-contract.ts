@@ -3939,10 +3939,12 @@ export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine', 'anto
 export type StopHarness = typeof STOP_HARNESSES[number];
 /* `typed_not_sent` is a wrap-up's alone: some of its text may sit in the
    agent's box with no Enter, and pressing it back out left the box holding
-   something. */
+   something. `process_settled`: Cowork is done with the process of a
+   coordinator that already stopped. It ended the process, found none to end,
+   or kept one for the user's unsent text. */
 export const STOP_OBSERVATION_OUTCOMES = [
   'authorized', 'force_authorized', 'dispatched', 'forced', 'no_row', 'dialog', 'force_offered',
-  'unconfirmed', 'awaiting_confirmation', 'stopped', 'typed_not_sent',
+  'unconfirmed', 'awaiting_confirmation', 'stopped', 'typed_not_sent', 'process_settled',
 ] as const;
 export type StopObservationOutcome = typeof STOP_OBSERVATION_OUTCOMES[number];
 /* Mirrored as StopObservation.reason in cowork.factory.stop_commands, which

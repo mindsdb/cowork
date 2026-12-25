@@ -228,6 +228,7 @@ function harness() {
   const pushes: SendQueueSnapshot[] = [];
   const terminals = new Set([SESSION, OTHER]);
   const terminal = new FakeTerminal();
+  const typesFixedLine = vi.fn<(sessionId: string, text: string) => void>();
   /* The sidecars of other stores, by scope; every other store's calls go to
      `sidecar`. */
   const stores = new Map<string | null, FakeSidecar>();
@@ -239,6 +240,7 @@ function harness() {
     storeSidecar: (scope) => stores.get(scope) ?? sidecar,
     typing,
     terminal: (sessionId) => (terminals.has(sessionId) ? (terminal as unknown as TypingTerminal) : null),
+    typesFixedLine,
     comesBack: (sessionId) => state.comesBack.has(sessionId),
     trustStep: (sessionId) => state.trustSteps.has(sessionId),
     readAgent: async () => state.lastPoll,
@@ -250,7 +252,7 @@ function harness() {
   });
   /* A tray send that joins as it starts now. */
   const join = (send: TrayJoin) => queue.join(send, queue.fence());
-  return { sidecar, stores, typing, clock, pushes, terminals, terminal, state, queue, join };
+  return { sidecar, stores, typing, clock, pushes, terminals, terminal, typesFixedLine, state, queue, join };
 }
 
 type Harness = ReturnType<typeof harness>;
@@ -665,6 +667,20 @@ describe('the type IPC', () => {
     expect(await h.queue.type(request!)).toMatchObject({ kind: 'typed' });
   });
 
+  it("names Cowork's own line to the launcher, and no text that holds words of the user's", async () => {
+    const again = harness();
+    keptRecords(again);
+    expect(await again.queue.type(keptAgain)).toMatchObject({ kind: 'typed' });
+    expect(again.typesFixedLine).toHaveBeenCalledExactlyOnceWith(SESSION, KEPT_LINE);
+    const answer = harness();
+    keptRecords(answer);
+    expect(await answer.queue.type({ ...keptAgain, kept: { decision: 'answer', answers: [{ index: 0, values: ['Postgres'] }] } })).toMatchObject({ kind: 'typed' });
+    const words = harness();
+    expect(await words.queue.type({ sessionId: SESSION, box: 'dock', text: 'ask the build agent' })).toMatchObject({ kind: 'typed' });
+    expect(answer.typesFixedLine).not.toHaveBeenCalled();
+    expect(words.typesFixedLine).not.toHaveBeenCalled();
+  });
+
   /* The window's ask, as desktop main's IPC reads it: the box and the id,
      with the line built from the id. */
   function coordinatorAsk(box: CoordinatorLineBox, workItemId: string): SendTypeRequest {
@@ -684,6 +700,7 @@ describe('the type IPC', () => {
     expect(h.sidecar.calls[0]).toMatchObject({ id: RECORD_1, body: { state: 'queued', box, text: line, work_item_id: workItemId } });
     expect(h.sidecar.calls[0].body).not.toHaveProperty('ask_id');
     expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: line })]);
+    expect(h.typesFixedLine).toHaveBeenCalledExactlyOnceWith(SESSION, line);
   });
 
   /* A Codex tab whose hooks don't all reach the sidecar (watch level

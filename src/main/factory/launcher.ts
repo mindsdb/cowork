@@ -12,6 +12,7 @@ import {
   type HostedTabSpawned,
   type HostedTabExit,
   type HostedTraySendAnswer,
+  WRAP_UP_TEXT,
   type CoworkTools,
   type LaunchFailedReason,
   type PermissionModeFlag,
@@ -42,7 +43,9 @@ import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales
 import type { ClaudeProcess } from './agent-list';
 import type { ProcessRow } from '../server-os';
 import type { AgentProcesses } from './agent-processes';
-import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StoppedCoordinator, type StoppedProcessEnd, type StopTerminal } from './agent-stop';
+import { RESUME_INPUTS } from '../../shared/factory-resume';
+import { terminalHold } from './terminal-hold';
 import { claudeAsks, gateHolds } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight, ShellRead } from './launch-checks';
@@ -548,6 +551,13 @@ export interface FactoryLauncher {
   stopTerminal(sessionId: string): StopTerminal | null;
   /** While the exact stopped writer is frozen, let its closed item give up the checkout. False asks for a retry. */
   releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
+  /* Ends the process of a coordinator that stopped, and answers once it is
+     gone. Its launch, queued sends and conversation stay, and its page offers
+     Resume. The user's unsent text in its terminal keeps the process. */
+  endStopped(coordinator: Pick<StoppedCoordinator, 'session_id' | 'launch_seq'>): Promise<StoppedProcessEnd>;
+  /* The send queue types `text`, a fixed line of Cowork's with no word of the
+     user's, into the session's tab next (HostedTab.fixedLine). */
+  typesFixedLine(sessionId: string, text: string): void;
   /* A hook the session's Claude Code ran, as the hook relay saw it. A
      UserPromptSubmit goes on to the tab's restore watch. */
   claudeHook(sessionId: string, hook: ClaudeHookSeen): void;
@@ -884,6 +894,12 @@ interface HostedTab {
      approves its plan (codexPermissionsCommand), until Cowork types it
      before the approval's line. Unset for every other tab. */
   planGo?: string;
+  /* The start line the launch gave Claude Code as its first prompt, which
+     endStopped tells from the user's words. */
+  readonly startLine?: string;
+  /* The last fixed line of Cowork's that the send queue typed into the tab,
+     which endStopped tells from the user's words too. */
+  fixedLine?: string;
   /* The folders the go's or the relaunch's answer names for the agent to
      read and never write (GoCheckPick.read_folders): the project's Library
      `images/`. A Chat send types an image's quoted path in one of them as a
@@ -931,6 +947,8 @@ interface TabSpawn {
   readonly resources?: ReadonlyMap<string, string>;
   /* HostedTab.planGo. */
   readonly planGo?: string;
+  /* HostedTab.startLine. */
+  readonly startLine?: string;
   /* HostedTab.readFolders; none for a Codex tab. */
   readonly readFolders?: readonly string[];
 }
@@ -2358,6 +2376,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
       ...(spawn.resources !== undefined && { resources: spawn.resources }),
       ...(spawn.planGo !== undefined && { planGo: spawn.planGo }),
+      ...(spawn.startLine !== undefined && { startLine: spawn.startLine }),
       readFolders: spawn.readFolders ?? [],
     };
     deps.redirects.forget(sessionId, spawn.info.cliVersion);
@@ -2789,7 +2808,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
           assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
           resources: new Map(prepared.answer.worktrees.flatMap((entry) => (entry.resourceId === null ? [] : [[entry.path, entry.resourceId] as const]))),
-          forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
+          forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders, startLine,
           info: {
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
             ...(answer.launch_mode && { launchMode: answer.launch_mode }), cliVersion: preflight.harnessVersion, model: answer.model,
@@ -3629,6 +3648,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
         resources,
         forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
+        ...(!reopen && startLine !== null && { startLine }),
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           launchMode: answer.launch_mode, cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
@@ -3977,6 +3997,39 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return error instanceof WorktreeBusy || (error instanceof LaunchStepFailed &&
           process.platform !== 'darwin' && process.platform !== 'linux');
       }
+    },
+    async endStopped({ session_id: sessionId, launch_seq: launchSeq }) {
+      const scope = deps.currentScope();
+      const tab = currentTab(sessionId);
+      if (!scope || stopping || deps.quitting()) return 'later';
+      if (!tab?.host || tab.exit || tab.launchSeq !== launchSeq) {
+        /* An exit under way, as after a Restart, still counts as running. */
+        await stopsBySession.get(sessionId);
+        return 'gone';
+      }
+      /* An Enter may start a turn the sidecar hasn't heard of, whether it came
+         before the stop or after it. */
+      const maySubmit = () => deps.redirects.submitHeld(sessionId)
+        || (tab.lastEnterAt !== undefined && now() - tab.lastEnterAt < ENTER_SETTLE_MS);
+      if (maySubmit()) return 'later';
+      const signal = await deps.client.resumeSignal(sessionId);
+      if (signal?.launch_seq !== launchSeq || signal.state !== 'stopped') return 'later';
+      const terminal = launcher.typingTerminal(sessionId);
+      const ownTexts = [...RESUME_INPUTS, WRAP_UP_TEXT, tab.startLine, tab.fixedLine].filter(text => text !== undefined);
+      const hold = terminal && await terminalHold(terminal, ownTexts);
+      if (hold) return hold === 'unsent_text' ? 'kept' : 'later';
+      /* No await between these checks and the end, so nothing the user does
+         in between is cut. */
+      if (currentTab(sessionId) !== tab || !tab.host || tab.exit || maySubmit() || relaunches.has(sessionId) || preparing.has(sessionId)
+        || stopping || deps.quitting() || deps.currentScope() !== scope) return 'later';
+      markPlanRestart(tab, null);
+      await ended(tab, null, 'relaunch');
+      offerResume(tab);
+      return 'ended';
+    },
+    typesFixedLine(sessionId, text) {
+      const tab = currentTab(sessionId);
+      if (tab?.host) tab.fixedLine = text;
     },
     async worktreeAuthority(sessionId) {
       const scope = deps.currentScope();

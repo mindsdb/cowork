@@ -335,6 +335,7 @@ function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor:
     storeSidecar: () => sidecar,
     typing,
     terminal: () => terminal,
+    typesFixedLine: () => {},
     comesBack: () => false,
     trustStep: () => false,
     readAgent: async () => lastPoll,

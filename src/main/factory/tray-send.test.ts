@@ -2142,6 +2142,7 @@ describe('the send queue over this typing', () => {
         },
       },
       terminal: () => (harness.terminal?.running() ? harness.terminal : null),
+      typesFixedLine: () => {},
       comesBack: () => exit.resumable,
       trustStep: () => false,
       readAgent: async () => null,
