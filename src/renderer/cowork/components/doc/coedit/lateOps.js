@@ -111,11 +111,26 @@ export function runOps(doc, ops, tabId) {
   return { steps, after };
 }
 
-/** The steps that take `ops` back, by tab, on `doc` as it is after them. */
+/**
+ * The steps that take `ops` back, by tab, on `doc` as it is after them. An op whose
+ * text or block is gone does nothing there, so there is nothing of it to take back.
+ */
 function takeBack(doc, ops, tabId) {
-  const { steps, after } = runOps(doc, ops, tabId);
   const back = {};
-  for (const [id, made] of Object.entries(steps)) back[id] = invertSteps(doc.tabs.find((t) => t.id === id), made);
+  let after = doc;
+  for (const op of ops) {
+    let made;
+    try {
+      made = runOps(after, [op], tabId);
+    } catch (e) {
+      if (!(e instanceof Refused) || e.code !== 'gone') throw e;
+      continue;
+    }
+    for (const [id, steps] of Object.entries(made.steps)) {
+      back[id] = [...invertSteps(after.tabs.find((t) => t.id === id), steps), ...(back[id] || [])];
+    }
+    ({ after } = made);
+  }
   return { after, back };
 }
 
@@ -212,8 +227,6 @@ export function takeOut(doc, item, rest, dropped) {
     taken = takeBack(doc, item.ops, item.tab);
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
-    // Its tab or its text is gone altogether: nothing of it stands under the others.
-    if (e.code === 'gone') return rest;
     rest.forEach((other) => dropped(other, e.code));
     return [];
   }

@@ -316,6 +316,26 @@ describe('a refused edit', () => {
     expect(onDrop).toHaveBeenCalledTimes(2);
   });
 
+  it('a block put in after one that went goes where that one was', () => {
+    const { queue, push, hear, texts } = setup([p('a', 'x'), p('b', 'y'), p('c', 'z')]);
+    push([{ op: 'insert', position: { after: 'b' }, blocks: [p('d', 'new')] }]);
+    hear([{ op: 'delete', target: ['b'] }]);
+    expect(texts()).toEqual(['x', 'new', 'z']);
+    expect(queue.next().ops[0].position).toEqual({ after: 'a' });
+  });
+
+  it('one part of which has no place any more takes the other parts out from under the rest', () => {
+    const { queue, push, hear, onDrop, texts } = setup([p('a', 'one'), { id: 'b', type: 'callout', tone: 'info', text: 'x' }]);
+    push([text('a', ['X'])]);
+    queue.next();
+    push([text('a', [1, 'Y']), { op: 'text', id: 'b', field: 'title', edit: ['Title'] }, text('a', [2, 'Z'])]);
+    push([text('a', [1, { d: 2 }]), text('a', [4, '!'])]);
+    expect(texts()[0]).toBe('Xone!');
+    hear([], { set: [{ id: 'b', set: { type: 'paragraph' }, drop: ['tone'] }] });
+    expect(texts()[0]).toBe('Xone!');
+    expect(onDrop).toHaveBeenCalledTimes(1);
+  });
+
   it('with nothing left to do is no loss', () => {
     const { queue, push, hear, onDrop, texts } = setup([p('a', 'x'), p('b', 'y')]);
     push([{ op: 'delete', target: ['b'] }]);

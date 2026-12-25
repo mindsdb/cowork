@@ -36,7 +36,7 @@ export function createServer(doc) {
     docs: [doc],
     log: [null],
     applied: new Map(),
-    /** Letters of titles typed while someone else made their callout something else, or joined it to the block above. */
+    /** Letters of titles typed while someone else took away their callout, joined it to the block above, or made it something else. */
     dropped: new Set(),
     now: () => server.docs.at(-1),
     rev: () => server.docs.length - 1,
@@ -60,7 +60,10 @@ export function createServer(doc) {
       const old = (id) => stepped.blocks.find((b) => b.id === id);
       const titles = [
         ...set.filter(({ drop }) => drop.includes('title')).map(({ id }) => old(id).title),
-        ...steps.flatMap((s, i) => ('merge' in s ? [runSteps(before.tabs[0], steps.slice(0, i)).blocks.find((b) => b.id === s.merge).title || ''] : [])),
+        ...steps.flatMap((s, i) => {
+          const went = s.merge ?? s.rm;
+          return went ? [runSteps(before.tabs[0], steps.slice(0, i)).blocks.find((b) => b.id === went).title || ''] : [];
+        }),
       ];
       titles.forEach((title) => [...title].forEach((c) => server.dropped.add(c)));
       server.applied.set(client, seq);
