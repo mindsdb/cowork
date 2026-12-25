@@ -12,5 +12,9 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:5382', viewport: { width: 1440, height: 900 }, timezoneId: 'America/New_York', locale: 'en-US',
     contextOptions: { reducedMotion: 'reduce' }, trace: 'retain-on-failure',
   },
-  webServer: { command: 'npx vite --config e2e/factory-fit/vite.config.ts', url: 'http://127.0.0.1:5382' },
+  webServer: {
+    command: 'npx vite build --config e2e/factory-fit/vite.config.ts && npx vite preview --config e2e/factory-fit/vite.config.ts',
+    url: 'http://127.0.0.1:5382',
+    timeout: 300_000,
+  },
 });

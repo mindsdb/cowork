@@ -416,12 +416,16 @@ jobs:
       - run: npm run build:renderer
 
   # Layout checks happy-dom cannot make: every playwright.<name>.config.ts that
-  # points at e2e/ (playwright.fixtures.config.ts). About 40 s of tests locally.
-  # On CI the job takes up to 40 minutes with Factory's suites, one test at a
-  # time, and each new suite adds to that, so the limit leaves room above it.
+  # points at e2e/ (playwright.fixtures.config.ts). Each group of suites
+  # (FIXTURE_GROUPS in e2e/helpers/fixture-configs.ts) runs on its own machine,
+  # one test at a time, and `rest` runs every suite that no group names.
   browser-fixtures:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [work-item-page, library-reader, factory, pages, rest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -451,9 +455,16 @@ jobs:
           command: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Browser fixture suites
+      - name: Browser fixture suites, ${{ matrix.group }}
+        run: npm run test:fixtures -- --reporter=list,github,junit
+        env:
+          COWORK_SERVER_SOURCE: ${{ github.workspace }}/.ci-server
+          FIXTURE_GROUP: ${{ matrix.group }}
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: browser-fixtures.xml
+      # Every suite that holds one of these cases runs in the rest group.
+      - name: The required cases passed
+        if: matrix.group == 'rest'
         run: |
-          npm run test:fixtures -- --reporter=list,github,junit
           python3 scripts/check-native-results.py browser-fixtures.xml \
             --case 'repository picker accessibility with results and manual URL entry visible' \
             --case 'artifact card accessibility with a disabled action and its reason visible' \
@@ -464,12 +475,9 @@ jobs:
             --case 'picks made in the card and the viewer hold, and the state settles (index)' \
             --case 'picks made in the card and the viewer hold, and the state settles (count)' \
             --case 'picks made in the card and the viewer hold, and the state settles (echo)'
-        env:
-          COWORK_SERVER_SOURCE: ${{ github.workspace }}/.ci-server
-          PLAYWRIGHT_JUNIT_OUTPUT_NAME: browser-fixtures.xml
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-fixture-traces
+          name: browser-fixture-traces-${{ matrix.group }}
           path: test-results/
           retention-days: 7
