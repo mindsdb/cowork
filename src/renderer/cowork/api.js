@@ -2805,6 +2805,25 @@ export async function fetchNotionPage(name, page, { signal } = {}) {
   });
 }
 
+// The MCP tools each of the person's connections would send with this chat's
+// next message, with estimated sizes, leaving out `disabledConnections`, the
+// chat's turned-off ones. Org mode lists none (its turns run in a pod), so it
+// makes no request and resolves to null. The desktop goes through main, which
+// holds the app secret the route requires; the web, and a shell without the
+// bridge, call the route. Rejects with the route's or main's refusal.
+export async function fetchConnectionToolContext(disabledConnections = []) {
+  if (getOrgMode()) return null;
+  const path = '/connectors/connections/tool-context';
+  const list = (disabledConnections || []).map(({ engine, name, datasource_id: id }) => (
+    id == null ? { engine, name } : { engine, name, datasource_id: id }
+  ));
+  const viaMain = host.isElectron ? await host.connectionToolContext(list) : null;
+  const data = viaMain
+    ? (await mainBridgeResult(viaMain, path)).data
+    : await req(path, { method: 'POST', body: JSON.stringify({ disabled_connections: list }) });
+  return Array.isArray(data?.connections) ? data.connections : [];
+}
+
 // Modify-flow read: returns the saved connection as
 //   {
 //     engine, name, createdAt, updatedAt,

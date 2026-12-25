@@ -783,6 +783,17 @@ export interface SavedConnectorResult {
   user_label?: string | null;
 }
 
+export interface ToolContextTool { name: string; description: string; est_tokens: number }
+export interface ConnectionToolContext {
+  engine: string;
+  name: string;
+  tools: ToolContextTool[];
+  est_tokens: number;
+  error: 'unavailable' | null;
+}
+export function fetchConnectionToolContext(
+  disabledConnections?: { engine: string; name: string; datasource_id?: number }[],
+): Promise<ConnectionToolContext[] | null>;
 /**
  * Never rejects: a failed read is an empty list. `includeUnavailable` also
  * lists connectors the hosted build can't run, flagged `cloud_available: false`.

@@ -212091,6 +212091,40 @@
       "text": "faa3e87e26be"
     }
   },
+  "shell:rail.context.activeConnections": {
+    "de": {
+      "from": "c78f0593a794",
+      "text": "c645116ea04c"
+    },
+    "es": {
+      "from": "c78f0593a794",
+      "text": "494ce53927ff"
+    },
+    "fr": {
+      "from": "c78f0593a794",
+      "text": "f669e7f691f0"
+    },
+    "it": {
+      "from": "c78f0593a794",
+      "text": "2768cc756468"
+    },
+    "ja": {
+      "from": "c78f0593a794",
+      "text": "e6b7526b28f6"
+    },
+    "ko": {
+      "from": "c78f0593a794",
+      "text": "ca5dd56b1b7b"
+    },
+    "pt-BR": {
+      "from": "c78f0593a794",
+      "text": "2b51d3028ec9"
+    },
+    "zh-CN": {
+      "from": "c78f0593a794",
+      "text": "78f09abb4a21"
+    }
+  },
   "shell:rail.context.addDriveFilesFailed": {
     "de": {
       "from": "48a4837d443c",
@@ -212397,6 +212431,40 @@
       "text": "8be0ea36a9bb"
     }
   },
+  "shell:rail.context.connectionsHint": {
+    "de": {
+      "from": "04f76f106bc9",
+      "text": "fcd1201bc346"
+    },
+    "es": {
+      "from": "04f76f106bc9",
+      "text": "bb0f3430b937"
+    },
+    "fr": {
+      "from": "04f76f106bc9",
+      "text": "58450626676d"
+    },
+    "it": {
+      "from": "04f76f106bc9",
+      "text": "0712dce182b4"
+    },
+    "ja": {
+      "from": "04f76f106bc9",
+      "text": "a5ecb412e283"
+    },
+    "ko": {
+      "from": "04f76f106bc9",
+      "text": "4e35d1d877a5"
+    },
+    "pt-BR": {
+      "from": "04f76f106bc9",
+      "text": "180fe98b5d20"
+    },
+    "zh-CN": {
+      "from": "04f76f106bc9",
+      "text": "4359c6f041ca"
+    }
+  },
   "shell:rail.context.deleteAttachmentFailed": {
     "de": {
       "from": "1ad505f2776b",
@@ -212635,6 +212703,40 @@
       "text": "b7865d6343e8"
     }
   },
+  "shell:rail.context.disableConnection": {
+    "de": {
+      "from": "d51f32a4bba3",
+      "text": "ac7f5ba5a988"
+    },
+    "es": {
+      "from": "d51f32a4bba3",
+      "text": "0af27af3aa03"
+    },
+    "fr": {
+      "from": "d51f32a4bba3",
+      "text": "a16c809d73c0"
+    },
+    "it": {
+      "from": "d51f32a4bba3",
+      "text": "503557fc30dc"
+    },
+    "ja": {
+      "from": "d51f32a4bba3",
+      "text": "a9cba5058f9d"
+    },
+    "ko": {
+      "from": "d51f32a4bba3",
+      "text": "00b1099d8fe2"
+    },
+    "pt-BR": {
+      "from": "d51f32a4bba3",
+      "text": "941848a05875"
+    },
+    "zh-CN": {
+      "from": "d51f32a4bba3",
+      "text": "19b988ed6828"
+    }
+  },
   "shell:rail.context.dropToAdd": {
     "de": {
       "from": "91bca406be99",
@@ -212803,6 +212905,40 @@
     "zh-CN": {
       "from": "e697cc1e45af",
       "text": "c8a47d001848"
+    }
+  },
+  "shell:rail.context.enableConnection": {
+    "de": {
+      "from": "66533580dbf3",
+      "text": "ee9c7af1963e"
+    },
+    "es": {
+      "from": "66533580dbf3",
+      "text": "5dbd8d32b462"
+    },
+    "fr": {
+      "from": "66533580dbf3",
+      "text": "7fe6b8b8b3df"
+    },
+    "it": {
+      "from": "66533580dbf3",
+      "text": "55a6a4f7dfe9"
+    },
+    "ja": {
+      "from": "66533580dbf3",
+      "text": "71aa5d0f7c05"
+    },
+    "ko": {
+      "from": "66533580dbf3",
+      "text": "65d98e83f4cf"
+    },
+    "pt-BR": {
+      "from": "66533580dbf3",
+      "text": "fc686c005b71"
+    },
+    "zh-CN": {
+      "from": "66533580dbf3",
+      "text": "6afd7ab7981a"
     }
   },
   "shell:rail.context.fileFallbackName": {
@@ -213007,6 +213143,40 @@
     "zh-CN": {
       "from": "f77751cc9fc4",
       "text": "0be126e1ed20"
+    }
+  },
+  "shell:rail.context.manageTools": {
+    "de": {
+      "from": "2b7b1ebbf8e4",
+      "text": "2f3c9a06747e"
+    },
+    "es": {
+      "from": "2b7b1ebbf8e4",
+      "text": "8519d88ef37f"
+    },
+    "fr": {
+      "from": "2b7b1ebbf8e4",
+      "text": "4c8330e998bf"
+    },
+    "it": {
+      "from": "2b7b1ebbf8e4",
+      "text": "eb2ef2c70252"
+    },
+    "ja": {
+      "from": "2b7b1ebbf8e4",
+      "text": "e6a0a8afba20"
+    },
+    "ko": {
+      "from": "2b7b1ebbf8e4",
+      "text": "fca07ebc9f76"
+    },
+    "pt-BR": {
+      "from": "2b7b1ebbf8e4",
+      "text": "11ffb7effa48"
+    },
+    "zh-CN": {
+      "from": "2b7b1ebbf8e4",
+      "text": "612977104954"
     }
   },
   "shell:rail.context.memoryDescriptions.lessons": {
@@ -213519,6 +213689,40 @@
       "text": "116874b29524"
     }
   },
+  "shell:rail.context.reconnectNeeded": {
+    "de": {
+      "from": "2b0211b3421a",
+      "text": "6d37a4775431"
+    },
+    "es": {
+      "from": "2b0211b3421a",
+      "text": "deb48b2a282f"
+    },
+    "fr": {
+      "from": "2b0211b3421a",
+      "text": "25b39f17dc18"
+    },
+    "it": {
+      "from": "2b0211b3421a",
+      "text": "904c25bbe421"
+    },
+    "ja": {
+      "from": "2b0211b3421a",
+      "text": "e5df3c6b33a3"
+    },
+    "ko": {
+      "from": "2b0211b3421a",
+      "text": "9831fc280e81"
+    },
+    "pt-BR": {
+      "from": "2b0211b3421a",
+      "text": "01c737dddad4"
+    },
+    "zh-CN": {
+      "from": "2b0211b3421a",
+      "text": "2a7573e8891b"
+    }
+  },
   "shell:rail.context.removeDriveFileMessage": {
     "de": {
       "from": "45960a28772d",
@@ -213757,6 +213961,40 @@
       "text": "2f6a58a21407"
     }
   },
+  "shell:rail.context.showTools": {
+    "de": {
+      "from": "749c020ac1d5",
+      "text": "4373c97bd581"
+    },
+    "es": {
+      "from": "749c020ac1d5",
+      "text": "bd45b66240b8"
+    },
+    "fr": {
+      "from": "749c020ac1d5",
+      "text": "45a4a2e55f43"
+    },
+    "it": {
+      "from": "749c020ac1d5",
+      "text": "76d892ea0863"
+    },
+    "ja": {
+      "from": "749c020ac1d5",
+      "text": "51a4d96cfa3b"
+    },
+    "ko": {
+      "from": "749c020ac1d5",
+      "text": "3d2f9701d00b"
+    },
+    "pt-BR": {
+      "from": "749c020ac1d5",
+      "text": "57a30249a255"
+    },
+    "zh-CN": {
+      "from": "749c020ac1d5",
+      "text": "f064a68b0a81"
+    }
+  },
   "shell:rail.context.taskUploadActionsAriaLabel": {
     "de": {
       "from": "875f8ef5a242",
@@ -213857,6 +214095,108 @@
     "zh-CN": {
       "from": "a6e600a10fed",
       "text": "6fc38ef3602f"
+    }
+  },
+  "shell:rail.context.toolsLoading": {
+    "de": {
+      "from": "9ac763d10a38",
+      "text": "7a53344e704d"
+    },
+    "es": {
+      "from": "9ac763d10a38",
+      "text": "26676f4e8706"
+    },
+    "fr": {
+      "from": "9ac763d10a38",
+      "text": "b5828b14fc9c"
+    },
+    "it": {
+      "from": "9ac763d10a38",
+      "text": "532fb165137c"
+    },
+    "ja": {
+      "from": "9ac763d10a38",
+      "text": "da94174498b1"
+    },
+    "ko": {
+      "from": "9ac763d10a38",
+      "text": "f7e6d8d60cdb"
+    },
+    "pt-BR": {
+      "from": "9ac763d10a38",
+      "text": "048ccc2818e2"
+    },
+    "zh-CN": {
+      "from": "9ac763d10a38",
+      "text": "1630307e9647"
+    }
+  },
+  "shell:rail.context.toolsSummary": {
+    "de": {
+      "from": "8d9e31cf3ec8",
+      "text": "eef8b8e9c83c"
+    },
+    "es": {
+      "from": "8d9e31cf3ec8",
+      "text": "2d437788d8a5"
+    },
+    "fr": {
+      "from": "8d9e31cf3ec8",
+      "text": "edd6e6fe1f35"
+    },
+    "it": {
+      "from": "8d9e31cf3ec8",
+      "text": "54347e2551ca"
+    },
+    "ja": {
+      "from": "8d9e31cf3ec8",
+      "text": "a45448011932"
+    },
+    "ko": {
+      "from": "8d9e31cf3ec8",
+      "text": "306a12e36c01"
+    },
+    "pt-BR": {
+      "from": "8d9e31cf3ec8",
+      "text": "710c14a8f16e"
+    },
+    "zh-CN": {
+      "from": "8d9e31cf3ec8",
+      "text": "f886244700cf"
+    }
+  },
+  "shell:rail.context.toolsUnavailable": {
+    "de": {
+      "from": "0be54016f221",
+      "text": "3457a21bb228"
+    },
+    "es": {
+      "from": "0be54016f221",
+      "text": "c1cef3c93abb"
+    },
+    "fr": {
+      "from": "0be54016f221",
+      "text": "6e9dcf9f3f41"
+    },
+    "it": {
+      "from": "0be54016f221",
+      "text": "f4d292d0d2b3"
+    },
+    "ja": {
+      "from": "0be54016f221",
+      "text": "51106dab353e"
+    },
+    "ko": {
+      "from": "0be54016f221",
+      "text": "70222c58ba1a"
+    },
+    "pt-BR": {
+      "from": "0be54016f221",
+      "text": "9c47710a022f"
+    },
+    "zh-CN": {
+      "from": "0be54016f221",
+      "text": "c5e7e2c6a350"
     }
   },
   "shell:rail.context.truncated": {

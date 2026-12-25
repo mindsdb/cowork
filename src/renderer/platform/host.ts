@@ -1983,6 +1983,18 @@ export async function notionFetchPage(name: string, page: string): Promise<Notio
   return null;
 }
 
+// Desktop only: main holds the app secret the side panel's MCP tool listing
+// needs. Null on the web, or when this shell predates the bridge, so the caller
+// makes the request itself.
+export async function connectionToolContext(
+  disabledConnections: { engine: string; name: string; datasource_id?: number }[],
+): Promise<NotionPagesBridgeResult | null> {
+  if (isElectron && typeof bridge.connectionToolContext === 'function') {
+    return bridge.connectionToolContext({ disabledConnections });
+  }
+  return null;
+}
+
 export type PublishApprovalBridgeResult = NotionPagesBridgeResult;
 
 // Desktop: main sends the app secret an approval needs. An Electron shell from
@@ -2895,6 +2907,7 @@ export const host = {
   customMcpRedirectUri,
   customMcpFinish,
   notionSearchPages,
+  connectionToolContext,
   notionFetchPage,
   publishWithApproval,
   onOAuthRefreshError,

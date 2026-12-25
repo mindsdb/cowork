@@ -209,6 +209,8 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.invoke(IPC.NOTION_SEARCH_PAGES, opts),
   notionFetchPage: (opts: { name: string; page: string }) =>
     ipcRenderer.invoke(IPC.NOTION_FETCH_PAGE, opts),
+  connectionToolContext: (opts: { disabledConnections: { engine: string; name: string; datasource_id?: number }[] }) =>
+    ipcRenderer.invoke(IPC.CONNECTIONS_TOOL_CONTEXT, opts),
   publishWithApproval: (opts: {
     kind: 'publish' | 'update';
     path: string;

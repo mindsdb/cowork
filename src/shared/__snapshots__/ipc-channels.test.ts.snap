@@ -73,6 +73,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "CONNECTIONS_CUSTOM_MCP_SUMMARY": "connections:custom-mcp-summary",
   "CONNECTIONS_CUSTOM_MCP_TOOLS": "connections:custom-mcp-tools",
   "CONNECTIONS_SET_ACCESS_MODE": "connections:set-access-mode",
+  "CONNECTIONS_TOOL_CONTEXT": "connections:tool-context",
   "INSTALL_CANCEL": "install:cancel",
   "INSTALL_CANCELLED": "install:cancelled",
   "INSTALL_CHECK": "install:check",
