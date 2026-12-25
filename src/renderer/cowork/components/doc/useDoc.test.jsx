@@ -1144,6 +1144,31 @@ describe('useDoc in a doc edited together', () => {
     expect(result.current.capabilities).toEqual({ canEdit: false, canEditDoc: false, canAddressWithAgent: false });
   });
 
+  it('keeps an editor\'s rights when a read begun before the doc was joined comes late', async () => {
+    let late = 0;
+    const { result, transport, wait } = await together(({ transport: t }) => {
+      const read = t.fetchDoc.getMockImplementation();
+      t.fetchDoc.mockImplementation(async () => {
+        await new Promise((done) => { setTimeout(done, late); });
+        return { ...(await read()), capabilities: { canEdit: false, canAddressWithAgent: false } };
+      });
+      t.joinDoc.mockImplementation(async () => {
+        await new Promise((done) => { setTimeout(done, 600); });
+        return { coedit: true, canEdit: true, canAskAgent: true, token: 'token' };
+      });
+    });
+    expect(result.current.together).toBe(null);
+    late = 1000;
+    act(() => { transport.followDoc.mock.calls[0][2].onEvent({ type: 'doc.ready', rev: 1 }); });
+    await wait(500);
+    const rights = { canEdit: false, canEditDoc: true, canAddressWithAgent: true };
+    expect(result.current.together).not.toBe(null);
+    expect(result.current.capabilities).toEqual(rights);
+    expect(transport.fetchDoc).toHaveBeenCalledTimes(2);
+    await wait(1000);
+    expect(result.current.capabilities).toEqual(rights);
+  });
+
   it('asks the agent no more once a renewal says so', async () => {
     const { result, transport, wait } = await together(({ transport: t }) => {
       t.joinDoc.mockResolvedValue({ coedit: true, canEdit: true, canAskAgent: true, token: 'token' });

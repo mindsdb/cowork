@@ -69,6 +69,15 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('DocPane sharing', () => {
+  it('has no Share for a doc that is not theirs', async () => {
+    state.orgMode = true;
+    const mine = await fetchDoc();
+    fetchDoc.mockResolvedValue({ ...mine, capabilities: { canEdit: false } });
+    render(<DocPane projectRef="p1" artifactId="a1" />);
+    expect(await screen.findByRole('button', { name: 'More actions' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+  });
+
   it('shares the rendered page, not the doc file', async () => {
     render(<DocPane projectRef="p1" artifactId="a1" />);
     expect(await screen.findByRole('button', { name: 'Share' })).toBeInTheDocument();
