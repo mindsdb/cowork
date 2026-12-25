@@ -53,6 +53,8 @@ describe('shared browser settings', () => {
 
   it('round-trips Only show the browser when needed as a server setting', () => {
     expect(transformSettingsRows([{ key: 'browser_only_when_needed', value: 'false' }]).browserOnlyWhenNeeded).toBe(false);
+    expect(transformSettingsRows([{ key: 'learn_from_sites', value: 'false' }]).learnFromSites).toBe(false);
+    expect(diffSettingsForWrite({ learnFromSites: false }, { learnFromSites: true })).toEqual({ learn_from_sites: 'false' });
     expect(diffSettingsForWrite({ browserOnlyWhenNeeded: false }, { browserOnlyWhenNeeded: true }))
       .toEqual({ browser_only_when_needed: 'false' });
   });

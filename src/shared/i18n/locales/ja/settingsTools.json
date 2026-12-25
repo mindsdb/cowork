@@ -80,6 +80,8 @@
     "onlyWhenNeededTitle": "自分が必要なときだけブラウザを表示",
     "onlyWhenNeededHelp": "オフにすると常にブラウザが表示され、{agent}の操作を見られます。楽しい人もいれば、退屈な人もいます。",
     "onlyWhenNeededLearn": "必要なときだけブラウザを表示する設定について",
+    "learnFromSitesTitle": "サイトから学ぶ",
+    "learnFromSitesHelp": "{agent}は各サイトの使い方を短いメモに残し、次に訪れたときに読み返して無駄な操作を減らします。メモはこのコンピュータにだけ保存されます。",
     "decisionsAskAdmin": "ブラウザを使うには、管理者に判定モデルの設定を依頼してください。",
     "decisionsSetUp": "{agent} がすばやく手順を選ぶには判定モデルが必要です。エンドポイントと API キーを入力して、テストしてください。",
     "decisionsRemoved": "オフ: 判定モデルがなくなりました。",

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Section, SettingsGroup } from './settingsLayout';
-import { asksToApprove, showsOnlyWhenNeeded } from '../../lib/browserPrefs';
+import { asksToApprove, learnsFromSites, showsOnlyWhenNeeded } from '../../lib/browserPrefs';
 import { Switch } from '../../components/ui/Switch';
 import { Tooltip } from '../../components/ui/Tooltip';
 import Button from '../../components/ui/Button';
@@ -115,6 +115,10 @@ export function approveStepsHelp(agentLabel) {
 
 export function onlyWhenNeededHelp(agentLabel) {
   return i18n.t('settingsTools:browser.onlyWhenNeededHelp', { agent: agentLabel });
+}
+
+export function learnFromSitesHelp(agentLabel) {
+  return i18n.t('settingsTools:browser.learnFromSitesHelp', { agent: agentLabel });
 }
 
 export default function BrowserSettingsSection({ settings, setSetting, agentLabel = 'Anton', signedInToMindsHub = false }) {
@@ -395,6 +399,17 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
                 </span>
               </Tooltip>
             </Section>
+            {/* The person's setting (learn_from_sites), on unless turned off.
+                Only the desktop's own browser keeps lessons. */}
+            {inApp && (
+              <Section title={t('browser.learnFromSitesTitle')} subtitle={learnFromSitesHelp(agentLabel)}>
+                <Switch
+                  checked={learnsFromSites(settings)}
+                  onCheckedChange={(on) => setSetting('learnFromSites', on)}
+                  aria-label={t('browser.learnFromSitesTitle')}
+                />
+              </Section>
+            )}
             {signOutRow}
           </>
         )}

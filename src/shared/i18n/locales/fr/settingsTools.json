@@ -80,6 +80,8 @@
     "onlyWhenNeededTitle": "N'afficher le navigateur que lorsque j'en ai besoin",
     "onlyWhenNeededHelp": "Désactivez cette option pour toujours voir le navigateur et regarder {agent} naviguer. Amusant pour certains, fastidieux pour d'autres.",
     "onlyWhenNeededLearn": "À propos de l'affichage du navigateur uniquement en cas de besoin",
+    "learnFromSitesTitle": "Apprendre des sites",
+    "learnFromSitesHelp": "{agent} garde de courtes notes sur le fonctionnement de chaque site et les relit à la visite suivante, pour perdre moins d'étapes. Elles restent sur cet ordinateur.",
     "decisionsAskAdmin": "Demandez à votre administrateur de configurer un modèle de décision pour utiliser le navigateur.",
     "decisionsSetUp": "Pour choisir ses étapes rapidement, {agent} a besoin d'un modèle de décision. Ajoutez son endpoint et sa clé API, puis testez-le.",
     "decisionsRemoved": "Désactivé : il n'y a plus de modèle de décision.",

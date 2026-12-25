@@ -80,6 +80,8 @@
     "onlyWhenNeededTitle": "Browser nur zeigen, wenn ich gebraucht werde",
     "onlyWhenNeededHelp": "Schalten Sie dies aus, um den Browser immer zu sehen und {agent} beim Surfen zuzuschauen. Für manche unterhaltsam, für andere mühsam.",
     "onlyWhenNeededLearn": "Über die Anzeige des Browsers nur bei Bedarf",
+    "learnFromSitesTitle": "Von Websites lernen",
+    "learnFromSitesHelp": "{agent} speichert kurze Notizen dazu, wie jede Website funktioniert, und liest sie beim nächsten Besuch, um weniger Schritte zu verschwenden. Sie bleiben auf diesem Computer.",
     "decisionsAskAdmin": "Bitten Sie Ihren Administrator, ein Entscheidungsmodell einzurichten, um den Browser zu nutzen.",
     "decisionsSetUp": "Damit {agent} seine Schritte schnell wählen kann, braucht es ein Entscheidungsmodell. Geben Sie dessen Endpunkt und API-Schlüssel ein und testen Sie es.",
     "decisionsRemoved": "Aus: Es gibt kein Entscheidungsmodell mehr.",

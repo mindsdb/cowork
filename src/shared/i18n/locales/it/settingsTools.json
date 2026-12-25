@@ -80,6 +80,8 @@
     "onlyWhenNeededTitle": "Mostra il browser solo quando c'è bisogno di me",
     "onlyWhenNeededHelp": "Disattivalo per vedere sempre il browser e guardare {agent} navigare. Divertente per alcuni, noioso per altri.",
     "onlyWhenNeededLearn": "Informazioni sul mostrare il browser solo quando serve",
+    "learnFromSitesTitle": "Impara dai siti",
+    "learnFromSitesHelp": "{agent} tiene brevi note su come funziona ogni sito e le rilegge alla visita successiva, per sprecare meno passaggi. Restano su questo computer.",
     "decisionsAskAdmin": "Chiedi al tuo amministratore di configurare un modello di decisione per usare il browser.",
     "decisionsSetUp": "Per scegliere i suoi passi rapidamente, {agent} ha bisogno di un modello di decisione. Aggiungi il suo endpoint e la chiave API, poi provalo.",
     "decisionsRemoved": "Disattivato: non c'è più un modello di decisione.",

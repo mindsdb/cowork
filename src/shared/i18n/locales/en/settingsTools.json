@@ -80,6 +80,8 @@
     "onlyWhenNeededTitle": "Only show the browser when I'm needed",
     "onlyWhenNeededHelp": "Turn this off to always see the browser and watch {agent} browse. Fun for some, tedious for others.",
     "onlyWhenNeededLearn": "About showing the browser only when needed",
+    "learnFromSitesTitle": "Learn from sites",
+    "learnFromSitesHelp": "{agent} keeps short notes on how each site works and reads them on the next visit, to waste fewer steps. They stay on this computer.",
     "decisionsAskAdmin": "Ask your admin to set up a decision model to use the browser.",
     "decisionsSetUp": "To pick its steps quickly, {agent} needs a decision model. Add its endpoint and API key, then test it.",
     "decisionsRemoved": "Off: there's no decision model anymore.",
