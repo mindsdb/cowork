@@ -1,7 +1,7 @@
 // Caret and selection helpers over a real (happy-dom) contentEditable.
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
-  applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, placeCaret, splitAtCaret, wrapSelection,
+  applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, keepSelection, placeCaret, splitAtCaret, wrapSelection,
 } from './caret';
 
 function editable(html) {
@@ -155,5 +155,44 @@ describe('wrapSelection and applyInlineFormat', () => {
     } finally {
       document.execCommand = had;
     }
+  });
+});
+
+describe('keepSelection', () => {
+  const at = (n) => (n > 2 ? n + 3 : n);
+
+  it('moves the caret with its words, into other marks if need be', () => {
+    const el = editable('one two');
+    select(el.firstChild, 5);
+    keepSelection(el, () => { el.innerHTML = 'on<b>xxxe</b> two'; }, at);
+    expect(caretOffset(el)).toBe(8);
+    expect(window.getSelection().anchorNode.nodeValue).toBe(' two');
+  });
+
+  it('keeps a selection as long as its words, and the end that is in another field', () => {
+    const el = editable('one two');
+    const other = editable('below');
+    select(el.firstChild, 1, other.firstChild, 3);
+    const moved = vi.fn((n) => n + 2);
+    keepSelection(el, () => { el.innerHTML = 'zzone two'; }, moved);
+    expect(moved.mock.calls).toEqual([[1, true]]);
+    const range = window.getSelection().getRangeAt(0);
+    expect([range.startOffset, range.endContainer.parentElement, range.endOffset]).toEqual([3, other, 3]);
+  });
+
+  it('puts the caret in a field emptied by others', () => {
+    const el = editable('one');
+    select(el.firstChild, 2);
+    keepSelection(el, () => { el.innerHTML = ''; }, () => 0);
+    expect(window.getSelection().anchorNode).toBe(el);
+  });
+
+  it('leaves a selection elsewhere alone', () => {
+    const el = editable('one');
+    const other = editable('below');
+    select(other.firstChild, 2);
+    keepSelection(el, () => { el.innerHTML = 'two'; }, () => 0);
+    expect(window.getSelection().anchorNode).toBe(other.firstChild);
+    expect(window.getSelection().anchorOffset).toBe(2);
   });
 });

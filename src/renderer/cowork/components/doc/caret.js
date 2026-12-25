@@ -116,6 +116,39 @@ export function placeCaret(el, where = 'end') {
   }
 }
 
+/** The node and offset in `el` at the plain-text offset `at`. */
+function pointAt(el, at) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let left = at;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const { length } = node.nodeValue;
+    if (left <= length) return [node, left];
+    left -= length;
+  }
+  return [el, el.childNodes.length];
+}
+
+/**
+ * Run `write`, which replaces what `el` holds, and put each end of the selection
+ * that was in it at `moved(offset, after)`. `after`: words put in exactly there stay
+ * before it, as at the start of selected words. The focus and the scroll stay as they are.
+ */
+export function keepSelection(el, write, moved) {
+  const sel = window.getSelection();
+  const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+  const ends = !range ? [] : [[sel.anchorNode, sel.anchorOffset], [sel.focusNode, sel.focusOffset]].map(([node, offset]) => {
+    if (!el.contains(node)) return { point: [node, offset] };
+    const before = document.createRange();
+    before.selectNodeContents(el);
+    before.setEnd(node, offset);
+    return { at: before.toString().length, after: !range.collapsed && node === range.startContainer && offset === range.startOffset };
+  });
+  write();
+  if (!ends.some((end) => 'at' in end)) return;
+  const [[anchor, from], [focus, to]] = ends.map((end) => end.point ?? pointAt(el, moved(end.at, end.after)));
+  sel.setBaseAndExtent(anchor, from, focus, to);
+}
+
 /** Wrap the current selection (inside `el`) in an inline element. */
 export function wrapSelection(el, tag, attrs = {}) {
   const hit = selectionIn(el);

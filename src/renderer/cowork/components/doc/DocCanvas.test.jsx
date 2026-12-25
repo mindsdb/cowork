@@ -1,13 +1,16 @@
 // DocCanvas keyboard editing, end to end over a local copy of the doc: the
 // keys that cross block boundaries, the Markdown shortcuts, the slash menu and
 // the selection bar. The decisions themselves are tested in canvasOps.test.js.
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DocCanvas from './DocCanvas';
 import { COMMIT_MS } from './EditableText';
 import { applyLocal } from './docModel';
+import { TogetherContext } from './coedit/TogetherContext';
+import { asEdits } from './coedit/editorOps';
+import { applyOps } from './coedit/lateOps';
 
 const docWith = (blocks, title = 'Plan') => ({
   schema: 'cowork.doc/1', id: 'd', title, rev: 1, tabs: [{ id: 't_1', title, blocks }],
@@ -855,5 +858,105 @@ describe('DocCanvas blocks the agent is editing', () => {
     await user.type(screen.getByRole('textbox', { name: 'Request for the agent' }), 'Say why{Enter}');
     expect(onOps).toHaveBeenCalledWith([{ op: 'update', id: 'b_1', set: { text: 'Acme is the pick!' } }]);
     expect(onOps.mock.invocationCallOrder[0]).toBeLessThan(onAskAgent.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('DocCanvas in a doc edited together', () => {
+  /** The canvas over a doc edited as a session does; `others(ops)` is someone else's edit. */
+  function setup(blocks) {
+    const sent = [];
+    const fields = new Set();
+    const shared = {
+      add: (f) => { fields.add(f); return () => fields.delete(f); },
+      composing: () => false, setComposing: vi.fn(), together: () => false, waiting: () => false,
+    };
+    let set;
+    let now = docWith(blocks);
+    const put = (next) => { now = next; set(next); };
+    function Shared() {
+      const [doc, setDoc] = useState(now);
+      useLayoutEffect(() => { set = setDoc; }, []);
+      const apply = (ops, opts) => {
+        const edits = asEdits(now, ops, opts);
+        if (edits.length) sent.push(edits);
+        put(applyOps(now, edits, opts));
+        return Promise.resolve(null);
+      };
+      return <TogetherContext.Provider value={shared}><DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} /></TogetherContext.Provider>;
+    }
+    render(<Shared />);
+    const others = (ops, steps) => act(() => {
+      fields.forEach((f) => f.commit?.());
+      const before = now;
+      const after = applyOps(now, ops, { tab: 't_1' });
+      fields.forEach((f) => f.moved?.({ before, after, steps: { t_1: steps || [] } }));
+      put(after);
+    });
+    return { sent, others, shared, texts: () => now.tabs[0].blocks.map((b) => b.text) };
+  }
+  const p = (id, text, more) => ({ id, type: 'paragraph', text, ...more });
+  const leaf = (id) => document.querySelector(`[data-block-id="${id}"] [data-doc-leaf="text"]`);
+  const type = (el, text) => { el.focus(); el.textContent = text; caretAt(el, text.length); fireEvent.input(el); };
+
+  it('Enter right after typing sends the words, then the split', () => {
+    const { sent, texts } = setup([p('b_1', 'one')]);
+    type(leaf('b_1'), 'one two');
+    caretAt(leaf('b_1'), 4);
+    fireEvent.keyDown(leaf('b_1'), { key: 'Enter' });
+    expect(sent.map((ops) => ops.map((op) => op.op))).toEqual([['text'], ['split']]);
+    expect(sent[1][0]).toMatchObject({ id: 'b_1', at: 4, block: { type: 'paragraph' } });
+    expect(texts()).toEqual(['one ', 'two']);
+  });
+
+  it('Backspace joins two blocks in one step, and keeps what was just typed', () => {
+    const { sent, texts } = setup([p('b_1', 'one '), p('b_2', 'two')]);
+    type(leaf('b_2'), 'two!');
+    caretAt(leaf('b_2'), 0);
+    fireEvent.keyDown(leaf('b_2'), { key: 'Backspace' });
+    expect(sent.at(-1)).toEqual([{ op: 'merge', from: 'b_2', to: 'b_1', at: 4, len: 4 }]);
+    expect(texts()).toEqual(['one two!']);
+  });
+
+  it('a Markdown shortcut turns the block and keeps what others typed in it', () => {
+    const { others, texts } = setup([p('b_1', 'plan')]);
+    others([{ op: 'text', id: 'b_1', field: 'text', edit: [4, ' B'] }]);
+    const el = leaf('b_1');
+    el.focus();
+    el.textContent = '# plan B';
+    caretAt(el, 2);
+    fireEvent.input(el);
+    expect(texts()).toEqual(['plan B']);
+    expect(document.querySelector('.doc-h--1').textContent).toBe('plan B');
+  });
+
+  it('words typed as others write in the same block both stay', () => {
+    const { others, texts } = setup([p('b_1', 'one')]);
+    type(leaf('b_1'), 'one two');
+    others([{ op: 'text', id: 'b_1', field: 'text', edit: ['so '] }]);
+    expect(texts()).toEqual(['so one two']);
+    expect(leaf('b_1').textContent).toBe('so one two');
+    expect(window.getSelection().anchorOffset).toBe(10);
+  });
+
+  it('the caret goes along when others split or join its block', () => {
+    const { others } = setup([p('b_0', 'zero '), p('b_1', 'one two')]);
+    leaf('b_1').focus();
+    caretAt(leaf('b_1'), 6);
+    const block = { id: 'b_2', type: 'paragraph' };
+    others([{ op: 'split', id: 'b_1', at: 4, block }], [{ split: 'b_1', at: 4, block }]);
+    expect([leaf('b_2').contains(window.getSelection().anchorNode), window.getSelection().anchorOffset]).toEqual([true, 2]);
+    caretAt(leaf('b_1'), 1);
+    act(() => { document.dispatchEvent(new Event('selectionchange')); });
+    others([{ op: 'merge', from: 'b_1', to: 'b_0', at: 5, len: 4 }], [{ merge: 'b_1', to: 'b_0', at: 5, len: 4, tail: 0 }]);
+    expect([leaf('b_0').contains(window.getSelection().anchorNode), window.getSelection().anchorOffset]).toEqual([true, 6]);
+  });
+
+  it('says when an input method composes', () => {
+    const { shared } = setup([p('b_1', 'one')]);
+    leaf('b_1').focus();
+    caretAt(leaf('b_1'), 1);
+    fireEvent.compositionStart(leaf('b_1'));
+    fireEvent.compositionEnd(leaf('b_1'));
+    expect(shared.setComposing.mock.calls).toEqual([[leaf('b_1')], [null]]);
   });
 });

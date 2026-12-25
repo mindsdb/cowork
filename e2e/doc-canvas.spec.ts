@@ -680,3 +680,62 @@ test.describe('a Mermaid diagram', () => {
     await expect.poll(source).not.toContain('rgb(30, 31, 34)');
   });
 });
+
+test.describe('a doc edited together', () => {
+  type Edit = [ops: Record<string, unknown>[], steps?: Record<string, unknown>[]];
+  const others = (page: Page, ...edit: Edit) => page.evaluate(([ops, steps]) => {
+    (window as unknown as { othersEdit: (o: unknown[], s: unknown[]) => void }).othersEdit(ops, steps ?? []);
+  }, edit as [unknown[], unknown[]?]);
+  const typed = (id: string, edit: unknown[]) => ({ op: 'text', id, field: 'text', edit });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?together');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+  });
+
+  test('typing goes on in the same place while others write around it', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+    for (const [i, key] of [...'one two three'].entries()) {
+      await page.keyboard.type(key);
+      if (i % 3 === 0) await others(page, [typed('b_1', ['x'])]);
+    }
+    await expect(leaf(page, 'b_1')).toHaveText(/^[xy]+Alpha one two threebeta gamma delta$/);
+  });
+
+  test('a selection keeps its words while others write before them', async ({ page }) => {
+    await leaf(page, 'b_1').dblclick({ position: { x: 5, y: 10 } });
+    expect(await page.evaluate(() => window.getSelection()!.toString().trim())).toBe('Alpha');
+    await others(page, [typed('b_1', ['So '])]);
+    expect(await page.evaluate(() => window.getSelection()!.toString().trim())).toBe('Alpha');
+    await others(page, [typed('b_3', ['Not here '])]);
+    expect(await page.evaluate(() => window.getSelection()!.toString().trim())).toBe('Alpha');
+  });
+
+  test('the caret goes with its words into the block others split off, and typing follows', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    const split = { id: 'b_new', type: 'paragraph' };
+    await others(page, [{ op: 'split', id: 'b_1', at: 11, block: split }], [{ split: 'b_1', at: 11, block: split }]);
+    await page.keyboard.type('!');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta');
+    await expect(leaf(page, 'b_new')).toHaveText('gamma delta!');
+    await others(page, [{ op: 'merge', from: 'b_new', to: 'b_1', at: 11, len: 12 }], [{ merge: 'b_new', to: 'b_1', at: 11, len: 12, tail: 0 }]);
+    await page.keyboard.type('?');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta!?');
+  });
+
+  test('text an input method is composing is left alone until it is done', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'composing needs the DevTools protocol');
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+    await others(page, [typed('b_1', ['So '])]);
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma deltaに');
+    await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
+    await cdp.send('Input.insertText', { text: '日本' });
+    await expect(leaf(page, 'b_1')).toHaveText('So Alpha beta gamma delta日本');
+  });
+});
