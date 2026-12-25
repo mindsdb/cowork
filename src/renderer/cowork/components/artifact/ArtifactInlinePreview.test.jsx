@@ -79,6 +79,11 @@ describe('previewThemeVars', () => {
       bg: '#fafafa', surface: '#fff', text: '#111', muted: '#777', border: '#ddd', accent: '#d43f1e', radius: '12px', font: 'Inter, sans-serif',
     });
     expect(previewThemeVars({ getPropertyValue: (name) => (name === '--accent' ? '#123456' : '') })).toEqual({ accent: '#123456' });
+    // The controls' tokens (a widget's buttons and toggles drawn as the app's).
+    const controls = { '--accent-solid': '#0aa', '--accent-solid-ink': '#000', '--surface-2': '#131D31', '--line-2': '#334', '--ring': '0 0 0 1px cyan', '--ghost-hover': 'rgba(255,255,255,.08)', '--toggle-track-bg': 'rgba(255,255,255,.05)', '--toggle-selected-bg': 'rgba(255,255,255,.09)' };
+    expect(previewThemeVars({ getPropertyValue: (name) => controls[name] ?? '' })).toEqual({
+      accentSolid: '#0aa', accentInk: '#000', control: '#131D31', borderStrong: '#334', ring: '0 0 0 1px cyan', hover: 'rgba(255,255,255,.08)', track: 'rgba(255,255,255,.05)', selected: 'rgba(255,255,255,.09)',
+    });
     expect(previewThemeVars(null)).toEqual({});
   });
 });

@@ -2,6 +2,8 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { BASE } from '../../api';
 import { LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, REPORT_WRITTEN_KIND } from '../../../../shared/factory-contract';
 import { parseReportWritten } from '../asks/types';
+import { retryFindingsSync } from '../workItems';
+import { ACTION_FAILURE_MS, pageLinearApi, uploadProblem, type UploadProblem } from './linearUpload';
 import {
   LibraryHttpError,
   isFolderTreePage,
@@ -16,6 +18,7 @@ import {
   type PageSummary,
   type WrittenVersion,
 } from './pages';
+import { findingsProblem } from './useFindingsSync';
 
 type Connection = 'connecting' | 'live' | 'disconnected' | 'unavailable';
 
@@ -29,6 +32,20 @@ export type Placement = 'listed' | 'trashed';
 interface HeldMove {
   to: Placement;
   after: number | null;
+}
+
+/* A Linear sync that a page's row retried. Like a move, an answered retry
+   holds until the list read numbered `after` or later lands. A retry that
+   failed holds its reason until `until`. */
+type HeldRetry =
+  | { state: 'running' }
+  | { state: 'answered'; after: number }
+  | { state: 'failed'; problem: UploadProblem; until: number };
+
+/* What a row's retry adds to the sync state that the list read gave. */
+interface RowRetry {
+  busy: boolean;
+  failure: UploadProblem | null;
 }
 
 /* One level of the project's own Library folder as the list holds it: the
@@ -92,6 +109,11 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
   // The number of list reads started, which numbers each read.
   const reads = useRef(0);
   const [moves, setMoves] = useState<ReadonlyMap<string, HeldMove>>(() => new Map());
+  /* The retries by page, kept here because a row leaves the document as the
+     list scrolls, while a retry can take minutes. */
+  const [retries, setRetries] = useState<ReadonlyMap<string, HeldRetry>>(() => new Map());
+  /* The pages whose retry waits for its answer, so a second click sends none. */
+  const retrying = useRef(new Set<string>());
   const [connection, setConnection] = useState<Connection>('connecting');
   // The newest version saved to each page since this list opened.
   const [written, setWritten] = useState<Record<string, WrittenVersion>>({});
@@ -336,6 +358,42 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
     hold(to);
   }, [invalidate]);
 
+  /* Asks the sidecar to sync a page with Linear again. A work item's findings
+     document syncs through its work item. */
+  const retrySync = useCallback(async (page: PageSummary) => {
+    const pageId = page.page_id;
+    if (retrying.current.has(pageId)) return;
+    retrying.current.add(pageId);
+    const hold = (held: HeldRetry) => setRetries(rows => new Map(rows).set(pageId, held));
+    hold({ state: 'running' });
+    const itemId = page.is_findings_document ? page.work_item_id : null;
+    try {
+      await (itemId ? retryFindingsSync(itemId) : pageLinearApi.retry(pageId));
+      hold({ state: 'answered', after: reads.current + 1 });
+    } catch (error) {
+      hold({ state: 'failed', problem: itemId ? findingsProblem(error) : uploadProblem(error, 'reader'), until: Date.now() + ACTION_FAILURE_MS });
+    }
+    retrying.current.delete(pageId);
+    invalidate();
+  }, [invalidate]);
+  /* Drops each failure once its time is over. */
+  useEffect(() => {
+    const ends = [...retries.values()].flatMap(held => (held.state === 'failed' ? [held.until] : []));
+    if (!ends.length) return;
+    const timer = setTimeout(() => {
+      const now = Date.now();
+      setRetries(rows => new Map([...rows].filter(([, held]) => held.state !== 'failed' || held.until > now)));
+    }, Math.min(...ends) - Date.now());
+    return () => clearTimeout(timer);
+  }, [retries]);
+  const retryOf = (pageId: string): RowRetry => {
+    const held = retries.get(pageId);
+    return {
+      busy: held?.state === 'running' || (held?.state === 'answered' && (listing?.read ?? 0) < held.after),
+      failure: held?.state === 'failed' ? held.problem : null,
+    };
+  };
+
   /* Every file the list has loaded from the project's own Library folder,
      level by level. */
   const loadedTree = useMemo(() => [...(listing?.levels ?? NO_LEVELS).values()].flatMap(level => level.pages), [listing]);
@@ -386,6 +444,8 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
     /* The pages whose archive or restore is still running. */
     moving: placed.moving,
     move,
+    retrySync,
+    retryOf,
     written,
     trayChanges,
     epoch: listing?.epoch,

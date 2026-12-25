@@ -282,9 +282,9 @@ export interface TodayTotals {
   usd_priced: number;
   unpriced_requests: number;
   working_seconds: number;
-  /* The listed agents whose cost is unavailable and that were active since
-     `since` (a first launch, a turn or a request), so today's total leaves
-     their spend out. */
+  /* The agents whose cost is unavailable and that were active since `since` (a
+     first launch, a turn or a request), so today's total leaves their spend
+     out. A deleted project's coordinator counts, though no row lists it. */
   agents_without_cost: number;
 }
 

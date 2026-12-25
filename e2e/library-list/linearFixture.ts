@@ -50,10 +50,10 @@ export function linearFixture(page: PageSummary, mode: string) {
       document_url: 'https://linear.app/example/document/session-storage', common_version: 1,
       last_synced_at: new Date(Date.now() - 120000).toISOString() };
   }
-  if (['synced', 'pending', 'conflict', 'unavailable', 'long-image'].includes(mode)) {
-    link(ticket);
+  if (['synced', 'pending', 'conflict', 'unavailable', 'stopped', 'long-image', 'long-name'].includes(mode)) {
+    link(mode === 'long-name' ? { ...project, label: 'Login, sessions and everything that restores a workspace after a restart '.repeat(3).trim() } : ticket);
     if (mode === 'conflict') Object.assign(state, { state: 'conflict', conflict_version: 2 });
-    if (mode === 'pending') state.state = 'pending';
+    if (mode === 'pending' || mode === 'stopped') state.state = mode;
     if (mode === 'unavailable') Object.assign(state, { state: 'unavailable', error: 'image_upload_failed', error_image: 'images/session-flow.png' });
     if (mode === 'long-image') Object.assign(state, { state: 'unavailable', error: 'unsupported_image', error_image: LONG_IMAGE });
   }
@@ -95,7 +95,7 @@ export function linearFixture(page: PageSummary, mode: string) {
       link(ticket);
       state.conflict_version = null; state.error = null; state.error_image = null;
     }
-    if (path.endsWith('/stop')) state = { ...state, state: 'local', destination: null, document_url: null };
+    if (path.endsWith('/stop')) state = { ...state, state: 'stopped', conflict_version: null };
     return Response.json(state);
   };
 }

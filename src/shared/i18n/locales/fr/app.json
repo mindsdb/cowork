@@ -124,6 +124,7 @@
     "messageExternal": "Le projet et ses conversations seront supprimés. Votre dossier {path} reste en place et vos propres fichiers n’y sont pas modifiés. Cowork retire les liens vers les compétences qu’il a ajoutés dans skills/, mais son dossier .anton/ y restera. Cette action est irréversible.",
     "message": "Toutes les conversations, sorties du bloc-notes, la mémoire et les artefacts de ce projet seront supprimés du disque. Cette action est irréversible.",
     "messageShared": "Vos conversations, sorties du scratchpad, mémoire et artefacts de ce projet seront supprimés du disque. Cette action est irréversible.",
+    "coordinatorStops": "Le coordinateur de ce projet est en cours d’exécution. La suppression du projet l’arrête.",
     "confirm": "Supprimer le projet",
     "failed": "Impossible de supprimer ce projet. Rien n’a été supprimé ; réessayez."
   },

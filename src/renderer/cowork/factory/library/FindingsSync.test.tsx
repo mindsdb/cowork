@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { FindingsSyncState, FindingsSyncTarget } from '../../../../shared/factory-contract';
@@ -67,6 +67,11 @@ function server(start: FindingsSyncState = local, current = { ...page }) {
   return store;
 }
 
+async function choose(user: ReturnType<typeof userEvent.setup>, item: string) {
+  await user.click(await screen.findByRole('button', { name: 'Linear sync' }));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 const props = { listed: true, connected: true, onLinkedPage: vi.fn(), onDisplayed: vi.fn(),
   onMarkUnread: vi.fn(), markDisabled: false, markError: null };
 
@@ -83,7 +88,7 @@ it('shows a local page, then uses a fresh page and destination when the same rea
   view.rerender(<LibraryPage {...props} summary={page} opened={page} visible />);
   expect(await screen.findByText('The latest remote text')).toBeVisible();
   expect(await screen.findByRole('link', { name: 'Open in Linear' })).toHaveAttribute('href', linked.document_url);
-  expect(screen.getByText('On Linear · ENG-12')).toBeVisible();
+  expect(screen.getByTitle('ENG-12')).toHaveTextContent('On Linear · ENG-12');
   expect(retryFindingsSync).not.toHaveBeenCalled();
   expect(readFindingsSync).toHaveBeenCalledWith('one', expect.any(AbortSignal));
   expect(store.pageReads).toBeGreaterThanOrEqual(2);
@@ -135,14 +140,20 @@ it('asks about the displayed ticket and connection before future writes, and can
     return store.state;
   });
   render(<LibraryPage {...props} summary={page} opened={page} />);
-  await user.click(await screen.findByRole('button', { name: 'Sync to Linear' }));
+  expect(await screen.findByText('Not synced')).toHaveClass('factory-sync-word');
+  await choose(user, 'Turn sync on');
   expect(screen.getByText(/Share this document and future edits.*ENG-12 through My team/)).toBeVisible();
   expect(setFindingsSyncConsent).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Start syncing' }));
+  // The menu gives the focus back to its button, and the question then takes it.
+  const start = screen.getByRole('button', { name: 'Start syncing' });
+  await waitFor(() => expect(start).toHaveFocus());
+  await user.click(start);
   expect(setFindingsSyncConsent).toHaveBeenLastCalledWith('one', { enabled: true, destination });
-  await user.click(await screen.findByRole('button', { name: 'Stop syncing' }));
+  expect(await screen.findByText('Synced')).toBeVisible();
+  await choose(user, 'Stop syncing');
   expect(setFindingsSyncConsent).toHaveBeenLastCalledWith('one', { enabled: false, destination });
-  expect(await screen.findByRole('button', { name: 'Sync to Linear' })).toBeVisible();
+  expect(await screen.findByText('Not synced')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Open in Linear' })).toHaveAttribute('href', linked.document_url);
 });
 
 it.each(['apply', 'discard'] as const)('reads the two retained versions and scopes %s to the shown ticket and pair', async action => {
@@ -155,8 +166,8 @@ it.each(['apply', 'discard'] as const)('reads the two retained versions and scop
   });
   render(<LibraryPage {...props} summary={store.current} opened={store.current} />);
   expect(await screen.findByRole('group', { name: 'Your change · kept here' })).toBeVisible();
-  expect(screen.getByText('Linear has a newer version')).toBeVisible();
-  expect(screen.queryByText(/In step/)).toBeNull();
+  // The page shows Linear's version, so the two agree until the person decides about the other one.
+  expect(screen.getByText('Synced')).toBeVisible();
   expect(store.versionReads).toEqual([3, 2]);
   const change = screen.getByRole('group', { name: 'Linear’s version · on the page' });
   expect(change.closest('li')).not.toBeNull();
@@ -236,25 +247,27 @@ it('keeps the local text readable offline and retries the same document', async 
   const user = userEvent.setup();
   const store = server({ ...linked, state: 'unavailable', error: 'connection_unavailable' });
   render(<LibraryPage {...props} summary={page} opened={page} />);
-  expect(await screen.findByText('Linear isn’t connected')).toBeVisible();
+  const failed = await screen.findByRole('button', { name: 'Sync failed' });
+  expect(failed).toHaveAccessibleDescription('Linear isn’t connected. Click to retry.');
   expect(screen.getByText(page.body_markdown)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Open in Linear' })).toBeVisible();
   store.state = linked;
-  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  await user.click(failed);
   expect(retryFindingsSync).toHaveBeenCalledTimes(1);
-  expect(await screen.findByText(/In step/)).toBeVisible();
+  expect(await screen.findByText('Synced')).toBeVisible();
 });
 
 it.each([
   ['team_missing', 'This project has no Linear team key. Set it on the project’s page in Cowork, under Connections.'],
   ['destination_changed', 'The Linear destination changed. Check the ticket and the project’s Linear team and connection before retrying.'],
   ['empty_document', 'Linear can’t sync an empty page. Add some text, then retry.'],
-  ['document_unavailable', 'Cowork can’t find the linked document. Check that it still exists on the Linear ticket and that you can open it.'],
+  ['document_unavailable', 'Cowork can’t find the linked document. Check that it still exists on the Linear ticket and that you can open it. Click to retry.'],
+  ['connection_ambiguous', 'This project has more than one Linear connection. Pick one and enter its team key on the project’s page in Cowork, under Connections.'],
   ['conflict_changed', 'The document changed. Review the latest versions and try again.'],
 ])('explains the %s refusal without exposing a server code', async (error, message) => {
   server({ ...linked, state: 'unavailable', error });
   render(<LibraryPage {...props} summary={page} opened={page} />);
-  expect(await screen.findByText(message)).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Sync failed' })).toHaveAccessibleDescription(message);
 });
 
 it('keeps the actual refusal from an explicit retry visible through the next status read', async () => {
@@ -262,8 +275,9 @@ it('keeps the actual refusal from an explicit retry visible through the next sta
   server({ ...linked, state: 'unavailable', error: 'connection_unavailable' });
   vi.mocked(retryFindingsSync).mockRejectedValueOnce(new WorkItemRequestError(409, null, { detail: 'too_large' }, 'too_large'));
   render(<LibraryPage {...props} summary={page} opened={page} />);
-  await user.click(await screen.findByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText('The page is too large to sync with Linear.')).toBeVisible();
+  await user.click(await screen.findByRole('button', { name: 'Sync failed' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sync failed' }))
+    .toHaveAccessibleDescription('The page is too large to sync with Linear.'));
 });
 
 it('observes a conflict discovered by the page read without a retry or a new local head', async () => {
@@ -310,4 +324,70 @@ it('leaves a legacy findings page outside the shared document workflow', async (
   expect(retryFindingsSync).not.toHaveBeenCalled();
   expect(readFindingsSync).not.toHaveBeenCalled();
   expect(screen.queryByText('Only in the Library · no Linear ticket')).toBeNull();
+});
+
+it('asks before it stops a findings document with an open conflict, and Cancel leaves the sync on', async () => {
+  const user = userEvent.setup();
+  const store = server({ ...linked, state: 'conflict', common_version: 3, conflict_version: 2 },
+    { ...page, version: 3, head_version: 3, body_markdown: 'Remote text' });
+  vi.mocked(setFindingsSyncConsent).mockImplementation(async () => {
+    store.state = { ...linked, state: 'stopped' };
+    return store.state;
+  });
+  render(<LibraryPage {...props} summary={store.current} opened={store.current} />);
+  await choose(user, 'Stop syncing');
+  const asked = await screen.findByRole('dialog', { name: 'Stop syncing this page?' });
+  await user.click(within(asked).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(setFindingsSyncConsent).not.toHaveBeenCalled();
+  await choose(user, 'Stop syncing');
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop syncing' }));
+  expect(setFindingsSyncConsent).toHaveBeenCalledWith('one', { enabled: false, destination });
+});
+
+it('says why an unreachable Linear leaves a document that never synced off, with nothing to retry or stop', async () => {
+  server({ ...local, state: 'unavailable', error: 'linear_connection_missing' });
+  render(<LibraryPage {...props} summary={page} opened={page} />);
+  const word = await screen.findByText('Not synced');
+  expect(word.closest('[data-sync]')).toHaveAccessibleDescription('Linear isn’t connected.');
+  expect(screen.queryByRole('button', { name: 'Linear sync' })).toBeNull();
+});
+
+it('stops offering actions on a findings document while the window has no connection', async () => {
+  const user = userEvent.setup();
+  server({ ...linked, state: 'unavailable', error: 'connection_unavailable' });
+  render(<LibraryPage {...props} connected={false} summary={page} opened={page} />);
+  const word = await screen.findByText('Sync failed');
+  expect(word.closest('[data-sync]')).toHaveAccessibleDescription('Linear isn’t connected.');
+  await user.click(word);
+  expect(retryFindingsSync).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Linear sync' }));
+  for (const item of await screen.findAllByRole('menuitem')) expect(item).toHaveAttribute('aria-disabled', 'true');
+});
+
+it('syncs a findings document now, and shows the edit made in Linear', async () => {
+  const user = userEvent.setup();
+  const store = server(linked);
+  vi.mocked(retryFindingsSync).mockImplementation(async () => {
+    store.state = { ...linked, common_version: 2 };
+    store.current = { ...page, version: 2, head_version: 2, body_markdown: 'Edited in Linear.' };
+    return store.state;
+  });
+  render(<LibraryPage {...props} summary={page} opened={page} />);
+  expect(await screen.findByText('Synced')).toBeVisible();
+  await choose(user, 'Sync now');
+  expect(await screen.findByText('Edited in Linear.')).toBeVisible();
+  expect(retryFindingsSync).toHaveBeenCalledExactlyOnceWith('one');
+});
+
+it('offers no retry when Start syncing fails, since the sync is still off', async () => {
+  const user = userEvent.setup();
+  server({ ...linked, state: 'stopped' });
+  vi.mocked(setFindingsSyncConsent).mockRejectedValue(new WorkItemRequestError(409, null, { detail: 'missing_connection' }, 'missing_connection'));
+  render(<LibraryPage {...props} summary={page} opened={page} />);
+  await choose(user, 'Turn sync on');
+  await user.click(screen.getByRole('button', { name: 'Start syncing' }));
+  const word = await screen.findByText('Sync failed');
+  expect(word.closest('[data-sync]')).toHaveAccessibleDescription('Linear isn’t connected.');
+  expect(screen.queryByRole('button', { name: 'Sync failed' })).toBeNull();
 });

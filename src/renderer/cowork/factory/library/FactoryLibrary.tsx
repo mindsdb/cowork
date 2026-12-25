@@ -47,6 +47,8 @@ import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { LoadError } from './LoadError';
 import { UploadLinearDialog } from './UploadLinearDialog';
 import { usePageLinearSupported } from './linearUpload';
+import { LinearSyncChip } from './LinearSyncChip';
+import { linearSyncStatus } from './linearSyncStatus';
 import { RowActions } from './RowActions';
 import { StaleBar } from '../StaleBar';
 import {
@@ -156,6 +158,10 @@ interface ProjectLibraryProps {
   requests: LibraryRequests;
   addToLibrary: ReactNode;
 }
+
+/* The place of a row's "⋯", its last element. A row with no menu keeps it
+   empty, so every row's chip and time stay in one column. */
+const NO_ROW_MENU = <span className="factory-library-row__menu" />;
 
 /* A page whose file belongs to the person names its path on the row's
    gray second line, under its title, unless the row shows a question. */
@@ -507,7 +513,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const focusedRow = useFocusFallback(() => focusLibraryHeading(list.current));
   const returnFocusId = useRef<string | null>(null);
   const location = history.at(-1);
-  const { pages, listing, trash, waiting, tree, treePages, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
+  const { pages, listing, trash, waiting, tree, treePages, moving, move, retrySync, retryOf, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
     useLibraryPages(projectId, listen, location?.unlisted?.project_id);
   /* The project's own Library folder's root, once the list has read it. */
   const root: LoadedLevel | undefined = tree.levels.get('');
@@ -731,6 +737,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     pendingOpen.current = null;
     setHistory([]);
     setLinked(null);
+    /* A sync that finds nothing new sends no event, so the page can know a later time than its row. */
+    if (selected?.linear_sync) invalidate();
   }
   /* Archives or restores a page. An archive offers Undo, named for its page
      as the row buttons are. A failed move puts the page back and leaves a
@@ -1074,7 +1082,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         <Icon of={Folder} size={14} className="factory-library-tree__icon" />
         <span className="factory-library-tree__label">{node.name}</span>
       </button>}
-      time={<span className="factory-library-tree__count" aria-hidden="true">{countLabel(count)}</span>} />;
+      time={<span className="factory-library-tree__count" aria-hidden="true">{countLabel(count)}</span>}
+      trailing={NO_ROW_MENU} />;
   }
 
   function listedRow(page: PageSummary, row: RowProps, depth?: number) {
@@ -1099,6 +1108,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         onClick: () => movePageFromList(page, 'trashed'),
       }] : [],
     ];
+    const retry = retryOf(page.page_id);
+    const sync = page.linear_sync && linearSyncStatus({
+      kind: page.is_findings_document ? 'findings' : 'page', sync: page.linear_sync, ...retry, blocked: stale,
+    });
     /* A page in the folder group names no path: its folders above say where it is. */
     const inTree = depth !== undefined;
     const second = inTree ? (page.asked ? t('asked', { request: page.asked }) : null) : secondLine(page);
@@ -1122,17 +1135,24 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         <ItemActivator onActivate={() => openPage(page)} className="factory-library-row__title">{page.title}</ItemActivator>
         {second && <span className="factory-library-row__second">{second}</span>}
       </span>}
-      context={<span className="factory-library-row__actions">
+      context={(waitingView || sync) && <span className="factory-library-row__actions">
         {waitingView && <Button size="xs" variant="subtle" disabled={!serverOnline || actions.busy}
           aria-label={t('reminders.now') + ' · ' + page.title}
           onClick={() => { moveFocus.current = { to: 'heading' }; actions.run('remind_now', [page]); }}>{t('reminders.now')}</Button>}
-        <span data-page-menu=""><RowActions label={t('pageActions') + ' · ' + page.title} items={rowActions} /></span>
+        {/* A badge with nothing to do opens the page, as the row under it does. While this row's retry runs, it
+            ignores a click, or the second press of a double click would open the page. */}
+        {sync && <LinearSyncChip place="row" title={page.title} status={sync}
+          onAct={click => (click === 'review' ? setUploadPage(page) : void retrySync(page))}
+          onOpen={retry.busy ? undefined : () => openPage(page)} />}
       </span>}
       chips={[<LibraryKindChip key="kind" group={group} />]}
       time={waitingView && page.remind_later
         ? <time dateTime={page.remind_later.until}>{t('reminders.until', { time: new Date(page.remind_later.until)
             .toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</time>
-        : <time dateTime={page.updated_at} title={dateTitle(page.updated_at, currentLocale())}>{dayLabel(page.updated_at, Date.now(), currentLocale())}</time>} />;
+        : <time dateTime={page.updated_at} title={dateTitle(page.updated_at, currentLocale())}>{dayLabel(page.updated_at, Date.now(), currentLocale())}</time>}
+      trailing={<span data-page-menu="" className="factory-library-row__menu">
+        <RowActions label={t('pageActions') + ' · ' + page.title} items={rowActions} />
+      </span>} />;
   }
 
   /* An archived row doesn't open its page, since the sidecar answers 404 for
@@ -1162,7 +1182,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
           onClick={() => setConfirmDelete(page)}>{t('archived.delete')}</Button>
       </span>}
       chips={[<LibraryKindChip key="kind" group={group} />]}
-      time={<time dateTime={archivedAt} title={dateTitle(archivedAt, currentLocale())}>{dayLabel(archivedAt, Date.now(), currentLocale())}</time>} />;
+      time={<time dateTime={archivedAt} title={dateTitle(archivedAt, currentLocale())}>{dayLabel(archivedAt, Date.now(), currentLocale())}</time>}
+      trailing={NO_ROW_MENU} />;
   }
 
   const emptyState = trashOpen ? { title: t('archived.emptyTitle'), description: t('archived.emptyDescription'), icon: <Icon of={Archive} size={20} /> }

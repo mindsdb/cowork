@@ -65,6 +65,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "COMPUTER_TURN_CANCEL": "computer:turn-cancel",
   "COMPUTER_TURN_ENDED": "computer:turn-ended",
   "COMPUTER_VOICE_AVAILABLE": "computer:voice-available",
+  "COMPUTER_WIDGET_DOCK": "computer:widget-dock",
   "COMPUTER_WIDGET_STATE": "computer:widget-state",
   "CONNECTIONS_CUSTOM_MCP_AVAILABLE": "connections:custom-mcp-available",
   "CONNECTIONS_CUSTOM_MCP_CONNECT": "connections:custom-mcp-connect",
@@ -74,6 +75,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "CONNECTIONS_CUSTOM_MCP_SUMMARY": "connections:custom-mcp-summary",
   "CONNECTIONS_CUSTOM_MCP_TOOLS": "connections:custom-mcp-tools",
   "CONNECTIONS_SET_ACCESS_MODE": "connections:set-access-mode",
+  "CONNECTIONS_TOOL_CONTEXT": "connections:tool-context",
   "FACTORY_ACCOUNT_CHANGED": "factory:account-changed",
   "FACTORY_ACCOUNT_STATE_GET": "factory:account-state-get",
   "FACTORY_AGENTS": "factory:agents",
@@ -239,6 +241,9 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "USER_TERMINAL_SETTINGS_SET": "user-terminal:settings-set",
   "USER_TERMINAL_TOGGLE": "user-terminal:toggle",
   "VOICE_WIDGET_ASK": "voice:widget-ask",
+  "VOICE_WIDGET_FILL": "voice:widget-fill",
+  "VOICE_WIDGET_FOLD": "voice:widget-fold",
+  "VOICE_WIDGET_PROGRESS": "voice:widget-progress",
   "VOICE_WIDGET_WINDOW": "voice:widget-window",
 }
 `;

@@ -7,10 +7,11 @@ import type { LinearTarget, PageSyncState, UploadPreview } from '../../../../sha
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
 import { LibraryPage } from './LibraryPage';
 import { emptyTrayAnswer } from './trayFixtures';
-import { LinearSyncIndicators, useLinearClash } from './FindingsSync';
+import { useLinearClash } from './FindingsSync';
 import { PageLinearSync, usePageLinearSync } from './PageLinearSync';
 import { UploadRefusal, uploadProblem } from './linearUpload';
 import { UploadLinearDialog } from './UploadLinearDialog';
+import { clearPageDraft, movePageDraft } from './pageDraft';
 import type { PageSummary } from './pages';
 import { versionListOf } from './versionListFixtures';
 
@@ -34,6 +35,13 @@ const local: PageSyncState = { page_id: 'page', state: 'local', destination: nul
   error: null, error_image: null, common_version: null, conflict_version: null, conflict_images: false };
 const linked: PageSyncState = { ...local, state: 'synced', destination: preview(issue).destination, common_version: 1,
   document_url: 'https://linear.app/example/document/design-1234' };
+
+/** The line's status, which holds its word. Its reason or time is the chip's description, and shows in a tooltip. */
+const chip = () => screen.getByRole('status').querySelector('[data-sync]')!;
+async function choose(user: ReturnType<typeof userEvent.setup>, item: string) {
+  await user.click(await screen.findByRole('button', { name: 'Linear sync' }));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
 
 /** The sidecar, answering each route from `status` unless the test names another answer for it. */
 function serve({ status = local, comments = 0, refusals = {}, confirmation, transfer }: {
@@ -64,7 +72,8 @@ function serve({ status = local, comments = 0, refusals = {}, confirmation, tran
           ?? settle({ ...local, state: 'pending', destination: payload.preview.destination });
         case 'resolve': return transfer ?? settle(linked);
         case 'retry': retried(); return transfer ?? settle(linked);
-        case 'stop': return settle(local);
+        /* The document stays on Linear, so a page that has one keeps its place there. */
+        case 'stop': return settle(sidecar.status.document_url ? { ...sidecar.status, state: 'stopped', error: null, error_image: null } : local);
         case '2': case '3': return { page_id: 'page', version: Number(route), body_markdown: 'Version ' + route };
         default: throw Error('Unexpected request ' + String(url));
       }
@@ -94,6 +103,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  clearPageDraft('page');
   /* The app's visibility remembers the last state it announced, so each test ends visible. */
   setDocumentVisibility('visible');
   resetDocumentVisibility();
@@ -172,14 +182,16 @@ it('keeps the document link while disconnected from Linear and retries the same 
   render(<Reader version={1} />);
   const link = await screen.findByRole('link', { name: 'Open in Linear' });
   expect(link).toHaveAttribute('href', linked.document_url);
-  const reason = screen.getByText('Linear isn’t connected.');
-  expect(screen.getByRole('status')).toContainElement(reason);
-  const retry = screen.getByRole('button', { name: 'Retry' });
-  expect(reason.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(retry.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  await user.click(retry);
+  const failed = screen.getByRole('button', { name: 'Sync failed' });
+  expect(screen.getByRole('status')).toContainElement(failed);
+  expect(failed).toHaveAccessibleDescription('Linear isn’t connected. Click to retry.');
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  await user.click(failed);
   expect(retried).toHaveBeenCalledOnce();
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('In step'));
+  await waitFor(() => expect(chip()).toHaveTextContent('Synced'));
+  // The same element shows every word, so the focus stays on it.
+  expect(chip()).toBe(failed);
+  expect(failed).toHaveFocus();
 });
 
 it.each(['apply', 'discard'] as const)('shows both versions of a clash and binds %s to the displayed pair', async action => {
@@ -189,7 +201,7 @@ it.each(['apply', 'discard'] as const)('shows both versions of a clash and binds
   expect(await screen.findByText('Linear’s version · on the page')).toBeVisible();
   expect(screen.getByText('Your change · kept here')).toBeVisible();
   // The page already shows Linear's version, so the two agree until the person decides.
-  expect(screen.getByRole('status')).toHaveTextContent('In step');
+  expect(chip()).toHaveTextContent('Synced');
   await user.click(screen.getByRole('button', { name: action === 'apply' ? 'Apply my change' : 'Discard' }));
   expect(resolves).toEqual([{ action, destination: linked.destination, conflict_version: 2, common_version: 3 }]);
 });
@@ -235,7 +247,7 @@ it('refreshes the open reader when its next status poll sees a version imported 
   try {
     render(<LibraryPage summary={summary} opened={opened} listed connected onDisplayed={() => {}} onLinkedPage={() => {}}
       onMarkUnread={() => {}} markDisabled={false} markError={null} />);
-    expect(await screen.findByText('In step')).toBeVisible();
+    expect(await screen.findByText('Synced')).toBeVisible();
     expect(screen.getByRole('link', { name: issue.label })).toHaveAttribute('href', issue.url);
     expect(screen.getByText(opened.body_markdown)).toBeVisible();
     head = 2;
@@ -246,6 +258,48 @@ it('refreshes the open reader when its next status poll sees a version imported 
   } finally {
     vi.useRealTimers();
   }
+});
+
+/** The whole page over a sidecar whose Linear copy has moved on to version 2, once `linear.head` says so. */
+function openPage({ draft = false }: { draft?: boolean } = {}) {
+  const linear = { head: draft ? 2 : 1 };
+  const summary = { ...page, head_version: linear.head };
+  const text = () => (linear.head === 1 ? 'Before the edit.' : 'Edited in Linear.');
+  const opened = { ...summary, version: linear.head, file_state: 'ok' as const, body_markdown: text() };
+  const retried = vi.fn();
+  const linearVersion = { page_id: 'page', version: 2, sha256: 'b', base_version: 1, actor: { kind: 'external' as const, id: null, provider: 'linear' as const },
+    summary: null, restored_from: null, created_at: page.updated_at };
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/factory/version')) return Response.json({ factory_api_version: '0123456789ab', factory_api_markers: ['library-linear-upload'] });
+    if (path.endsWith('/linear-sync/retry')) { retried(); linear.head = 2; }
+    if (path.includes('/linear-sync')) return Response.json({ ...linked, common_version: linear.head });
+    if (path.endsWith('/pages/page')) return Response.json({ ...opened, head_version: linear.head, version: linear.head, body_markdown: text() });
+    if (path.endsWith('/versions')) return Response.json(versionListOf(linear.head === 2 ? [linearVersion] : []));
+    if (path.endsWith('/versions/1')) return Response.json({ ...linearVersion, version: 1, base_version: null, actor: { kind: 'user', id: 'me' }, body_markdown: 'Before the edit.' });
+    return emptyTrayAnswer(url) ?? Response.json({}, { status: 404 });
+  });
+  if (draft) movePageDraft({ pageId: 'page', baseVersion: 1, text: 'My change.', separator: '\n', bom: false, savedAt: Date.now() });
+  render(<LibraryPage summary={summary} opened={opened} listed connected onDisplayed={() => {}} onLinkedPage={() => {}}
+    onMarkUnread={() => {}} markDisabled={false} markError={null} />);
+  return { retried };
+}
+
+it('shows an edit made in Linear as soon as Sync now answers', async () => {
+  const user = userEvent.setup();
+  const { retried } = openPage();
+  expect(await screen.findByText('Before the edit.')).toBeVisible();
+  await choose(user, 'Sync now');
+  // Sooner than the page's own 15 s poll.
+  expect(await screen.findByText('Edited in Linear.')).toBeVisible();
+  expect(retried).toHaveBeenCalledOnce();
+});
+
+it('reads Outdated on the page while its edit is behind the version Linear wrote', async () => {
+  openPage({ draft: true });
+  // The edit has status lines of its own.
+  const word = await screen.findByText('Outdated');
+  expect(word.closest('[data-sync]')).toHaveAccessibleDescription('Linear has a newer version. Save to keep yours beside it.');
 });
 
 it('takes typing from the start, before the page has answered', async () => {
@@ -308,10 +362,12 @@ it.each([
 });
 
 it.each([
+  ['connection_ambiguous', 'Pick one and enter its team key on the project’s page in Cowork, under Connections.'],
   ['team_missing', 'Set it on the project’s page in Cowork, under Connections.'],
   ['team_unknown', 'Check it on the project’s page in Cowork, under Connections.'],
-])('sends a project with the key problem %s to the project’s page, where a retry can’t help', async (code, advice) => {
-  serve({ refusals: { targets: code, 'linear-sync': code } });
+])('sends a project with the setup problem %s to the project’s page, where a retry can’t help', async (code, advice) => {
+  /* The status of a page that isn't linked reads no Linear setup, so only the search refuses. */
+  serve({ refusals: { targets: code } });
   render(<UploadLinearDialog page={page} onClose={vi.fn()} onLinked={vi.fn()} />);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent(advice);
@@ -320,7 +376,7 @@ it.each([
 
 it('gives every refusal a string of its own, by where the person reads it', () => {
   const key = (code: string, place: 'dialog' | 'reader') => uploadProblem(new UploadRefusal(code), place).key;
-  const shared = ['image_unavailable', 'unsupported_image', 'image_upload_failed', 'document_unavailable', 'team_missing', 'too_large',
+  const shared = ['image_unavailable', 'unsupported_image', 'image_upload_failed', 'document_unavailable', 'connection_ambiguous', 'team_missing', 'too_large',
     'disk_full', 'page_file_missing', 'page_file_unreadable', 'empty_document', 'linear_connection_missing', 'findings_document'];
   const keys = shared.map(code => key(code, 'dialog'));
   expect(new Set(keys).size).toBe(shared.length);
@@ -357,7 +413,7 @@ it('names no Linear ticket in Properties for a page whose approval stopped', asy
   });
   render(<LibraryPage summary={summary} opened={opened} listed connected onDisplayed={() => {}} onLinkedPage={() => {}}
     onMarkUnread={() => {}} markDisabled={false} markError={null} />);
-  expect(await screen.findByText('The page changed.')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Sync failed' })).toBeVisible();
   expect(screen.queryByRole('link', { name: issue.label })).toBeNull();
 });
 
@@ -365,7 +421,7 @@ describe('the reader’s line', () => {
   it('names the image that a linked page couldn’t send', async () => {
     serve({ status: { ...linked, state: 'unavailable', error: 'image_upload_failed', error_image: 'images/flow.png' } });
     render(<Reader version={1} />);
-    expect(await screen.findByRole('status')).toHaveTextContent('“images/flow.png” didn’t upload.');
+    expect(await screen.findByRole('button', { name: 'Sync failed' })).toHaveAccessibleDescription('“images/flow.png” didn’t upload. Click to retry.');
   });
 
   it.each([
@@ -376,15 +432,18 @@ describe('the reader’s line', () => {
   ])('says what to do about %s', async (error, message) => {
     serve({ status: { ...linked, state: 'unavailable', error } });
     render(<Reader version={1} />);
-    expect(await screen.findByRole('status')).toHaveTextContent(message);
+    // The reason already says what to do, so no "Click to retry." follows it.
+    expect(await screen.findByRole('button', { name: 'Sync failed' })).toHaveAccessibleDescription(expect.stringMatching(new RegExp(message.replaceAll('.', '\\.') + '$')));
   });
 
   it('opens a stopped approval on its own destination and shows the new upload', async () => {
     const user = userEvent.setup();
     const { confirms } = serve({ status: { ...local, state: 'needs_consent', destination: linked.destination, error: 'preview_changed' } });
     render(<Reader version={2} />);
-    expect(await screen.findByRole('status')).toHaveTextContent('The page changed.');
-    await user.click(screen.getByRole('button', { name: 'Review and upload' }));
+    const failed = await screen.findByRole('button', { name: 'Sync failed' });
+    expect(failed).toHaveAccessibleDescription('The page changed after you approved the upload. Click to review and upload.');
+    expect(screen.getByText('In the Library ·', { exact: false })).toHaveTextContent('In the Library · NW-131');
+    await user.click(failed);
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('diagram.png')).toBeVisible();
     expect(confirms).toEqual([]);
@@ -403,9 +462,12 @@ describe('the reader’s line', () => {
     const user = userEvent.setup();
     serve({ status });
     render(<Reader version={3} />);
-    await user.click(await screen.findByRole('button', { name: 'Stop syncing' }));
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Open in Linear' })).toBeNull());
-    expect(screen.queryByRole('status')).toBeNull();
+    await choose(user, 'Stop syncing');
+    if (status.document_url) {
+      await waitFor(() => expect(chip()).toHaveTextContent('Not synced'));
+      expect(chip()).toHaveAccessibleDescription('Sync is off');
+      expect(screen.getByRole('link', { name: 'Open in Linear' })).toHaveAttribute('href', status.document_url);
+    } else await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
     expect(vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/linear-sync/stop')).map(([, options]) => options?.method))
       .toEqual(['POST']);
   });
@@ -419,15 +481,16 @@ describe('the reader’s line', () => {
     serve({ status });
     render(<Reader version={3} />);
     const stops = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/linear-sync/stop')).length;
-    await user.click(await screen.findByRole('button', { name: 'Stop syncing' }));
+    await choose(user, 'Stop syncing');
     const asked = await screen.findByRole('dialog');
     expect(asked).toHaveTextContent('The other version stays in the page’s Activity.');
     await user.click(within(asked).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(stops()).toBe(0);
-    await user.click(screen.getByRole('button', { name: 'Stop syncing' }));
+    expect(chip()).not.toHaveTextContent('Not synced');
+    await choose(user, 'Stop syncing');
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop syncing' }));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    await waitFor(() => expect(chip()).toHaveTextContent('Not synced'));
     expect(stops()).toBe(1);
   });
 
@@ -439,23 +502,23 @@ describe('the reader’s line', () => {
       return <PageLinearSync page={{ ...page, page_id: id }} sync={usePageLinearSync(id, 1, true, true, true)} connected />;
     }
     const { rerender } = render(<Pages id="page" />);
-    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await user.click(await screen.findByRole('button', { name: 'Sync failed' }));
     sidecar.status = { ...linked, page_id: 'other' };
     rerender(<Pages id="other" />);
-    expect(await screen.findByText(/^In step/)).toBeVisible();
+    expect(await screen.findByText('Synced')).toBeVisible();
     sidecar.status = failedUpload;
     rerender(<Pages id="page" />);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^Syncing$/));
-    await user.click(screen.getByRole('button', { name: 'Stop syncing' }));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    await choose(user, 'Stop syncing');
+    await waitFor(() => expect(chip()).toHaveTextContent('Not synced'));
     await act(async () => finish(Response.json(linked)));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(chip()).toHaveTextContent('Not synced');
   });
 
   const failedUpload: PageSyncState = { ...linked, state: 'unavailable', error: 'image_upload_failed', error_image: 'images/flow.png' };
   const conflict: PageSyncState = { ...linked, state: 'conflict', common_version: 3, conflict_version: 2 };
   it.each([
-    ['Retry', failedUpload],
+    ['Sync failed', failedUpload],
     ['Apply my change', conflict],
     ['Discard', conflict],
   ])('reads Syncing while %s runs, for as long as the transfer may take', async (name, status) => {
@@ -478,15 +541,15 @@ describe('the reader’s line', () => {
     let finish!: (value: Response) => void;
     serve({ status: failedUpload, transfer: new Promise<Response>(resolve => { finish = resolve; }) });
     render(<Reader version={1} />);
-    await user.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+    await user.click(await screen.findByRole('button', { name: 'Sync failed' }));
+    await user.click(screen.getByRole('button', { name: 'Linear sync' }));
+    expect(await screen.findByRole('menuitem', { name: 'Sync now' })).toHaveAttribute('aria-disabled', 'true');
     const reads = statusReads();
-    await user.click(screen.getByRole('button', { name: 'Stop syncing' }));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    await user.click(screen.getByRole('menuitem', { name: 'Stop syncing' }));
+    await waitFor(() => expect(chip()).toHaveTextContent('Not synced'));
     await waitFor(() => expect(statusReads()).toBe(reads + 1));
     await act(async () => finish(Response.json(linked)));
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Open in Linear' })).toBeNull();
+    expect(chip()).toHaveTextContent('Not synced');
     expect(statusReads()).toBe(reads + 1);
   });
 
@@ -500,13 +563,13 @@ describe('the reader’s line', () => {
     const reads = statusReads();
     await user.click(apply);
     const reason = 'The document changed. Review the latest versions and try again.';
-    expect(await screen.findByRole('status')).toHaveTextContent(reason);
+    await waitFor(() => expect(chip()).toHaveAccessibleDescription(reason));
     await waitFor(() => expect(statusReads()).toBe(reads + 1));
     sidecar.status = linked;
     await act(() => vi.advanceTimersByTimeAsync(5_000));
-    expect(screen.getByRole('status')).toHaveTextContent(reason);
+    expect(chip()).toHaveAccessibleDescription(reason);
     await act(() => vi.advanceTimersByTimeAsync(11_000));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('In step'));
+    await waitFor(() => expect(chip()).toHaveTextContent('Synced'));
     expect(screen.queryByText(reason)).toBeNull();
   });
 
@@ -514,7 +577,7 @@ describe('the reader’s line', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     serve({ status: linked });
     render(<Reader version={1} />);
-    expect(await screen.findByRole('status')).toHaveTextContent('In step');
+    expect(await screen.findByRole('status')).toHaveTextContent('Synced');
     const reads = statusReads();
     act(() => setDocumentVisibility('hidden'));
     await act(() => vi.advanceTimersByTimeAsync(60_000));
@@ -536,17 +599,59 @@ describe('the reader’s line', () => {
     expect(screen.queryByText(/Linear/)).toBeNull();
     sidecar.failing = false;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
-    expect(await screen.findByRole('status')).toHaveTextContent('In step');
+    expect(await screen.findByRole('status')).toHaveTextContent('Synced');
     sidecar.failing = true;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Couldn’t read the Linear connection or destination.'));
+    await waitFor(() => expect(chip()).toHaveAccessibleDescription('Couldn’t read the Linear connection or destination. Click to retry.'));
   });
 
-  it('draws a stopped sync as plain text', () => {
-    render(<LinearSyncIndicators label="NW-131" status="stopped" />);
-    const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('Sync stopped');
-    expect(status.querySelector('svg')).toBeNull();
-    expect(status).not.toHaveAttribute('data-tone');
+  it('syncs a synced page now, and sends one request', async () => {
+    const user = userEvent.setup();
+    const { retried } = serve({ status: linked });
+    render(<Reader version={1} />);
+    await choose(user, 'Sync now');
+    await waitFor(() => expect(chip()).toHaveTextContent('Synced'));
+    expect(retried).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['stopped', { ...linked, state: 'stopped' as const }, 'Turn sync on'],
+    ['refused', { ...local, state: 'needs_consent' as const, destination: linked.destination, error: 'preview_changed' }, 'Stop syncing'],
+  ])('offers no Sync now while the sync is %s, since it would do nothing', async (_, status, last) => {
+    const user = userEvent.setup();
+    serve({ status });
+    render(<Reader version={1} />);
+    await user.click(await screen.findByRole('button', { name: 'Linear sync' }));
+    expect(await screen.findByRole('menuitem', { name: 'Sync now' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getAllByRole('menuitem').at(-1)).toHaveTextContent(last);
+  });
+
+  it('turns the sync on again from the earlier destination', async () => {
+    const user = userEvent.setup();
+    const { confirms } = serve({ status: { ...linked, state: 'stopped' } });
+    render(<Reader version={1} />);
+    await choose(user, 'Turn sync on');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('diagram.png')).toBeVisible();
+    await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    expect(confirms).toEqual([{ preview: preview(issue) }]);
+    await waitFor(() => expect(chip()).toHaveTextContent('Syncing'));
+  });
+
+  it('gives the reason and takes no click while the window has no connection', async () => {
+    const user = userEvent.setup();
+    const { retried } = serve({ status: failedUpload });
+    function Line({ connected }: { connected: boolean }) {
+      return <PageLinearSync page={page} sync={usePageLinearSync('page', 1, true, connected, true)} connected={connected} />;
+    }
+    const { rerender } = render(<Line connected />);
+    expect(await screen.findByRole('button', { name: 'Sync failed' })).toBeVisible();
+    rerender(<Line connected={false} />);
+    expect(screen.queryByRole('button', { name: 'Sync failed' })).toBeNull();
+    expect(chip()).toHaveAccessibleDescription('“images/flow.png” didn’t upload.');
+    await user.click(chip());
+    expect(retried).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Linear sync' }));
+    for (const item of await screen.findAllByRole('menuitem')) expect(item).toHaveAttribute('aria-disabled', 'true');
   });
 });

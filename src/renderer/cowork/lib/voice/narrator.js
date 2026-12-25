@@ -23,6 +23,7 @@
 // or a new objective said out loud (`heard`) is answered by GPT-Live.
 
 import { describeTask } from './taskState';
+import { sayLine } from './speechArbiter';
 
 // A step this long with nothing to show says "Still looking." once.
 export const SLOW_STEP_MS = 10_000;
@@ -124,7 +125,7 @@ export function createNarrator({ send, slowStepMs = SLOW_STEP_MS, setTimer = set
     const steps = state?.steps.length ?? 0;
     // Only the line: the task's state goes beside it as context (P4), never in what is said.
     // Each kind once a task, and only when nothing short was just said ("On it."): no running commentary.
-    send(`If the person isn't talking, say exactly this now, once, and nothing more: "${text}"`, {
+    send(sayLine(text, { ifQuiet: true }), {
       source, priority: 3, key, said: String(text), event: `${id}:${key}`, ack: true,
       // A line about a step that has ended, or a task that has, is never said.
       stale: () => stopped || latest?.id !== id || ENDED.has(latest?.status) || (key === 'slow' && latest.steps.length !== steps),

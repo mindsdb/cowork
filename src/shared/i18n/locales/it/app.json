@@ -124,6 +124,7 @@
     "messageExternal": "Il progetto e le sue conversazioni verranno rimossi. La cartella {path} resta dov’è e i tuoi file al suo interno non vengono toccati. Cowork rimuove i link alle skill che ha aggiunto in skills/, ma la sua cartella .anton/ rimane al suo interno. L’operazione non può essere annullata.",
     "message": "Tutte le conversazioni, l’output del blocco appunti, la memoria e gli artefatti di questo progetto verranno rimossi dal disco. L’operazione non può essere annullata.",
     "messageShared": "Le tue conversazioni, gli output dello scratchpad, la memoria e gli artefatti di questo progetto verranno rimossi dal disco. Questa azione non può essere annullata.",
+    "coordinatorStops": "Il coordinatore di questo progetto è in esecuzione. Eliminando il progetto, si ferma.",
     "confirm": "Elimina progetto",
     "failed": "Impossibile eliminare questo progetto. Non è stato rimosso nulla; riprova."
   },

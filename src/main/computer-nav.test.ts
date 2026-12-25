@@ -10,6 +10,7 @@ import {
   needsAccessibility,
   needsScreen,
   ownWindowMayShowSecret,
+  pointedAt,
   paneTable,
   registerComputerNav,
   screenContext,
@@ -29,6 +30,7 @@ import { readFileSync } from 'fs';
 import * as path from 'path';
 import { parseStartApps, WINDOWS_APP_MATCH } from './computer-platform-win32';
 import { createResultStore } from './computer-results';
+import { directV2 } from '../../tests/voice-computer/lib/direct-v2';
 
 describe('frameSize', () => {
   it('fits the longest side to 768 and keeps the aspect', () => {
@@ -88,6 +90,7 @@ function navDeps(overrides: Partial<NavDeps> = {}, perms = { accessibility: true
     appName: 'MindsHub Cowork',
     dryRun: false,
     now: () => { t += 5; return t; },
+    v2: directV2((body) => (ops as unknown as ComputerOps).act(body)),
     ...overrides,
   };
   return { deps, ops, dismissConfirm, openPrivacy };
@@ -189,6 +192,15 @@ describe('createComputerNav: observe', () => {
 describe('createComputerNav: act_body', () => {
   const body = (commands: unknown[], table = 't9') => ({ frame_seq: 9, table_id: table, commands });
 
+  it('a pop-up option opens its menu with a press that names the read (live eval: no frame_seq, the contract refused it)', async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(await nav.selectOption(3, 'Team')).toEqual({ error: "There's no Team option." });
+    expect(ops.act).toHaveBeenCalledWith(body([{ op: 'el_press', n: 3 }]));
+    // The menu it opened is closed again: no option by that name.
+    expect(ops.act).toHaveBeenLastCalledWith(expect.objectContaining({ commands: [{ op: 'press', keys: ['escape'] }] }));
+  });
   it('runs the body /decide answered on the table last read', async () => {
     const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
@@ -254,10 +266,108 @@ describe('createComputerNav: act_body', () => {
     expect(nav.confirmSpoken()).toEqual({ ok: false });
   });
 
-  // ENG-5836: with v2 on, the step goes to v2's runtime (each command checked first) and the stop kills it.
-  it('with v2 on, runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
+  it('step-by-step voice: its spoken question about a send is the one confirmation, no pill (step mode only, a send control only)', async () => {
+    let t = 0;
+    let stepMode = true;
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => t, voiceStepMode: () => stepMode });
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    // Asked out loud about "Meet" (c2): the spoken yes lets that press through once, and no pill came up.
+    expect(nav.askSpoken('c2')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    // The step reads the window again before it presses: the yes still holds for that Send control.
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
+    expect(ops.confirm).not.toHaveBeenCalled();
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    // Not a send control, a question that ran out, or step mode off: nothing to approve.
+    expect(nav.askSpoken('c3')).toEqual({ ok: false });
+    expect(nav.askSpoken('c2')).toEqual({ ok: true });
+    t += 61_000;
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
+    stepMode = false;
+    expect(nav.askSpoken('c2')).toEqual({ ok: false });
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
+  });
+
+  it('a spoken yes holds for the element asked about only: another control with the same label elsewhere is asked again (the review of #2127)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => 0, voiceStepMode: () => true });
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(nav.askSpoken('c2')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    // The next read shows a "Meet" button somewhere else (another row's): not the one asked about.
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, items: TABLE.map((i) => (i.n === 2 ? { ...i, y: 600 } : i)) } } as never);
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    // Moved a little (a re-layout): still the one asked about.
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, items: TABLE.map((i) => (i.n === 2 ? { ...i, y: 220 } : i)) } } as never);
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
+  });
+
+  it('Return in a chat app\'s message box is a send: with sending asking, it stops and asks about what the box shows', async () => {
+    const t = 0;
+    let send = true;
+    let stepMode = true;
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send }), now: () => t, voiceStepMode: () => stepMode });
+    const box = { n: 7, role: 'textarea', name: 'Message #general', value: 'see you at 3', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 40, path: 'Slack', focused: true };
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Slack', items: [...TABLE, box] } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Slack');
+    const enter = body([{ op: 'press', keys: ['return'] }]);
+    expect(await nav.actBody(enter)).toEqual({ ask: 'Send "see you at 3"', label: 'Message #general', target: 'c7' });
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ask: 'Send "see you at 3"' });
+    // A new line (shift+Return) isn't a send; nor is Return with sending not asking.
+    expect(await nav.actBody(body([{ op: 'press', keys: ['shift', 'return'] }]))).toMatchObject({ ok: true });
+    send = false;
+    expect(await nav.actBody(enter)).toMatchObject({ ok: true });
+    send = true;
+    // The pill's yes (or step mode's spoken one) for that box lets one Return through.
+    expect(await nav.confirm('Send it?', 'c7')).toMatchObject({ approved: true });
+    expect(await nav.actBody(enter)).toMatchObject({ ok: true });
+    expect(await nav.actBody(enter)).toMatchObject({ ask: 'Send "see you at 3"' });
+    expect(nav.askSpoken('c7')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    expect(await nav.actBody(enter)).toMatchObject({ ok: true });
+    stepMode = false;
+    expect(nav.askSpoken('c7')).toEqual({ ok: false });
+  });
+
+  it('a mail app sends on cmd+Return, not Return; another app\'s Return is never a send', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const body2 = { n: 7, role: 'textarea', name: 'Message Body', value: 'Hi Dana', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 200, path: 'Mail', focused: true };
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Mail', items: [...TABLE, body2] } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Mail');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['return'] }]))).toMatchObject({ ok: true });
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ask: 'Send "Hi Dana"' });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'TextEdit', items: [...TABLE, { ...body2, path: 'TextEdit' }] } } as never);
+    await nav.observe('TextEdit');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ok: true });
+  });
+
+  it('web mail in a browser sends on cmd+Return too, known by its window title; another page in the browser never', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const gmail = 'Inbox (3) – dana@example.com – Gmail';
+    const page = (title: string) => [
+      { n: 3, role: 'button', name: 'Send', value: null, enabled: true, layer: null, dialog: null, x: 600, y: 900, w: 60, h: 30, path: `${title} > New Message` },
+      { n: 7, role: 'textarea', name: 'Message Body', value: 'Friday works', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 200, path: `${title} > New Message`, focused: true },
+    ];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Google Chrome', items: page(gmail) } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Google Chrome');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['return'] }]))).toMatchObject({ ok: true });
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toEqual({ ask: 'Send "Friday works"', label: 'Message Body', target: 'c7' });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Google Chrome', items: page('Notes – Example Docs') } } as never);
+    await nav.observe('Google Chrome');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ok: true });
+  });
+
+  // ENG-5836: the step goes to v2's runtime (each command checked first) and the stop kills it.
+  it('runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
     const v2 = { act: vi.fn(async () => ({ results: [{ ok: true }] })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
-    const { deps, ops } = navDeps({ v2 });
+    const { deps, ops } = navDeps({ v2, askBefore: () => ({ delete: true, buy: false, send: false }) });
     const nav = createComputerNav(deps);
     await nav.observe('zoom.us');
     expect(v2.noteElements).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9' }));
@@ -269,7 +379,8 @@ describe('createComputerNav: act_body', () => {
     expect(createComputerNav(navDeps().deps).stopActions()).toEqual({ ok: true });
   });
 
-  it('by default presses "Meet" with no question, asks before "Move to Trash", and with deleting off presses it too', async () => {
+  it('by default asks before "Meet" (a call: sending asks) and "Move to Trash"; with sending off presses "Meet", with deleting off the other', async () => {
+    expect(createComputerNav(navDeps().deps).askBefore()).toEqual({ delete: true, buy: false, send: true });
     let ask = { delete: true, buy: false, send: false };
     const { deps, ops } = navDeps({ askBefore: () => ask });
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, items: [...TABLE, { ...TABLE[2], n: 4, name: 'Move to Trash', x: 500 }] } });
@@ -444,6 +555,15 @@ describe('registerComputerNav', () => {
     return { call: (frame: unknown, ...args: unknown[]) => handler!({ senderFrame: frame }, ...args), mainFrame, nav };
   }
 
+  // A window that hasn't read main's "Ask before" yet sends only the switch it changed: the others stay main's.
+  it('set_ask_before changes only the switches given', async () => {
+    const { call, mainFrame, nav } = setup();
+    let kept = { delete: true, buy: false, send: true };
+    Object.assign(nav, { askBefore: vi.fn(() => kept), setAskBefore: vi.fn((ask: typeof kept) => { kept = ask; return kept; }) });
+    expect(await call(mainFrame, 'set_ask_before', { ask: { buy: true } })).toEqual({ ask: { delete: true, buy: true, send: true } });
+    expect(await call(mainFrame, 'set_ask_before', { ask: { delete: false, buy: 'yes', send: false } })).toEqual({ ask: { delete: false, buy: true, send: false } });
+  });
+
   it('passes the v1.10 steps through checked, and refuses a bad one', async () => {
     const { call, mainFrame, nav } = setup();
     Object.assign(nav, { windowStep: vi.fn(async () => ({ ok: true })), menuPath: vi.fn(async () => ({ ok: true })), tabTo: vi.fn(async () => ({ ok: true })), selectOption: vi.fn(async () => ({ ok: true })), stopActions: vi.fn(() => ({ ok: true })) });
@@ -460,6 +580,37 @@ describe('registerComputerNav', () => {
     expect(n.selectOption).toHaveBeenCalledWith(6, 'Team');
     await call(mainFrame, 'stop_actions', {});
     expect(n.stopActions).toHaveBeenCalled();
+  });
+
+  it('serves computer-map.1 by level, a census only when asked', async () => {
+    const { call, mainFrame, nav } = setup();
+    Object.assign(nav, { map: vi.fn(async () => ({ map: {} })) });
+    const n = nav as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    await call(mainFrame, 'map', {});
+    expect(n.map).toHaveBeenLastCalledWith(2, false);
+    await call(mainFrame, 'map', { level: 0, structure_only: 'yes' });
+    expect(n.map).toHaveBeenLastCalledWith(0, false);
+    await call(mainFrame, 'map', { level: 1, structure_only: true });
+    expect(n.map).toHaveBeenLastCalledWith(1, true);
+  });
+
+  it('lists no widgets with no canvas: unknown (null), never an empty list', async () => {
+    const { call, mainFrame } = setup();
+    expect(await call(mainFrame, 'widget_list', {})).toEqual({ widgets: null });
+  });
+
+  it('passes a computer-api.1 call through, confirmed only when said so; refuses one without a tool', async () => {
+    const { call, mainFrame, nav } = setup();
+    Object.assign(nav, { apiCall: vi.fn(async () => ({ ok: true })) });
+    const n = nav as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    await call(mainFrame, 'api_call', { call: { tool: 'scroll', args: { area: 'S2', direction: 'down' } }, confirmed: 'yes' });
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'scroll', args: { area: 'S2', direction: 'down' } }, false, { quick: false });
+    await call(mainFrame, 'api_call', { call: { tool: 'app.quit', args: { app: 'A2' } }, confirmed: true });
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'app.quit', args: { app: 'A2' } }, true, { quick: false });
+    // Quick only when said so plainly (the voice loop's typing).
+    await call(mainFrame, 'api_call', { call: { tool: 'type', args: { text: 'hi' } }, quick: true });
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'type', args: { text: 'hi' } }, false, { quick: true });
+    expect(await call(mainFrame, 'api_call', { call: { args: {} } })).toEqual({ error: "That step wasn't one I can take." });
   });
 
   it("serves the voice feed from the call's store, and nothing without one", async () => {
@@ -481,6 +632,9 @@ describe('registerComputerNav', () => {
     expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ tier: 'think', status: 'done' }] });
     await call(mainFrame, 'store_write', { kind: 'goal', by: 'planner', goal_id: 'g1', tier: 'boss' });
     expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ tier: 'think' }] });
+    // draft.13: a compound request's next part follows its goal on the feed.
+    await call(mainFrame, 'store_write', { kind: 'goal', by: 'conversation', goal_id: 'anton-1', text: 'build the widget', after: 'g1' });
+    expect(((await call(mainFrame, 'feed', {})) as { cards: { goal_id: string }[] }).cards.find((c) => c.goal_id === 'anton-1')).toMatchObject({ after: 'g1', status: 'working' });
   });
 
   it('shows a floating widget from a card (Phase 7), checked, and nothing without the canvas', async () => {
@@ -1094,6 +1248,36 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     return { nav: createComputerNav(deps), focus, ...d, ops };
   }
 
+  it('"minimize it" changes the app\'s window in front, not its first window in the list', async () => {
+    const { nav, ops } = setup(2);
+    const windowStep = vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op }));
+    Object.assign(ops, { windowStep });
+    expect(await nav.windowStep('', '', { op: 'minimize' })).toMatchObject({ ok: true, app: 'Terminal', window: 'build — zsh' });
+    expect(windowStep).toHaveBeenCalledWith(expect.objectContaining({ op: 'minimize', id: 102 }));
+  });
+
+  it('a window off screen on the desktop in view is minimized in the plan\'s view (macOS 15 keeps its Space)', async () => {
+    const { nav, ops, windows } = setup(2);
+    const base = await windows() as unknown as { everywhere: { id: number; app: string; desktop: number | null; on_screen: boolean }[] };
+    // Slack's window on desktop 2, off screen there (minimized); Terminal's stays in front.
+    const hidden = base.everywhere.find((w) => w.desktop === 2 && w.app !== 'Terminal')!;
+    ops.windows.mockImplementation(async () => ({ ...base, everywhere: base.everywhere.map((w) => (w.id === hidden.id ? { ...w, on_screen: false } : w)) }) as never);
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    const view = await nav.planGiven('Terminal') as { given: { windows: { id: number; minimized?: boolean; desktop: number | null }[] } };
+    expect(view.given.windows.find((w) => w.id === hidden.id)).toMatchObject({ minimized: true });
+    expect(view.given.windows.filter((w) => w.id !== hidden.id && w.desktop !== null).every((w) => !w.minimized)).toBe(true);
+  });
+
+  it('carries the app\'s window on this desktop to desktop N by the helper\'s carry, and says why when it can\'t', async () => {
+    const { nav, desktop } = setup(2);
+    desktop.mockImplementationOnce(async () => ({ ok: true, via: 'ctrl_arrow', from: 2, to: 3, on: [3], ms: 900 }) as never);
+    expect(await nav.carryWindow('Terminal', '', 3)).toMatchObject({ ok: true, app: 'Terminal', window: 'build — zsh', desktop: 3, via: 'ctrl_arrow' });
+    expect(desktop).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'carry', id: 102, to: 3, space: 11 }));
+    desktop.mockImplementationOnce(async () => ({ ok: false, error: 'no_shortcut', from: 2 }) as never);
+    expect(await nav.carryWindow('Terminal', '', 3)).toEqual({ error: "I couldn't move Terminal's window to desktop 3: the desktop keys are off in System Settings › Keyboard › Shortcuts › Mission Control." });
+    expect(await nav.carryWindow('Terminal', '', 9)).toEqual({ error: "There's no desktop 9." });
+  });
+
   // ENG-5836, contract v1.10.
   it("changes the window the words name, by its number, and says when the helper can't", async () => {
     const { nav, ops } = setup();
@@ -1108,24 +1292,21 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.windowStep('Nope App', '', { op: 'move' })).toHaveProperty('error');
   });
 
-  it('the fast path (v2 only): a short command runs now; anything else, or v2 off, is not handled', async () => {
+  it('the fast path: a short command runs now; anything else is not handled', async () => {
     const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
     const { nav, ops } = setup(1, { v2 });
     Object.assign(ops, { windowStep: vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op })) });
-    expect(nav.v2On()).toBe(true);
     expect(await nav.fastStep('write an email to Ana')).toEqual({ handled: false });
     expect(await nav.fastStep('press enter')).toEqual({ handled: true, ok: true, kind: 'key.press', line: 'Done.' });
-    expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }] });
+    // A spoken key goes to whatever is in front, never matched to a window's title (smoke test 7).
+    expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }], front: true });
     expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
-    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: -12, x: expect.any(Number), y: expect.any(Number) }] });
+    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: 480, x: expect.any(Number), y: expect.any(Number) }] });
     expect(await nav.fastStep('minimize this')).toMatchObject({ handled: true, ok: true, line: 'Minimized it.' });
     // Teach: nothing shown yet, nothing to repeat.
     expect(await nav.fastStep('same for the next two')).toEqual({ handled: true, error: "I didn't see what to repeat. Show me once first." });
     v2.act.mockResolvedValueOnce({ results: [{ ok: false, error: 'stale_target' }] } as never);
     expect(await nav.fastStep('new tab')).toEqual({ handled: true, error: 'The window changed before I could act.' });
-    const off = setup();
-    expect(off.nav.v2On()).toBe(false);
-    expect(await off.nav.fastStep('press enter')).toEqual({ handled: false });
   });
 
   // ENG-5836, the harness's "scroll down": the helper refused the window's middle and the call said "the window changed".
@@ -1163,6 +1344,29 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     // A page's own "Close" button is not a window's.
     expect(isWindowButton(items[2])).toBe(false);
     expect((await nav.runActions([{ id: 'c', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g')).results).toEqual([{ id: 'c', status: 'done' }]);
+  });
+
+  // The action orb (voice-aim.ts): it flies to each step's target before the step runs; how the steps ended, then home.
+  it('the action orb flies to a step before it runs, shows how the steps ended, and a stop hides it', async () => {
+    const order: string[] = [];
+    const aim = vi.fn(async (a: { stage: string; point: unknown }) => { order.push(`aim:${a.stage}`); });
+    const aimEnd = vi.fn((how: string) => { order.push(`end:${how}`); });
+    const { nav, ops } = setup(1, { aim, aimEnd });
+    ops.act.mockImplementation((async (b: { commands: unknown[] }) => { order.push('act'); return { results: b.commands.map(() => ({ ok: true })) }; }) as never);
+    const items = [{ n: 3, role: 'button', name: 'Bold', x: 40, y: 50 }];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'TextEdit', items } } as never);
+    await nav.planGiven('TextEdit');
+    await nav.runActions([{ id: 'c', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g');
+    expect(aim).toHaveBeenCalledWith(expect.objectContaining({ stage: 'click', point: { x: 40, y: 50 }, label: '' }));
+    expect(order.indexOf('aim:click')).toBeLessThan(order.indexOf('act'));
+    expect(order.at(-1)).toBe('end:done');
+    // A step with nowhere to go flies nowhere, and ends nothing.
+    aim.mockClear(); aimEnd.mockClear();
+    await nav.runActions([{ id: 'k', lane: 'fg', kind: 'key.press', args: { combo: 'return' } }], 'g');
+    expect(aim).not.toHaveBeenCalled();
+    expect(aimEnd).not.toHaveBeenCalled();
+    nav.stopActions();
+    expect(aimEnd).toHaveBeenLastCalledWith('stopped');
   });
 
   it("P3: gives the planner its view, runs its actions in order through actBody and main's tools, and records them", async () => {
@@ -1227,6 +1431,75 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(canvas.ids().has(b)).toBe(false);
     // No widgets: the words go on to the usual fast path.
     expect(await nav.fastStep('clear the widgets')).toEqual({ handled: false });
+    // The owner's 22:07 call: "Can you open the widget again" shows the last one again, here, no operator turn.
+    expect(await nav.fastStep('Can you open the widget again')).toEqual({ handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." });
+    expect(made.at(-1)).toMatchObject({ shownInactive: true, loaded: expect.objectContaining({ title: 'People' }) });
+  });
+
+  // W1 (ENG-5836, the owner's 03:43-03:50 smoke test, made-up titles): widget commands by voice, and the operator's tools.
+  it('the owner\'s 05:29 call: "minimize the widget" folds it into the orb (never closes it); restore brings it back; the lines say what is so', async () => {
+    const { fakeCanvas } = await import('../../tests/voice-computer/lib/widgets-spec');
+    const { canvas, made } = fakeCanvas(() => false, { setTimer: (fn) => { fn(); return 0; }, clearTimer: () => {} });
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav } = setup(1, { v2, canvas });
+    canvas.show({ goal_id: 't-n', card_id: 'c-n', kind: 'diagram', title: 'Northwind revenue', width: 480, height: 320, t: 1, artifact: { path: '/w/n.html' } });
+    const passed = vi.fn();
+    registerComputerNav({ handle: (_c, fn) => { passed.mockImplementation(fn); } }, 'nav', () => ({ isDestroyed: () => false, webContents: { mainFrame: 'main' } }), nav);
+    expect(await nav.fastStep('minimize the widget')).toEqual({ handled: true, ok: true, kind: 'widget.minimize', line: 'Minimized "Northwind revenue".' });
+    expect(made[0]).toMatchObject({ destroyed: false, visible: false });
+    expect(canvas.docked().map((d) => d.title)).toEqual(['Northwind revenue']);
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_restore', title: 'budget' })).toEqual({ handled: true, error: 'There\'s no minimized widget called "budget"; minimized: Northwind revenue.' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_restore', title: 'Northwind' })).toEqual({ handled: true, ok: true, kind: 'widget.restore', line: '"Northwind revenue" is back.' });
+    expect(made[0].visible).toBe(true);
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_restore' })).toEqual({ handled: true, error: 'No widget is minimized.' });
+    // "Bring the widget back" after a minimize: the same restore.
+    await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_minimize', title: 'northwind' });
+    expect(await nav.fastStep('show the Northwind widget again')).toEqual({ handled: true, ok: true, kind: 'widget.restore', line: '"Northwind revenue" is back.' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_minimize', title: 'budget' })).toEqual({ handled: true, error: 'No widget called "budget" is open; the open ones: Northwind revenue.' });
+  });
+  it("W1: \"close the Acme widget\", \"open the widget about this performance again\", \"move the widget to the desktop\": main's widget commands", async () => {
+    const { fakeCanvas } = await import('../../tests/voice-computer/lib/widgets-spec');
+    const { canvas, made } = fakeCanvas();
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2, canvas });
+    canvas.show({ goal_id: 't-acme', card_id: 'c-acme', kind: 'diagram', title: 'Acme stock performance (2 weeks)', width: 480, height: 320, t: 1, artifact: { path: '/w/acme.html' } });
+    // 03:43: "Can you move the widget to the desktop": this desktop, never the planner.
+    expect(await nav.fastStep('Can you move the widget to the desktop')).toEqual({ handled: true, ok: true, kind: 'widget.move', line: 'The widget stays on this desktop now.' });
+    expect(made[0].allSpaces).toBe(false);
+    // 03:48: "Can you close the Acme's stock performance widget".
+    expect(await nav.fastStep("Can you close the Acme's stock performance widget")).toEqual({ handled: true, ok: true, kind: 'widget.close', line: 'Closed "Acme stock performance (2 weeks)".' });
+    expect(made[0].destroyed).toBe(true);
+    // 03:50: "open the widget about this performance again": shown, and said only once it is on screen.
+    expect(await nav.fastStep('Hey, can you open the widget about this performance again')).toEqual({ handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." });
+    expect(made.at(-1)).toMatchObject({ visible: true, allSpaces: true, loaded: expect.objectContaining({ title: 'Acme stock performance (2 weeks)' }) });
+    // The operator's tools (draft.14), through the nav op.
+    const passed = vi.fn();
+    registerComputerNav({ handle: (_c, fn) => { passed.mockImplementation(fn); } }, 'nav', () => ({ isDestroyed: () => false, webContents: { mainFrame: 'main' } }), nav);
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_move', title: 'the Acme one', to: 'all' })).toMatchObject({ handled: true, ok: true, line: 'The widget is on every desktop.' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_change', title: 'performance', change: 'Make the bars blue' })).toMatchObject({ handled: true, ok: true, line: 'Sending "Make the bars blue" to "Acme stock performance (2 weeks)".' });
+    expect(made.at(-1)!.sent.at(-1)).toEqual({ channel: 'voice:widget-fill', payload: { text: 'Make the bars blue' } });
+    // step-macros.3: only typed in the ask box, not sent.
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_change', title: 'performance', change: 'add a weekly total', send: false })).toMatchObject({ handled: true, ok: true, line: '"add a weekly total" is typed in the ask box of "Acme stock performance (2 weeks)", not sent.' });
+    expect(made.at(-1)!.sent.at(-1)).toEqual({ channel: 'voice:widget-fill', payload: { text: 'add a weekly total', send: false } });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_close', title: 'budget' })).toEqual({ handled: true, error: 'No widget called "budget" is open; the open ones: Acme stock performance (2 weeks).' });
+    // A widget request handed over as operate_computer (`text`): the same commands; new work is not one.
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { text: 'close the widget' })).toMatchObject({ handled: true, ok: true, kind: 'widget.close' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { text: 'make a widget of the weekly numbers' })).toEqual({ handled: false });
+    // W4: a generating window for a task, its progress, and Cowork kept behind it.
+    expect(await passed({ senderFrame: 'main' }, 'widget_generating', { goal_id: 't-new', title: 'ACME // COMPILING' })).toEqual({ ok: true });
+    expect(await passed({ senderFrame: 'main' }, 'widget_progress', { goal_id: 't-new', lines: ['Reading prices'] })).toEqual({ ok: true });
+    // Entries: each a step, updated in place by its key; the older lines that come beside them are not sent twice.
+    expect(await passed({ senderFrame: 'main' }, 'widget_progress', { goal_id: 't-new', entries: [{ key: 'note-1', kind: 'message', icon: 'note', text: "I'll check", status: 'running' }, { key: 'bad' }], lines: ["I'll check"] })).toEqual({ ok: true });
+    const hud = made.at(-1)!.sent.filter((m: { channel: string }) => m.channel === 'voice:widget-progress').slice(-1);
+    expect(hud).toEqual([{ channel: 'voice:widget-progress', payload: expect.objectContaining({ entry: { key: 'note-1', kind: 'message', icon: 'note', text: "I'll check", status: 'running' } }) }]);
+    expect(await passed({ senderFrame: 'main' }, 'widget_shows_for', { goal_id: 't-new' })).toEqual({ shows: true });
+    // The open widgets for the operator: titles only, never their content.
+    const listed = await passed({ senderFrame: 'main' }, 'widget_list', {}) as { widgets: Array<Record<string, unknown>> };
+    expect(listed.widgets.length).toBeGreaterThan(0);
+    for (const w of listed.widgets) expect(Object.keys(w).every((k) => k === 'title' || k === 'minimized')).toBe(true);
+    expect(listed.widgets.map((w) => w.title)).toContain('ACME // COMPILING');
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(v2.act).not.toHaveBeenCalled();
   });
 
   it('a spoken stop ends a runActions under way at its next action, on every lane, and the next one runs again', async () => {
@@ -1305,6 +1578,37 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await busy).toEqual({ results: [], waiting: true });
   });
 
+  it("Anton's desktop work (the owner's decision): once the person is quiet it goes without asking, unless \"Ask before Anton uses the screen\" is on", async () => {
+    let idle = 5000;
+    let askFirst = false;
+    const saved: boolean[] = [];
+    const { nav, ops } = setup(1, { idleMs: () => idle, askAntonScreen: () => askFirst, saveAskAntonScreen: (on: boolean) => { saved.push(on); askFirst = on; } });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    await nav.planGiven('Terminal');
+    const press = [{ id: 'p1', lane: 'fg' as const, kind: 'key.press', args: { combo: 'cmd+k' } }];
+    expect(nav.askAntonScreen()).toBe(false);
+    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toMatchObject({ results: [{ id: 'p1', status: 'done' }] });
+    // The person's own background request still asks.
+    expect(await nav.runActions(press, 'g', { background: true })).toMatchObject({ ask: 'That needs your screen for a moment. Shall I take it now?' });
+    // Switched on: main asks on screen itself (the confirm pill) and goes on a yes; a no ends it as a stop, nothing run.
+    expect(nav.setAskAntonScreen(true)).toBe(true);
+    expect(saved).toEqual([true]);
+    ops.act.mockClear();
+    ops.confirm.mockResolvedValueOnce({ ok: true, approved: true, reason: 'approve' } as never);
+    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toMatchObject({ results: [{ id: 'p1', status: 'done' }] });
+    expect(ops.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ summary: 'Your agent needs the screen for a moment. Go ahead?' }));
+    expect(ops.act).toHaveBeenCalledTimes(1);
+    ops.confirm.mockResolvedValueOnce({ ok: true, approved: false, reason: 'cancel' } as never);
+    expect(await nav.runActions(press, 'g', { background: true, anton: true })).toEqual({ results: [], stopped: true, declined: true });
+    expect(ops.act).toHaveBeenCalledTimes(1);
+    // While the person types it still waits, whatever the switch says.
+    nav.setAskAntonScreen(false);
+    idle = 0;
+    const busy = nav.runActions(press, 'g', { background: true, anton: true });
+    nav.stopActions();
+    expect(await busy).toEqual({ results: [], waiting: true });
+  });
+
   it('presses a menu item by its path, in the app brought to the front', async () => {
     const { nav, ops } = setup();
     const menu = vi.fn(async (input: { path: string[] }) => (input.path[0] === 'Format' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' }));
@@ -1369,14 +1673,14 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
 
   it('bring_to_front with the words that name the window goes to its desktop', async () => {
     const { nav, desktop } = setup();
-    expect(await nav.bringToFront('Slack', { words: 'bring up Slack general' })).toEqual({ app: { name: 'Slack', bundle: 'com.tinyspeck.slackmacgap' } });
+    expect(await nav.bringToFront('Slack', { words: 'bring up Slack general' })).toEqual({ app: { name: 'Slack', bundle: 'com.tinyspeck.slackmacgap' }, desktop: 'Desktop 2' });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 103, title: 'general' });
   });
 
   it('"bring up my terminal": the window used last, raised on its desktop though one of its windows is here; it stays, and a read after it reads that one', async () => {
     const { nav, desktop, focus, at } = setup(1, {}, true);
     focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
-    expect(await nav.bringToFront('Terminal', { words: 'bring up my terminal' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(await nav.bringToFront('Terminal', { words: 'bring up my terminal' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' }, desktop: 'Desktop 2' });
     expect(desktop.mock.calls.map(([c]) => c)).toEqual([{ op: 'window', id: 102, title: 'build — zsh' }]);
     expect(at()).toBe(2);
     // The person's next instruction acts on it: no switching away first, nothing back.
@@ -1384,11 +1688,125 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(desktop).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['parked off the displays', { x: -4000, y: -4000, width: 800, height: 600 }],
+    ['smaller than a window, on screen', { x: 0, y: 38, width: 160, height: 90 }],
+    ['too small for the on-screen list, topmost of all', { x: 0, y: 38, width: 160, height: 90, listed: false }],
+  ])('a go-to with only an untitled window of the app in front (%s) raises its titled window, never "already in front"', async (_why, frame) => {
+    // The owner-calls Chrome case, made up: an activation left an untitled helper window in front.
+    const { nav, desktop, ops } = setup(1, { displays: () => [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }] });
+    const { listed = true, ...bounds } = frame as typeof frame & { listed?: boolean };
+    const blank = { id: 900, pid: 70, app: 'Terminal', title: '', own: false, on_screen: true, desktop: 1, ...bounds };
+    const real = { id: 901, pid: 70, app: 'Terminal', title: 'Q3 — zsh', own: false, on_screen: true, desktop: 1, x: 0, y: 25, width: 1200, height: 800 };
+    ops.windows.mockImplementation(async () => ({ ...WINDOWS_SAMPLE, frontmost: { app: 'Terminal', pid: 70, own: false }, windows: (listed ? [blank, real] : [real]).map(({ id: _id, on_screen: _o, desktop: _d, ...w }) => w), desktops: { ...WINDOWS_SAMPLE.desktops, current: 1 }, everywhere: [blank, real] }) as never);
+    expect(await nav.bringToFront('Terminal', { words: 'go to terminal' })).toMatchObject({ app: { name: 'Terminal' } });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
+    // Brought up once, then the helper window takes the focus again: the next go-to raises the real one again.
+    desktop.mockClear();
+    await nav.bringToFront('Terminal', { words: 'go to terminal' });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
+  });
+
+  it('the app\'s window topmost while another app is active (its window behind): the go-to still raises it (R2-03 live)', async () => {
+    const { nav, desktop, ops } = setup(1, { displays: () => [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }] });
+    const term = { id: 901, pid: 70, app: 'Terminal', title: 'Q3 — zsh', own: false, on_screen: true, desktop: 1, x: 0, y: 25, width: 1200, height: 800 };
+    const slack = { id: 902, pid: 71, app: 'Slack', title: 'general', own: false, on_screen: true, desktop: 1, x: 40, y: 60, width: 1100, height: 760 };
+    ops.windows.mockImplementation(async () => ({ ...WINDOWS_SAMPLE, frontmost: { app: 'Slack', pid: 71, own: false }, windows: [term, slack].map(({ id: _id, on_screen: _o, desktop: _d, ...w }) => w), desktops: { ...WINDOWS_SAMPLE.desktops, current: 1 }, everywhere: [term, slack] }) as never);
+    await nav.bringToFront('Terminal', { words: 'go to terminal' });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
+  });
+
+  it('a window brought up earlier is no longer "looked at" once another app came in front: the go-to raises it again', async () => {
+    const { nav, desktop, focus } = setup(1);
+    focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
+    await nav.bringToFront('Terminal', { words: 'bring up my terminal' });
+    // The person clicks Slack's window (same desktop) themselves.
+    await desktop({ op: 'window', id: 103 });
+    desktop.mockClear();
+    await nav.bringToFront('Terminal', { words: 'switch to terminal' });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 102, title: 'build — zsh' });
+  });
+
   it('"bring up my terminal" with Terminal in front already: nothing moves', async () => {
     const { nav, desktop, focus } = setup(1);
     focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
     expect(await nav.bringToFront('Terminal', { words: 'bring up my terminal' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
     expect(desktop).not.toHaveBeenCalled();
+  });
+
+  it('the opening phrase never moves: the app in front stays, though later words match another desktop\'s window', async () => {
+    // The owner's 16:34 call, with made-up words: "open <app> and go to <place>" with the app in front here.
+    const { nav, desktop, at } = setup(1);
+    expect(await nav.bringToFront('Terminal', { words: 'Hey, can you open Terminal and build the project' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(await nav.goToWindow('Terminal', 'open Terminal and go to build')).toMatchObject({ went: false, looking: true });
+    expect(desktop).not.toHaveBeenCalled();
+    expect(at()).toBe(1);
+    // Asking for that window by name still goes there.
+    expect(await nav.goToWindow('Terminal', 'go to the build window')).toMatchObject({ went: true, to: 2 });
+  });
+
+  // The owner's 17:18 call: activating the app showed its menu bar here and left its window on another Space.
+  function activatesOnly(d: ReturnType<typeof desktops>, ops: { windows: { mockImplementation: (f: () => Promise<unknown>) => void } }, { switchFails = false } = {}) {
+    let active = '';
+    ops.windows.mockImplementation(async () => {
+      const r = await d.windows() as Record<string, unknown>;
+      // The desktop in view shows no window of its own: only the activated app's menu bar.
+      return active ? { ...r, windows: [], frontmost: { app: active, pid: 710, own: false } } : r;
+    });
+    const real = d.desktop.getMockImplementation()!;
+    d.desktop.mockImplementation((async (input: { op: string; id?: number; to?: number; space?: number }) => {
+      if (input.op === 'window' && d.at() !== 3) { active = 'Google Chrome'; return { ok: false, from: d.at(), to: 3, via: 'activate', ms: 400 }; }
+      if (input.op === 'switch' && switchFails) return { ok: false, error: 'failed' };
+      active = '';
+      return real(input);
+    }) as never);
+  }
+
+  it('Chrome on another desktop that activation leaves there: its desktop by the keys, raised, and checked in front', async () => {
+    const s0 = setup(1);
+    activatesOnly(s0, s0.ops as never);
+    expect(await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome' })).toMatchObject({ app: { name: 'Google Chrome' } });
+    expect(s0.desktop.mock.calls.map(([c]) => c.op)).toEqual(['window', 'switch', 'window']);
+    expect(s0.at()).toBe(3);
+  });
+
+  it('the helper\'s go-to: its path and check logged, and an honest line by its reason when the window isn\'t up', async () => {
+    const lines: [string, Record<string, unknown>][] = [];
+    for (const [reason, said] of [
+      ['desktop_keys_off', 'Google Chrome is on its own full-screen desktop, and the desktop shortcuts are off in System Settings, so I can\'t switch there.'],
+      ['app_not_in_front', 'I went to its own full-screen desktop, but I couldn\'t bring Google Chrome\'s window to the front.'],
+      ['not_on_its_desktop', 'Google Chrome is on its own full-screen desktop, and I couldn\'t switch there.'],
+    ] as const) {
+      const s0 = setup(1, { callLog: async (_f: string, line: string) => { const row = JSON.parse(line); lines.push([row.event, row]); } });
+      s0.desktop.mockImplementation((async () => ({ ok: false, path: ['a:activate', 'b:arrows', 'c:raise'], reason, from: 1, to: 1, via: 'none' })) as never);
+      expect(await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome' })).toEqual({ error: said, not_front: true });
+      expect(s0.desktop).toHaveBeenCalledTimes(1);
+    }
+    const row = lines.find(([e]) => e === 'go_to_window')?.[1];
+    expect(row).toMatchObject({ path: 'a:activate > b:arrows > c:raise', verified: false, reason: 'desktop_keys_off', target_desktop: 3 });
+    expect(String(row?.inventory)).toMatch(/^desktops=3 current=1 /);
+  });
+
+  it('replay of 17:18 with the helper\'s go-to: Chrome only on another desktop, activation fails, the keys switch, checked, up on its desktop', async () => {
+    const lines: Record<string, unknown>[] = [];
+    const s0 = setup(1, { callLog: async (_f: string, line: string) => { lines.push(JSON.parse(line)); } });
+    const real = s0.desktop.getMockImplementation()!;
+    s0.desktop.mockImplementation((async (input: { op: string; id?: number }) => {
+      const r = await real(input as never) as Record<string, unknown>;
+      return { ...r, ok: true, via: 'keys', path: ['a:activate', 'b:arrows', 'c:raise'], target: 3, focused_is_window: null };
+    }) as never);
+    // Its own full-screen Space is no desktop to name in the line.
+    expect(await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome' })).toEqual({ app: { name: 'Google Chrome', bundle: 'com.google.Chrome' } });
+    expect(s0.at()).toBe(3);
+    expect(lines.find((r) => r.event === 'go_to_window')).toMatchObject({ verified: true, path: 'a:activate > b:arrows > c:raise', reason: null });
+  });
+
+  it('never says an app is up while its window is on another desktop', async () => {
+    const s0 = setup(1, { openApp: vi.fn(async () => 'Opened.') });
+    activatesOnly(s0, s0.ops as never, { switchFails: true });
+    const went = await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome', settleMs: 0 } as never);
+    expect(went).toMatchObject({ not_front: true });
+    expect(s0.at()).toBe(1);
   });
 
   it('"go to my browser": the browser used last on any desktop, raised there, and it stays', async () => {
@@ -1461,8 +1879,8 @@ describe('typing into a terminal, and the clipboard', () => {
   it("types at the terminal's prompt by keystrokes: nothing focused, selected or cleared", async () => {
     const { nav, ops } = setup();
     await nav.observe('Terminal');
-    expect(await nav.actBody({ table_id: 't9', frame_seq: 9, commands: [{ op: 'el_type', n: 1, text: 'ls' }, { op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
-    expect(ops.act.mock.calls[0][0].commands).toEqual([{ op: 'type', text: 'ls' }, { op: 'press', keys: ['return'] }]);
+    expect(await nav.actBody({ table_id: 't9', frame_seq: 9, commands: [{ op: 'el_type', n: 1, text: 'ls' }] })).toMatchObject({ ok: true });
+    expect(ops.act.mock.calls[0][0].commands).toEqual([{ op: 'type', text: 'ls' }]);
     // A field still gets focus, select all, then the text.
     await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 2, text: 'x' }] });
     expect(ops.act.mock.calls[1][0].commands).toEqual([{ op: 'el_focus', n: 2 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 2, text: 'x' }]);
@@ -1470,6 +1888,95 @@ describe('typing into a terminal, and the clipboard', () => {
     await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'pwd' }] });
     expect(ops.act.mock.calls[2][0].commands).toEqual([{ op: 'type', text: 'pwd' }]);
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type' }] })).toEqual({ error: 'There was nothing to type.' });
+  });
+
+  it('Return after text typed in a terminal is a send: it asks about what was typed, and a spoken yes lets that one Return go (the owner\'s 05:33 call)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), voiceStepMode: () => true });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
+    const nav = createComputerNav(deps);
+    await nav.observe('Terminal');
+    // In one batch: the text, then Return.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }, { op: 'press', keys: ['return'] }] })).toEqual({ ask: 'Send "ship it" to the terminal', label: 'terminal', target: 'terminal' });
+    expect(ops.act).not.toHaveBeenCalled();
+    // A newline in the text is Return too.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'ship it\n' }] })).toMatchObject({ ask: 'Send "ship it" to the terminal' });
+    // Typed in one step, Return in the next.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }] })).toMatchObject({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "ship it" to the terminal' });
+    // The spoken yes: that Return goes, once; then nothing is left to send, and a bare Return is just a key.
+    expect(nav.askSpoken('terminal')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
+  });
+
+  it('a newline typed into a chat app\'s message box is a send: asked about, like Return (the review of #2127)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const box = { n: 7, role: 'textarea', name: 'Message #general', value: '', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 40, path: 'Slack', focused: true };
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Slack', items: [...TABLE, box] } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Slack');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'see you at 3\n' }] })).toEqual({ ask: 'Send "see you at 3"', label: 'Message #general', target: 'c7' });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 7, text: 'see you at 3\nthanks' }] })).toMatchObject({ ask: 'Send "see you at 3"' });
+    expect(ops.act).not.toHaveBeenCalled();
+    // No newline, or Sending switched off: just typing.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'see you at 3' }] })).toMatchObject({ ok: true });
+  });
+
+  it('Reply asks only when its composer holds text; Forward always asks (the review of #2127)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const reply = { n: 5, role: 'button', name: 'Reply', value: null, enabled: true, layer: null, dialog: null, x: 50, y: 50, w: 40, h: 20, path: 'Mail' };
+    const forward = { ...reply, n: 6, name: 'Forward', x: 100 };
+    const body = (value: string) => ({ n: 8, role: 'textarea', name: 'message body', value, enabled: true, layer: null, dialog: null, x: 300, y: 300, w: 400, h: 200, path: 'Mail' });
+    const nav = createComputerNav(deps);
+    const read = async (value: string | null) => {
+      ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Mail', items: [reply, forward, ...(value === null ? [] : [body(value)])] } } as never);
+      await nav.observe('Mail');
+    };
+    await read(null);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 5 }] })).toMatchObject({ ok: true });
+    await read('');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 5 }] })).toMatchObject({ ok: true });
+    await read('Lunch on Friday works.');
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 5 }] })).toEqual({ ask: 'Reply', label: 'Reply' });
+    await read(null);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
+  });
+
+  // The review of #2127: a browser's Forward is its history; it is a send only with a message or a share dialog in view.
+  it("a browser's Forward goes ahead, unless a message or a share dialog is in view", async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const forward = { n: 6, role: 'button', name: 'Forward', value: null, enabled: true, layer: null, dialog: null as string | null, x: 100, y: 50, w: 40, h: 20, path: 'Example page' };
+    const nav = createComputerNav(deps);
+    const read = async (items: unknown[]) => {
+      ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Google Chrome', items } } as never);
+      await nav.observe('Google Chrome');
+    };
+    await read([forward]);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toMatchObject({ ok: true });
+    await read([{ ...forward, dialog: 'Share' }]);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
+    await read([forward, { n: 8, role: 'textfield', name: 'To', value: '', enabled: true, layer: null, dialog: null, x: 300, y: 100, w: 300, h: 20, path: 'Example page' }]);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_press', n: 6 }] })).toEqual({ ask: 'Forward', label: 'Forward' });
+  });
+
+  it("the classic path: main's confirm about a terminal's Return holds a yes for it (the pill's, or a spoken one), once", async () => {
+    // The review of #2127 (item 5): confirm() kept a question only for c<n> targets, so a yes about 'terminal' approved nothing.
+    for (const spoken of [false, true]) {
+      const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+      ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
+      ops.confirm.mockResolvedValue(spoken ? { ok: true, approved: false, reason: 'cancel' } : { ok: true, approved: true, reason: 'approve' });
+      const nav = createComputerNav(deps);
+      await nav.observe('Terminal');
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }] })).toMatchObject({ ok: true });
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "ship it" to the terminal', target: 'terminal' });
+      expect((await nav.confirm('Send "ship it" to the terminal?', 'terminal')).approved).toBe(!spoken);
+      if (spoken) expect(nav.confirmSpoken()).toEqual({ ok: true });
+      // The step reads the window again before the key: the yes still holds for that terminal, once.
+      await nav.observe('Terminal');
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }), String(spoken)).toMatchObject({ ok: true });
+      expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'again' }, { op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "again" to the terminal' });
+    }
   });
 
   it("copies a field's text, never a password's; sets and reads the clipboard", async () => {
@@ -1536,7 +2043,7 @@ describe('attention while the person speaks (contract v1.9)', () => {
     expect(lines.map((l) => l.event)).toEqual(expect.arrayContaining(['attention_take', 'attention_restore']));
   });
 
-  it('with v2 on, a take records its anchors and demonstration for the planner (teach)', async () => {
+  it('a take records its anchors and demonstration for the planner (teach)', async () => {
     const { createVoiceStore } = await import('./voice-store');
     const store = createVoiceStore({ now: () => 1 });
     const { deps, ops } = navDeps({ store });
@@ -1566,5 +2073,41 @@ describe('attention while the person speaks (contract v1.9)', () => {
     const nav = createComputerNav(deps);
     await nav.attention({ op: 'start' });
     expect(await nav.attention({ op: 'take', words: 'what is this' })).toMatchObject({ app: 'Notepad', deictic: true, restored: false });
+  });
+});
+
+describe('dragAWay', () => {
+  const items = new Map([[1, { n: 1, role: 'splitter', name: '', x: 260, y: 400, w: 2, h: 800 }], [2, { n: 2, role: 'row', name: 'Groceries', x: 100, y: 100, w: 200, h: 20 }], [3, { n: 3, role: 'statictext', name: 'Note', x: 900, y: 100, w: 200, h: 20 }]]);
+  const drag = (args: Record<string, unknown>) => ({ id: 'd', lane: 'fg' as const, kind: 'pointer.drag', target: { element_id: 1 }, args });
+  it("moves a divider by a share of its pane: bit 5%, some 15%, lot 30% of the window's elements end to end", () => {
+    // Elements span 0..1000.
+    expect(pointedAt(drag({ direction: 'right', amount: 'some' }), { items }, 1).args).toMatchObject({ from: { x: 260, y: 400 }, to: { x: 410, y: 400 } });
+    expect(pointedAt(drag({ direction: 'left', amount: 'bit' }), { items }, 1).args).toMatchObject({ to: { x: 210, y: 400 } });
+    expect(pointedAt(drag({ direction: 'right', amount: 'lot' }), { items }, 1).args).toMatchObject({ to: { x: 560, y: 400 } });
+    // A split group around it is the pane.
+    const split = new Map([...items, [4, { n: 4, role: 'splitgroup', name: '', x: 300, y: 400, w: 600, h: 800 }]]);
+    expect(pointedAt(drag({ direction: 'right', amount: 'some' }), { items: split }, 1).args).toMatchObject({ to: { x: 350, y: 400 } });
+  });
+  it('leaves a drag to a place, or one with nothing read, as it is', () => {
+    const to = drag({ to: { label: 'Desktop' } });
+    expect(pointedAt(to, { items }, 1)).toBe(to);
+    const blind = drag({ direction: 'right', amount: 'some' });
+    expect(pointedAt(blind, null, null)).toBe(blind);
+  });
+});
+
+describe('pointedAt', () => {
+  const items = new Map([[1, { n: 1, role: 'link', name: 'Blog', x: 300, y: 200 }], [2, { n: 2, role: 'statictext', name: 'Intro', x: 700, y: 900 }]]);
+  it('aims a pointer step at the element it names, and an unaimed scroll at the middle of the window read', () => {
+    expect(pointedAt({ id: 'a', lane: 'fg' as const, kind: 'pointer.click', target: { label: 'Blog' }, args: { button: 'middle' } }, { items }, 1).target).toMatchObject({ point: { x: 300, y: 200 } });
+    expect(pointedAt({ id: 'a', lane: 'fg' as const, kind: 'pointer.scroll', args: { direction: 'down' } }, { items }, null).target).toEqual({ point: { x: 500, y: 550 } });
+  });
+  it('leaves a plain click a press, a step with its own point as it is, and a scroll with nothing read unaimed', () => {
+    const click = { id: 'a', lane: 'fg' as const, kind: 'pointer.click', target: { element_id: 1 } };
+    expect(pointedAt(click, { items }, 1)).toBe(click);
+    const own = { id: 'a', lane: 'fg' as const, kind: 'pointer.scroll', target: { point: { x: 1, y: 2 } } };
+    expect(pointedAt(own, { items }, 1)).toBe(own);
+    const bare = { id: 'a', lane: 'fg' as const, kind: 'pointer.scroll', args: {} };
+    expect(pointedAt(bare, null, null)).toBe(bare);
   });
 });

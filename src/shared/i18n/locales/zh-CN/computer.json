@@ -76,10 +76,14 @@
     "disclosureScreen": "屏幕和辅助功能文本会发送给你的模型提供商（{provider}）。",
     "disclosureMasked": "仅在请求运行期间：屏幕截图（密码框已涂黑）以及前台应用的文本。",
     "disclosureVoice": "你的语音仅在通话中发送给 MindsHub，用于转成文字。",
-    "disclosureSafety": "安全检查使用：{decider, select, own {你所在组织的决策模型} mindshub {MindsHub 的 Jev} other {无模型}}。默认只有删除前会先询问你；可在“执行前询问”中选择更多。",
+    "disclosureSafety": "安全检查使用：{decider, select, own {你所在组织的决策模型} mindshub {MindsHub 的 Jev} other {无模型}}。默认在删除以及发送、发布或通话前会先询问你；可在“执行前询问”中更改。",
     "yourProvider": "你的提供商",
     "askBeforeTitle": "执行前询问",
     "askBeforeHelp": "{agent} 会直接点击和输入，不再询问；只有你在这里打开的操作，会在屏幕上并出声询问一次。",
+    "showOrbTitle": "操作时显示光球",
+    "showOrbHelp": "{agent} 通过语音使用你的电脑时，一个小光球会飞到它要点击或输入的位置，并显示它在那里做什么。",
+    "askAntonScreenTitle": "{agent} 使用屏幕前先询问",
+    "askAntonScreenHelp": "当 {agent} 需要用你的屏幕处理自己的工作时，会等你停止输入后再继续。开启后，它会先询问你。",
     "askDelete": "删除内容",
     "askBuy": "购买或付款",
     "askSend": "发送、发布或拨打电话",
@@ -139,6 +143,26 @@
     "ask": "询问这个",
     "askSend": "询问",
     "open": "在 Cowork 中打开",
-    "close": "关闭"
+    "close": "关闭",
+    "askPlaceholder": "随便问…",
+    "generating": "正在制作小组件",
+    "waiting": "正在等待第一条更新…",
+    "failed": "无法制作小组件。",
+    "dismiss": "关闭",
+    "updateFailed": "无法更改小组件，它保持原样。",
+    "minimize": "最小化"
+  },
+  "dock": {
+    "label": "{count, plural, other {# 个已最小化的小组件}}",
+    "title": "已最小化 · {count}",
+    "untitled": "未命名小组件",
+    "restore": "恢复 {title}（{status}）",
+    "close": "关闭 {title}",
+    "status": {
+      "compiling": "生成中",
+      "updating": "更新中",
+      "ready": "就绪",
+      "failed": "失败"
+    }
   }
 }
