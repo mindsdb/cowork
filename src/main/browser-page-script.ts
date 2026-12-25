@@ -695,8 +695,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 500) : '';
     // A face ends with the chosen option as a word of its own, an arrow after it aside: "Qty: 1 ▾", not "Only 1 left".
     const showsChosen = (text: string): boolean => {
+      const want = chosen.replace(TRAILING_ARROWS, '');
       const shown = text.replace(TRAILING_ARROWS, '');
-      return shown.endsWith(chosen) && !/[\p{L}\p{N}]$/u.test(shown.slice(0, -chosen.length));
+      return want !== '' && shown.endsWith(want) && !/[\p{L}\p{N}]$/u.test(shown.slice(0, -want.length));
     };
     const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
       && showsChosen(clean(at.textContent, 500));

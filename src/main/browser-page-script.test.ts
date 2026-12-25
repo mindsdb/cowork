@@ -1686,6 +1686,7 @@ describe('covered elements', () => {
       <div><select id="stock" aria-label="Stock"><option>1</option></select><span id="badge" aria-hidden="true">Only 1 left</span></div>
       <div><select id="last" aria-label="Last"><option>1</option></select><span id="shout" aria-hidden="true">Only 1!</span></div>
       <div><select id="pick" aria-label="Pick"><option>1</option></select><span id="arrow" aria-hidden="true">Qty: 1 ▾</span></div>
+      <div><select id="order" aria-label="Order"><option>Price ↓</option></select><span id="order-face" aria-hidden="true">Sort: Price ↓</span></div>
       <div><select id="style" aria-label="Style"><option>${LONG_OPTION}</option></select><span id="style-face" aria-hidden="true">Style: ${LONG_OPTION}</span></div>`;
     place(byId('sort-select'), 600, 10, 150, 24);
     place(byId('face'), 600, 10, 150, 24);
@@ -1701,10 +1702,12 @@ describe('covered elements', () => {
     place(byId('shout'), 10, 350, 80, 24);
     place(byId('pick'), 10, 400, 80, 24);
     place(byId('arrow'), 10, 400, 80, 24);
+    place(byId('order'), 10, 450, 80, 24);
+    place(byId('order-face'), 10, 450, 80, 24);
     place(byId('style'), 10, 500, 80, 24);
     place(byId('style-face'), 10, 500, 80, 24);
     stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'),
-      byId('stock'), byId('badge'), byId('last'), byId('shout'), byId('pick'), byId('arrow'), byId('style'), byId('style-face'));
+      byId('stock'), byId('badge'), byId('last'), byId('shout'), byId('pick'), byId('arrow'), byId('order'), byId('order-face'), byId('style'), byId('style-face'));
     const page = snapshot(freshWorld());
     expect(entry(page, 'Sort by:')).toMatchObject({ role: 'combobox', value: 'Featured' });
     expect(entry(page, 'Sort by:').offscreen).toBeUndefined();
@@ -1713,6 +1716,7 @@ describe('covered elements', () => {
     expect(entry(page, 'Stock').offscreen).toBe(true);
     expect(entry(page, 'Last').offscreen).toBe(true);
     expect(entry(page, 'Pick').offscreen).toBeUndefined();
+    expect(entry(page, 'Order').offscreen).toBeUndefined();
     expect(entry(page, 'Style').offscreen).toBeUndefined();
   });
 
