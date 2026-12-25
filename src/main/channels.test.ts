@@ -5,6 +5,10 @@ import {
   normalizeBuildKind,
   envSlugForApiHost,
   checkChannelConsistency,
+  devRunFrom,
+  channelAppName,
+  keychainServiceName,
+  type DevRun,
 } from './channels';
 import { EXPECTED_API_ORIGIN } from '../../scripts/channel-origins.mjs';
 import { channelIdentity, linuxBuilderArgs } from '../../scripts/channel-identity.mjs';
@@ -218,5 +222,92 @@ describe('deb artifact name follows the package name', () => {
     const deb = yml.slice(yml.indexOf('\ndeb:'));
     const artifactName = /^\s*artifactName:\s*"(.+)"\s*$/m.exec(deb)?.[1];
     expect(artifactName).toBe('${productFilename}_${version}_${arch}.${ext}');
+  });
+});
+
+// A plain dev run and a named one (`make dev RUN=<name>`, scripts/factory-dev.sh)
+// share none of their four values: app name (userData folder and single-instance
+// lock), Keychain services, sidecar port and Cowork home.
+describe('named dev runs', () => {
+  const named = (name: string, port: number): Record<string, string> => ({
+    COWORK_DEV_RUN: name,
+    COWORK_SERVER_PORT: String(port),
+    COWORK_DEV_HOME: `/Users/dev/.cowork-factory-${name}`,
+  });
+  const KEYCHAIN_BASES = ['cowork-oauth', 'cowork-mcp-access-mode', 'cowork-custom-mcp'];
+
+  /** The four values a run owns, as main gives them. A plain run's port and
+   *  home come from the defaults, as server-process.ts and cowork-home.ts take them. */
+  function valuesOf(run: DevRun | null) {
+    return {
+      appName: channelAppName('dev', run),
+      keychain: KEYCHAIN_BASES.map((base) => keychainServiceName(base, 'dev', run)),
+      serverPort: run?.serverPort ?? 26866,
+      home: run?.home ?? `~/${CHANNELS.dev.homeDirName}`,
+    };
+  }
+
+  it('a plain dev run keeps its values', () => {
+    expect(devRunFrom('dev', {})).toBeNull();
+    expect(devRunFrom('dev', { COWORK_DEV_RUN: '' })).toBeNull();
+    expect(valuesOf(null)).toEqual({
+      appName: 'MindsHub Cowork (Dev)',
+      keychain: ['cowork-oauth-dev', 'cowork-mcp-access-mode-dev', 'cowork-custom-mcp-dev'],
+      serverPort: 26866,
+      home: '~/.cowork-dev',
+    });
+  });
+
+  it('a named run gets its own four values', () => {
+    const run = devRunFrom('dev', named('devruns', 26867));
+    expect(run).toEqual({ name: 'devruns', serverPort: 26867, home: '/Users/dev/.cowork-factory-devruns' });
+    expect(valuesOf(run)).toEqual({
+      appName: 'MindsHub Cowork (Dev devruns)',
+      keychain: ['cowork-oauth-dev-devruns', 'cowork-mcp-access-mode-dev-devruns', 'cowork-custom-mcp-dev-devruns'],
+      serverPort: 26867,
+      home: '/Users/dev/.cowork-factory-devruns',
+    });
+  });
+
+  it('two named runs and the plain run never share one of the four', () => {
+    const runs = [null, devRunFrom('dev', named('devruns', 26867)), devRunFrom('dev', named('eng5500', 26868))];
+    const all = runs.map(valuesOf);
+    for (const key of ['appName', 'serverPort', 'home'] as const) {
+      expect(new Set(all.map((v) => v[key])).size, key).toBe(all.length);
+    }
+    const services = all.flatMap((v) => v.keychain);
+    expect(new Set(services).size).toBe(services.length);
+  });
+
+  it('only a dev build takes a run name; prod keeps its historical names', () => {
+    for (const kind of ['preview', 'stable', 'prod'] as const) {
+      expect(devRunFrom(kind, named('devruns', 26867))).toBeNull();
+    }
+    expect(keychainServiceName('cowork-oauth', 'prod', null)).toBe('cowork-oauth');
+    expect(channelAppName('prod', null)).toBe('anton');
+  });
+
+  it.each(['Devruns', 'dev_runs', '-devruns', 'devruns-', 'a'.repeat(21), 'dev runs', ' devruns', '  ', '../x', 'devruns\n'])(
+    'refuses the run name %j',
+    (name) => {
+      expect(() => devRunFrom('dev', named(name, 26867))).toThrow(/is not a run name/);
+    },
+  );
+
+  it.each(['a', 'eng5500', 'eng-5500', 'a'.repeat(20)])('takes the run name %j', (name) => {
+    expect(devRunFrom('dev', named(name, 26867))?.name).toBe(name);
+  });
+
+  it.each([undefined, '', '26866', 'abc', '0', '70000', '26867.5'])(
+    'refuses a named run whose COWORK_SERVER_PORT is %j',
+    (port) => {
+      const env: Record<string, string | undefined> = { ...named('devruns', 26867), COWORK_SERVER_PORT: port };
+      expect(() => devRunFrom('dev', env)).toThrow(/needs its own COWORK_SERVER_PORT/);
+    },
+  );
+
+  it.each([undefined, '', '  '])('refuses a named run whose COWORK_DEV_HOME is %j', (home) => {
+    const env: Record<string, string | undefined> = { ...named('devruns', 26867), COWORK_DEV_HOME: home };
+    expect(() => devRunFrom('dev', env)).toThrow(/needs its own COWORK_DEV_HOME/);
   });
 });

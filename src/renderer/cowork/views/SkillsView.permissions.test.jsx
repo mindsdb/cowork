@@ -63,6 +63,25 @@ beforeEach(() => {
 });
 
 describe('SkillsView shared-resource permissions', () => {
+  it('keeps the Factory starter readable and offers Try in chat for the custom skill of the same name', async () => {
+    const onTryInChat = vi.fn();
+    skillState.skills = [
+      { ...lockedSkill, label: 'docs', projects: ['handbook'] },
+      { ...lockedSkill, label: 'cowork-factory:docs', isBuiltin: true, factoryOnly: true },
+    ];
+    render(<SkillsView onTryInChat={onTryInChat} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Built-in/ }));
+    const starter = screen.getByRole('article', { name: 'cowork-factory:docs' });
+    expect(within(starter).queryByRole('button', { name: /More actions/ })).toBeNull();
+    const custom = screen.getByRole('article', { name: 'docs' });
+    fireEvent.click(within(custom).getByRole('button', { name: /More actions/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Try in chat/ }));
+    expect(onTryInChat).toHaveBeenCalledWith('/docs', 'handbook');
+    fireEvent.click(within(starter).getByText('cowork-factory:docs'));
+    expect(screen.getByRole('note')).toHaveTextContent('Built-in skills are read only.');
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+  });
+
   it('keeps a shared skill readable while disabling forbidden mutations', () => {
     render(<SkillsView />);
 

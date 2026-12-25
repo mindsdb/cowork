@@ -1,0 +1,1 @@
+A Reaches other people ask with `linear_write` shows the ticket draft, parts under their parent, or changes to a linked issue. A window approval for a ticket sends its displayed title and description.

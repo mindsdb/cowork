@@ -100,6 +100,24 @@ jobs:
       - run: node --test --test-name-pattern="signature inventory" scripts/windows-setup-contract.test.mjs
       - run: npm exec -- vitest run src/main/packaging-version.invariant.test.ts src/main/ui-file-protocol.test.ts
 
+  # The unit shards run on Ubuntu. Factory's agent process tree reads macOS's
+  # BSD ps, and its writer freeze reads the session through the
+  # writer-session helper, so these files' real-process tests run here too.
+  macos-process-tree:
+    if: ${{ !inputs.reuse-staging }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm exec -- vitest run --maxWorkers=2 src/main/server-os.test.ts src/main/factory/agent-processes.test.ts
+
   locked-server-install:
     needs: contract-changes
     if: ${{ !cancelled() && !inputs.reuse-staging && needs.contract-changes.outputs.locked-install != 'false' }}
@@ -225,7 +243,7 @@ jobs:
         with:
           command: npm ci --ignore-scripts
       - run: npm run lint
-      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs
+      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs scripts/check-shared-parts.test.mjs
       - name: Check and summarize lint suppressions
         # On a pull request HEAD is the merge commit, so its first parent is the
         # base branch as it stood when the merge was computed: the one commit the
@@ -257,6 +275,8 @@ jobs:
           command: npm ci
       - name: Verify PR test reuse decisions
         run: python3 -m unittest discover -s scripts -p test_ci_pr_evidence.py
+      - name: Verify the paired Factory tests' merge
+        run: python3 -m unittest discover -s scripts -p test_factory_paired_contract.py
       - name: Typecheck (main + renderer)
         run: npm run typecheck
       - name: Published macOS setup smoke contract
@@ -397,9 +417,11 @@ jobs:
 
   # Layout checks happy-dom cannot make: every playwright.<name>.config.ts that
   # points at e2e/ (playwright.fixtures.config.ts). About 40 s of tests locally.
+  # On CI the job takes up to 40 minutes with Factory's suites, one test at a
+  # time, and each new suite adds to that, so the limit leaves room above it.
   browser-fixtures:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:

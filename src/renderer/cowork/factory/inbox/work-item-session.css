@@ -1,0 +1,117 @@
+/* A work item's session window (WorkItemSession.tsx): the info line, the
+   window's box and, on the Terminal view, the parts under it. The window
+   fills the room its container gives it, on the Terminal and Chat tabs and
+   on Overview's left half alike, and both views draw in the same box at the
+   same size, so a switch changes only what the box shows. */
+.factory-wi-session {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The queue bar's words take the room 40% of this window leaves them
+   (send-queue.css). */
+.factory-wi-session:has(.factory-send-queue--terminal) {
+  container-type: size;
+}
+
+/* The info line sits on the box's edge, with no inset of its own. */
+.factory-wi-session > .factory-agent__line {
+  margin: 0 0 8px;
+}
+
+/* The box holds the terminal's fill in both views, and its header surface
+   for the chat's sticky step headers (hosted-chat.css). */
+.factory-wi-session__window {
+  --factory-chat-step-head-surface: var(--terminal-surface);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: var(--factory-agent-terminal-min);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--terminal-surface);
+}
+
+/* In Dark the Chat view's box, and its sticky step heads, sit between the
+   page and the panels, apart from the Terminal's screen fill: Normal Dark
+   takes the boards' `.chv` (#0B1220), and every other dark style mixes it
+   from its own tokens. Light keeps --terminal-surface for both views, which
+   it resolves to --surface. */
+body[data-theme="dark"] .factory-wi-session__window[data-view="chat"] {
+  --factory-chat-step-head-surface: color-mix(in srgb, var(--bg) 50%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
+}
+
+body[data-skin="normal"][data-theme="dark"] .factory-wi-session__window[data-view="chat"] {
+  --factory-chat-step-head-surface: #0B1220;
+  background: #0B1220;
+}
+
+.factory-wi-session__pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A pane's display would otherwise show the view the window hides. */
+.factory-wi-session__pane[hidden] {
+  display: none;
+}
+
+/* The box draws the terminal's frame, so the terminal takes none of its own. */
+.factory-wi-session__terminal .factory-agent__terminal-frame {
+  min-height: var(--factory-agent-terminal-min);
+}
+
+.factory-wi-session__terminal .factory-agent__terminal {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* The send queue and the lines a terminal needs, under the box, never over it. */
+.factory-wi-session__foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40%;
+  margin-top: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The foot caps itself and scrolls, so the queue bar inside it takes no
+   cap of its own, whose 40% would resolve against the foot, and never
+   shrinks, so its items stay inside its border. While the bar shows, the
+   foot takes the bar's cap, which holds the first item whole, and once the
+   window's box is down to its least height it gives way, down to the bar's
+   floor, or its content's height where that is shorter (send-queue.css).
+   Both count the bar alone: the bar is the foot's first child, so its first
+   item's reason line is in view there, and the parts under the bar are a
+   scroll away when room runs out. */
+.factory-wi-session__foot:has(> .factory-send-queue--terminal) {
+  flex-shrink: 1;
+  max-height: max(40%, var(--factory-agent-queue-item));
+  min-height: calc-size(max-content, min(size, var(--factory-agent-queue-min)));
+}
+
+.factory-wi-session__foot > .factory-send-queue--terminal {
+  flex: none;
+  max-height: none;
+  overflow-y: visible;
+}
+
+.factory-wi-session__foot:empty {
+  display: none;
+}
+
+/* The agent page's lines keep its 22px inset; here they sit on the box's edge. */
+.factory-wi-session__foot > :is(.factory-agent__note, .factory-agent__pick-hint, .factory-agent__trust) {
+  margin: 0;
+}

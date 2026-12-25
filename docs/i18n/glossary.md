@@ -29,6 +29,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Default | Predeterminado | Padrão | |
 | Agent | Agente | Agente | |
 | Coding agent | Agente de código | Agente de código | |
+| Harness (what runs an agent: Claude Code, Codex, Anton) | Entorno | Ambiente | The Agents column's word (`factoryAgents.filters.harness`), lowercased mid-sentence. FR *environnement*, DE *Umgebung*, IT *ambiente*, JA 実行環境, KO 실행 환경, ZH 运行环境. Not *arnés*, *harnais*, *Harness*, ハーネス, 하네스 or 运行框架 |
+| Records (an agent's) | Registros | Registros | An agent's chat view, time and cost, and transcript copy (Delete records) |
 | Task | Tarea | Tarefa | |
 | Project | Proyecto | Projeto | |
 | Scheduled (tasks) | Programadas | Agendadas | |
@@ -64,6 +66,27 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Wallet (pay-as-you-go funds) | Saldo | Saldo | Always the locale's word for *balance*, never a separate "wallet" term |
 | API rates | Tarifas de API | Preços de API | FR *tarifs API*, DE *API-Preise*, IT *tariffe API*, JA API料金, KO API 요금, ZH API 价格 |
 | Free models (the ones the free allowance covers) | Modelos gratuitos | Modelos gratuitos | FR *modèles gratuits*, DE *kostenlose Modelle*, IT *modelli gratuiti*, JA 無料モデル, KO 무료 모델, ZH 免费模型 |
+| Coding standards / Writing register / Review rules (Factory's three standards) | Estándares de código / Registro de escritura / Reglas de revisión | Padrões de código / Registro de escrita / Regras de revisão | FR *Normes de code / Registre d’écriture / Règles de revue*, DE *Coding-Standards / Schreibstil / Review-Regeln*, IT *Standard di codice / Registro di scrittura / Regole di revisione*, JA コーディング標準 / 文章のスタイル / レビューのルール, KO 코딩 표준 / 글쓰기 스타일 / 리뷰 규칙, ZH 编码规范 / 写作风格 / 审查规则. Lowercase them mid-sentence where the locale lowercases |
+| Fact (what an agent learned about one repository, in Memories) | Hecho | Fato | FR *fait*, DE *Fakt*, IT *fatto*, JA 事実, KO 사실, ZH 事实 |
+| Lesson (what worked before, in a project's Lessons) | Lección | Lição | FR *leçon*, DE *Lektion*, IT *lezione*, JA 教訓, KO 교훈, ZH 经验 |
+| Plan (the first Factory agent, id `start_work`: it plans the work) | Planificación | Planejamento | An agent's name, in the same form as the other agents (Build, Review, Debug). Never the subscription-tier word (FR *forfait*, JA プラン, KO 플랜, ZH 套餐) and never the verb *start*. FR *Planification*, DE *Planung*, IT *Pianificazione*, JA 計画, KO 기획, ZH 规划. Mid-sentence DE and FR quote it („Planung“, « Planification »), JA 「計画」, KO ‘기획’, ZH “规划”. KO 계획 and ZH 计划 mean a plan, never the agent: ZH writes the plan mode 计划模式 and Debug's step 修复计划 |
+| Build plan (Build's step: its plan of work) | Plan de implementación | Plano de implementação | Build's name plus *plan*, so it never equals the agent Plan. FR *Plan de réalisation*, DE *Umsetzungsplan*, IT *Piano di implementazione*, JA 実装プラン (never 実装計画, since 計画 names the agent), KO 구현 계획, ZH 构建计划. Approve build plan: JA 実装プランを承認, like 修正プランを承認 |
+| Stop (a step that a skill declares and that waits for your approval) | Parada | Parada | FR *point d’arrêt*, DE *Stopp*, IT *punto di arresto*, JA 停止ポイント, KO 중지 지점, ZH 停止点. Its answer takes the approve verb, never the Sign-off word. The markers `(stop)` and `(work)` stay as typed |
+| Sign-off (noun: the step and the ask kind) | Visto bueno | Validação | The noun of the Sign off button, never "Your sign-off". FR *Validation*, DE *Freigabe*, IT *Benestare*, JA 最終承認, KO 최종 승인, ZH 签核. Kept short: the ask row's kind column is 64 to 84px. The Sign off button: ES *Dar el visto bueno*, PT *Validar*, FR *Valider*, DE *Freigeben*, IT *Dai il benestare*, JA 最終承認する, KO 최종 승인, ZH 签核. Never the approve verb, which names what you give a plan |
+| Revise (a sign-off's Send back, named for the stage it runs again: Revise plan, Revise build) | Corregir (*Corregir planificación*) | Refazer (*Refazer planejamento*) | The verb, then the stage as its agent is named. FR *Reprendre* (*Reprendre « Planification »*), DE *überarbeiten* (*„Planung“ überarbeiten*), IT *Rivedi* (*Rivedi pianificazione*), JA ～をやり直す (*計画をやり直す*), KO ～ 수정 (*기획 수정*), ZH 修改～ (*修改规划*). Never the Send back word itself, which stays on a sign-off with no named stage. DE and FR quote the agent's name here, as in every hand-off label, its tooltip and Stop here's confirm (*„Umsetzung“ starten*, *Lancer « Réalisation »*), so it never reads as the common noun |
+| Stop here (a sign-off's button that closes the work item and skips the stages after it) | Detener aquí | Parar aqui | FR *Arrêter ici*, DE *Hier aufhören*, IT *Fermati qui*, JA ここで終了, KO 여기서 중단, ZH 到此为止. Its confirm's cancel is Keep working: ES *Seguir trabajando*, PT *Continuar trabalhando*, FR *Continuer à travailler*, DE *Weiterarbeiten*, IT *Continua a lavorare*, JA 作業を続ける, KO 계속 작업, ZH 继续工作 |
+| Approval / approve (what you give a plan; "your go" is retired) | Aprobación / aprobar | Aprovação / aprovar | FR *approbation / approuver*, DE *Genehmigung / genehmigen*, IT *approvazione / approvare*, JA 承認, KO 승인, ZH 批准 |
+| Run again (the ended agent's button that makes a new attempt) | Volver a ejecutar | Executar novamente | FR *Relancer*, DE *Erneut ausführen*, IT *Esegui di nuovo*, JA 再実行, KO 다시 실행, ZH 重新运行 |
+| Stage (Plan, Build, Review and the others) / Step (what an agent does inside its stage) | Etapa / Paso | Etapa / Passo | Two words in every locale. FR *Phase / Étape*, DE *Phase / Schritt*, IT *Fase / Passo*, JA ステージ / ステップ, KO 단계 / 스텝, ZH 阶段 / 步骤 |
+| Needs you (a stage, an agent or an ask that waits on the user) | Te necesita | Precisa de você | One phrase wherever it shows, never "Waits on you". A group of them takes the plural (*Te necesitan*, *Precisam de você*). FR *A besoin de vous*, DE *Braucht Sie* (the group too), IT *Ha bisogno di te*, JA 対応が必要, KO 응답 필요, ZH 需要你处理 |
+| Ended (an agent, in the Agents list's Ended tab and the coordinator's state) / Done (a work item, a stage or an agent's state) | Finalizado / Hecho | Encerrado / Concluído | Two words in every locale. FR *Clôturé / Terminé*, DE *Beendet / Erledigt*, IT *Terminato / Completato*, JA 終了済み / 完了, KO 종료됨 / 완료, ZH 已结束 / 已完成 |
+| Replace (the coordinator: a new one starts from its note, and it ends) | Reemplazar | Substituir | FR *Remplacer*, DE *Ersetzen*, IT *Sostituire* (button *Sostituisci*), JA 交代 (never 置換, which reads as replacing text), KO 교체, ZH 替换. "Asked to be replaced": ES *pidió que lo reemplacen*, PT *pediu para ser substituído*, DE *gebeten, ersetzt zu werden*, JA 交代を求めました |
+| Keep this one / Leave it stopped (the buttons that close a coordinator's Replace and Restart offers: the running one goes on, the stopped one stays stopped) | Mantener este / Dejarlo detenido | Manter este / Deixar parado | FR *Garder celui-ci / Le laisser arrêté*, DE *Diesen behalten / Angehalten lassen*, IT *Mantieni questo / Lascialo fermo*, JA このまま続ける / 停止したままにする, KO 이대로 유지 / 중지된 상태로 두기, ZH 保留这个 / 保持停止 |
+| Leave it paused (closes a coordinator's Restart offer when its last stop was a pause) | Dejarlo pausado | Deixar pausado | FR *Le laisser en pause*, DE *Pausiert lassen*, IT *Lascialo in pausa*, JA 一時停止したままにする, KO 일시 중지된 상태로 두기, ZH 保持暂停 |
+| Pause (an agent's button: it ends its turn, writes a note, then rests) | Pausar | Pausar | One verb for the button, Pause all and both states. Pause, Stop, Resume and Answer share an 84px column, so keep each at 11 characters or fewer. FR *Pause* (sentences: *mettre en pause*), DE *Pausieren*, IT *Pausa* (sentences: *mettere in pausa*), JA 一時停止, KO 일시 중지, ZH 暂停. Pause all: ES *Pausar todos*, PT *Pausar todos*, FR *Tout mettre en pause*, DE *Alle pausieren*, IT *Metti tutti in pausa*, JA すべて一時停止, KO 모두 일시 중지, ZH 全部暂停 |
+| Pausing / Paused (an agent's state while its note is asked for or waits / once the note is written) | Pausando / Pausado | Pausando / Pausado | FR *Mise en pause / En pause*, DE *Wird pausiert / Pausiert*, IT *Va in pausa / In pausa*, JA まもなく一時停止 / 一時停止中, KO 일시 중지하는 중 / 일시 중지됨, ZH 正在暂停 / 已暂停. Never the word for Stopped, which every other end of a stop reads. JA never writes 一時停止済み, which reads too close to 停止済み |
+| Stop (an agent's button: ends it at once, with no note) / Stopped (an agent's or a stage's state) | Detener / Detenido | Parar / Parado | FR *Arrêter / Arrêté*, DE *Stoppen / Gestoppt*, IT *Arresta / Arrestato* (never *Interrompi*), JA 停止 / 停止済み, KO 중지 / 중지됨, ZH 停止 / 已停止. One name, whether it interrupts the turn or sends Ctrl+C: never "Stop now" or "Force stop". A skill's stop is another word (above) |
+| Compacted (an agent's context, once it filled up) | Compactado | Compactado | The word of the chat's "Context compacted" mark. FR *compacté*, DE *komprimiert*, IT *compattato*, JA 圧縮, KO 압축, ZH 压缩 |
 
 ## Japanese (`ja`)
 
@@ -94,6 +117,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Custom | カスタム |
 | Default | デフォルト |
 | Agent | エージェント |
+| Records (an agent's) | 記録 |
 | Task | タスク |
 | Project | プロジェクト |
 | Artifact | アーティファクト |
@@ -156,6 +180,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | Sprache / Wie im System |
 | Default / Custom | Standard / Benutzerdefiniert |
 | Agent / Task / Project | Agent / Aufgabe / Projekt |
+| Records (an agent's) | Einträge |
 | Artifact / Live app | Artefakt / Live-App |
 | Skill / Connector / Connection / Data source | Skill / Connector / Verbindung / Datenquelle |
 | Workspace / Organization | Arbeitsbereich / Organisation |
@@ -199,6 +224,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | Langue / Comme le système |
 | Default / Custom | Par défaut / Personnalisé |
 | Agent / Task / Project | Agent / Tâche / Projet |
+| Records (an agent's) | Enregistrements |
 | Artifact / Live app | Artefact / Application en direct |
 | Skill / Connector / Connection / Data source | Compétence / Connecteur / Connexion / Source de données |
 | Workspace / Organization | Espace de travail / Organisation |
@@ -242,6 +268,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | 언어 / 시스템 설정 따르기 |
 | Default / Custom | 기본값 / 사용자 지정 |
 | Agent / Task / Project | 에이전트 / 작업 / 프로젝트 |
+| Records (an agent's) | 기록 |
 | Artifact / Live app | 아티팩트 / 라이브 앱 |
 | Skill / Connector / Connection / Data source | 스킬 / 커넥터 / 연결 / 데이터 소스 |
 | Workspace / Organization | 워크스페이스 / 조직 |
@@ -285,6 +312,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | Lingua / Come il sistema |
 | Default / Custom | Predefinito / Personalizzato |
 | Agent / Task / Project | Agente / Attività / Progetto |
+| Records (an agent's) | Record |
 | Artifact / Live app | Artefatto / App live |
 | Skill / Connector / Connection / Data source | Competenza / Connettore / Connessione / Origine dati |
 | Workspace / Organization | Area di lavoro / Organizzazione |
@@ -328,6 +356,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | 语言 / 跟随系统 |
 | Default / Custom | 默认 / 自定义 |
 | Agent / Task / Project | 智能体 / 任务 / 项目 |
+| Records (an agent's) | 记录 |
 | Artifact / Live app | 产物 / 实时应用 |
 | Skill / Connector / Connection / Data source | 技能 / 连接器 / 连接 / 数据源 |
 | Workspace / Organization | 工作区 / 组织 |

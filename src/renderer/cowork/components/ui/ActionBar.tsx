@@ -6,15 +6,19 @@
 //
 // A decision with three answers of rising commitment (Deny · Always allow ·
 // Allow once) adds a ghost `tertiary` on the left; the secondary then takes
-// the outlined treatment, so emphasis steps ghost → outline → filled.
+// the outlined treatment, so emphasis steps ghost → outline → filled. A
+// secondary the design draws bordered with no tertiary sets `outlined`.
 //
-// The overflow trigger trails the primary, as ComposerLip already placed it,
-// so the menu opens flush with the bar's trailing edge (`align="end"`). Bars
-// docked to the composer pass `menuSide="top"` so the menu opens upward.
+// The ⋯ (MoreMenu) trails the primary, as ComposerLip already placed it, so
+// the menu opens flush with the bar's trailing edge. Bars docked to the
+// composer pass `menuSide="top"` so the menu opens upward.
 //
 // Shortcuts are announced, not bound: `shortcut` sets `aria-keyshortcuts` and
 // shows a key hint in the tooltip, and the owning surface handles the key
 // (DecisionTray's `isTrayShortcut`), since only it knows when a key is free.
+//
+// A label never wraps inside its button: in a bar too narrow for it, its words
+// end in an ellipsis. A label of more than words gives its words that span.
 //
 //   <ActionBar
 //     leading={<p>Runs outside the sandbox</p>}
@@ -24,14 +28,11 @@
 //   />
 
 import type { HTMLAttributes, ReactNode } from 'react';
-import { EllipsisVertical } from 'lucide-react';
-import { Icon, type IconSize } from './Icon';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
-import { useTranslation } from '../../../lib/i18n';
 import Button, { type ButtonVariant } from './Button';
 import Kbd from './Kbd';
-import Menu, { type MenuItem } from './Menu';
+import MoreMenu, { moreMenuItems, shortcutHint, type MoreMenuItems, type MoreMenuSize } from './MoreMenu';
 import Tooltip from './Tooltip';
 
 export interface ActionSpec {
@@ -49,12 +50,17 @@ export interface ActionSpec {
   expanded?: boolean;
   /** `submit` when the bar sits inside a form the action submits. */
   type?: 'button' | 'submit';
+  /** A secondary the design draws bordered beside the primary takes the
+   *  outlined treatment, as it does beside a tertiary. */
+  outlined?: boolean;
   /** The id of a line that says what the action does, for `aria-describedby`,
    *  such as a caveat beside an Allow. */
   describedBy?: string;
+  /** Why the action is off, which its item in a ⋯ menu says. */
+  offReason?: string;
 }
 
-export type ActionBarSize = 'xs' | 'sm' | 'md';
+export type ActionBarSize = MoreMenuSize;
 
 export interface ActionBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   primary?: ActionSpec | null;
@@ -62,7 +68,7 @@ export interface ActionBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   /** A ghost action left of the secondary; promotes the secondary to outlined. */
   tertiary?: ActionSpec | null;
   /** Menu items; falsy entries are skipped so callers can write `cond && item`. */
-  overflow?: Array<MenuItem | false | null | undefined>;
+  overflow?: MoreMenuItems;
   /** Context on the leading edge, such as a risk note or a status line. */
   leading?: ReactNode;
   size?: ActionBarSize;
@@ -80,16 +86,7 @@ const barVariants = cva('flex min-w-0 items-center', {
   defaultVariants: { size: 'sm', align: 'end' },
 });
 
-const ICON_SIZE: Record<ActionBarSize, IconSize> = { xs: 12, sm: 14, md: 14 };
-
-const KEY_GLYPHS: Record<string, string> = {
-  Enter: '↵', Escape: 'Esc', Meta: '⌘', Control: 'Ctrl', Alt: '⌥', Shift: '⇧',
-};
-
-/** "Meta+Enter" → "⌘↵", the way the app writes key hints. */
-export function shortcutHint(shortcut: string): string {
-  return shortcut.split('+').map((key) => KEY_GLYPHS[key] ?? key).join('');
-}
+export { shortcutHint };
 
 function ActionButton({ action, variant, size }: { action: ActionSpec; variant: ButtonVariant; size: ActionBarSize }) {
   const button = (
@@ -102,10 +99,10 @@ function ActionButton({ action, variant, size }: { action: ActionSpec; variant: 
       aria-expanded={action.expanded}
       aria-describedby={action.describedBy}
       type={action.type}
-      className={action.busy ? 'is-busy' : undefined}
+      className={cn('min-w-0', action.busy && 'is-busy')}
       onClick={action.onClick}
     >
-      {action.icon}{action.label}
+      {action.icon}{typeof action.label === 'string' ? <span className="min-w-0 truncate">{action.label}</span> : action.label}
     </Button>
   );
   const hint = action.shortcut && <Kbd>{shortcutHint(action.shortcut)}</Kbd>;
@@ -128,29 +125,14 @@ export function ActionBar({
   className,
   ...rest
 }: ActionBarProps) {
-  const { t } = useTranslation('shell');
-  const items = overflow.filter((item): item is MenuItem => !!item);
-  if (!primary && !secondary && !tertiary && !items.length && !leading) return null;
-  const moreLabel = overflowLabel === undefined ? t('ui.actionBar.moreActions') : overflowLabel;
+  if (!primary && !secondary && !tertiary && moreMenuItems(overflow).length === 0 && !leading) return null;
   return (
     <div className={cn(barVariants({ size, align }), className)} {...rest}>
       {leading && <div className="min-w-0 flex-1">{leading}</div>}
       {tertiary && <ActionButton action={tertiary} size={size} variant={tertiary.tone === 'danger' ? 'danger' : 'subtle'} />}
-      {secondary && <ActionButton action={secondary} size={size} variant={secondary.tone === 'danger' ? 'danger' : tertiary ? 'default' : 'subtle'} />}
+      {secondary && <ActionButton action={secondary} size={size} variant={secondary.tone === 'danger' ? 'danger' : tertiary || secondary.outlined ? 'default' : 'subtle'} />}
       {primary && <ActionButton action={primary} size={size} variant={primary.tone === 'danger' ? 'danger-solid' : 'primary'} />}
-      {items.length > 0 && (
-        <Menu
-          trigger={(
-            <Button icon size={size} variant="subtle" aria-label={moreLabel}>
-              <Icon of={EllipsisVertical} size={ICON_SIZE[size]} />
-            </Button>
-          )}
-          items={items}
-          side={menuSide}
-          align="end"
-          ariaLabel={moreLabel}
-        />
-      )}
+      <MoreMenu items={overflow} size={size} side={menuSide} label={overflowLabel} />
     </div>
   );
 }

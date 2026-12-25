@@ -12,6 +12,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { closeFixtureApp } from './close-fixture-app';
 
 import { WINDOW_PROOF_HEADER } from '../../src/shared/server-launch';
 
@@ -214,7 +215,7 @@ export async function launchPreviewHost(server: TokenServer): Promise<PreviewHos
     page,
     record: () => app.evaluate(() => (globalThis as unknown as { previewHost: HostRecord }).previewHost),
     close: async () => {
-      await app.close();
+      await closeFixtureApp(app);
       fs.rmSync(profile, { recursive: true, force: true });
     },
   };

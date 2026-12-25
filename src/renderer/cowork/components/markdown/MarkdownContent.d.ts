@@ -26,7 +26,15 @@ export interface MarkdownFigure {
   sources: MarkdownFigureSource[];
 }
 
+/** A reader control next to a span of the source, with its original rendered passage when it spans one block. */
+export interface ReaderAnnotation {
+  from: number;
+  to: number;
+  render: (original: ReactNode) => ReactNode;
+}
+
 export interface MarkdownContentProps {
+  annotations?: readonly ReaderAnnotation[];
   text?: string;
   id?: string;
   complete?: boolean;
@@ -42,19 +50,27 @@ export interface MarkdownContentProps {
   softBreaks?: boolean;
   codeOverflowCue?: boolean;
   neutralizeLoopback?: boolean;
+  /* The words the page would hide show as text: raw HTML, link reference definitions, footnotes and images as
+     written, link targets and titles, code fence labels, every table cell, and no math, so dollar signs and a formula's words show. */
+  asWritten?: boolean;
+  /* Levels to move every heading down, to h6 at most. */
+  headingShift?: number;
   figureSources?: MarkdownFigure[] | null;
   onOpenFigureStep?: ((stepId: string) => void) | null;
   onViewFigureFile?: ((source: MarkdownFigureSource) => void) | null;
   /* Loads an image from the document's own folder; null when its `src` may not load. */
   loadImage?: ((src: string) => Promise<Blob> | null) | null;
+  /* The Library reader: the text parsed as written, each block's file line as
+     `data-line`, charts and forms off, and images through LibraryImage, which
+     loads them under a LibraryImageContext and shows their alt text without one. */
+  reader?: boolean;
+  /** The Library page whose headings and source lines offer a copyable address. */
+  readerPageId?: string;
+  /* Opens a `library:` link in the reader; without it such a link is inert. */
+  onLibraryLink?: ((href: string) => void) | null;
+  /* With `reader`, a label by line number, drawn in bold as a paragraph of its own before the block on that line. */
+  lineLabels?: ReadonlyMap<number, string> | null;
 }
 
 export const MarkdownContent: ComponentType<MarkdownContentProps>;
 export const MarkdownPlainText: ComponentType<{ children?: ReactNode }>;
-
-/**
- * Rewrites `\(…\)`, `\[…\]` and pandoc-guarded `$…$` math into the `$$…$$`
- * form the renderer parses. Anything that is not a non-empty string comes
- * back unchanged.
- */
-export function _normalizeMathDelimiters<T>(text: T): T;

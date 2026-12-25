@@ -171,6 +171,13 @@
       "ask": "Demander à l’agent d’écrire…"
     }
   },
+  "blocks": {
+    "title": "Blocs",
+    "checklist": "Liste à cocher",
+    "codeBlock": "Bloc de code",
+    "placeholder": "Saisissez pour filtrer les blocs",
+    "footer": "↑↓ pour choisir · ↵ pour ajouter · Échap pour fermer. Le Markdown à droite commence le même bloc."
+  },
   "tone": {
     "info": "Info",
     "success": "Succès",
@@ -183,6 +190,11 @@
     "bold": "Gras",
     "italic": "Italique",
     "strike": "Barré",
+    "heading": "Titre",
+    "quote": "Citation",
+    "bulletedList": "Liste à puces",
+    "numberedList": "Liste numérotée",
+    "taskList": "Liste de tâches",
     "code": "Code",
     "link": "Lien",
     "addLink": "Ajouter un lien",

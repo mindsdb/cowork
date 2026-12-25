@@ -5,6 +5,7 @@
     "groups": {
       "General": "Allgemein",
       "Code": "Code",
+      "Factory": "Factory",
       "App": "App",
       "System": "System"
     },
@@ -19,7 +20,15 @@
       "updates": "Updates",
       "backend": "Backend",
       "usage": "Nutzung",
-      "account": "Konto"
+      "account": "Konto",
+      "factoryNotifications": "Mitteilungen",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Einträge",
+      "factoryWork": "Arbeit",
+      "factoryProjects": "Projekte",
+      "factoryHealth": "Zustand",
+      "factoryStandards": "Standards und Lernen",
+      "factoryKinds": "Arbeitsarten"
     }
   },
   "header": {
@@ -370,13 +379,19 @@
     "mode": {
       "title": "Gedächtnismodus",
       "subtitle": "Wie {agent} sein Langzeitgedächtnis aktualisiert.",
+      "factorySubtitle": "Wie {agent} und Factory-Agenten das Langzeitgedächtnis aktualisieren.",
       "ariaLabel": "Gedächtnismodus",
       "autopilot": "Autopilot",
       "autopilotHint": "{agent} aktualisiert das Langzeitgedächtnis automatisch.",
       "copilot": "Copilot",
       "copilotHint": "{agent} schlägt Aktualisierungen vor, die Sie bestätigen.",
       "off": "Aus",
-      "offHint": "Keine Aktualisierungen des Langzeitgedächtnisses."
+      "offHint": "Keine Aktualisierungen des Langzeitgedächtnisses.",
+      "factoryAutopilotHint": "Lektionen und Repository-Fakten werden selbstständig gespeichert, jeweils mit ihrer Quelle. Regeln warten auf Sie.",
+      "factoryCopilotHint": "Jede Lektion, jeder Repository-Fakt und jede Regel wartet auf einer Karte auf Sie.",
+      "factoryOffHint": "Agenten lesen das Gespeicherte und speichern nichts Neues.",
+      "factoryHeldAutopilotHint": "Vorgeschlagene Regeln und Lektionen warten auf Ihre Prüfung.",
+      "factoryHeldCopilotHint": "Jede vorgeschlagene Änderung am Gedächtnis wartet auf Ihre Prüfung."
     },
     "episodic": {
       "title": "Episodisches Gedächtnis",
@@ -567,6 +582,36 @@
     "zdrSubtitle": "Deaktiviert, solange Zero Data Retention aktiviert ist.",
     "floatingTitle": "Widgets als schwebende Fenster anzeigen",
     "floatingHelp": "Widgets aus einem Anruf öffnen sich in einem eigenen Fenster auf dem Schreibtisch. Aus: Sie erscheinen nur in der App."
+  },
+  "factoryWork": {
+    "title": "Arbeit",
+    "unavailable": "Diese Cowork-Version bietet noch keine Einstellung für das Branch-Präfix.",
+    "branches": {
+      "title": "Branches und Agenten",
+      "prefix": {
+        "label": "Branch-Präfix",
+        "description": "Der Branch jedes Agenten beginnt damit, gefolgt vom Ticket und dem Titel.",
+        "invalid": "Git kann das nicht als Branch-Präfix verwenden.",
+        "readFailed": "Das Branch-Präfix konnte nicht gelesen werden.",
+        "retry": "Erneut versuchen",
+        "saveFailed": "Das Branch-Präfix konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+        "saved": "Gespeichert"
+      }
+    },
+    "howWorkRuns": {
+      "title": "So läuft die Arbeit",
+      "suggestPicks": {
+        "label": "Jeder Agent schlägt die Auswahl vor",
+        "description": "Bei der Übergabe schlägt jeder Agent Harness, Modell und Aufwand des nächsten Agenten vor, und sein Plan schlägt den Aufwand und Ultracode für den Build vor. Sie können alles vor dem Start ändern."
+      },
+      "mode": {
+        "label": "Modus für neue Arbeitselemente",
+        "description": "Manuell braucht Sie bei jeder Anfrage. Automatisch startet jeden nächsten Agenten mit seiner vorgeschlagenen Auswahl, genehmigt die Pläne von Build, Debug und Review, zeichnet deren Arbeit ab und beantwortet eine Frage mit der Option, die ihr Agent vorschlägt. Es braucht Sie beim Entwurf von „Planung“, bei dem, was andere Personen erreicht, bei einer Anfrage, die seine Regeln nicht abdecken, und bei einem Fehler. Automatisch startet und antwortet nur mit MindsHub: Es startet keinen Agenten mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung und beantwortet nichts, was ein solcher Agent fragt. Unabhängig von der Anmeldung startet jeder Claude-Code-Agent eines Arbeitselements auf Automatisch im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push brauchen Sie weiterhin."
+      },
+      "readFailed": "Die Arbeitseinstellungen konnten nicht gelesen werden.",
+      "retry": "Erneut versuchen",
+      "saveFailed": "Diese Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
+    }
   },
   "zdrUnknownSubtitle": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal."
 }

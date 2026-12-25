@@ -4,6 +4,9 @@ interface AntonTronAPI {
   serverPort?: number | null;
   codeControlPlaneOrigin?: string | null;
   codeModeAvailable?: boolean;
+  /** The user's home folder, or null on a shell that doesn't pass it. */
+  homeDir?: string | null;
+  getCodingTerminalMode?: (taskId: string) => Promise<import('./platform/host').CodingTerminalMode | null>;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
   /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */
@@ -33,6 +36,22 @@ interface AntonTronAPI {
   readSettings: () => Promise<Record<string, string>>;
   saveSettings: (content: string) => Promise<boolean>;
   restartServer: () => Promise<void>;
+  /** The start guard's failure state and actions; absent on older shells. */
+  factoryStart?: import('../shared/factory-start').FactoryStartBridge;
+  /** Desktop Factory layout storage and native tab-close events. */
+  factoryWorkspace?: import('../shared/factory-workspace').FactoryWorkspaceBridge;
+  factoryNotifications?: import('../shared/factory-notification-bridge').FactoryNotificationBridge;
+  factoryHealth?: import('../shared/factory-cli').FactoryHealthBridge;
+  /** Settings › Factory › Records' Delete all and pending list; absent on older shells. */
+  factoryRecords?: import('../shared/factory-records').FactoryRecordsBridge;
+  factoryLaunch?: import('../shared/factory-launch').FactoryLaunchBridge;
+  /** A Library tray send; absent on older shells. */
+  factoryTray?: import('../shared/factory-tray').FactoryTrayBridge;
+  /** The send queue: text sends to a hosted tab and the actions on queued items; absent on older shells. */
+  factorySendQueue?: import('../shared/factory-send-queue').FactorySendQueueBridge;
+  factoryChatDrafts?: import('../shared/factory-chat-drafts').FactoryChatDraftsBridge;
+  /** The user's own terminal tabs; null off Apple silicon, absent on older shells. */
+  userTerminal?: import('../shared/user-terminal').UserTerminalBridge | null;
   checkConfigured: () => Promise<{ configured: boolean; provider: string }>;
   validateProvider: (provider: string, apiKey: string, baseUrl?: string, model?: string) =>
     Promise<{ ok: boolean; error?: string }>;
@@ -60,27 +79,17 @@ interface AntonTronAPI {
   getUIVersion: () => Promise<{ app: string; ui: string | null; source: 'ota' | 'bundled'; buildKind?: string }>;
   openExternal: (url: string) => Promise<void>;
   openPath: (path: string) => Promise<{ ok: boolean; reason?: string }>;
+  supportsLibraryAttachmentActions?: boolean;
+  actOnLibraryAttachment: (id: string, action: import('../shared/library-attachment').LibraryFileAction) => Promise<import('../shared/library-attachment').LibraryFileProblem | null>;
+  /* Writes the window's local storage to disk now, so a Library draft outlives a force-quit. */
+  flushLibraryDrafts?: () => Promise<void>;
   showItemInFolder: (path: string) => Promise<{ ok: boolean; reason?: string }>;
-  pickCodeFolder: () => Promise<{ ok: boolean; path?: string; cancelled?: boolean; reason?: string }>;
-  serverInfo: () => Promise<{ running: boolean; starting: boolean; port: number }>;
-  serverStart: () => Promise<{ running: boolean; port?: number; error?: string }>;
-  serverStop: () => Promise<{ running: boolean; port?: number; error?: string }>;
-  serverDiagnostics: () => Promise<{
-    running: boolean;
-    starting: boolean;
-    port: number;
-    lastError: string | null;
-    lastErrorKind: import('../shared/server-status').ServerStartErrorKind | null;
-    portHolderPid: number | null;
-    lastExitCode: number | null;
-    lastStartAt: number | null;
-    lastExitAt?: number | null;
-    recentLog: string;
-    lastStopIntentional: boolean | null;
-    /** Absent on shells that report a data-store refusal as a plain `exited`. */
-    dataStoreRefusal?: import('../shared/server-launch').DataStoreRefusal | null;
-    dataStorePath?: string | null;
-  }>;
+  pickCodeFolder: (options?: import('../shared/code-folder-pick').CodeFolderPickOptions) => Promise<import('../shared/code-folder-pick').CodeFolderPickResult>;
+  serverInfo: () => Promise<import('../shared/server-status').ServerState & { port: number; origin: string }>;
+  serverStart: (opts?: import('../shared/server-status').ServerStartOptions) => Promise<import('../shared/server-status').ServerControlResult>;
+  onServerState: (cb: (state: import('../shared/server-status').ServerState) => void) => () => void;
+  serverStop: () => Promise<import('../shared/server-status').ServerControlResult>;
+  serverDiagnostics: () => Promise<import('../shared/server-status').ServerDiagnostics>;
   /** Absent on shells that cannot act on a data store the backend would not
    *  open; see `canRecoverDataStore` in platform/host.ts. */
   dataStoreStartFresh?: () => Promise<import('../shared/data-store-recovery').DataStoreStartFreshResult>;
@@ -160,6 +169,10 @@ interface AntonTronAPI {
   mindshubGetCachedToken: () => Promise<{ access_token: string | null }>;
   onMindsHubAuthChanged: (cb: (payload: { authenticated: boolean }) => void) => () => void;
   onMindsHubCredentialChanged?: (cb: () => void) => () => void;
+  /** Whether main names a Factory account for the current store; absent on
+   *  older shells. The renderer checks each value (isFactoryAccountState). */
+  getFactoryAccountState?: () => Promise<unknown>;
+  onFactoryAccountChanged?: (cb: (state: unknown) => void) => () => void;
   getAccessToken: () => Promise<string | null>;
   logout: () => Promise<void>;
   getUsageEventsPref?: () => Promise<{ enabled: boolean }>;

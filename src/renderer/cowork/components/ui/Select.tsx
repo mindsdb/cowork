@@ -34,7 +34,11 @@
 //     ]}
 //   />
 //
-// Option shape: { value, label, disabled?, title?, icon? }. `icon` is an
+// Option shape: { value, label, disabled?, title?, icon?, meta?, textClassName?,
+// metaClassName?, pinned? }. `meta` sits at the row's right, before the check;
+// `textClassName` and `metaClassName` restyle the label's and the meta's boxes.
+// `pinned` on the last entries (a separator and an option) keeps them at the
+// list's foot while the rest scrolls, still options the arrow keys reach. `icon` is an
 // optional leading glyph shown in the open list only (not echoed into the
 // closed trigger, which renders just the label via `<Select.Value>`) — use it
 // to set a mode entry like "All projects" apart from the real options beneath
@@ -49,7 +53,7 @@
 //   - `variant="unstyled"` — wiring only, for domain controls that use an
 //     established trigger treatment such as Composer's `meta-pill`.
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { cloneElement, useId, useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import { ChevronDown, ChevronsUpDown, Check } from 'lucide-react';
@@ -131,6 +135,12 @@ export interface SelectOption {
   separator?: boolean;
   group?: string;
   options?: SelectOption[];
+  /** Classes for the box that holds the label, merged over its own. */
+  textClassName?: string;
+  /** Classes for the meta's box, merged over its own. */
+  metaClassName?: string;
+  /** On the last entries: kept at the list's foot while the rest scrolls. */
+  pinned?: boolean;
 }
 
 /** Why the popup opened or closed: Base UI's reason, or 'frame-focus'. */
@@ -152,7 +162,17 @@ function flattenForLabels(options: readonly (SelectOption | null | undefined | f
   return out;
 }
 
-function renderOptions(options: readonly (SelectOption | null | undefined | false)[]): ReactNode[] {
+type MaybeOption = SelectOption | null | undefined | false;
+
+// The options with the trailing `pinned` entries split off, for the list's foot.
+function splitPinned(options: readonly MaybeOption[]): [SelectOption[], SelectOption[]] {
+  const shown = options.filter((opt): opt is SelectOption => !!opt);
+  let start = shown.length;
+  while (start > 0 && shown[start - 1].pinned) start -= 1;
+  return [shown.slice(0, start), shown.slice(start)];
+}
+
+function renderOptions(options: readonly MaybeOption[], itemClassName?: string): ReactNode[] {
   return options.filter((opt): opt is SelectOption => !!opt).map((opt, i) => {
     if (opt.separator) {
       return <BaseSelect.Separator key={`sep-${i}`} className="h-px bg-line my-1" />;
@@ -164,7 +184,7 @@ function renderOptions(options: readonly (SelectOption | null | undefined | fals
           <BaseSelect.GroupLabel className="section-label pt-1.5 px-3.5 pb-0.5">
             {opt.group}
           </BaseSelect.GroupLabel>
-          {renderOptions(opt.options)}
+          {renderOptions(opt.options, itemClassName)}
         </BaseSelect.Group>
       );
     }
@@ -181,12 +201,13 @@ function renderOptions(options: readonly (SelectOption | null | undefined | fals
           'text-13 text-ink-2 cursor-pointer select-none outline-none box-border',
           'data-[highlighted]:bg-surface-2',
           'data-[disabled]:opacity-55 data-[disabled]:cursor-not-allowed',
+          itemClassName,
         )}
       >
         {opt.icon && (
           <span className="inline-flex shrink-0 text-ink-3">{opt.icon}</span>
         )}
-        <BaseSelect.ItemText className="flex-1 min-w-0">
+        <BaseSelect.ItemText className={cn('flex-1 min-w-0', opt.textClassName)}>
           <span className="block truncate">{opt.label}</span>
           {opt.description && (
             <span className="block mt-0.5 truncate text-xs leading-[14px] font-normal text-ink-4">
@@ -195,7 +216,7 @@ function renderOptions(options: readonly (SelectOption | null | undefined | fals
           )}
         </BaseSelect.ItemText>
         {opt.meta && (
-          <span className="inline-flex shrink-0 text-xs text-ink-4">{opt.meta}</span>
+          <span className={cn('inline-flex shrink-0 text-xs text-ink-4', opt.metaClassName)}>{opt.meta}</span>
         )}
         <span className="inline-flex shrink-0 text-accent invisible group-data-[selected]:visible">
           <BaseSelect.ItemIndicator>{CHECK}</BaseSelect.ItemIndicator>
@@ -232,6 +253,24 @@ export interface SelectProps extends TriggerRest {
   className?: string;
   style?: CSSProperties;
   zIndex?: number;
+  /** Drawn after the value, before the chevron. */
+  trailing?: ReactNode;
+  'aria-describedby'?: string;
+  /** false: the pill shows no "Label:" prefix; ariaLabel still names it. */
+  showLabel?: boolean;
+  /** An element under the options, such as a note on what a pick does, which
+   *  takes the id the list's aria-describedby names; renders nothing when unset. */
+  menuFooter?: ReactElement<{ id?: string }>;
+  /** A fixed width for the popup. */
+  menuWidth?: number | string;
+  /** A cap on the popup's height in px; a short window makes it shorter still. */
+  menuMaxHeight?: number;
+  /** The popup stays on its side of the trigger and never covers it. */
+  menuKeepSide?: boolean;
+  /** Classes every option row adds over the defaults. */
+  menuItemClassName?: string;
+  /** Where the popup lines up along its trigger; unset keeps it centered. */
+  menuAlign?: 'start' | 'center' | 'end';
 }
 
 export function Select({
@@ -262,11 +301,20 @@ export function Select({
   // Pill-variant prefix, e.g. "Sort by". Falls back to `ariaLabel` when
   // omitted so a pill always has an accessible name.
   label,
+  // false: a pill whose value names itself, such as a model, shows no prefix.
+  // `ariaLabel` still names the trigger.
+  showLabel = true,
   // Optional identity shown only inside the open popup. Composer controls
   // use this to stay terse when closed without making a menu ambiguous.
   menuLabel,
+  // An element drawn under the list inside the popup, such as a note on what
+  // a pick does. It takes the id the list's aria-describedby names, so a
+  // screen reader reads it with the list. Unset draws nothing.
+  menuFooter,
   // Quiet-variant icon before the value (the sort arrows).
   leading,
+  // Drawn after the value, before the chevron, such as a "Suggested" tag.
+  trailing,
   ariaLabel,
   title,
   id,
@@ -276,6 +324,20 @@ export function Select({
   // Floor for the popup's width, for a compact trigger whose menu carries
   // descriptions or metas. The popup otherwise matches the trigger's width.
   menuMinWidth,
+  // A fixed width for the popup, which then neither grows with its options
+  // nor shrinks below it.
+  menuWidth,
+  // A cap on the popup's height in px. The room the window leaves can only
+  // make it shorter.
+  menuMaxHeight,
+  // The popup stays on its side of the trigger and never covers it; a short
+  // window makes it shorter. Off, the popup flips to the side with more room.
+  menuKeepSide = false,
+  // Classes every option row adds over the defaults, e.g. a denser padding.
+  menuItemClassName,
+  // Where the popup lines up along its trigger: 'start' hangs it from the
+  // trigger's left edge. Unset keeps Base UI's default, centered.
+  menuAlign,
   className,
   style,
   zIndex = 95,
@@ -293,7 +355,15 @@ export function Select({
   // Controlled or not is decided at mount, as Base UI decides it: a caller
   // that starts uncontrolled and later passes `open` is still ignored.
   const [controlled] = useState(open !== undefined);
+  const footerId = useId();
+  const footer = menuFooter ? cloneElement(menuFooter, { id: footerId }) : null;
   const shownOpen = controlled ? open : popupOpen;
+  const [scrolled, pinned] = useMemo(() => splitPinned(options), [options]);
+  const popupStyle: CSSProperties = {
+    ...(menuWidth !== undefined && { width: menuWidth, minWidth: menuWidth }),
+    ...(menuMinWidth !== undefined && { minWidth: menuMinWidth }),
+    ...(menuMaxHeight !== undefined && { maxHeight: `min(${menuMaxHeight}px, var(--available-height, ${menuMaxHeight}px))` }),
+  };
   // A click into the artifact preview (an iframe) is outside the popup too.
   useCloseOnFrameFocus(shownOpen, () => {
     onOpenChange?.(false, { reason: 'frame-focus' });
@@ -339,7 +409,7 @@ export function Select({
         {...rest}
       >
         {variant === 'quiet' && leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
-        {variant === 'pill' && (label || ariaLabel) && (
+        {variant === 'pill' && showLabel && (label || ariaLabel) && (
           <span className="text-ink-4 text-sm">{label || ariaLabel}:</span>
         )}
         {/* Base UI stamps `data-placeholder` on this span when nothing is
@@ -348,6 +418,7 @@ export function Select({
             Without this the placeholder inherited full-strength `text-ink` and
             looked identical to a real selection. */}
         <BaseSelect.Value placeholder={placeholder === undefined ? t('ui.select.placeholder') : placeholder} className="truncate data-[placeholder]:text-ink-4" />
+        {trailing}
         <BaseSelect.Icon className="inline-flex shrink-0 text-ink-3">
           {loading
             ? <Spinner style={{ color: 'currentColor' }} />
@@ -360,12 +431,16 @@ export function Select({
           className="box-border outline-none"
           sideOffset={6}
           alignItemWithTrigger={false}
+          {...(menuAlign && { align: menuAlign })}
+          {...(menuKeepSide && { collisionAvoidance: { side: 'none', fallbackAxisSide: 'none' } })}
           style={{ zIndex }}
         >
           <BaseSelect.Popup
-            style={menuMinWidth === undefined ? undefined : { minWidth: menuMinWidth }}
+            style={popupStyle}
             className={cn(
               'min-w-[var(--anchor-width,_160px)] max-h-[var(--available-height,_320px)] overflow-y-auto',
+              // With a pinned foot the heading and the foot stay put and only the rows between them scroll.
+              pinned.length > 0 && 'flex flex-col overflow-y-hidden',
               // Bordered popup matching Menu's look (same var(--surface) bg,
               // 1px var(--line) border, 10px radius). `border-solid` is
               // load-bearing, not redundant: preflight is disabled, so a bare
@@ -383,9 +458,22 @@ export function Select({
             )}
           >
             <PickerMenuHeading>{menuLabel}</PickerMenuHeading>
-            <BaseSelect.List>
-              {renderOptions(options)}
+            {/* ariaLabel names the list as it names the trigger, and the footer describes the list. */}
+            <BaseSelect.List aria-label={ariaLabel} aria-describedby={footer ? footerId : undefined}
+              className={pinned.length > 0 ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+              {pinned.length > 0 ? (
+                <>
+                  {/* The keys scroll the active row into view inside this box, which ends where the foot starts. */}
+                  <div role="presentation" className="scroll-clean scroll-thin min-h-0 flex-1 overflow-y-auto">
+                    {renderOptions(scrolled, menuItemClassName)}
+                  </div>
+                  <div role="presentation" className="flex-none">
+                    {renderOptions(pinned, menuItemClassName)}
+                  </div>
+                </>
+              ) : renderOptions(scrolled, menuItemClassName)}
             </BaseSelect.List>
+            {footer}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
       </BaseSelect.Portal>

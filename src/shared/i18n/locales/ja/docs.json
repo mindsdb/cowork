@@ -171,6 +171,13 @@
       "ask": "エージェントに作成を依頼…"
     }
   },
+  "blocks": {
+    "title": "ブロック",
+    "checklist": "チェックリスト",
+    "codeBlock": "コードブロック",
+    "placeholder": "入力してブロックを絞り込み",
+    "footer": "↑↓で選択 · ↵で追加 · Escで閉じる。右側のMarkdownを入力しても同じブロックを開始できます。"
+  },
   "tone": {
     "info": "情報",
     "success": "成功",
@@ -183,6 +190,11 @@
     "bold": "太字",
     "italic": "斜体",
     "strike": "取り消し線",
+    "heading": "見出し",
+    "quote": "引用",
+    "bulletedList": "箇条書き",
+    "numberedList": "番号付きリスト",
+    "taskList": "タスクリスト",
     "code": "コード",
     "link": "リンク",
     "addLink": "リンクを追加",

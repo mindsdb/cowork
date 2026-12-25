@@ -25,6 +25,7 @@ function makeDeps(overrides: Partial<SignOutFlushDeps> = {}): SignOutFlushDeps {
   return {
     isServerRunning: () => true,
     isServerStarting: () => false,
+    serverRestartPending: () => false,
     stopServer: vi.fn(async () => {}),
     startServer: vi.fn(async () => {}),
     probeConfigReady: vi.fn(async () => false),
@@ -53,6 +54,20 @@ describe('startSignOutSidecarFlush', () => {
 
   it('flushes a sidecar that is still only starting', async () => {
     const deps = makeDeps({ isServerRunning: () => false, isServerStarting: () => true });
+
+    const outcome = await startSignOutSidecarFlush(deps);
+
+    expect(outcome.attempted).toBe(true);
+    expect(deps.stopServer).toHaveBeenCalledTimes(1);
+    expect(deps.startServer).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes a sidecar waiting for its automatic restart', async () => {
+    const deps = makeDeps({
+      isServerRunning: () => false,
+      isServerStarting: () => false,
+      serverRestartPending: () => true,
+    });
 
     const outcome = await startSignOutSidecarFlush(deps);
 

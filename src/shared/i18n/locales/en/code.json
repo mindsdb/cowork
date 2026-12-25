@@ -408,6 +408,7 @@
     "runsOnAnyComputer": "Runs on any computer"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} couldn’t open a pull request. Check that its GitHub token has Pull requests: write, then update it in Connect Apps and Data.",
     "title": "Connectors",
     "usedByRepository": " · Used by a repository",
     "reconnect": "Reconnect",
@@ -418,6 +419,16 @@
   "projectConnections": {
     "backToSettings": "Back to project settings",
     "backToTask": "Back to task"
+  },
+  "projectMerge": {
+    "saveRemovalsFirst": "Save your removals before adding another folder or repository.",
+    "repositories": "Repositories",
+    "addResources": "Add folder or repository",
+    "noFolder": "No folder selected",
+    "remove": "Remove Code setup",
+    "removeFailed": "Could not remove the Code setup.",
+    "removeDescription": "This clears repositories and Code settings. The project, chats, and folders stay in place. Remove its coding tasks first.",
+    "notice": "{count, plural, one {# Code project joined your Projects} other {# Code projects joined your Projects}}"
   },
   "projectActions": {
     "settings": "Project settings",
@@ -604,8 +615,10 @@
     "kind": {
       "instructions": "Instructions",
       "workflow": "Workflow",
-      "skill": "Skill"
+      "skill": "Skill",
+      "standard": "Standard"
     },
+    "factoryOnly": "Only Factory agents load it.",
     "unversioned": "Unversioned",
     "cancel": "Cancel",
     "close": "Close",
@@ -615,7 +628,7 @@
     "updateAvailable": "Update available",
     "addSource": {
       "title": "Add team source",
-      "subtitle": "Connect a Git repository containing skills, instructions, or workflows.",
+      "subtitle": "Connect a Git repository containing skills, standards, instructions, or workflows.",
       "repositoryLabel": "Repository or folder",
       "choose": "Choose",
       "nameLabel": "Name",
@@ -631,6 +644,7 @@
     "projects": {
       "title": "Choose projects",
       "subtitle": "Make this available to tasks in the selected Code Projects.",
+      "instructionsSubtitle": "Make this available to tasks in the selected Code Projects. Every Factory agent in them loads it too.",
       "folders": "{count, plural, one {# folder} other {# folders}}",
       "empty": "Create a Code Project before assigning team skills."
     },
@@ -646,7 +660,7 @@
     },
     "view": {
       "title": "Skills",
-      "subtitle": "Your workflows and your team’s engineering standards, ready for Code tasks.",
+      "subtitle": "Your workflows and your team’s skills, ready for Code tasks.",
       "addPersonal": "Add personal skill",
       "searchPlaceholder": "Search skills",
       "noMatch": "No skills match your search.",
@@ -1265,7 +1279,8 @@
       "medium": "Medium",
       "high": "High",
       "xhigh": "Xhigh",
-      "max": "Max"
+      "max": "Max",
+      "ultra": "Ultra"
     },
     "levelEffort": "{level} effort",
     "projectDefault": "Project default",
@@ -1342,6 +1357,7 @@
   },
   "api": {
     "serviceStartFailed": "The local Code service could not start.",
+    "serviceStopped": "You stopped the local backend. Click \"Start backend\" in Settings › Backend to bring it back up.",
     "requestFailed": "Coding request failed ({status})",
     "outdatedBackend": "This desktop build is connected to an older backend that does not support Code Mode. Restart the app with the matching cowork-server build."
   },
@@ -1650,6 +1666,7 @@
     },
     "grant": {
       "files": "Allow writes these files:",
+      "filesUnnamed": "Codex didn’t name the files it wants to change.",
       "change": {
         "add": "Create",
         "update": "Edit",

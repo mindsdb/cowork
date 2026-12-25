@@ -171,6 +171,13 @@
       "ask": "에이전트에게 작성 요청…"
     }
   },
+  "blocks": {
+    "title": "블록",
+    "checklist": "체크리스트",
+    "codeBlock": "코드 블록",
+    "placeholder": "입력하여 블록 필터링",
+    "footer": "↑↓ 선택 · ↵ 추가 · Esc 닫기. 오른쪽의 Markdown을 입력해도 같은 블록이 시작됩니다."
+  },
   "tone": {
     "info": "정보",
     "success": "성공",
@@ -183,6 +190,11 @@
     "bold": "굵게",
     "italic": "기울임꼴",
     "strike": "취소선",
+    "heading": "제목",
+    "quote": "인용",
+    "bulletedList": "글머리 기호 목록",
+    "numberedList": "번호 매기기 목록",
+    "taskList": "할 일 목록",
     "code": "코드",
     "link": "링크",
     "addLink": "링크 추가",

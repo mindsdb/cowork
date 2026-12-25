@@ -408,6 +408,7 @@
     "runsOnAnyComputer": "任意のコンピュータで実行"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} でプルリクエストを作成できませんでした。GitHub トークンにプルリクエストの書き込み権限があることを確認し、「アプリとデータを接続」でトークンを更新してください。",
     "title": "コネクタ",
     "usedByRepository": " · リポジトリで使用中",
     "reconnect": "再接続",
@@ -418,6 +419,16 @@
   "projectConnections": {
     "backToSettings": "プロジェクト設定に戻る",
     "backToTask": "タスクに戻る"
+  },
+  "projectMerge": {
+    "saveRemovalsFirst": "別のフォルダーやリポジトリを追加する前に、削除内容を保存してください。",
+    "repositories": "リポジトリ",
+    "addResources": "フォルダーまたはリポジトリを追加",
+    "noFolder": "フォルダー未選択",
+    "remove": "コード設定を削除",
+    "removeFailed": "Code の設定を削除できませんでした。",
+    "removeDescription": "リポジトリとコード設定を削除します。プロジェクト、チャット、フォルダーは保持されます。先にこのプロジェクトのコードタスクを削除してください。",
+    "notice": "{count, plural, other {# 件のコードプロジェクトが「プロジェクト」に追加されました}}"
   },
   "projectActions": {
     "settings": "プロジェクト設定",
@@ -604,8 +615,10 @@
     "kind": {
       "instructions": "指示",
       "workflow": "ワークフロー",
-      "skill": "スキル"
+      "skill": "スキル",
+      "standard": "標準"
     },
+    "factoryOnly": "Factory のエージェントだけが読み込みます。",
     "unversioned": "バージョンなし",
     "cancel": "キャンセル",
     "close": "閉じる",
@@ -615,7 +628,7 @@
     "updateAvailable": "アップデートがあります",
     "addSource": {
       "title": "チームのソースを追加",
-      "subtitle": "スキル、指示、ワークフローを含むGitリポジトリを接続します。",
+      "subtitle": "スキル、標準、指示、ワークフローを含むGitリポジトリを接続します。",
       "repositoryLabel": "リポジトリまたはフォルダ",
       "choose": "選択",
       "nameLabel": "名前",
@@ -631,6 +644,7 @@
     "projects": {
       "title": "プロジェクトを選択",
       "subtitle": "選択したコードプロジェクトのタスクで利用できるようにします。",
+      "instructionsSubtitle": "選択したコードプロジェクトのタスクで利用できるようにします。それらのプロジェクトの Factory のエージェントもすべて読み込みます。",
       "folders": "{count, plural, other {#個のフォルダ}}",
       "empty": "チームのスキルを割り当てるには、先にコードプロジェクトを作成してください。"
     },
@@ -646,7 +660,7 @@
     },
     "view": {
       "title": "スキル",
-      "subtitle": "あなたのワークフローとチームのエンジニアリング標準を、コードタスクですぐに使えます。",
+      "subtitle": "あなたのワークフローとチームのスキルを、コードタスクですぐに使えます。",
       "addPersonal": "個人スキルを追加",
       "searchPlaceholder": "スキルを検索",
       "noMatch": "検索に一致するスキルはありません。",
@@ -1265,7 +1279,8 @@
       "medium": "中",
       "high": "高",
       "xhigh": "超高",
-      "max": "最大"
+      "max": "最大",
+      "ultra": "ウルトラ"
     },
     "levelEffort": "推論レベル：{level}",
     "projectDefault": "プロジェクトのデフォルト",
@@ -1342,6 +1357,7 @@
   },
   "api": {
     "serviceStartFailed": "ローカルのCodeサービスを起動できませんでした。",
+    "serviceStopped": "ローカルのバックエンドを停止しました。再開するには、設定 › バックエンドで「バックエンドを起動」をクリックしてください。",
     "requestFailed": "コーディングのリクエストに失敗しました（{status}）",
     "outdatedBackend": "このデスクトップビルドは、コードモードに対応していない古いバックエンドに接続されています。対応するcowork-serverビルドでアプリを再起動してください。"
   },
@@ -1650,6 +1666,7 @@
     },
     "grant": {
       "files": "許可すると、次のファイルに書き込みます:",
+      "filesUnnamed": "Codex は、変更したいファイルの名前を示していません。",
       "change": {
         "add": "作成",
         "update": "編集",

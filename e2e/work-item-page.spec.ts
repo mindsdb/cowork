@@ -1,0 +1,903 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+/*
+ * The work item page's layout, measured in a real browser on the boards'
+ * scenes (visual-fixtures/factory-work-item-scenes.ts).
+ *
+ * ENG-5776's wi- scenes, at 11:02 AM on Tue 1 Dec 2026: the page opens on
+ * Overview with the session window's terminal on the left and the work
+ * item's document on the right, the stage row keeps one box on every tab,
+ * Terminal and Chat share one window, the question shows in the stage row
+ * and nothing of Cowork's draws over the terminal, scrolling the document
+ * leaves the terminal be, a line typed into the document saves itself, and
+ * a narrow page is one column with the window at least 8 rows tall.
+ *
+ * The findings scene, at 4:41:30 PM on Tue 1 Dec 2026: the cards in columns
+ * of at least 360px under Overview's document, the agents' rows, one column
+ * under 900px of page in the page's own order, what waits on you once
+ * nothing waits, and the Details tab's Description in Read and Edit.
+ * Each clock is in the page's time zone (the config's).
+ */
+
+const BOARD_TIME = new Date('2026-12-01T16:41:30-05:00');
+/* How long after the last change the in-place document saves itself, as
+   LibraryPage.tsx's IN_PLACE_IDLE_MS. */
+const IN_PLACE_IDLE_MS = 1_500;
+const WI_TIME = new Date('2026-12-01T11:02:00-05:00');
+
+/* The parts of the page, in the order a narrow page draws them: the session
+   window, then the side with the document, the agents, the cards and Details. */
+const PARTS = ['.factory-wi-session__window', '.factory-wi__doc', '.factory-wi-agents', '.factory-wi__cards', '.factory-wi__details'];
+
+/* The tabs, in their order. */
+const TABS = ['Overview', 'Terminal', 'Chat', 'Details', 'Activity', 'Messages'];
+
+/* A cold server compiles the page's modules on the first load, which the
+   fixture imports only once its language loads, so the load event comes
+   before them. One load here, with time for that, lets each test measure a
+   warm page. */
+test.beforeAll(async ({ browser }, testInfo) => {
+  testInfo.setTimeout(180_000);
+  const page = await browser.newPage({ baseURL: testInfo.project.use.baseURL });
+  await page.goto('/?scene=findings');
+  await expect(page.locator('.factory-wi-agent')).toHaveCount(5, { timeout: 170_000 });
+  await page.goto('/?scene=wi-asks');
+  await expect(page.locator('.xterm-rows')).toContainText('●', { timeout: 60_000 });
+  await page.close();
+});
+
+async function open(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.clock.setFixedTime(BOARD_TIME);
+  await page.goto('/?scene=findings');
+  await expect(page.locator('.factory-wi-agent')).toHaveCount(5, { timeout: 20_000 });
+  await expect(page.locator('.factory-wi').getByRole('group', { name: 'Findings', exact: true })).toBeVisible();
+  await expect(page.locator('.factory-wi__doc')).toContainText('Story');
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/* The findings scene on its Details tab, whose Description is a card. */
+async function openDetails(page: Page, width: number, height: number) {
+  await open(page, width, height);
+  await page.getByRole('tab', { name: 'Details', exact: true }).click();
+  await expect(page.locator('.factory-wi-description').getByRole('heading', { name: 'Story' })).toBeVisible();
+}
+
+/* A wi- scene on Overview, once its terminal draws, or its chat for a stage
+   with no terminal. */
+async function openScene(page: Page, scene: string, width = 1440, height = 960) {
+  await page.setViewportSize({ width, height });
+  await page.clock.setFixedTime(WI_TIME);
+  await page.goto('/?scene=' + scene);
+  await expect(page.locator('.factory-stage-row')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.factory-wi__doc')).toContainText('Change log');
+  if (scene !== 'wi-no-terminal') await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
+  await page.evaluate(() => document.fonts.ready);
+}
+
+async function showTab(page: Page, name: string) {
+  const tab = page.getByRole('tab', { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+async function box(locator: Locator) {
+  const rect = await locator.boundingBox();
+  if (!rect) throw new Error('The part has no box.');
+  return rect;
+}
+
+/* The page's fixed parts: the title row, the chips, the tabs, the stage
+   row, and the session window's info line. */
+async function fixedBoxes(page: Page) {
+  return {
+    title: await box(page.locator('.factory-wi-title')),
+    chips: await box(page.locator('.factory-wi-chips')),
+    tabs: await box(page.locator('.factory-wi').getByRole('tablist')),
+    stage: await box(page.getByRole('region', { name: 'Stage', exact: true })),
+    info: await box(page.locator('.factory-wi-session > .factory-agent__line')),
+  };
+}
+
+/* The Description's caption, "Shared · Edit · History", under its text or
+   its editor, and the section above it. */
+async function captionGap(page: Page): Promise<number> {
+  const description = page.locator('.factory-wi-description');
+  const section = await box(description.locator('section[tabindex="-1"]'));
+  const caption = await box(description.locator('.factory-panel-card__body')
+    .getByRole('button', { name: /^(click to edit|Done)$/ }).locator('..'));
+  return caption.y - (section.y + section.height);
+}
+
+/* The color a theme token resolves to on this page. */
+async function tokenColor(page: Page, token: string): Promise<string> {
+  return page.evaluate(name => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${name})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, token);
+}
+
+/* Every element that draws over the terminal's screen but is no part of the
+   terminal: each visible box that meets the xterm screen's, other than the
+   terminal's own container, what it holds and what holds it, the page's
+   background canvas, and an open popover's press layer, the transparent
+   full-window layer that only closes the popover. */
+async function overTerminal(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const terminal = document.querySelector('.factory-wi-session__terminal');
+    const screen = terminal?.querySelector('.xterm-screen')?.getBoundingClientRect();
+    if (!terminal || !screen || screen.width === 0) throw new Error('The terminal draws no screen.');
+    const pressLayer = (node: Element) => {
+      const style = getComputedStyle(node);
+      return style.position === 'fixed' && node.children.length === 0 && node.getBoundingClientRect().width === window.innerWidth
+        && node.getBoundingClientRect().height === window.innerHeight;
+    };
+    return [...document.body.querySelectorAll('*')].filter(node => {
+      if (terminal.contains(node) || node.contains(terminal) || node.id === 'gravity-field-bg' || pressLayer(node)) return false;
+      if (!node.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+      const rect = node.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
+      return rect.left < screen.right && rect.right > screen.left && rect.top < screen.bottom && rect.bottom > screen.top;
+    }).map(node => `${node.tagName.toLowerCase()}.${[...node.classList].join('.')}`);
+  });
+}
+
+function meets(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+test('opens on Overview with the terminal on the left and the document on the right, side by side, at 1,440 by 960', async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const terminal = page.locator('.factory-wi-session__terminal');
+  const doc = page.locator('.factory-wi__doc');
+  await expect(terminal).toBeInViewport();
+  await expect(doc).toBeInViewport();
+  const left = await box(page.locator('.factory-wi-session__window'));
+  const right = await box(doc);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+  expect(meets(left, right)).toBe(false);
+  /* Both start under the stage row and show inside the window. */
+  const stage = await box(page.getByRole('region', { name: 'Stage', exact: true }));
+  expect(left.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+  expect(right.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+  expect(left.y + left.height).toBeLessThanOrEqual(960);
+});
+
+test('keeps the stage row in one box on every tab', async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  const first = await box(stage);
+  for (const name of [...TABS.slice(1), TABS[0]]) {
+    await showTab(page, name);
+    expect(await box(stage), name).toEqual(first);
+  }
+});
+
+test('draws Terminal and Chat in one window box, and only what the box shows changes', async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  await showTab(page, 'Terminal');
+  const window = page.locator('.factory-wi-session__window');
+  await expect(page.locator('.factory-wi-session__terminal')).toBeVisible();
+  await expect(page.locator('.factory-wi-session__chat')).toBeHidden();
+  const terminal = { window: await box(window), fixed: await fixedBoxes(page) };
+  /* A mark on this terminal's node, which a new terminal wouldn't carry. */
+  await page.locator('.factory-wi-session__terminal .xterm').evaluate(node => node.setAttribute('data-stamp', 'before-chat'));
+  await showTab(page, 'Chat');
+  await expect(page.locator('.factory-wi-session__chat')).toBeVisible();
+  await expect(page.locator('.factory-wi-session__terminal')).toBeHidden();
+  await expect(page.locator('.factory-wi-session__chat')).toContainText('The fix holds');
+  expect(await box(window)).toEqual(terminal.window);
+  expect(await fixedBoxes(page)).toEqual(terminal.fixed);
+  /* Back on Terminal, the same terminal shows again, not a new one. */
+  await showTab(page, 'Terminal');
+  await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
+  await expect(page.locator('.factory-wi-session__terminal .xterm[data-stamp="before-chat"]')).toHaveCount(1);
+  expect(await box(window)).toEqual(terminal.window);
+});
+
+/* The window box's fill per view and theme: in Normal Dark the Chat box is
+   the boards' #0B1220 (WI-A6-Chat's `.chv`) and the Terminal keeps its
+   screen's #05080F; another dark style's Chat box differs from its
+   Terminal too; in light both stay --surface. The chat's sticky step heads
+   take the Chat box's fill, so a scrolled step head reads as the box. */
+test('fills the Chat box apart from the Terminal in Dark, and leaves light on --surface', async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  const window = page.locator('.factory-wi-session__window');
+  const fill = () => window.evaluate(node => getComputedStyle(node).backgroundColor);
+  const stepHead = () => page.locator('.factory-chat__step-head').first().evaluate(node => getComputedStyle(node).backgroundColor);
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(value => { document.body.dataset.theme = value; }, theme);
+    const surface = await tokenColor(page, '--surface');
+    await showTab(page, 'Terminal');
+    expect(await fill(), theme + ' Terminal').toBe(theme === 'dark' ? 'rgb(5, 8, 15)' : surface);
+    await showTab(page, 'Chat');
+    await expect(page.locator('.factory-chat__step-head').first()).toBeVisible();
+    expect(await fill(), theme + ' Chat').toBe(theme === 'dark' ? 'rgb(11, 18, 32)' : surface);
+    expect(await stepHead(), theme + ' step head').toBe(await fill());
+  }
+  await page.evaluate(() => { document.body.dataset.theme = 'dark'; document.body.dataset.skin = '8bit'; });
+  await showTab(page, 'Terminal');
+  const terminal = await fill();
+  await showTab(page, 'Chat');
+  expect(await fill(), '8-bit dark Chat').not.toBe(terminal);
+  expect(await stepHead(), '8-bit dark step head').toBe(await fill());
+});
+
+/* The answers open under Answer only on its click, as the board draws them,
+   and may cover the terminal's top while open; nothing of Cowork's draws in
+   the terminal, or over it once they close. */
+test("shows Build's question in the stage row with Answer, and draws nothing of Cowork's over the terminal unasked", async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage.locator('.factory-stage-row__words')).toHaveText(/^Build asks:\s*Retry the login test 3 or 5 times in CI\?$/);
+  const answer = stage.getByRole('button', { name: 'Answer', exact: true });
+  await expect(answer).toBeVisible();
+  await expect(page.locator('.factory-wi-session__terminal')).not.toContainText('Answer');
+  for (const name of ['Overview', 'Terminal']) {
+    await showTab(page, name);
+    expect(await overTerminal(page), name).toEqual([]);
+    await answer.click();
+    const popup = page.getByRole('dialog', { name: 'What Build asks' });
+    await expect(popup).toBeVisible();
+    await expect(popup).toContainText('Retry the login test 3 or 5 times in CI?');
+    expect(await page.locator('.factory-wi-session__terminal').evaluate((terminal, card) => terminal.contains(card),
+      await popup.elementHandle()), `${name}: the answers sit in the terminal`).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+    expect(await overTerminal(page), `${name}, closed`).toEqual([]);
+  }
+  /* The check finds a part that does draw over the terminal. */
+  await page.evaluate(() => {
+    const screen = document.querySelector('.factory-wi-session__terminal .xterm-screen')!.getBoundingClientRect();
+    const probe = Object.assign(document.createElement('div'), { className: 'probe' });
+    Object.assign(probe.style, { position: 'fixed', left: screen.left + 20 + 'px', top: screen.top + 20 + 'px', width: '40px', height: '20px' });
+    document.body.append(probe);
+  });
+  expect(await overTerminal(page)).toEqual(['div.probe']);
+});
+
+/* What the wheel scrolled: the side, or the document's editor. */
+async function docScrolls(page: Page) {
+  return {
+    side: await page.locator('.factory-wi__side').evaluate(node => node.scrollTop),
+    editor: await page.locator('.factory-wi__doc .cm-scroller').evaluate(node => node.scrollTop),
+  };
+}
+
+test("leaves the terminal's box and its scroll where they were while the wheel scrolls the document", async ({ page }) => {
+  await openScene(page, 'wi-asks', 1440, 700);
+  const window = page.locator('.factory-wi-session__window');
+  const viewport = page.locator('.factory-wi-session__terminal .xterm-viewport');
+  /* The terminal has scrollback to move, so a scroll it took would show. */
+  const room = await viewport.evaluate(node => [node.scrollHeight, node.clientHeight]);
+  expect(room[0], "the terminal's scroll height over its own height " + room[1]).toBeGreaterThan(room[1]);
+  const before = { window: await box(window), scroll: await viewport.evaluate(node => node.scrollTop) };
+  const doc = await box(page.locator('.factory-wi__doc'));
+  await page.mouse.move(doc.x + doc.width / 2, Math.min(doc.y + 200, 650));
+  await page.mouse.wheel(0, 400);
+  await expect.poll(async () => Object.values(await docScrolls(page)).some(top => top > 0)).toBe(true);
+  expect(await box(window)).toEqual(before.window);
+  expect(await viewport.evaluate(node => node.scrollTop)).toBe(before.scroll);
+});
+
+test('draws the whole document in the side, which scrolls it and the cards under it as one', async ({ page }) => {
+  await openScene(page, 'wi-asks', 1440, 700);
+  const side = page.locator('.factory-wi__side');
+  await expect(side).toHaveCSS('overflow-y', 'auto');
+  await expect(side).toHaveCSS('overscroll-behavior-y', 'contain');
+  /* The document's end, its Findings, shows in the side's flow, not behind
+     a scroll of the editor's own. */
+  const editor = await page.locator('.factory-wi__doc .cm-scroller').evaluate(node => [node.scrollHeight, node.clientHeight]);
+  expect(editor[0], "the document editor's scroll height over its own height " + editor[1]).toBeLessThanOrEqual(editor[1]);
+  const doc = await box(page.locator('.factory-wi__doc'));
+  await page.mouse.move(doc.x + doc.width / 2, Math.min(doc.y + 200, 650));
+  await page.mouse.wheel(0, 400);
+  await expect.poll(async () => (await docScrolls(page)).side).toBeGreaterThan(0);
+});
+
+test('saves a line typed into the document once, after a short pause, with no Edit', async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  const doc = page.locator('.factory-wi__doc');
+  await expect(doc.getByRole('button', { name: /^(Edit|Done|click to edit)$/ })).toHaveCount(0);
+  const editor = doc.getByRole('textbox', { name: 'Markdown' });
+  await expect(editor).toBeVisible();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\nA line typed on Overview.');
+  const saves = () => page.evaluate(() => (window as unknown as { fixtureSaves: { body_markdown: string }[] }).fixtureSaves);
+  await expect.poll(async () => (await saves()).length, { timeout: 5_000 }).toBe(1);
+  /* Nothing more saves once nothing more is typed, a pause and more later. */
+  await page.waitForTimeout(IN_PLACE_IDLE_MS + 500);
+  const saved = await saves();
+  expect(saved).toHaveLength(1);
+  expect(saved[0].body_markdown).toContain('A line typed on Overview.');
+  expect(saved[0].body_markdown).toContain('## Change log');
+});
+
+test('draws one column under 900px of page, with the session window at least 8 rows tall', async ({ page }) => {
+  await openScene(page, 'wi-asks', 1000, 900);
+  expect((await box(page.locator('.factory-wi'))).width).toBeLessThan(900);
+  await expect(page.locator('.factory-wi__body')).toHaveCSS('flex-direction', 'column');
+  const window = await box(page.locator('.factory-wi-session__window'));
+  const doc = await box(page.locator('.factory-wi__doc'));
+  expect(doc.y).toBeGreaterThanOrEqual(window.y + window.height);
+  /* 8 rows of 21px, the terminal's 14px padding and its border. */
+  expect(window.height).toBeGreaterThanOrEqual(8 * 21 + 2 * 14 + 2);
+  expect(await page.locator('.factory-wi-session__terminal .xterm-rows > div').count()).toBeGreaterThanOrEqual(8);
+});
+
+/* WI-A5-HandOff: Plan's sign-off ends the stage line with its buttons,
+   "Revise plan, Claude · Opus 5.5 · High ▾ | Start build ⌘↵, ⋯", 12px from
+   the row's right edge, with no Details and nothing under the line. ⋯ holds
+   Stop here. The buttons sit 6px apart, the seam between the pill and Start
+   build is the accent at 45% in Dark, and ⌘↵ is in the button's own font at
+   500 and 85%. */
+const HANDOFF_BUTTONS = ['Revise plan', /’s picks: /, /^Start build/, 'More actions'] as const;
+
+/* The accent, #5ACBDA, at `alpha`, as Chromium gives a color-mix() back. */
+const accentAt = (alpha: number) => new RegExp(`^(color\\(srgb 0\\.352941 0\\.79607[89] 0\\.854902 / ${alpha}\\)|rgba\\(90, 203, 218, ${alpha}\\))$`);
+
+async function handOffParts(stage: Locator) {
+  const parts = [];
+  for (const name of HANDOFF_BUTTONS) parts.push(await box(stage.getByRole('button', { name })));
+  return parts;
+}
+
+test("ends the stage line with the sign-off's buttons, and draws nothing under the line", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage).toHaveAttribute('data-mode', 'handoff');
+  await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Plan');
+  const row = await box(stage);
+  const line = await box(stage.locator('.factory-stage-row__line'));
+  expect(line.height).toBe(48);
+  expect(row.height).toBeLessThanOrEqual(line.height + 1);
+  await expect(stage.locator('.factory-ask-row')).toHaveCount(0);
+  await expect(stage.getByRole('button', { name: /^Details/ })).toHaveCount(0);
+  const [revise, picks, start, more] = await handOffParts(stage);
+  for (const part of [revise, picks, start, more]) expect(part.y + part.height / 2).toBeCloseTo(line.y + line.height / 2, 0);
+  expect(picks.x - (revise.x + revise.width)).toBeCloseTo(6, 0);
+  expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
+  expect(more.x - (start.x + start.width)).toBeCloseTo(6, 0);
+  expect(row.x + row.width - (more.x + more.width)).toBeCloseTo(12, 0);
+  const startButton = stage.getByRole('button', { name: /^Start build/ });
+  await expect(startButton).toHaveCSS('border-left-color', accentAt(0.45));
+  await expect(startButton).toHaveCSS('border-top-color', 'rgb(90, 203, 218)');
+  const key = startButton.locator('kbd');
+  expect(await key.evaluate(node => getComputedStyle(node).fontFamily)).toBe(await startButton.evaluate(node => getComputedStyle(node).fontFamily));
+  await expect(key).toHaveCSS('font-weight', '500');
+  await expect(key).toHaveCSS('opacity', '0.85');
+  await expect(key).toHaveCSS('font-size', '11px');
+  /* The seam holds under the pointer too. */
+  await startButton.hover();
+  await expect(startButton).toHaveCSS('border-left-color', accentAt(0.45));
+});
+
+test('opens the Design stop in Plan while its stage hand-off stays ahead', async ({ page }) => {
+  await openScene(page, 'wi-design-stop');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage.locator('.factory-stage-row__words')).toHaveText('Plan·Design·Needs you');
+  await stage.getByRole('button', { name: 'Answer', exact: true }).click();
+  const card = page.getByRole('dialog', { name: 'What Plan asks' });
+  await expect(card).toContainText('Which design should Build follow?');
+  await expect(card.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
+  await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveCount(0);
+  await expect(stage.getByRole('button', { name: /^\d+ steps, / })).toHaveCount(0);
+});
+
+test("keeps a long step list one click away while Plan waits at its stop", async ({ page }) => {
+  await openScene(page, 'wi-long-steps');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await stage.getByRole('button', { name: /^\d+ steps, Plan’s steps$/ }).click();
+  const list = page.getByRole('dialog', { name: 'Plan’s steps' });
+  await expect(list.getByText('Sign-off', { exact: true })).toBeVisible();
+});
+
+/* WI-A5-HandOff's picks panel: the open pill takes a 16% accent fill with
+   the ink's words, the picked harness keeps its fill, and each harness row
+   is 52px tall, with its sign-in state under its name. */
+test("opens Build's picks from the line's pill, with the picked harness filled and 52px rows", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  const pill = page.getByRole('button', { name: /’s picks: / });
+  await pill.click();
+  const panel = page.getByRole('dialog', { name: 'Build’s picks' });
+  await expect(panel).toBeVisible();
+  await expect(pill).toHaveCSS('background-color', accentAt(0.16));
+  await expect(pill).toHaveCSS('color', 'rgb(242, 246, 255)');
+  const radios = panel.getByRole('radiogroup', { name: 'Who runs Build' }).getByRole('radio');
+  await expect(radios).toHaveCount(5);
+  for (const radio of await radios.all()) expect((await box(radio)).height).toBeCloseTo(52, 0);
+  const picked = panel.getByRole('radio', { checked: true });
+  await expect(picked).toHaveCount(1);
+  await page.mouse.move(0, 0);
+  /* --ghost-hover: the ink, #F2F6FF, at 8%. */
+  await expect(picked).toHaveCSS('background-color', /^(color\(srgb 0\.94902 0\.964706 1 \/ 0\.08\)|rgba\(242, 246, 255, 0\.08\))$/);
+  await expect(panel.getByRole('radio', { checked: false }).first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+test("opens the sign-off's Details from the line's Sign-off step", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  await page.getByRole('button', { name: 'Sign-off needs you. Open the sign-off’s details.' }).click();
+  const details = page.getByRole('dialog', { name: /Sign-off/ });
+  await expect(details).toBeVisible();
+  await expect(details.getByRole('button', { name: /^Start build/ })).toBeVisible();
+});
+
+/* WI-Pick-A-Revise: Revise plan opens its note in a 380px popover 8px under
+   it, right edges in line, and the line keeps its buttons meanwhile. */
+test("opens Revise plan's note in a 380px popover under it from its left edge, and keeps the line's buttons", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  const revise = stage.getByRole('button', { name: 'Revise plan' });
+  await revise.click();
+  const popover = page.getByRole('dialog', { name: 'Note for Plan' });
+  await expect(popover).toBeVisible();
+  const [trigger, panel] = [await box(revise), await box(popover)];
+  expect(panel.width).toBeCloseTo(380, 0);
+  expect(panel.x).toBeCloseTo(trigger.x, 0);
+  expect(Math.abs(panel.y - (trigger.y + trigger.height + 8))).toBeLessThanOrEqual(1);
+  const note = popover.getByRole('textbox', { name: 'Note for Plan' });
+  await expect(note).toBeFocused();
+  await expect(note).toHaveAttribute('placeholder', 'What should Plan change?');
+  expect((await box(note)).height).toBeCloseTo(110, 0);
+  await expect(note).toHaveCSS('padding', '7px 10px');
+  await expect(note).toHaveCSS('font-size', '13px');
+  await expect(note).toHaveCSS('resize', 'none');
+  const label = popover.getByText('Note for Plan', { exact: true });
+  await expect(label).toHaveCSS('font-size', '11.5px');
+  await expect(label).toHaveCSS('font-weight', '600');
+  await expect(label).toHaveCSS('color', 'rgb(138, 151, 174)');
+  await expect(popover.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+  for (const name of HANDOFF_BUTTONS) await expect(stage.getByRole('button', { name })).toBeVisible();
+  await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveClass(/\bprimary\b/);
+  await note.fill('Name the audience.');
+  await expect(popover.getByRole('button', { name: 'Revise plan' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(popover).toBeHidden();
+  await revise.click();
+  await expect(page.getByRole('dialog', { name: 'Note for Plan' }).getByRole('textbox')).toHaveValue('Name the audience.');
+});
+
+/* Under 900px of page, the buttons take one line under the stage and its
+   steps, at the line's end, inside the row. Nothing overlaps, and Start
+   build is whole. */
+for (const width of [1000, 760]) {
+  test(`keeps the hand-off's buttons inside the row and whole in a ${width}px window`, async ({ page }) => {
+    await openScene(page, 'wi-handoff', width, 900);
+    expect((await box(page.locator('.factory-wi'))).width).toBeLessThan(900);
+    const stage = page.getByRole('region', { name: 'Stage', exact: true });
+    const row = await box(stage);
+    const steps = await box(stage.getByRole('list', { name: 'Plan’s steps' }));
+    const parts = await handOffParts(stage);
+    for (const [index, part] of parts.entries()) {
+      expect.soft(part.x, String(HANDOFF_BUTTONS[index])).toBeGreaterThanOrEqual(row.x);
+      expect.soft(part.x + part.width, String(HANDOFF_BUTTONS[index])).toBeLessThanOrEqual(row.x + row.width);
+      expect.soft(part.y, String(HANDOFF_BUTTONS[index])).toBeGreaterThanOrEqual(steps.y + steps.height);
+    }
+    for (const [index, a] of parts.entries()) for (const [other, b] of parts.entries()) {
+      if (other <= index) continue;
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      expect.soft(apart, `${String(HANDOFF_BUTTONS[index])} and ${String(HANDOFF_BUTTONS[other])}`).toBe(true);
+    }
+    for (const part of parts) expect.soft([part.y, part.height]).toEqual([parts[0].y, 28]);
+    const more = parts[3];
+    expect(row.x + row.width - (more.x + more.width)).toBeCloseTo(12, 0);
+    expect(await stage.getByRole('button', { name: /^Start build/ }).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
+}
+
+/* WI-A5-HandOff-Long: Build's sign-off leads to Review. Build's done steps
+   fold into one chip with the last one's time, which opens their list with
+   each step's time. At the board's 1440 px the line holds the steps and the
+   buttons in one row; where it has no room, the buttons wrap under the
+   steps, whole and inside the row, rather than covering a step. */
+test("folds Build's done steps into one chip, and wraps the buttons under them where the line has no room", async ({ page }) => {
+  await openScene(page, 'wi-handoff-long');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Build');
+  for (const name of ['Revise build', /’s picks: /, /^Start review/, 'More actions']) await expect(stage.getByRole('button', { name })).toBeVisible();
+  expect((await box(stage.locator('.factory-stage-row__line'))).height).toBe(48);
+  const fold = stage.getByRole('button', { name: '7 steps done' });
+  await expect(fold.locator('svg').first()).toHaveCSS('color', 'rgb(90, 203, 218)');
+  await expect(fold.locator('.factory-stage-row__done-at')).toHaveCSS('font-size', '12px');
+  await fold.click();
+  const list = page.getByRole('dialog', { name: 'Build’s steps' });
+  await expect(list).toBeVisible();
+  const first = list.getByRole('listitem').first();
+  await expect(first).toHaveCSS('color', 'rgb(199, 210, 229)');
+  await expect(first.locator('svg')).toHaveCSS('color', 'rgb(90, 203, 218)');
+  await expect(first.locator('.factory-stage-row__done-at')).toHaveCSS('font-size', '12px');
+  await expect(list.getByRole('list')).toHaveCSS('row-gap', '2px');
+  await expect(list.getByRole('listitem')).toHaveText([
+    /^Build plan\s*10:18\sAM$/, /^Write tests\s*10:24\sAM$/, /^Code\s*10:38\sAM$/, /^Lint\s*10:40\sAM$/,
+    /^Run tests\s*10:46\sAM$/, /^Self-review\s*10:52\sAM$/, /^Docs\s*10:55\sAM$/,
+  ]);
+  await page.keyboard.press('Escape');
+  // 1000 leaves the page 721px beside the side bar, a width where the line has no room for the buttons.
+  await page.setViewportSize({ width: 1000, height: 900 });
+  const row = await box(stage);
+  const steps = await box(stage.getByRole('list', { name: 'Build’s steps' }));
+  for (const name of ['Revise build', /^Start review/, 'More actions']) {
+    const part = await box(stage.getByRole('button', { name }));
+    expect.soft(part.x).toBeGreaterThanOrEqual(row.x);
+    expect.soft(part.x + part.width).toBeLessThanOrEqual(row.x + row.width);
+    expect.soft(part.y, String(name)).toBeGreaterThanOrEqual(steps.y + steps.height);
+  }
+});
+
+/* The hand-off's buttons keep the line, whole, in every language. */
+for (const language of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
+  test(`keeps the hand-off's buttons whole and inside the row in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await openScene(page, 'wi-handoff');
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    const stage = page.locator('.factory-stage-row');
+    const row = await box(stage);
+    const end = stage.locator('.factory-ask-line__controls');
+    const buttons = end.getByRole('button');
+    await expect(buttons).toHaveCount(4);
+    for (const button of await buttons.all()) {
+      const part = await box(button);
+      expect.soft(part.x).toBeGreaterThanOrEqual(row.x);
+      expect.soft(part.x + part.width).toBeLessThanOrEqual(row.x + row.width);
+    }
+    const primary = end.locator('.btn.primary');
+    expect(await primary.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
+}
+
+/* With no session, the Start card or the Draft's frame takes the session
+   window's place, and its column scrolls it, so its Start stays in reach;
+   under 900px the column is as tall as what it holds. */
+test("scrolls a draft's frame in the session window's place, and keeps no session's room under 900px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.clock.setFixedTime(BOARD_TIME);
+  await page.goto('/?scene=draft');
+  const column = page.locator('.factory-wi__session');
+  const start = column.getByRole('button', { name: /^Start/ }).first();
+  await expect(start).toBeAttached({ timeout: 20_000 });
+  await expect(column).toHaveCSS('overflow-y', 'auto');
+  await start.scrollIntoViewIfNeeded();
+  await expect(start).toBeInViewport();
+
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await expect(page.locator('.factory-wi__body')).toHaveCSS('flex-direction', 'column');
+  const held = await column.evaluate(node => {
+    const style = getComputedStyle(node);
+    const children = [...node.children].reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0);
+    return { height: node.getBoundingClientRect().height, content: children + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.rowGap || '0') * Math.max(0, node.children.length - 1) };
+  });
+  expect(held.height).toBeCloseTo(held.content, 0);
+  expect(held.height).toBeLessThan(Math.min(640, 0.7 * 1000));
+});
+
+test('flows the cards into columns of at least 360px: one at 1,440, two at 1,920', async ({ page }) => {
+  await open(page, 1440, 1610);
+  const cards = page.locator('.factory-wi__cards');
+  await expect(cards).toHaveCSS('column-width', '360px');
+  await expect(cards).toHaveCSS('column-count', '4');
+  const lefts = async () => new Set(await cards.locator(':scope > *').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().left))));
+  expect((await lefts()).size).toBe(1);
+  await open(page, 1920, 1200);
+  expect((await lefts()).size).toBe(2);
+  const widths = await cards.locator(':scope > *').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+  for (const width of widths) expect(width).toBeGreaterThanOrEqual(360);
+});
+
+test("hides what waits on you once nothing waits, and starts the agents 18px under the document's rule", async ({ page }) => {
+  await open(page, 1440, 1610);
+  /* The host always draws the box's wrappers, and with nothing waiting each
+     one is empty. */
+  const waits = page.locator('.factory-wi__waits');
+  await waits.locator(':scope > *').evaluateAll(nodes => nodes.forEach(node => node.replaceChildren()));
+  await expect(waits).toHaveCSS('display', 'none');
+  const rest = await box(page.locator('.factory-wi__rest'));
+  const agents = await box(page.locator('.factory-wi').getByRole('region', { name: 'Agents', exact: true }));
+  expect(agents.y - rest.y).toBeCloseTo(18 + 1, 0);
+});
+
+test("draws each agent's row with no empty context, and its state 168px wide before the time", async ({ page }) => {
+  await open(page, 1920, 1200);
+  const contexts = await page.locator('.factory-wi-agent .factory-row__context').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).display));
+  expect(contexts).toEqual(Array(5).fill('none'));
+  const row = page.locator('.factory-wi-agent').filter({ hasText: 'Review' });
+  const state = await box(row.locator('.factory-wi-agent__state'));
+  const time = await box(row.locator('.factory-row__time'));
+  /* The state's 168px, a 10px gap and every row's 112px time column. */
+  expect(state.width).toBeCloseTo(168, 0);
+  expect(time.x + time.width - state.x).toBeCloseTo(290, 0);
+  await expect(row.locator('.factory-wi-agent__state')).toHaveText('Needs you');
+  /* A sign-off today shows whole, as every Factory date reads it. */
+  await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Signed off today, \d/);
+  const cut = await page.locator('.factory-wi-agent__state').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
+  expect(cut).toEqual([]);
+  /* So does the widest, at the longest clock. */
+  const widest = await page.locator('.factory-wi-agent__state[data-state="signed_off"]').evaluate(node => {
+    node.textContent = 'Signed off today, 12:59 PM';
+    return [node.scrollWidth, node.clientWidth];
+  });
+  expect(widest[0]).toBeLessThanOrEqual(widest[1]);
+  /* The chips follow the name after one gap. */
+  const name = await box(row.locator('.factory-row__name'));
+  const chips = await box(row.locator('.factory-row__chips'));
+  expect(chips.x).toBeGreaterThan(name.x);
+});
+
+/* Plan, Build and Review with all four chips (&chips=full), measured with the
+   agents' list at a set width: the window sets it in the app, and a split or
+   the rail moves it. */
+async function openFullChips(page: Page, language = 'en') {
+  await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await page.clock.setFixedTime(BOARD_TIME);
+  await page.goto('/?scene=findings&chips=full');
+  await expect(page.locator('html')).toHaveAttribute('lang', language);
+  await expect(page.locator('.factory-wi-agent:has(.factory-row__chips > :nth-child(4))')).toHaveCount(3, { timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+interface AgentRowBox {
+  name: string;
+  /* The name shows with no ellipsis. */
+  whole: boolean;
+  chips: number;
+  height: number;
+  /* The chips start under the name, not beside it. */
+  chipsUnder: boolean;
+  /* From the name's left edge to the chips'. */
+  chipsIndent: number;
+  /* From the last chip's right edge to the row's 22px padding. */
+  chipsRoom: number;
+  /* From the state's left edge to the row's padding. */
+  stateToEnd: number;
+  /* How far the name's, the state's and the time's centers sit apart. */
+  centersApart: number;
+}
+
+/* Each row's parts, with the list `width` wide, or as the window draws it. */
+async function agentRows(page: Page, width?: number): Promise<AgentRowBox[]> {
+  const list = page.locator('.factory-wi-agents');
+  if (width !== undefined) {
+    await list.evaluate((node, px) => { node.style.width = px + 'px'; }, width);
+    expect((await box(list)).width).toBe(width);
+  }
+  return page.locator('.factory-wi-agent').evaluateAll(rows => rows.map(row => {
+    const part = (selector: string) => {
+      const node = row.querySelector<HTMLElement>(selector);
+      if (!node) throw new Error('The row has no ' + selector);
+      return node;
+    };
+    const name = part('.factory-row__name');
+    const chips = [...part('.factory-row__chips').children].map(chip => chip.getBoundingClientRect());
+    const nameBox = name.getBoundingClientRect();
+    const end = row.getBoundingClientRect().right - 22;
+    const centers = [nameBox, part('.factory-wi-agent__state').getBoundingClientRect(), part('.factory-time').getBoundingClientRect()]
+      .map(rect => rect.top + rect.height / 2);
+    return {
+      name: name.textContent ?? '', whole: name.scrollWidth <= name.clientWidth, chips: chips.length,
+      height: row.getBoundingClientRect().height, chipsUnder: chips[0].top >= nameBox.bottom, chipsIndent: chips[0].left - nameBox.left,
+      chipsRoom: end - chips[chips.length - 1].right, stateToEnd: end - part('.factory-wi-agent__state').getBoundingClientRect().left,
+      centersApart: Math.max(...centers) - Math.min(...centers),
+    };
+  }));
+}
+
+/* What holds for every row at every width: the whole name, the chips inside
+   the row, and the state's column, 290px before the row's padding. */
+function expectWholeRows(rows: AgentRowBox[], at: string) {
+  expect(rows.filter(row => !row.whole).map(row => row.name), at).toEqual([]);
+  for (const row of rows) {
+    expect(row.chipsRoom, `${row.name}, ${at}`).toBeGreaterThanOrEqual(0);
+    expect(row.stateToEnd, `${row.name}, ${at}`).toBeCloseTo(290, 0);
+  }
+}
+
+test("shows each agent's whole name beside all four chips at 1,920, where the list is 787px", async ({ page }) => {
+  await openFullChips(page);
+  expect(Math.abs((await box(page.locator('.factory-wi-agents'))).width - 787)).toBeLessThanOrEqual(2);
+  const rows = await agentRows(page);
+  expect(rows.filter(row => row.chips === 4).map(row => row.name).sort()).toEqual(['Build', 'Plan', 'Review']);
+  expectWholeRows(rows, 'at 1,920');
+});
+
+for (const width of [660, 785, 1000]) {
+  test(`shows Plan, Build and Review whole in a ${width}px list with all four chips`, async ({ page }) => {
+    await openFullChips(page);
+    const rows = await agentRows(page, width);
+    expectWholeRows(rows, `${width}px`);
+    for (const row of rows) {
+      /* The chips start under the name's first letter once they wrap, and
+         the first line's parts stay level either way. */
+      if (row.chipsUnder) expect(row.chipsIndent, row.name).toBeCloseTo(0, 0);
+      expect(row.centersApart, row.name).toBeLessThanOrEqual(1);
+    }
+    const four = rows.filter(row => row.chips === 4);
+    expect(four.map(row => row.chipsUnder)).toEqual(Array(3).fill(width < 1000));
+    if (width === 1000) expect(four.map(row => row.height)).toEqual(Array(3).fill(40));
+  });
+}
+
+/* In every language, since the names and the chips are far wider in some. */
+for (const language of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
+  test(`keeps every agent's name whole at each list width in ${language}`, async ({ page }) => {
+    await openFullChips(page, language);
+    for (let width = 600; width <= 1100; width += 20) expectWholeRows(await agentRows(page, width), `${width}px`);
+  });
+}
+
+/* Build's three chips start with "Claude · your sign-in · Opus 5.5", the
+   harness menu's name for its path. Beside "Build" they fill the 785px list
+   to the pixel with macOS's Inter, and Linux draws them a little wider, so
+   that row may move its chips under its name, as any row does when they
+   don't fit. */
+test("keeps the boards' rows of up to two chips on one 40px line at 1,920, and moves three that don't fit under the name", async ({ page }) => {
+  await open(page, 1920, 1200);
+  const rows = await agentRows(page);
+  expect(Math.max(...rows.map(row => row.chips))).toBe(3);
+  expectWholeRows(rows, 'at 1,920');
+  for (const row of rows) {
+    if (row.chips < 3) expect([row.chipsUnder, row.height], row.name).toEqual([false, 40]);
+    else if (row.chipsUnder) expect(row.chipsIndent, row.name).toBeCloseTo(0, 0);
+    else expect(row.height, row.name).toBe(40);
+  }
+});
+
+test('moves every row\'s chips to a line of their own under 660px of list, whatever their number', async ({ page }) => {
+  await open(page, 1920, 1200);
+  const rows = await agentRows(page, 659);
+  expect(rows.map(row => row.chipsUnder)).toEqual(Array(5).fill(true));
+  for (const row of rows) expect(row.chipsIndent, row.name).toBeCloseTo(0, 0);
+  expect((await agentRows(page, 660)).some(row => !row.chipsUnder)).toBe(true);
+});
+
+test("fits each agent's state in its 168px column in French, the longest words", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('cowork.language', 'fr'));
+  await page.setViewportSize({ width: 1440, height: 1610 });
+  await page.clock.setFixedTime(BOARD_TIME);
+  await page.goto('/?scene=findings');
+  const states = page.locator('.factory-wi-agent__state');
+  await expect(states.first()).toHaveText('A besoin de vous', { timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Validé aujourd’hui, \d/);
+  const cut = await states.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
+  expect(cut).toEqual([]);
+});
+
+async function openRepositoryProperties(page: Page, scene: string, width = 1440) {
+  await page.setViewportSize({ width, height: 1610 });
+  await page.clock.setFixedTime(WI_TIME);
+  await page.goto('/?scene=' + scene);
+  const card = page.locator('.factory-wi-props');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await showTab(page, 'Details');
+  await card.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  return {
+    card,
+    branch: card.locator('dt:text-is("Branch") + dd'),
+    repositories: card.locator('dt:text-is("Repositories") + dd .factory-wi-props__line'),
+    prs: card.locator('dt:text-is("PR") + dd'),
+  };
+}
+
+test('shows each base in Properties before the work branch exists there, with no PR yet', async ({ page }) => {
+  const { branch, repositories, prs } = await openRepositoryProperties(page, 'repo-bases');
+  await expect(branch).toHaveText('feat/add-retry-sync-job');
+  await expect(repositories).toHaveText(['sync from main', 'queue from release/2.x']);
+  await expect(prs).toHaveText('None yet');
+});
+
+test('lists each part branch under just the repositories it touches in Properties', async ({ page }) => {
+  const { repositories } = await openRepositoryProperties(page, 'repo-parts');
+  await expect(repositories).toHaveText([
+    'sync on feat/add-retry-sync-job', 'Part a on feat/add-retry-sync-job-a', 'Part b on feat/add-retry-sync-job-b',
+    'queue on feat/add-retry-sync-job', 'Part a on feat/add-retry-sync-job-a',
+  ]);
+});
+
+test('keeps each PR link with its state and CI in Properties, even in a narrow card', async ({ page }) => {
+  const { card, prs } = await openRepositoryProperties(page, 'repo-prs', 600);
+  const lines = prs.locator('.factory-wi-props__line');
+  const docs = 'northwind-docs/synchronization-integration-compatibility-notes';
+  await expect(lines).toHaveText([
+    'northwind-labs/queue#812 · open · CI pending', 'sync#41 · draft · CI passing', docs + '#19 · merged · CI none',
+  ]);
+  const links = prs.getByRole('link');
+  await expect(links).toHaveText(['northwind-labs/queue#812', 'sync#41', docs + '#19']);
+  expect(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))).toEqual([
+    'https://github.com/northwind-labs/queue/pull/812', 'https://github.com/northwind-labs/sync/pull/41',
+    'https://github.com/' + docs + '/pull/19',
+  ]);
+  const clipped = await card.locator('.factory-wi-props__list, .factory-wi-props__line, .factory-wi-props__line > *')
+    .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
+  expect(clipped).toEqual([]);
+  const rows = await Promise.all((await lines.all()).map(box));
+  expect(rows[1].y).toBeGreaterThanOrEqual(rows[0].y + rows[0].height);
+  expect(rows[2].y).toBeGreaterThanOrEqual(rows[1].y + rows[1].height);
+});
+
+test('puts the caption 10px under the Details tab\'s Description in Read and in Edit', async ({ page }) => {
+  await openDetails(page, 1440, 1610);
+  expect(await captionGap(page)).toBeCloseTo(10, 0);
+  const head = page.locator('.factory-wi-description .factory-panel-card__head');
+  await head.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown' })).toBeVisible();
+  expect(await captionGap(page)).toBeCloseTo(10, 0);
+});
+
+test('folds the Details tab\'s Description to its head during Edit, and unfolds it to fill the half again', async ({ page }) => {
+  await openDetails(page, 1440, 1610);
+  const description = page.locator('.factory-wi-description');
+  const head = description.locator('.factory-panel-card__head');
+  await head.getByRole('button', { name: 'Edit' }).click();
+  const editor = page.getByRole('textbox', { name: 'Markdown' });
+  await expect(editor).toBeVisible();
+  const fold = description.getByRole('button', { name: 'Description', exact: true });
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(editor).toBeHidden();
+  /* The folded card is its head and the card's own padding and border. */
+  const inset = await description.locator(':scope > .factory-panel-card').evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]
+      .reduce((sum, value) => sum + parseFloat(value), 0);
+  });
+  expect((await box(description)).height).toBeCloseTo((await box(head)).height + inset, 0);
+  await fold.click();
+  await expect(editor).toBeVisible();
+  const main = await box(page.locator('.factory-wi__main:not([hidden])'));
+  expect((await box(description)).height).toBeGreaterThan(main.height / 2);
+});
+
+test('draws one column under 900px of page, in the order the page holds its parts', async ({ page }) => {
+  await open(page, 1000, 2400);
+  expect((await box(page.locator('.factory-wi'))).width).toBeLessThan(900);
+  await expect(page.locator('.factory-wi__body')).toHaveCSS('flex-direction', 'column');
+  const domOrder = await page.locator(PARTS.join(', ')).evaluateAll((nodes, parts) =>
+    nodes.map(node => parts.findIndex(part => node.matches(part))), PARTS);
+  expect(domOrder).toEqual([0, 1, 2, 3, 4]);
+  const tops = [];
+  for (const part of PARTS) tops.push((await box(page.locator(part))).y);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  /* The session window and the document's text sit on the page's 22px
+     gutter, the cards and Details 12px in, and the agents run edge to edge. */
+  const body = await box(page.locator('.factory-wi__body'));
+  expect((await box(page.locator(PARTS[0]))).x).toBeCloseTo(body.x + 22, 0);
+  expect((await box(page.locator('.factory-wi__doc > *').first())).x).toBeCloseTo(body.x + 22, 0);
+  for (const part of [PARTS[3], PARTS[4]]) expect((await box(page.locator(part))).x).toBeCloseTo(body.x + 12, 0);
+  expect((await box(page.locator(PARTS[2]))).x).toBeCloseTo(body.x, 0);
+});
+
+test("keeps the Description's editor at least 8rem tall in one column, with one line in it", async ({ page }) => {
+  await openDetails(page, 1000, 2400);
+  await page.locator('.factory-wi-description .factory-panel-card__head').getByRole('button', { name: 'Edit' }).click();
+  const editor = page.getByRole('textbox', { name: 'Markdown' });
+  await expect(editor).toBeVisible();
+  /* The ticket's text is far taller than 8rem, and one line is not. */
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('One line.');
+  await expect(editor).toHaveText('One line.');
+  const frame = await box(page.locator('.factory-wi-description .min-h-32'));
+  expect(frame.height).toBeGreaterThanOrEqual(128);
+});
+
+test("draws a disabled head action as the shared disabled link, and a ticked box in the solid accent with its check cut out", async ({ page }) => {
+  await openDetails(page, 1440, 1610);
+  const edit = page.locator('.factory-wi-description .factory-panel-card__head').getByRole('button', { name: 'Edit' });
+  await edit.evaluate(node => { (node as HTMLButtonElement).disabled = true; });
+  await expect(edit).toHaveCSS('color', await tokenColor(page, '--accent'));
+  await expect(edit).toHaveCSS('opacity', '0.55');
+  await expect(edit).toHaveCSS('cursor', 'not-allowed');
+  const tick = page.locator('.factory-wi-description .task-list-item input[type="checkbox"]').first();
+  await tick.evaluate(node => { (node as HTMLInputElement).checked = true; });
+  await expect(tick).toHaveCSS('background-color', await tokenColor(page, '--accent-solid'));
+  expect(await tick.evaluate(node => getComputedStyle(node).maskImage)).toContain('url(');
+  /* The check's layer cut out of the full box's layer. */
+  await expect(tick).toHaveCSS('mask-composite', 'exclude, exclude');
+});

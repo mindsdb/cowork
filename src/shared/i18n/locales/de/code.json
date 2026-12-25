@@ -408,6 +408,7 @@
     "runsOnAnyComputer": "Läuft auf jedem Computer"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} konnte keinen Pull Request öffnen. Prüfen Sie, ob das GitHub-Token Schreibzugriff auf Pull Requests hat, und aktualisieren Sie es unter „Apps und Daten verbinden“.",
     "title": "Connectors",
     "usedByRepository": " · Von einem Repository verwendet",
     "reconnect": "Erneut verbinden",
@@ -418,6 +419,16 @@
   "projectConnections": {
     "backToSettings": "Zurück zu den Projekteinstellungen",
     "backToTask": "Zurück zur Aufgabe"
+  },
+  "projectMerge": {
+    "saveRemovalsFirst": "Speichere die entfernten Einträge, bevor du einen weiteren Ordner oder ein weiteres Repository hinzufügst.",
+    "repositories": "Repositories",
+    "addResources": "Ordner oder Repository hinzufügen",
+    "noFolder": "Kein Ordner ausgewählt",
+    "remove": "Code-Konfiguration entfernen",
+    "removeFailed": "Die Code-Einrichtung konnte nicht entfernt werden.",
+    "removeDescription": "Repositories und Code-Einstellungen werden entfernt. Das Projekt, seine Chats und Ordner bleiben erhalten. Entferne zuerst die Code-Aufgaben des Projekts.",
+    "notice": "{count, plural, one {# Code-Projekt wurde zu deinen Projekten hinzugefügt} other {# Code-Projekte wurden zu deinen Projekten hinzugefügt}}"
   },
   "projectActions": {
     "settings": "Projekteinstellungen",
@@ -604,8 +615,10 @@
     "kind": {
       "instructions": "Anweisungen",
       "workflow": "Workflow",
-      "skill": "Skill"
+      "skill": "Skill",
+      "standard": "Standard"
     },
+    "factoryOnly": "Nur Factory-Agenten laden diesen Standard.",
     "unversioned": "Ohne Version",
     "cancel": "Abbrechen",
     "close": "Schließen",
@@ -615,7 +628,7 @@
     "updateAvailable": "Update verfügbar",
     "addSource": {
       "title": "Teamquelle hinzufügen",
-      "subtitle": "Verbinden Sie ein Git-Repository mit Skills, Anweisungen oder Workflows.",
+      "subtitle": "Verbinden Sie ein Git-Repository mit Skills, Standards, Anweisungen oder Workflows.",
       "repositoryLabel": "Repository oder Ordner",
       "choose": "Auswählen",
       "nameLabel": "Name",
@@ -631,6 +644,7 @@
     "projects": {
       "title": "Projekte auswählen",
       "subtitle": "Für Aufgaben in den ausgewählten Code-Projekten verfügbar machen.",
+      "instructionsSubtitle": "Für Aufgaben in den ausgewählten Code-Projekten verfügbar machen. Auch jeder Factory-Agent darin lädt diese Datei.",
       "folders": "{count, plural, one {# Ordner} other {# Ordner}}",
       "empty": "Erstellen Sie ein Code-Projekt, bevor Sie Team-Skills zuweisen."
     },
@@ -646,7 +660,7 @@
     },
     "view": {
       "title": "Skills",
-      "subtitle": "Ihre Workflows und die Engineering-Standards Ihres Teams, bereit für Code-Aufgaben.",
+      "subtitle": "Ihre Workflows und die Skills Ihres Teams, bereit für Code-Aufgaben.",
       "addPersonal": "Persönlichen Skill hinzufügen",
       "searchPlaceholder": "Skills durchsuchen",
       "noMatch": "Keine Skills entsprechen Ihrer Suche.",
@@ -1265,7 +1279,8 @@
       "medium": "Mittel",
       "high": "Hoch",
       "xhigh": "Sehr hoch",
-      "max": "Maximal"
+      "max": "Maximal",
+      "ultra": "Ultra"
     },
     "levelEffort": "Aufwand: {level}",
     "projectDefault": "Projektstandard",
@@ -1342,6 +1357,7 @@
   },
   "api": {
     "serviceStartFailed": "Der lokale Code-Dienst konnte nicht gestartet werden.",
+    "serviceStopped": "Sie haben das lokale Backend beendet. Klicken Sie unter Einstellungen › Backend auf „Backend starten“, um es wieder hochzufahren.",
     "requestFailed": "Code-Anfrage fehlgeschlagen ({status})",
     "outdatedBackend": "Dieser Desktop-Build ist mit einem älteren Backend verbunden, das den Code-Modus nicht unterstützt. Starten Sie die App mit dem passenden cowork-server-Build neu."
   },
@@ -1650,6 +1666,7 @@
     },
     "grant": {
       "files": "Zulassen schreibt diese Dateien:",
+      "filesUnnamed": "Codex hat nicht angegeben, welche Dateien es ändern möchte.",
       "change": {
         "add": "Erstellen",
         "update": "Bearbeiten",

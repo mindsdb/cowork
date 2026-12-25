@@ -1,0 +1,318 @@
+{
+  "mail": {
+    "unread": "{count, plural, one {# message non lu} other {# messages non lus}}",
+    "older": "Charger les messages précédents",
+    "agent": "un autre agent",
+    "claude_session": "une autre session Claude Code",
+    "withOthers": "{sender} et {count, plural, one {# autre agent} other {# autres agents}}",
+    "heading": "Messages entre {agent} et les autres agents",
+    "empty": "Aucun message pour le moment.",
+    "emptyDescription": "Vous pouvez lire ici les messages entre {agent} et les autres agents.",
+    "failed": "Impossible de charger les messages de {agent}.",
+    "stale": "Reconnexion… messages à {time}",
+    "foot": "Vous pouvez lire les messages ici. Ils ne donnent jamais d’approbation en votre nom.",
+    "from": "De",
+    "to": "À",
+    "read": "lu",
+    "readBy": "lu par {agent}",
+    "woke": "a réveillé {agent}",
+    "asked": "{sender} a interrogé {receiver}",
+    "wakeDetail": "Ce message a réveillé {agent}.",
+    "wakeAnsweredDetail": "Ce message a réveillé {agent}, et {agent} y a répondu dans son chat.",
+    "openChat": "Ouvrir le chat de {agent}",
+    "stopped": "{count, plural, one {# message en attente de reprise} other {# messages en attente de reprise}}",
+    "unchecked": "Ces messages proviennent de vos autres agents sans vérification.",
+    "blocked": "{count, plural, one {# message retenu · une règle a bloqué le réveil} other {# messages retenus · une règle a bloqué le réveil}}",
+    "no_wait": "{count, plural, one {# non lu : il le lira quand vous lancerez son tour} other {# non lus : il les lira quand vous lancerez son tour}}",
+    "loop": "{agent} et {sender} ont échangé des messages 3 fois de suite. L’échange a été suspendu.",
+    "deliver": "Transmettre maintenant",
+    "continue": "Continuer",
+    "deliveryFailed": "Impossible de transmettre le message.",
+    "wokenBy": "Réveillé par un message de {sender}"
+  },
+  "title": "Agents",
+  "memoryPressure": {
+    "normal": "normale",
+    "warning": "élevée",
+    "critical": "critique"
+  },
+  "filters": {
+    "workItem": "Élément de travail",
+    "otherAccountWorkItem": "Élément de travail d’un autre compte",
+    "savedWorkItem": "Élément de travail enregistré",
+    "harness": "Environnement",
+    "showCost": "Afficher le coût"
+  },
+  "preferences": {
+    "error": "Impossible de charger ou d’enregistrer vos filtres."
+  },
+  "load": {
+    "retry": "Réessayer",
+    "error": "Impossible de charger vos agents.",
+    "empty": "Aucun agent pour le moment.",
+    "emptyDescription": "Un agent apparaît ici lorsqu’un élément de travail en lance un.",
+    "noMatch": "Aucun agent ne correspond à ces filtres.",
+    "clearFilters": "Effacer les filtres",
+    "stale": "Reconnexion… états du dernier chargement",
+    "staleAsOf": "Reconnexion… états à {time}",
+    "staleRows": "Chaque ligne garde son dernier état."
+  },
+  "groups": {
+    "needs_you": "Ont besoin de vous",
+    "working": "Au travail",
+    "idle": "Inactifs",
+    "stopped": "Arrêtés",
+    "ended": "Clôturés",
+    "coordinator": "Coordinateur",
+    "none": "Aucun élément de travail",
+    "openWorkItem": "Ouvrir l’élément de travail {title}",
+    "barLabel": "{title}, {state}"
+  },
+  "coordinator": {
+    "openLabel": "Ouvrir la coordination : {details}",
+    "project": "Le projet {name}"
+  },
+  "row": {
+    "open": "Ouvrir",
+    "openPage": "Ouvrir {title}",
+    "artifacts": "Artefacts :",
+    "separator": " · ",
+    "effort": "Effort : {level}",
+    "menu": "Plus d’actions pour {agent}",
+    "tabLater": "Cet agent s’ouvrira dans son onglet d’agent quand Factory aura des onglets.",
+    "deleteRecords": "Supprimer les enregistrements…",
+    "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois en pause ou arrêté)",
+    "pause": "Pause",
+    "pauseHint": "Écrit une note sur où il en est, puis se met en pause. Vous pouvez le reprendre à tout moment.",
+    "stop": "Arrêter",
+    "stopHint": "Y met fin immédiatement, sans note.",
+    "signedOff": "Validé",
+    "answer": "Répondre",
+    "answerLabel": "Répondre à {agent}",
+    "startNew": "Démarrer",
+    "pauseLabel": "Mettre {agent} en pause",
+    "stopLabel": "Arrêter {agent}"
+  },
+  "time": {
+    "noNewsSince": "Aucune nouvelle depuis {day}"
+  },
+  "line": {
+    "codexMayRetry": "Échec de la requête au modèle, Codex peut réessayer",
+    "starting": "Démarrage…",
+    "wrotePage": "A rédigé une page : {title}",
+    "waitingOnTrust": "Répondez à la demande de confiance dans son terminal",
+    "waitingToTrust": "A besoin de vous pour faire confiance à {folder}",
+    "waitingToTrustMore": "{count, plural, one {A besoin de vous pour faire confiance à {folder} et # autre dossier} other {A besoin de vous pour faire confiance à {folder} et # autres dossiers}}",
+    "waitingToTrustInside": "A besoin de vous pour faire confiance à {folder}, dans {repository}",
+    "waitingToTrustInsideMore": "{count, plural, one {A besoin de vous pour faire confiance à {folder}, dans {repository}, et # autre dossier} other {A besoin de vous pour faire confiance à {folder}, dans {repository}, et # autres dossiers}}",
+    "waitingOnSetup": "Terminez la configuration de Claude Code dans son terminal",
+    "waitingOnApproval": "Approuvez les paramètres gérés de votre organisation dans son terminal",
+    "waitingOutside": "Attend {reason}",
+    "waitingOutsideUntil": "Attend {reason} · jusqu’à {time}",
+    "backgroundTasks": "{count, plural, one {# tâche en arrière-plan en cours} other {# tâches en arrière-plan en cours}}",
+    "recurringCrons": "{count, plural, one {# réveil programmé en attente} other {# réveils programmés en attente}}",
+    "waitEnded": "Son attente est terminée : {reason}",
+    "waitEndedNoReason": "Son attente est terminée",
+    "limitReached": "Limite d’utilisation atteinte. Il peut reprendre seul à la réinitialisation.",
+    "limitReachedAt": "Limite d’utilisation atteinte. Réessayez à partir de {time}.",
+    "interrupted": "Interrompu au milieu d’une étape à la fermeture de Cowork",
+    "interruptedIdle": "Il était en plein tour. Continuer ?",
+    "turnCut": "Son tour a été interrompu avant la fin. Envoyez un message pour continuer.",
+    "failed": "Échec",
+    "failedExit": "Échec : il s’est arrêté avec le code {code}",
+    "notBack": "N’a pas pu revenir",
+    "trustNotAccepted": "Échec : confiance non acceptée",
+    "managedSettingsRejected": "Claude Code se ferme lorsque les paramètres gérés de votre organisation sont refusés",
+    "taskDeleted": "Sa tâche a été supprimée",
+    "chatDeleted": "Son chat a été supprimé",
+    "archived": "Sa tâche a été archivée",
+    "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent",
+    "trayWorking": "Travaille sur vos notes, depuis le panier · {time}",
+    "turnEnded": "Son tour s’est terminé avant la fin de l’étape",
+    "endedEarly": "Il s’est terminé avant la fin de son travail",
+    "pausesAfterAnswer": "{ask} · se met en pause après votre réponse",
+    "stopsAfterAnswer": "{ask} · s’arrête après votre réponse",
+    "asks": {
+      "question": "Vous pose une question",
+      "plan_review": "Son plan est prêt",
+      "permission": "Demande votre autorisation",
+      "sign_off": "Demande votre validation",
+      "skill_stop": "Vous demande d’approuver une étape",
+      "reaches_people": "Demande avant de contacter des personnes",
+      "repository_add": "Demande à ajouter un dépôt",
+      "kept_ask": "Une demande a été interrompue",
+      "change": "Suggère une modification",
+      "other": "Attend votre réponse"
+    }
+  },
+  "watch": {
+    "trustCodexHooks": "Codex n’approuve pas encore les hooks de Cowork ; approuvez-les dans /hooks",
+    "asksInTerminal": "Les demandes s’affichent dans son terminal",
+    "chatAndCost": "vue du chat et coût indisponibles",
+    "chat": "vue du chat indisponible",
+    "asksInTerminalCause": "Les demandes s’affichent dans son terminal : {cause}",
+    "causes": {
+      "managed_hooks_only": "les paramètres gérés bloquent les hooks de Cowork",
+      "all_hooks_off": "les paramètres gérés bloquent les hooks de Cowork",
+      "trust_declined": "son dossier n’est pas approuvé",
+      "sidecar_restarted": "Cowork a redémarré pendant son exécution",
+      "agent_view_disabled": "la vue des agents de Claude Code est désactivée",
+      "no_hooks": "les hooks de Cowork ne l’atteignent pas"
+    }
+  },
+  "tools": {
+    "causes": {
+      "sideload_flags": "Démarré sans les options de sideload de Cowork, donc Cowork ne voit que son terminal"
+    }
+  },
+  "cost": {
+    "conversations": "{count, plural, one {# conversation} other {# conversations}}",
+    "servedBy": "servi par {models}",
+    "unpriced": "{count, plural, one {# requête n’a pas de prix} other {# requêtes n’ont pas de prix}}",
+    "noCost": "{count, plural, one {# agent n’a pas de coût} other {# agents n’ont pas de coût}}",
+    "unavailable": "coût indisponible",
+    "none": "indisponible"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# tentative précédente} other {# tentatives précédentes}}",
+    "name": "Tentative {number}",
+    "open": "Ouvrir",
+    "openLabel": "Ouvrir la tentative {number} de {agent}, en lecture seule",
+    "reasons": {
+      "sent_back": "Renvoyé avec une note",
+      "no_handoff": "Aucun passage de relais",
+      "run_again": "Relancé"
+    },
+    "note": "« {note} »",
+    "loadFailed": "Impossible de charger la raison de la fin de ces tentatives."
+  },
+  "end": {
+    "title": "Terminer {name} ?",
+    "changed": "Ceci a changé depuis que vous l’avez ouvert.",
+    "stopsNow": "Il s’arrête maintenant, sans écrire de note. Ses résultats restent sur cet élément de travail.",
+    "stopsNowAskCloses": "{count, plural, one {Il s’arrête maintenant, sans écrire de note, et sa demande ouverte se ferme. Ses résultats restent sur cet élément de travail.} other {Il s’arrête maintenant, sans écrire de note, et ses demandes ouvertes se ferment. Ses résultats restent sur cet élément de travail.}}",
+    "stopsNowAnyAskCloses": "Il s’arrête maintenant, sans écrire de note, et toute demande ouverte se ferme. Ses résultats restent sur cet élément de travail.",
+    "keepsGoing": "L’élément de travail continue. Vous pouvez lancer un nouveau {name} depuis sa page. Pour le mettre en pause et le reprendre plus tard, utilisez plutôt Pause.",
+    "runsAgain": "L’élément de travail continue : sa page s’ouvre sur le Démarrer du nouveau {name}, et le nouveau {name} commence quand vous cliquez dessus. Pour le mettre en pause et le reprendre plus tard, utilisez plutôt Pause.",
+    "closesQuestion": "La question est aussi fermée, sauf si quelque chose d’autre reste ouvert sur l’élément de travail.",
+    "coordinatorStopsNow": "Il s’arrête maintenant, sans écrire de note.",
+    "coordinatorStopsNowAskCloses": "{count, plural, one {Il s’arrête maintenant, sans écrire de note, et sa demande ouverte se ferme.} other {Il s’arrête maintenant, sans écrire de note, et ses demandes ouvertes se ferment.}}",
+    "coordinatorStopsNowAnyAskCloses": "Il s’arrête maintenant, sans écrire de note, et toute demande ouverte se ferme.",
+    "coordinatorKeepsGoing": "Les éléments de travail de son projet continuent. Vous pouvez lancer un nouveau coordinateur depuis le panneau du coordinateur.",
+    "checking": "Vérification de ce qui reste ouvert…",
+    "checkFailed": "Impossible de vérifier ce qui reste ouvert pour {name}.",
+    "asksOpen": "{count, plural, one {Une demande est encore ouverte.} other {# demandes sont encore ouvertes.}}",
+    "asksOpenList": "Demandes ouvertes",
+    "midTurn": "{name} est en plein tour.",
+    "backgroundTasks": "{count, plural, one {# tâche en arrière-plan est encore en cours.} other {# tâches en arrière-plan sont encore en cours.}}",
+    "wakeups": "{count, plural, one {Un réveil programmé est encore en attente.} other {# réveils programmés sont encore en attente.}}",
+    "confirm": "Terminer l’agent",
+    "cancel": "Annuler",
+    "ending": "Fin en cours…",
+    "keeping": "Poursuite de l’exécution…",
+    "notFound": "Cowork n’a pas trouvé {name}. Il est peut-être déjà terminé.",
+    "failed": "Impossible de terminer {name}. Réessayez.",
+    "keepFailed": "Impossible de dire à {name} de continuer. Réessayez."
+  },
+  "deleteRecords": {
+    "title": "Supprimer les enregistrements de {name} ?",
+    "removes": "Cela supprime la vue du chat de {name}, son temps et son coût, et la copie de sa transcription dans Cowork. L’élément de travail, ses résultats, ses notes et ses PR restent.",
+    "removesCoordinator": "Cela supprime la vue du chat de {name}, son temps et son coût, et la copie de sa transcription dans Cowork. Ses notes et les éléments de travail de son projet restent.",
+    "onlyStopped": "Seuls les enregistrements d’un agent en pause, arrêté ou terminé peuvent être supprimés. Un agent en cours d’exécution vous demande d’abord de le mettre en pause ou de l’arrêter.",
+    "confirm": "Supprimer les enregistrements",
+    "deleting": "Suppression en cours…",
+    "running": "{name} est en cours d’exécution. Mettez-le en pause ou arrêtez-le d’abord, puis supprimez ses enregistrements.",
+    "notFound": "Cowork n’a pas trouvé {name}.",
+    "failed": "Impossible de supprimer les enregistrements de {name}. Réessayez.",
+    "cleanupFailed": "Cowork a supprimé les enregistrements de {name}, mais n’a pas pu finir d’en retirer les copies. Réessayez.",
+    "tryAgain": "Réessayer",
+    "dismiss": "Ignorer"
+  },
+  "chat": {
+    "recordsDeleted": "Les enregistrements de {name} ont été supprimés, il ne peut donc pas continuer. Démarrez un nouvel agent."
+  },
+  "stopAll": {
+    "action": "Tout mettre en pause",
+    "title": "Mettre tous les agents en pause ?",
+    "body": "Chaque agent au travail, coordinateur compris, écrit une note sur où il en est, puis se met en pause. Les agents inactifs s’arrêtent tels quels. Les demandes de validation en attente restent dans la Boîte de réception. Reprendre un agent relance d’abord le coordinateur.",
+    "stopNowCaption": "Arrête tous les agents immédiatement, sans les notes. Un agent déjà en train de se mettre en pause termine sa note.",
+    "failed": "Cowork n’a pas pu mettre les agents en pause. Réessayez.",
+    "stopFailed": "Cowork n’a pas pu arrêter les agents. Réessayez."
+  },
+  "views": {
+    "label": "Vues des agents",
+    "open": "Ouverts",
+    "ended": "Clôturés",
+    "all": "Tous",
+    "none": {
+      "open": "Aucun agent ouvert.",
+      "ended": "Aucun agent terminé.",
+      "all": "Aucun agent."
+    }
+  },
+  "display": {
+    "label": "Options d’affichage",
+    "labelCostOn": "Options d’affichage : Afficher le coût est activé"
+  },
+  "total": {
+    "today": "Aujourd’hui {cost} et {time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} s’est arrêté ({time})",
+    "paused": "{agent} s’est mis en pause ({time})",
+    "coordinatorStopped": "Le coordinateur s’est arrêté ({time})",
+    "coordinatorPaused": "Le coordinateur s’est mis en pause ({time})",
+    "interrupted": "{agent} a été interrompu ({time})",
+    "ended": "{agent} s’est terminé ({time})",
+    "writtenBy": "Rédigée par {writer}",
+    "outside": "Modifiée en dehors de Cowork",
+    "byYou": "Modifiée par vous",
+    "version": "Version {version}",
+    "changed": "Modifiée depuis",
+    "noNote": "Aucune note",
+    "edit": "Modifier",
+    "editLabel": "Modifier la note de {agent}",
+    "close": "Fermer les notes",
+    "save": "Enregistrer la note",
+    "cancel": "Annuler",
+    "where": "État actuel",
+    "next": "Prochaines étapes",
+    "open": "Points en suspens",
+    "note": "Note",
+    "startLine": "Instruction de démarrage",
+    "staged": "Les modifications seront enregistrées à la reprise.",
+    "details": "Détails",
+    "resumePair": "Reprendre avec le coordinateur",
+    "start": "Démarrer",
+    "startAgent": "Démarrer un nouvel agent",
+    "stale": "La note ou l’agent a changé. Vérifiez la dernière version avant de continuer.",
+    "unavailable": "Impossible de reprendre cet agent.",
+    "wrongWriter": "L’agent qui a écrit cette page ne peut plus recevoir ces notes.",
+    "held": {
+      "unsent_text": "Rien n’a été envoyé à {agent}. Son terminal contient du texte non envoyé. Envoyez-le ou supprimez-le dans ce terminal, puis réessayez.",
+      "terminal_busy": "Rien n’a été envoyé à {agent}. Son terminal ne peut rien recevoir pour le moment. Vérifiez ce qu’il affiche, puis réessayez.",
+      "prompt_unknown": "Rien n’a été envoyé à {agent}. Cowork ne peut pas savoir si son invite est vide. Saisissez « continue » dans son terminal pour le reprendre."
+    },
+    "replacement": "La transcription est introuvable. Démarrez un nouvel agent à cette étape de l’élément de travail.",
+    "endedTranscriptGone": "La transcription de {agent} est introuvable, {agent} ne peut donc pas être rouvert.",
+    "loading": "Lecture de la note de reprise…"
+  },
+  "add": {
+    "label": "Démarrer un agent sur {title}",
+    "title": "Démarrer un agent sur cet élément de travail",
+    "next": "Démarrer {agent}",
+    "after": "Après la validation de {agent}",
+    "afterTicket": "Après le ticket Linear",
+    "afterHandoff": "Après le passage de relais de {agent}",
+    "starting": "Démarrage…",
+    "checking": "Vérification…",
+    "checkFailed": "Vérification impossible",
+    "again": "Relancer {agent}",
+    "replaces": "Remplace la ligne de {agent}",
+    "reconnecting": "{agent} démarrera quand Cowork sera reconnecté. Réessayez à ce moment-là.",
+    "endAndRunAgain": "Terminer et relancer"
+  },
+  "terminalImage": {
+    "pathRefused": "L’image a été enregistrée, mais le chemin de son dossier contient un caractère qui ne peut pas être saisi. Elle n’a donc pas été ajoutée."
+  }
+}

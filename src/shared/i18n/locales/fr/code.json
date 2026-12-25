@@ -408,6 +408,7 @@
     "runsOnAnyComputer": "S’exécute sur n’importe quel ordinateur"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} n’a pas pu ouvrir de pull request. Vérifiez que son jeton GitHub dispose du droit d’écriture sur les pull requests, puis mettez-le à jour dans « Connecter des apps et données ».",
     "title": "Connecteurs",
     "usedByRepository": " · Utilisé par un dépôt",
     "reconnect": "Reconnecter",
@@ -418,6 +419,16 @@
   "projectConnections": {
     "backToSettings": "Retour aux paramètres du projet",
     "backToTask": "Retour à la tâche"
+  },
+  "projectMerge": {
+    "saveRemovalsFirst": "Enregistrez les suppressions avant d’ajouter un autre dossier ou dépôt.",
+    "repositories": "Dépôts",
+    "addResources": "Ajouter un dossier ou un dépôt",
+    "noFolder": "Aucun dossier sélectionné",
+    "remove": "Supprimer la configuration de Code",
+    "removeFailed": "Impossible de supprimer la configuration de Code.",
+    "removeDescription": "Les dépôts et les paramètres de Code seront effacés. Le projet, ses discussions et ses dossiers seront conservés. Supprimez d’abord ses tâches de code.",
+    "notice": "{count, plural, one {# projet Code a rejoint vos projets} other {# projets Code ont rejoint vos projets}}"
   },
   "projectActions": {
     "settings": "Paramètres du projet",
@@ -604,8 +615,10 @@
     "kind": {
       "instructions": "Instructions",
       "workflow": "Workflow",
-      "skill": "Compétence"
+      "skill": "Compétence",
+      "standard": "Norme"
     },
+    "factoryOnly": "Seuls les agents Factory chargent cette norme.",
     "unversioned": "Sans version",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -615,7 +628,7 @@
     "updateAvailable": "Mise à jour disponible",
     "addSource": {
       "title": "Ajouter une source d’équipe",
-      "subtitle": "Connectez un dépôt Git contenant des compétences, des instructions ou des workflows.",
+      "subtitle": "Connectez un dépôt Git contenant des compétences, des normes, des instructions ou des workflows.",
       "repositoryLabel": "Dépôt ou dossier",
       "choose": "Choisir",
       "nameLabel": "Nom",
@@ -631,6 +644,7 @@
     "projects": {
       "title": "Choisir des projets",
       "subtitle": "Rendez cet élément disponible pour les tâches des projets Code sélectionnés.",
+      "instructionsSubtitle": "Rendez cet élément disponible pour les tâches des projets Code sélectionnés. Tous les agents Factory de ces projets le chargent aussi.",
       "folders": "{count, plural, one {# dossier} other {# dossiers}}",
       "empty": "Créez un projet Code avant d’attribuer des compétences d’équipe."
     },
@@ -646,7 +660,7 @@
     },
     "view": {
       "title": "Compétences",
-      "subtitle": "Vos workflows et les standards d’ingénierie de votre équipe, prêts pour les tâches Code.",
+      "subtitle": "Vos workflows et les compétences de votre équipe, prêts pour les tâches Code.",
       "addPersonal": "Ajouter une compétence personnelle",
       "searchPlaceholder": "Rechercher des compétences",
       "noMatch": "Aucune compétence ne correspond à votre recherche.",
@@ -1265,7 +1279,8 @@
       "medium": "Moyen",
       "high": "Élevé",
       "xhigh": "Très élevé",
-      "max": "Maximal"
+      "max": "Maximal",
+      "ultra": "Ultra"
     },
     "levelEffort": "Niveau : {level}",
     "projectDefault": "Par défaut du projet",
@@ -1342,6 +1357,7 @@
   },
   "api": {
     "serviceStartFailed": "Le service Code local n’a pas pu démarrer.",
+    "serviceStopped": "Vous avez arrêté le backend local. Cliquez sur « Démarrer le backend » dans Paramètres › Backend pour le relancer.",
     "requestFailed": "La requête de code a échoué ({status})",
     "outdatedBackend": "Cette version de bureau est connectée à un backend plus ancien qui ne prend pas en charge le mode code. Redémarrez l’application avec la version de cowork-server correspondante."
   },
@@ -1650,6 +1666,7 @@
     },
     "grant": {
       "files": "Autoriser écrit ces fichiers :",
+      "filesUnnamed": "Codex n’a pas indiqué quels fichiers il veut modifier.",
       "change": {
         "add": "Créer",
         "update": "Modifier",

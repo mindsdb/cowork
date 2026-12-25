@@ -605,6 +605,7 @@
     },
     "time": {
       "justNow": "agora mesmo",
+      "todayAt": "hoje, {time}",
       "ago": {
         "s": "há {value} s",
         "m": "há {value} min",
@@ -932,11 +933,16 @@
     "instructionsLabel": "Instruções",
     "savedAs": "Salvo como",
     "instructionsPlaceholder": "Diga ao agente como trabalhar neste projeto: convenções do código, preferências de resultado, o que evitar…",
-    "locationLabel": "Local",
-    "locationHelpChosen": "O agente trabalha nos arquivos que já estão nesta pasta. O Cowork adiciona as pastas skills/ e .anton/ dentro dela, e excluir o projeto mantém seus arquivos onde estão.",
+    "locationLabel": "Pasta de trabalho",
+    "locationHelpChosen": "Os chats e os agentes deste projeto trabalham nos arquivos desta pasta, onde eles estão. O Cowork adiciona as pastas skills/ e .anton/ dentro dela, e excluir o projeto mantém seus arquivos onde estão. Os agentes do Factory trabalham em worktrees dos repositórios do projeto, e nesta pasta só quando o projeto não tem nenhum.",
     "locationHelpDefault": "Por padrão, o Cowork cria uma pasta nova para o projeto.",
     "changeFolder": "Trocar pasta",
     "useExistingFolder": "Usar uma pasta existente",
+    "locationRefused": {
+      "location_agent_config": "O Cowork não pode usar {folder} como pasta de trabalho deste projeto. A pasta é, contém ou está dentro de uma pasta com as configurações ou as chaves dos seus agentes, como ~/.ssh ou ~/.claude, e os agentes de um projeto editam os arquivos da pasta de trabalho dele sem perguntar. Escolha outra pasta.",
+      "location_cowork_data": "O Cowork não pode usar {folder} como pasta de trabalho deste projeto. A pasta é, contém ou está dentro de uma pasta onde o Cowork guarda os próprios dados e chaves, como ~/.anton. Escolha outra pasta.",
+      "location_project_folder": "O Cowork não pode usar {folder} como pasta de trabalho deste projeto. A pasta é, contém ou está dentro da pasta ou de uma pasta extra de outro projeto, e os agentes dos dois projetos editariam os mesmos arquivos. Escolha outra pasta."
+    },
     "clear": "Limpar",
     "filesLabel": "Arquivos",
     "optional": "(opcional)",
@@ -946,6 +952,12 @@
     "cancel": "Cancelar",
     "creating": "Criando…",
     "create": "Criar"
+  },
+  "projectLocation": {
+    "label": "Pasta de trabalho",
+    "coworkFolder": "A pasta própria do Cowork",
+    "fixed": "Não é possível alterar nem limpar a pasta de trabalho depois de criar o projeto. Para usar outra pasta, crie um novo projeto e mova para ele os chats deste projeto com “Mover para um projeto”.",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Tarefa sem título",

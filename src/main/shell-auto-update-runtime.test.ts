@@ -16,6 +16,11 @@ vi.mock('electron', () => ({
   BrowserWindow: class {},
 }));
 
+// The install request counts the user's terminal tabs that run a command.
+// The real terminal wiring loads the whole Factory launch graph, which these
+// pure helpers never reach.
+vi.mock('./factory/user-terminal-wiring', () => ({ countUserTerminalJobs: async () => 0 }));
+
 // `vi.spyOn` can't redefine an ESM namespace export, so the one call under test
 // is replaced at the module boundary; everything else stays real.
 vi.mock('node:fs', async (importActual) => {

@@ -1,0 +1,283 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionEvent, TurnOpener } from '../../../../shared/factory-contract';
+import type { HostedAgentInfo } from '../../../../shared/factory-launch';
+import { factoryLaunch } from '../../../platform/host';
+import { agent, snapshot, workItem } from './inboxFixtures';
+import type { InboxAgent } from './inboxModel';
+
+/* The terminal needs xterm and the chats read the sidecar, so each draws a
+   stub that says what it got. The registry read is the test's to answer. */
+vi.mock('../agent/AgentTerminal', () => ({
+  AgentTerminal: ({ sessionId, focused }: { sessionId: string; focused?: boolean }) =>
+    <div data-testid="terminal" data-session={sessionId} data-focused={String(focused)} />,
+}));
+vi.mock('../agent/HostedAgentChat', () => ({
+  HostedAgentChat: ({ active, stepState, stopState, outlineRail, terminalPrompt, trustWait, footer }: {
+    active: boolean; stepState?: string | null; stopState?: string | null; outlineRail?: boolean; terminalPrompt?: ReactNode; footer?: ReactNode;
+    trustWait?: { projectId: string; folder: { target: string } } | null;
+  }) =>
+    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-stop-state={stopState ?? ''} data-rail={String(outlineRail)}
+      data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}>{terminalPrompt}{footer}</div>,
+}));
+/* The composer records the props it got, so a test reads whether it takes sends. */
+vi.mock('../agent/HostedAgentComposer', () => ({ HostedAgentComposer: vi.fn(() => null) }));
+vi.mock('../agent/EngineAgentChat', () => ({
+  EngineAgentChat: ({ active }: { active: boolean }) => <div data-testid="engine-chat" data-active={String(active)} />,
+  EngineAgentRecordsDeleted: () => <p>Records deleted</p>,
+}));
+vi.mock('../agent/AntonAgentChat', () => ({ AntonAgentChat: () => <div data-testid="anton-chat" /> }));
+vi.mock('../queue/SendQueueList', () => ({ SendQueueList: () => <div data-testid="queue" /> }));
+vi.mock('../start/WorktreeCheck', () => ({ useWorktreeAuthority: () => ({ call: undefined, refresh: () => {} }), ReclaimWorktree: () => null }));
+const sessionEvents = vi.hoisted(() => ({ events: [] as SessionEvent[] }));
+vi.mock('../agent/useSessionEvents', () => ({
+  useSessionEvents: () => ({ events: sessionEvents.events, loaded: true, error: false, unavailable: false, syncedAt: null, retry: () => {} }),
+}));
+vi.mock('../agent/useHostedAgent', () => ({ useHostedAgent: vi.fn(), showSession: vi.fn(() => () => {}) }));
+/* Answer shows only where Cowork records Claude Code's trust: Cowork's
+   desktop app, off Windows. */
+vi.mock('../projects/useClaudeTrust', async actual => ({
+  ...await actual<typeof import('../projects/useClaudeTrust')>(), recordsClaudeTrust: () => true,
+}));
+
+import { HostedAgentComposer } from '../agent/HostedAgentComposer';
+import { showSession, useHostedAgent } from '../agent/useHostedAgent';
+import { WorkItemSession, type WorkItemSessionProps } from './WorkItemSession';
+
+const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
+const item = workItem(12, { branch: 'fix/flaky-login-test' });
+const build = agent(SESSION, item.id, { state: 'needs_you', group: 'needs_you' });
+const hosted: HostedAgentInfo = {
+  sessionId: SESSION, launchSeq: 41, name: 'Build', flowAgent: 'build', workItemId: item.id, harness: 'claude_code',
+  cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false, permissionMode: null,
+  cwd: '/work/fix-flaky-login-test', commit: null, running: true, exitCode: null,
+};
+const load = { loading: false, failed: false, snapshot: snapshot(), retry: () => {} };
+
+function session(props: Partial<WorkItemSessionProps> & { agent?: InboxAgent | undefined } = {}) {
+  return <WorkItemSession item={item} agent={build} view="terminal" active load={load} models={undefined} {...props} />;
+}
+
+const box = () => document.querySelector('.factory-wi-session__window');
+const infoLine = () => document.querySelector('.factory-wi-session > .factory-agent__line');
+
+beforeEach(() => {
+  sessionEvents.events = [];
+  vi.mocked(useHostedAgent).mockReset();
+  vi.mocked(useHostedAgent).mockReturnValue({ hosted, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+  vi.mocked(HostedAgentComposer).mockClear();
+  vi.mocked(showSession).mockReset();
+  vi.mocked(showSession).mockImplementation(() => () => {});
+});
+afterEach(() => { vi.restoreAllMocks(); });
+
+/* The registry read as the window makes it, over desktop main's factoryLaunch. */
+async function readRegistry() {
+  const actual = await vi.importActual<typeof import('../agent/useHostedAgent')>('../agent/useHostedAgent');
+  vi.mocked(useHostedAgent).mockImplementation(actual.useHostedAgent);
+}
+
+/* The `live` the chat's composer got last. */
+const composerLive = () => vi.mocked(HostedAgentComposer).mock.lastCall?.[0].live;
+
+describe("a work item's session window", () => {
+  it('renders nothing while the work item has no agent', () => {
+    const view = render(session({ agent: undefined }));
+    expect(view.container).toBeEmptyDOMElement();
+  });
+
+  it('names the harness, the model, the effort and the folder with its branch on one line over the window', () => {
+    render(session());
+    expect(infoLine()).toHaveTextContent(/^Claude Code 2\.1\.337·Opus 5\.5·High·\/work\/fix-flaky-login-test \(fix\/flaky-login-test\)/);
+    /* The line sits over the box, never inside it. */
+    expect(box()?.contains(infoLine())).toBe(false);
+  });
+
+  it("shows the terminal alone in the window, with no ask, notice or queue over it, and the queue under it", () => {
+    render(session());
+    const frame = box() as HTMLElement;
+    expect(frame).toHaveAttribute('data-view', 'terminal');
+    const terminal = within(frame).getByTestId('terminal');
+    expect(terminal).toHaveAttribute('data-focused', 'true');
+    /* The terminal's pane holds the terminal and nothing else. */
+    expect(terminal.parentElement?.children).toHaveLength(1);
+    expect(within(frame).queryByRole('status')).toBeNull();
+    expect(within(frame).queryByRole('alert')).toBeNull();
+    expect(within(frame).queryByTestId('queue')).toBeNull();
+    const queue = screen.getByTestId('queue');
+    expect(frame.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The chat stays mounted, hidden, and reads nothing while it hides. */
+    expect(screen.getByTestId('hosted-chat').closest('[hidden]')).not.toBeNull();
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'false');
+  });
+
+  it('keeps the queue first in the foot, over the lines that show only while they apply', () => {
+    vi.mocked(useHostedAgent).mockReturnValue({
+      hosted: { ...hosted, planRestart: { effort: 'high', ultracode: false } }, registry: 'loaded', retry: () => {}, readAgain: () => {},
+    });
+    render(session());
+    const foot = document.querySelector('.factory-wi-session__foot') as HTMLElement;
+    expect(foot.firstElementChild).toBe(screen.getByTestId('queue'));
+    expect(within(foot).getByRole('status')).toBeInTheDocument();
+  });
+
+  it("names the folder a Claude Code agent waits to trust in its Chat, and offers Answer only while the Project's question answers one", () => {
+    const folder = {
+      kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    } as const;
+    const waiting = (answerable: boolean, answerable_any: boolean): InboxAgent => ({
+      ...build, state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust',
+      line_args: { ...build.line_args, trust_folder: { ...folder, answerable }, more_folders: 2, answerable_any },
+    });
+    const view = render(session({ agent: waiting(true, true), view: 'chat' }));
+    const chat = screen.getByTestId('hosted-chat');
+    expect(within(chat).getByText('Needs you to trust mindsdb/anton and 2 more folders')).toBeVisible();
+    expect(chat).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
+    /* The question answers a later folder, though not the first. */
+    view.rerender(session({ agent: waiting(false, true), view: 'chat' }));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
+    view.rerender(session({ agent: waiting(false, false), view: 'chat' }));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
+  });
+
+  it('tells the chat a stop nobody approved is Stopped once the agent is done, and the plain state while it runs, pauses or rests', () => {
+    const states = (row: InboxAgent) => {
+      const view = render(session({ view: 'chat', agent: row }));
+      const chat = screen.getByTestId('hosted-chat');
+      const read = [chat.dataset.stepState, chat.dataset.stopState];
+      view.unmount();
+      return read;
+    };
+    expect(states({ ...build, state: 'done', group: 'ended' })).toEqual(['Done', 'Stopped']);
+    expect(states(build)).toEqual(['Needs you', 'Needs you']);
+    expect(states({ ...build, state: 'stopping', group: 'working', line_code: 'stopping_wrap_up' })).toEqual(['Pausing', 'Pausing']);
+    expect(states({ ...build, state: 'stopped', group: 'stopped', line_code: 'stopped_wrote_note' })).toEqual(['Paused', 'Paused']);
+    expect(states({ ...build, state: 'stopped', group: 'stopped', line_code: 'stopped_no_note' })).toEqual(['Stopped', 'Stopped']);
+  });
+
+  it('shows the chat in the same box on the Chat view, and keeps the terminal mounted under it, hidden', () => {
+    const view = render(session());
+    const frame = box();
+    view.rerender(session({ view: 'chat' }));
+    expect(box()).toBe(frame);
+    expect(frame).toHaveAttribute('data-view', 'chat');
+    const chat = within(frame as HTMLElement).getByTestId('hosted-chat');
+    expect(chat.closest('[hidden]')).toBeNull();
+    expect(chat).toHaveAttribute('data-active', 'true');
+    /* Its current step reads the agent's state, and no Prompts rail shows. */
+    expect(chat).toHaveAttribute('data-step-state', 'Needs you');
+    expect(chat).toHaveAttribute('data-rail', 'false');
+    const terminal = screen.getByTestId('terminal');
+    expect(terminal.closest('[hidden]')).not.toBeNull();
+    expect(terminal).toHaveAttribute('data-focused', 'false');
+    /* The chat's composer holds its own queue. */
+    expect(screen.queryByTestId('queue')).toBeNull();
+    /* The info line reads the same on both views. */
+    expect(infoLine()).toHaveTextContent(/^Claude Code 2\.1\.337/);
+  });
+
+  it.each(['terminal', 'chat'] as const)("shows an engine agent's chat in the window on the %s view, with no terminal", view => {
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    const engine = agent(SESSION, item.id, { harness: 'codex_engine', pick: { model: 'gpt-sol-6-1', effort: 'high' } });
+    render(session({ agent: engine, view }));
+    const frame = box() as HTMLElement;
+    expect(frame).toHaveAttribute('data-view', 'chat');
+    expect(within(frame).getByTestId('engine-chat')).toHaveAttribute('data-active', 'true');
+    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(screen.queryByTestId('queue')).toBeNull();
+    /* The registry never lists an engine agent, so the window reads none for it. */
+    expect(useHostedAgent).toHaveBeenLastCalledWith(null, false);
+    expect(infoLine()).toHaveTextContent(/^Codex · MindsHub · .+ · High · fix\/flaky-login-test$/);
+  });
+
+  /* Build runs on the launch at seq 41, whose go desktop main didn't type.
+     Another session's message starts a turn and leaves the go held. */
+  it("keeps a plan's go that Cowork didn't type while only another session's message started a turn in its launch, and clears it on the next prompt", () => {
+    const GO = 'Your plan is approved. Go on to Code.';
+    const NOTE = /paste this line there/;
+    const turn = (seq: number, opened_by: TurnOpener): SessionEvent => ({
+      seq, at: '2026-12-15T12:00:00Z', session_id: SESSION, harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [],
+      kind: 'turn.started', data: { turn_index: 1, opened_by, prompt: 'Hello', spans: [], command: null },
+    });
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: { ...hosted, untypedPlanGo: GO }, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    sessionEvents.events = [turn(30, 'user')];
+    const view = render(session());
+    expect(screen.getByText(NOTE)).toBeVisible();
+    sessionEvents.events = [turn(30, 'user'), turn(44, 'peer_message')];
+    view.rerender(session());
+    expect(screen.getByText(NOTE)).toBeVisible();
+    expect(screen.getByText(GO)).toBeVisible();
+    sessionEvents.events = [turn(30, 'user'), turn(44, 'peer_message'), turn(50, 'user')];
+    view.rerender(session());
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("says the terminal is unavailable in the window when desktop main holds no tab of the agent", () => {
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    render(session());
+    expect(within(box() as HTMLElement).getByRole('status')).toHaveTextContent('This agent’s Terminal is unavailable.');
+  });
+  /* The page's pane holds the focus or not: the terminal takes focus only in the pane that holds it. */
+  it.each([[false, 'false'], [true, 'true']] as const)("passes the pane's focused %s to the shown terminal as %s", (focused, shown) => {
+    render(session({ active: true, view: 'terminal', focused }));
+    expect(within(box() as HTMLElement).getByTestId('terminal')).toHaveAttribute('data-focused', shown);
+  });
+
+  /* A stopped agent can come back, so its composer takes a message meanwhile
+     and queues it; an ended agent's composer takes none. */
+  it("lets a stopped agent's composer take a message on the Chat view, which waits in the queue until it resumes", () => {
+    const stopped = agent(SESSION, item.id, { state: 'stopped', group: 'stopped' });
+    const exited: HostedAgentInfo = { ...hosted, running: false, exitCode: 0, resumable: true };
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: exited, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    render(session({ agent: stopped, view: 'chat' }));
+    expect(composerLive()).toBe(true);
+  });
+
+  it.each([true, false])("gives an ended agent's composer no sends, with its process running %s", running => {
+    const ended = agent(SESSION, item.id, { state: 'done', group: 'ended' });
+    const tab: HostedAgentInfo = { ...hosted, running, exitCode: running ? null : 0, resumable: true };
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: tab, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    render(session({ agent: ended, view: 'chat' }));
+    expect(composerLive()).toBe(false);
+  });
+
+  it('says the registry could not load, with Retry, which reads it again', async () => {
+    await readRegistry();
+    const agents = vi.spyOn(factoryLaunch, 'agents').mockRejectedValueOnce(new Error('main is gone')).mockResolvedValue([hosted]);
+    render(session());
+    const alert = await within(box() as HTMLElement).findByRole('alert');
+    expect(agents).toHaveBeenCalledOnce();
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(agents).toHaveBeenCalledTimes(2);
+    expect(await within(box() as HTMLElement).findByTestId('terminal')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says the terminal loads while the registry read runs', () => {
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loading', retry: () => {}, readAgain: () => {} });
+    render(session());
+    expect(within(box() as HTMLElement).getByRole('status')).toHaveTextContent('Loading');
+    expect(screen.queryByTestId('terminal')).toBeNull();
+  });
+
+  it('tells desktop main the session shows while the window is active with a hosted agent, and releases it once the window hides', () => {
+    const release = vi.fn();
+    vi.mocked(showSession).mockImplementation(() => release);
+    const view = render(session({ active: false }));
+    expect(showSession).not.toHaveBeenCalled();
+    view.rerender(session({ active: true }));
+    expect(showSession).toHaveBeenCalledExactlyOnceWith(SESSION);
+    expect(release).not.toHaveBeenCalled();
+    view.rerender(session({ active: false }));
+    expect(release).toHaveBeenCalledOnce();
+    expect(showSession).toHaveBeenCalledOnce();
+  });
+
+  it('tells desktop main nothing shows while the registry holds no tab of the agent', () => {
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    render(session({ active: true }));
+    expect(showSession).not.toHaveBeenCalled();
+  });
+});

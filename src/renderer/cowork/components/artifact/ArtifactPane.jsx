@@ -28,6 +28,7 @@ import {
 // here; the rest of the chrome moved to ArtifactViewerHeader/Body and took the
 // import with it, which left that one call site referencing nothing.
 import Ico from '../Icons';
+import Button from '../ui/Button';
 import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { useArtifactAuthorship } from '../../hooks/useArtifactAuthorship';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
@@ -275,19 +276,19 @@ export function ArtifactPane({
   // shows/hides the floating comments toolbar; the toolbar owns the rest —
   // comment-placement mode, marker visibility, leaving.
   const [commentsOpen, setCommentsOpen] = useState(false);
-  // The docked side panel: the comments inbox or Stats, never both.
+  // The docked side panel: the Comments panel or Stats, never both.
   const [sidePanel, setSidePanel] = useState(null);
-  const inboxOpen = sidePanel === 'comments';
-  // The inbox controls keep their boolean interface. Opening the inbox
+  const commentsPanelOpen = sidePanel === 'comments';
+  // The Comments panel controls keep their boolean interface. Opening the panel
   // replaces Stats; closing it leaves Stats alone.
   const sidePanelRef = useRef(sidePanel);
   useInsertionEffect(() => {
     sidePanelRef.current = sidePanel;
   });
   const setLayerRef = useRef(null);
-  const setInboxOpen = useCallback((next) => {
+  const setCommentsPanelOpen = useCallback((next) => {
     const value = typeof next === 'function' ? next(sidePanelRef.current === 'comments') : next;
-    // The inbox takes the slot from Stats, so the Stats layer goes off too.
+    // The Comments panel takes the slot from Stats, so the Stats layer goes off too.
     if (value) setLayerRef.current?.('stats', false);
     setSidePanel((current) => {
       if (value) return 'comments';
@@ -505,7 +506,7 @@ export function ArtifactPane({
   const commentReportId = _akParts.slice(1).join('/') || '';
 
   // Iframe handle + shared comments state. One `useArtifactComments` instance
-  // backs the inbox panel; `useArtifactCommentLayer` pushes the pins to the
+  // backs the Comments panel; `useArtifactCommentLayer` pushes the pins to the
   // layer cowork-server injects into the frame and takes picks and pin clicks
   // back. Both stay dormant when comments are disabled.
   const iframeRef = useRef(null);
@@ -652,7 +653,7 @@ export function ArtifactPane({
   const clearDraftAnchor = useCallback(() => setDraftAnchor(null), []);
 
   // The injected layer draws pins and reports picks and pin clicks; this hook
-  // pushes pins down and exposes the controls the toolbar and inbox drive.
+  // pushes pins down and exposes the controls the toolbar and Comments panel use.
   // Nothing the frame sends writes: the artifact's own code shares that frame.
   const layer = useArtifactCommentLayer(iframeRef, {
     threads: comments.threads,
@@ -712,8 +713,8 @@ export function ArtifactPane({
 
   const { exitMode: exitCommentMode, enterModeWhenReady: enterCommentModeWhenReady } = layer;
   // The Comments layer drives the comments chrome. Turned on (or restored on
-  // open, once comments are available) it opens with the inbox and markers;
-  // turned off it leaves comment mode and closes the inbox.
+  // open, once comments are available) it opens with the Comments panel and markers;
+  // turned off it leaves comment mode and closes the Comments panel.
   const commentsActive = !!layers.comments && commentsEnabled;
   const [commentsActiveSeen, setCommentsActiveSeen] = useState(false);
   if (commentsActiveSeen !== commentsActive) {
@@ -764,8 +765,8 @@ export function ArtifactPane({
 
   const markCommentsRead = comments.markRead;
   useEffect(() => {
-    if (inboxOpen && comments.unreadCount > 0) markCommentsRead();
-  }, [markCommentsRead, comments.unreadCount, inboxOpen]);
+    if (commentsPanelOpen && comments.unreadCount > 0) markCommentsRead();
+  }, [markCommentsRead, comments.unreadCount, commentsPanelOpen]);
 
   const addressCommentWithAgent = async (thread) => {
     // With the "Ask for a change" bar, the comment is sent there as a message,
@@ -774,7 +775,7 @@ export function ArtifactPane({
     if (canQuickEdit && thread?.id) {
       if (quickEdit.runningThreadId === thread.id || quickEdit.queuedThreadIds.includes(thread.id)) return;
       const imageFiles = await threadImageFiles(thread, readCommentImage);
-      // Not awaited: the bar shows the run, and the inbox follows it there.
+      // Not awaited: the bar shows the run, and the Comments panel follows it there.
       void quickEdit.send(commentFixMessage(thread), {
         images: imageFiles.map(imageAttachment),
         threadId: thread.id,
@@ -2195,8 +2196,8 @@ export function ArtifactPane({
     layer,
     open: commentsOpen,
     enabled: commentsEnabled,
-    inboxOpen,
-    setInboxOpen,
+    commentsPanelOpen,
+    setCommentsPanelOpen,
     markersShown,
     setMarkersShown,
     onToggle: toggleComments,
@@ -2288,9 +2289,9 @@ export function ArtifactPane({
           {notice.kind === 'linkFailed' && (
             <>
               {t('viewer.renameLinkFailed')}{' '}
-              <button type="button" className="underline" onClick={() => handleRename(title)}>
+              <Button variant="link" onClick={() => handleRename(title)}>
                 {t('viewer.renameRetry')}
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -2310,9 +2311,9 @@ export function ArtifactPane({
           {Ico.eye(14)} <span>
             {t('viewer.frontendInsteadOfLive')}
             {publishedAddress && (
-              <button type="button" className="artifact-notice-action" onClick={() => { void host.openExternal(publishedAddress); }}>
+              <Button variant="link" className="ml-1 whitespace-nowrap" onClick={() => { void host.openExternal(publishedAddress); }}>
                 {t('viewer.openLiveApp')}
-              </button>
+              </Button>
             )}
           </span>
         </div>
@@ -2351,8 +2352,8 @@ export function ArtifactPane({
               : t('viewer.suggestionWaiting')}
             {repairNoticeError ? ` ${repairNoticeError}` : ''}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="link"
             disabled={repairBusy}
             onClick={async () => {
               setRepairNoticeError('');
@@ -2367,14 +2368,14 @@ export function ArtifactPane({
             }}
           >
             {t('viewer.viewChange')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="link"
             disabled={repairBusy}
             onClick={() => setPendingDiscard({ repairId: workspace.repair.id })}
           >
             {t('revisionBar.discard')}
-          </button>
+          </Button>
           <button
             type="button"
             className="artifact-repair-notice-dismiss"
@@ -2394,13 +2395,13 @@ export function ArtifactPane({
               ? t('viewer.blockedFor', { comment: blockedComment })
               : t('viewer.blockedFile')}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="link"
             disabled={repairBusy}
             onClick={() => setPendingDiscard({ repairId: blockedBy.repairId, clearBlocker: true })}
           >
             {t('viewer.discardPending')}
-          </button>
+          </Button>
           <button
             type="button"
             className="artifact-repair-notice-dismiss"

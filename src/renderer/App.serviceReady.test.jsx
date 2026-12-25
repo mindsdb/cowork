@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   setDocsEnabled: vi.fn(),
   syncSettingsToDb: vi.fn(),
   onboarding: vi.fn(() => <div>Provider onboarding</div>),
+  factoryStartState: vi.fn(async () => null),
 }));
 
 vi.mock('./lib/deployment', () => ({ PLATFORM_UI: false }));
@@ -24,6 +25,7 @@ vi.mock('./platform/host', () => ({ host: {
   getShellSupport: async () => null,
   watchUpdateState: () => () => {},
   accountOwnershipPending: async () => null,
+  factoryStart: { getState: mocks.factoryStartState, onStateChange: () => () => {}, showServerLog: async () => {}, quit: async () => {} },
 } }));
 vi.mock('./lib/orgMode', () => ({ setOrgMode: mocks.setOrgMode }));
 /* A spy, not the real store: the store starts false, so reading it can't tell a stored false from no call at all. */
@@ -53,6 +55,7 @@ vi.mock('./pages/arcade/OnboardingScreen', () => ({ default: mocks.onboarding })
 vi.mock('./pages/arcade/SetupScreen', () => ({ default: () => <div>Installer</div> }));
 vi.mock('./CoworkApp', () => ({ default: () => <div>Workspace ready</div> }));
 vi.mock('./RestartConfirmHost', () => ({ default: () => null }));
+vi.mock('./QuitConfirmHost', () => ({ default: () => null }));
 vi.mock('./cowork/components/AccountOwnershipModal', () => ({ default: () => null }));
 vi.mock('./WelcomeLoading', () => ({
   WelcomeLoading: () => <div>Loading</div>,
@@ -98,6 +101,14 @@ describe('service readiness', () => {
     expect(await screen.findByText('Workspace ready')).toBeInTheDocument();
     expect(mocks.setOrgMode).toHaveBeenLastCalledWith(false);
     expectNoProviderSetup();
+  });
+
+  /* App.tsx mounts the factory start screens over every page. */
+  it('shows the factory start failure desktop main published', async () => {
+    mocks.checkConfigured.mockResolvedValue({ configured: true, orgMode: false });
+    mocks.factoryStartState.mockResolvedValueOnce({ kind: 'newer-commit' });
+    render(<App />);
+    expect(await screen.findByRole('dialog', { name: 'This data is from a newer factory-m0 commit' })).toBeInTheDocument();
   });
 
   it('keeps an unconfigured service retryable without saving defaults', async () => {

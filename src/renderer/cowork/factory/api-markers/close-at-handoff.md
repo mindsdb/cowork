@@ -1,0 +1,1 @@
+The snapshot's `close_handoff` identifies a signed-off Plan or Build hand-off where the person can close the item. The window echoes it to the Done route, which returns `stale` if that hand-off has changed.

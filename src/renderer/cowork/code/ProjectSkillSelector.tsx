@@ -6,9 +6,11 @@ import Button from '../components/ui/Button';
 import { Checkbox } from '../components/ui/Checkbox';
 import Input from '../components/ui/Input';
 import type { ProjectSkillSource, SkillLibraryItem } from './api';
+import { STANDARD_PATHS } from './skillKind';
 import { skillSupersedesHint } from './presentation';
 
-function includesPath(sources: ProjectSkillSource[], sourceId: string, path: string): boolean {
+/* Whether a project's switched-on team items include `path` of `sourceId`. */
+export function includesPath(sources: readonly ProjectSkillSource[], sourceId: string, path: string): boolean {
   return sources.some((source) => source.source_id === sourceId && source.enabled_paths.includes(path));
 }
 
@@ -34,8 +36,10 @@ function skillPickerHeading(
   return t('projectSkills.heading.choose');
 }
 
-function toggleProjectSkill(
-  sources: ProjectSkillSource[],
+/* A project's switched-on team items with `path` of `sourceId` switched on or
+   off, as a new list. A source left with no item drops out of the list. */
+export function toggleProjectSkill(
+  sources: readonly ProjectSkillSource[],
   sourceId: string,
   path: string,
   enabled: boolean,
@@ -54,6 +58,32 @@ function toggleProjectSkill(
   return next.filter((source) => source.enabled_paths.length > 0);
 }
 
+/* Whether a project's switched-on team items hold every one of `paths` of
+   `sourceId`, none of them, or some. With no path listed, it is off. */
+export type SourceSkillsState = 'on' | 'off' | 'mixed';
+
+export function sourceSkillsState(
+  sources: readonly ProjectSkillSource[],
+  sourceId: string,
+  paths: readonly string[],
+): SourceSkillsState {
+  const on = paths.filter((path) => includesPath(sources, sourceId, path)).length;
+  if (on === 0) return 'off';
+  return on === paths.length ? 'on' : 'mixed';
+}
+
+/* A project's switched-on team items with every one of `paths` of `sourceId`
+   switched on or off, as a new list. A path of the source that `paths` leaves
+   out keeps its state, and a source left with no item drops out. */
+export function setSourceSkills(
+  sources: readonly ProjectSkillSource[],
+  sourceId: string,
+  paths: readonly string[],
+  enabled: boolean,
+): ProjectSkillSource[] {
+  return paths.reduce((next, path) => toggleProjectSkill(next, sourceId, path, enabled), [...sources]);
+}
+
 export function ProjectSkillSelector({
   items,
   selected,
@@ -61,6 +91,7 @@ export function ProjectSkillSelector({
   error,
   onChange,
   onOpenSkills,
+  leavingDisabled = false,
 }: {
   items: SkillLibraryItem[];
   selected: ProjectSkillSource[];
@@ -68,11 +99,15 @@ export function ProjectSkillSelector({
   error: string;
   onChange: (sources: ProjectSkillSource[]) => void;
   onOpenSkills: () => void;
+  /** Holds the button that leaves for Skills, as while a clone runs. */
+  leavingDisabled?: boolean;
 }) {
   const { t } = useTranslation('code');
   const [query, setQuery] = useState('');
+  /* A source's standards are Factory's alone: Code tasks don't load them, so
+     the picker leaves them out and keeps the ones the project has on. */
   const teamItems = useMemo(
-    () => items.filter((item) => item.origin === 'team' && item.source_id),
+    () => items.filter((item) => item.origin === 'team' && item.source_id && item.kind !== 'standard'),
     [items],
   );
   const maintainedItems = useMemo(
@@ -99,7 +134,10 @@ export function ProjectSkillSelector({
     }
     return [...result.entries()];
   }, [visibleTeamItems]);
-  const selectedCount = selected.reduce((total, source) => total + source.enabled_paths.length, 0);
+  /* By path, since the library that names each item's kind may still be loading or have failed to load. */
+  const selectedCount = selected.reduce(
+    (total, source) => total + source.enabled_paths.filter((path) => !STANDARD_PATHS.has(path)).length, 0,
+  );
   const selectedNames = teamItems
     .filter((item) => item.source_id && includesPath(selected, item.source_id, item.path))
     .map((item) => item.name);
@@ -190,7 +228,7 @@ export function ProjectSkillSelector({
         ) : (
           <div className="code-project-skill-picker__message code-project-skill-picker__empty">
             <span>{query.trim() ? t('skills.view.noMatch') : t('projectSkills.empty')}</span>
-            {!query.trim() && <Button size="sm" variant="subtle" onClick={onOpenSkills}>{t('projectSkills.openSkills')}</Button>}
+            {!query.trim() && <Button size="sm" variant="subtle" disabled={leavingDisabled} onClick={onOpenSkills}>{t('projectSkills.openSkills')}</Button>}
           </div>
         )}
       </div>

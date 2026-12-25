@@ -403,11 +403,13 @@ export function restoreRewritesCredentialClear(facts: CredentialClearFacts): boo
 }
 
 /** When a store's pre-migration backup may be deleted: a start that
- *  succeeded, the updater accepting the build it started, or a sign-out. */
+ *  succeeded, the updater accepting the build it started, a sign-out, or a
+ *  records delete that covers the store. */
 export type MigrationCleanupMoment =
   | { readonly kind: 'start-succeeded'; readonly held: boolean }
   | { readonly kind: 'update-accepted' }
-  | { readonly kind: 'signed-out' };
+  | { readonly kind: 'signed-out' }
+  | { readonly kind: 'records-deleted' };
 
 export interface MigrationCleanupFacts {
   readonly moment: MigrationCleanupMoment;
@@ -422,8 +424,9 @@ export type MigrationCleanupDecision =
 /** Whether to delete a store's pre-migration backup and any temp beside it.
  *
  *  A start that succeeded deletes it, unless an update holds it across its
- *  start of a new build. The update deletes it once it accepts that build, and
- *  a sign-out deletes it so a copy of the cleared keys does not survive.
+ *  start of a new build. The update deletes it once it accepts that build, a
+ *  sign-out deletes it so a copy of the cleared keys does not survive, and a
+ *  records delete deletes it so a copy of the deleted records does not.
  *  Nothing deletes a backup an owed restore still needs. */
 export function decideMigrationCleanup(facts: MigrationCleanupFacts): MigrationCleanupDecision {
   if (facts.restoreIntentExists) return { action: 'keep', reason: 'restore-intent' };

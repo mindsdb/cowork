@@ -1,0 +1,1 @@
+GET and PATCH /api/v1/factory/projects/{project_id}/shared-context read and save whether the project's agents may read its README, Context and State pages and each other's notes and findings. The PATCH takes `enabled` and needs the window's proof.

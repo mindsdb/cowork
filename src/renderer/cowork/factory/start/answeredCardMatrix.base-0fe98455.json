@@ -1,0 +1,9 @@
+{
+  "codex_tab/open": "composer",
+  "codex_tab/launching": "composer",
+  "codex_tab/held": "composer",
+  "codex_tab/saved": "composer",
+  "codex_tab/claimed": "composer",
+  "codex_tab/claimed_held": "composer",
+  "codex_tab/used": "header"
+}

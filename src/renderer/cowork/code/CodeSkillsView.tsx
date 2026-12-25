@@ -32,6 +32,7 @@ import { SkillDetailModal } from './SkillDetailModal';
 import { PersonalSkillModal } from './PersonalSkillModal';
 import { personalSkillsApi } from './personalSkillsApi';
 import { openCodeRepository } from './shellLinks';
+import { kindLabel } from './skillKind';
 import { useSkillLibrary } from './useSkillLibrary';
 import './code-skills.css';
 
@@ -46,12 +47,6 @@ function originOptions(t: T) {
     { value: 'personal', label: t('skills.origin.personal') },
     { value: 'built_in', label: 'MindsHub' },
   ];
-}
-
-function kindLabel(kind: SkillLibraryItem['kind'], t: T): string {
-  if (kind === 'instructions') return t('skills.kind.instructions');
-  if (kind === 'workflow') return t('skills.kind.workflow');
-  return t('skills.kind.skill');
 }
 
 function shortRevision(value: string | null | undefined, t: T): string {
@@ -154,7 +149,8 @@ function SkillProjectsModal({
       <ModalHeader
         id="skill-projects-title"
         title={item?.name || t('skills.projects.title')}
-        subtitle={t('skills.projects.subtitle')}
+        subtitle={item?.kind === 'standard' ? t('skills.factoryOnly')
+          : item?.kind === 'instructions' ? t('skills.projects.instructionsSubtitle') : t('skills.projects.subtitle')}
         onClose={onClose}
       />
       <ModalBody padding="0">
@@ -314,12 +310,12 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
         {item.kind === 'skill' ? Ico.cube(14) : Ico.code(14)}
       </span>}
       title={item.name}
-      description={item.description || item.path}
+      description={[item.description || item.path, item.kind === 'standard' ? t('skills.factoryOnly') : ''].filter(Boolean).join(' · ')}
       onActivate={() => setDetailItem(item)}
       activateLabel={t('skills.view.viewItem', { name: item.name })}
       // Available is the normal state, so it shows nothing.
       state={item.origin !== 'team' && !item.enabled ? { tone: 'muted', label: t('skills.view.disabled') } : undefined}
-      context={kindLabel(item.kind, t)}
+      context={kindLabel(item, t)}
       // Delete is its own flow beside Edit, not a button inside the editor.
       actions={item.origin === 'team'
         ? <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>

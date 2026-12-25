@@ -1,0 +1,245 @@
+/*
+ * What a stage and an agent read, on every screen that names one: the side
+ * bar's bar, a work item page's stage row, its Stages card, its agents' rows
+ * and its Chat header, the Agents list, the agent's own page and search.
+ *
+ * A stage reads one word, the first that applies:
+ * - Done: the work item is done.
+ * - Sent back: the user sent the stage's work back, and its redo waits on
+ *   Start. Review can send Build's work back, so this can be a stage the work
+ *   item had moved past.
+ * - Done: the work item has moved past the stage.
+ * - Not started: the work item hasn't reached the stage.
+ * - Needs you: an agent of the stage needs the user (needsUser). The offer to
+ *   start the next stage is no such wait, so a stage the user signed off
+ *   doesn't read Needs you while its hand-off waits.
+ * - Stopped: its agent ended without a hand-off, and the ended card waits.
+ * - Done: the user signed the stage off, as the sidecar says
+ *   (InboxWorkItem.done_stage_session), whatever its agent still finishes.
+ * - Working: an agent of the stage works, or its hand-off is under way.
+ * - Stopped: anything else, such as an agent whose turn ended partway.
+ *
+ * An agent reads Needs you, Working, Done or Stopped. One that doesn't run a
+ * turn is Done once its stage or its part is, and Stopped before that, so
+ * finished work and stuck work never read the same. An earlier attempt whose
+ * work a later one did again is Stopped: its own work was never accepted.
+ */
+import { HOSTED_HARNESSES, isOneOf, type FlowAgent } from '../../../../shared/factory-contract';
+import type { StatusTone } from '../../components/collection/StatusDot';
+import { agentPart, buildsAPart, newestAgentOfStep, workItemAgents } from '../../../../shared/factory-worktree';
+import { holdsAgent, isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
+import { flowFor } from '../flow';
+import type { DotState } from '../parts/StateDot';
+import { agentWorks, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
+
+type AgentIds = Pick<InboxAgent, 'session_id' | 'project_id'>;
+
+/* An agent's work item with that work item's agents, in their order, which
+   say whether a later attempt replaced it. */
+export type AgentPlace = Pick<InboxEntry, 'item' | 'agents'>;
+
+/* `idle` is the coordinator's alone: it runs no stage, so between turns it
+   is neither done nor stopped. */
+export type AgentWork = 'needs_you' | 'working' | 'stopped' | 'done' | 'idle';
+export type StageState = Exclude<AgentWork, 'idle'> | 'sent_back' | 'not_started';
+
+/* The word for each state: a key of the `factoryInbox` catalog. */
+export function workWordKey(state: AgentWork | StageState): string {
+  return 'workStates.' + state;
+}
+
+const WORK_DOTS: Readonly<Record<AgentWork | StageState, DotState>> = {
+  needs_you: 'needs_you', working: 'working', stopped: 'stopped', done: 'done', idle: 'idle', sent_back: 'needs_you', not_started: 'idle',
+};
+
+/* A state's dot. A failed agent reads Stopped and keeps Failed's red dot. */
+export function workDot(state: AgentWork | StageState, agent?: Pick<InboxAgent, 'state'>): DotState {
+  return state === 'stopped' && agent?.state === 'failed' ? 'failed' : WORK_DOTS[state];
+}
+
+const WORK_TONES: Readonly<Record<AgentWork, StatusTone>> = {
+  needs_you: 'warning', working: 'accent', stopped: 'muted', done: 'success', idle: 'muted',
+};
+
+/* A state's tone on an agent's page and its tab, with Failed's red as its dot has. */
+export function workTone(work: AgentWork, agent?: Pick<InboxAgent, 'state'>): StatusTone {
+  return work === 'stopped' && agent?.state === 'failed' ? 'danger' : WORK_TONES[work];
+}
+
+/* An ask of the agent's own, in the agent's own project, as the cards the
+   stage row holds filter theirs: a session id alone can name an agent of
+   another project. */
+export function ownAsk(ask: FactoryAsk, agent: AgentIds): boolean {
+  return ask.state === 'open' && ask.session_id === agent.session_id && ask.project_id === agent.project_id;
+}
+
+/* The asks the stage row's "asks" line reads, after a question: each waits on
+   the user's answer to the agent itself, not on a hand-off. */
+const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people', 'skill_stop']);
+
+/* The agent's oldest open question that is no hand-off, else its oldest open
+   permission, plan or reach-people ask, else its oldest open cut-off request.
+   `asks` is oldest first. */
+export function agentAsk(asks: readonly FactoryAsk[], agent: AgentIds): FactoryAsk | undefined {
+  const own = asks.filter(ask => ownAsk(ask, agent) && !ask.handoff);
+  return own.find(ask => ask.kind === 'question') ?? own.find(ask => ASKING_KINDS.has(ask.kind))
+    ?? own.find(ask => ask.kind === 'kept_ask');
+}
+
+/* The agent's open cut-off requests: the kept cards of the asks a restart,
+   a quit or the time limit cut off (KeptAskCard). */
+export function cutOffAsks(asks: readonly FactoryAsk[], agent: AgentIds): FactoryAsk[] {
+  return asks.filter(ask => ask.kind === 'kept_ask' && ownAsk(ask, agent));
+}
+
+/* The agent's open sign-off ask, which makes the stage row a hand-off, as the
+   agent page's Sign-off step finds it (useAgentSignOff). */
+export function signOffAsk(asks: readonly FactoryAsk[], agent: AgentIds): FactoryAsk | undefined {
+  return asks.find(ask => ask.kind === 'sign_off' && ownAsk(ask, agent));
+}
+
+/* The agent's open ended card: the agent ended without a hand-off, and the
+   card offers Run again (agent_ended in cowork-server's handoffs.py opens it
+   for the agent's own session). */
+export function endedAsk(asks: readonly FactoryAsk[], agent: AgentIds): FactoryAsk | undefined {
+  return asks.find(ask => isEndedCard(ask) && ownAsk(ask, agent));
+}
+
+/* The open redo of a Send back the user gave on the agent's hand-off, which
+   waits on the user's Start. The work it sends back can be another agent's
+   (sentBackAgent). */
+export function sentBackAsk(asks: readonly FactoryAsk[], agent: AgentIds): FactoryAsk | undefined {
+  return asks.find(ask => ask.kind === 'next_agent' && ask.handoff?.sent_back === 'waits' && ownAsk(ask, agent));
+}
+
+/* The agent whose work an open redo sends back, and that redo: the newest
+   agent of the stage the redo starts, such as Build's when the user sent
+   Build's work back from Review. None once that agent works. */
+function sentBackAgent({ item, agents }: AgentPlace, asks: readonly FactoryAsk[]): InboxAgent | undefined {
+  for (const asker of agents) {
+    const redo = sentBackAsk(asks, asker);
+    if (!redo) continue;
+    const stage = redo.proposal?.flow_agent ?? asker.flow_agent;
+    const agent = stage === asker.flow_agent ? asker : newestAgentOfStep({ ...item, flow_step: stage }, agents);
+    return agent && !agentWorks(agent) ? agent : undefined;
+  }
+  return undefined;
+}
+
+/* Whether the agent needs the user: at a prompt in its terminal, or through
+   an ask of its own that holds it (holdsAgent). Once it runs no turn, any ask
+   it left counts, such as a request a restart cut off, or the draft of a Plan
+   that ended before its Sign-off. A question on a page it wrote holds nothing
+   while it works. */
+function needsUser(agent: InboxAgent, asks: readonly FactoryAsk[]): boolean {
+  return agent.group === 'needs_you' || asks.some(ask => holdsAgent(ask, agent.session_id))
+    || !agentWorks(agent) && !!(signOffAsk(asks, agent) ?? agentAsk(asks, agent));
+}
+
+/** The state of `stage`, one of the agents of the work item's kind's flow
+    (flowFor). `entry.asks` are its open blocking asks, oldest first. */
+export function stageState(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, stage: FlowAgent): StageState {
+  const { item, agents, asks } = entry;
+  const flow = flowFor(item.work_kind);
+  const at = flow.indexOf(stage);
+  const current = item.flow_step ? flow.indexOf(item.flow_step) : -1;
+  if (item.state === 'done') return 'done';
+  /* The stage's parts count too: a part that asks holds its stage. */
+  const own = agents.filter(agent => agent.flow_agent === stage);
+  const asked = at === current && own.some(agent => needsUser(agent, asks));
+  if (!asked && sentBackAgent(entry, asks)?.flow_agent === stage) return 'sent_back';
+  if (at < current) return 'done';
+  if (at > current) return 'not_started';
+  if (asked) return 'needs_you';
+  const newest = newestAgentOfStep(item, agents);
+  if (newest && endedAsk(asks, newest)) return 'stopped';
+  if (item.done_stage_session !== null) return 'done';
+  if (own.some(agentWorks) || item.handoff_under_way) return 'working';
+  /* No agent has run the stage yet, and what is open is the user's Start. */
+  return own.length === 0 && asks.length > 0 ? 'needs_you' : 'stopped';
+}
+
+/* Whether the part or the stage an agent ran is finished, by that agent: an
+   earlier attempt of a stage finished nothing. An agent outside its kind's
+   flow, such as one that answers a question beside the work, has no stage
+   left to finish. */
+function finished(agent: InboxAgent, { item, agents }: AgentPlace): boolean {
+  if (buildsAPart(item, agent)) {
+    const part = agentPart(item, agent);
+    return item.state === 'done' || part?.state === 'done' || part?.state === 'merged';
+  }
+  const flow: readonly string[] = flowFor(item.work_kind);
+  const at = flow.indexOf(agent.flow_agent);
+  if (at < 0) return true;
+  const newest = newestAgentOfStep({ ...item, flow_step: agent.flow_agent }, agents);
+  if (newest && newest.session_id !== agent.session_id) return false;
+  return item.state === 'done' || at < flow.indexOf(item.flow_step ?? '') || item.done_stage_session === agent.session_id;
+}
+
+/** Whether `step` is a stop that the agent's own skill declares. */
+export function isDeclaredStop(agent: Pick<InboxAgent, 'stage_steps'>, step: string | null): boolean {
+  return !!agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
+}
+
+/** Whether the user approved `step`, a stop that `agent`'s own skill declares.
+    The stop is then behind the agent, and no screen names it as the step the
+    agent is at until the agent reports the next one. `approved` holds the
+    stops the work item's history says the user approved (answeredSkillStops).
+    A list reads no history and leaves it out, so it takes the snapshot's word
+    (InboxAgent.approved_stops). */
+export function stopApproved(agent: InboxAgent, step: string | null, approved?: ReadonlyMap<string, string | null>): boolean {
+  if (step === null || !isDeclaredStop(agent, step)) return false;
+  return approved ? approved.has(step) : agent.approved_stops?.includes(step) === true;
+}
+
+/** Whether the user's answer finished the step the work item still names,
+    until its agent reports the next one: the Sign-off of a signed-off stage,
+    or a declared stop the user approved (stopApproved). */
+export function stepAnswered({ item, agents }: Pick<InboxEntry, 'item' | 'agents'>): boolean {
+  if (item.agent_step === 'sign_off') return item.done_stage_session !== null;
+  const newest = newestAgentOfStep(item, agents);
+  return !!newest && stopApproved(newest, item.agent_step);
+}
+
+/** The agent's work item and that work item's agents in `snapshot`, or null
+    when the snapshot doesn't list the work item, as for a dropped one. */
+export function agentPlace(snapshot: InboxSnapshot | null | undefined, agent: Pick<InboxAgent, 'work_item_id'>): AgentPlace | null {
+  const item = snapshot?.work_items.find(entry => entry.id === agent.work_item_id);
+  if (!snapshot || !item) return null;
+  const byId = new Map(snapshot.sessions.map(row => [row.session_id, row]));
+  return { item, agents: workItemAgents(item, byId, snapshot.sessions.filter(row => row.work_item_id === item.id)) };
+}
+
+/** What an agent reads. `place` is its work item with that work item's
+    agents, or null for one the snapshot doesn't list; `asks` are the
+    snapshot's open asks. */
+export function agentWork(agent: InboxAgent, place: AgentPlace | null, asks: readonly FactoryAsk[]): AgentWork {
+  /* A hosted agent can pause or stop with its sign-off still open. Keep
+     that ask on the stage and in the Inbox, but let the agent's row show
+     Stop or Resume unless another ask holds it. */
+  const stopped = agent.state === 'stopped' && (agent.line_code === 'stopped'
+    || agent.line_code === 'stopped_wrote_note' || agent.line_code === 'stopped_no_note');
+  const signOff = (agent.state === 'stopping' || stopped) && isOneOf(HOSTED_HARNESSES, agent.harness)
+    ? signOffAsk(asks, agent) : undefined;
+  if (needsUser(agent, signOff ? asks.filter(ask => ask !== signOff) : asks)) return 'needs_you';
+  if (agentWorks(agent)) return 'working';
+  /* A signed-off agent that failed or was interrupted later says so on its
+     own row. One that a Stop ended reads Done still, since its work is, as
+     Pause all ends each idle agent. */
+  const stoppedDone = agent.line_code === 'stopped' && place !== null && finished(agent, place);
+  if (agent.group === 'stopped' && !stoppedDone || agent.state === 'failed' || endedAsk(asks, agent)) return 'stopped';
+  const ended = agent.group === 'ended';
+  if (agent.flow_agent === 'coordinator') return ended ? 'done' : 'idle';
+  if (!place) return ended ? 'done' : 'stopped';
+  if (wasSentBack(agent, place, asks)) return 'stopped';
+  if (finished(agent, place)) return 'done';
+  /* The user's answer is on its way to the stage's newest agent, which starts its next turn. */
+  const next = !ended && place.item.handoff_under_way && newestAgentOfStep(place.item, place.agents)?.session_id === agent.session_id;
+  return next ? 'working' : 'stopped';
+}
+
+/** Whether the agent's work is what an open redo sends back, so its row says
+    Sent back rather than Stopped. */
+export function wasSentBack(agent: InboxAgent, place: AgentPlace, asks: readonly FactoryAsk[]): boolean {
+  return sentBackAgent(place, asks)?.session_id === agent.session_id;
+}

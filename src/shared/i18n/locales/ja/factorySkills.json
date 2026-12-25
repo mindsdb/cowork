@@ -1,0 +1,56 @@
+{
+  "view": {
+    "back": "プロジェクト設定",
+    "kind": "スキル",
+    "source": "{skill} · スキルライブラリから",
+    "readOnly": "ここでは読み取り専用です。バージョンが保存されているCoworkのスキルライブラリで編集してください。",
+    "edit": "スキルライブラリで編集",
+    "whatItDoes": "役割",
+    "noInstructions": "このスキルには指示がありません。",
+    "loading": "スキルを読み込んでいます…",
+    "notFound": "スキルライブラリに{skill}という名前のスキルはありません。",
+    "loadFailed": "スキルライブラリを読み込めませんでした。",
+    "retry": "再試行",
+    "adaptNote": "組み込みです。カスタマイズすると、同じ名前で自分の版を作れます。",
+    "adapt": "カスタマイズ"
+  },
+  "skillLayers": {
+    "teamReadOnly": "ここでは読み取り専用です。チームが {source} リポジトリで編集します。",
+    "teamLoadFailed": "{source} から {skill} を読み込めませんでした。"
+  },
+  "dependencies": {
+    "roleLayer": "{agent} は {skill}（{layer}）を使用します。",
+    "missing": "必要なスキルがありません: {name}",
+    "cycle": "スキルが自身を必要としています",
+    "missingBody": "{agent} に必要な {name} がこのプロジェクトのスキルライブラリにありません。開始は無効のままです。",
+    "cycleBody": "{chain}。スキルライブラリでいずれかを修正してから、もう一度お試しください。",
+    "openLibrary": "スキルライブラリを開く",
+    "checkFailed": "起動に必要なスキルを確認できませんでした",
+    "skill_step_invalid": "Factory が {name} のステップ宣言を読み取れません。このままでは、{agent} はスキル独自のステップと停止ポイントなしで実行されます。",
+    "skill_stop_reserved": "ID {parent} は Factory が自身のステップ用に確保しています。このため、{agent} は {name} がこの ID で宣言した停止ポイントを省きます。",
+    "skill_step_reserved": "{name} は ID {parent} のステップを宣言していますが、この ID は Factory が自身のステップ用に確保しているため、{agent} は宣言されたステップを無視します。",
+    "skill_steps_unused": "{name} は {agent} が使わないステップを宣言しています。ステップを追加できるのは、「計画」「実装」「レビュー」が実行するスキルだけです。",
+    "skill_disabled": "{parent}: このプロジェクトでは {name} は無効です。",
+    "skill_depth": "{parent}: {name} は4段階を超えているため読み込まれません。",
+    "skill_entry_budget": "{name} のカタログ項目は1,536文字を超えています。実行環境が説明を短縮する場合があります。",
+    "skill_catalog_budget": "{name} のスキル一覧は実行環境のカタログ上限を超えています。説明が短縮される場合があります。",
+    "unknownWarning": "{name} に、このバージョンの Cowork では表示できない警告があります。表示するには Cowork を更新してください。",
+    "pinnedFailed": "起動時に固定されたスキルを読み取れませんでした。",
+    "pinned": "起動時に読み込んだスキル",
+    "more": "ほか {count} 件",
+    "shared": "共有、読み込みは1回",
+    "tree": "{kind} が読み込むスキル",
+    "replacesTeam": "{winner} · チーム版を置き換え",
+    "stepsReasons": {
+      "id": "各ステップの ID は英小文字で始め、英小文字、数字、ハイフン、アンダースコアを使って48文字以内にしてください。",
+      "label": "独自のステップには、ID とコロンの後に1～80文字のラベルを付けてください。",
+      "marker": "マーカーは (stop) または (work) と書き、ステップのラベルの末尾に置いてください。",
+      "repeated": "2つのステップの ID が同じです。",
+      "too_long": "宣言が2,048文字を超えています。",
+      "too_many": "宣言の項目が24個を超えています。",
+      "one_line": "ステップは1行で書き、見えない文字を含めないでください。",
+      "order": "Factory 自身のステップは、Factory が実行する順に並べてください。",
+      "reserved": "これらの ID の1つは、Factory が自身のステップ用に確保しています。自分のステップには別の ID を付けてください。"
+    }
+  }
+}

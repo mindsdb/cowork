@@ -1,6 +1,7 @@
 /* What a refused request (a non-2xx answer) says about itself: the sentence to
    show, the code to branch on, and when to try again. */
 import i18n from '../../lib/i18n';
+import { ERROR_CODE_HEADER, ERROR_FOLDER_HEADER } from '../../../shared/factory-contract';
 
 /**
  * The sentence and machine code in a refused request's body.
@@ -43,15 +44,21 @@ export const NO_SERVER_ANSWER_CODE = 'no_server_answer';
  * @returns {RefusalBody}
  */
 export function readRefusalBody(text) {
+  const { message, code } = parseRefusalBody(text);
+  return { message, code };
+}
+
+/** Read the display message and machine code while retaining the server's response body. */
+export function parseRefusalBody(text) {
   const raw = typeof text === 'string' ? text.trim() : '';
   let data;
   try {
     data = JSON.parse(raw);
   } catch {
-    return { message: raw.startsWith('<') ? '' : raw, code: null };
+    return { body: text || null, message: raw.startsWith('<') ? '' : raw, code: null };
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return { message: '', code: null };
+    return { body: data, message: '', code: null };
   }
   const { detail } = data;
   const detailObject = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : null;
@@ -59,6 +66,7 @@ export function readRefusalBody(text) {
     ? detail.map((e) => e?.msg || JSON.stringify(e)).join(', ')
     : null;
   return {
+    body: data,
     message: firstText(
       detail,
       detailObject?.message,
@@ -104,6 +112,29 @@ export function readRefusalObject(text) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The code and the folder a refused request names in its headers:
+ * X-MindsHub-Error-Code, and X-MindsHub-Error-Folder, which the server
+ * percent-encodes because a header carries only Latin-1. Each is null when the
+ * header is missing, and the folder is null when it doesn't decode.
+ *
+ * @param {Headers|null|undefined} headers
+ * @returns {{code: string|null, folder: string|null}}
+ */
+export function readErrorHeaders(headers) {
+  const code = headers?.get?.(ERROR_CODE_HEADER) || null;
+  const encoded = headers?.get?.(ERROR_FOLDER_HEADER);
+  let folder = null;
+  if (encoded) {
+    try {
+      folder = decodeURIComponent(encoded);
+    } catch {
+      folder = null;
+    }
+  }
+  return { code, folder };
 }
 
 /* RFC 9110's three HTTP-date forms (section 5.6.7), which a recipient must

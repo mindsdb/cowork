@@ -1,0 +1,144 @@
+{
+  "Stop now on a working agent": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "Stop now two seconds ago": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "Stop now on an agent that waited on a question": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "Force stop": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "words typed after Stop now, then deleted": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a history recall stepped back to empty": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "an Enter no hook confirmed, then a recall": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "Stop now before the agent answered the last Resume": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the same, when the last Resume typed its other text": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "no key at all, as after a plain Stop": {
+    "answer": "resumed",
+    "typed": [
+      "Continue from your resume card.",
+      "\r"
+    ]
+  },
+  "a command sent after Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the same, typed key by key": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a shell command sent after Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command sent after a plain Stop": {
+    "answer": "resumed",
+    "typed": [
+      "Continue from your resume card.",
+      "\r"
+    ]
+  },
+  "words cleared with Ctrl+C after a plain Stop": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command cleared with Ctrl+C after Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command cleared with Ctrl+C after a plain Stop": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "words typed after Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "words typed before Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the prompt Stop now put back": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the words Resume types, with more after them": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a word the box draws late": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a key while Resume waits": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a dialog on screen": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a dialog the hooks still hold open": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command not sent": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command its Enter left in the box": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the picker a sent command opened": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a slash typed after Stop now, then deleted": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "words Ctrl+C left in the box": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "an open paste after a command, then Enter": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "an open paste": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "vim, left in normal mode": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "vim, back in insert mode": {
+    "answer": "open_terminal",
+    "typed": []
+  }
+}

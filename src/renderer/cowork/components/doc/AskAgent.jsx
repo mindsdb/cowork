@@ -1,6 +1,6 @@
 // "Edit with agent": what the person wants changed (or written) at the blocks
 // they picked, sent to the chat with the quote. A comment on those blocks
-// (`target.mode` 'comment') is written in the same box, in the inbox's words.
+// (`target.mode` 'comment') is written in the same box, in the Comments panel's words.
 import { useState } from 'react';
 import FloatPanel from './FloatPanel';
 import { useTranslation } from '../../../lib/i18n';

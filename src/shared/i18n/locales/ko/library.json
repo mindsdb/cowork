@@ -102,6 +102,7 @@
     "savedToSkills": "내 스킬에 저장됨",
     "noPermission": "이 공유 스킬을 대체할 권한이 없습니다.",
     "verifyFailed": "이 공유 스킬을 대체할 권한을 확인하지 못했습니다. 다시 시도하세요.",
+    "factoryBuiltin": "{name}은(는) Factory 기본 제공 스킬입니다. 스킬에서 맞춤 설정하거나 다른 이름으로 저장하세요.",
     "sharingKept": "기존 스킬을 덮어써서 저장했습니다. 사용할 수 있는 사용자는 변경되지 않았으니 스킬 페이지에서 설정하세요.",
     "saveFailed": "스킬을 저장하지 못했습니다.",
     "saved": "스킬 · 저장됨",
@@ -132,6 +133,22 @@
     "addInstructions": "지침 추가"
   },
   "skillModal": {
+    "factory": {
+      "title": "불러올 스킬",
+      "agents": "에이전트별 스킬",
+      "agentsHelp": "각 에이전트는 이 스킬과 자기 옆에 지정된 스킬을 불러옵니다. 행을 비워 두면 해당 에이전트의 기본 스킬을 불러옵니다.",
+      "requires": "함께 불러올 스킬",
+      "requiresHelp": "이 스킬을 불러오는 모든 에이전트는 아래 스킬도 불러옵니다. 이름은 쉼표로 구분하세요.",
+      "none": "없음",
+      "invalidName": "이름은 64자 이내로 영문 소문자와 숫자를 사용하세요. 단어 사이는 하이픈 하나로 구분하세요.",
+      "invalidAgents": "각 에이전트에 지정한 스킬 이름을 확인하세요.",
+      "steps": "스텝",
+      "stepsHelp": "‘기획’, ‘구현’, ‘검토’가 실행하는 스킬만 스텝을 사용합니다. 스텝을 쉼표로 구분하세요. 응답을 기다리려면 (stop)을 추가하세요.",
+      "stepsEmpty": "이 칸이 비어 있으면 에이전트가 Factory의 스텝을 사용하고 상속한 스텝은 사용하지 않습니다.",
+      "inheritSteps": "상속한 스텝 사용",
+      "invalidSteps": "각 스텝을 id: 이름 형식으로 입력하거나 기본 작업 스텝의 ID로 위치를 지정하세요.",
+      "invalidRequires": "스킬 이름은 쉼표로 구분하세요. 각 이름은 64자 이내로 영문 소문자와 숫자를 사용하고 단어 사이는 하이픈 하나로 구분하세요."
+    },
     "noEditPermission": "이 공유 스킬을 편집할 권한이 없습니다.",
     "unknownError": "알 수 없는 오류",
     "shareUpdateFailed": "스킬은 저장되었지만 공유 설정을 업데이트하지 못했습니다: {reason}.",
@@ -174,6 +191,7 @@
       "noPermission": "이 스킬을 사용하거나 사용 중지할 권한이 없습니다.",
       "ownSharedHint": "{label}. 켜거나 끄면 공유된 모든 사용자에게 적용됩니다."
     },
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "공유한 사람: {email}",
     "sharedByPrefix": "공유한 사람: {email}. ",
     "upload": {
@@ -210,7 +228,9 @@
       "stoppedSharing": "{name} 공유를 중지했습니다.",
       "updateFailed": "스킬을 업데이트하지 못했습니다.",
       "onForEveryone": "모든 사용자에게 {name}을(를) 켰습니다.",
-      "offForEveryone": "모든 사용자에게 {name}을(를) 껐습니다."
+      "offForEveryone": "모든 사용자에게 {name}을(를) 껐습니다.",
+      "reset": "{name}을(를) 기본 제공 버전으로 재설정했습니다.",
+      "resetFailed": "스킬을 재설정하지 못했습니다."
     },
     "menu": {
       "disableEveryone": "모든 사용자에게 사용 안 함",
@@ -218,6 +238,7 @@
       "tryInChat": "채팅에서 사용해 보기",
       "edit": "편집",
       "noEditPermission": "이 스킬을 편집할 권한이 없습니다.",
+      "noResetPermission": "이 스킬을 재설정할 권한이 없습니다.",
       "remove": "제거",
       "noRemovePermission": "이 스킬을 제거할 권한이 없습니다."
     },
@@ -244,6 +265,103 @@
     "disableEveryone": {
       "title": "공유된 모든 사용자에게 {name}을(를) 사용 안 함으로 설정하시겠습니까?",
       "message": "편집자가 다시 켤 때까지 Anton은 누구의 작업에서도 이 스킬을 사용하지 않습니다."
+    },
+    "adapt": {
+      "button": "맞춤 설정",
+      "title": "{name} 맞춤 설정",
+      "keepsName": "내 버전은 {name} 이름을 그대로 사용하므로, 이를 불러오는 모든 에이전트가 내 버전을 실행합니다.",
+      "thin": "기본 제공 버전에서 시작(업데이트 받기)",
+      "thinHint": "내 버전은 기본 제공 버전을 따르고 내 변경 사항만 나열하므로, 이후 수정 사항도 계속 반영됩니다.",
+      "copy": "전체 복사본",
+      "copyHint": "내 버전에 전체 텍스트가 담깁니다. 기본 제공 버전이 바뀌면 업데이트 있음이 표시되고 직접 결정합니다.",
+      "continue": "계속",
+      "formLabel": "내 버전의 시작 방식",
+      "editorThinHint": {
+        "before": "첫 줄 아래에 변경 사항을 작성하세요. 단계는 ",
+        "after": "처럼 ID로 지정하세요."
+      },
+      "editorCopyHint": "기본 제공 버전의 전체 텍스트입니다. 필요한 부분을 변경하세요.",
+      "thinHeaderMissing": "첫 줄은 원래대로 두어야 내 버전이 기본 제공 버전의 업데이트를 계속 받습니다. 저장하려면 첫 줄을 되돌리세요.",
+      "thinNothingAfterHeader": "저장하려면 첫 줄 아래에 변경 사항을 하나 이상 작성하세요.",
+      "team": {
+        "thinHint": "내 버전은 팀의 스킬을 따르고 내 변경 사항만 나열하므로, 팀의 이후 수정 사항도 계속 반영됩니다.",
+        "copyHint": "내 버전에 전체 텍스트가 들어 있습니다. 팀의 스킬이 바뀌면 ‘업데이트 있음’이 표시되고 직접 결정합니다.",
+        "editorCopyHint": "팀 스킬의 전체 텍스트입니다. 필요한 부분을 바꾸세요.",
+        "thinHeaderMissing": "내 버전이 팀의 업데이트를 계속 받으려면 첫 줄을 그대로 두어야 합니다. 저장하려면 첫 줄을 되돌리세요.",
+        "thin": "팀 버전에서 시작",
+        "copyHintSource": "내 버전에 전체 텍스트가 들어 있습니다. {source}에서 바뀌면 ‘업데이트 있음’이 표시되고 직접 결정합니다.",
+        "thinOnlyFactory": "‘팀 버전에서 시작’은 Factory 스킬에만 쓸 수 있습니다."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "‘팀 버전에서 시작’은 Factory 스킬을 대체하는 팀 스킬에서만 쓸 수 있습니다. 대신 ‘전체 복사본’을 선택하세요.",
+        "team_skill_mismatch": "이 팀 스킬의 이름은 더 이상 {name}이(가) 아닙니다. 스킬 페이지를 다시 열고 거기서 조정하세요.",
+        "team_skill_not_found": "이 팀 스킬은 더 이상 스킬 라이브러리에 없습니다.",
+        "team_skill_gone": "Cowork가 이 소스의 복사본을 읽을 수 없습니다. 프로젝트 설정에서 다시 연결하세요.",
+        "team_skill_busy": "팀의 스킬 소스가 바뀌는 중이거나 지금은 읽을 수 없습니다. 잠시 후 다시 시도하세요.",
+        "team_skill_invalid": "팀의 스킬을 복사할 수 없습니다. SKILL.md가 Cowork가 읽을 수 있는 텍스트가 아니거나 프런트매터가 없거나, 파일 중 하나에 Cowork가 복사할 수 없는 이름이 있습니다. 먼저 소스에서 고치세요.",
+        "team_name_unusable": "스킬 이름에는 영문 소문자, 숫자, 하이픈 하나씩만 쓸 수 있어 이 팀 스킬을 그 이름으로 조정할 수 없습니다. 먼저 소스에서 이름을 바꾸세요.",
+        "team_skill_too_large": "이 팀 스킬의 폴더가 너무 커서 내 스킬로 복사할 수 없습니다.",
+        "skill_name_taken": "{name}(이)라는 스킬이 이미 있습니다. 팀의 스킬을 조정하려면 이름을 바꾸거나 삭제하세요."
+      }
+    },
+    "reset": {
+      "action": "기본 제공 버전으로 재설정",
+      "title": "{name}을(를) 기본 제공 버전으로 재설정할까요?",
+      "message": "{name}에 대한 변경 사항이 삭제되고 기본 제공 버전의 텍스트로 돌아갑니다.",
+      "confirm": "재설정"
+    },
+    "team": {
+      "chip": "팀",
+      "groupLabel": "{source}의 팀 스킬",
+      "sourceUnavailable": "Cowork가 이 소스의 복사본을 읽을 수 없습니다. 프로젝트 설정에서 다시 연결하세요.",
+      "pickProject": "Factory에서 프로젝트를 선택하면 해당 팀 스킬이 표시됩니다.",
+      "loadFailed": "팀 스킬을 불러오지 못했습니다: {error}",
+      "edit": "편집",
+      "editLabel": "{name} 편집",
+      "status": {
+        "uncommitted": "{count, plural, other {커밋되지 않은 변경 사항 · 파일 #개}}",
+        "updateAvailable": "업데이트 있음",
+        "otherBranch": "이 폴더는 {current}에 있습니다. 적용은 {branch}의 커밋만 가져옵니다.",
+        "detached": "이 폴더에는 체크아웃된 브랜치가 없습니다. 적용은 {branch}의 커밋만 가져옵니다.",
+        "openSettings": "프로젝트 설정 열기",
+        "readFailed": "폴더 상태를 읽지 못했습니다: {error}",
+        "retry": "다시 시도"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "파일",
+        "fileLabel": "파일",
+        "editorLabel": "{file}의 텍스트",
+        "loading": "불러오는 중…",
+        "save": "저장",
+        "retry": "다시 시도",
+        "notSaved": "저장되지 않음: {reason}",
+        "changedOnDisk": "이 파일은 연 뒤에 디스크에서 변경되었습니다.",
+        "reload": "다시 불러오기",
+        "lostSave": "{skill}의 {file}이(가) 저장되지 않았습니다: {reason}",
+        "discard": {
+          "title": "{file}의 변경 사항을 버릴까요?",
+          "message": "아직 저장되지 않았습니다.",
+          "confirm": "버리기"
+        },
+        "title": "{name} 편집",
+        "cancel": "취소",
+        "agentsRun": "이 폴더를 커밋하고 적용을 클릭할 때까지 에이전트는 {revision}을(를) 계속 사용합니다."
+      },
+      "refusal": {
+        "skill_source_not_found": "이 스킬의 소스가 더 이상 스킬 라이브러리에 없습니다.",
+        "skill_item_not_found": "이 스킬이 더 이상 소스에 없습니다.",
+        "skill_source_not_folder": "이 소스는 Git URL에서 가져온 것이라 여기서 파일을 편집할 수 없습니다.",
+        "skill_folder_unavailable": "소스 폴더를 읽을 수 없습니다. 폴더가 이동되었거나, Git 작업 트리가 아니거나, 기록에 적용된 커밋이 없습니다.",
+        "skill_file_not_listed": "이 파일은 스킬 폴더에서 편집할 수 있는 파일이 아닙니다.",
+        "skill_file_changed": "연 뒤에 디스크의 파일이 변경되었습니다.",
+        "skill_file_invalid_read": "이 파일은 여기서 열 수 없습니다. UTF-8 텍스트가 아니거나, NUL 문자가 있거나, 512,000바이트를 넘습니다.",
+        "skill_file_invalid_save": "텍스트를 저장할 수 없습니다. 스킬 파일에는 NUL 문자가 없는 512,000바이트 이하의 UTF-8 텍스트가 들어갑니다.",
+        "skill_file_unwritable": "Cowork가 폴더에 파일을 쓰지 못했습니다. 그곳에 쓸 권한이 있는지와 디스크 공간이 있는지 확인한 뒤 다시 시도하세요.",
+        "skill_folder_unreadable_read": "Cowork가 이 폴더를 읽을 수 없습니다. 폴더를 열 수 있는지 확인한 뒤 편집기를 다시 여세요.",
+        "skill_folder_unreadable_save": "Cowork가 이 폴더를 읽을 수 없습니다. 폴더를 열 수 있는지 확인한 뒤 다시 저장하세요.",
+        "skill_folder_git_unreadable": "Cowork가 이 폴더의 Git 상태를 읽지 못했습니다."
+      }
     }
   },
   "connections": {
@@ -305,17 +423,38 @@
     "ok": "확인"
   },
   "memory": {
+    "draftChanged": "편집하는 동안 이 항목이 변경되었습니다. 저장하기 전에 초안과 아래의 현재 파일을 비교하세요.",
+    "reviewed": "현재 파일을 확인했습니다",
+    "listingTimedOut": "메모리를 불러오는 데 시간이 너무 오래 걸렸습니다.",
     "title": "메모리",
     "scope": {
       "global": "전역",
       "deployment": "배포",
-      "projectMemory": "프로젝트 메모리"
+      "projectMemory": "프로젝트 메모리",
+      "repository": "저장소 · {name}"
+    },
+    "repository": {
+      "noFacts": "아직 사실이 없습니다.",
+      "unreadable": "{product}에서 이 저장소의 사실 파일을 읽을 수 없습니다.",
+      "remove": "제거",
+      "removeFailed": "이 사실을 제거하지 못했습니다. 다시 시도하세요.",
+      "removeLessonFailed": "이 교훈을 제거하지 못했습니다. 다시 시도하세요.",
+      "outside": "{product} 외부에서 추가됨",
+      "loadFailed": "에이전트가 저장소와 프로젝트에 대해 학습한 내용을 불러오지 못했습니다.",
+      "savedAutomatically": "자동으로 저장됨",
+      "facts": "사실",
+      "lessons": "교훈",
+      "origin": "{workItem}의 {agent}",
+      "fromCommand": "{command}에서",
+      "removeLabel": "사실 제거: {text}",
+      "removeLessonLabel": "교훈 제거: {text}"
     },
     "readOnly": {
       "deployment": "읽기 전용입니다. 운영자가 모든 사용자에게 이 규칙을 설정하며, 모든 답변이 이 규칙을 따릅니다.",
       "ownAuto": "나만 사용하는 메모리입니다. 작업하는 동안 {product}이(가) 자동으로 저장하므로 편집할 수 없습니다. 삭제는 할 수 있습니다.",
       "shared": "읽기 전용입니다. 메모리 작성자 또는 조직 관리자만 변경할 수 있습니다."
     },
+    "noEditPermission": "이 공유 메모리를 편집할 권한이 없습니다.",
     "saved": "{name} 메모리를 저장했습니다.",
     "delete": {
       "title": "‘{name}’ 메모리를 삭제하시겠습니까?",
@@ -328,7 +467,7 @@
     "resetFailed": "메모리를 초기화하지 못했습니다.",
     "reset": {
       "title": "메모리를 초기화하시겠습니까?",
-      "message": "{product}이(가) 나에 대해 학습한 모든 내용(내 모든 프로젝트의 프로필, 규칙, 학습 내용)이 삭제됩니다. 다음 질문은 학습한 내용이 없는 상태에서 시작됩니다. 배포 규칙은 유지됩니다. 이 작업은 실행 취소할 수 없습니다.",
+      "message": "{product}이(가) 나에 대해 학습한 모든 내용(내 모든 프로젝트의 프로필, 규칙, 교훈)이 삭제됩니다. 다음 질문은 학습한 내용이 없는 상태에서 시작됩니다. 배포 규칙은 유지됩니다. 이 작업은 실행 취소할 수 없습니다.",
       "confirm": "내 메모리 초기화",
       "busy": "초기화 중…"
     },

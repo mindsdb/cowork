@@ -1,4 +1,4 @@
-// Images pasted into the inbox's comment composer (ENG-4410).
+// Images pasted into the Comments panel's composer.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { UnanchoredComposer } from './UnanchoredComposer';

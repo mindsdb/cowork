@@ -219,3 +219,20 @@ describe('keychain calls that start together', () => {
     expect(await fresh.readPart(ROOT, ID, 'settings')).toBe('second');
   });
 });
+
+describe('a named dev run (make dev RUN=<name>)', () => {
+  it('keeps its custom MCP entries in cowork-custom-mcp-dev-<name>', async () => {
+    vi.stubEnv('COWORK_DEV_RUN', 'devruns');
+    vi.stubEnv('COWORK_SERVER_PORT', '26867');
+    vi.stubEnv('COWORK_DEV_HOME', '/Users/dev/.cowork-factory-devruns');
+    try {
+      vi.resetModules(); // SERVICE_NAME is fixed at load
+      const named = await import('./custom-mcp-keychain');
+      await named.writePart(ROOT, ID, 'settings', '{"a":1}');
+      expect([...os.entries.keys()]).toEqual(['cowork-custom-mcp-dev-devruns']);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+});

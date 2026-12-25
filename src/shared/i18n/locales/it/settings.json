@@ -5,6 +5,7 @@
     "groups": {
       "General": "Generali",
       "Code": "Codice",
+      "Factory": "Factory",
       "App": "App",
       "System": "Sistema"
     },
@@ -19,7 +20,15 @@
       "updates": "Aggiornamenti",
       "backend": "Backend",
       "usage": "Utilizzo",
-      "account": "Account"
+      "account": "Account",
+      "factoryNotifications": "Notifiche",
+      "factoryTerminal": "Terminale",
+      "factoryRecords": "Record",
+      "factoryWork": "Lavoro",
+      "factoryProjects": "Progetti",
+      "factoryHealth": "Stato",
+      "factoryStandards": "Standard e apprendimento",
+      "factoryKinds": "Tipi di lavoro"
     }
   },
   "header": {
@@ -370,13 +379,19 @@
     "mode": {
       "title": "Modalità memoria",
       "subtitle": "Come {agent} aggiorna la sua memoria a lungo termine.",
+      "factorySubtitle": "Come {agent} e gli agenti di Factory aggiornano la memoria a lungo termine.",
       "ariaLabel": "Modalità memoria",
       "autopilot": "Automatica",
       "autopilotHint": "{agent} aggiorna la memoria a lungo termine in automatico.",
       "copilot": "Con conferma",
       "copilotHint": "{agent} propone aggiornamenti della memoria che confermi tu.",
       "off": "Disattivata",
-      "offHint": "Disattiva gli aggiornamenti della memoria a lungo termine."
+      "offHint": "Disattiva gli aggiornamenti della memoria a lungo termine.",
+      "factoryAutopilotHint": "Lezioni e fatti del repository si salvano da soli, ciascuno con la sua fonte. Le regole attendono te.",
+      "factoryCopilotHint": "Ogni lezione, fatto del repository e regola ti aspetta su una scheda.",
+      "factoryOffHint": "Gli agenti leggono ciò che è salvato e non salvano nulla di nuovo.",
+      "factoryHeldAutopilotHint": "Le regole e le lezioni proposte attendono la tua revisione.",
+      "factoryHeldCopilotHint": "Ogni modifica proposta alla memoria attende la tua revisione."
     },
     "episodic": {
       "title": "Memoria episodica",
@@ -567,6 +582,36 @@
     "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva.",
     "floatingTitle": "Mostra i widget come finestre mobili",
     "floatingHelp": "I widget di una chiamata si aprono in una finestra propria sulla scrivania. Disattivato, compaiono solo nell’app."
+  },
+  "factoryWork": {
+    "title": "Lavoro",
+    "unavailable": "Questa versione di Cowork non include ancora le impostazioni per il prefisso dei branch.",
+    "branches": {
+      "title": "Branch e agenti",
+      "prefix": {
+        "label": "Prefisso del branch",
+        "description": "Il branch di ogni agente inizia con questo, seguito dal ticket e dal titolo.",
+        "invalid": "Git non può usare questo come prefisso del branch.",
+        "readFailed": "Impossibile leggere il prefisso del branch.",
+        "retry": "Riprova",
+        "saveFailed": "Impossibile salvare il prefisso del branch. Riprova.",
+        "saved": "Salvato"
+      }
+    },
+    "howWorkRuns": {
+      "title": "Come procede il lavoro",
+      "suggestPicks": {
+        "label": "Suggerisci le scelte di ogni agente",
+        "description": "Al passaggio di consegne, ogni agente suggerisce harness, modello e impegno dell’agente successivo, e il suo piano suggerisce l’impegno e Ultracode per la build. Puoi cambiare tutto prima di iniziare."
+      },
+      "mode": {
+        "label": "Modalità per i nuovi elementi di lavoro",
+        "description": "Manuale ha bisogno di te a ogni richiesta. Automatica avvia ogni agente successivo con le scelte suggerite, approva i piani di Build, Debug e Review e dà il benestare al loro lavoro, e risponde a una domanda con l’opzione suggerita dal suo agente. Ha bisogno di te per la bozza di Pianificazione, per ciò che raggiunge altre persone, per una richiesta che le sue regole non coprono e in caso di errore. Automatica avvia e risponde solo su MindsHub: non avvia alcun agente con il tuo accesso Claude o ChatGPT e non risponde a nulla di ciò che un tale agente chiede. Con qualsiasi accesso, ogni agente Claude Code di un elemento di lavoro in Automatica si avvia nella modalità auto di Claude Code, che decide le richieste che può. Linear, GitHub e push hanno ancora bisogno di te."
+      },
+      "readFailed": "Impossibile leggere le impostazioni di lavoro.",
+      "retry": "Riprova",
+      "saveFailed": "Impossibile salvare questa impostazione. Riprova."
+    }
   },
   "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

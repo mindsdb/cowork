@@ -3,9 +3,11 @@ import { useSyncExternalStore } from 'react';
 import { host } from '../../platform/host';
 
 
-// Electron 39 disables MacWebContentsOcclusion, so on macOS
-// `document.visibilityState` stays "visible" while the window is hidden or
-// minimized; the main process forwards the window state to fill that gap.
+// Electron turns MacWebContentsOcclusion on (since 40.9, 41.2 and 42), so on
+// macOS `document.visibilityState` reads "hidden" while the window is hidden,
+// minimized or covered by other windows. The main process also forwards the
+// window's hide, minimize, show, restore and focus events, and the app reads
+// visible only while both signals say so.
 let windowVisible = true;
 let attached = false;
 let lastVisible = true;

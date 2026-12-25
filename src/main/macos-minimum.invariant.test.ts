@@ -5,14 +5,16 @@ import { describe, it, expect } from 'vitest';
 import { MAC_MINIMUM_DARWIN_VERSION } from '../../scripts/update-metadata.mjs';
 import { MIN_MACOS_FOR_LATEST_SHELL } from '../shared/shell-support';
 
-// The macOS minimum lives in four places that use two formats: the app's
-// LSMinimumSystemVersion and the .pkg take the macOS version, the update feed
+// The macOS minimum lives in five places that use two formats: the app's
+// LSMinimumSystemVersion, the .pkg and the notification settings addon's
+// compiler target take the macOS version, the update feed
 // takes the Darwin version, and the UI decides who sees the macOS notice from
 // the macOS major. Hand-parsed like the other invariant tests: js-yaml
 // is only a transitive dependency.
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BUILDER = readFileSync(path.join(REPO, 'electron-builder.yml'), 'utf8');
 const PKG_SCRIPT = readFileSync(path.join(REPO, 'scripts/release-mac-pkg-notarized.sh'), 'utf8');
+const ADDON_BUILD = readFileSync(path.join(REPO, 'scripts/build-notification-settings.mjs'), 'utf8');
 
 // Since macOS 26 the "macOS + 9" rule no longer holds, so map explicitly.
 const DARWIN_MAJOR_FOR_MACOS: Record<number, number> = { 13: 22, 14: 23, 15: 24, 26: 25 };
@@ -33,6 +35,10 @@ describe('macOS minimum', () => {
   it('is declared for the app bundle and the .pkg', () => {
     expect(builderMin).toBe('13.0');
     expect(pkgMin).toBe(builderMin);
+  });
+
+  it('is the compiler target of the notification settings addon', () => {
+    expect(/'-mmacosx-version-min=([\d.]+)'/.exec(ADDON_BUILD)?.[1]).toBe(builderMin);
   });
 
   it('is what the .pkg distribution actually receives', () => {

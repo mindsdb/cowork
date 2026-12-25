@@ -100,7 +100,7 @@ function PullRequestDetails({
   return (
     <article className="code-pr-card">
       <header>
-        <SafeCodeExternalLink value={item.external_url}>
+        <SafeCodeExternalLink value={item.external_url} className="btn-link">
           {item.folder_name}{status?.number ? ` #${status.number}` : ''}
         </SafeCodeExternalLink>
         <span data-state={status?.state || 'draft'}>{status ? statusLabel(status) : t('draftPullRequest.status.draftCreated')}</span>
@@ -116,7 +116,7 @@ function PullRequestDetails({
           {status.checks.map((check) => (
             <article className="code-pr-detail-item" key={`${check.id || check.name}:${check.url}`} data-state={check.state}>
               <div>
-                <SafeCodeExternalLink value={check.url}>{check.name}</SafeCodeExternalLink>
+                <SafeCodeExternalLink value={check.url} className="btn-link">{check.name}</SafeCodeExternalLink>
                 <small>{t('draftPullRequest.checkState', { state: check.state })}</small>
               </div>
               {check.detail && <p>{check.detail}</p>}
@@ -138,7 +138,7 @@ function PullRequestDetails({
           {activeFeedback.map((feedback) => (
             <article className="code-pr-detail-item" key={`${feedback.thread_id || feedback.id}:${feedback.url}`}>
               <div>
-                <SafeCodeExternalLink value={feedback.url}>{feedback.author || t('draftPullRequest.reviewer')}</SafeCodeExternalLink>
+                <SafeCodeExternalLink value={feedback.url} className="btn-link">{feedback.author || t('draftPullRequest.reviewer')}</SafeCodeExternalLink>
                 <small>{feedback.path}{feedback.line ? `:${feedback.line}` : ''}</small>
               </div>
               <p>{feedback.body || feedback.state}</p>

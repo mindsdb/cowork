@@ -16,6 +16,7 @@ const SORT_IDS = ['updated', 'name'] as const;
 
 export function CodeProjectsView({
   projects,
+  unified = false,
   loading,
   error,
   onOpen,
@@ -24,6 +25,7 @@ export function CodeProjectsView({
   onDelete,
 }: {
   projects: CodeProject[];
+  unified?: boolean;
   loading: boolean;
   error: string;
   onOpen: (id: string) => void;
@@ -57,7 +59,7 @@ export function CodeProjectsView({
       context: t('projects.resourceCount', { count: resources.length }),
       actions: <Menu
         trigger={<Button icon variant="subtle" size="sm" aria-label={t('projects.actionsAriaLabel', { name: project.name })}>{Ico.moreVert(14)}</Button>}
-        items={projectActions(project.id, onEdit, onDelete)}
+        items={projectActions(project.id, onEdit, onDelete, unified)}
       />,
     };
   };

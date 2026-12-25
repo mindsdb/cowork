@@ -1,0 +1,291 @@
+/* A Library page in Linear's layout (R8-Reader-Linear-v3 on the Factory
+   canvas): the main column with its title row, the Page and Activity pills
+   and the view, and the 360px right panel of cards. Every left edge in the
+   main column sits on its 22px gutter. Colors are Cowork theme tokens. */
+
+.library-page {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+}
+.library-page__col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.library-page__views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The title row: the title, the kind chip, then Mark unread and the Read
+   and Edit switch at the row's end. A title longer than its room wraps onto
+   more lines. When the title and the kind would get less than 360px, the
+   controls wrap onto a line of their own under them, so the title keeps
+   several words a line, and the controls wrap among themselves in a pane
+   too narrow for one line of them, so nothing runs past the pane's edge.
+   The board puts a spacer between the kind and Mark unread, so the two sit
+   20px apart. */
+.library-page-title {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  min-width: 0;
+  padding: 14px 22px 4px;
+}
+.library-page-title__lead {
+  display: flex;
+  flex: 1 1 360px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.library-page-title__name {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.library-page-title__name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.library-page-title__end {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* The page's own failures, such as Mark unread's and Archive's, under the
+   title row in Read and in Edit, and Edit's column, which holds the editor's
+   box, take the text column (reader-contents.css): the main column's 22 px
+   edge, then every pixel up to the 40 px gutter before the outline. So the
+   text keeps its place as the page switches between Read and Edit. The
+   failure line takes no room while it holds none. */
+.library-page-lines, .library-page-edit {
+  box-sizing: border-box;
+  width: calc(100cqi - var(--library-outline) - 62px);
+  margin-inline-start: 22px;
+}
+.library-page-lines {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding-top: 4px;
+}
+.library-page-edit { flex: none; margin-inline-end: 40px; }
+/* A text with no heading draws no outline, and Read's text then takes the
+   outline's room too, so Edit's box does the same. */
+.library-page-edit[data-outline="none"] { width: calc(100cqi - 62px); }
+.library-page-lines:empty {
+  display: none;
+}
+
+/* A view under the pills, from the row's line to the pane's bottom. */
+.library-page__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+.library-page__main[hidden] {
+  display: none;
+}
+.library-page__activity {
+  gap: 8px;
+  overflow-y: auto;
+  padding: 14px 22px 22px;
+}
+.library-page__activity > ol {
+  max-width: 640px;
+}
+
+/* The right panel: 360px of cards, 10px apart, on the panel surface. The
+   cards take the board's 12px corners and 36px headers. In a pane under
+   720px it takes half the page, so the main column, and the toggle that
+   closes the panel, keep the other half. */
+.library-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, 50%);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+.library-panel .factory-panel-card {
+  gap: 0;
+  padding: 0 12px 12px;
+  border-radius: 12px;
+}
+.library-panel .factory-panel-card__head {
+  height: 36px;
+}
+.library-panel .factory-panel-card__toggle {
+  font-size: 13px;
+}
+
+/* Properties: a 92px label column and 26px rows. */
+.library-props {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  row-gap: 2px;
+  align-items: center;
+  margin: 0;
+  font-size: 12.5px;
+}
+.library-props dt {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  color: var(--ink-3);
+}
+.library-props dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 26px;
+  margin: 0;
+  color: var(--ink);
+}
+.library-props dd small {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* The line about the writer's context is a sentence, so it wraps inside the
+   card, and Retry after it stays whole, with its words on the sentence's
+   baseline. */
+.library-props dd .library-props__sentence {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-props__text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Icon's scale has no 13px step, so it draws at 12 and the CSS sets 13. */
+.library-props__icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-3);
+}
+/* A property's link, on one line with an ellipsis when it is longer. */
+.library-props__link {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Comments and notes' links to the page's comment threads: each quote fills
+   the card's width, wraps to two lines at most and then ends with … inside
+   the card. */
+.library-props__threads {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+.library-props__threads li {
+  min-width: 0;
+}
+.library-props__threads .library-props__link {
+  display: -webkit-box;
+  width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Activity: who saved each of the latest versions, what it did, and when. */
+.library-activity {
+  display: grid;
+  /* A long line cuts off with an ellipsis, so its time stays in the card. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-activity li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.library-activity__what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.library-activity__what b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.library-activity time {
+  flex: none;
+  color: var(--ink-4);
+  font-size: 12px;
+}
+.library-activity__note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* A work item's Description shown in place (WorkItemDescription's
+   `inPlace`) draws its editor bare, as the Overview board draws the
+   document: no box, no surface of its own and no format toolbar, with the
+   text on the column's left edge. Cmd-B and the editor's other shortcuts
+   still format the selection. The editor theme (markdownEditorTheme.ts)
+   sets the border, the surface and the padding with one class fewer, so
+   these win, and sets no display on the toolbar's panel. */
+.library-in-place .cm-editor {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+.library-in-place .cm-editor .cm-panels-top {
+  display: none;
+}
+.library-in-place .cm-editor .cm-content {
+  padding: 0;
+}

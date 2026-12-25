@@ -1,0 +1,1 @@
+The hosted relaunch takes `prompt_follows` on a `resume` the user confirmed, whose prompt desktop main types once the process is ready, and the sidecar keeps a Stopped Claude Code agent Stopped until a turn starts.

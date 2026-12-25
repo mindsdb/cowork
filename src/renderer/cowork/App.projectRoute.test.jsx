@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
   fetchProjects: vi.fn(),
+  fetchSessionResult: vi.fn(),
+  factoryVersion: { kind: 'missing' },
+  refreshFactoryVersion: vi.fn(),
   fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
   drivePickerProject: vi.fn(),
 }));
@@ -20,7 +23,28 @@ vi.mock('./hooks/useGoogleDrivePicker', async (importOriginal) => {
   };
 });
 
-vi.mock('./api');
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchHealth: (...args) => spies.fetchHealth(...args),
+  fetchSessions: vi.fn(async () => []),
+  fetchSession: vi.fn(async () => ({ messages: [] })),
+  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
+  fetchConversationList: vi.fn(async () => []),
+  fetchProjects: (...args) => spies.fetchProjects(...args),
+  fetchArtifacts: vi.fn(async () => []),
+  fetchSettings: vi.fn(async () => ({})),
+  fetchPins: vi.fn(async () => ({ pins: [] })),
+  fetchSchedules: vi.fn(async () => []),
+  fetchDatasources: vi.fn(async () => ({ connections: [] })),
+  fetchInFlightList: vi.fn(async () => []),
+  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
+  fetchRecommendedModels: vi.fn(async () => []),
+  fetchConnector: vi.fn(async () => ({})),
+  fetchSavedConnection: vi.fn(async () => ({})),
+  updateSettings: vi.fn(async () => ({})),
+  recordTaskVisit: vi.fn(async () => ({})),
+  createProject: vi.fn(async () => ({})),
+}));
 
 vi.mock('./views/ProjectsView', () => ({
   default: ({ projects, selectedProject, onSendInProject }) => (
@@ -44,17 +68,44 @@ vi.mock('./views/HomeView', () => ({
   </div>,
 }));
 
+vi.mock('./factory/useFactoryVersion', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useFactoryVersion: () => ({ result: spies.factoryVersion, refresh: spies.refreshFactoryVersion }),
+}));
+vi.mock('./factory/library/FactoryLibrary', () => ({
+  FactoryLibraryWindow: ({ initialProjectId }) => <output>Library project: {initialProjectId}</output>,
+}));
+
 vi.mock('./views/ChatView', () => ({
   default: () => <div>Chat</div>,
 }));
 
-vi.mock('../platform/host');
+vi.mock('../platform/host', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    host: {
+      ...actual.host,
+      isElectron: false,
+      isWeb: true,
+      isMac: () => false,
+      getApiOrigin: () => 'http://localhost:1',
+      openPath: vi.fn(),
+      openExternal: vi.fn(),
+      onUpdateStatus: () => () => {},
+      onOAuthRefreshError: () => () => {},
+      onMindsHubAuthChanged: () => () => {},
+      serverDiagnostics: vi.fn(async () => ({})),
+      getShellUpdate: vi.fn(async () => null),
+      removeCodingTask: vi.fn(async () => ({})),
+    },
+    getAccessToken: vi.fn(async () => null),
+    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
+    isElectron: false,
+  };
+});
 
 import App from './App';
-import { fetchHealth, fetchProjects } from './api';
-
-fetchHealth.mockImplementation((...args) => spies.fetchHealth(...args));
-fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
 
 const general = { id: 'general-id', name: 'general', path: '/projects/general' };
 
@@ -70,6 +121,8 @@ async function settle() {
 beforeEach(() => {
   spies.fetchProjects.mockReset().mockResolvedValue([{ ...general }]);
   spies.fetchHealth.mockClear();
+  spies.fetchSessionResult.mockReset();
+  spies.factoryVersion.kind = 'missing';
   spies.drivePickerProject.mockClear();
 });
 
@@ -152,4 +205,15 @@ describe('the projects route on a cold load', () => {
 
     expect(await screen.findByText(`Home project: ${general.name}`)).toBeInTheDocument();
   });
+});
+
+// The Library, the Inbox and New work item open inside Factory now, so none is a Cowork route.
+it.each(['/library', '/inbox', '/start-work'])('lands an old %s address on Home', async (address) => {
+  spies.factoryVersion.kind = 'version';
+  window.history.replaceState(null, '', address);
+  render(<App />);
+  expect(await screen.findByText(`Home project: ${general.name}`)).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/');
+  expect(screen.queryByText(/Library project:/)).toBeNull();
+  expect(screen.queryByRole('tablist', { name: 'Work items' })).toBeNull();
 });

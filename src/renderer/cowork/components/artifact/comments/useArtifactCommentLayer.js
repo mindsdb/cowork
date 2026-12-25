@@ -122,7 +122,7 @@ export function useArtifactCommentLayer(
           if (d.active === false && placingRef.current) applyPlacing(false);
           break;
         // Frozen while pins are hidden: the empty list then reports an empty
-        // map, which would flicker the inbox chips away.
+        // map, which would flicker the Comments panel chips away.
         case 'anchor-states':
           if (markersRef.current) setAnchorStates(d.states || {});
           break;

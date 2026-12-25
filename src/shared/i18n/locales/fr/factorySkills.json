@@ -1,0 +1,56 @@
+{
+  "view": {
+    "back": "Paramètres du projet",
+    "kind": "Compétence",
+    "source": "{skill} · de la bibliothèque de compétences",
+    "readOnly": "Lecture seule ici. Modifiez-la dans la bibliothèque de compétences de Cowork, où se trouvent ses versions.",
+    "edit": "Modifier dans la bibliothèque de compétences",
+    "whatItDoes": "Ce qu'il fait",
+    "noInstructions": "Cette compétence n’a pas d’instructions.",
+    "loading": "Chargement de la compétence…",
+    "notFound": "La bibliothèque de compétences n’a aucune compétence nommée {skill}.",
+    "loadFailed": "Impossible de charger la bibliothèque de compétences.",
+    "retry": "Réessayer",
+    "adaptNote": "Intégrée. Adaptez-la pour créer votre propre version sous le même nom.",
+    "adapt": "Adapter"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Lecture seule ici. Votre équipe la modifie dans le dépôt {source}.",
+    "teamLoadFailed": "Impossible de lire {skill} depuis {source}."
+  },
+  "dependencies": {
+    "roleLayer": "{agent} utilise {skill} ({layer}).",
+    "missing": "Une compétence requise manque : {name}",
+    "cycle": "Une compétence dépend d’elle-même",
+    "missingBody": "{agent} a besoin de {name}, qui manque dans la bibliothèque de ce projet. Le démarrage reste désactivé.",
+    "cycleBody": "{chain}. Corrigez l’une de ces compétences dans la bibliothèque, puis réessayez.",
+    "openLibrary": "Ouvrir la bibliothèque de compétences",
+    "checkFailed": "Impossible de vérifier les compétences pour ce démarrage",
+    "skill_step_invalid": "{name} contient une déclaration d’étapes que Factory ne peut pas lire : {agent} s’exécuterait donc sans les étapes ni les points d’arrêt de la compétence.",
+    "skill_stop_reserved": "Factory réserve l’identifiant {parent} à l’une de ses propres étapes : {agent} omet donc le point d’arrêt que {name} déclare sous cet identifiant.",
+    "skill_step_reserved": "{name} déclare une étape avec l’identifiant {parent}, que Factory réserve à ses propres étapes : {agent} ignore donc l’étape déclarée.",
+    "skill_steps_unused": "{name} déclare des étapes que {agent} n’utilise pas. Seule la compétence qu’exécute « Planification », « Réalisation » ou « Révision » peut ajouter des étapes.",
+    "skill_disabled": "{parent} : {name} est désactivée dans ce projet.",
+    "skill_depth": "{parent} : {name} se trouve à plus de quatre niveaux et ne sera pas chargée.",
+    "skill_entry_budget": "L’entrée de catalogue de {name} dépasse 1 536 caractères. L’environnement peut raccourcir sa description.",
+    "skill_catalog_budget": "La liste des compétences de {name} dépasse la limite du catalogue. L’environnement peut raccourcir les descriptions.",
+    "unknownWarning": "{name} comporte un avertissement que cette version de Cowork ne peut pas afficher. Mettez Cowork à jour pour le voir.",
+    "pinnedFailed": "Impossible de lire les compétences fixées au démarrage.",
+    "pinned": "Compétences chargées au démarrage",
+    "more": "+ {count} autres",
+    "shared": "partagée, chargée une fois",
+    "tree": "{kind} : compétences chargées",
+    "replacesTeam": "{winner} · remplace celle de l’équipe",
+    "stepsReasons": {
+      "id": "Commencez chaque identifiant d’étape par une lettre minuscule et utilisez au plus 48 caractères parmi les lettres minuscules, les chiffres, les traits d’union et les tirets bas.",
+      "label": "Donnez à chacune de vos étapes un libellé de 1 à 80 caractères, après son identifiant et un deux-points.",
+      "marker": "Écrivez chaque marqueur sous la forme (stop) ou (work), à la fin du libellé de l’étape.",
+      "repeated": "Deux étapes ont le même identifiant.",
+      "too_long": "La déclaration dépasse 2 048 caractères.",
+      "too_many": "La déclaration compte plus de 24 entrées.",
+      "one_line": "Écrivez les étapes sur une seule ligne, sans caractères masqués.",
+      "order": "Indiquez les étapes propres à Factory dans l’ordre où Factory les exécute.",
+      "reserved": "Factory réserve l’un de ces identifiants à ses propres étapes. Donnez un autre identifiant à votre étape."
+    }
+  }
+}

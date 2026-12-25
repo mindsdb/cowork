@@ -171,6 +171,13 @@
       "ask": "Chiedi all’agente di scrivere…"
     }
   },
+  "blocks": {
+    "title": "Blocchi",
+    "checklist": "Elenco di controllo",
+    "codeBlock": "Blocco di codice",
+    "placeholder": "Scrivi per filtrare i blocchi",
+    "footer": "↑↓ per scegliere · ↵ per aggiungere · Esc per chiudere. Il Markdown a destra inizia lo stesso blocco."
+  },
   "tone": {
     "info": "Informazioni",
     "success": "Successo",
@@ -183,6 +190,11 @@
     "bold": "Grassetto",
     "italic": "Corsivo",
     "strike": "Barrato",
+    "heading": "Titolo",
+    "quote": "Citazione",
+    "bulletedList": "Elenco puntato",
+    "numberedList": "Elenco numerato",
+    "taskList": "Elenco di attività",
     "code": "Codice",
     "link": "Link",
     "addLink": "Aggiungi link",

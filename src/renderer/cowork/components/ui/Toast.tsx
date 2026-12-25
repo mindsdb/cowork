@@ -49,6 +49,10 @@ const CLOSE_X = <Icon of={X} size={12} />;
 
 const TYPE_ICON: Record<string, ReactNode> = { success: CHECK, warning: WARNING_TRIANGLE, danger: ALERT_CIRCLE };
 
+// A toast's action: underlined text in the toast's own color. A toast that
+// carries more than one action draws each of its buttons with this class.
+export const TOAST_ACTION_CLASS = 'shrink-0 bg-transparent border-0 p-0 cursor-pointer font-body text-13 font-medium underline underline-offset-2 text-current hover:opacity-80';
+
 // Mount once, near the app root. Renders the portal + viewport that every
 // `useToastManager().add(...)` call from any descendant surfaces into.
 // Position: bottom-right — consolidates what were three different
@@ -130,7 +134,7 @@ function ToastBubble({ toast }: { toast: ToastObject }) {
         )}
       </div>
       {/* Renders nothing unless the toast carries actionProps. */}
-      <BaseToast.Action className="shrink-0 bg-transparent border-0 p-0 cursor-pointer font-body text-13 font-medium underline underline-offset-2 text-current hover:opacity-80" />
+      <BaseToast.Action className={TOAST_ACTION_CLASS} />
       <BaseToast.Close
         aria-label={t('ui.toast.dismiss')}
         className="shrink-0 inline-flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer opacity-70 hover:opacity-100"

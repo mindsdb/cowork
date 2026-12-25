@@ -1,0 +1,149 @@
+/* The bordered pill and its open look, except in a composer's toolbar,
+   whose pickers keep .meta-pill's own look (globals.css). :where keeps the
+   weight, so .meta-pill's hover still wins. */
+button.meta-pill.harness-menu-trigger:not(:where(.composer-toolbar *)) {
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+button.meta-pill.harness-menu-trigger[data-popup-open]:not(:where(.composer-toolbar *)) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2));
+  background: var(--accent-bg);
+}
+
+.harness-menu-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.harness-menu__heading {
+  padding: 6px 10px 2px;
+  margin-bottom: 2px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.harness-menu__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.harness-menu__row + .harness-menu__row { margin-top: 2px; }
+.harness-menu__row[data-checked] { background: var(--ghost-hover); }
+.harness-menu__row[data-highlighted] { background: var(--ghost-press); }
+.harness-menu__row[data-disabled] { color: var(--ink-4); cursor: default; }
+
+.harness-menu__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.harness-menu__payer {
+  margin-inline-start: auto;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+/* A row's help as a line under its name, in Cowork chat's menu. */
+.harness-menu__details {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* A row's help as its tooltip, in Factory's menus: a missing CLI's note
+   takes a line of its own. */
+.harness-menu__tip { white-space: pre-line; }
+
+/* The rows in a panel (HarnessPanel): the menu's rows as buttons, 2px apart,
+   their box 6px out from the panel's padding so the names line up with the
+   heading. */
+.harness-panel__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -6px;
+}
+
+.harness-panel__rows .harness-menu__row {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  /* Two 16px lines, 4px apart, in the 8px padding, so a row is 52px tall. A
+     button's own line height, normal, adds about 1px a line at 13.5px Inter. */
+  line-height: 16px;
+  text-align: start;
+}
+
+/* The payer's 11.5px words sit on the name's baseline. At the row's 16px line
+   they reach half a pixel below it, so the row would be 52.5px; a 12px line
+   keeps them inside it. */
+.harness-panel__rows .harness-menu__row .harness-menu__payer { line-height: 12px; }
+
+/* The picked harness keeps the menu's checked fill, over the reset above. */
+.harness-panel__rows .harness-menu__row[data-checked] { background: var(--ghost-hover); }
+
+.harness-panel__rows .harness-menu__row:hover:not(:disabled),
+.harness-panel__rows .harness-menu__row:focus-visible { background: var(--ghost-press); }
+.harness-panel__rows .harness-menu__row:disabled { color: var(--ink-4); cursor: default; }
+.harness-panel { display: flex; flex-direction: column; gap: 8px; }
+.harness-panel .harness-menu__heading { padding: 0 4px; margin: 0; line-height: 1.5; }
+
+.harness-menu__choice {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.harness-menu__choice + .harness-menu__choice { margin-top: 2px; }
+.harness-menu__choice .harness-menu__row { flex: 1; min-width: 0; }
+.harness-menu__choice .harness-menu__line { justify-content: flex-start; gap: 2px 10px; }
+.harness-menu__status { display: inline-flex; font-weight: 400; max-width: 100%; }
+.harness-menu__status > span { gap: 5px; font: 400 12px/18px var(--font-body); white-space: normal; }
+
+.harness-menu__signin {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  margin-inline-end: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 7px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font: 500 12px/12px var(--font-body);
+  cursor: pointer;
+}
+
+.harness-menu__signin:is([data-highlighted], :focus-visible) { outline: 2px solid var(--accent); }
+.harness-menu__signin:is([data-disabled], :disabled) { opacity: .6; cursor: default; }
+.harness-menu__error { padding: 2px 10px; color: var(--danger); font-size: 12px; }
+
+/* The panel is too narrow for the state beside the name and the payer. It
+   takes the row's second line, with Sign in at that line's end, so no row
+   changes height as its check ends. */
+.harness-panel__rows .harness-menu__choice { position: relative; margin: 0; }
+.harness-panel__rows .harness-menu__line { justify-content: space-between; gap: 4px 8px; }
+.harness-panel__rows .harness-menu__status { order: 1; flex-basis: 100%; }
+.harness-panel__rows .harness-menu__status > span { line-height: 16px; }
+.harness-panel__rows .harness-menu__signin { position: absolute; inset: auto 10px 6px auto; min-height: 20px; margin: 0; }

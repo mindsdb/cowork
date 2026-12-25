@@ -1476,9 +1476,11 @@ describe('ArtifactViewer quick edit bar', () => {
     it('opens on the place a live inline card was at', async () => {
       renderViewer({ viewRequest: { view: PLACE } });
       await previewShown();
-      expect(restoresAfterReload()).toEqual([
+      // The restore follows the reload's own steps, so under load it can
+      // land after the preview shows: wait for it, as the next test does.
+      await waitFor(() => expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: PLACE },
-      ]);
+      ]));
     });
 
     it('opens on that place under StrictMode, whose second mount drops the kept one', async () => {
@@ -2244,7 +2246,7 @@ describe('ArtifactViewer comments to the change bar', () => {
   it('resolves the comment once its fix is applied, and reopens it on Undo', async () => {
     const t1 = commentThread('t1', 'Make it blue');
     commentsState.threads = [t1];
-    // The inbox follows each status change.
+    // The Comments panel follows each status change.
     commentsState.setStatus = vi.fn(async (_id, status) => { t1.status = status; return true; });
     workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
     workspaceApi.undoQuickEdit.mockResolvedValue({ editId: 'qe-edit-1', restored: ['index.html'], removed: [], revision: { id: 'r3' } });
@@ -2275,7 +2277,7 @@ describe('ArtifactViewer comments to the change bar', () => {
     expect(commentsState.setStatus).not.toHaveBeenCalled();
   });
 
-  it('sends the comment as a bar message, queues a second, and marks both on the inbox', async () => {
+  it('sends the comment as a bar message, queues a second, and marks both in the Comments panel', async () => {
     workspaceApi.streamQuickEdit.mockImplementation(() => new Promise(() => {}));
     renderViewer();
     await screen.findAllByTitle('Launch brief');

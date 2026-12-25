@@ -65,7 +65,7 @@
 // since the footer is plain content, not a selectable item (see
 // ui/Combobox.tsx's `footer` slot docs).
 //
-// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin?, description? }.
+// Option shape: { value, label, triggerLabel?, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin?, description? }.
 //   - `description`: hover text and accessible description (Auto's "Picks the best model for each task").
 //   - `provider`: MindsHub's serving-vendor field (the ENG-1111 backend
 //     contract), which decides the section.
@@ -265,7 +265,8 @@ function makerKeyFor(option) {
  * e.g. Low → Max).
  *
  * No-ops on first mount (nothing to glide from), under
- * prefers-reduced-motion, and in jsdom (offsetWidth is always 0 there).
+ * prefers-reduced-motion, in a hidden window, and in jsdom (offsetWidth is
+ * always 0 there).
  */
 function AnimatedWidthText({ text, fadeOnChange = false }) {
   const ref = useRef(null);
@@ -273,14 +274,18 @@ function AnimatedWidthText({ text, fadeOnChange = false }) {
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el) return undefined;
     const prev = prevWidthRef.current;
-    // offsetWidth AFTER this render committed = the new natural width.
+    // offsetWidth AFTER this render committed = the new natural width. The
+    // previous run's cleanup already dropped any width it pinned.
     const next = el.offsetWidth;
     prevWidthRef.current = next;
-    if (prev == null || prev === next || next === 0) return;
+    if (prev == null || prev === next || next === 0) return undefined;
+    // A hidden window, as at a relaunch, runs no animation frames, so a glide
+    // started there would hold the old width until the window shows.
+    if (document.hidden) return undefined;
     if (typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     // border-box so the pinned px width means the same thing offsetWidth
     // measured.
     el.style.boxSizing = 'border-box';
@@ -292,13 +297,21 @@ function AnimatedWidthText({ text, fadeOnChange = false }) {
       el.style.boxSizing = '';
       el.removeEventListener('transitionend', finish);
     };
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       el.style.width = `${next}px`;
       el.addEventListener('transitionend', finish);
-      // Safety: transitionend can be swallowed (tab hidden, interrupted
-      // animation) — never leave a stale pinned width behind.
-      setTimeout(finish, 260);
     });
+    // Safety: transitionend can be swallowed (tab hidden, interrupted
+    // animation), and the frame above may never run, so this timer starts
+    // outside it. Never leave a stale pinned width behind.
+    const timer = setTimeout(finish, 260);
+    // A new text, or an unmount, mid-glide hands sizing back to the content
+    // first, so the next run measures the new text's own width.
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      finish();
+    };
   }, [text]);
 
   return (
@@ -475,8 +488,15 @@ export function ModelSelect({
   open,
   onOpenChange,
   onValueChange,
+  // Drawn in the closed pill after the model's name, before the chevron,
+  // such as a "Suggested" tag.
+  trailing,
+  // `menu-pill` draws the pill as a menu pill beside it does: the name with
+  // no maker mark, and one down chevron.
+  variant,
   ...rest
 }) {
+  const menuPill = variant === 'menu-pill';
   const { t } = useTranslation('models');
   const placeholder = placeholderProp ?? t('picker.placeholder');
   const emptyText = emptyTextProp ?? t('picker.empty');
@@ -760,19 +780,21 @@ export function ModelSelect({
         </>
       ) : (
         <>
-          {selected && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
+          {/* An option with its own trigger name stands for no model yet, so it draws no maker. */}
+          {selected && !selected.triggerLabel && !menuPill && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
           <span className={cn('truncate', !selected && 'text-ink-4')}>
             {/* Per-segment width glides (see AnimatedWidthText): a model
                 switch animates only the name segment — an unchanged effort
                 suffix rides along instead of jittering — and an effort
                 change animates (and fades) only the suffix. */}
             {selected
-              ? <AnimatedWidthText text={selected.label} />
+              ? <AnimatedWidthText text={selected.triggerLabel ?? selected.label} />
               : placeholder}
             {selected && showEffortOnTrigger && (
               <span className="text-ink-3"> · <AnimatedWidthText text={effortLabel(t, resolvedEffort)} fadeOnChange /></span>
             )}
           </span>
+          {trailing}
         </>
       ))}
       footer={showEffortFooter ? (
@@ -801,6 +823,8 @@ export function ModelSelect({
         </div>
       ) : undefined)}
       {...rest}
+      variant={menuPill ? 'pill' : variant}
+      caret={menuPill ? 'down' : 'updown'}
       className={cn(rest.className, selectedDetail && 'meta-pill-routed')}
       {...(selectedDetail ? {
         'aria-description': `${selectedOption.label}: ${selectedDetail}`,

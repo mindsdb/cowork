@@ -286,7 +286,7 @@
   },
   "src/renderer/cowork/views/SkillsView.jsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 2
+      "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -299,14 +299,6 @@
   },
   "src/renderer/cowork/views/settings/ConnectComputerModal.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/settings/SettingsView.jsx": {
-    "react-hooks/purity": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {

@@ -1,0 +1,19 @@
+.factory-keys-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px 14px;
+  background: var(--surface-2);
+}
+
+.kbd.factory-keycap {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 500 11px ui-monospace, Menlo, monospace;
+}

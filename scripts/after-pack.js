@@ -16,6 +16,7 @@
 // rewrites files to fresh inodes — running it AFTER our edit keeps our content
 // while clearing any xattrs the write introduced. Both steps run before signing.
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const stripXattrs = require('./strip-xattrs').default;
@@ -68,7 +69,22 @@ async function normalizeAppUpdateManifest(context) {
   console.log(`[after-pack] ${feed.channel} app-update.yml: channel=${SHELL_UPDATE_CHANNEL}, updaterCacheDirName=${scoped}${context.electronPlatformName === 'win32' ? ', publisherName pinned' : ''}`);
 }
 
+// Compile both slices before signing the macOS Factory preview. The relay
+// is executed directly by the agent, so it lives outside the asar.
+function buildFactoryRelay(context) {
+  if (context.electronPlatformName !== 'darwin' || process.env.COWORK_BUILD_KIND !== 'preview' ||
+      process.env.COWORK_SERVER_REF !== 'factory-m0' || process.env.COWORK_SERVER_CHANNEL !== 'git') return;
+  const folder = path.join(context.packager.getResourcesDir(context.appOutDir), 'factory');
+  fs.mkdirSync(folder, { recursive: true });
+  execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Wextra', '-Werror', '-fobjc-arc', '-framework', 'Foundation',
+    '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=13.0',
+    path.join(root, 'scripts', 'factory-hook-relay-client.m'), '-o', path.join(folder, 'hook-relay-client')]);
+  execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Wextra', '-Werror', '-arch', 'arm64', '-arch', 'x86_64',
+    '-mmacosx-version-min=13.0', path.join(root, 'scripts', 'factory-writer-session.c'), '-o', path.join(folder, 'writer-session')]);
+}
+
 exports.default = async function afterPack(context) {
+  buildFactoryRelay(context);
   await normalizeAppUpdateManifest(context);
   await stripXattrs(context);
 };

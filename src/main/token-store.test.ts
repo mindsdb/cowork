@@ -96,7 +96,12 @@ vi.mock('../shared/diagnostics', async (importActual) => {
 // accountDataRoot too: recordActiveOrganization resolves the account root
 // through it, and a mock missing it fails every test in this file, not just the
 // organization ones. This fixture's account owns the default root.
-vi.mock('./cowork-home', () => ({ coworkHome: () => h.home, accountDataRoot: () => h.home }));
+vi.mock('./cowork-home', () => ({ coworkHome: () => h.home, accountDataRoot: () => h.home, buildKind: () => 'dev' }));
+// The session-loss test drives the real refresh handler and token store. Its
+// network answer is local and there is no sidecar or installer in this test.
+vi.mock('./installer', () => ({}));
+vi.mock('./server-process', () => ({}));
+vi.mock('./minds-credential', () => ({ syncUsableMindsCredential: async () => false }));
 
 const ORIGINAL_PLATFORM = process.platform;
 
@@ -732,6 +737,37 @@ describe('token-store auth-changed broadcast', () => {
     expect(() => store.saveTokens('at', 3600, 'rt')).not.toThrow();
     expect(h.sendSpy).not.toHaveBeenCalled();
   });
+
+  /* app.ts pushes the window's Factory account state from this listener,
+     which reads the account record, so the record must name the new
+     session first. */
+  it('tells its listener after each transition, once the account record names the new session', async () => {
+    const account = '33333333-3333-4333-8333-333333333333';
+    const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const store = await loadStore('win32');
+    const { readActiveAccount } = await import('./account-data');
+    const seen: unknown[] = [];
+    store.setAuthChangedListener(() => seen.push(readActiveAccount(h.home)));
+    try {
+      store.saveTokens(`${segment({ alg: 'none' })}.${segment({ sub: account })}.sig`, 3600, 'rt');
+      store.clearTokens();
+    } finally {
+      store.setAuthChangedListener(null);
+    }
+    expect(seen).toEqual([{ kind: 'signed-in', accountId: account }, { kind: 'signed-out', lastAccountId: account }]);
+  });
+
+  it('keeps the sign-in when its listener throws', async () => {
+    const store = await loadStore('win32');
+    store.setAuthChangedListener(() => { throw new Error('listener failed'); });
+    try {
+      expect(() => store.saveTokens('at', 3600, 'rt')).not.toThrow();
+    } finally {
+      store.setAuthChangedListener(null);
+    }
+    expect(h.sendSpy).toHaveBeenCalledWith('mindshub:auth-changed', { authenticated: true });
+    expect(store.getRefreshToken()).toBe('rt');
+  });
 });
 
 // The organization a session is operating as is recorded at this same choke
@@ -912,10 +948,64 @@ describe('the signed-in account record', () => {
   const ACCOUNT_B = '22222222-2222-4222-8222-222222222222';
   const activeFile = () => path.join(h.home, 'active-account.json');
 
-  function jwtNaming(sub: string): string {
+  function jwtNaming(sub: string, exp?: number): string {
     const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    return `${segment({ alg: 'none', typ: 'JWT' })}.${segment({ sub })}.signature`;
+    return `${segment({ alg: 'none', typ: 'JWT' })}.${segment({ sub, exp })}.signature`;
   }
+
+  it('ends an access-token-only Factory session at quit while keeping its account record', async () => {
+    const store = await bootStore('darwin');
+    store.saveTokens(jwtNaming(ACCOUNT_A), 3600, '');
+    expect(store.factorySessionAccountId()).toBe(ACCOUNT_A);
+    const reopened = await bootStore('darwin');
+    expect(JSON.parse(fs.readFileSync(activeFile(), 'utf-8')).accountId).toBe(ACCOUNT_A);
+    expect(reopened.factorySessionAccountId()).toBeNull();
+  });
+
+  it('keeps a restored Factory session through a transient refresh and revokes it on invalid_grant', async () => {
+    const store = await bootStore('darwin');
+    store.saveTokens(jwtNaming(ACCOUNT_A), 3600, jwtNaming(ACCOUNT_A, 0));
+    await store.flushTokenStore();
+    const reopened = await bootStore('darwin');
+    expect(reopened.factorySessionAccountId()).toBe(ACCOUNT_A);
+    const { refreshTokensOnly, cancelScheduledRefresh } = await import('./minds-auth');
+    const exchange = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    try {
+      expect((await refreshTokensOnly()).status).toBe('transient');
+      expect(reopened.factorySessionAccountId()).toBe(ACCOUNT_A);
+      expect((await refreshTokensOnly()).status).toBe('invalid_grant');
+      expect(reopened.factorySessionAccountId()).toBeNull();
+    } finally {
+      cancelScheduledRefresh();
+      exchange.mockRestore();
+    }
+  });
+
+  it('does not grant Factory writes from expired access and refresh tokens', async () => {
+    const store = await bootStore('darwin');
+    store.saveTokens(jwtNaming(ACCOUNT_A), 0, jwtNaming(ACCOUNT_A, 1));
+    expect(store.factorySessionAccountId()).toBeNull();
+    await store.flushTokenStore();
+  });
+
+  it("names when the Factory session's account can lapse: the access token's expiry, then the refresh token's", async () => {
+    const store = await bootStore('darwin');
+    const refreshExpiresAt = (Math.floor(Date.now() / 1_000) + 7_200) * 1_000;
+    const before = Date.now();
+    store.saveTokens(jwtNaming(ACCOUNT_A), 3600, jwtNaming(ACCOUNT_A, refreshExpiresAt / 1_000));
+    const accessExpiresAt = store.factorySessionAccountChangesAt()!;
+    expect(accessExpiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
+    expect(accessExpiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+    store.saveTokens(jwtNaming(ACCOUNT_A), 0, jwtNaming(ACCOUNT_A, refreshExpiresAt / 1_000));
+    expect(store.factorySessionAccountChangesAt()).toBe(refreshExpiresAt);
+    store.saveTokens(jwtNaming(ACCOUNT_A), 0, jwtNaming(ACCOUNT_A, 0));
+    expect(store.factorySessionAccountChangesAt()).toBeNull();
+    store.saveTokens(jwtNaming(ACCOUNT_A), 0, jwtNaming(ACCOUNT_A, 1));
+    expect(store.factorySessionAccountChangesAt()).toBeNull();
+    await store.flushTokenStore();
+  });
 
   it('names the account the access token carries', async () => {
     const store = await loadStore('win32');

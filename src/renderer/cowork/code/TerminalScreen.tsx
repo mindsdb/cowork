@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Terminal } from '@xterm/xterm';
+import type { TerminalSize } from '../../../shared/factory-launch';
 import {
   codingApi,
   openCodingTerminalStream,
@@ -6,21 +8,16 @@ import {
   type TerminalPage,
 } from './api';
 import { getTerminalShellPreference } from './terminalPreferences';
+import {
+  TerminalView,
+  type TerminalBacklog,
+  type TerminalKey,
+  type TerminalKeyAction,
+  type TerminalSource,
+  type TerminalViewChunk,
+} from '../terminal/TerminalView';
+import { isFactoryField } from '../factory/keys/factoryKeys';
 import i18n from '../../lib/i18n';
-
-
-function terminalTheme() {
-  const style = getComputedStyle(document.body);
-  const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-  const ink = token('--ink', '#e6e6e6');
-  return {
-    background: token('--surface', '#0b1220'),
-    foreground: ink,
-    cursor: ink,
-    cursorAccent: token('--surface', '#0b1220'),
-    selectionBackground: token('--line-2', '#334155'),
-  };
-}
 
 
 function decodeBase64(value: string): Uint8Array {
@@ -37,153 +34,224 @@ function encodeBase64(value: string): string {
 }
 
 
-function writeChunk(terminal: { write: (data: Uint8Array) => void }, chunk: TerminalChunk) {
-  try { terminal.write(decodeBase64(chunk.data_base64)); } catch { /* Ignore an invalid transport chunk. */ }
+/* The sidecar's chunks as the view draws them, without any invalid one. */
+function viewChunks(chunks: readonly TerminalChunk[]): TerminalViewChunk[] {
+  return chunks.flatMap(({ seq, data_base64: data }) => {
+    try { return [{ seq, data: decodeBase64(data) }]; } catch { return []; }
+  });
 }
 
 
-export function TerminalScreen({
-  sessionId,
-  terminalId,
-  onState,
-  onError,
-  isDisconnectExpected,
-}: {
+function viewBacklog(page: TerminalPage): TerminalBacklog {
+  return { items: viewChunks(page.items), firstSeq: page.first_seq, nextSeq: page.next_seq };
+}
+
+
+/* The last run of each terminal that a view has shown. sessionStorage keeps
+   it when the window reloads, since the sidecar's shells outlive the reload. */
+const shownRunKey = (terminalId: string) => `mindshub-code-terminal-run:${terminalId}`;
+
+
+function noteShownRun(terminalId: string, page: TerminalPage) {
+  if (!page.process_id) return;
+  try { window.sessionStorage.setItem(shownRunKey(terminalId), page.process_id); } catch { /* See isFirstView. */ }
+}
+
+
+/* Whether no view has shown this page's run yet, as after Restart or a project
+   action. Without storage nothing can say, so the answer is no: a query left
+   unanswered costs a shell a short wait, and a second answer reaches it as
+   typed text. */
+function isFirstView(terminalId: string, page: TerminalPage): boolean {
+  if (page.status !== 'running' || !page.process_id) return false;
+  try { return window.sessionStorage.getItem(shownRunKey(terminalId)) !== page.process_id; } catch { return false; }
+}
+
+
+/* Cmd+C or Ctrl+C copies a selection, on every platform. Every other key goes
+   to the shell, Ctrl+C with nothing selected included. */
+function codeTerminalKeyAction(event: TerminalKey, hasSelection: boolean): TerminalKeyAction {
+  return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c' && hasSelection ? 'copy' : 'terminal';
+}
+
+
+interface TerminalScreenProps {
   sessionId: string;
   terminalId: string;
   onState: (state: TerminalPage) => void;
   onError: (message: string) => void;
   isDisconnectExpected: (terminalId: string) => boolean;
-}) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const stopRequested = useRef(false);
-  const statusRef = useRef<TerminalPage['status']>('stopped');
+}
+
+
+interface TerminalConnection {
+  readonly source: TerminalSource;
+  readonly answersStartupQueries: boolean;
+  /* Called once the view is ready, with its size. Starts the shell when the
+     terminal had no process as it opened, and nothing else here starts one. */
+  opened(size: TerminalSize): void;
+}
+
+
+/* One view's connection to a task's terminal in the sidecar, from the first
+   page read of it. */
+function connectTerminal(first: TerminalPage, { sessionId, terminalId, onState, onError, isDisconnectExpected }: TerminalScreenProps): TerminalConnection {
+  let status = first.status;
+  /* From opening a terminal with no process until its shell runs. Input and a
+     new size wait, since the sidecar refuses both without a process. */
+  let starting = first.status === 'stopped';
+  /* The page the view's first read gets. */
+  let unread: TerminalPage | null = first;
+  /* The view's listener, null once the view unmounts. */
+  let draw: ((chunk: TerminalViewChunk) => void) | null = null;
+  let closeStream = () => {};
+  let latestSize: TerminalSize | null = null;
+  let pendingInput = '';
+  let inputInFlight = false;
+
+  const flushInput = () => {
+    if (starting || inputInFlight || !pendingInput) return;
+    const data = pendingInput;
+    pendingInput = '';
+    inputInFlight = true;
+    codingApi.terminalInput(sessionId, terminalId, encodeBase64(data))
+      .catch((reason) => {
+        if (draw) onError(reason instanceof Error ? reason.message : i18n.t('terminal.errors.write', { ns: 'code' }));
+      })
+      .finally(() => {
+        inputInFlight = false;
+        flushInput();
+      });
+  };
+
+  const sendSize = ({ cols, rows }: TerminalSize) => {
+    codingApi.resizeTerminal(sessionId, terminalId, cols, rows).catch(() => {});
+  };
+
+  /* Reports the page's state, then follows the output after it. */
+  const follow = (page: TerminalPage) => {
+    status = page.status;
+    onState(page);
+    closeStream = openCodingTerminalStream(
+      sessionId,
+      terminalId,
+      page.next_seq,
+      (chunk) => viewChunks([chunk]).forEach((item) => draw?.(item)),
+      (next) => {
+        status = next.status;
+        if (draw) onState(next);
+      },
+      () => {
+        if (draw && status === 'running' && !isDisconnectExpected(terminalId)) {
+          onError(i18n.t('terminal.errors.interrupted', { ns: 'code' }));
+        }
+      },
+    );
+  };
+
+  const start = async (size: TerminalSize) => {
+    let page: TerminalPage;
+    try {
+      page = await codingApi.startTerminal(sessionId, terminalId, size.cols, size.rows, getTerminalShellPreference());
+    } catch (reason) {
+      starting = false;
+      pendingInput = '';
+      if (draw) onError(reason instanceof Error ? reason.message : i18n.t('terminal.errors.unavailable', { ns: 'code' }));
+      return;
+    }
+    starting = false;
+    flushInput();
+    if (!draw) return;
+    noteShownRun(terminalId, page);
+    if (latestSize && (latestSize.cols !== size.cols || latestSize.rows !== size.rows)) sendSize(latestSize);
+    viewChunks(page.items).forEach((item) => draw?.(item));
+    follow(page);
+  };
+
+  return {
+    answersStartupQueries: isFirstView(terminalId, first),
+    opened: (size) => {
+      if (starting) void start(size);
+      else noteShownRun(terminalId, first);
+    },
+    source: {
+      page: async (after) => {
+        const page = unread ?? await codingApi.terminal(sessionId, terminalId, after);
+        unread = null;
+        return viewBacklog(page);
+      },
+      subscribe: (onChunk) => {
+        draw = onChunk;
+        if (!starting) follow(first);
+        return () => {
+          draw = null;
+          closeStream();
+        };
+      },
+      write: (data) => {
+        pendingInput += data;
+        flushInput();
+      },
+      resize: (cols, rows) => {
+        latestSize = { cols, rows };
+        if (!starting) sendSize(latestSize);
+      },
+    },
+  };
+}
+
+
+/* A task's terminal in Code mode: the shared TerminalView over the sidecar's
+   buffer and stream. It reads the terminal first, so the view knows as it
+   opens whether an earlier view showed this run. Opening a terminal with no
+   process starts its shell at the view's size. Unmounting closes only the
+   view: the shell keeps running. */
+export function TerminalScreen({ sessionId, terminalId, onState, onError, isDisconnectExpected }: TerminalScreenProps) {
+  const terminalRef = useRef<Terminal | null>(null);
+  const [connection, setConnection] = useState<TerminalConnection | null>(null);
+  const label = i18n.t('terminal.output', { ns: 'code' });
 
   useEffect(() => {
     let disposed = false;
-    let closeStream = () => {};
-    let terminal: import('@xterm/xterm').Terminal | null = null;
-    let fitAddon: import('@xterm/addon-fit').FitAddon | null = null;
-    let resizeObserver: ResizeObserver | null = null;
-    let themeObserver: MutationObserver | null = null;
-    let resizeTimer: number | undefined;
-    let lastSize = '';
-
-    const connect = async () => {
-      try {
-        const [{ Terminal }, { FitAddon }] = await Promise.all([
-          import('@xterm/xterm'),
-          import('@xterm/addon-fit'),
-          import('@xterm/xterm/css/xterm.css'),
-        ]);
-        if (disposed || !containerRef.current) return;
-        terminal = new Terminal({
-          allowProposedApi: true,
-          cursorBlink: true,
-          fontFamily: 'var(--font-mono, ui-monospace, monospace)',
-          fontSize: 12.5,
-          scrollback: 100_000,
-          theme: terminalTheme(),
-        });
-        fitAddon = new FitAddon();
-        terminal.loadAddon(fitAddon);
-        terminal.open(containerRef.current);
-        fitAddon.fit();
-        terminal.focus();
-        terminal.attachCustomKeyEventHandler((event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c' && terminal?.hasSelection()) {
-            void navigator.clipboard.writeText(terminal.getSelection());
-            return false;
-          }
-          return true;
-        });
-        let pendingInput = '';
-        let inputInFlight = false;
-        const flushInput = () => {
-          if (inputInFlight || !pendingInput) return;
-          const data = pendingInput;
-          pendingInput = '';
-          inputInFlight = true;
-          codingApi.terminalInput(sessionId, terminalId, encodeBase64(data))
-            .catch((reason) => {
-              if (!disposed) onError(reason instanceof Error ? reason.message : i18n.t('terminal.errors.write', { ns: 'code' }));
-            })
-            .finally(() => {
-              inputInFlight = false;
-              flushInput();
-            });
-        };
-        terminal.onData((data) => {
-          pendingInput += data;
-          flushInput();
-        });
-
-        let page = await codingApi.terminal(sessionId, terminalId);
-        if (disposed) return;
-        page.items.forEach((chunk) => writeChunk(terminal!, chunk));
-        if (page.status === 'stopped') {
-          page = await codingApi.startTerminal(
-            sessionId,
-            terminalId,
-            terminal.cols,
-            terminal.rows,
-            getTerminalShellPreference(),
-          );
-          if (disposed) return;
-          page.items.forEach((chunk) => writeChunk(terminal!, chunk));
-        }
-        stopRequested.current = false;
-        statusRef.current = page.status;
-        onState(page);
-        closeStream = openCodingTerminalStream(
-          sessionId,
-          terminalId,
-          page.next_seq,
-          (chunk) => {
-            if (!disposed && terminal) writeChunk(terminal, chunk);
-          },
-          (nextState) => {
-            statusRef.current = nextState.status;
-            if (!disposed) onState(nextState);
-          },
-          () => {
-            if (!disposed && !stopRequested.current && !isDisconnectExpected(terminalId) && statusRef.current === 'running') {
-              onError(i18n.t('terminal.errors.interrupted', { ns: 'code' }));
-            }
-          },
-        );
-
-        themeObserver = new MutationObserver(() => {
-          if (terminal) terminal.options.theme = terminalTheme();
-        });
-        themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-theme', 'data-skin'] });
-        resizeObserver = new ResizeObserver(() => {
-          if (!terminal || !fitAddon) return;
-          fitAddon.fit();
-          const size = `${terminal.cols}x${terminal.rows}`;
-          if (size === lastSize) return;
-          lastSize = size;
-          window.clearTimeout(resizeTimer);
-          resizeTimer = window.setTimeout(() => {
-            codingApi.resizeTerminal(sessionId, terminalId, terminal!.cols, terminal!.rows).catch(() => {});
-          }, 80);
-        });
-        resizeObserver.observe(containerRef.current);
-      } catch (reason) {
-        if (!disposed) onError(reason instanceof Error ? reason.message : i18n.t('terminal.errors.unavailable', { ns: 'code' }));
-      }
-    };
-    void connect();
+    codingApi.terminal(sessionId, terminalId).then((page) => {
+      if (!disposed) setConnection(connectTerminal(page, { sessionId, terminalId, onState, onError, isDisconnectExpected }));
+    }).catch((reason) => {
+      if (!disposed) onError(reason instanceof Error ? reason.message : i18n.t('terminal.errors.unavailable', { ns: 'code' }));
+    });
     return () => {
       disposed = true;
-      stopRequested.current = true;
-      closeStream();
-      window.clearTimeout(resizeTimer);
-      resizeObserver?.disconnect();
-      themeObserver?.disconnect();
-      terminal?.dispose();
+      setConnection(null);
     };
   }, [isDisconnectExpected, onError, onState, sessionId, terminalId]);
 
-  return <div ref={containerRef} className="code-terminal__screen" aria-label={i18n.t('terminal.output', { ns: 'code' })} />;
+  if (!connection) return <div className="code-terminal__screen" role="group" aria-label={label} />;
+  return (
+    <TerminalView
+      source={connection.source}
+      className="code-terminal__screen"
+      label={label}
+      foreground="--ink"
+      /* xterm's own row height and colors. */
+      lineHeight={1}
+      minimumContrastRatio={1}
+      /* Code stays mounted while another mode shows, and a program that runs
+         meanwhile still gets its answers and keeps its scrollback. */
+      drawsWhileHidden
+      keyAction={codeTerminalKeyAction}
+      answersStartupQueries={connection.answersStartupQueries}
+      terminalRef={terminalRef}
+      /* onReady moves focus instead, since the view leaves focus in a field,
+         and the composer's /terminal command opens a terminal to type in. Focus
+         stays only in a field the user turned to meanwhile. A key pressed on
+         the tab that opened the terminal still leads into it. */
+      focusOnReady={false}
+      onReady={({ interrupted }) => {
+        const terminal = terminalRef.current;
+        if (!terminal) return;
+        if (!interrupted || !isFactoryField(document.activeElement)) terminal.focus();
+        connection.opened({ cols: terminal.cols, rows: terminal.rows });
+      }}
+      onError={(reason) => onError(reason instanceof Error ? reason.message : i18n.t('terminal.errors.unavailable', { ns: 'code' }))}
+    />
+  );
 }

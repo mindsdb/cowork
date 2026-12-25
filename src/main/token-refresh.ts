@@ -1,6 +1,6 @@
 import { diagnostic } from '../shared/diagnostics';
 import { BrowserWindow } from 'electron';
-import { getServerPort } from './server-process';
+import { activeStoreRoot, getServerPort } from './server-process';
 import { getRefreshToken, setRefreshToken } from './keychain-service';
 import { OAUTH_CREDENTIALS } from './credentials';
 import { authHeader } from './server-auth';
@@ -22,6 +22,10 @@ const PERMANENT_REFRESH_ERRORS = new Set(['invalid_refresh_token', 'invalid_gran
 interface LoopState {
   intervalId: ReturnType<typeof setInterval>;
   name: string;
+  // The store whose sidecar holds the connection named `name`. Another store
+  // may hold a connection of the same name for another account, so the loop
+  // hands tokens only to this store's sidecar.
+  storeRoot: string | null;
   tokenUrl: string;
   tokenAuthStyle?: 'body' | 'basic';
   // The spec's `refresh_token_optional`: only such a connector may lack a
@@ -48,12 +52,16 @@ function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 // keychain:revoke adds here before deleting from keychain so an in-flight
-// tick sees the flag and exits without calling the token endpoint.
+// tick sees the flag and exits without calling the token endpoint. Only a new
+// connect clears it, so a loop that something else starts during the revoke
+// stops at its first tick.
 export const revokedConnections = new Set<string>();
 
-function loopKey(engine: string, accountEmail: string): string {
+/** The key of a connection's loop, and of its entry in `revokedConnections`. */
+export function refreshLoopKey(engine: string, accountEmail: string): string {
   return `${engine}:${accountEmail}`;
 }
+const loopKey = refreshLoopKey;
 
 /** Tells the window a connection's refresh failed; `engine` is the name its toast shows. */
 export function notifyRenderer(payload: { engine: string; name: string; accountEmail: string; permanent: boolean }): void {
@@ -71,14 +79,11 @@ export function startRefreshLoop(
 ): void {
   const key = loopKey(engine, accountEmail);
   stopRefreshLoop(engine, accountEmail);
-  // A stale flag from a previous disconnect of this same (engine, account)
-  // pair would otherwise make the very first tick of this fresh loop kill
-  // itself immediately.
-  revokedConnections.delete(key);
   const expiresAtMs = new Date(expiresAtIso).getTime();
   diagnostic("main.token-refresh", "INFO", "token_refresh_loop_started_expires_refresh_in_min", `[token-refresh] loop started: ${key} expires ${new Date(expiresAtMs).toISOString()} refresh-in ${Math.round((expiresAtMs - PRE_REFRESH_WINDOW_MS - Date.now()) / 60000)}min`);
   const state: LoopState = {
     name,
+    storeRoot: activeStoreRoot(),
     tokenUrl,
     tokenAuthStyle,
     refreshTokenOptional,
@@ -108,8 +113,18 @@ export function stopAllRefreshLoops(): void {
   loops.clear();
 }
 
-export function hasRefreshLoop(engine: string, accountEmail: string): boolean {
-  return loops.has(loopKey(engine, accountEmail));
+/** Whether a loop runs for this account's connection `name` on the store the
+ *  sidecar serves now. A loop from another store, or for another name, is not
+ *  this connection's: starting this one's replaces it. */
+export function hasRefreshLoop(engine: string, accountEmail: string, name: string): boolean {
+  const state = loops.get(loopKey(engine, accountEmail));
+  return state !== undefined && state.name === name && state.storeRoot === activeStoreRoot();
+}
+
+function stopLoopIfCurrent(key: string, state: LoopState): void {
+  if (loops.get(key) !== state) return;
+  clearInterval(state.intervalId);
+  loops.delete(key);
 }
 
 /** Refreshes now, regardless of expiry, through the running loop for this
@@ -156,6 +171,13 @@ async function refresh(
   // the result cannot be delivered would be lost.
   if (!serverMayReceiveTokens()) {
     diagnostic("main.token-refresh", "INFO", "token_refresh_skipped_no_trusted_server", `[token-refresh] skipped for ${key}: no trusted server to deliver to`);
+    return null;
+  }
+  // The sidecar moved to another store, which may hold another account's
+  // connection under this name. That store's start begins its own loops.
+  if (state.storeRoot !== activeStoreRoot()) {
+    diagnostic("main.token-refresh", "INFO", "token_refresh_loop_left_its_store", `[token-refresh] stopped ${key}: the sidecar serves another store`);
+    stopLoopIfCurrent(key, state);
     return null;
   }
   if (!OAUTH_CREDENTIALS[engine]) {
@@ -288,6 +310,14 @@ async function refresh(
 
     if (data.refresh_token) {
       await setRefreshToken(engine, accountEmail, data.refresh_token);
+    }
+    // The keychain keeps the grant for every store, so a rotated refresh token
+    // is saved even when the sidecar moved during the call. The access token
+    // goes only to this loop's own store.
+    if (state.storeRoot !== activeStoreRoot()) {
+      diagnostic("main.token-refresh", "INFO", "token_refresh_loop_left_its_store", `[token-refresh] stopped ${key}: the sidecar serves another store`);
+      stopLoopIfCurrent(key, state);
+      return null;
     }
 
     await patchToken(engine, state.name, {

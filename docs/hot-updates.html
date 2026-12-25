@@ -705,6 +705,8 @@ rm -rf ~/Library/Application\ Support/Anton/ui-cache</code></pre>
       <p>For developers who want renderer changes in real time without rebuilding the full app.
         <code>DEV_MODE=live</code> works only in an unpackaged run. A packaged build ignores it, as it
         ignores <code>VITE_DEV</code>, and never loads its window from the Vite dev server.
+        A run with <code>COWORK_DEV_HOME</code> set, such as the factory run, also reads it as unset;
+        <code>npm run dev</code>, which sets <code>VITE_DEV=1</code>, still loads the dev server there.
         <code>DEV_MODE=full</code> still works in a packaged build (<a href="#test-6">Test 6</a>).</p>
 
       <p class="step-label">Setup</p>

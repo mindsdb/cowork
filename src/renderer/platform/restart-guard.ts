@@ -7,7 +7,8 @@ import {
 // The renderer side of the restart confirmation (ENG-3291).
 //
 // Main answers an install or apply request with either the legacy boolean or a
-// `{ confirm, runningTasks }` report. `guardRestart` turns that two-step
+// `{ confirm, runningTasks, terminalJobs }` report, and decides itself whether
+// the counts call for a question. `guardRestart` turns that two-step
 // exchange back into one boolean for every caller: it asks the mounted dialog,
 // and re-sends the request with `force` only after the person confirms. It
 // lives in the platform layer so every restart button inherits it through

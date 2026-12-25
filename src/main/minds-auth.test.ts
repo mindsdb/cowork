@@ -103,24 +103,49 @@ const serverState = vi.hoisted(() => ({
   onCurrentRoot: true,
   stops: 0,
   starts: 0,
+  /* The hosted agents' stop and the sidecar's stop, in the order they ran. */
+  order: [] as string[],
 }));
-vi.mock('./server-process', () => ({
-  stopServer: async () => {
+vi.mock('./server-process', () => {
+  /* The hook app.ts sets to end the hosted agents, keeping their rows. */
+  const runServerStoreMoveHook = async () => {
+    serverState.order.push('stopHostedAgents');
+  };
+  const stopServer = async () => {
     serverState.stops += 1;
-  },
-  startServer: async () => {
+    serverState.order.push('stopServer');
+  };
+  const startServer = async () => {
     serverState.starts += 1;
-  },
-  isServerRunning: () => serverState.running,
-  isServerStarting: () => false,
-  getServerPort: () => 26866,
-  sidecarIsOnCurrentStores: () => serverState.onCurrentRoot,
-}));
+    serverState.onCurrentRoot = true;
+  };
+  return {
+    restoreFactoryOwnerAfterRefresh: vi.fn(),
+    getRunningSidecarOrgId: () => null,
+    stopServer,
+    startServer,
+    runServerStoreMoveHook,
+    /* The move as server-process.test.ts pins it: the hook, then the stop
+       and the start, and only when the stores moved. */
+    ensureSidecarOnCurrentAccountRoot: async () => {
+      if (serverState.onCurrentRoot) return true;
+      await runServerStoreMoveHook();
+      await stopServer();
+      await startServer();
+      return true;
+    },
+    isServerRunning: () => serverState.running,
+    isServerStarting: () => false,
+    getServerPort: () => 26866,
+    sidecarIsOnCurrentStores: () => serverState.onCurrentRoot,
+  };
+});
 
 // Regression coverage for ENG-1209 (Windows EPERM saving MindsHub creds):
 // writeEnvFileAtomic must write atomically (never truncate the user's other
 // creds) and ride out a transient lock on the rename instead of throwing.
 import { writeEnvFileAtomic, commitMindsSignIn } from './minds-auth';
+import { ensureSidecarOnCurrentAccountRoot } from './server-process';
 import { saveTokens, clearTokens } from './token-store';
 import { observePreExistingData } from './account-data';
 
@@ -140,6 +165,7 @@ beforeEach(() => {
   serverState.onCurrentRoot = true;
   serverState.stops = 0;
   serverState.starts = 0;
+  serverState.order = [];
 });
 
 afterEach(() => {
@@ -335,10 +361,29 @@ describe('commitMindsSignIn — the account-switch restart', () => {
 
     expect(serverState.stops).toBe(1);
     expect(serverState.starts).toBe(1);
+    /* The hosted agents end as a quit ends them before the sidecar stops.
+       Their exit receipts wait in the launcher for the previous account's
+       next sign-in, since the account record already names this account. */
+    expect(serverState.order).toEqual(['stopHostedAgents', 'stopServer']);
     // The renderer reloads on this flag. A sign-in ends by switching page, not
     // by reloading, so without it React seeds the composer draft and the
     // settings cache from the previous account during render.
     expect(result.dataRootChanged).toBe(true);
+  });
+
+  it('ends the hosted agents once before the first stop when the finalize step moved the sidecar ahead of the commit', async () => {
+    /* MINDSHUB_FINALIZE in app.ts moves the sidecar, then commits the
+       sign-in, which then finds it on the right root. */
+    homeHolder.antonInstalled = true;
+    serverState.running = true;
+    serverState.onCurrentRoot = false;
+    asAccount(ACCOUNT_A);
+
+    expect(await ensureSidecarOnCurrentAccountRoot()).toBe(true);
+    await commitMindsSignIn();
+
+    expect(serverState.order).toEqual(['stopHostedAgents', 'stopServer']);
+    expect(serverState.starts).toBe(1);
   });
 
   it('leaves a running sidecar alone when it is already on the right root', async () => {
@@ -352,6 +397,8 @@ describe('commitMindsSignIn — the account-switch restart', () => {
 
     expect(serverState.stops).toBe(0);
     expect(serverState.starts).toBe(0);
+    // A sign-in back to the same account keeps its hosted agents running.
+    expect(serverState.order).toEqual([]);
     expect(result.dataRootChanged).toBe(false);
   });
 });

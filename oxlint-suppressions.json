@@ -45,11 +45,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/code/ProjectConnectedTools.tsx": {
-    "jsx-a11y/label-has-associated-control": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/ProjectSettingsModal.tsx": {
     "jsx-a11y/label-has-associated-control": {
       "count": 1
@@ -183,14 +178,6 @@
   "src/renderer/cowork/components/artifact/ViewerModeRail.jsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/comments/InboxCard.jsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 3
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 3
     }
   },
   "src/renderer/cowork/components/artifact/quickEdit/QuickEditBar.jsx": {

@@ -24,6 +24,7 @@ import { groupNotices } from '../lib/noticeGroups';
 import { msg, noticeText } from '../lib/noticeText';
 import { relativeAge } from '../lib/formatTime';
 import { useTranslation } from '../../lib/i18n';
+import { badgeText } from '../lib/badgeText';
 
 const UNREAD_DOT = <span className="inline-block w-[6px] h-[6px] rounded-full bg-accent" aria-hidden="true" />;
 // Read rows keep the dot's width so the lines stay aligned.
@@ -35,9 +36,7 @@ const SECTION_LOOK = {
   finished: { icon: CircleCheck, tile: 'bg-success-bg text-success' },
 };
 
-export function badgeText(count) {
-  return count > 99 ? '99+' : String(count);
-}
+export { badgeText };
 
 // A group's words: the task name, and what happened to it. A kind this client
 // cannot word reads as the server's own summary, with no phrase.

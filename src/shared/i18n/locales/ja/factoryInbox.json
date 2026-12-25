@@ -1,0 +1,872 @@
+{
+  "lifecycle": {
+    "reviewChecks": "閉じる前の確認事項を表示",
+    "reviewCleanup": "クリーンアップの確認",
+    "closeTitle": "「{title}」を閉じますか？",
+    "dropTitle": "「{title}」を破棄しますか？",
+    "closeMany": "{count, plural, other {# 件の作業項目を閉じますか？}}",
+    "dropMany": "{count, plural, other {# 件の作業項目を破棄しますか？}}",
+    "changesTitle": "ローカルの変更を破棄しますか？",
+    "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。リモートブランチは変更されません。",
+    "stopAgent": "{name} を停止",
+    "keep": "実行を継続",
+    "closeAnyway": "そのまま閉じる",
+    "dropAnyway": "そのまま破棄",
+    "discard": "破棄して続行",
+    "cancel": "キャンセル",
+    "reopen": "再度開く",
+    "undo": "元に戻す",
+    "closed": "閉じました：{titles}",
+    "markedDone": "完了にしました：{titles}",
+    "stopUnavailable": "この段階では {name} はメモを書けないため、メモなしで終了します。",
+    "dropped": "破棄しました：{titles}",
+    "retry": "再試行",
+    "changed": "確認結果が変わりました。もう一度確認してください。",
+    "failure": "作業項目を更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
+    "todoFailure": "ToDoを更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
+    "alreadyDone": "すでに完了しています。",
+    "alreadyDropped": "すでに破棄されています。",
+    "undoExpired": "もう元に戻せません。",
+    "stale": "Cowork が変更を保存している間に作業項目が変わりました。もう一度お試しください。",
+    "todoStale": "Cowork が変更を保存している間にToDoが変わりました。もう一度お試しください。",
+    "stopFailed": "{name} を停止できませんでした。エージェントを開いて、もう一度お試しください。",
+    "closedRunning": "{count, plural, other {終了済み、# 件のエージェントが実行中}}",
+    "droppedRunning": "{count, plural, other {破棄済み、# 件のエージェントが実行中}}",
+    "unpushed": "未プッシュのコミットがあるブランチ：{branch}",
+    "checkFailed": "Cowork はローカルの変更をすべて確認できませんでした。続行する前にもう一度お試しください。",
+    "openCount": "{count, plural, other {未完了の項目が # 件あります}}",
+    "running": "{name} はまだ実行中です。",
+    "needsYou": "{name} で対応が必要です。",
+    "stopHelp": "エージェントは進捗をメモに書き残してから終了します。",
+    "keepHelp": "{name} が終了するまで、作業項目は開いたままです。",
+    "closeHelp": "閉じると未処理のリクエストは取り下げられます。作業項目は「完了」に移動し、再度開くことができます。",
+    "dropHelp": "作業項目を破棄します。破棄は取り消せます。",
+    "closeWaits": "Cowork が再接続されると閉じられます。",
+    "dropWaits": "Cowork が再接続されると破棄できます。",
+    "branches": {
+      "title": "{count, plural, other {未プッシュのブランチを残しますか？}}",
+      "closeLead": "{count, plural, other {これらのコミットはこのコンピューターにしかありません。閉じるとブランチは残り、ワークツリーは削除されます。}}",
+      "dropLead": "{count, plural, other {これらのコミットはこのコンピューターにしかありません。破棄するとブランチは残り、ワークツリーは削除されます。}}",
+      "commits": "{count, plural, other {GitHub にないコミット # 件}}",
+      "compareFailed": "GitHub と比較できませんでした",
+      "unreachable": "Cowork は GitHub に接続できませんでした。",
+      "fetchFailed": "GitHub から最新のコミットが送られてきませんでした。",
+      "filesHeading": "未コミットのファイル",
+      "discard": "削除…",
+      "closeKeep": "{count, plural, other {閉じてブランチを残す}}",
+      "dropKeep": "{count, plural, other {破棄してブランチを残す}}",
+      "deleteTitle": "{count, plural, other {未プッシュのブランチを削除しますか？}}",
+      "deletes": "{count, plural, =0 {{repo} の {branch} を削除します。} other {{repo} の {branch} と、GitHub にないそのコミット # 件を削除します。}}",
+      "cannotUndo": "この操作は元に戻せません。",
+      "onlyCopy": "Cowork は GitHub と比較できなかったため、これらがコミットの唯一のコピーである可能性があります。",
+      "back": "戻る",
+      "delete": "削除"
+    }
+  },
+  "keys": {
+    "title": "キーボードショートカット",
+    "anywhere": "Factory全体",
+    "reader": "ライブラリのページで",
+    "list": "リスト内",
+    "item": "作業項目のページ",
+    "ask": "リクエスト上",
+    "destinations": "受信トレイ、エージェント、ライブラリ",
+    "searchAll": "すべてを検索",
+    "newWorkItem": "新規作業項目",
+    "capture": "ToDoを記録",
+    "captureText": "選択したテキストを記録",
+    "highlight": "選択したテキストをハイライト",
+    "note": "選択したテキストにメモを追加",
+    "togglePanel": "詳細の表示を切り替える",
+    "sendTray": "トレイのメモを送信",
+    "oldestAsk": "最も古いリクエストを開く",
+    "hideSidebar": "サイドバーを隠す",
+    "showKeys": "ショートカットを表示",
+    "move": "上下に移動",
+    "open": "開く",
+    "selectMoving": "移動しながら選択",
+    "selectAll": "すべて選択",
+    "searchList": "このリストを検索",
+    "close": "閉じる",
+    "drop": "破棄",
+    "remind": "後で通知",
+    "rename": "名前を変更",
+    "approve": "承認または続行",
+    "nextButton": "次のボタンに移動",
+    "dismissAsk": "回答せずに閉じる",
+    "back": "戻る",
+    "forward": "進む",
+    "toggleTerminal": "ターミナルの表示を切り替える",
+    "newTerminal": "新しいターミナルタブ",
+    "leaveTerminal": "ターミナルからフォーカスを移す",
+    "click": "クリック",
+    "tabs": "タブ",
+    "closeTab": "タブを閉じる",
+    "reopenTab": "最後に閉じたタブを開き直す",
+    "nextTab": "次のタブ",
+    "previousTab": "前のタブ",
+    "historyTerminal": "履歴とターミナル"
+  },
+  "selection": {
+    "cannotClose": "{titles} は閉じることができません。",
+    "cannotMarkDone": "{titles} は完了にできません。",
+    "cannotDrop": "{titles} は破棄できません。",
+    "cannotCloseOrDrop": "{titles} は閉じることも破棄することもできません。",
+    "cannotMarkDoneOrDrop": "{titles} は完了にすることも破棄することもできません。",
+    "cannotRemind": "{titles} は後で通知できません。",
+    "row": "{title}を選択",
+    "all": "{total}件中{selected}件を選択中",
+    "count": "{count}件を選択中",
+    "hint": "J・Kで移動 · ↵で開く · ⇧Jで移動しながら選択 · Shiftを押しながらクリックで範囲選択 · ⌘Aですべて選択 · Escで選択を解除",
+    "priority": "優先度",
+    "due": "期限",
+    "remind": "後で通知(Z)",
+    "combine": "統合…",
+    "close": "閉じる(E)",
+    "markDone": "完了にする(E)",
+    "drop": "破棄(X)",
+    "clear": "選択を解除",
+    "apply": "適用",
+    "clearDue": "期限を解除",
+    "failed": "更新できませんでした：{titles}",
+    "retry": "再試行",
+    "setPriority": "優先度を設定",
+    "setDue": "期限を設定",
+    "noPriority": "優先度なし"
+  },
+  "inbox": "受信トレイ",
+  "sidebar": {
+    "openTab": "タブで開いています"
+  },
+  "workItems": "作業項目",
+  "groups": {
+    "needsYou": "対応が必要",
+    "inProgress": "進行中",
+    "idle": "待機中",
+    "todos": "ToDo",
+    "done": "完了",
+    "dropped": "破棄",
+    "combined": "統合済み"
+  },
+  "tabs": {
+    "open": "未完了",
+    "done": "完了",
+    "dropped": "破棄または統合",
+    "all": "すべて"
+  },
+  "updates": {
+    "one": "1件の更新 · 表示",
+    "many": "{count}件の更新 · 表示"
+  },
+  "row": {
+    "took": "完了 · 所要時間 {took}",
+    "tookWithEstimate": "完了 · 所要時間 {took}、見積もり {estimate}",
+    "waiting": "{time}待ち",
+    "running": "{time}実行中",
+    "idleSince": "待機開始（{day}）",
+    "added": "追加（{day}）",
+    "due": "期限: {date}",
+    "dueToday": "今日",
+    "waitingInTerminal": "ターミナルで{time}待機中",
+    "inTerminal": "ターミナルで待機中",
+    "pr": "PR #{number}",
+    "prs": "PR {count} 件",
+    "prsLabel": "{count, plural, other {PR {numbers}}}",
+    "addedByCoordinator": "{coordinator} が追加",
+    "partFailed": "{count, plural, =1 {パート {label} が失敗} other {#件のパートが失敗}}"
+  },
+  "state": {
+    "needsYouFor": "対応が必要 · {time}",
+    "inProgressFor": "進行中 · {time}",
+    "todo": "ToDo",
+    "done": "完了",
+    "markedDone": "完了 · 完了にしました",
+    "dropped": "破棄",
+    "combined": "統合"
+  },
+  "time": {
+    "minutes": "{count}分",
+    "hours": "{count, number}時間",
+    "lessThanHours": "{count, number}時間未満",
+    "days": "{count}日",
+    "hoursMinutes": "{hours}時間{minutes}分",
+    "todayAt": "今日{time}"
+  },
+  "load": {
+    "loading": "受信トレイを読み込み中…",
+    "error": "受信トレイを読み込めませんでした。",
+    "listError": "作業項目を読み込めませんでした。",
+    "retry": "再試行",
+    "empty": "作業項目はまだありません。",
+    "emptyStart": "{shortcut}で開始できます。",
+    "emptyDescription": "「新規作業項目」で作成した作業項目がここに表示されます。",
+    "noneInTab": "「{tab}」タブに作業項目はありません。",
+    "stale": "再接続中… 最後に読み込んだ受信トレイを表示しています",
+    "staleAsOf": "再接続中… {time}時点の受信トレイを表示しています",
+    "listStale": "再接続中… 最後に読み込んだ一覧を表示しています。Coworkに再接続するまで回答は待機します。",
+    "listStaleAsOf": "再接続中… {time}時点の一覧を表示しています。Coworkに再接続するまで回答は待機します。",
+    "pageStale": "再接続中… Coworkに再接続するまで回答は待機します。",
+    "pageStaleAsOf": "再接続中… {time}時点の内容です。Coworkに再接続するまで回答は待機します。",
+    "signedOut": "Coworkからサインアウトしています。作業項目を表示するにはサインインしてください。"
+  },
+  "envNotice": {
+    "title": "Coworkが.env内の1行を無視しました",
+    "line": "{file}の{name}",
+    "why": "理由",
+    "dismiss": "閉じる",
+    "whyText": "Coworkはローカルサーバーを起動するときに、そのセキュリティスイッチを自分で設定します。そのため、.envに書いたセキュリティスイッチでは設定は変わりません。Coworkは通常どおり起動しました。.envからその行を削除してください。"
+  },
+  "restoreCard": {
+    "header": "Coworkは{time}に予期せず終了しました。{count, plural, other {#個のエージェントが開いていました。}}",
+    "dismiss": "閉じる",
+    "back": "復帰",
+    "backIdle": "復帰（待機中）",
+    "extraFolder": "戻れませんでした: {folder}が見つからないか使えません。フォルダを元に戻すか一覧から外してから、再試行を選んでください。",
+    "retry": "再試行",
+    "projectSettings": "プロジェクト設定",
+    "notBack": "{count, plural, other {#個のエージェントが戻れませんでした}}",
+    "interrupted": "ステップの途中で中断されました。続行しますか？",
+    "continue": "続行"
+  },
+  "page": {
+    "details": "詳細",
+    "missing": "この作業項目は受信トレイにありません。",
+    "renameHint": "Enter で保存 · Esc でキャンセル",
+    "title": "作業項目のタイトル"
+  },
+  "fields": {
+    "id": "ID",
+    "kind": "種類",
+    "workKind": "作業の種類",
+    "project": "プロジェクト",
+    "sources": "ソース",
+    "repositories": "リポジトリ",
+    "repoFrom": "{repo}（{branch}から）",
+    "branch": "ブランチ",
+    "parts": "パート",
+    "partsDone": "{total}件中{done}件のパートが完了",
+    "agents": "エージェント",
+    "openAsks": "未回答のリクエスト",
+    "priority": "優先度",
+    "due": "期限",
+    "combinedFrom": "統合元",
+    "mode": "モード",
+    "ultracode": "Ultracode",
+    "capturedFrom": "取得元"
+  },
+  "agents": {
+    "start_work": "計画",
+    "build": "実装",
+    "review": "レビュー",
+    "debug": "デバッグ",
+    "answer": "回答",
+    "pr_review": "PRレビュー",
+    "coordinator": "コーディネーター"
+  },
+  "steps": {
+    "draft": "下書き",
+    "ticket_draft": "チケットの下書き",
+    "sign_off": "最終承認",
+    "create_ticket": "チケットを作成",
+    "plan": "実装プラン",
+    "code": "コード",
+    "fix_plan": "修正プラン",
+    "push_fixes": "修正をプッシュ",
+    "ask_for_reviews": "レビューを依頼",
+    "reproduce": "再現",
+    "find_cause": "原因を特定",
+    "plan_fix": "修正プラン",
+    "fix": "修正",
+    "verify": "検証",
+    "read_ask": "依頼を読む",
+    "review": "レビュー",
+    "reconcile": "突き合わせ",
+    "draft_comments": "コメントを下書き",
+    "post": "投稿",
+    "answer": "回答"
+  },
+  "workKinds": {
+    "feature": "機能",
+    "small_fix": "小規模な修正",
+    "debug": "デバッグ",
+    "pr_review": "PRレビュー",
+    "pr_fix": "自分のPRを修正",
+    "refactor": "リファクタリング",
+    "tests": "テスト",
+    "docs": "ドキュメント",
+    "dependency_update": "依存関係の更新",
+    "security": "セキュリティ",
+    "ops": "運用",
+    "architecture": "アーキテクチャ",
+    "general": "一般"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}（「計画」が選択）",
+    "change": "変更",
+    "named": "種類：{kind}",
+    "fixed": "作業の種類はもう変更できません。"
+  },
+  "priority": {
+    "1": "緊急",
+    "2": "高",
+    "3": "中",
+    "4": "低"
+  },
+  "modes": {
+    "manual": "手動",
+    "auto": "自動"
+  },
+  "workStates": {
+    "needs_you": "対応が必要",
+    "working": "作業中",
+    "stopped": "停止済み",
+    "done": "完了",
+    "idle": "アイドル",
+    "sent_back": "差し戻し",
+    "not_started": "未開始"
+  },
+  "agentStates": {
+    "pausing": "まもなく一時停止",
+    "paused": "一時停止中",
+    "pausedOrStopped": "一時停止中または停止済み"
+  },
+  "prStates": {
+    "draft": "ドラフト",
+    "open": "オープン",
+    "merged": "マージ済み",
+    "closed": "クローズ済み"
+  },
+  "ciStates": {
+    "pending": "保留中",
+    "passing": "成功",
+    "failing": "失敗",
+    "none": "なし"
+  },
+  "progress": {
+    "partsFailed": "{count}件失敗",
+    "segment": {
+      "done": "{agent}: 完了",
+      "needs_you": "{agent}: 対応が必要",
+      "working": "{agent}: 作業中",
+      "stopped": "{agent}: 停止済み",
+      "sent_back": "{agent}: 差し戻し",
+      "not_started": "{agent}: 次"
+    },
+    "barWithStep": "{step}。{states}",
+    "signedOff": "最終承認済み"
+  },
+  "rules": {
+    "itemRules": "{count, plural, other {#}} 件のルール",
+    "itemLessons": "{count, plural, other {#}} 件の教訓",
+    "itemFacts": "{count, plural, other {#}} 件の事実",
+    "headingItems": "{agent} が {items}を記憶しようとしています",
+    "countItems": "確認待ち: {items}",
+    "context": "入力内容に基づく提案 · 作業は続行できます",
+    "contextWithFacts": "入力内容と実行したコマンドに基づく提案 · 作業は続行できます",
+    "contextFacts": "実行したコマンドに基づく提案 · 作業は続行できます",
+    "memories": "メモリでルールを編集",
+    "openMemories": "メモリを開く",
+    "ended": "{agent} は終了しました。ルールは引き続き確認できます。",
+    "endedWithFacts": "{agent} は終了しました。記憶しようとしている内容は引き続き確認できます。",
+    "unchecked": "他のエージェントからのメッセージは未検証のまま届きます。",
+    "kind": "ルールの種類",
+    "text": "ルールの内容",
+    "factText": "事実の内容",
+    "done": "完了",
+    "edit": "編集",
+    "save": "選択項目を保存",
+    "drop": "すべて破棄",
+    "saved": "ルールを保存しました。",
+    "savedLesson": "教訓を保存しました。",
+    "savedFact": "事実を保存しました。",
+    "savedItems": "{items}を保存しました。",
+    "undo": "元に戻す",
+    "undoFailed": "保存を取り消せませんでした。",
+    "sourceFailed": "引用元のターンを読み込めませんでした。",
+    "turnTitle": "あなたから {agent} へ",
+    "agent": "このエージェント",
+    "always": "常に",
+    "never": "禁止",
+    "when": "条件付き",
+    "profile": "プロフィール",
+    "lessons": "教訓",
+    "global": "すべてのプロジェクト",
+    "project": "このプロジェクト",
+    "repository": "リポジトリ · {name}",
+    "fromCommand": "実行したコマンドから：",
+    "commandNotRecorded": "コマンドは記録されていません",
+    "replaces": "置き換えるルール：{text}",
+    "anton": "Anton が学習",
+    "answerFailed": "選択を反映できませんでした。もう一度お試しください。",
+    "reach": "新しい Claude、Codex、Anton エージェントはこの指示に従います。",
+    "tooLong": "ルールを 2,048 文字以内にしてください。",
+    "tooLongFact": "事実を 2,048 文字以内にしてください。",
+    "memoryOff": "メモリはオフです。このルールを保存するには、設定でメモリをオンにしてください。",
+    "slotChanged": "保存済みのメモリが変更されました。メモリ画面で確認してから再試行してください。",
+    "slotUnreadable": "メモリファイルを読み込めませんでした。ファイルを確認してから再試行してください。",
+    "factsFull": "これらの事実は、エージェントが読める量に収まらなくなりました。メモリで事実を削除するか、編集内容を短くしてください。",
+    "publishFailed": "メモリファイルに書き込めませんでした。書き込み権限を確認して再試行してください。",
+    "publishPending": "決定内容はメモリへの書き込みを待っています。再試行して保存を完了してください。",
+    "replacementChanged": "置き換え対象のルールが変更されました。保存する前にカードを再確認してください。",
+    "readOnlyScope": "新しいエージェントが読めるのはこのプロジェクトに保存された教訓だけです。続行するにはグローバルな教訓の選択を解除してください。"
+  },
+  "memoryChange": {
+    "pending": "別のメモリの変更を保存しています。完了してからもう一度お試しください。",
+    "retryRevert": "復元を再試行",
+    "title": {
+      "rules": "Cowork の外部でルールが変更されました",
+      "lessons": "Cowork の外部で教訓が変更されました",
+      "profile": "Cowork の外部でプロフィールが変更されました"
+    },
+    "repositoryTitle": "Cowork の外部で {name} に関する事実が変更されました",
+    "slot": {
+      "rules": "ルール",
+      "lessons": "教訓",
+      "profile": "プロフィール"
+    },
+    "standardTitle": {
+      "coding": "Cowork の外部でコーディング標準が変更されました",
+      "writing": "Cowork の外部で文章のスタイルが変更されました",
+      "review": "Cowork の外部でレビューのルールが変更されました"
+    },
+    "standard": {
+      "coding": "コーディング標準",
+      "writing": "文章のスタイル",
+      "review": "レビューのルール"
+    },
+    "writer": "この Mac 上のプログラム",
+    "message": {
+      "project": "{time}、{writer}がこのプロジェクトの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
+      "global": "{time}、{writer}がグローバルの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
+      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。",
+      "standards": "{time}、{writer}があなたの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
+      "repository": "{time}、{writer}がこのリポジトリについてエージェントが学んだ内容を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。"
+    },
+    "see": "変更を表示",
+    "hide": "変更を隠す",
+    "revert": "元に戻す",
+    "keep": "保持",
+    "noDifferences": "比較対象のバージョンと同じ内容です。",
+    "initialSnapshot": "最初に記録した内容との比較です。",
+    "removed": "ファイルが削除されました。",
+    "revertReached": "復元はすでにファイルを変更しています。復元を再試行して完了してください。",
+    "changed": "ファイルが再び変更されました。回答する前に最新の変更を確認してください。",
+    "failed": "回答を保存できませんでした。もう一度お試しください。"
+  },
+  "workItemPage": {
+    "views": "作業項目のビュー",
+    "overview": "概要",
+    "rightHalf": "エージェント、調査結果、詳細",
+    "waits": "対応が必要なもの",
+    "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
+    "descriptionFailed": "説明の履歴を読み込めませんでした。",
+    "loadError": "この作業項目を読み込めませんでした。",
+    "activityFailed": "この作業項目のアクティビティを読み込めませんでした。",
+    "detailsSummary": "ID、ソース、リポジトリ、パーツ",
+    "standing": {
+      "todo": "To-do"
+    },
+    "cards": {
+      "description": "説明",
+      "findings": "調査結果",
+      "properties": "プロパティ",
+      "stages": "ステージ",
+      "cost": "時間とコスト"
+    },
+    "findings": {
+      "changedBy": "最終更新者: {author}（{date}）",
+      "plan": "計画",
+      "decisions": "決定事項",
+      "log": "変更履歴",
+      "stage": "{stage}の調査結果",
+      "linked": "Linear の {ticket} に添付"
+    },
+    "properties": {
+      "due": "期限",
+      "pr": "PR",
+      "ticket": "チケット",
+      "created": "作成",
+      "noneYet": "まだありません",
+      "from": "分岐元",
+      "on": "作業ブランチ",
+      "part": "パート {label}",
+      "prLine": "· {state} · CI {ci}",
+      "createdBy": "{day}、あなたが作成",
+      "createdByAgent": "{day}、{agent} が作成"
+    },
+    "stages": {
+      "none": "まだステージはありません。"
+    },
+    "cost": {
+      "work": "作業",
+      "cost": "コスト",
+      "soFar": "これまで {cost}",
+      "unavailable": "コストは取得できません",
+      "toNow": "{from} から現在まで",
+      "span": "{from} から {to}",
+      "share": "{share}%"
+    },
+    "activity": {
+      "title": "アクティビティ",
+      "seeAll": "すべて表示",
+      "filters": "表示",
+      "filter": {
+        "all": "すべて",
+        "asks": "質問",
+        "agents": "エージェント",
+        "findings": "調査結果",
+        "comments": "コメント",
+        "description": "説明"
+      },
+      "today": "今日",
+      "empty": "まだ何もありません。",
+      "ago": "{time}前",
+      "anAgent": "エージェント",
+      "started": "{agent} が開始しました",
+      "finished": "{agent} が完了しました",
+      "stopped": "{agent} が停止しました",
+      "paused": "{agent} が一時停止しました",
+      "youStopped": "あなたが {agent} を停止しました",
+      "youPaused": "あなたが {agent} を一時停止しました",
+      "youStoppedAnAgent": "あなたがエージェントを停止しました",
+      "youPausedAnAgent": "あなたがエージェントを一時停止しました",
+      "endedWithoutHandoff": "{agent} は引き継ぎを行わずに終了しました",
+      "wrote": "{agent} が {title} を書きました",
+      "description": "{agent} が説明にメモを追加しました",
+      "commented": "あなたが {title} にコメントしました",
+      "commentedOnDescription": "あなたが説明にコメントしました",
+      "commentedOnPage": "あなたがページにコメントしました",
+      "youCommented": "あなたがコメントしました",
+      "created": "あなたが作業項目を作成しました",
+      "createdBy": "{agent} が作業項目を作成しました",
+      "ask": {
+        "planReview": "{agent} が計画の承認を求めています",
+        "signOff": "{agent} が最終承認を求めています",
+        "skillStop": "{agent} がステップの承認を求めています",
+        "nextAgent": "{agent} が次のエージェントの開始を求めています",
+        "question": "{agent} が質問しています",
+        "permission": "{agent} が許可を求めています",
+        "reachesPeople": "{agent} が人に連絡する前に確認しています",
+        "draftPr": "{agent} が {head} をプッシュし、{repo} に下書き PR を作成することを求めています",
+        "repositoryAdd": "{agent} が {name} の追加を求めています",
+        "sessionClose": "{agent} が終了を求めています",
+        "other": "{agent} が確認しています"
+      }
+    },
+    "description": {
+      "addedBy": "{agent}、{time}:",
+      "none": "説明はまだありません。"
+    },
+    "controls": {
+      "notOpen": "この作業項目は進行中ではありません。",
+      "gone": "この作業項目はもうありません。",
+      "stepDue": "{agent} には、まだ承認が必要なステップがあります。"
+    },
+    "deniedDraft": {
+      "title": "下書き PR を拒否しました。変更はプッシュされていません。",
+      "revise": "メモを添えて差し戻す",
+      "review": "PR なしでレビュー",
+      "local": "PR を作成せずにローカルの変更をレビューします。",
+      "changed": "下書き PR のリクエストが変更されました。最新のリクエストを確認してください。"
+    },
+    "start": {
+      "label": "次のエージェント",
+      "lineSignedOffPr": "{agent}がPR #{number}を作成し、あなたが承認しました。準備ができたら{next}を開始してください。",
+      "lineSignedOff": "{agent}は最終承認済みです。準備ができたら{next}を開始してください。",
+      "linePr": "{agent}がPR #{number}を作成しました。準備ができたら{next}を開始してください。",
+      "line": "準備ができたら{next}を開始してください。",
+      "lineAgain": "準備ができたら{agent}をもう一度実行してください。",
+      "button": "{agent}を開始",
+      "failed": "{agent}を開始できませんでした。",
+      "notNext": "{agent}はこの作業項目の次のエージェントではありません。",
+      "redoUnavailable": "{agent}を再実行できません。前回のセッションの記録が削除されています。",
+      "goPending": "{agent}はすでに開始中です。",
+      "running": "{agent}はまだ実行中です。",
+      "signOffRequired": "{agent}を開始する前に、{first}の下書きを最終承認してください。",
+      "linearTicketDue": "{agent}は Linear チケットを待っています。{first}のタブまたはチャットでチケットの再表示を依頼するか、{first}をもう一度実行してください。",
+      "draftPrDue": "{agent}が先に下書き PR を作成しています。",
+      "refused": "Coworkは{agent}を開始しませんでした。"
+    },
+    "close": {
+      "label": "最後のエージェント",
+      "signedOff": "{agent}は最終承認済みです。",
+      "ended": "{agent} は終了しました。",
+      "line": "準備ができたら作業項目を閉じてください。"
+    },
+    "signOff": {
+      "failed": "{agent}の最終承認を開けませんでした。",
+      "signedOff": "{agent}はすでに最終承認済みです。",
+      "notCurrent": "{agent}はこの作業項目の現在のエージェントではありません。",
+      "noStep": "{agent}には最終承認ステップがありません。",
+      "nextStarting": "{agent}の次のエージェントはすでに開始中です。"
+    },
+    "draft": {
+      "title": "まだエージェントはいません。",
+      "description": "開始を押すと、まず{agent}の選択が表示されます。",
+      "starting": "{agent}を開始しています。",
+      "none": "Coworkはこの作業項目の最初の開始を見つけられません。",
+      "failed": "{agent}の選択を開けませんでした。"
+    },
+    "more": {
+      "label": "この作業項目のその他の操作",
+      "tooltip": "その他",
+      "combine": "別の作業項目に統合…",
+      "versions": "ページの版",
+      "endStage": "{agent} を終了"
+    },
+    "account": {
+      "line": "{repo}にはGitHub接続がありません。",
+      "pick": "プロジェクト設定で選択"
+    },
+    "mode": {
+      "autoNote": "自動が回答するのは今後開かれるものだけで、MindsHub でのみ動作します。自分のサインインやキーでは、受信トレイに届いたものは引き続きあなたの対応が必要です。どのサインインでも、今後起動する Claude Code エージェントは Claude Code の auto モードで動作し、判断できる質問はこのモードが判断します。Linear、GitHub、push は引き続きあなたの対応が必要です。次のエージェントを自動で起動するには、提案と作業の種類の行の両方で MindsHub の実行環境が選ばれている必要があります。その行が使えない場合は既定の設定が適用されます。MindsHub で動作中のエージェントについては、引き続きプランの承認、作業の確認、推奨された選択肢での質問への回答ができます。"
+    },
+    "startCard": {
+      "kind": "種類",
+      "failed": "「{agent}」を開始できませんでした。もう一度お試しください。",
+      "kindChanged": "作業の種類が{kind}に変わったため、何も開始されませんでした。選択内容を確認してから、「開始」をクリックしてください。",
+      "kindCleared": "作業の種類が解除されたため、何も開始されませんでした。選択内容を確認してから、「開始」をクリックしてください。",
+      "noReopen": "カードが新しい作業の種類で開き直されなかったため、何も開始されませんでした。もう一度お試しください。",
+      "repositories": {
+        "label": "リポジトリ",
+        "chips": "この作業項目のリポジトリ",
+        "remove": "{name}を削除",
+        "add": "追加",
+        "others": "プロジェクトのその他のリポジトリ",
+        "search": "リポジトリを検索…",
+        "more": "{count, plural, other {+ さらに#件のリポジトリ}}",
+        "count": "{total}件中{count}件",
+        "fixed": "{agent}がこれらのリポジトリのフォルダをすでに準備しているため、今は変更できません。",
+        "failed": "Cowork はリポジトリを保存できませんでした。もう一度お試しください。",
+        "noReopen": "カードが新しいリポジトリで開き直されなかったため、何も開始されませんでした。もう一度お試しください。",
+        "addToProject": "リポジトリを追加…"
+      },
+      "does": {
+        "start_work": "「計画」が作業項目を読み、最終承認に向けて計画の下書きを作成します。",
+        "pr_review": "「PRレビュー」がプルリクエストを読み、最終承認に向けてレビューの下書きを作成します。",
+        "review": "「レビュー」があなたのプルリクエストを読み、最終承認に向けて修正計画の下書きを作成します。"
+      }
+    },
+    "planLine": {
+      "approved": "{agent} はまだプランの承認を受け取っていません。",
+      "keepPlanning": "{agent} はまだ「計画を続ける」を受け取っていません。"
+    },
+    "session": {
+      "none": "まだセッションはありません。"
+    },
+    "messages": {
+      "none": "まだセッションがないため、メッセージはありません。"
+    }
+  },
+  "todo": {
+    "markDone": "完了にする",
+    "markDoneWaits": "Cowork が再接続されると完了にできます。",
+    "addComment": "コメントを追加",
+    "commentFailed": "コメントを追加できませんでした。入力したテキストは残っています。",
+    "commentsFailed": "コメントを読み込めませんでした。",
+    "source": {
+      "key": "C で取得、{day}",
+      "from": "{source} から取得、{day}",
+      "fromLine": "{source} の {line} 行目から取得、{day}",
+      "chat": "{source} のチャットから取得、{day}",
+      "aPage": "ライブラリのページ",
+      "anAgent": "エージェント"
+    }
+  },
+  "filters": {
+    "kind": {
+      "label": "種類"
+    },
+    "step": {
+      "label": "ステージ"
+    },
+    "project": {
+      "label": "プロジェクト"
+    },
+    "priority": {
+      "label": "優先度"
+    },
+    "due": {
+      "label": "期限",
+      "overdue": "期限切れ",
+      "today": "今日",
+      "thisWeek": "今週",
+      "none": "期限なし"
+    },
+    "hasPr": {
+      "label": "PR あり"
+    },
+    "rules": {
+      "label": "確認するルール"
+    },
+    "clear": "フィルターをクリア",
+    "noMatch": "このフィルターに一致する作業項目はありません。",
+    "hidden": "{count, plural, other {# 件の作業項目がフィルターで非表示}}"
+  },
+  "calendar": {
+    "previousMonth": "前の月",
+    "nextMonth": "次の月"
+  },
+  "changes": {
+    "label": "コーディネーターが提案する変更",
+    "appliedLabel": "適用した変更",
+    "heading": "変更 · 対応が必要",
+    "applied": "{total} 件中 {applied} 件を適用",
+    "dismiss": "却下",
+    "apply": "選択項目を適用",
+    "ended": "コーディネーターは終了しました。これらの変更は引き続き適用できます。",
+    "changed": "確認後にコーディネーターが変更を追加しました。一覧を確認してから、もう一度適用してください。",
+    "skipped": "スキップ",
+    "appliedJustNow": "たった今適用",
+    "appliedAgo": "{time}前に適用",
+    "undo": "元に戻す",
+    "undoLabel": "元に戻す: {change}",
+    "undoFailed": "元に戻せませんでした。もう一度お試しください。",
+    "undoRefused": "元に戻せませんでした。",
+    "propose": {
+      "set_priority": "{priority, select, urgent {{title} を緊急にする} high {{title} の優先度を高にする} medium {{title} の優先度を中にする} low {{title} の優先度を低にする} other {{title} の優先度を解除する}}",
+      "set_kind": "{title} を {kind} に変更",
+      "combine": "{title} を {target} に統合",
+      "split": "{count, plural, other {{title} を # 個のパートに分割}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} を緊急にしました} high {{title} の優先度を高にしました} medium {{title} の優先度を中にしました} low {{title} の優先度を低にしました} other {{title} の優先度を解除しました}}",
+      "set_kind": "{title} を {kind} に変更しました",
+      "combine": "{title} を {target} に統合しました",
+      "split": "{count, plural, other {{title} を # 個のパートに分割しました}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {{title} を緊急にできませんでした} high {{title} の優先度を高にできませんでした} medium {{title} の優先度を中にできませんでした} low {{title} の優先度を低にできませんでした} other {{title} の優先度を解除できませんでした}}",
+      "set_kind": "{title} を {kind} に変更できませんでした",
+      "combine": "{title} を {target} に統合できませんでした",
+      "split": "{count, plural, other {{title} を # 個のパートに分割できませんでした}}"
+    },
+    "effect": {
+      "top": "{group} の先頭に移動します。",
+      "up": "{group} 内で上に移動します。",
+      "down": "{group} 内で下に移動します。",
+      "same": "{group} 内の位置は変わりません。",
+      "set_kind": "次のエージェントは {kind} のフローに従います。",
+      "combine": "メモ、エージェント、PR も移動します。",
+      "split": "{count, plural, other {実装は最大 # 個のパートで計画します。}}"
+    },
+    "refusals": {
+      "combine_unavailable": "統合はまだ利用できません。",
+      "split_unavailable": "分割はまだ利用できません。",
+      "unknown": "Cowork はこの変更を適用できませんでした。"
+    },
+    "receiptLabel": "コーディネーターによる変更",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {コーディネーターがこれを緊急にしました} high {コーディネーターがこれの優先度を高にしました} medium {コーディネーターがこれの優先度を中にしました} low {コーディネーターがこれの優先度を低にしました} other {コーディネーターがこれの優先度を解除しました}}",
+      "set_kind": "コーディネーターがこれを {kind} に変更しました"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {たった今元に戻しました。} other {{time}前に元に戻しました。}}{priority, select, urgent {再び緊急になりました。} high {優先度は再び高です。} medium {優先度は再び中です。} low {優先度は再び低です。} other {再び優先度なしになりました。}}",
+      "set_kind": "{ago, select, now {たった今元に戻しました。} other {{time}前に元に戻しました。}}種類は再び {kind} です。",
+      "no_kind": "{ago, select, now {たった今元に戻しました。} other {{time}前に元に戻しました。}}再び種類なしになりました。"
+    }
+  },
+  "newLine": {
+    "label": "新着",
+    "ask": {
+      "permission": {
+        "command": "{agent} が {target} の実行を求めています",
+        "file_write": "{agent} が {target} の編集を求めています",
+        "network": "{agent} が {target} への接続を求めています",
+        "tool": "{agent} が {target} の使用を求めています"
+      },
+      "question": "{agent} から質問があります",
+      "plan_review": "{agent} の計画ができました",
+      "next_agent": "{agent} が完了しました。次は {other_agent} です。",
+      "next_agent_final": "{agent} が完了しました",
+      "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
+      "next_agent_sent_back": "{agent} は修正中です",
+      "sign_off": "{agent} があなたの最終承認を求めています",
+      "skill_stop": "{agent} がこのステップを続けるには承認が必要です",
+      "reaches_people": "{agent} が次の操作を求めています: {target}",
+      "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています",
+      "linear_ticket": "{agent} がこの作業項目の Linear チケットの作成を求めています",
+      "linear_sub_issues": "{agent} が Linear での {target} のサブ Issue の作成を求めています",
+      "linear_update": "{agent} が Linear での {target} の更新を求めています"
+    },
+    "skillStopStep": "{agent} が {step} の先へ進むには承認が必要です",
+    "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
+    "trustPendingFolder": "{agent}: {target} を信頼するには対応が必要です",
+    "trustPendingFolders": "{count, plural, other {{agent}: {target} とほか # 個のフォルダーを信頼するには対応が必要です}}",
+    "trustPendingFolderInside": "{agent}: {inside} 内の {target} を信頼するには対応が必要です",
+    "trustPendingFoldersInside": "{count, plural, other {{agent}: {inside} 内の {target} とほか # 個のフォルダーを信頼するには対応が必要です}}",
+    "setup_pending": "{agent} のターミナルで Claude Code のセットアップを完了してください",
+    "waiting": "{agent}: 対応が必要",
+    "report": {
+      "findings": "新しい調査結果: {summary}",
+      "plan": "新しい計画: {summary}",
+      "answer": "新しい回答: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} が作成されました",
+      "merged": "PR #{number} がマージされました",
+      "closed": "PR #{number} がクローズされました"
+    },
+    "ci": {
+      "failing": "CI が失敗しています: {checks}",
+      "passing_again": "CI が再び成功しています"
+    },
+    "part": {
+      "done": "パート {part} が完了しました",
+      "failed": "パート {part} が失敗しました"
+    },
+    "failed": "{agent} が失敗しました",
+    "interrupted": "{agent} が中断されました",
+    "resume_needed": "{agent} を再開できます。タブを開いてください",
+    "mail": {
+      "stopped": "{agent}: 再開まで {count, plural, other {# 件のメッセージを保留中}}",
+      "loop_stopped": "{agent} と {other_agent} が {count, plural, other {# 回}}続けてメッセージを送り合ったため、メッセージを停止しました",
+      "permission_class": "{agent}: {count, plural, other {# 件のメッセージを保留中}} · ルールにより起動がブロックされました"
+    },
+    "notes_answered": "{agent} がメモに回答しました",
+    "reminder_due": "リマインダーの時刻になりました",
+    "unnamed": {
+      "permission": "{agent} が許可を求めています",
+      "reachesPeople": "{agent} が他の人への連絡を求めています",
+      "findings": "新しい調査結果",
+      "plan": "新しい計画",
+      "answer": "新しい回答",
+      "ciFailing": "CI が失敗しています",
+      "trustPending": "エージェントのターミナルで信頼の確認に答えてください",
+      "setupPending": "エージェントのターミナルで Claude Code のセットアップを完了してください",
+      "loopStopped": "{agent} と別のエージェントが {count, plural, other {# 回}}続けてメッセージを送り合ったため、メッセージを停止しました"
+    }
+  },
+  "reminder": {
+    "today": "今日 {time}",
+    "tomorrow": "明日 {time}",
+    "chip": "後で通知 · {time}",
+    "clear": "リマインダーを解除",
+    "failed": "リマインダーを設定できませんでした。もう一度お試しください。",
+    "clearFailed": "リマインダーを解除できませんでした。もう一度お試しください。",
+    "closed": "リマインダーを設定できませんでした。{count, plural, other {{titles} は閉じられています}}。",
+    "outOfRange": "リマインダーを設定できませんでした。今から 1 年以内の時刻を選んでください。"
+  },
+  "stageRow": {
+    "label": "ステージ",
+    "asks": "{stage} からの質問:",
+    "answer": "回答",
+    "answersLabel": "{stage} の質問",
+    "stepsOf": "{stage} のステップ",
+    "stepsFrom": "{shown}、{stage} のステップ",
+    "doneSteps": "{count, plural, other {# ステップ}}",
+    "doneStepsLabel": "{count, plural, other {# ステップ完了}}",
+    "openAsk": "{step} で対応が必要です。回答を開きます。",
+    "openSignOff": "{step} で対応が必要です。承認へ移動します。",
+    "openSignOffDetails": "{step} で対応が必要です。承認の詳細を開きます。",
+    "cutOff": "{count, plural, other {# 件のリクエストが中断されました}}",
+    "newestFirst": "新しい順"
+  },
+  "session": {
+    "label": "{agent} のセッション"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "再実行"
+  }
+}

@@ -4,7 +4,55 @@
 // resolves to `any`, until the server's responses have types; a return type is
 // spelled out only where api.js builds the value or documents its shape.
 
+import type { ANSWER_SOURCE_INBOX, GITHUB_PR_PERMISSION_REFUSED } from '../../shared/factory-contract';
+import type { ProjectResource } from './code/resourceModels';
+
 export const BASE: string;
+
+/** The Factory sidecar's /factory/projects/{project_id}/connections response. */
+export interface FactoryProjectConnections {
+  connections: { provider: 'github' | 'linear'; name: string }[];
+  repository_connections: Record<string, string | null>;
+  linear_team: string | null;
+}
+
+export type FactoryProjectConnectionsPatch = Partial<FactoryProjectConnections> & {
+  /** API v3 compares this with the saved Linear workspace before applying the patch. */
+  expected_linear_connection?: string | null;
+};
+
+export function fetchFactoryProjectConnections(projectId: string, signal?: AbortSignal): Promise<FactoryProjectConnections>;
+export function updateFactoryProjectConnections(projectId: string, changes: FactoryProjectConnectionsPatch,
+  options?: { signal?: AbortSignal }): Promise<FactoryProjectConnections>;
+
+/** A row of GET /projects/: the project's folder is `path`, which a rename moves. */
+export interface ProjectRow {
+  id: string;
+  name: string;
+  path: string;
+  [key: string]: unknown;
+}
+
+/** GET /projects/; rejects when the list can't be read, never answers an empty list for a failure. */
+export function fetchProjectsStrict(signal?: AbortSignal): Promise<ProjectRow[]>;
+
+/**
+ * What a refused request made through api.js throws. `code` is the body's
+ * code; `header_code` and `header_folder` are the code and the decoded folder
+ * the X-MindsHub-Error-Code and X-MindsHub-Error-Folder headers name.
+ */
+export interface RefusalError extends Error {
+  status: number;
+  code: string | null;
+  header_code: string | null;
+  header_folder: string | null;
+  retry_after: number | null;
+  retry_at: string | null;
+  body: Record<string, unknown> | null;
+}
+
+/** POST /projects/; `repositories` are rows such as a clone's answer. Rejects with a RefusalError when the server refuses. */
+export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[]): Promise<ProjectRow>;
 
 /** A connection muted for one chat or task; a database is named by id, and one shared with the person says so. */
 export type DisabledConnection = { engine: string; name: string; datasource_id?: number; shared?: true };
@@ -14,6 +62,17 @@ export type DisabledConnection = { engine: string; name: string; datasource_id?:
  * injects the loopback token in main). Use for any direct call to the server.
  */
 export function authFetch(url: string, options?: RequestInit): Promise<Response>;
+/**
+ * GET /api/v1/health, bounded by `timeoutMs`. Any failure answers
+ * `{status: 'offline', anton_available: false}` rather than throwing.
+ */
+export function fetchHealth(options?: { timeoutMs?: number }): Promise<{
+  status?: string;
+  anton_available?: boolean;
+  server_version?: string;
+  anton_version?: string;
+  [key: string]: unknown;
+} | null>;
 export const UI_LOCALE_HEADER: 'X-Cowork-UI-Locale';
 export function withUiLocale<T extends RequestInit>(options?: T): T;
 
@@ -27,8 +86,6 @@ export interface RequestTimeout {
 
 // ─── Health ──────────────────────────────────────────────────────────────────
 
-/** Never rejects: a failed or timed-out read answers `{ status: 'offline', anton_available: false }`. */
-export function fetchHealth(options?: RequestTimeout): Promise<any>;
 
 // ─── Conversations (Tasks) ───────────────────────────────────────────────────
 
@@ -225,8 +282,6 @@ export type ProjectRef = string | { id?: string | null; name?: string | null; [k
 
 /** Never rejects: a failed read is an empty list. */
 export function fetchProjects(): Promise<any[]>;
-/** `path` points the project at a folder the user already has. Desktop only. */
-export function createProject(name: string, path?: string | null): Promise<any>;
 export function renameProject(projectOrName: ProjectRef, newName: string): Promise<any>;
 /** Null without a path or on failure. */
 export function revealProjectInFinder(projectPath: string | null | undefined): Promise<any>;
@@ -240,12 +295,6 @@ export function cancelResponse(
   conversationId: string | null | undefined,
   options?: { reason?: string },
 ): Promise<{ status: 'ok' | 'gone' | 'error'; [key: string]: any }>;
-/** Never rejects: the server's answer, else a `status` of not_found, already_answered, rejected or error. */
-export function submitAnswer(
-  conversationId: string | null | undefined,
-  questionId: string | null | undefined,
-  answer?: Record<string, unknown> | null,
-): Promise<any>;
 /** Never rejects. `body` is `{ status: 'passed' | 'failed' | 'unavailable', errors, ms }`. */
 export function submitArtifactCheck(
   checkId: string | null | undefined,
@@ -314,11 +363,6 @@ export function isUnderContextDir(relPath: string | null | undefined): boolean;
 export function isUnderAntonDir(relPath: string | null | undefined): boolean;
 /** `{ file }`; `file` is null without a project name. */
 export function fetchProjectInstructions(projectName: string | null | undefined): Promise<any>;
-/** `{ files }`. `forceFresh` skips a request already in flight, for a read after a write. */
-export function listProjectFiles(
-  projectName: string | null | undefined,
-  options?: { forceFresh?: boolean },
-): Promise<any>;
 export function readProjectFile(projectName: string, path: string): Promise<any>;
 export function listSharedProjectFiles(projectId: string): Promise<any>;
 export function readSharedProjectFile(projectId: string, path: string): Promise<any>;
@@ -332,9 +376,9 @@ export function mountProjectFilePreview(
   path: string,
 ): Promise<{ url: string; previewUrl: string; [key: string]: any }>;
 export function projectFileDownloadUrl(projectName: string, path: string): string;
+/** Absolute URL for a file in one of a Factory agent's working folders, by its absolute path. */
+export function factoryWorktreeFileUrl(sessionId: string, path: string): string;
 export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<any>;
-/** A file of a type the server refuses is left out and comes back as a refused result. */
-export function uploadProjectFiles(projectName: string, files: Iterable<File> | ArrayLike<File>): Promise<any>;
 /** A 404 answers `{ status: 'gone', path }`. */
 export function deleteProjectFile(projectName: string, path: string): Promise<any>;
 /** The active project's name, or null. */
@@ -351,8 +395,6 @@ export interface ArtifactListScope {
 
 /** Never rejects: a failed read is an empty list. */
 export function fetchArtifacts(scope?: ArtifactListScope): Promise<any>;
-/** Rejects on a failed read, so an empty list is the server's own answer. */
-export function fetchArtifactsStrict(scope?: ArtifactListScope): Promise<any[]>;
 export function fetchSharedArtifactPreview(target: Record<string, unknown>, signal?: AbortSignal): Promise<any>;
 export function previewArtifact(path: string): Promise<any>;
 /** Null on any failure, without a path, and in org mode. */
@@ -392,6 +434,30 @@ export function openArtifactFile(
 export function revealArtifact(path: string): Promise<any>;
 
 // ─── Settings ────────────────────────────────────────────────────────────────
+
+/** Where an answer to a chat's question came from: Factory's Inbox, which
+    includes a work item's page. An answer without one counts as given in the
+    chat's own tab. */
+export type AnswerSource = typeof ANSWER_SOURCE_INBOX;
+
+/** The body of POST /api/v1/responses/answer, past the chat and question it names. */
+export interface ChatAnswer {
+  values?: string[];
+  text?: string;
+  skipped?: boolean;
+}
+
+/** The sidecar took the answer, or why it didn't: the question is gone
+    (404), already answered (409), or refused the answer (400); `error` is any
+    other failure, a stopped request included. */
+export type SubmitAnswerResult = { accepted: true }
+  | { status: 'not_found' | 'already_answered' | 'rejected' | 'error' };
+
+/** POST /api/v1/responses/answer; never throws. */
+export function submitAnswer(
+  conversationId: string, questionId: string, answer: ChatAnswer,
+  options?: { source?: AnswerSource; signal?: AbortSignal },
+): Promise<SubmitAnswerResult>;
 
 /** Per-provider recommended (planning, coding) model id pair. */
 export interface RecommendedModels {
@@ -603,6 +669,8 @@ export function connectTeamsBot(): Promise<any>;
 export function disconnectTeamsBot(): Promise<any>;
 
 export interface ConnectorConnection {
+  /** Older sidecars omit this field. Only true records a PR permission refusal. */
+  [GITHUB_PR_PERMISSION_REFUSED]?: boolean | null;
   engine: string;
   name: string;
   display_name?: string | null;
@@ -638,7 +706,7 @@ export interface SavedConnectorConnection {
   shared?: boolean;
 }
 
-export function fetchDatasources(): Promise<{ connections: ConnectorConnection[] }>;
+export function fetchDatasources(options?: { signal?: AbortSignal }): Promise<{ connections: ConnectorConnection[] }>;
 export function fetchOAuthCatalogue(): Promise<Array<{ engine: string; status: 'connected' | 'available' | 'needs_config' | string }>>;
 /** Deprecated stub: saves nothing and ignores its arguments. */
 export function saveDatasource(): Promise<{ ok: true }>;
@@ -653,7 +721,7 @@ export function deletePickedFile(engine: string, name: string, fileId: string, p
 export function searchNotionPages(name: string, query: string, options?: { signal?: AbortSignal }): Promise<any[]>;
 /** A picked page's title and text. */
 export function fetchNotionPage(name: string, page: string, options?: { signal?: AbortSignal }): Promise<any>;
-export function fetchSavedConnection(engine: string, name: string): Promise<SavedConnectorConnection>;
+export function fetchSavedConnection(engine: string, name: string, options?: { signal?: AbortSignal }): Promise<SavedConnectorConnection>;
 /** Changes a connection's tool-access mode without a reconnect. */
 export function patchConnectionAccessMode(engine: string, name: string, accessMode: string): Promise<any>;
 
@@ -898,6 +966,39 @@ export function cancelConnectorTest(target?: {
 /** Non-streaming submit: resolves once the whole answer is read, with its raw text as `body`. */
 export function submitDataVaultForm(submission: DataVaultSubmission): Promise<{ status: 'streamed'; body: string }>;
 
+/** One row of GET /projects/{name}/files. `path` is relative to the project's folder. */
+export interface ProjectFileRow {
+  path: string;
+  name: string;
+  size: number;
+  modified: number | null;
+  is_dir: boolean;
+  synthetic?: boolean;
+}
+/** `truncated` when the listing stopped at its cap; the walk lists the shallowest files first. */
+export function listProjectFiles(
+  projectName: string,
+  options?: { forceFresh?: boolean },
+): Promise<{ files: ProjectFileRow[]; truncated?: boolean }>;
+/** One file's result in a project upload's answer (lib/projectUploads.js). */
+export interface ProjectUploadResult {
+  name: string;
+  ok: boolean;
+  size?: number;
+  error?: string;
+}
+/** Keyed by the project's folder name. Throws the route's refusal for a non-2xx answer. */
+export function uploadProjectFiles(projectName: string, files: Iterable<File>): Promise<{ results: ProjectUploadResult[] }>;
+
+
+/** POST /skills/{label}/adapt: the caller's own version of a Factory built-in, under its name. */
+export function adaptSkill(label: string, body: import('./lib/skillsStore').SkillAdaptRequest): Promise<import('./lib/skillsStore').CoworkSkill>;
+/** POST /skills/{label}/reset: drops the caller's adapted skill and answers the restored built-in. */
+export function resetSkill(label: string): Promise<import('./lib/skillsStore').CoworkSkill>;
+/** POST /skills/{label}/keep-mine: keeps the caller's adapted skill after the built-in changed. */
+export function keepMySkill(label: string): Promise<import('./lib/skillsStore').CoworkSkill>;
+/** GET /skills/{label}/update: the built-in's changes since the caller's full copy started. */
+export function fetchSkillUpdate(label: string): Promise<import('./lib/skillsStore').SkillUpdate>;
 export function publishArtifact(
   path: string,
   access?: import('./lib/sharingContract').ArtifactAccessPayload | null,
@@ -1215,6 +1316,12 @@ export function openCommentsStream(
     onExpired?: () => void;
   },
 ): AbortController;
+
+/** GET /artifacts/, scoped to one project by either field; rejects when the list can't be read or the answer holds no list, never answers an empty list for a failure. */
+export function fetchArtifactsStrict(scope?: {
+  projectId?: string;
+  projectPath?: string;
+}): Promise<import('./components/artifact').ArtifactViewerArtifact[]>;
 
 /** Mobile app push (ENG-4023): register this device's APNs/FCM token. Rejects with `status` on a refusal. */
 export function registerPushDevice(body: {

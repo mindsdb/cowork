@@ -11,7 +11,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
+import { Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
@@ -822,7 +822,7 @@ function justFinished(message) {
    hand-over handed back or stopped follow the turn's Browser row. */
 const followsBrowserRow = (step) => answeredBrowserStep(step) || finishedHandOverStep(step);
 
-function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
+function TurnSegments({ steps, projectedQuestionIds, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
   // Only show the browser when I'm needed (Settings): a turn's browser steps
   // are one row, labelled by the latest (lib/browserSteps.js).
   const browserPrefs = useBrowserPrefs();
@@ -856,6 +856,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
             projectName={imageSource?.projectName ?? null}
             projectPath={imageSource?.projectPath || ''}
             onOpen={imageSource?.onOpen ?? null}
+            worktreeSessionId={imageSource?.worktreeSessionId ?? null}
           />
         </div>,
       );
@@ -888,6 +889,9 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       return;
     }
     if (seg.kind === 'question') {
+      // A Factory tab renders these questions and approvals in its ask list.
+      // Until a projection arrives, the stream's own card remains available.
+      if (projectedQuestionIds?.includes(seg.step.data?.question_id)) return;
       out.push(
         // Spacing: 4px under a block, 12px between consecutive cards.
         <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
@@ -1648,7 +1652,7 @@ function Reconnecting({ at = null }) {
     return (
       <span className="chat-reconnecting is-countdown" role="status">
         {t('chatView.reconnectIn', { seconds })}
-        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+        <Button variant="link" className="ml-2" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</Button>
       </span>
     );
   }
@@ -2240,11 +2244,10 @@ function UsageAlertCard({
       {offersBilling() && (
         <>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
+          <Button
+            variant="link"
             onClick={open(USAGE_ACTIONS.viewUsage)}
-            className="border-0 bg-transparent p-0 m-0 font-body text-xs underline underline-offset-2 text-[color:inherit] cursor-pointer hover:text-ink-2"
-          >{USAGE_ACTIONS.viewUsage.label}</button>
+          >{USAGE_ACTIONS.viewUsage.label}</Button>
         </>
       )}
     </div>
@@ -2834,6 +2837,7 @@ export default function ChatView({
   dockItem = null,
   onItemDocked,
   agentLabel,
+  projectedQuestionIds,
   // Conversation ids the server currently has an active producer for
   // (App.jsx's cross-client sync feed). Used to decide whether an
   // unanswered AskUser card is still live or "expired" — replay
@@ -2865,6 +2869,13 @@ export default function ChatView({
   // owns the header, the shared composer and the side panel, so none of them
   // render here.
   pane = false,
+  // A Factory agent's session id, in its agent tab: an image the agent saved
+  // in its checkout, outside the project, reads through the session's
+  // worktree file route.
+  worktreeSessionId = null,
+  // Draws a Factory agent's start line, `(line) => node`, in place of the
+  // question that carries it.
+  renderStartLine = null,
 }) {
   const { t } = useTranslation('chat');
   const scrollRef = useRef(null);
@@ -3020,9 +3031,10 @@ export default function ChatView({
   // useSyncExternalStore keeps this in sync without useEffect: React
   // re-reads the snapshot whenever the formStore notifies subscribers.
   const taskId = task?.id || '';
-  // Coding mode (ENG-1656 follow-up): a claude-code-harness task never goes
-  // through anton's chat pipeline — it embeds a live PTY terminal instead of
-  // the message transcript + Composer (see CodingTerminal / coding-terminal.ts).
+  /* A saved claude-code-harness task never goes through anton's chat
+     pipeline: it embeds a PTY terminal that relaunches on the user's own
+     sign-in instead of the message transcript and Composer (see
+     CodingTerminal and coding-terminal.ts). */
   const isClaudeCodeTask = task?.harness === 'claude-code';
   const subscribeFormStore = useMemo(
     () => (onChange) => subscribeDataVaultForm(taskId, onChange),
@@ -3113,7 +3125,8 @@ export default function ChatView({
     projectName: projectSlug,
     projectPath: artifactProjectPath,
     onOpen: setOpenImagePath,
-  }), [projectSlug, artifactProjectPath]);
+    worktreeSessionId,
+  }), [projectSlug, artifactProjectPath, worktreeSessionId]);
   // Which project's artifacts the liveness store should describe. An effect, not
   // a render-time call: the store emits. Both deps are primitives, so an equal
   // scope cannot re-trigger it.
@@ -4094,10 +4107,10 @@ export default function ChatView({
         {isClaudeCodeTask ? (
           <div className="row-start-2 min-h-0 flex flex-col">
             <CodingTerminal
+              key={task.id}
               taskId={task.id}
               projectPath={artifactProjectPath}
-              message={task.messages?.[0]?.content}
-              model={typeof model === 'string' ? model : model?.id}
+              model={task.model}
             />
           </div>
         ) : (
@@ -4163,6 +4176,9 @@ export default function ChatView({
                 // Spoken on a voice call (`origin: 'voice'`, kept by the
                 // server): Anton got it, but it isn't shown as if typed (ENG-5766).
                 if (m.origin === 'voice') return null;
+                // A Factory agent's first question, which Cowork wrote: the server
+                // names the start line in it, and the agent's page draws that.
+                if (renderStartLine && m.start_line) return <Fragment key={messageKey(m, i)}>{renderStartLine(m.start_line)}</Fragment>;
                 const orphan = isOrphanUser(i);
                 // A question the server never saw has no id; it is removed
                 // locally, by the row itself, once nothing is streaming.
@@ -4822,7 +4838,7 @@ export default function ChatView({
                   // Anchored on this assistant message's own id; hidden, not
                   // disabled, without one. A partial kept after a transport
                   // failure whose recovery also failed has none until reload.
-                  onDelete={m.id && !deleteInFlight ? () => onDeleteTurn?.(m.id) : null}
+                  onDelete={m.id && !deleteInFlight && onDeleteTurn ? () => onDeleteTurn(m.id) : null}
                   deleting={deletingThisTurn}
                   agentLabel={harnessLabel(m.harness) || t('chatView.turn.agentFallback')}
                   isLast={i === lastTurnIdx}
@@ -4834,6 +4850,9 @@ export default function ChatView({
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
                   <TurnSegments
                     steps={m.steps}
+                    // A saved turn's open question is the Factory tab's to
+                    // show too, as the live turn's is.
+                    projectedQuestionIds={projectedQuestionIds}
                     startedAt={m.startedAt}
                     endedAt={m.endedAt}
                     conversationId={task.id}
@@ -4994,6 +5013,7 @@ export default function ChatView({
                 <FirstTake take={streamingMsg.firstTake} />
                 <TurnSegments
                   steps={streamingMsg.steps}
+                  projectedQuestionIds={projectedQuestionIds}
                   startedAt={streamingMsg.startedAt}
                   conversationId={task.id}
                   conversationLive={isStreaming || !!inFlightSet?.has(task.id)}
@@ -5366,8 +5386,7 @@ export default function ChatView({
                 onUseBrowser={onSend && browserOn && (host.isWeb || host.supportsInAppBrowser)
                   && task?.id && !String(task.id).startsWith('tmp-connect-')
                   ? ({ name, url }) => {
-                    if (onDismissConnectForm) onDismissConnectForm(task.id);
-                    else clearDataVaultForm(task.id);
+                    clearDataVaultForm(task.id);
                     onSend(browserInsteadRequest(name, url));
                   }
                   : undefined}

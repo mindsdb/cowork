@@ -219,8 +219,9 @@ function activityRows(events: CodingEvent[]): ActivityRow[] {
 }
 
 
-// A step's detail sits in a bordered box under its line.
-function inDetail(render: (() => ReactNode) | undefined): (() => ReactNode) | undefined {
+// A step's detail sits in a bordered box under its line. A hosted Factory
+// agent's Chat draws its tool steps' detail with it (factory/agent/HostedAgentChat.tsx).
+export function inDetail(render: (() => ReactNode) | undefined): (() => ReactNode) | undefined {
   return render && (() => <div className="code-step__detail">{render()}</div>);
 }
 
@@ -522,7 +523,8 @@ function TurnChanges({ files, onOpenReview }: { files: SummaryFile[]; onOpenRevi
       <ul>
         {files.slice(0, TURN_CHANGES_SHOWN).map((file) => (
           <li key={file.identity}>
-            <span className="code-turn-changes__path">{file.path}</span>
+            {/* The box cuts a long path at its start; the path itself reads left to right, so a leading "." or "/" stays in front. */}
+            <span className="code-turn-changes__path" title={file.path}><bdi dir="ltr">{file.path}</bdi></span>
             <LineCounts additions={file.additions} deletions={file.deletions} />
           </li>
         ))}
@@ -648,9 +650,14 @@ function messageAttachments(event: CodingEvent): ReactNode {
 
 // The files a turn changed sit with its answer, ahead of the answer's
 // actions, so the actions close the turn.
-function TimelineEvent({ event, copyable = false, changes }: { event: CodingEvent; copyable?: boolean; changes?: ReactNode }) {
+function TimelineEvent({ event, copyable = false, changes, renderStartLine }: {
+  event: CodingEvent; copyable?: boolean; changes?: ReactNode; renderStartLine?: (line: string) => ReactNode;
+}) {
   const { t } = useTranslation('code');
   if (event.type === 'user_message') {
+    // The prompt a task was created with is its first event. A trimmed log
+    // may have dropped it, and its first message is then a later one.
+    if (renderStartLine && event.seq === 1) return renderStartLine(event.text);
     return (
       <UserTurn
         className="code-user-turn"
@@ -733,12 +740,17 @@ export const EventTimeline = memo(function EventTimeline({
   session,
   recovering = false,
   onOpenReview,
+  renderStartLine,
 }: {
   events: CodingEvent[];
   latestEvents: LatestEvents;
   session: CodingSession;
   recovering?: boolean;
   onOpenReview?: () => void;
+  /** Draws the prompt the task was created with, in place of the user's
+   *  bubble, for a task the user didn't write it for (a Factory agent).
+   *  Keep it stable: a new function redraws the timeline. */
+  renderStartLine?: (line: string) => ReactNode;
 }) {
   const { t } = useTranslation('code');
   const items = useTimelineItems(events, session.id);
@@ -768,7 +780,7 @@ export const EventTimeline = memo(function EventTimeline({
       // messages, has nothing to open.
       return activityRows(groupEvents).length ? <ActivityGroup key={key} events={groupEvents} /> : null;
     }
-    return <TimelineEvent key={key} event={item.event} copyable={answers.has(item.event.seq)} />;
+    return <TimelineEvent key={key} event={item.event} copyable={answers.has(item.event.seq)} renderStartLine={renderStartLine} />;
   };
   const stick = useStickToBottom();
   const { follow, anchorLastTurn } = stick;
@@ -840,4 +852,5 @@ export const EventTimeline = memo(function EventTimeline({
   && left.session.last_error === right.session.last_error
   && left.recovering === right.recovering
   && left.onOpenReview === right.onOpenReview
+  && left.renderStartLine === right.renderStartLine
 ));

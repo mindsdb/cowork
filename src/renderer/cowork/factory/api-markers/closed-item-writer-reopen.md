@@ -1,0 +1,1 @@
+The tray's writer has `closed_item_reopen` when a Library note can propose reopening the original writer on its Done work item. Reopen reports `checkout_unavailable` when the writer's saved checkout can no longer be used.

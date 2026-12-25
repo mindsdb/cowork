@@ -5,6 +5,7 @@
     "groups": {
       "General": "通用",
       "Code": "代码",
+      "Factory": "Factory",
       "App": "应用",
       "System": "系统"
     },
@@ -19,7 +20,15 @@
       "updates": "更新",
       "backend": "后端",
       "usage": "用量",
-      "account": "账户"
+      "account": "账户",
+      "factoryNotifications": "通知",
+      "factoryTerminal": "终端",
+      "factoryRecords": "记录",
+      "factoryWork": "工作",
+      "factoryProjects": "项目",
+      "factoryHealth": "运行状况",
+      "factoryStandards": "规范与学习",
+      "factoryKinds": "工作类型"
     }
   },
   "header": {
@@ -370,13 +379,19 @@
     "mode": {
       "title": "记忆模式",
       "subtitle": "{agent} 更新长期记忆的方式。",
+      "factorySubtitle": "{agent} 和 Factory 智能体如何更新长期记忆。",
       "ariaLabel": "记忆模式",
       "autopilot": "自动",
       "autopilotHint": "{agent} 自动更新长期记忆。",
       "copilot": "需确认",
       "copilotHint": "{agent} 提出记忆更新建议，由你确认。",
       "off": "关闭",
-      "offHint": "停用长期记忆更新。"
+      "offHint": "停用长期记忆更新。",
+      "factoryAutopilotHint": "经验和仓库事实会自动保存，并各自注明来源。规则会等你审核。",
+      "factoryCopilotHint": "每条经验、仓库事实和规则都会在卡片上等你审核。",
+      "factoryOffHint": "智能体会读取已保存的内容，不会保存新内容。",
+      "factoryHeldAutopilotHint": "所提议的规则和经验会等你审核。",
+      "factoryHeldCopilotHint": "每一项提议的记忆更改都会等你审核。"
     },
     "episodic": {
       "title": "情景记忆",
@@ -567,6 +582,36 @@
     "zdrSubtitle": "零数据保留开启期间此项关闭。",
     "floatingTitle": "以浮动窗口显示小组件",
     "floatingHelp": "通话中的小组件会在桌面上的独立窗口中打开。关闭后只在应用内显示。"
+  },
+  "factoryWork": {
+    "title": "工作",
+    "unavailable": "此版本的 Cowork 暂不支持分支前缀设置。",
+    "branches": {
+      "title": "分支和智能体",
+      "prefix": {
+        "label": "分支前缀",
+        "description": "每个智能体的分支都以此开头，后面依次是工单和标题。",
+        "invalid": "Git 无法将此用作分支前缀。",
+        "readFailed": "无法读取分支前缀。",
+        "retry": "重试",
+        "saveFailed": "无法保存分支前缀。请重试。",
+        "saved": "已保存"
+      }
+    },
+    "howWorkRuns": {
+      "title": "工作如何进行",
+      "suggestPicks": {
+        "label": "由每个智能体建议选项",
+        "description": "每个智能体在交接时建议下一个智能体的运行环境、模型和推理强度，其计划会建议构建的推理强度和 Ultracode。开始前你可以更改其中任何一项。"
+      },
+      "mode": {
+        "label": "新工作项的模式",
+        "description": "手动模式的每个请求都需要你处理。自动模式会用建议的选择启动每个下一个智能体，批准 Build、Debug 和 Review 的计划并签核它们的工作，并用智能体建议的选项回答问题。遇到“规划”的草稿、会影响他人的操作、其规则未涵盖的请求或失败时，它需要你处理。自动模式的启动和回答仅在 MindsHub 上进行：它不会用你自己的 Claude 或 ChatGPT 登录启动任何智能体，也不会回答此类智能体提出的任何请求。无论使用哪种登录，在自动模式的工作项中，每个 Claude Code 智能体都会以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。"
+      },
+      "readFailed": "无法读取工作设置。",
+      "retry": "重试",
+      "saveFailed": "无法保存此设置。请重试。"
+    }
   },
   "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"
 }

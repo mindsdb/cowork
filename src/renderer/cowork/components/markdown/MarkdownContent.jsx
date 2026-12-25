@@ -11,7 +11,7 @@ import {
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
-import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
+import rehypeSanitize from 'rehype-sanitize';
 import rehypeKatex from 'rehype-katex';
 
 import { MarkdownCode } from './MarkdownCode';
@@ -27,6 +27,12 @@ import { FigureMark } from './FigureMark';
 import { MarkdownImage } from './MarkdownImage';
 import { host } from '../../../platform/host';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
+import {
+  isLibraryHref, isProjectFileHref, LibraryLinkContext, ProjectFileLink, readerComponents, readerPlugins,
+} from './markdownReader';
+import {
+  FLOW_PARENTS, KATEX_OPTIONS, normalizeMathDelimiters, remarkHtmlComments, sanitizeSchema,
+} from './readerPipeline';
 import { useSkillNames } from '../../lib/skillsStore';
 import { carryFigure, hasFigureMarks, locateFigure, placeFigures } from '../../lib/figureSources';
 import i18n from '../../../lib/i18n';
@@ -259,29 +265,6 @@ function remarkArtifactLocalLinks({ web = false } = {}) {
   };
 }
 
-// Allow the extra attributes our chart blocks need on <code>, and
-// permit the `engram:` URL scheme on links so the engram-comment
-// plugin (see `remarkHtmlComments`) can route metadata
-// through the `a` component override into a styled chip. The figure
-// marks remarkFigureSources creates pass through with their index.
-const sanitizeSchema = {
-  ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames || []), 'anton-figure'],
-  attributes: {
-    ...defaultSchema.attributes,
-    code: [...(defaultSchema.attributes?.code || []), ['className']],
-    // Only `className` needs allowlisting here: defaultSchema permits `title`
-    // on every element (attributes['*']), so remarkArtifactLocalLinks' Live
-    // Artifacts tooltip survives without a span entry, but ['*'] omits
-    // className — which the engram chips and this plugin both set.
-    span: [...(defaultSchema.attributes?.span || []), ['className']],
-    'anton-figure': ['dataFigure'],
-  },
-  protocols: {
-    ...(defaultSchema.protocols || {}),
-    href: [...(defaultSchema.protocols?.href || []), 'engram'],
-  },
-};
 
 // User messages are typed or pasted into the composer, where the
 // supported way to make a code block is a ``` fence (see the composer's
@@ -379,211 +362,113 @@ function _normalizeFormFences(text) {
   );
 }
 
-// Regions we must never rewrite: fenced code blocks (``` or ~~~) and inline
-// code spans. A message that *documents* LaTeX ("write `$x$` for inline
-// math") has to show its delimiters verbatim, not render them. We stash these
-// behind placeholders (see below) rather than splitting on them, so the
-// conversion still sees each line's real context. This misses a few CommonMark
-// corners on purpose — 4+ backtick fences, multi-backtick spans, an
-// unterminated fence mid-stream — since covering them fully would mean
-// re-implementing the parser; the realistic cases are handled.
-const _MD_CODE_REGION = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
 
-const _isBlankRun = (s) => /^\s*$/.test(s);
-
-// Math comes from model/user-authored chat text, so keep KaTeX's unsafe HTML
-// extensions disabled and bound the amount of layout/macro work one formula
-// can request. These match KaTeX's secure defaults where one exists, but are
-// explicit here so a dependency default change cannot silently widen the
-// renderer's trust boundary.
-//
-// errorColor: broken/half-streamed TeX renders in this colour instead of
-// KaTeX's harsh #cc0000 default, so a partial formula mid-stream doesn't read
-// as alarming. It MUST be set here, not in CSS — KaTeX writes the error span's
-// colour as an inline `style` attribute (and the span isn't nested under
-// `.katex`), so an external stylesheet rule can neither match it nor outrank
-// the inline style. rehype-katex threads this through to both its KaTeX call
-// and its own fallback span, so one option covers every error path. Plain
-// `var(--danger)` with no comma fallback: `--danger` is defined in every theme
-// scope so the fallback is dead weight, and the comma form `var(x, y)` is
-// rejected by happy-dom's CSS parser (breaking the test that guards this).
-const _KATEX_OPTIONS = Object.freeze({
-  trust: false,
-  maxSize: 50,
-  maxExpand: 1000,
-  errorColor: 'var(--danger)',
-});
-
-// Our models emit math in a few delimiter styles — `\( … \)` and `$ … $`
-// inline, `\[ … \]` and `$$ … $$` display. remark-math only parses the `$`
-// family, and CommonMark eats the backslash in `\(` / `\[` before we ever
-// reach an AST, so these have to be rewritten in the raw text (see ENG-989).
-// Everything becomes the double-dollar form remark-math parses:
-//
-//   inline   \(x\)              →  $$x$$
-//   display  \[x\]  (own line)  →  \n\n$$\nx\n$$\n\n   (block → display math)
-//   display  \[x\]  (in a line) →  $$x$$   (inline → stays in its blockquote /
-//                                           list item instead of breaking out)
-//   inline   $x$                →  $$x$$   (currency-guarded)
-//
-// `\(…\)` / `\[…\]` are unambiguous, so they always convert. A single `$…$`
-// is not (currency!), so remark-math's own single-`$` parsing stays disabled
-// and we detect it here with pandoc's rule: the opening `$` isn't followed by
-// a digit or space, the closing `$` isn't followed by a digit, and neither
-// `$` belongs to a `$$` pair. So "$s=\sigma+it$" renders while "a $1 million
-// prize", "from $5 to $10", and "$5;($x$ …)" keep their literal dollars.
-// Leading-digit inline like "$2\pi$" stays literal on purpose — write
-// "\(2\pi\)" for that, which is unambiguous.
-export function _normalizeMathDelimiters(text) {
-  if (!text || typeof text !== 'string') return text;
-  // Fast path: nothing to do without a `\(`, `\[`, or a `$`.
-  if (
-    text.indexOf('\\(') === -1 &&
-    text.indexOf('\\[') === -1 &&
-    text.indexOf('$') === -1
-  ) {
-    return text;
-  }
-  // Stash code regions behind NUL-delimited placeholders so the conversion
-  // runs against the *whole* string — preserving each line's real context
-  // (blockquote `>` / list-item prefixes) that a naive split would fragment
-  // (e.g. "> `x` \[y\]") — while never rewriting code. Placeholders carry no
-  // math delimiter and no newline, so they pass through untouched; the code
-  // is restored verbatim afterwards. NUL can't occur in chat text and never
-  // escapes this function.
-  const code = [];
-  const stashed = text.replace(_MD_CODE_REGION, (m) => {
-    const token = `\u0000${code.length}\u0000`;
-    code.push(m);
-    return token;
-  });
-  const converted = _convertMathDelimiters(stashed);
-  // eslint-disable-next-line no-control-regex -- NUL delimits the code-span placeholders stashed above
-  return converted.replace(/\u0000(\d+)\u0000/g, (_m, i) => code[Number(i)]);
+/* The text a node was written as, from the parsed source, else `fallback`
+   for a node with no place in it. */
+function _sourceOf(node, source, fallback) {
+  const start = node.position?.start?.offset;
+  const end = node.position?.end?.offset;
+  return start != null && end != null ? source.slice(start, end) : fallback;
 }
 
-function _convertMathDelimiters(text) {
-  return text
-    // Display \[ … \]. Only inject a block ($$ on its own lines) when the
-    // delimiters already sit on their own line; otherwise the blank lines
-    // would pull the math out of an enclosing blockquote / list item, so keep
-    // it inline (it renders in place, just not centered).
-    .replace(/\\\[([\s\S]+?)\\\]/g, (m, body, offset, whole) => {
-      const lineStart = whole.lastIndexOf('\n', offset - 1) + 1;
-      const before = whole.slice(lineStart, offset);
-      const after = whole.slice(offset + m.length).split('\n', 1)[0];
-      const standalone = _isBlankRun(before) && _isBlankRun(after);
-      return standalone ? `\n\n$$\n${body.trim()}\n$$\n\n` : `$$${body.trim()}$$`;
-    })
-    // Inline \( … \) → $$…$$ (single line → inline math).
-    .replace(/\\\(([\s\S]+?)\\\)/g, (_m, body) => `$$${body.trim()}$$`)
-    // Native single-$ inline math, pandoc-guarded (see the block comment).
-    // Lookarounds keep `$$` display pairs and currency dollars untouched.
-    .replace(/(?<!\$)\$(?!\$)(?![\d\s])([^$\n]*?\S)\$(?!\$)(?!\d)/g, (_m, body) => `$$${body.trim()}$$`);
-}
-
-// Engram metadata in lessons.md / rules.md / profile.md is encoded
-// as inline HTML comments at the end of each bullet, e.g.
-//   `- CoinGecko rate-limits at 50 req/min <!-- topic:api ts:2026-02-27 -->`.
-// react-markdown drops HTML by default, so the comment normally
-// disappears entirely, taking the engram's provenance with it. We
-// transform each comment into a sequence of links with a special
-// `engram:` URL scheme — those survive sanitization, and the `a`
-// component override below picks the scheme up and renders each pair
-// as a small chip.
-//
-// The scanner below is intentionally narrow: it only rewrites comment
-// bodies that look like one or more `key:value` pairs (e.g. `topic:foo`,
-// `ts:2026-02-27`, `source:consolidation`). Plain authorship comments
-// like `<!-- TODO -->` or `<!-- not sure -->` are stripped. It runs on the
-// parsed tree (remarkHtmlComments), where code blocks and code spans hold
-// their text as a value, so a comment inside code stays exactly as written.
-const _ENGRAM_BODY_RE = /^\s*([a-z][a-z0-9_-]*:[^\s<>]+(?:\s+[a-z][a-z0-9_-]*:[^\s<>]+)*)\s*$/i;
-
-function _engramCommentChips(body) {
-  const match = _ENGRAM_BODY_RE.exec(body);
-  if (!match) return [];
-
-  const pairs = match[1].trim().split(/\s+/);
-  return pairs
-    .map((pair) => {
-      const idx = pair.indexOf(':');
-      if (idx <= 0) return null;
-      const key = pair.slice(0, idx);
-      const val = pair.slice(idx + 1);
-      // The link text is what the user sees; the href carries the
-      // engram scheme so the renderer can distinguish it from real
-      // links. Encode the value so spaces / special chars don't
-      // break the URL portion.
-      return {
-        type: 'link',
-        url: `engram:${encodeURIComponent(val)}?k=${encodeURIComponent(key)}`,
-        children: [{ type: 'text', value: `${key}: ${val}` }],
-      };
-    })
-    .filter(Boolean);
-}
-
-/* The nodes that stand in for one `html` node that opens with a comment:
-   chips for a `key:value` comment, nothing for any other comment, and the
-   text the node holds outside its comments (a comment that starts a line is
-   an HTML block, which runs to the end of the line the comment closes on).
-   An unclosed comment drops the rest of the node. */
-function _commentNodes(value) {
-  const out = [];
-  let cursor = 0;
-
-  while (cursor < value.length) {
-    const start = value.indexOf('<!--', cursor);
-    const text = value.slice(cursor, start === -1 ? value.length : start);
-    if (text.trim()) out.push({ type: 'text', value: text });
-    if (start === -1) break;
-
-    const end = value.indexOf('-->', start + 4);
-    if (end === -1) break;
-
-    for (const chip of _engramCommentChips(value.slice(start + 4, end))) {
-      // Leading space keeps the chip from glomming onto the preceding word.
-      out.push({ type: 'text', value: ' ' }, chip);
-    }
-    cursor = end + 3;
-  }
-
-  return out;
-}
-
-// Parents whose children are blocks, where a comment on its own line sits.
-const _FLOW_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition']);
-
-/* remark plugin: replace each HTML comment in prose with its chips (see
-   _commentNodes), in a paragraph of their own where the comment was a block.
-   Code blocks and code spans carry no children, so a comment inside code is
-   never reached. */
-function remarkHtmlComments() {
-  const walk = (node) => {
-    if (!Array.isArray(node.children)) return;
-    const next = [];
-    for (const child of node.children) {
-      if (child.type !== 'html' || !/^\s*<!--/.test(child.value)) {
-        walk(child);
-        next.push(child);
-        continue;
+/* remark plugin (`asWritten`): show the words the page would hide as text,
+   for text the user approves word for word. Without it, the page hides
+   words that a reader of the source sees:
+   - Raw HTML, a comment included, which the sanitizer drops, so a
+     `<token>`, a `<!-- note -->` or a `<details>` block vanishes. An HTML
+     node in a line becomes its text, and one that is a block of its own
+     becomes a paragraph of its text.
+   - A link reference definition, which draws nothing. A paragraph of its
+     text follows it, and it stays in the tree, so a link that names it
+     still resolves.
+   - A footnote, whose definition draws nothing unless a reference names it.
+     Both the reference and the definition show as written, including
+     any links in the definition.
+   - An image, whose alt text shows only until the image loads. It becomes
+     its text.
+   - A link's destination and title, which may show only on hover.
+   - A code fence's information string, which highlighting can discard.
+   - A table cell past the header's columns, which the table drops. The
+     table takes as many columns as its widest row.
+   MarkdownContent also leaves math off with it. Runs before
+   remarkHtmlComments, which then finds no comment. */
+function remarkAsWritten() {
+  return (tree, file) => {
+    const source = String(file.value ?? '');
+    const text = (value, node) => ({ type: 'text', value, position: node.position });
+    const walk = (node) => {
+      if (!Array.isArray(node.children)) return;
+      if (node.type === 'table') {
+        const columns = Math.max(0, ...node.children.map((row) => row.children?.length ?? 0));
+        node.align = Array.from({ length: columns }, (_, index) => node.align?.[index] ?? null);
       }
-      const nodes = _commentNodes(child.value);
-      if (!_FLOW_PARENTS.has(node.type)) next.push(...nodes);
-      else if (nodes.length > 0) next.push({ type: 'paragraph', children: nodes });
-    }
-    node.children = next;
+      const next = [];
+      for (const child of node.children) {
+        if (child.type === 'text') {
+          /* CommonMark consumes the backslashes in \( and \[ even with math
+             off. Keep the source of text with those delimiters. */
+          const written = _sourceOf(child, source, child.value);
+          next.push(/\\[()[\]]/.test(written) ? text(written, child) : child);
+        } else if (child.type === 'html') {
+          const shown = text(child.value, child);
+          next.push(FLOW_PARENTS.has(node.type) ? { type: 'paragraph', children: [shown], position: child.position } : shown);
+        } else if (child.type === 'definition') {
+          const written = `[${child.label ?? child.identifier}]: ${child.url}${child.title ? ` "${child.title}"` : ''}`;
+          next.push(child, { type: 'paragraph', children: [text(_sourceOf(child, source, written), child)], position: child.position });
+        } else if (child.type === 'footnoteReference') {
+          next.push(text(_sourceOf(child, source, `[^${child.label ?? child.identifier}]`), child));
+        } else if (child.type === 'footnoteDefinition') {
+          const written = _sourceOf(child, source, null);
+          if (written === null) {
+            walk(child);
+            next.push(...child.children);
+          } else {
+            next.push({ type: 'paragraph', children: [text(written, child)], position: child.position });
+          }
+        } else if (child.type === 'code' && child.lang) {
+          /* Keep the original info string visible, even for an unknown
+             language. Copy still copies only the code itself. */
+          const info = [child.lang, child.meta].filter(Boolean).join(' ');
+          next.push({ type: 'paragraph', children: [text(info, child)] }, { ...child, lang: null, meta: null });
+        } else if (child.type === 'image' || child.type === 'imageReference') {
+          const written = child.type === 'image' ? `![${child.alt ?? ''}](${child.url})` : `![${child.alt ?? ''}][${child.label ?? child.identifier}]`;
+          next.push(text(_sourceOf(child, source, written), child));
+        } else {
+          walk(child);
+          next.push(child);
+          if (child.type === 'link') {
+            const label = child.children.length === 1 ? child.children[0].value : null;
+            if (child.url && child.url !== label) next.push(text(` (${child.url})`, child));
+            if (child.title) next.push(text(` "${child.title}"`, child));
+          }
+        }
+      }
+      node.children = next;
+    };
+    walk(tree);
   };
-  return walk;
+}
+
+/* remark plugin (`headingShift`): move every heading `shift` levels down, to
+   h6 at most, for text drawn under a view's own headings. */
+function remarkShiftHeadings(shift) {
+  const walk = (node) => {
+    if (node.type === 'heading') node.depth = Math.min(6, node.depth + shift);
+    if (Array.isArray(node.children)) node.children.forEach(walk);
+  };
+  return (tree) => walk(tree);
 }
 
 /* react-markdown empties a link to any scheme but http(s), irc(s), mailto and
  * xmpp before the `a` override sees it, so the `engram:` links
  * remarkHtmlComments writes would arrive empty and show as plain text.
- * Keep them on links, and leave every other URL to react-markdown's check. */
+ * Keep them, and the reader's `library:` and `project-file:` links, on links,
+ * and leave every other URL to react-markdown's check. Outside the reader the
+ * `a` override shows a `library:` link as inert text (isSafeExternalHref
+ * refuses the scheme), and draws a `project-file:` link with ProjectFileLink. */
 function _markdownUrlTransform(url, key) {
-  return key === 'href' && url.startsWith('engram:') ? url : defaultUrlTransform(url);
+  const kept = url.startsWith('engram:') || isLibraryHref(url) || isProjectFileHref(url);
+  return key === 'href' && kept ? url : defaultUrlTransform(url);
 }
 
 // Size-scoped class strings, picked by the `size` prop. `dense` halves the
@@ -662,6 +547,43 @@ export function MarkdownPlainText({ children }) {
   );
 }
 
+// Insert host controls after sanitization, using only source lines assigned by the reader.
+// A changed paragraph or list item keeps its original rendered links, marks and line address.
+function rehypeReaderAnnotations(annotations) {
+  return tree => {
+    const blocks = [];
+    function collect(parent) {
+      for (const node of parent.children || []) {
+        const line = node.properties?.dataLine;
+        if (line) blocks.push({ line, node, parent });
+        collect(node);
+      }
+    }
+    collect(tree);
+    let block = 0;
+    for (const [index, annotation] of annotations.entries()) {
+      while (block + 1 < blocks.length && blocks[block + 1].line <= annotation.from) block++;
+      const target = blocks[block];
+      const slot = { type: 'element', tagName: 'cowork-reader-annotation', properties: {}, data: { index }, children: [] };
+      if (!target) { tree.children.push(slot); continue; }
+      const { node, parent, line } = target;
+      const exact = annotation.from === line && annotation.to === node.position?.end?.line;
+      const position = parent.children.indexOf(node);
+      if (exact && node.tagName === 'li') {
+        slot.children = node.children;
+        node.children = [slot];
+      } else if (exact && node.tagName === 'p') {
+        slot.children = [node];
+        parent.children.splice(position, 1, slot);
+      } else if (node.tagName === 'li') {
+        node.children.push(slot);
+      } else {
+        parent.children.splice(position + (line <= annotation.from ? 1 : 0), 0, slot);
+      }
+    }
+  };
+}
+
 // Memoized because react-markdown re-runs its whole parse pipeline on every
 // render: without it, each streamed event re-parses every message already in
 // the transcript. Props are primitives apart from the figure props, which
@@ -705,6 +627,13 @@ export const MarkdownContent = memo(function MarkdownContent({
   // the assistant-only inline-code rewrite (the ask_user prompt) sets it
   // on its own.
   neutralizeLoopback = isAssistant,
+  /* Show the words the page would hide as text (remarkAsWritten), and draw
+     no math, so dollar signs and a formula's words show as text. A Factory
+     ask turns it on for text the user approves word for word. */
+  asWritten = false,
+  /* Levels to move every heading down (remarkShiftHeadings), for text drawn
+     under the view's own headings. */
+  headingShift = 0,
   /* Where each figure in a finished answer came from, each source joined to
      its step (linkFigureSteps in lib/figureSources). Null, an empty list, or
      figures that all come from the question render the text exactly as
@@ -723,6 +652,20 @@ export const MarkdownContent = memo(function MarkdownContent({
      when that `src` may not load. Without it images render as written, which
      is what chat keeps (see remarkArtifactLocalLinks). */
   loadImage = null,
+  /* The Library reader (markdownReader): the page's text parsed as written,
+     so every block's `data-line` is its line in the file; charts and forms
+     off; images through LibraryImage, which loads them from the page's
+     folder under a LibraryImageContext and shows their alt text without one;
+     `library:` links handed to `onLibraryLink`, or inert without it. Off
+     everywhere else. */
+  reader = false,
+  readerPageId,
+  onLibraryLink = null,
+  /* With `reader`, a label for the block that starts on a line, by the
+     line's number: the reader draws it in bold as a paragraph of its own
+     right before that block (rehypeLineLabels). */
+  lineLabels = null,
+  annotations,
 }) {
   const rootRef = useRef(null);
   /* Read at click time, so a parent passing fresh callbacks every render
@@ -736,6 +679,8 @@ export const MarkdownContent = memo(function MarkdownContent({
   const canOpenFigureStep = !!onOpenFigureStep;
   const canViewFigureFile = !!onViewFigureFile;
   const markFigures = hasFigureMarks(figureSources);
+  const formsOn = enableForms && !reader;
+  const chartsOn = enableCharts && !reader;
   const figureContext = useMemo(() => /** @type {FigureSourcesContextValue} */ ({
     figures: markFigures ? figureSources : null,
     onOpenStep: canOpenFigureStep ? (stepId) => openFigureStepRef.current?.(stepId) : null,
@@ -748,16 +693,20 @@ export const MarkdownContent = memo(function MarkdownContent({
   // `isAssistant` so only LLM output gets that fix-up.
   const normalized = useMemo(
     () => {
+      /* Approval text keeps its original lines and delimiters, including
+         consecutive inline code spans that chat would merge into a fence. */
+      if (asWritten) return text;
+      if (reader) return normalizeMathDelimiters(text, { keepLines: true });
       // User turns are pasted/typed: strip a uniform copied-in indent so
       // CommonMark doesn't promote pasted prose to an indented code block.
       const source = variant === 'user' ? _dedentUserText(text) : text;
       const merged = isAssistant ? _mergeInlineCodeLines(source) : source;
-      const formNormalized = enableForms ? _normalizeFormFences(merged) : merged;
+      const formNormalized = formsOn ? _normalizeFormFences(merged) : merged;
       // Applied to every variant so a formula pasted into the composer
       // renders too — not just assistant output.
-      return _normalizeMathDelimiters(formNormalized);
+      return normalizeMathDelimiters(formNormalized);
     },
-    [text, enableForms, isAssistant, variant],
+    [text, formsOn, isAssistant, variant, reader, asWritten],
   );
   const sz = _SIZES[size] || _SIZES.default;
 
@@ -767,13 +716,15 @@ export const MarkdownContent = memo(function MarkdownContent({
   const skillNames = useSkillNames();
   const remarkPlugins = useMemo(
     // singleDollarTextMath:false — remark-math never parses a lone `$`, so
-    // plain-prose currency ("$5 and $10") is safe. _normalizeMathDelimiters
+    // plain-prose currency ("$5 and $10") is safe. normalizeMathDelimiters
     // does the delimiter work instead: it rewrites \(…\), \[…\], and genuine
     // (pandoc-guarded) $…$ inline math into the `$$…$$` form parsed here.
     () => [
       remarkGfm,
-      [remarkMath, { singleDollarTextMath: false }],
+      ...(asWritten ? [] : [[remarkMath, { singleDollarTextMath: false }]]),
       ...(markFigures ? [[remarkFigureSources, { figures: figureSources, text }]] : []),
+      ...(asWritten ? [remarkAsWritten] : []),
+      ...(headingShift > 0 ? [[remarkShiftHeadings, headingShift]] : []),
       remarkHtmlComments,
       [remarkSkillMentions, skillNames],
       // Loopback neutralisation is scoped to AGENT output on web —
@@ -787,7 +738,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       // Last, so every transform above sees the unchanged tree.
       ...(softBreaks ? [remarkSoftBreaks] : []),
     ],
-    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text],
+    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text, asWritten, headingShift],
   );
 
   // Delegated click listener — every anton-code-block ships a [data-copy-code]
@@ -906,8 +857,8 @@ export const MarkdownContent = memo(function MarkdownContent({
         complete={complete}
         conversationId={conversationId}
         variant={variant}
-        enableForms={enableForms}
-        enableCharts={enableCharts}
+        enableForms={formsOn}
+        enableCharts={chartsOn}
         overflowCue={codeOverflowCue}
         {...props}
       />
@@ -964,6 +915,9 @@ export const MarkdownContent = memo(function MarkdownContent({
           </span>
         );
       }
+      // A file in the page's project: a card under the renderer a Library
+      // view provides, inert text everywhere else. Never an <a>.
+      if (isProjectFileHref(href)) return <ProjectFileLink href={href}>{props.children}</ProjectFileLink>;
       // Unsafe / unsupported schemes (file:, data:, javascript:, etc.)
       // render as plain text so a stray malicious link can't navigate
       // the renderer to a privileged location. We add `title` so users
@@ -1031,22 +985,32 @@ export const MarkdownContent = memo(function MarkdownContent({
       const child = Array.isArray(props.children) ? props.children[0] : props.children;
       const childClass = child?.props?.className || '';
 
+      const line = props['data-line'];
+
       if (typeof childClass === 'string' && childClass.startsWith('language-')) {
-        return props.children;
+        return line === undefined ? props.children : cloneElement(child, { dataLine: line });
       }
 
       if (isValidElement(child)) {
-        return cloneElement(child, { block: true });
+        return cloneElement(child, { block: true, dataLine: line });
       }
 
       return <pre className="my-2 overflow-x-auto" {...props} />;
     },
   };
-  }, [id, complete, conversationId, sz, variant, enableForms, enableCharts, codeOverflowCue, animateStreamingWords, loadImage]);
+  }, [id, complete, conversationId, sz, variant, formsOn, chartsOn, codeOverflowCue, animateStreamingWords, loadImage]);
+  const shownComponents = useMemo(() => {
+    if (!reader) return components;
+    const passages = readerComponents(components, readerPageId);
+    if (!annotations?.length) return passages;
+    return { ...passages, 'cowork-reader-annotation': ({ node, children }) =>
+      annotations[node.data.index].render(node.children.length ? children : null) };
+  }, [reader, components, readerPageId, annotations]);
 
   return (
     <div ref={rootRef} className={`${sz.root}${streaming ? ' is-streaming' : ''}`}>
       <FigureSourcesContext.Provider value={figureContext}>
+      <LibraryLinkContext.Provider value={onLibraryLink}>
       <Markdown
         remarkPlugins={remarkPlugins}
         // rehypeKatex runs AFTER rehypeSanitize: sanitize keeps the
@@ -1056,13 +1020,16 @@ export const MarkdownContent = memo(function MarkdownContent({
         // source) so it deliberately isn't re-sanitized.
         rehypePlugins={[
           [rehypeSanitize, sanitizeSchema],
-          [rehypeKatex, _KATEX_OPTIONS],
+          ...(reader ? readerPlugins(lineLabels, asWritten) : []),
+          ...(reader && annotations?.length ? [[rehypeReaderAnnotations, annotations]] : []),
+          ...(asWritten ? [] : [[rehypeKatex, KATEX_OPTIONS]]),
         ]}
-        components={components}
+        components={shownComponents}
         urlTransform={_markdownUrlTransform}
       >
         {normalized || ''}
       </Markdown>
+      </LibraryLinkContext.Provider>
       </FigureSourcesContext.Provider>
     </div>
   );

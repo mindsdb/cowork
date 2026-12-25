@@ -1,0 +1,1 @@
+Each agent row in the Factory state carries `part_label`, the part of a split work item its go launched it to build, and None for every other agent. A work item's part and the `part.state` event carry an optional `failure`, the one-line reason a failed part stopped.

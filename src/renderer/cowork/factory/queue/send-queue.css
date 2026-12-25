@@ -1,0 +1,131 @@
+/* A hosted tab's queue, under its Agents row and at the foot of its
+   Terminal: the boards' dashed bar, with "Queued for {agent}:" before the
+   items, oldest first. An item reads its words, the line that says why it
+   waits, and the line that says why Send now stays off, with nothing
+   between them, then its one row of buttons (R14-QueueReason). The buttons
+   sit beside those lines where there is room, and under them at the item's
+   right edge in a narrow bar. The gap between items is wider than any gap
+   inside one, so a row of buttons reads as its own item's. The items' one
+   column is minmax(0, 1fr), so no line widens it past the bar. */
+.factory-send-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.factory-send-queue__heading { margin: 0; font: inherit; color: inherit; white-space: nowrap; }
+.factory-send-queue__items { flex: 1 1 240px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.factory-send-queue__item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 28px; }
+.factory-send-queue__said { flex: 1 1 240px; min-width: 0; }
+/* The item's words show whole, up to eight lines, and then scroll in their
+   own box, so a long message never pushes its reason or its buttons away.
+   Where the bar has less room (--factory-send-queue-room, the most height
+   the bar takes), the box holds the whole lines that leave the first item's
+   other parts in view, and never fewer than three. */
+.factory-send-queue__text {
+  max-height: clamp(3lh, round(down, var(--factory-send-queue-room, 100vh) - var(--factory-agent-queue-rest), 1lh), 8lh);
+  margin: 0 0 4px;
+  padding-right: 6px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+/* The scroll bar always shows on words that scroll, as the board draws it. */
+.factory-send-queue__text::-webkit-scrollbar { width: 6px; }
+.factory-send-queue__text::-webkit-scrollbar-thumb { background: var(--ink-4); border-radius: 3px; }
+.factory-send-queue__actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.factory-send-queue__actions small { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.factory-send-queue q, .factory-send-queue__quote { quotes: '“' '”'; color: var(--ink); }
+/* The words keep their own lines, such as a list or a command. */
+.factory-send-queue__text q { white-space: pre-wrap; }
+
+/* The heights a Terminal and the queue bar at its foot share, for an
+   agent's page (agent-page.css) and a work item's session window
+   (work-item-session.css).
+   - terminal-min: a hosted agent's Terminal keeps at least eight rows,
+     whatever stacks above or below it. Claude Code draws its input as a
+     rule row, the glyph row and a second rule row over a footer of up to
+     three rows, with the turn's status row and a blank row over the box.
+     With fewer, the box's top rule leaves the screen, the screen check
+     (claude-screen.ts) finds no input box, and a queued send holds. A row
+     is at most 21 px (terminalFont.ts), and xterm's padding and the box's
+     border add 30 px.
+   - queue-rest: what the bar shows of its first item besides the item's
+     words, as a 400 px pane wraps it: the heading on a line of its own
+     (12.5 px) with its 4 px gap, the words' 4 px gap, three lines of the
+     reason (12 px) and two of the Send now line (11.5 px), all at the
+     body's 1.5 line height, the 10 px gap and the 28 px buttons, and the
+     bar's padding and border.
+   - queue-item: that first item whole, over three lines of its words
+     (12.5 px).
+   - queue-min: that item down to its reason's last line, so a held item
+     shows why it waits with no scrolling, and its buttons are a scroll
+     away. A heading that stacks over the items in a narrower bar pushes the
+     last line past it. */
+.factory-agent-tab,
+.factory-wi-session,
+.factory-send-queue {
+  --factory-agent-terminal-min: calc(8 * 21px + 2 * 14px + 2px);
+  --factory-agent-queue-rest: calc(1.5 * 12.5px + 4px + 4px + 3 * 1.5 * 12px + 2 * 1.5 * 11.5px + 10px + 28px + 2 * 8px + 2px);
+  --factory-agent-queue-item: calc(3 * 1.5 * 12.5px + var(--factory-agent-queue-rest));
+  --factory-agent-queue-min: calc(3 * 1.5 * 12.5px + 4px + 3 * 1.5 * 12px + 2 * 8px + 2px);
+}
+
+/* At the foot of an agent's Terminal, whose panel has a set height, the bar
+   takes at most 40% of that panel, or its first item whole where that is
+   more, so the Terminal keeps most of its height, and the bar's content
+   scrolls inside its border. The panel is a size container, so 40cqh is
+   that 40% for the words' box too. Later items' buttons stay a scroll away,
+   and Tab scrolls a focused one into view. Once the Terminal is down to its
+   least height, the bar gives way, down to its first item's reason
+   (queue-min). A bar whose content is shorter than that, such as one item
+   on one line in a wide tab, keeps its content's height, so no empty room
+   shows under it. The coordinator panel's footer has no set height, since
+   it follows its content, so its bar takes at most 30% of the window's
+   height instead, and the panel's messages keep their room. The Chat's
+   composer foot follows its content too, so its bar takes the same cap, and
+   the agent's chat keeps its room. */
+.factory-send-queue--terminal {
+  --factory-send-queue-room: 40cqh;
+  min-height: calc-size(max-content, min(size, var(--factory-agent-queue-min)));
+  max-height: max(40%, var(--factory-agent-queue-item));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.factory-send-queue--panel { --factory-send-queue-room: 30vh; max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+.factory-send-queue--chat { --factory-send-queue-room: 30vh; max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+
+/* The line an item's hold reason shows, and the line its latest action left. */
+.factory-send-queue__line { margin: 0; color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+/* A line held until the agent resumes, with the agent's Resume after it. */
+.factory-send-queue__hold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.factory-send-queue__notice { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.factory-send-queue__notice:empty { display: none; }
+/* Why Send now stays off, on a row of its own right under the item's reason
+   line. */
+.factory-send-queue__off { margin: 0; color: var(--ink-3); font-size: 11.5px; overflow-wrap: anywhere; }
+
+/* Edit's boxes, in the tray note box's style. */
+.factory-send-queue__editor { display: grid; gap: 6px; }
+.factory-send-queue__editor textarea {
+  min-height: 64px;
+  resize: vertical;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+.factory-send-queue__notes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.factory-send-queue__notes li { display: grid; gap: 4px; }
+.factory-send-queue__quote { font-size: 12px; overflow-wrap: anywhere; }
+.factory-send-queue__editor-actions { display: flex; gap: 6px; }

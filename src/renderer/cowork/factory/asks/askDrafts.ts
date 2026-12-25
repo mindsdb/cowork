@@ -1,0 +1,101 @@
+/*
+ * What the user sets on each open ask's card before answering, for the
+ * whole window: a Claude Code plan's input and its Effort and Ultracode
+ * rows, a hand-off's send-back note, or the text of a Linear ticket. The
+ * work item page draws its asks in Overview, which stays mounted, and again
+ * in Activity (WorkItemPage, ActivityList), so every copy of a card reads
+ * and writes its draft here, and Approve plan on one copy sends what another
+ * copy holds. A draft belongs to its ask's project, its store's epoch and
+ * its projection key (askProjectionKey), and lives while a copy of its card
+ * is mounted, as a card's own state would.
+ *
+ * A ticket's draft outlives its card and every answer to it. The ask can
+ * close while the user still writes, as when the agent's tool call runs out
+ * of time, and the agent then asks again under a new opening. Linear can
+ * still refuse a create the sidecar accepted, and a card that changed under
+ * the user (linear_changed) asks for Not now and a new card. A Plan that runs
+ * again proposes the draft the user signed from a session of its own. So the
+ * draft belongs to its work item, which has one ticket, and the words the
+ * agent proposed (ticketKey), and the next card that proposes the same words
+ * opens on it, whichever session asks. It lives until the user goes back to
+ * the agent's draft, and otherwise until the window closes or reloads.
+ */
+import { useCallback, useSyncExternalStore } from 'react';
+import type { PlanRows } from './planRestart';
+import { askProjectionKey, type FactoryAsk, type LinearTicketDraft, type QuestionReply } from './types';
+
+/* One kind of draft, by its ask's key, with the mounted copies' listeners.
+   `outlivesCards` keeps a draft after its last copy unmounts. */
+class DraftStore<T> {
+  readonly values = new Map<string, T>();
+  readonly listeners = new Map<string, Set<() => void>>();
+  constructor(readonly outlivesCards = false) {}
+}
+
+const ticketDrafts = new DraftStore<LinearTicketDraft>(true);
+const keptReplies = new DraftStore<QuestionReply[]>(true);
+const notes = new DraftStore<string>();
+const planRows = new DraftStore<PlanRows>();
+
+function draftKey(ask: Pick<FactoryAsk, 'project_id' | 'storeEpoch' | 'ask_id' | 'opened_seq'>): string {
+  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, askProjectionKey(ask)]);
+}
+
+/* What a ticket's draft belongs to, through every opening of the same
+   proposal. The priority stays out, since the sidecar changes it on an open
+   card when the work item's changes, and so does the session, since a Plan
+   that runs again proposes the same words. */
+function ticketKey(ask: FactoryAsk): string {
+  const ticket = ask.linear_write?.kind === 'ticket' ? ask.linear_write : null;
+  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, ask.work_item_id, ticket?.title, ticket?.description]);
+}
+
+/* The draft under `key` in `store`, undefined until a copy sets one, and the
+   setter every mounted copy of its card shares. The draft goes once the last
+   copy unmounts, unless its store's drafts outlive their cards. */
+function useDraft<T>(store: DraftStore<T>, key: string): readonly [T | undefined, (value: T | undefined) => void] {
+  const subscribe = useCallback((listener: () => void) => {
+    const copies = store.listeners.get(key) ?? new Set<() => void>();
+    store.listeners.set(key, copies);
+    copies.add(listener);
+    return () => {
+      copies.delete(listener);
+      if (copies.size > 0) return;
+      store.listeners.delete(key);
+      if (!store.outlivesCards) store.values.delete(key);
+    };
+  }, [store, key]);
+  const value = useSyncExternalStore(subscribe, () => store.values.get(key));
+  const setValue = useCallback((next: T | undefined) => {
+    if (next === undefined) store.values.delete(key);
+    else store.values.set(key, next);
+    for (const listener of [...(store.listeners.get(key) ?? [])]) listener();
+  }, [store, key]);
+  return [value, setValue];
+}
+
+/** The user's text for a Linear ticket, undefined while the card shows the
+ * agent's, and the setter every copy of the card shares. Undefined drops it. */
+export function useLinearTicketDraft(ask: FactoryAsk): readonly [LinearTicketDraft | undefined, (draft: LinearTicketDraft | undefined) => void] {
+  return useDraft(ticketDrafts, ticketKey(ask));
+}
+
+/* Resume may open a terminal and unmount the card. Keep a refused answer
+   for this opening until the user sends or dismisses it. */
+export function useKeptReplyDraft(ask: FactoryAsk) {
+  return useDraft(keptReplies, draftKey(ask));
+}
+
+/* The ask's note, and the setter every mounted copy of its card shares. */
+export function useAskDraft(ask: FactoryAsk): readonly [string, (text: string) => void] {
+  const [note, setDraft] = useDraft(notes, draftKey(ask));
+  const setNote = useCallback((text: string) => setDraft(text || undefined), [setDraft]);
+  return [note ?? '', setNote];
+}
+
+/* What a Claude Code plan's Effort and Ultracode rows hold once a copy of its
+   card changed them, undefined while they still hold what the card opened
+   them on (openingPlanRows), and the setter every copy shares. */
+export function usePlanRowsDraft(ask: FactoryAsk): readonly [PlanRows | undefined, (rows: PlanRows) => void] {
+  return useDraft(planRows, draftKey(ask));
+}

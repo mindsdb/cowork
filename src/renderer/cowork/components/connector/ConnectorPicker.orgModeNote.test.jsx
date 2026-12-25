@@ -55,7 +55,9 @@ describe('ConnectorPicker org-mode desktop note', () => {
     render(<ConnectorPicker open onPick={vi.fn()} onClose={vi.fn()} />);
 
     expect(await screen.findByText(NOTE_TEXT)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Cowork Desktop App'));
+    const link = screen.getByRole('button', { name: 'Cowork Desktop App' });
+    expect(link).toHaveClass('btn-link', { exact: true });
+    fireEvent.click(link);
     expect(openExternal).toHaveBeenCalledWith('https://mindshub.ai/download?os=auto&from=cowork-web-connector');
   });
 

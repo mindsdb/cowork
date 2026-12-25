@@ -1,0 +1,86 @@
+import { EventEmitter } from 'events';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  execFile: vi.fn(), spawn: vi.fn(), access: vi.fn(), mkdtemp: vi.fn(), rm: vi.fn(), writeFile: vi.fn(),
+}));
+vi.mock('child_process', () => ({ execFile: mocks.execFile, spawn: mocks.spawn }));
+vi.mock('fs/promises', () => mocks);
+
+import { runHarnessLoginInTerminal, showHarnessLoginTerminal } from './harness-login-terminal';
+
+const originalPlatform = process.platform;
+const dir = '/private/tmp/cowork-login-fixture';
+const env = { HOME: '/own', CODEX_HOME: '/custom/codex', PATH: '/vendor/bin', FIXTURE_PROVIDER_KEY: 'never persist this value' };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+  mocks.mkdtemp.mockResolvedValue(dir);
+  mocks.writeFile.mockResolvedValue(undefined);
+  mocks.access.mockResolvedValue(undefined);
+  mocks.execFile.mockImplementation((_path, _args, _options, callback) => callback(null, '', ''));
+  mocks.spawn.mockImplementation(() => {
+    const proc = new EventEmitter();
+    queueMicrotask(() => proc.emit('exit', 0));
+    return proc;
+  });
+});
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+  vi.restoreAllMocks();
+});
+
+it('opens a fixed Terminal document and runs the vendor in its own terminal with no Cowork output pipes', async () => {
+  await expect(runHarnessLoginInTerminal('/vendor/bin/codex', ['login'], env)).resolves.toBe(true);
+  expect(mocks.execFile).toHaveBeenCalledWith('/usr/bin/open', ['-b', 'com.apple.Terminal', dir + '/Sign in.command'],
+    expect.objectContaining({ timeout: 15_000 }), expect.any(Function));
+  expect(mocks.spawn).toHaveBeenCalledWith('/usr/bin/screen',
+    expect.arrayContaining([dir + '/done', '/vendor/bin/codex', 'login']),
+    expect.objectContaining({ env: expect.objectContaining(env), stdio: 'ignore', timeout: 600_000 }));
+  const written = JSON.stringify(mocks.writeFile.mock.calls);
+  for (const value of Object.values(env)) expect(written).not.toContain(value);
+  expect(written).not.toContain('/vendor/bin/codex');
+  expect(written).toContain('autodetach off');
+  expect(written).toContain('deflog off');
+  // Off the alternate screen, so the vendor's last words stay in the window.
+  expect(written).toContain("termcapinfo * 'ti@:te@'");
+  expect(mocks.rm).toHaveBeenCalledWith(dir, { recursive: true, force: true });
+});
+
+it('returns false after terminal cancellation even if the terminal host itself exits zero', async () => {
+  mocks.access.mockImplementation(async (path: string) => {
+    if (path.endsWith('/done')) throw new Error('missing');
+  });
+  await expect(runHarnessLoginInTerminal('/vendor/bin/claude', ['auth', 'login'], env)).resolves.toBe(false);
+  expect(mocks.rm).toHaveBeenCalledOnce();
+});
+
+it('cleans the launcher document and never starts the CLI when Terminal cannot open', async () => {
+  mocks.execFile.mockImplementation((_file, _args, _options, callback) => callback(new Error('no Terminal')));
+  await expect(runHarnessLoginInTerminal('/vendor/bin/claude', ['auth', 'login'], env)).rejects.toThrow('no Terminal');
+  expect(mocks.spawn).not.toHaveBeenCalled();
+  expect(mocks.rm).toHaveBeenCalledOnce();
+});
+
+it('brings Terminal forward only while a login window is up, and opens no second document', async () => {
+  let opened!: () => void;
+  mocks.execFile.mockImplementationOnce((_file, _args, _options, callback) => { opened = () => callback(null, '', ''); });
+  const host = new EventEmitter();
+  mocks.spawn.mockReturnValue(host);
+  const login = runHarnessLoginInTerminal('/vendor/bin/codex', ['login'], env);
+  await vi.waitFor(() => expect(mocks.execFile).toHaveBeenCalledOnce());
+  // Terminal is still opening the login's own window.
+  await showHarnessLoginTerminal();
+  expect(mocks.execFile).toHaveBeenCalledOnce();
+  opened();
+  await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledOnce());
+  await showHarnessLoginTerminal();
+  expect(mocks.execFile).toHaveBeenCalledTimes(2);
+  expect(mocks.execFile.mock.calls[1].slice(0, 2)).toEqual(['/usr/bin/open', ['-b', 'com.apple.Terminal']]);
+  host.emit('exit', 0);
+  await expect(login).resolves.toBe(true);
+  await showHarnessLoginTerminal();
+  expect(mocks.execFile).toHaveBeenCalledTimes(2);
+});

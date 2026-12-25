@@ -102,6 +102,7 @@
     "savedToSkills": "In Ihren Skills gespeichert",
     "noPermission": "Sie sind nicht berechtigt, diesen geteilten Skill zu ersetzen.",
     "verifyFailed": "Die Berechtigung zum Ersetzen dieses geteilten Skills konnte nicht geprüft werden. Versuchen Sie es erneut.",
+    "factoryBuiltin": "{name} ist ein integrierter Factory-Skill. Passen Sie ihn unter Skills an, oder speichern Sie Ihre Version unter einem anderen Namen.",
     "sharingKept": "Der vorhandene Skill wurde überschrieben. Wer ihn nutzen kann, bleibt unverändert: Legen Sie das auf der Seite des Skills fest.",
     "saveFailed": "Der Skill konnte nicht gespeichert werden.",
     "saved": "Skill · gespeichert",
@@ -132,6 +133,22 @@
     "addInstructions": "Anweisungen hinzufügen"
   },
   "skillModal": {
+    "factory": {
+      "title": "Geladene Skills",
+      "agents": "Skill je Agent",
+      "agentsHelp": "Jeder Agent lädt diesen Skill und den Skill in seiner Zeile. Bei einer leeren Zeile lädt er seinen integrierten Skill.",
+      "requires": "Zusätzlich laden",
+      "requiresHelp": "Jeder Agent, der diesen Skill lädt, lädt auch diese Skills. Trenne die Namen durch Kommas.",
+      "none": "Keine",
+      "invalidName": "Verwende bis zu 64 Kleinbuchstaben und Ziffern. Trenne Wörter mit einem einzelnen Bindestrich.",
+      "invalidAgents": "Prüfe die Skill-Namen für die einzelnen Agenten.",
+      "steps": "Schritte",
+      "stepsHelp": "Nur der Skill, den „Planung“, „Umsetzung“ oder „Prüfung“ ausführt, verwendet Schritte. Schritte mit Kommas trennen. Mit (stop) auf eine Antwort warten.",
+      "stepsEmpty": "Ist dieses Feld leer, verwendet der Agent die Schritte von Factory und verwirft geerbte Schritte.",
+      "inheritSteps": "Geerbte Schritte verwenden",
+      "invalidSteps": "Jeden Schritt als id: Bezeichnung eingeben oder seine Position mit der ID eines integrierten Arbeitsschritts festlegen.",
+      "invalidRequires": "Trenne Skill-Namen durch Kommas. Jeder Name darf bis zu 64 Zeichen aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen zwischen Wörtern enthalten."
+    },
     "noEditPermission": "Sie sind nicht berechtigt, diesen geteilten Skill zu bearbeiten.",
     "unknownError": "unbekannter Fehler",
     "shareUpdateFailed": "Der Skill wurde gespeichert, aber die Freigabe konnte nicht aktualisiert werden: {reason}.",
@@ -174,6 +191,7 @@
       "noPermission": "Sie sind nicht berechtigt, diesen Skill zu aktivieren oder zu deaktivieren.",
       "ownSharedHint": "{label}. Das Aktivieren oder Deaktivieren gilt für alle, mit denen er geteilt ist."
     },
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Geteilt von {email}",
     "sharedByPrefix": "Geteilt von {email}. ",
     "upload": {
@@ -210,7 +228,9 @@
       "stoppedSharing": "{name} wird nicht mehr geteilt.",
       "updateFailed": "Der Skill konnte nicht aktualisiert werden.",
       "onForEveryone": "{name} wurde für alle aktiviert.",
-      "offForEveryone": "{name} wurde für alle deaktiviert."
+      "offForEveryone": "{name} wurde für alle deaktiviert.",
+      "reset": "{name} wurde auf die integrierte Version zurückgesetzt.",
+      "resetFailed": "Der Skill konnte nicht zurückgesetzt werden."
     },
     "menu": {
       "disableEveryone": "Für alle deaktivieren",
@@ -218,6 +238,7 @@
       "tryInChat": "Im Chat ausprobieren",
       "edit": "Bearbeiten",
       "noEditPermission": "Sie sind nicht berechtigt, diesen Skill zu bearbeiten.",
+      "noResetPermission": "Sie sind nicht berechtigt, diesen Skill zurückzusetzen.",
       "remove": "Entfernen",
       "noRemovePermission": "Sie sind nicht berechtigt, diesen Skill zu entfernen."
     },
@@ -244,6 +265,103 @@
     "disableEveryone": {
       "title": "{name} für alle deaktivieren, mit denen er geteilt ist?",
       "message": "Anton nutzt ihn in keiner Aufgabe mehr, bis ein Bearbeiter ihn wieder aktiviert."
+    },
+    "adapt": {
+      "button": "Anpassen",
+      "title": "{name} anpassen",
+      "keepsName": "Ihre Version behält den Namen {name}, daher führt jeder Agent, der ihn lädt, Ihre Version aus.",
+      "thin": "Von der integrierten Version ausgehen (erhält deren Updates)",
+      "thinHint": "Ihre Version folgt der integrierten und listet nur Ihre Änderungen auf, sodass spätere Korrekturen sie weiterhin erreichen.",
+      "copy": "Vollständige Kopie",
+      "copyHint": "Ihre Version enthält den gesamten Text. Wenn sich die integrierte Version ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+      "continue": "Weiter",
+      "formLabel": "Wie Ihre Version beginnt",
+      "editorThinHint": {
+        "before": "Schreiben Sie Ihre Änderungen unter die erste Zeile. Nennen Sie einen Schritt bei seiner ID, zum Beispiel ",
+        "after": "."
+      },
+      "editorCopyHint": "Dies ist der gesamte Text der integrierten Version. Ändern Sie, was Sie brauchen.",
+      "thinHeaderMissing": "Die erste Zeile muss so bleiben, wie sie war, damit Ihre Version weiterhin die Updates der integrierten Version erhält. Stellen Sie sie wieder her, um zu speichern.",
+      "thinNothingAfterHeader": "Schreiben Sie mindestens eine Änderung unter die erste Zeile, um zu speichern.",
+      "team": {
+        "thinHint": "Ihre Version folgt dem Skill des Teams und listet nur Ihre Änderungen auf, sodass spätere Korrekturen des Teams sie weiterhin erreichen.",
+        "copyHint": "Ihre Version enthält den gesamten Text. Wenn sich der Skill des Teams ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+        "editorCopyHint": "Dies ist der gesamte Text des Team-Skills. Ändern Sie, was Sie brauchen.",
+        "thinHeaderMissing": "Die erste Zeile muss unverändert bleiben, damit Ihre Version weiterhin die Updates des Teams erhält. Stellen Sie sie wieder her, um zu speichern.",
+        "thin": "Von der Version des Teams ausgehen",
+        "copyHintSource": "Ihre Version enthält den gesamten Text. Wenn {source} ihn ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+        "thinOnlyFactory": "„Von der Version des Teams ausgehen“ gibt es nur für Factory-Skills."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "„Von der Version des Teams ausgehen“ gibt es nur für einen Team-Skill, der einen Factory-Skill ersetzt. Wählen Sie stattdessen „Vollständige Kopie“.",
+        "team_skill_mismatch": "Dieser Team-Skill heißt nicht mehr {name}. Öffnen Sie die Seite „Skills“ erneut und passen Sie ihn von dort an.",
+        "team_skill_not_found": "Dieser Team-Skill ist nicht mehr in der Skills-Bibliothek.",
+        "team_skill_gone": "Cowork kann die Kopie dieser Quelle nicht lesen. Verbinden Sie sie in den Projekteinstellungen neu.",
+        "team_skill_busy": "Die Skill-Quelle des Teams ändert sich gerade oder kann nicht gelesen werden. Versuchen Sie es gleich noch einmal.",
+        "team_skill_invalid": "Der Skill des Teams lässt sich nicht kopieren: Seine SKILL.md ist kein Text, den Cowork lesen kann, oder hat keinen Frontmatter-Block, oder eine seiner Dateien hat einen Namen, den Cowork nicht kopieren kann. Korrigieren Sie ihn zuerst in seiner Quelle.",
+        "team_name_unusable": "Ein Skill-Name enthält nur Kleinbuchstaben, Ziffern und einzelne Bindestriche, daher kann dieser Team-Skill nicht unter seinem Namen angepasst werden. Benennen Sie ihn zuerst in seiner Quelle um.",
+        "team_skill_too_large": "Der Ordner dieses Team-Skills ist zu groß, um ihn in Ihre Skills zu kopieren.",
+        "skill_name_taken": "Sie haben bereits einen Skill namens {name}. Benennen Sie ihn um oder löschen Sie ihn, um den des Teams anzupassen."
+      }
+    },
+    "reset": {
+      "action": "Auf die integrierte Version zurücksetzen",
+      "title": "{name} auf die integrierte Version zurücksetzen?",
+      "message": "Ihre Änderungen an {name} gehen verloren, und der Text der integrierten Version kehrt zurück.",
+      "confirm": "Zurücksetzen"
+    },
+    "team": {
+      "chip": "Team",
+      "groupLabel": "Team-Skills aus {source}",
+      "sourceUnavailable": "Cowork kann die Kopie dieser Quelle nicht lesen. Verbinden Sie sie in den Projekteinstellungen neu.",
+      "pickProject": "Wählen Sie in Factory ein Projekt aus, um seine Team-Skills zu sehen.",
+      "loadFailed": "Team-Skills konnten nicht geladen werden: {error}",
+      "edit": "Bearbeiten",
+      "editLabel": "{name} bearbeiten",
+      "status": {
+        "uncommitted": "{count, plural, one {Änderungen nicht committet · # Datei} other {Änderungen nicht committet · # Dateien}}",
+        "updateAvailable": "Update verfügbar",
+        "otherBranch": "Dieser Ordner ist auf {current}. „Anwenden“ übernimmt nur Commits auf {branch}.",
+        "detached": "In diesem Ordner ist kein Branch ausgecheckt. „Anwenden“ übernimmt nur Commits auf {branch}.",
+        "openSettings": "Projekteinstellungen öffnen",
+        "readFailed": "Der Status des Ordners konnte nicht gelesen werden: {error}",
+        "retry": "Erneut versuchen"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Dateien",
+        "fileLabel": "Datei",
+        "editorLabel": "Text von {file}",
+        "loading": "Wird geladen…",
+        "save": "Speichern",
+        "retry": "Erneut versuchen",
+        "notSaved": "Nicht gespeichert: {reason}",
+        "changedOnDisk": "Diese Datei wurde auf der Festplatte geändert, seit Sie sie geöffnet haben.",
+        "reload": "Neu laden",
+        "lostSave": "{file} in {skill} wurde nicht gespeichert: {reason}",
+        "discard": {
+          "title": "Ihre Änderungen an {file} verwerfen?",
+          "message": "Sie wurden nicht gespeichert.",
+          "confirm": "Verwerfen"
+        },
+        "title": "{name} bearbeiten",
+        "cancel": "Abbrechen",
+        "agentsRun": "Agenten verwenden weiter {revision}, bis Sie diesen Ordner committen und auf „Anwenden“ klicken."
+      },
+      "refusal": {
+        "skill_source_not_found": "Die Quelle dieses Skills ist nicht mehr in der Skills-Bibliothek.",
+        "skill_item_not_found": "Dieser Skill ist nicht mehr in seiner Quelle.",
+        "skill_source_not_folder": "Diese Quelle stammt aus einer Git-URL, deren Dateien hier nicht bearbeitet werden können.",
+        "skill_folder_unavailable": "Der Ordner der Quelle kann nicht gelesen werden: Er wurde verschoben, ist kein Git-Arbeitsverzeichnis, oder seinem Verlauf fehlt der angewendete Commit.",
+        "skill_file_not_listed": "Diese Datei gehört nicht zu den bearbeitbaren Dateien des Skill-Ordners.",
+        "skill_file_changed": "Die Datei wurde auf der Festplatte geändert, seit Sie sie geöffnet haben.",
+        "skill_file_invalid_read": "Diese Datei kann hier nicht geöffnet werden: Sie ist kein UTF-8-Text, enthält ein NUL-Zeichen oder ist größer als 512.000 Byte.",
+        "skill_file_invalid_save": "Der Text kann nicht gespeichert werden: Eine Skill-Datei enthält UTF-8-Text ohne NUL-Zeichen und höchstens 512.000 Byte.",
+        "skill_file_unwritable": "Cowork konnte die Datei nicht in den Ordner schreiben. Prüfen Sie, ob Sie dort schreiben dürfen und die Festplatte Platz hat, und versuchen Sie es dann erneut.",
+        "skill_folder_unreadable_read": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und öffnen Sie dann den Editor erneut.",
+        "skill_folder_unreadable_save": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und speichern Sie dann erneut.",
+        "skill_folder_git_unreadable": "Cowork konnte den Git-Status dieses Ordners nicht lesen."
+      }
     }
   },
   "connections": {
@@ -305,17 +423,38 @@
     "ok": "OK"
   },
   "memory": {
+    "draftChanged": "Dieser Eintrag hat sich während der Bearbeitung geändert. Vergleiche deinen Entwurf vor dem Speichern mit der aktuellen Datei unten.",
+    "reviewed": "Ich habe die aktuelle Datei geprüft",
+    "listingTimedOut": "Das Laden der Erinnerungen hat zu lange gedauert.",
     "title": "Erinnerungen",
     "scope": {
       "global": "Global",
       "deployment": "Bereitstellung",
-      "projectMemory": "Projektgedächtnis"
+      "projectMemory": "Projektgedächtnis",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "Noch keine Fakten.",
+      "unreadable": "{product} kann die Faktendatei dieses Repositorys nicht lesen.",
+      "remove": "Entfernen",
+      "removeFailed": "Der Fakt konnte nicht entfernt werden. Versuchen Sie es erneut.",
+      "removeLessonFailed": "Die Lektion konnte nicht entfernt werden. Versuchen Sie es erneut.",
+      "outside": "Außerhalb von {product} hinzugefügt",
+      "loadFailed": "Was Agenten über Ihre Repositorys und Projekte gelernt haben, konnte nicht geladen werden.",
+      "savedAutomatically": "Automatisch gespeichert",
+      "facts": "Fakten",
+      "lessons": "Lektionen",
+      "origin": "{agent} bei {workItem}",
+      "fromCommand": "aus {command}",
+      "removeLabel": "Fakt entfernen: {text}",
+      "removeLessonLabel": "Lektion entfernen: {text}"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",
       "ownAuto": "Nur für Sie. {product} speichert dies während Ihrer Arbeit selbstständig, daher kann es nicht bearbeitet werden. Sie können es löschen.",
       "shared": "Schreibgeschützt. Nur der Verfasser der Erinnerung oder ein Administrator der Organisation kann sie ändern."
     },
+    "noEditPermission": "Sie sind nicht berechtigt, diese geteilte Erinnerung zu bearbeiten.",
     "saved": "Erinnerung „{name}“ gespeichert.",
     "delete": {
       "title": "Erinnerung „{name}“ löschen?",
@@ -328,7 +467,7 @@
     "resetFailed": "Ihr Gedächtnis konnte nicht zurückgesetzt werden.",
     "reset": {
       "title": "Gedächtnis zurücksetzen?",
-      "message": "Dadurch wird alles gelöscht, was {product} über Sie gelernt hat: Ihr Profil, Ihre Regeln und Erkenntnisse in all Ihren Projekten. Ihre nächste Frage beginnt ohne Gelerntes. Die Regeln der Bereitstellung bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
+      "message": "Dadurch wird alles gelöscht, was {product} über Sie gelernt hat: Ihr Profil, Ihre Regeln und Lektionen in all Ihren Projekten. Ihre nächste Frage beginnt ohne Gelerntes. Die Regeln der Bereitstellung bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
       "confirm": "Gedächtnis zurücksetzen",
       "busy": "Wird zurückgesetzt…"
     },
@@ -337,7 +476,7 @@
       "body": "Während du arbeitest, macht sich {product} Notizen, die beim nächsten Mal helfen:",
       "profile": "Profil: wer du bist und wie du gern arbeitest.",
       "rules": "Regeln: was immer oder nie getan werden soll.",
-      "lessons": "Erfahrungen: was früher funktioniert hat und was nicht.",
+      "lessons": "Lektionen: was früher funktioniert hat und was nicht.",
       "howTo": "Du musst nichts einrichten. Wenn du jetzt etwas beibringen möchtest, sag es einfach in einer beliebigen Aufgabe, zum Beispiel: „Merk dir, dass unsere Woche am Montag beginnt.“ Es erscheint dann hier."
     },
     "searchPlaceholder": "Erinnerungen durchsuchen",

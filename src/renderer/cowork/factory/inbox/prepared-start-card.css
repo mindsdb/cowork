@@ -1,0 +1,97 @@
+/* The first agent's card on a work item that waits for Start
+   (PreparedStartCard), as its board draws it in Normal Dark: a 12px-cornered
+   box on the surface with the line border, holding the agent and what it will
+   do, the rows of picks, and the foot with Start. */
+.factory-wi-prepared {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+/* Focus lands on the card itself after a Create, so it shows as on a pill. */
+.factory-wi-prepared:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: var(--ring);
+}
+.factory-wi-prepared__name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.factory-wi-prepared__reason {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+/* The rows share one 88px label column, each label on its row's first line. */
+.factory-wi-prepared__rows {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.factory-wi-prepared__label {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.factory-wi-prepared__picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+}
+/* The Suggested tag sits at the pill's own 6px gap from its pick, as the
+   board draws it, without the Start box's extra 4px. */
+.factory-wi-prepared__picks .factory-start__suggested {
+  margin-left: 0;
+}
+/* Fix my PR's kind, which can't change. */
+.factory-wi-prepared__fixed {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+/* What keeps Start off or why the last Start started nothing, as the
+   next-agent card shows it (HostedStartNotes). With nothing to show, the
+   box is empty and takes no row, so the card keeps the board's look. */
+.factory-wi-prepared__notes {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.factory-wi-prepared__notes:empty {
+  display: none;
+}
+/* The card's own lines, at the size of the box's failed read of its picks. */
+.factory-wi-prepared__notes > p:not([class]) {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.factory-wi-prepared__foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.factory-wi-prepared__line {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}

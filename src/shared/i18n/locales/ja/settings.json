@@ -5,6 +5,7 @@
     "groups": {
       "General": "一般",
       "Code": "コード",
+      "Factory": "Factory",
       "App": "アプリ",
       "System": "システム"
     },
@@ -19,7 +20,15 @@
       "updates": "アップデート",
       "backend": "バックエンド",
       "usage": "使用量",
-      "account": "アカウント"
+      "account": "アカウント",
+      "factoryNotifications": "通知",
+      "factoryTerminal": "ターミナル",
+      "factoryRecords": "記録",
+      "factoryWork": "作業",
+      "factoryKinds": "作業の種類",
+      "factoryProjects": "プロジェクト",
+      "factoryHealth": "ヘルス",
+      "factoryStandards": "標準と学習"
     }
   },
   "header": {
@@ -370,13 +379,19 @@
     "mode": {
       "title": "メモリモード",
       "subtitle": "{agent}が長期メモリを更新する方法です。",
+      "factorySubtitle": "{agent}と Factory のエージェントが長期メモリを更新する方法です。",
       "ariaLabel": "メモリモード",
       "autopilot": "自動",
       "autopilotHint": "{agent}が長期メモリを自動的に更新します。",
       "copilot": "確認あり",
       "copilotHint": "{agent}がメモリの更新を提案し、あなたが確認します。",
       "off": "オフ",
-      "offHint": "長期メモリの更新を無効にします。"
+      "offHint": "長期メモリの更新を無効にします。",
+      "factoryAutopilotHint": "教訓とリポジトリの事実は、それぞれ出典付きで自動的に保存されます。ルールはあなたの確認を待ちます。",
+      "factoryCopilotHint": "教訓、リポジトリの事実、ルールはすべてカードであなたの確認を待ちます。",
+      "factoryOffHint": "エージェントは保存済みの内容を読み、新しいものは保存しません。",
+      "factoryHeldAutopilotHint": "提案されたルールと教訓はあなたの確認を待ちます。",
+      "factoryHeldCopilotHint": "メモリの変更案はそれぞれあなたの確認を待ちます。"
     },
     "episodic": {
       "title": "エピソード記憶",
@@ -567,6 +582,36 @@
     "zdrSubtitle": "データ保持ゼロが有効な間はオフです。",
     "floatingTitle": "ウィジェットをフローティングウィンドウで表示",
     "floatingHelp": "通話のウィジェットをデスクトップ上の専用ウィンドウで開きます。オフにするとアプリ内にのみ表示されます。"
+  },
+  "factoryWork": {
+    "title": "作業",
+    "unavailable": "このバージョンのCoworkには、ブランチのプレフィックス設定がまだありません。",
+    "branches": {
+      "title": "ブランチとエージェント",
+      "prefix": {
+        "label": "ブランチのプレフィックス",
+        "description": "各エージェントのブランチはこの文字列で始まり、その後にチケットとタイトルが続きます。",
+        "invalid": "Git はこれをブランチのプレフィックスとして使えません。",
+        "readFailed": "ブランチのプレフィックスを読み込めませんでした。",
+        "retry": "再試行",
+        "saveFailed": "ブランチのプレフィックスを保存できませんでした。もう一度お試しください。",
+        "saved": "保存しました"
+      }
+    },
+    "howWorkRuns": {
+      "title": "作業の進め方",
+      "suggestPicks": {
+        "label": "各エージェントが設定を提案する",
+        "description": "各エージェントは引き継ぎ時に次のエージェントのハーネス、モデル、推論の強度を提案し、プランはビルドの推論の強度と Ultracode を提案します。開始前にどれでも変更できます。"
+      },
+      "mode": {
+        "label": "新しい作業項目のモード",
+        "description": "手動では、質問のたびにあなたの対応が必要です。自動では、次の各エージェントを提案された選択で開始し、Build、Debug、Review のプランを承認してその作業を最終承認し、質問にはエージェントが提案するオプションで回答します。「計画」の下書き、他の人に届く操作、ルールで対応できない質問、失敗のときはあなたの対応が必要です。自動による開始と回答は MindsHub でのみ行われます。自分の Claude または ChatGPT のサインインではエージェントを開始せず、そのようなエージェントの質問には何も回答しません。どのサインインでも、モードが自動の作業項目の Claude Code エージェントは Claude Code の auto モードで起動し、判断できる質問はこのモードが判断します。Linear、GitHub、push は引き続きあなたの対応が必要です。"
+      },
+      "readFailed": "作業の設定を読み込めませんでした。",
+      "retry": "再試行",
+      "saveFailed": "この設定を保存できませんでした。もう一度お試しください。"
+    }
   },
   "zdrUnknownSubtitle": "現在ご利用いただけません。しばらくしてからもう一度お試しください。"
 }

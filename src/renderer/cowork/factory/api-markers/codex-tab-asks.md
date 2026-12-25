@@ -1,0 +1,1 @@
+A Codex tab's PermissionRequest hook relays `permission_request` to the sidecar, which opens a `codex_tab` permission ask that the Inbox answers within a 30-second hold on Codex 0.173.0 or later. A Codex tab's Plan mode question opens a tab-only `codex_tab` question ask.

@@ -31,6 +31,11 @@ export interface MindsOrg {
 export interface MindsOrgList {
   orgs: MindsOrg[];
   activeOrgId: string | null;
+  /** False only when the read of the person's memberships failed or answered
+   *  no list, so `orgs` may miss some and a later read is worth trying. The
+   *  listing answers every membership in one list (listUserOrgs in
+   *  src/main/minds-auth.ts). */
+  complete?: boolean;
 }
 
 /** Shape `minds-auth` collects from the token claim and Keycloak's org reads. */

@@ -408,6 +408,7 @@
     "runsOnAnyComputer": "Viene eseguito su qualsiasi computer"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} non ha potuto aprire una pull request. Verifica che il token GitHub abbia il permesso di scrittura per le pull request, poi aggiornalo in «Connetti app e dati».",
     "title": "Connettori",
     "usedByRepository": " · Usato da un repository",
     "reconnect": "Riconnetti",
@@ -418,6 +419,16 @@
   "projectConnections": {
     "backToSettings": "Torna alle impostazioni del progetto",
     "backToTask": "Torna all’attività"
+  },
+  "projectMerge": {
+    "saveRemovalsFirst": "Salva le rimozioni prima di aggiungere un’altra cartella o un altro repository.",
+    "repositories": "Repository",
+    "addResources": "Aggiungi cartella o repository",
+    "noFolder": "Nessuna cartella selezionata",
+    "remove": "Rimuovi la configurazione di Codice",
+    "removeFailed": "Impossibile rimuovere la configurazione di Code.",
+    "removeDescription": "Verranno rimossi i repository e le impostazioni di Codice. Il progetto, le chat e le cartelle verranno conservati. Rimuovi prima le attività di codice del progetto.",
+    "notice": "{count, plural, one {# progetto di Codice è stato aggiunto ai tuoi progetti} other {# progetti di Codice sono stati aggiunti ai tuoi progetti}}"
   },
   "projectActions": {
     "settings": "Impostazioni del progetto",
@@ -604,8 +615,10 @@
     "kind": {
       "instructions": "Istruzioni",
       "workflow": "Flusso di lavoro",
-      "skill": "Competenza"
+      "skill": "Competenza",
+      "standard": "Standard"
     },
+    "factoryOnly": "Lo caricano solo gli agenti di Factory.",
     "unversioned": "Senza versione",
     "cancel": "Annulla",
     "close": "Chiudi",
@@ -615,7 +628,7 @@
     "updateAvailable": "Aggiornamento disponibile",
     "addSource": {
       "title": "Aggiungi origine del team",
-      "subtitle": "Collega un repository Git che contiene competenze, istruzioni o flussi di lavoro.",
+      "subtitle": "Collega un repository Git che contiene competenze, standard, istruzioni o flussi di lavoro.",
       "repositoryLabel": "Repository o cartella",
       "choose": "Scegli",
       "nameLabel": "Nome",
@@ -631,6 +644,7 @@
     "projects": {
       "title": "Scegli i progetti",
       "subtitle": "Rendi questo elemento disponibile alle attività dei progetti Code selezionati.",
+      "instructionsSubtitle": "Rendi questo elemento disponibile alle attività dei progetti Code selezionati. Lo caricano anche tutti gli agenti di Factory di quei progetti.",
       "folders": "{count, plural, one {# cartella} other {# cartelle}}",
       "empty": "Crea un progetto Code prima di assegnare le competenze del team."
     },
@@ -646,7 +660,7 @@
     },
     "view": {
       "title": "Competenze",
-      "subtitle": "I tuoi flussi di lavoro e gli standard di ingegneria del tuo team, pronti per le attività Code.",
+      "subtitle": "I tuoi flussi di lavoro e le competenze del tuo team, pronti per le attività Code.",
       "addPersonal": "Aggiungi competenza personale",
       "searchPlaceholder": "Cerca competenze",
       "noMatch": "Nessuna competenza corrisponde alla ricerca.",
@@ -1265,7 +1279,8 @@
       "medium": "Medio",
       "high": "Alto",
       "xhigh": "Molto alto",
-      "max": "Massimo"
+      "max": "Massimo",
+      "ultra": "Ultra"
     },
     "levelEffort": "Livello: {level}",
     "projectDefault": "Predefinito del progetto",
@@ -1342,6 +1357,7 @@
   },
   "api": {
     "serviceStartFailed": "Impossibile avviare il servizio Code locale.",
+    "serviceStopped": "Hai arrestato il backend locale. Fai clic su «Avvia backend» in Impostazioni › Backend per riavviarlo.",
     "requestFailed": "Richiesta di codice non riuscita ({status})",
     "outdatedBackend": "Questa build desktop è collegata a un backend meno recente che non supporta la modalità codice. Riavvia l’app con la build di cowork-server corrispondente."
   },
@@ -1650,6 +1666,7 @@
     },
     "grant": {
       "files": "Consenti scrive questi file:",
+      "filesUnnamed": "Codex non ha indicato quali file vuole modificare.",
       "change": {
         "add": "Creare",
         "update": "Modificare",

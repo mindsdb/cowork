@@ -1,0 +1,64 @@
+import { useState } from 'react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { FactoryKeysSheet } from './FactoryKeysSheet';
+
+function Window() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button onClick={() => setOpen(true)}>Show shortcuts</button>
+    <FactoryKeysSheet open={open} onClose={() => setOpen(false)} />
+  </>;
+}
+
+describe('Factory Keys', () => {
+  it('organizes all shortcuts by context, including keys other views own', async () => {
+    render(<Window />);
+    await userEvent.click(screen.getByRole('button', { name: 'Show shortcuts' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Keys' }));
+    expect(sheet.getByRole('heading', { level: 2, name: 'Keys' })).toBeVisible();
+    expect(sheet.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+      'Anywhere in Factory', 'On a Library page', 'In a list', 'Tabs', 'On a work item', 'On an ask', 'History and the Terminal',
+    ]);
+
+    const groups = [
+      ['Anywhere in Factory', '⌘123 ⌘K ⌘N C ⇧C A ⌘B ?'],
+      ['On a Library page', '⌘⇧H ⌘⇧N ⌘⇧C ] ⌘↵'],
+      ['In a list', 'JK ↵ ⇧J ⌘A / E X Z esc'],
+      ['Tabs', '⌘W ⌘⇧T ⌃Tab ⌃⇧Tab'],
+      ['On a work item', 'F2 P D E X Z'],
+      ['On an ask', '⌘↵ Tab esc'],
+      ['History and the Terminal', '⌘[ ⌘] ⌘J ⌘T ⌘esc'],
+    ];
+    for (const [name, expected] of groups) {
+      const group = within(sheet.getByRole('region', { name }));
+      expect(group.getAllByRole('definition').map(row => row.textContent)).toEqual(expected.split(' '));
+    }
+    /* ⌘N opens New work item, so its row names the page, not the Plan agent. */
+    const anywhere = within(sheet.getByRole('region', { name: 'Anywhere in Factory' }));
+    expect(anywhere.getByText('New work item').nextElementSibling).toHaveTextContent('⌘N');
+    expect(anywhere.queryByText('Plan')).toBeNull();
+    const reader = within(sheet.getByRole('region', { name: 'On a Library page' }));
+    expect(reader.getByText('Show or hide Details').nextElementSibling).toHaveTextContent(']');
+    expect(reader.getByText('Send the tray’s notes').nextElementSibling).toHaveTextContent('⌘↵');
+    const item = within(sheet.getByRole('region', { name: 'On a work item' }));
+    expect(item.queryByText('S')).toBeNull();
+    const terminal = within(sheet.getByRole('region', { name: 'History and the Terminal' }));
+    expect(terminal.getByText('New terminal tab').nextElementSibling).toHaveTextContent('⌘T');
+  });
+
+  it('dismisses with Escape or the close button', async () => {
+    render(<Window />);
+    const opener = screen.getByRole('button', { name: 'Show shortcuts' });
+    await userEvent.click(opener);
+    await screen.findByRole('dialog', { name: 'Keys' });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await userEvent.click(opener);
+    const sheet = within(await screen.findByRole('dialog', { name: 'Keys' }));
+    await userEvent.click(sheet.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

@@ -55,12 +55,6 @@
   color: var(--ink-3);
   background: var(--surface);
 }
-.artifact-feedback-notice .artifact-notice-action {
-  margin-left: var(--space-1); padding: 0; border: 0; background: none; color: var(--accent);
-  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
-}
-.artifact-feedback-notice .artifact-notice-action:hover { text-decoration: underline; }
-.artifact-feedback-notice .artifact-notice-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .artifact-publish-changes {
   display: inline-flex; align-items: center; gap: var(--space-1-5); height: 26px; padding: 0 var(--space-2) 0 var(--space-2-5);
   border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
@@ -85,9 +79,9 @@
 .artifact-review-stage.has-mode-pill { background: var(--surface-2); }
 .artifact-review-stage.has-mode-pill > .artifact-viewer-canvas { height: calc(100% - 28px); box-shadow: 0 1px 0 var(--line); }
 .artifact-mode-surface[hidden] { display: none; }
-/* The one side panel (ViewerSidePanel, ENG-4455): Live edit, the comments
-   inbox or Stats, docked beside the stage. It slides in with the first and
-   out with the last; switching between them fades the new content in. */
+/* ViewerSidePanel holds Live edit, Comments, or Stats beside the stage.
+   It slides in when opened and out when closed. Switching between panels
+   fades in the new content. */
 /* The frame is the shared SidePanel; the viewer adds its stacking and slide. */
 .artifact-side-panel {
   z-index: 30;
@@ -122,7 +116,7 @@
 /* The call's card inside the viewer, which covers the floating one: above
    the ask bar, the width of the viewer's content. */
 .artifact-viewer-call { flex-shrink: 0; padding: var(--space-2) var(--space-3) 0; }
-/* An inbox's counter: comments still to review, on the icon's corner. */
+/* Comments still to review, on the icon's corner. */
 .artifact-mode-rail .artifact-feedback-badge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 var(--space-1); font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; animation: artifact-badge-in var(--dur-layout, 220ms) var(--ease-out, ease-out); }
 @keyframes artifact-badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .artifact-mode-rail .artifact-feedback-badge { animation: none; } }
@@ -279,9 +273,7 @@
 .artifact-feedback-notice.is-status { cursor: default; }
 .artifact-feedback-notice.is-status:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .artifact-repair-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: var(--space-2-5); margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--r-8); color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: var(--sh-popup); font: 500 12px/1.35 var(--font-body); }
-.artifact-repair-notice button { color: var(--accent); font: inherit; text-decoration: underline; }
-.artifact-repair-notice button:disabled { opacity: .55; text-decoration: none; cursor: default; }
-.artifact-repair-notice .artifact-repair-notice-dismiss { color: var(--muted); text-decoration: none; display: inline-flex; }
+.artifact-repair-notice-dismiss { display: inline-flex; color: var(--muted); font: inherit; }
 
 .artifact-selection-comment { position: absolute; left: 18px; bottom: 76px; z-index: 42; width: min(330px, calc(100% - 36px)); padding: var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-popup); }
 .artifact-selection-quote { margin-bottom: var(--space-2); padding-left: var(--space-2); border-left: 2px solid var(--accent); overflow: hidden; color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; font: 12px/1.4 var(--font-body); }
@@ -351,7 +343,7 @@
   .artifact-compare-grid { grid-template-columns: 1fr; overflow: auto; }
   .artifact-compare-grid section { min-height: 300px; }
   .artifact-compare-grid section + section { border-left: 0; border-top: 1px solid var(--line); }
-  /* The side panel covers the stage, as the inbox always did here; Live
+  /* The side panel covers the stage, as the Comments panel always did here; Live
      edit's sits under the canvas instead, so the page stays editable. */
   .side-panel.artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
   .artifact-viewer-body:has(.artifact-side-panel[data-mode="source"]) { flex-direction: column; }
@@ -382,7 +374,7 @@
 }
 
 /* Quick edit bar (ENG-4227): sits under Preview where the review composer
-   sits in the inbox, with its thread growing upward to a short scroll. */
+   sits in the Comments panel, with its thread growing upward to a short scroll. */
 .artifact-quick-edit { position: relative; z-index: 30; flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--space-1-5); padding: var(--space-2) var(--space-3) var(--space-2-5); border-top: 1px solid var(--line); background: var(--surface); }
 /* The thread floats over the artifact, above the input, instead of taking
    height from it (ENG-4455). Open while the bar has the pointer or the focus,
@@ -525,7 +517,7 @@
 .artifact-quick-edit-queued { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2-5); border: 1px dashed var(--line); border-radius: var(--r-lg); background: var(--surface-2); font: 12.5px/1.4 var(--font-body); color: var(--ink-3); }
 .artifact-quick-edit-queued-tag { flex: none; font-weight: 600; font-size: var(--text-xs); color: var(--ink-4); text-transform: uppercase; letter-spacing: .03em; }
 .artifact-quick-edit-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-/* Editing your own comment right in its inbox card (ENG-4383). */
+/* Editing your own comment from its thread card. */
 .artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-8); outline: 0; padding: var(--space-1-5) var(--space-2); color: var(--ink); background: var(--surface); font: 14px/20px var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* The header's "Unshared changes" as a button (ENG-4595): the badge itself,

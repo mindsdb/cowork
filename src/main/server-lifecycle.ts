@@ -7,6 +7,16 @@ const activeLifecycle = new AsyncLocalStorage<boolean>();
 let lifecycleTail: Promise<void> = Promise.resolve();
 
 /**
+ * Run `fn` outside any lifecycle scope. A timer or an exit listener created
+ * inside a scope keeps that scope, so a lifecycle call it makes later would
+ * run at once beside whatever holds the lock now. Created through this, the
+ * call queues behind the holder instead.
+ */
+export function outsideServerLifecycle<T>(fn: () => T): T {
+  return activeLifecycle.exit(fn);
+}
+
+/**
  * Serialize a complete server lifecycle transition.
  *
  * The caller must enter before its first async step that can lead to a venv

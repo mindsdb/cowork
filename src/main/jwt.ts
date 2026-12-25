@@ -74,3 +74,17 @@ export function activeOrgIdFromToken(token: string | null): string | null {
   if (!token) return null;
   return orgIdFromClaim(activeOrgClaim(decodeJwtPayload(token)));
 }
+
+/** The account and active organization that own the desktop session's MindsHub credential. */
+export interface DesktopIdentity {
+  readonly accountId: string | null;
+  readonly activeOrganizationId: string | null;
+}
+
+export function desktopIdentityFromToken(token: string | null): DesktopIdentity {
+  return { accountId: accountIdFromToken(token), activeOrganizationId: activeOrgIdFromToken(token) };
+}
+
+export function sameDesktopIdentity(a: DesktopIdentity, b: DesktopIdentity): boolean {
+  return a.accountId === b.accountId && a.activeOrganizationId === b.activeOrganizationId;
+}

@@ -286,4 +286,26 @@ describe('TaskModeSamples', () => {
     await user.click(screen.getByRole('button', { name: snake.label }));
     expect(onPick).toHaveBeenCalledWith(snake.prompt);
   });
+
+  it('marks no row busy or unavailable without a busy prompt, as Cowork home draws them', () => {
+    render(<TaskModeSamples mode={TASK_MODES.find((m) => m.id === 'games')} onPick={vi.fn()} />);
+    for (const button of screen.getAllByRole('button')) {
+      expect(button).not.toHaveAttribute('aria-busy');
+      expect(button).not.toHaveAttribute('aria-disabled');
+    }
+  });
+
+  it('while a prompt is busy, shows its row busy and takes no pick on any row', async () => {
+    const user = userEvent.setup();
+    const games = TASK_MODES.find((m) => m.id === 'games');
+    const [first, second] = games.samples;
+    const onPick = vi.fn();
+    render(<TaskModeSamples mode={games} onPick={onPick} busyPrompt={first.prompt} />);
+    expect(screen.getByRole('button', { name: first.label })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: second.label })).not.toHaveAttribute('aria-busy');
+    for (const button of screen.getAllByRole('button')) expect(button).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: second.label }));
+    await user.click(screen.getByRole('button', { name: first.label }));
+    expect(onPick).not.toHaveBeenCalled();
+  });
 });

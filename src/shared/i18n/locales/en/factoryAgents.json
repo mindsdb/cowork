@@ -1,0 +1,318 @@
+{
+  "mail": {
+    "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "older": "Load older messages",
+    "agent": "another agent",
+    "claude_session": "another Claude Code session",
+    "withOthers": "{sender} and {count, plural, one {# other agent} other {# other agents}}",
+    "heading": "Messages between {agent} and the other agents",
+    "empty": "No messages yet.",
+    "emptyDescription": "Messages between {agent} and the other agents show here. You can read them.",
+    "failed": "Couldn’t load {agent}’s messages.",
+    "stale": "Reconnecting… messages as of {time}",
+    "foot": "You can read messages here. They never approve anything for you.",
+    "from": "From",
+    "to": "To",
+    "read": "read",
+    "readBy": "read by {agent}",
+    "woke": "woke {agent}",
+    "asked": "{sender} asked {receiver}",
+    "wakeDetail": "This message woke {agent}.",
+    "wakeAnsweredDetail": "This message woke {agent}, and {agent} answered it in its chat.",
+    "openChat": "Open {agent}’s chat",
+    "stopped": "{count, plural, one {# message held until it resumes} other {# messages held until it resumes}}",
+    "unchecked": "They arrive unchecked: from your other agents.",
+    "blocked": "{count, plural, one {# message held · a rule blocked the wake} other {# messages held · a rule blocked the wake}}",
+    "no_wait": "{count, plural, one {# unread: it reads it when you start its turn} other {# unread: it reads them when you start its turn}}",
+    "loop": "{agent} and {sender} messaged each other 3 times in a row, so their messages stopped.",
+    "deliver": "Deliver now",
+    "continue": "Continue",
+    "deliveryFailed": "Couldn’t deliver the message.",
+    "wokenBy": "Woken by a message from {sender}"
+  },
+  "title": "Agents",
+  "memoryPressure": {
+    "normal": "normal",
+    "warning": "warning",
+    "critical": "critical"
+  },
+  "filters": {
+    "workItem": "Work item",
+    "otherAccountWorkItem": "Another account’s work item",
+    "savedWorkItem": "Saved work item",
+    "harness": "Harness",
+    "showCost": "Show cost"
+  },
+  "preferences": {
+    "error": "Couldn’t load or save your filters."
+  },
+  "load": {
+    "retry": "Retry",
+    "error": "Couldn’t load your agents.",
+    "empty": "No agents yet.",
+    "emptyDescription": "An agent shows here when a work item starts one.",
+    "noMatch": "No agents match these filters.",
+    "clearFilters": "Clear filters",
+    "stale": "Reconnecting… states as last loaded",
+    "staleAsOf": "Reconnecting… states as of {time}",
+    "staleRows": "Each row keeps its last state."
+  },
+  "groups": {
+    "needs_you": "Needs you",
+    "working": "Working",
+    "idle": "Idle",
+    "stopped": "Stopped",
+    "ended": "Ended",
+    "coordinator": "Coordinator",
+    "none": "No work item",
+    "openWorkItem": "Open the work item {title}",
+    "barLabel": "{title}, {state}"
+  },
+  "coordinator": {
+    "openLabel": "Open the coordinator: {details}",
+    "project": "The {name} project"
+  },
+  "row": {
+    "open": "Open",
+    "openPage": "Open {title}",
+    "artifacts": "Artifacts:",
+    "separator": " · ",
+    "effort": "Effort: {level}",
+    "menu": "More for {agent}",
+    "tabLater": "This agent opens in its agent tab once Factory has tabs.",
+    "deleteRecords": "Delete records…",
+    "deleteRecordsOnceStopped": "Delete records… (once it pauses or stops)",
+    "pause": "Pause",
+    "pauseHint": "Writes a note on where it is, then pauses. You can resume it any time.",
+    "stop": "Stop",
+    "stopHint": "Ends it at once, without a note.",
+    "signedOff": "Signed off",
+    "answer": "Answer",
+    "answerLabel": "Answer {agent}",
+    "startNew": "Start new",
+    "pauseLabel": "Pause {agent}",
+    "stopLabel": "Stop {agent}"
+  },
+  "time": {
+    "noNewsSince": "No news since {day}"
+  },
+  "line": {
+    "codexMayRetry": "Model request failed, Codex may retry",
+    "starting": "Starting…",
+    "wrotePage": "Wrote a page: {title}",
+    "waitingOnTrust": "Answer the trust prompt in its terminal",
+    "waitingToTrust": "Needs you to trust {folder}",
+    "waitingToTrustMore": "{count, plural, one {Needs you to trust {folder} and # more folder} other {Needs you to trust {folder} and # more folders}}",
+    "waitingToTrustInside": "Needs you to trust {folder}, inside {repository}",
+    "waitingToTrustInsideMore": "{count, plural, one {Needs you to trust {folder}, inside {repository}, and # more folder} other {Needs you to trust {folder}, inside {repository}, and # more folders}}",
+    "waitingOnSetup": "Finish Claude Code’s setup in its terminal",
+    "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
+    "waitingOutside": "Waits for {reason}",
+    "waitingOutsideUntil": "Waits for {reason} · up to {time}",
+    "backgroundTasks": "{count, plural, one {# background task running} other {# background tasks running}}",
+    "recurringCrons": "{count, plural, one {# scheduled wakeup pending} other {# scheduled wakeups pending}}",
+    "waitEnded": "Its wait ended: {reason}",
+    "waitEndedNoReason": "Its wait ended",
+    "limitReached": "Hit a usage limit. It may go on by itself at the reset.",
+    "limitReachedAt": "Hit a usage limit. Try again at {time}.",
+    "interrupted": "Interrupted when Cowork closed, in the middle of a step",
+    "interruptedIdle": "It was mid-turn. Continue?",
+    "turnCut": "Its turn was cut off before it finished. Send a message to continue.",
+    "failed": "Failed",
+    "failedExit": "Failed: it exited with code {code}",
+    "notBack": "Couldn’t come back",
+    "trustNotAccepted": "Failed: trust not accepted",
+    "managedSettingsRejected": "Claude Code exits when your organization’s managed settings are rejected",
+    "taskDeleted": "Its task was deleted",
+    "chatDeleted": "Its chat was deleted",
+    "archived": "Its task was archived",
+    "recordsDeleted": "Records deleted · its findings and PRs stay",
+    "trayWorking": "Working on your notes, from the tray · {time}",
+    "turnEnded": "Its turn ended before the step was done",
+    "endedEarly": "It ended before its work was done",
+    "pausesAfterAnswer": "{ask} · pauses after you answer",
+    "stopsAfterAnswer": "{ask} · stops after you answer",
+    "asks": {
+      "question": "Asks you a question",
+      "plan_review": "Its plan is ready",
+      "permission": "Asks for your permission",
+      "sign_off": "Asks for your sign-off",
+      "skill_stop": "Asks you to approve a step",
+      "reaches_people": "Asks before it reaches people",
+      "repository_add": "Asks to add a repository",
+      "kept_ask": "A request was cut off",
+      "change": "Suggests a change",
+      "other": "Waits for your answer"
+    }
+  },
+  "watch": {
+    "trustCodexHooks": "Codex doesn’t trust Cowork’s hooks yet; trust them in /hooks",
+    "asksInTerminal": "Asks show in its terminal",
+    "chatAndCost": "chat view and cost unavailable",
+    "chat": "chat view unavailable",
+    "asksInTerminalCause": "Asks show in its terminal: {cause}",
+    "causes": {
+      "managed_hooks_only": "managed settings block Cowork’s hooks",
+      "all_hooks_off": "managed settings block Cowork’s hooks",
+      "trust_declined": "its folder isn’t trusted",
+      "sidecar_restarted": "Cowork restarted while it ran",
+      "agent_view_disabled": "Claude Code’s agent view is off",
+      "no_hooks": "Cowork’s hooks don’t reach it"
+    }
+  },
+  "tools": {
+    "causes": {
+      "sideload_flags": "Started without Cowork’s sideload flags, so Cowork sees its terminal only"
+    }
+  },
+  "cost": {
+    "conversations": "{count, plural, one {# conversation} other {# conversations}}",
+    "servedBy": "served by {models}",
+    "unpriced": "{count, plural, one {# request has no price} other {# requests have no price}}",
+    "noCost": "{count, plural, one {# agent has no cost} other {# agents have no cost}}",
+    "unavailable": "cost unavailable",
+    "none": "unavailable"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# earlier attempt} other {# earlier attempts}}",
+    "name": "Attempt {number}",
+    "open": "Open",
+    "openLabel": "Open attempt {number} of {agent}, read-only",
+    "reasons": {
+      "sent_back": "Sent back with a note",
+      "no_handoff": "No hand-off",
+      "run_again": "Run again"
+    },
+    "note": "“{note}”",
+    "loadFailed": "Couldn’t load why these attempts ended."
+  },
+  "end": {
+    "title": "End {name}?",
+    "changed": "This changed since you opened it.",
+    "stopsNow": "It stops now, without writing a note. Its findings stay on this work item.",
+    "stopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes. Its findings stay on this work item.} other {It stops now, without writing a note, and its open asks close. Its findings stay on this work item.}}",
+    "stopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes. Its findings stay on this work item.",
+    "keepsGoing": "The work item keeps going. You can start a new {name} from its page. To pause it and resume it later, use Pause instead.",
+    "runsAgain": "The work item keeps going: the work item's page opens at the new {name}'s Start, and the new {name} begins when you press it. To pause it and resume it later, use Pause instead.",
+    "closesQuestion": "The question closes too, unless something else on the work item is still open.",
+    "coordinatorStopsNow": "It stops now, without writing a note.",
+    "coordinatorStopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes.} other {It stops now, without writing a note, and its open asks close.}}",
+    "coordinatorStopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes.",
+    "coordinatorKeepsGoing": "Its project’s work items keep going. You can start a new coordinator from the coordinator’s panel.",
+    "checking": "Checking what’s still open…",
+    "checkFailed": "Couldn’t check what’s still open on {name}.",
+    "asksOpen": "{count, plural, one {An ask is still open.} other {# asks are still open.}}",
+    "asksOpenList": "Open asks",
+    "midTurn": "{name} is mid-turn.",
+    "backgroundTasks": "{count, plural, one {# background task is still running.} other {# background tasks are still running.}}",
+    "wakeups": "{count, plural, one {A scheduled wakeup is still pending.} other {# scheduled wakeups are still pending.}}",
+    "confirm": "End agent",
+    "cancel": "Cancel",
+    "ending": "Ending…",
+    "keeping": "Keeping it running…",
+    "notFound": "Cowork couldn’t find {name}. It may have ended already.",
+    "failed": "Couldn’t end {name}. Try again.",
+    "keepFailed": "Couldn’t tell {name} to keep going. Try again."
+  },
+  "deleteRecords": {
+    "title": "Delete {name}’s records?",
+    "removes": "This deletes {name}’s chat view, its time and cost, and Cowork’s copy of its transcript. The work item, its findings, its notes and its PRs stay.",
+    "removesCoordinator": "This deletes {name}’s chat view, its time and cost, and Cowork’s copy of its transcript. Its notes and its project’s work items stay.",
+    "onlyStopped": "Only a paused, stopped or ended agent’s records can be deleted. A running agent asks you to pause or stop it first.",
+    "confirm": "Delete records",
+    "deleting": "Deleting…",
+    "running": "{name} is running. Pause or stop it first, then delete its records.",
+    "notFound": "Cowork couldn’t find {name}.",
+    "failed": "Couldn’t delete {name}’s records. Try again.",
+    "cleanupFailed": "Cowork deleted {name}’s records but couldn’t finish removing their copies. Try again.",
+    "tryAgain": "Try again",
+    "dismiss": "Dismiss"
+  },
+  "chat": {
+    "recordsDeleted": "{name}’s records were deleted, so it can’t continue. Start a new agent."
+  },
+  "stopAll": {
+    "action": "Pause all",
+    "title": "Pause all agents?",
+    "body": "Each working agent, the coordinator included, writes a note on where it is, then pauses. Idle agents stop as they are. Open sign-offs stay in the Inbox. Resuming any agent brings the coordinator back first.",
+    "stopNowCaption": "Stops every agent right away, without the notes. An agent that is already pausing finishes its note.",
+    "failed": "Cowork couldn’t pause the agents. Try again.",
+    "stopFailed": "Cowork couldn’t stop the agents. Try again."
+  },
+  "views": {
+    "label": "Agent views",
+    "open": "Open",
+    "ended": "Ended",
+    "all": "All",
+    "none": {
+      "open": "No open agents.",
+      "ended": "No ended agents.",
+      "all": "No agents."
+    }
+  },
+  "display": {
+    "label": "Display options",
+    "labelCostOn": "Display options: Show cost is on"
+  },
+  "total": {
+    "today": "Today {cost} and {time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} stopped {time}",
+    "paused": "{agent} paused {time}",
+    "coordinatorStopped": "The coordinator stopped {time}",
+    "coordinatorPaused": "The coordinator paused {time}",
+    "interrupted": "{agent} was interrupted {time}",
+    "ended": "{agent} ended {time}",
+    "writtenBy": "Written by {writer}",
+    "outside": "Edited outside Cowork",
+    "byYou": "Edited by you",
+    "version": "Version {version}",
+    "changed": "Changed since then",
+    "noNote": "No note",
+    "edit": "Edit",
+    "editLabel": "Edit {agent} note",
+    "close": "Close notes",
+    "save": "Save note",
+    "cancel": "Cancel",
+    "where": "Where it is",
+    "next": "Next",
+    "open": "Open",
+    "note": "Note",
+    "startLine": "Start line",
+    "staged": "Edits will be saved on resume.",
+    "details": "Details",
+    "resumePair": "Resume with the coordinator",
+    "start": "Start",
+    "startAgent": "Start new agent",
+    "stale": "The note or agent changed. Review the latest version before continuing.",
+    "unavailable": "Couldn’t resume this agent.",
+    "wrongWriter": "This page’s writer can no longer receive these notes.",
+    "held": {
+      "unsent_text": "Nothing was sent to {agent}. Its Terminal holds text that wasn’t sent. Send it or delete it there, then try again.",
+      "terminal_busy": "Nothing was sent to {agent}. Its Terminal can’t take input now. Check what it shows, then try again.",
+      "prompt_unknown": "Nothing was sent to {agent}. Cowork can’t tell if its prompt is empty. Type “continue” in its Terminal to resume it."
+    },
+    "replacement": "The transcript is gone. Start a new agent on this work item and step.",
+    "endedTranscriptGone": "{agent}’s transcript is gone, so it can’t reopen.",
+    "loading": "Reading the resume note…"
+  },
+  "add": {
+    "label": "Start an agent on {title}",
+    "title": "Start an agent on this work item",
+    "next": "Start {agent}",
+    "after": "After {agent}’s sign-off",
+    "afterTicket": "After the Linear ticket",
+    "afterHandoff": "After {agent}’s hand-off",
+    "starting": "Starting…",
+    "checking": "Checking…",
+    "checkFailed": "Couldn’t check",
+    "again": "Run {agent} again",
+    "replaces": "Replaces {agent}’s row",
+    "reconnecting": "{agent} starts once Cowork reconnects. Try again then.",
+    "endAndRunAgain": "End and run again"
+  },
+  "terminalImage": {
+    "pathRefused": "The image was saved, but its folder’s path holds a character that can’t be typed, so it wasn’t added."
+  }
+}

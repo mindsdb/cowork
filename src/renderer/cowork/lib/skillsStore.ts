@@ -17,9 +17,11 @@ import { useSyncExternalStore } from 'react';
 
 import {
   fetchSkills, saveSkill, deleteSkill, setSkillSharing, setSkillAccess, setSkillEnabledForMe,
+  adaptSkill, resetSkill, keepMySkill,
 } from '../api';
 import i18n from '../../lib/i18n';
 import type { SkillAccessPayload, SkillAlwaysOnPayload } from './sharingContract';
+import type { SkillAdaptForm, SkillAdaptationState } from './skillAdaptContract';
 
 /** An attribution actor. Hosted Cowork sends `{ userId, email }`; older
  *  loopback servers may send a bare string or a snake-cased id. */
@@ -32,6 +34,10 @@ export type SkillAttribution = {
   lastModifiedBy?: SkillAttributionActor | null;
   lastModifiedAt?: string | null;
 };
+
+/** Factory skill metadata as stored. An omitted mutation field leaves it alone,
+ *  null restores inheritance and an empty string clears the declaration. */
+type FactorySkillFields = { factoryAgents?: string | null; factoryRequires?: string | null; factorySteps?: string | null };
 
 /** Server verdicts on one skill. A missing key is not a grant: hosted Cowork
  *  refuses the mutation, desktop keeps its historical local-owner behaviour
@@ -49,7 +55,7 @@ export type SkillCapabilities = {
 /** One catalogue entry as the API serializes it. Everything but `label` is
  *  optional because desktop still talks to servers that predate shared
  *  resources, and the index signature keeps pass-through fields readable. */
-export type CoworkSkill = {
+export type CoworkSkill = FactorySkillFields & {
   id?: string;
   label: string;
   name?: string;
@@ -58,6 +64,8 @@ export type CoworkSkill = {
   declarative?: string;
   enabled?: boolean;
   isBuiltin?: boolean;
+  /** Present for instruction sets reserved for Factory agents. */
+  factoryOnly?: boolean;
   /**
    * True for a skill its creator shares with everyone. With a change
    * capability false it is someone else's skill and the page says so beside
@@ -79,8 +87,44 @@ export type CoworkSkill = {
   /** Whether the caller may change the skill (sharing in MindsHub mode). */
   canEdit?: boolean;
   owner?: { id: string | null; email: string | null };
+  /** Present on a Factory built-in the caller can adapt: an unedited seeded
+   *  copy on the desktop. Absent otherwise. */
+  canAdapt?: true;
+  /** Present on the caller's own version of a Factory built-in. */
+  adaptation?: SkillAdaptation;
   [key: string]: unknown;
 };
+
+/* Derived from the runtime lists in skillAdaptContract, which the contract
+   test checks against cowork-server. */
+export type { SkillAdaptForm, SkillAdaptationState };
+
+export interface SkillAdaptation {
+  form: SkillAdaptForm;
+  state: SkillAdaptationState;
+  /** The built-in's version the caller's started from; null when not kept. */
+  adaptedFrom: string | null;
+  /** The built-in's version now. */
+  current: string;
+}
+
+/** POST /skills/{label}/adapt's body. */
+export interface SkillAdaptRequest extends FactorySkillFields {
+  form: SkillAdaptForm;
+  declarative: string;
+  /** A team library item (`<source id>:<path of its SKILL.md>`) whose skill
+   *  the version adapts, read at its source's applied revision; absent for a
+   *  Factory built-in. */
+  teamItemId?: string;
+}
+
+/** GET /skills/{label}/update's answer: a unified diff of the built-in since
+ *  the caller's copy started, null when that earlier version isn't kept, and
+ *  the built-in's text now. */
+export interface SkillUpdate {
+  diff: string | null;
+  current: string;
+}
 
 /** A skill's `access`: everyone in the org, teams, people in the org
  *  (MindsHub user ids), and whether it's part of every task for everyone it
@@ -110,7 +154,7 @@ export type SkillsReloadResult =
   | { ok: true; skills: CoworkSkill[] }
   | { ok: false; skills: CoworkSkill[]; error: unknown };
 
-export type SkillSavePayload = {
+export type SkillSavePayload = FactorySkillFields & {
   label: string;
   name?: string;
   description?: string;
@@ -180,7 +224,7 @@ export async function reloadSkills({ afterCurrent = false }: ReloadSkillsOptions
       }
       _skills = data.skills;
       _canShare = data.canShare === true;
-      _skillNames = new Set(_skills.map((s) => s.label).filter(Boolean));
+      _skillNames = new Set(_skills.filter((s) => s.factoryOnly !== true).map((s) => s.label).filter(Boolean));
       _catalogueStatus = 'loaded';
       return { ok: true, skills: _skills };
     } catch (error) {
@@ -237,7 +281,7 @@ export function useSkills(): {
 }
 
 /**
- * React hook: stable Set of known skill label strings, rebuilt once per reload.
+ * React hook: stable Set of chat skill labels, rebuilt once per reload.
  * Prefer this over useSkills() when you only need label membership (e.g. for
  * mention highlighting) — all consumers share one Set instead of each building
  * their own inside a useMemo.
@@ -329,4 +373,31 @@ export async function deleteSkillAndSync(label: string): Promise<{ ok: true }> {
   const res = await deleteSkill(label);
   await reloadSkills({ afterCurrent: true });
   return res;
+}
+
+/** Make the caller's own version of a Factory built-in under its name, then
+ *  refresh the shared list so every surface (the Skills page, Factory's
+ *  "Your copies" and the "/" menu) shows theirs. Re-throws, so the editor can
+ *  show a refusal. */
+export async function adaptSkillAndSync(label: string, body: SkillAdaptRequest): Promise<CoworkSkill> {
+  const saved = await adaptSkill(label, body);
+  await reloadSkills({ afterCurrent: true });
+  return saved;
+}
+
+/** Drop the caller's adapted skill and bring the built-in back, then refresh
+ *  the shared list. Re-throws on failure. */
+export async function resetSkillAndSync(label: string): Promise<CoworkSkill> {
+  const restored = await resetSkill(label);
+  await reloadSkills({ afterCurrent: true });
+  return restored;
+}
+
+/** Keep the caller's adapted skill as it is after the built-in changed ("Keep
+ *  mine", "Got it"), then refresh the shared list so its state follows.
+ *  Re-throws on failure. */
+export async function keepMySkillAndSync(label: string): Promise<CoworkSkill> {
+  const kept = await keepMySkill(label);
+  await reloadSkills({ afterCurrent: true });
+  return kept;
 }

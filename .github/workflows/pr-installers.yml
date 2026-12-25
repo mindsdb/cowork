@@ -76,12 +76,12 @@ jobs:
       # environment; leaving it to the default splits them and login can never
       # succeed.
       minds_api_url: https://api.staging.mindshub.ai
-      # Kept for machines already carrying a GIT install of cowork-server (the
-      # updater is source-aware). Fresh installs follow the PyPI rc stream that
-      # build_kind implies.
-      server_ref: staging
-      anton_ref: staging
-      server_channel: pypi
+      # Factory's desktop needs Factory's sidecar and Anton: a PR onto factory-m0,
+      # and factory-m0's own PR onto staging, take cowork-server's and anton's
+      # factory-m0 from git.
+      server_ref: ${{ (github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0') && 'factory-m0' || 'staging' }}
+      anton_ref: ${{ (github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0') && 'factory-m0' || 'staging' }}
+      server_channel: ${{ (github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0') && 'git' || 'pypi' }}
       macos: ${{ needs.gate.outputs.macos == 'true' }}
       windows: ${{ needs.gate.outputs.windows_signing_sha == github.sha }}
       # Stated rather than left to default:true — an omitted platform input

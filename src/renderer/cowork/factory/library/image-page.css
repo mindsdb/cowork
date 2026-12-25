@@ -1,0 +1,40 @@
+/* An image's own page (ImagePage): the Library page's title row
+   (library-page.css), a muted line with the image's folder and its date, then
+   the image. Every left edge sits on the page's 22px gutter, and the image
+   takes the width a page's text has with no outline: 22px before it and 40px
+   after it. */
+
+.library-image-page__meta {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  padding: 0 22px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.library-image-page__folder {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-image-page__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 40px 22px 22px;
+}
+.library-image-page__body > p {
+  margin: 0;
+}
+/* The lines about the page, above the image. They take no room while there
+   are none. */
+.library-image-page__lines {
+  display: grid;
+  gap: 8px;
+}
+.library-image-page__lines:not(:empty) + * {
+  margin-top: 12px;
+}

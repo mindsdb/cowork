@@ -1,0 +1,1 @@
+A Stop batch gains `ending_agents`: the closed work items' agents whose end is due. The end route takes `close` with the work item and the launch, ends the agent with reason `work_item_closed`, and refuses with `close_end_not_due` when that close owes the launch no end now.

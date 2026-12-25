@@ -1,0 +1,1 @@
+Each Agents row carries `latest_page`, the Library page the agent most recently saved. Stop wraps up an Anton agent that Factory started, with its resume card, where it refused with 422 `wrap_up_unsupported`.

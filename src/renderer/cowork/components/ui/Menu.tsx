@@ -45,8 +45,18 @@
 // (Base UI Group + GroupLabel — announced by screen readers, skipped by
 // arrow-key navigation). Used for identity headers like the user menu's
 // email/org block.
+//
+// Rows an item can't draw go in as children, in place of `items`:
+//   <Menu trigger={<button>Agents</button>} aria-labelledby={heading}>
+//     <div id={heading}>Who runs it</div>
+//     <MenuRadioGroup value={value} onValueChange={pick}>
+//       <MenuRadioItem value="a" closeOnClick>…</MenuRadioItem>
+//     </MenuRadioGroup>
+//   </Menu>
+// MenuRadioGroup, MenuRadioItem and MenuPlainItem carry the menu's roles and
+// keyboard behavior and no look; the caller draws them.
 
-import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { ChevronRight } from 'lucide-react';
@@ -98,6 +108,11 @@ const itemVariants = cva(
     defaultVariants: { danger: false },
   },
 );
+
+/* Rows for a menu's children: Base UI's own, with no look. */
+export const MenuRadioGroup = BaseMenu.RadioGroup;
+export const MenuRadioItem = BaseMenu.RadioItem;
+export const MenuPlainItem = BaseMenu.Item;
 
 // Chevron for submenu triggers. Lucide directly so the primitive stays
 // free of any app-icon dependency.
@@ -237,21 +252,38 @@ function renderItems(items: MenuItems, z: number, onActivate?: () => void, ancho
   });
 }
 
+type MenuAnchor = DOMRect | { getBoundingClientRect(): DOMRect };
+
 export interface MenuProps {
   trigger?: ReactElement;
   items?: MenuItems;
+  /** Rows drawn by the caller, in place of `items`. */
+  children?: ReactNode;
   open?: boolean;
-  /** A rect, an element, or a virtual element: anything with getBoundingClientRect. */
-  anchor?: DOMRect | { getBoundingClientRect(): DOMRect } | null;
+  /** A rect, an element, or a virtual element: anything with getBoundingClientRect.
+   * Also a ref to an element, or a function that finds one when the menu opens. */
+  anchor?: MenuAnchor | RefObject<Element | null> | (() => Element | null) | null;
   onClose?: () => void;
   zIndex?: number;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
   sideOffset?: number;
-  width?: number;
+  /** The gap kept from the window's edges, in px (Base UI's default: 5). */
+  collisionPadding?: BaseMenu.Positioner.Props['collisionPadding'];
+  /** Where the popup goes when it doesn't fit (Base UI's default: flip, then shift). */
+  collisionAvoidance?: BaseMenu.Positioner.Props['collisionAvoidance'];
+  /** Min width in px; 'anchor' makes the popup exactly as wide as its anchor, or its trigger without one. */
+  width?: number | 'anchor';
+  popupClassName?: string;
   ariaLabel?: string;
+  /** The id of a heading inside the menu that names it, over the trigger's name. */
+  'aria-labelledby'?: string;
   tooltip?: ReactNode;
+  /** Whether an open menu fills its trigger. `false` leaves the open look to the trigger's own. */
+  openTriggerFill?: boolean;
   onOpenChange?: (open: boolean, details?: OpenChangeDetails) => void;
+  /** Where focus goes when the menu closes (Base UI's Menu.Popup finalFocus). */
+  finalFocus?: BaseMenu.Popup.Props['finalFocus'];
 }
 
 export function Menu({
@@ -262,21 +294,32 @@ export function Menu({
   // element to position against. Used with `open` + `onClose`.
   anchor,
   items = [],
+  children,
   // Positioning — Base UI handles collision flipping/shifting itself.
   side = 'bottom',
   align = 'end',
   sideOffset = 6,
-  // Min width of the popup (px). Items can still push it wider.
+  collisionPadding,
+  collisionAvoidance,
+  // Min width of the popup (px). Items can still push it wider. 'anchor'
+  // makes the popup exactly as wide as its anchor, and long labels truncate.
   width = 200,
+  popupClassName,
   // z-index of the positioner. Default sits above default-layer modals
   // (Modal.tsx `default` layer is 80) so a kebab inside a modal stacks
   // over the modal chrome. Bump for menus inside system-layer modals.
   zIndex = 95,
   ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   // Trigger mode: a hover/focus hint for the trigger. The Tooltip wraps
   // Base UI's Menu.Trigger (not the trigger element) so the two triggers
   // compose onto one element instead of competing for its ref.
   tooltip,
+  openTriggerFill = true,
+  // Base UI's Menu.Popup finalFocus: where focus goes when the menu closes.
+  // Without it Base UI returns focus to the last tabbable element it saw
+  // focused, which skips a row with tabIndex -1 that opened the menu.
+  finalFocus,
   // Controlled open state. Pass for anchored mode (the call site owns
   // the trigger); omit for the common uncontrolled trigger case.
   open,
@@ -295,14 +338,19 @@ export function Menu({
   // Base UI (the ArtifactViewer kebab).
   const anchoredMode = controlled && !trigger;
   // Trigger mode keeps its own open state, so a close from outside (focus
-  // moving into the artifact preview's iframe) can land.
+  // moving into the artifact preview's iframe) can land. It still reports
+  // each change to onOpenChange.
   const [menuOpen, setMenuOpen] = useState(false);
+  const changeMenuOpen = (next: boolean, details?: OpenChangeDetails) => {
+    setMenuOpen(next);
+    onOpenChange?.(next, details);
+  };
   useCloseOnFrameFocus(controlled ? !!open && !anchoredMode : menuOpen, () => {
     if (controlled) {
       onOpenChange?.(false, { reason: 'frame-focus' });
       onClose?.();
     } else {
-      setMenuOpen(false);
+      changeMenuOpen(false, { reason: 'frame-focus' });
     }
   });
 
@@ -319,14 +367,14 @@ export function Menu({
           if (!next && !anchoredMode) onClose?.();
         },
       }
-    : { open: menuOpen, onOpenChange: (next: boolean) => setMenuOpen(next) };
+    : { open: menuOpen, onOpenChange: changeMenuOpen };
 
   // Normalise the anchor into a virtual element Base UI/Floating UI
   // accepts. A raw DOMRect has no `getBoundingClientRect`, so wrap it;
-  // an element or existing virtual element passes through untouched.
+  // an element, a virtual element, a ref or a function passes through untouched.
   const anchorEl = useMemo(() => {
     if (!anchor) return undefined;
-    if ('getBoundingClientRect' in anchor) return anchor;
+    if (typeof anchor === 'function' || 'current' in anchor || 'getBoundingClientRect' in anchor) return anchor;
     return { getBoundingClientRect: () => anchor };
   }, [anchor]);
 
@@ -355,7 +403,7 @@ export function Menu({
               // !important beats the trigger's own inline background,
               // which an onMouseOut handler would otherwise reset the
               // moment the pointer leaves to travel into the menu.
-              className="data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink"
+              className={openTriggerFill ? 'data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink' : undefined}
               render={trigger}
             />
           </Tooltip>
@@ -365,15 +413,23 @@ export function Menu({
             side={side}
             align={align}
             sideOffset={sideOffset}
+            collisionPadding={collisionPadding}
+            collisionAvoidance={collisionAvoidance}
             anchor={anchorEl}
             style={{ zIndex }}
           >
             <BaseMenu.Popup
-              className={MENU_POPUP_CLASSES}
+              className={cn(MENU_POPUP_CLASSES, popupClassName)}
+              finalFocus={finalFocus}
               aria-label={ariaLabel}
-              style={{ '--cw-menu-w': `${width}px` }}
+              // Only when set: an undefined one would drop the trigger's id,
+              // which names the menu by default.
+              {...(ariaLabelledBy && { 'aria-labelledby': ariaLabelledBy })}
+              style={width === 'anchor'
+                ? { '--cw-menu-w': 'var(--anchor-width)', maxWidth: 'var(--anchor-width)' }
+                : { '--cw-menu-w': `${width}px` }}
             >
-              {renderItems(items, zIndex, anchoredMode ? onClose : undefined, anchoredMode)}
+              {children ?? renderItems(items, zIndex, anchoredMode ? onClose : undefined, anchoredMode)}
             </BaseMenu.Popup>
           </BaseMenu.Positioner>
         </BaseMenu.Portal>

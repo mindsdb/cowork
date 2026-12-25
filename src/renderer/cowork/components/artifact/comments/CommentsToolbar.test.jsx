@@ -32,7 +32,7 @@ describe('CommentsToolbar', () => {
     expect(onChangeMode).not.toHaveBeenCalled();
   });
 
-  it('has no hide, show, close or inbox controls', () => {
+  it('has no hide, show, close or panel controls', () => {
     render(<CommentsToolbar mode={false} onChangeMode={vi.fn()} />);
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });

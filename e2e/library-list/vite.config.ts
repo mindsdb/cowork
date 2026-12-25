@@ -1,0 +1,17 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+
+export default defineConfig({
+  root: __dirname,
+  plugins: [react()],
+  // Standalone fixture: supply the renderer's compile-time switches.
+  define: { __PLATFORM_UI__: 'true', __WEB_BUILD__: 'false' },
+  cacheDir: path.resolve(__dirname, '../../node_modules/.vite', path.basename(__dirname)),
+  server: { host: '127.0.0.1', port: 5370, strictPort: true, fs: { allow: [path.resolve(__dirname, '../..')] } },
+  resolve: { alias: { '@shared': path.resolve(__dirname, '../../src/shared') } },
+  /* The suite runs on a production build, as the packaged app draws the
+     list, so its timings and its tasks over 50 ms read as a person's would. */
+  build: { outDir: path.resolve(__dirname, '../../node_modules/.cache/library-list'), emptyOutDir: true },
+  preview: { host: '127.0.0.1', port: 5370, strictPort: true },
+});

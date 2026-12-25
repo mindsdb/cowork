@@ -208,7 +208,8 @@ export function findUv(): string | null {
 }
 
 /** Resolve a command on the augmented PATH. Returns the first resolved
- *  location (null when absent) so callers can log WHICH binary a machine
+ *  location (null when absent, and when the lookup itself fails, which
+ *  lookUpOnPath tells apart) so callers can log WHICH binary a machine
  *  uses — e.g. a preinstalled uv from winget/scoop/pip living outside the
  *  dirs findUv probes.
  *
@@ -219,21 +220,45 @@ export function findUv(): string | null {
  *  silently reporting git/uv/cowork-server as missing and aborting
  *  first-run on a machine that actually has them on PATH. A shell builtin
  *  can't ENOENT that way. */
-export function findOnPath(cmd: string): Promise<string | null> {
+export async function findOnPath(cmd: string): Promise<string | null> {
+  const found = await lookUpOnPath(cmd);
+  return found.kind === 'found' ? found.path : null;
+}
+
+/* What one PATH lookup found. `not_found`: the lookup ran and the command
+   isn't on PATH. `failed`: the lookup itself didn't run to an answer, such as
+   a spawn error (EAGAIN, EMFILE) or a signal, so whether the command is there
+   is unknown. */
+export type PathLookup =
+  | { kind: 'found'; path: string }
+  | { kind: 'not_found' }
+  | { kind: 'failed' };
+
+/* What a finished `command -v` or `where` run says. The lookup exits non-zero
+   when the command isn't there, and execFile then hands back an error whose
+   `code` is that exit status, a number. Any other error never ran the lookup
+   to its end: a spawn error carries an errno name such as 'EAGAIN' as its
+   `code`, and a killed run carries a null `code`. */
+export function pathLookupFromRun(err: unknown, stdout: string): PathLookup {
+  if (err) {
+    return typeof (err as { code?: unknown }).code === 'number' ? { kind: 'not_found' } : { kind: 'failed' };
+  }
+  const first = String(stdout).split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+  return first ? { kind: 'found', path: first } : { kind: 'not_found' };
+}
+
+/** findOnPath's lookup, telling "not on PATH" apart from "the lookup failed". */
+export function lookUpOnPath(cmd: string): Promise<PathLookup> {
   return new Promise((resolve) => {
     const env = { ...process.env, PATH: getEnvPath() };
-    const resolveFirst = (err: unknown, stdout: string) => {
-      if (err) { resolve(null); return; }
-      const first = String(stdout).split(/\r?\n/).map((l) => l.trim()).find(Boolean);
-      resolve(first ?? null);
-    };
+    const resolveRun = (err: unknown, stdout: string) => resolve(pathLookupFromRun(err, stdout));
     if (process.platform === 'win32') {
-      execFile('where', [cmd], { env }, resolveFirst);
+      execFile('where', [cmd], { env }, resolveRun);
       return;
     }
     // `--` becomes $0, cmd becomes $1 — avoids interpolating cmd into the
     // shell script string, regardless of what it contains.
-    execFile('/bin/sh', ['-c', 'command -v "$1"', '--', cmd], { env }, resolveFirst);
+    execFile('/bin/sh', ['-c', 'command -v "$1"', '--', cmd], { env }, resolveRun);
   });
 }
 

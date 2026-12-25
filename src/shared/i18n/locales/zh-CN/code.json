@@ -408,6 +408,7 @@
     "runsOnAnyComputer": "可在任意电脑上运行"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} 无法创建拉取请求。请确认其 GitHub 令牌具有拉取请求的写入权限，然后在“连接应用和数据”中更新令牌。",
     "title": "连接器",
     "usedByRepository": " · 已被仓库使用",
     "reconnect": "重新连接",
@@ -418,6 +419,16 @@
   "projectConnections": {
     "backToSettings": "返回项目设置",
     "backToTask": "返回任务"
+  },
+  "projectMerge": {
+    "saveRemovalsFirst": "请先保存删除操作，再添加其他文件夹或代码仓库。",
+    "repositories": "代码仓库",
+    "addResources": "添加文件夹或代码仓库",
+    "noFolder": "未选择文件夹",
+    "remove": "移除代码配置",
+    "removeFailed": "无法移除 Code 设置。",
+    "removeDescription": "这会清除代码仓库和代码设置。项目、聊天和文件夹将保留。请先移除此项目中的代码任务。",
+    "notice": "{count, plural, other {# 个代码项目已加入你的项目列表}}"
   },
   "projectActions": {
     "settings": "项目设置",
@@ -604,8 +615,10 @@
     "kind": {
       "instructions": "指令",
       "workflow": "工作流",
-      "skill": "技能"
+      "skill": "技能",
+      "standard": "规范"
     },
+    "factoryOnly": "只有 Factory 智能体会加载它。",
     "unversioned": "无版本",
     "cancel": "取消",
     "close": "关闭",
@@ -615,7 +628,7 @@
     "updateAvailable": "有可用更新",
     "addSource": {
       "title": "添加团队来源",
-      "subtitle": "连接包含技能、指令或工作流的 Git 仓库。",
+      "subtitle": "连接包含技能、规范、指令或工作流的 Git 仓库。",
       "repositoryLabel": "仓库或文件夹",
       "choose": "选择",
       "nameLabel": "名称",
@@ -631,6 +644,7 @@
     "projects": {
       "title": "选择项目",
       "subtitle": "让所选代码项目中的任务可以使用此内容。",
+      "instructionsSubtitle": "让所选代码项目中的任务可以使用此内容。这些项目中的所有 Factory 智能体也会加载它。",
       "folders": "{count, plural, other {# 个文件夹}}",
       "empty": "请先创建代码项目，再分配团队技能。"
     },
@@ -646,7 +660,7 @@
     },
     "view": {
       "title": "技能",
-      "subtitle": "你的工作流和团队的工程规范，随时可用于代码任务。",
+      "subtitle": "你的工作流和团队的技能，随时可用于代码任务。",
       "addPersonal": "添加个人技能",
       "searchPlaceholder": "搜索技能",
       "noMatch": "没有与搜索匹配的技能。",
@@ -1265,7 +1279,8 @@
       "medium": "中",
       "high": "高",
       "xhigh": "超高",
-      "max": "最高"
+      "max": "最高",
+      "ultra": "极致"
     },
     "levelEffort": "推理强度：{level}",
     "projectDefault": "项目默认",
@@ -1342,6 +1357,7 @@
   },
   "api": {
     "serviceStartFailed": "无法启动本地代码模式服务。",
+    "serviceStopped": "你已停止本地后端。在“设置 › 后端”中点击“启动后端”即可重新启动。",
     "requestFailed": "编程请求失败（{status}）",
     "outdatedBackend": "此桌面版本连接的后端版本较旧，不支持代码模式。请使用匹配的 cowork-server 版本重启应用。"
   },
@@ -1650,6 +1666,7 @@
     },
     "grant": {
       "files": "允许后将写入这些文件：",
+      "filesUnnamed": "Codex 没有说明它要更改哪些文件。",
       "change": {
         "add": "创建",
         "update": "编辑",

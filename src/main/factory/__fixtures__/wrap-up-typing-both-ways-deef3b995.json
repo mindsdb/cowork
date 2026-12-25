@@ -1,0 +1,135 @@
+{
+ "commit": "deef3b995948200989c9f5a6f6cff949d9368514",
+ "outcomes": [
+  {
+   "cell": "restored tab, no turn since: no turn on either side, same conversation, idle",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "tab with a turn: the same turn, idle",
+   "typed": true,
+   "key": false,
+   "receipts": [
+    "authorized",
+    "dispatched"
+   ]
+  },
+  {
+   "cell": "no turn in the command, and the row has one since",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "a turn in the command, and the row has none",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "no turn on either side, another conversation",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "no turn on either side, and neither names a conversation",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "no turn on either side, busy",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "no turn on either side, a dialog open",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "no turn on either side, a turn starts after the grant",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "the same turn, busy",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "the same turn, a dialog open",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "another turn, idle",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "the agent list holds no row",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "the same turn, idle, no terminal",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "Stop now: no turn on either side, busy",
+   "typed": false,
+   "key": false,
+   "receipts": [
+    "unconfirmed"
+   ]
+  },
+  {
+   "cell": "Stop now: the same turn, busy",
+   "typed": false,
+   "key": true,
+   "receipts": [
+    "authorized",
+    "dispatched"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+A flow's last agent's hand-off (`handoff.kind` `final`) now closes as it opens, withdrawn with the reason `Work done`, so it never waits in Needs you, and the work item's step moves to the agent's last step.

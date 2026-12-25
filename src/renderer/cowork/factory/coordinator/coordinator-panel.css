@@ -1,0 +1,63 @@
+/* The picks in the coordinator's composer: Cowork's own .meta-pill
+   (globals.css), in a row that wraps before a pick shortens. */
+.factory-coordinator-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.factory-coordinator-picks > * {
+  flex: none;
+  max-width: 100%;
+}
+
+/* The footer is the query container for its composer's row in a narrow pane. */
+.factory-coordinator-foot {
+  container: factory-coordinator-foot / inline-size;
+}
+
+/* A pane too narrow for the picks beside the button gives the picks a line of
+   their own, over + and the button, so no pick is cut. Start the coordinator
+   is wider than Send, so its row breaks at a wider pane. */
+@container factory-coordinator-foot (max-width: 440px) {
+  .factory-coordinator-foot .composer-toolbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .factory-coordinator-foot .factory-coordinator-picks {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@container factory-coordinator-foot (max-width: 600px) {
+  .factory-coordinator-foot[data-start] .composer-toolbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .factory-coordinator-foot[data-start] .factory-coordinator-picks {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* The coordinator's words keep to 620px and your own messages to 520px, as
+   D-CoordRunning-v2 and R6-Coordinator-Wide-v2 cap them, so their lines wrap
+   where the boards' do. Steps, their output and the "Started" lines keep the
+   column's width, and an agent's own Chat keeps its widths. */
+.factory-coordinator-messages .factory-coordinator-reply,
+.factory-coordinator-messages .factory-chat__reply {
+  max-width: min(620px, 94%);
+}
+
+.factory-coordinator-messages .user-turn-inner {
+  max-width: min(520px, 78%);
+}

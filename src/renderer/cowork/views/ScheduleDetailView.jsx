@@ -152,7 +152,7 @@ export default function ScheduleDetailView({
       <div className="scroll-clean flex-1 flex items-center justify-center">
         <div className="font-[family-name:var(--font-body)] text-ink-3">
           {t('scheduleDetail.notFound')}{' '}
-          <button onClick={onBack} className="bg-transparent border-0 text-accent cursor-pointer">{t('scheduleDetail.backToList')}</button>
+          <Button variant="link" onClick={onBack}>{t('scheduleDetail.backToList')}</Button>
         </div>
       </div>
     );

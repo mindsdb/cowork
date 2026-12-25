@@ -1,0 +1,300 @@
+/* The tray's marks on the page. Electron paints the named highlights; the
+   classes stand in where the CSS Custom Highlight API is missing. */
+::highlight(library-tray) { background-color: color-mix(in srgb, var(--warning) 20%, transparent); }
+::highlight(library-tray-pending) { background-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.library-reader .library-tray { background: color-mix(in srgb, var(--warning) 12%, transparent); border-radius: 3px; }
+.library-reader .library-tray-pending { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 3px; }
+
+.library-reader[data-reader-tray] { position: relative; }
+
+/* Each mark's note number, an amber superscript at the mark's end, in a
+   layer beside the page's text that a selection never copies. The number
+   takes no room in the line, so it rises out of the way of the lowercase
+   letters and punctuation after the mark. paintMarkNumbers places the
+   number's box at the top of the line's glyph box and names its lift into
+   the line's leading in --library-tray-lift: the 0.17em puts the digits'
+   tops at the glyph box's top, and the lift raises them to 0.75px below
+   the line above, whatever the text's size and line height. A heading's
+   tight leading leaves the digits lower, over the tops of its capitals. */
+.library-tray-mark-numbers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.library-tray-mark-number {
+  position: absolute;
+  transform: translate(1px, calc(-0.17em - var(--library-tray-lift, 0px)));
+  color: var(--warning-text);
+  font: 600 10px/1 var(--font-body, inherit);
+  white-space: nowrap;
+}
+/* A sent passage's tray number, as E-Reader-Replies draws `mark.snt sup`:
+   in the accent of the passage's dashed underline, 2px after the
+   passage's end. It sits in the numbers' layer, outside the text, so the
+   underline never runs under it. */
+.library-tray-mark-number[data-sent] {
+  transform: translate(2px, calc(-0.17em - var(--library-tray-lift, 0px)));
+  color: var(--accent);
+}
+.library-reader[data-reader-tray]:focus { outline: none; }
+.library-reader[data-reader-tray]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -2px; }
+
+.library-tray-toolbar {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* The line between the formats and the page's own actions. */
+.library-tray-toolbar__line { flex: none; width: 1px; height: 18px; margin: 0 3px; background: var(--line-2); }
+
+/* Why an action on the selection made nothing, on a line of its own. */
+.library-tray-toolbar__alert { flex-basis: 100%; margin: 2px 6px 4px; color: var(--danger); font: 500 12px var(--font-body, inherit); }
+
+.library-tray-note {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  width: 380px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+.library-tray-note__quote {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink-2);
+  font: 12px var(--font-body, inherit);
+  overflow-wrap: anywhere;
+}
+.library-tray-note textarea {
+  min-width: 0;
+  min-height: 64px;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px var(--font-body, inherit);
+}
+.library-tray-note__error { margin: 0; color: var(--danger); font: 500 12px var(--font-body, inherit); }
+.library-tray-note__actions { display: flex; justify-content: flex-end; }
+
+/* The Comments and notes card's tray: the notes' heading with Send at its
+   end, the notes, the footer, and Sent folded under them. */
+.library-tray { display: grid; gap: 8px; min-width: 0; }
+.library-tray-head { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; }
+.library-tray-head__title { flex: 1; min-width: 0; margin: 0; color: var(--ink-3); font: 600 11.5px var(--font-body, inherit); }
+.library-tray-head__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-tray-count { color: var(--ink-4); font-variant-numeric: tabular-nums; }
+
+.library-tray-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.library-tray-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font: 600 11px var(--font-body, inherit);
+}
+.library-tray-row[data-held] .library-tray-number { background: var(--surface-3); color: var(--ink-3); }
+/* A normal line height keeps a note's row as tall as its text needs. */
+.library-tray-actions { display: flex; gap: 12px; line-height: normal; }
+
+.library-tray-footer {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.library-tray-sent {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+/* A returned or taken-back send's row, in the boards' amber attention
+   border (E-Sends-Back's .sdi.att, rgba(251,191,36,0.35) on the dark
+   theme's amber). */
+.library-tray-sent[data-attention] { border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
+
+::highlight(library-tray-sent-passage) { text-decoration: underline dashed var(--accent); }
+.library-reader .library-tray-sent-passage { text-decoration: underline dashed var(--accent); }
+
+.library-reader-thread-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, clamp(132px, 35%, 276px));
+  column-gap: 8px;
+  padding-inline-end: 12px;
+}
+.library-reader-thread-layout > .library-reader-column { align-self: start; width: min(640px, calc(100% - 54px)); }
+.library-thread-margin { min-width: 0; padding-block-end: 24px; }
+/* The editor's overlay takes no room in its scroller, and the threads sit in
+   the space the text leaves at its end. */
+.library-editor-tray { display: contents; }
+.library-editor-threads { padding-inline-end: calc(clamp(132px, 35%, 276px) + 20px); }
+.library-editor-tray > .library-thread-margin {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 12px;
+  width: clamp(132px, 35%, 276px);
+  font-family: var(--font-body, inherit);
+}
+.library-thread-stack, .library-thread-group { display: grid; align-content: start; gap: 8px; }
+.library-thread-group { margin-block-start: 8px; }
+.library-thread-group h3 { margin: 0; font-size: 13px; color: var(--ink-2); }
+.library-send-thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.library-send-thread:focus-visible { outline: 2px solid var(--accent); }
+.library-send-thread > blockquote {
+  margin: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--accent);
+  color: var(--ink-3);
+}
+.library-thread-answer { min-width: 0; overflow-x: auto; }
+.library-thread-answer > strong { color: var(--ink); }
+
+.library-tray-options {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.library-tray-options p { margin: 0; }
+.library-tray-options details, .library-tray-options textarea {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.library-tray-options summary, .library-tray-options textarea { padding: 6px 8px; }
+.library-tray-options summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.library-tray-options summary svg { flex-shrink: 0; margin-left: auto; }
+.library-tray-recipients { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 6px; }
+.library-tray-intents { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.library-tray-option { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
+.library-tray-option > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.library-tray-option small { display: block; font-size: 12px; }
+.library-tray-options textarea { resize: vertical; color: inherit; font: inherit; }
+
+/* Marks stay outside the Markdown tree, just like tray highlights. */
+::highlight(library-thread-mark) { background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+.library-reader .library-thread-mark { background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+.library-thread-margin { container: thread-margin / inline-size; }
+.library-thread-entry {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.library-thread-entry .markdown-content,
+.library-thread-entry .markdown-content :is(p, ul, ol, blockquote) {
+  font-size: inherit;
+  line-height: inherit;
+}
+.library-thread-avatar {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--surface-3);
+}
+.library-thread-avatar[data-agent] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+}
+/* An author's entries in a row sit under one byline, 8px apart. */
+.library-thread-texts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.library-thread-byline { display: flex; align-items: baseline; gap: 0 6px; flex-wrap: wrap; }
+.library-thread-byline strong { color: var(--ink); font-size: 12px; font-weight: 600; }
+.library-thread-byline time { color: var(--ink-3); font-size: 11px; }
+.library-thread-composer { display: grid; min-width: 0; gap: 6px; }
+.library-thread-composer textarea {
+  min-width: 0;
+  min-height: 32px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  field-sizing: content;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+.library-thread-composer textarea::placeholder { color: var(--ink-3); }
+.library-thread-composer textarea:focus-visible { outline: 2px solid var(--accent); }
+.library-thread-to { display: flex; gap: 4px; align-items: center; min-width: 0; }
+/* The To label keeps its width, so a long recipient name wraps beside it
+   and never squeezes the label to one letter a line. */
+.library-thread-to > span { flex-shrink: 0; }
+/* In a narrow pane the To field must still identify the recipient. */
+.library-thread-to [role="combobox"] .truncate { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.library-thread-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.library-send-thread .btn { height: auto; min-height: 24px; max-width: 100%; white-space: normal; }
+.library-send-thread > * { min-width: 0; }
+@container thread-margin (width < 170px) {
+  .library-thread-entry { grid-template-columns: minmax(0, 1fr); }
+  .library-thread-avatar { display: none; }
+  .library-send-thread { padding: 8px; }
+  .library-thread-to { align-items: stretch; flex-direction: column; }
+}

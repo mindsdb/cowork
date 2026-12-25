@@ -1,0 +1,56 @@
+{
+  "view": {
+    "back": "Project settings",
+    "kind": "Skill",
+    "source": "{skill} · from the Skills library",
+    "readOnly": "Read only here. Edit it in Cowork's Skills library, where its versions live.",
+    "edit": "Edit in the Skills library",
+    "whatItDoes": "What it does",
+    "noInstructions": "This skill has no instructions.",
+    "loading": "Loading the skill…",
+    "notFound": "The Skills library has no skill named {skill}.",
+    "loadFailed": "Couldn't load the Skills library.",
+    "retry": "Retry",
+    "adaptNote": "Built-in. Adapt it to make your own version under the same name.",
+    "adapt": "Adapt"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Read only here. Your team edits it in the {source} repository.",
+    "teamLoadFailed": "Couldn't read {skill} from {source}."
+  },
+  "dependencies": {
+    "roleLayer": "{agent} runs {skill} ({layer}).",
+    "missing": "A required skill is missing: {name}",
+    "cycle": "A skill requires itself",
+    "missingBody": "{agent}’s skill requires {name}, and this project’s Skills library doesn’t have it. Start stays off.",
+    "cycleBody": "{chain}. Fix one of them in the Skills library, then try again.",
+    "openLibrary": "Open the Skills library",
+    "checkFailed": "Couldn’t check the skills for this launch",
+    "skill_step_invalid": "{name} has a step declaration that Factory can’t read, so {agent} would run without the skill’s own steps and stops.",
+    "skill_stop_reserved": "Factory keeps the id {parent} for its own step, so {agent} leaves out the stop that {name} declares under it.",
+    "skill_step_reserved": "{name} declares a step with the id {parent}, which Factory keeps for its own steps, so {agent} ignores the declared step.",
+    "skill_steps_unused": "{name} declares steps that {agent} doesn’t use. Only the skill that Plan, Build or Review runs can add steps.",
+    "skill_disabled": "{parent}: {name} is off in this project.",
+    "skill_depth": "{parent}: {name} is more than four steps away and won’t load.",
+    "skill_entry_budget": "The catalog entry for {name} exceeds 1,536 characters. The harness may shorten its description.",
+    "skill_catalog_budget": "The skill listing for {name} exceeds this harness’s catalog budget. The harness may shorten descriptions.",
+    "unknownWarning": "{name} has a warning that this version of Cowork can’t show. Update Cowork to see it.",
+    "pinnedFailed": "Couldn’t read the skills pinned at launch.",
+    "pinned": "Skills loaded at launch",
+    "more": "+ {count} more",
+    "shared": "shared, loaded once",
+    "tree": "{kind}: the skills it loads",
+    "replacesTeam": "{winner} · replaces team",
+    "stepsReasons": {
+      "id": "Start each step id with a lowercase letter, and use up to 48 lowercase letters, digits, hyphens or underscores.",
+      "label": "Give each step of your own a label of 1 to 80 characters, after its id and a colon.",
+      "marker": "Write each marker as (stop) or (work), at the end of the step’s label.",
+      "repeated": "Two steps have the same id.",
+      "too_long": "The declaration is longer than 2,048 characters.",
+      "too_many": "The declaration has more than 24 entries.",
+      "one_line": "Write the steps on one line, with no hidden characters.",
+      "order": "List Factory’s own steps in the order Factory runs them.",
+      "reserved": "Factory keeps one of these ids for its own steps. Give your step another id."
+    }
+  }
+}

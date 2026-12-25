@@ -5,6 +5,7 @@
     "groups": {
       "General": "General",
       "Code": "Code",
+      "Factory": "Factory",
       "App": "App",
       "System": "System"
     },
@@ -19,7 +20,15 @@
       "updates": "Updates",
       "backend": "Backend",
       "usage": "Usage",
-      "account": "Account"
+      "account": "Account",
+      "factoryNotifications": "Notifications",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Records",
+      "factoryWork": "Work",
+      "factoryProjects": "Projects",
+      "factoryHealth": "Health",
+      "factoryStandards": "Standards and learning",
+      "factoryKinds": "Kinds of work"
     }
   },
   "header": {
@@ -370,13 +379,19 @@
     "mode": {
       "title": "Memory mode",
       "subtitle": "How {agent} updates its long-term memory.",
+      "factorySubtitle": "How {agent} and Factory agents update long-term memory.",
       "ariaLabel": "Memory mode",
       "autopilot": "Autopilot",
       "autopilotHint": "{agent} updates long-term memory automatically.",
       "copilot": "Copilot",
       "copilotHint": "{agent} suggests memory updates for you to confirm.",
       "off": "Off",
-      "offHint": "Disable long-term memory updates."
+      "offHint": "Disable long-term memory updates.",
+      "factoryAutopilotHint": "Lessons and repository facts save on their own, each with its source. Rules wait for you.",
+      "factoryCopilotHint": "Every lesson, repository fact and rule waits on a card for you.",
+      "factoryOffHint": "Agents read what is saved and save nothing new.",
+      "factoryHeldAutopilotHint": "Proposed rules and lessons wait for your review.",
+      "factoryHeldCopilotHint": "Each proposed memory change waits for your review."
     },
     "episodic": {
       "title": "Episodic memory",
@@ -567,6 +582,36 @@
     "zdrSubtitle": "Off while zero data retention is on.",
     "floatingTitle": "Show widgets as floating windows",
     "floatingHelp": "Widgets from a call open in their own window on the desktop. Off shows them in the app only."
+  },
+  "factoryWork": {
+    "title": "Work",
+    "unavailable": "This version of Cowork doesn’t have branch prefix settings yet.",
+    "branches": {
+      "title": "Branches and agents",
+      "prefix": {
+        "label": "Branch prefix",
+        "description": "Each agent’s branch starts with this, then the ticket and the title.",
+        "invalid": "Git can’t use this as a branch prefix.",
+        "readFailed": "Couldn’t read the branch prefix.",
+        "retry": "Try again",
+        "saveFailed": "Couldn’t save the branch prefix. Try again.",
+        "saved": "Saved"
+      }
+    },
+    "howWorkRuns": {
+      "title": "How work runs",
+      "suggestPicks": {
+        "label": "Suggest each agent’s picks",
+        "description": "Each agent suggests the next agent’s harness, model and effort when it hands off, and its plan suggests the effort and Ultracode for the build. You can change any of them before you start."
+      },
+      "mode": {
+        "label": "Mode for new work items",
+        "description": "Manual needs you at every ask. Auto starts each next agent on its suggested picks, approves the plans of Build, Debug and Review and signs off their work, and answers a question with the option its agent suggests. It needs you for Plan’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto starts and answers only on MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks. On any sign-in, each Claude Code agent of an Auto work item starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you."
+      },
+      "readFailed": "Couldn’t read the work settings.",
+      "retry": "Try again",
+      "saveFailed": "Couldn’t save this setting. Try again."
+    }
   },
   "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."
 }

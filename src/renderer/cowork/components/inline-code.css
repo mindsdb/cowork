@@ -1,0 +1,14 @@
+/* The R12 boards' `.cmd` chip, on the theme's tokens. A chip longer than its
+   line wraps, anywhere if it must, and each piece keeps the chip's box, so a
+   long command stays inside its panel or card. */
+.inline-code-chip {
+  font: 500 11.5px ui-monospace, 'SF Mono', Menlo, monospace;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  padding: 1px 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+}

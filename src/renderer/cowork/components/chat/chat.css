@@ -18,6 +18,13 @@
           mask-repeat: no-repeat;
 }
 
+/* The box that scrolls holds what the transcript positions, such as a
+   card's screen-reader status line, so that text scrolls and clips with it.
+   Held by .chat-scroller instead, it kept its unscrolled place below the
+   chat and stretched the page around it, so the page scrolled past its
+   composer into empty space. */
+.chat-scroller__box { position: relative; }
+
 /* The end of the transcript clears the composer floating over it; see
    useDockInset for how --chat-dock-height is measured. */
 .chat-scroller__content { padding-bottom: calc(var(--chat-dock-height, 0px) + var(--chat-end-gap, 44px)); }

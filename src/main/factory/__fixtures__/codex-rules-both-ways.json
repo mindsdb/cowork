@@ -1,0 +1,1584 @@
+{
+  "codex_version": "0.175.0",
+  "launch": {
+    "worktree": "/Users/u/.cowork/worktrees/wt_1",
+    "extraDirs": [
+      "/Users/u/.cowork/worktrees/wt_2"
+    ],
+    "pathDirs": [
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      "/usr/bin",
+      "/bin"
+    ],
+    "repositories": [
+      "example-org/example-repo",
+      "Example-Org/Example-Repo"
+    ]
+  },
+  "rows": [
+    {
+      "command": [
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "push",
+        "origin",
+        "HEAD"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "push",
+        "-u",
+        "origin",
+        "HEAD"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "push",
+        "--force-with-lease",
+        "origin",
+        "feature"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "push",
+        "origin",
+        "HEAD"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        ".",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_2",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1/.git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--no-pager",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-P",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-p",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--paginate",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--no-optional-locks",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--literal-pathspecs",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--no-advice",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--bare",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--git-dir=.git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--git-dir",
+        ".git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--git-dir=/Users/u/.cowork/worktrees/wt_1/.git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--work-tree=.",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--work-tree",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        ".",
+        "--no-pager",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--no-pager",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "push",
+        "origin",
+        "HEAD"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "--git-dir=.git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "--git-dir",
+        ".git",
+        "--work-tree",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "send-pack",
+        "origin",
+        "main"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "http-push",
+        "https://example.test/r.git",
+        "main"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "subtree",
+        "push",
+        "--prefix=lib",
+        "origin",
+        "main"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "subtree",
+        "push",
+        "--prefix=lib",
+        "origin",
+        "main"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "/usr/bin/git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "/opt/homebrew/bin/git",
+        "push",
+        "origin",
+        "HEAD"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "/usr/local/bin/git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "env",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "command",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "nice",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "nohup",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "sudo",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "xargs",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "time",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "exec",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "env",
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "command",
+        "/usr/bin/git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "merge",
+        "12"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "comment",
+        "12",
+        "--body",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "create",
+        "--fill"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "review",
+        "12",
+        "--approve"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "create",
+        "--title",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "comment",
+        "7",
+        "--body",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "artifact",
+        "create",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "workflow",
+        "run",
+        "ci.yml"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "run",
+        "rerun",
+        "9"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "api",
+        "repos/o/r/issues",
+        "-f",
+        "title=x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "api",
+        "-X",
+        "POST",
+        "repos/o/r/issues"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "repo",
+        "create",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "release",
+        "create",
+        "v1"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "auth",
+        "token"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "secret",
+        "set",
+        "X"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "label",
+        "create",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "merge",
+        "12",
+        "-R",
+        "example-org/example-repo"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": "prompt",
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "-R",
+        "example-org/example-repo",
+        "pr",
+        "merge",
+        "12"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "--repo",
+        "example-org/example-repo",
+        "pr",
+        "comment",
+        "12",
+        "--body",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "--repo=example-org/example-repo",
+        "issue",
+        "create"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "-Rexample-org/example-repo",
+        "pr",
+        "merge",
+        "1"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "-R",
+        "example-org/example-repo",
+        "merge",
+        "12"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "--repo=example-org/example-repo",
+        "merge",
+        "12"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "-R",
+        "Example-Org/Example-Repo",
+        "comment",
+        "7"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "artifact",
+        "-R",
+        "example-org/example-repo",
+        "create",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "-R",
+        "example-org/example-repo",
+        "artifact",
+        "create",
+        "x"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "-R",
+        "example-org/example-repo",
+        "api",
+        "repos/o/r"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "gh",
+        "-R",
+        "example-org/example-repo",
+        "repo",
+        "edit"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "/opt/homebrew/bin/gh",
+        "pr",
+        "merge",
+        "1"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "/usr/local/bin/gh",
+        "-R",
+        "example-org/example-repo",
+        "pr",
+        "merge",
+        "1"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "env",
+        "gh",
+        "pr",
+        "merge",
+        "1"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "command",
+        "gh",
+        "pr",
+        "comment",
+        "1"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "env",
+        "GH_REPO=example-org/example-repo",
+        "gh",
+        "pr",
+        "merge",
+        "1"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "sudo",
+        "gh",
+        "-R",
+        "example-org/example-repo",
+        "issue",
+        "create"
+      ],
+      "write": true,
+      "known_miss": false,
+      "before": null,
+      "codex": "prompt"
+    },
+    {
+      "command": [
+        "git",
+        "-c",
+        "http.extraheader=x",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "-c",
+        "credential.helper=",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/tmp/other",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "--namespace=x",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        ".",
+        "--no-pager",
+        "--bare",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "env",
+        "A=b",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "nice",
+        "-n",
+        "5",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "sudo",
+        "-u",
+        "bot",
+        "git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+        "push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "-R",
+        "other-org/other-repo",
+        "pr",
+        "merge",
+        "1"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "GH_REPO=other-org/other-repo",
+        "gh",
+        "pr",
+        "merge",
+        "1"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "sh",
+        "-c",
+        "git push"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "bash",
+        "-lc",
+        "gh pr merge 1"
+      ],
+      "write": true,
+      "known_miss": true,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "status"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "log",
+        "--oneline",
+        "-5"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "log",
+        "--grep",
+        "push"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "diff"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "fetch",
+        "origin"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "pull",
+        "--ff-only"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "show",
+        "HEAD"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "branch",
+        "-a"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "remote",
+        "-v"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "subtree",
+        "split",
+        "--prefix=lib"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "status"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        ".",
+        "log"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "--no-pager",
+        "log"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "--no-pager",
+        "diff"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "-C",
+        "/Users/u/.cowork/worktrees/wt_1",
+        "fetch"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "-c",
+        "core.pager=cat",
+        "log"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "git",
+        "--git-dir=.git",
+        "log"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "/usr/bin/git",
+        "status"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "env",
+        "git",
+        "status"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "command",
+        "git",
+        "log"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "view",
+        "12"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "list"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "checks",
+        "12"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "diff",
+        "12"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "run",
+        "view",
+        "9",
+        "--log-failed"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "run",
+        "list"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "view",
+        "7",
+        "--comments"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "list"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "search",
+        "prs",
+        "x"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "status"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "workflow",
+        "view",
+        "ci"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "-R",
+        "example-org/example-repo",
+        "pr",
+        "view",
+        "12"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "-R",
+        "example-org/example-repo",
+        "view",
+        "12"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "--repo=example-org/example-repo",
+        "issue",
+        "view",
+        "7"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "-R",
+        "other-org/other-repo",
+        "pr",
+        "view",
+        "1"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "pr",
+        "view",
+        "12",
+        "--repo",
+        "example-org/example-repo"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "env",
+        "gh",
+        "pr",
+        "view",
+        "1"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "/opt/homebrew/bin/gh",
+        "pr",
+        "view",
+        "1"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    },
+    {
+      "command": [
+        "gh",
+        "issue",
+        "artifact",
+        "-R",
+        "example-org/example-repo",
+        "list"
+      ],
+      "write": false,
+      "known_miss": false,
+      "before": null,
+      "codex": null
+    }
+  ]
+}

@@ -1,0 +1,280 @@
+/* The Work items list fills the main column edge to edge: the pills, the
+   filter chips, the group bars and the rows put their first mark on the
+   column's 22px edge themselves. */
+.factory-work-items {
+  box-sizing: border-box;
+  container-type: inline-size;
+}
+.factory-work-select { border-bottom: 1px solid var(--surface-2); padding: 8px 22px; }
+.factory-work-select > div { display: flex; gap: 10px; }
+
+.factory-work-row[data-work-item-id] {
+  cursor: pointer;
+  user-select: text;
+}
+.factory-work-row[data-work-item-id] .factory-work-title {
+  user-select: text;
+}
+.factory-work-row[data-selected] {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.factory-work-row:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* A row with Reopen beside its time, and a to-do's "added today, 4:36 AM",
+   take the room their words need past the time column's 112px, and the title
+   gives it up. Every other row keeps the 112px. */
+.factory-work-row .factory-row__time:has(.factory-work-took, .factory-time--words, .btn) {
+  width: auto;
+  min-width: 112px;
+  max-width: 55%;
+}
+/* A measured Done row's text is longer, so it shares the room with the title.
+   At narrow widths the measurement shortens and keeps the full text on hover. */
+.factory-work-row .factory-row__time:has(.factory-work-took) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Past the 55%, the time's words end in an ellipsis and Reopen stays whole. */
+.factory-work-row-time > .factory-time { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.factory-work-row-time > .btn { flex: none; }
+.factory-work-took > span { overflow: hidden; text-overflow: ellipsis; }
+/* A coordinator's request, a row of the Needs you group
+   (CoordinatorRequestRow), drawn as a work item's row is: its dot past the
+   priority's room on the list's 22px edge, "Coordinator · project" where
+   the title is, what it asks and why on the line under it, its buttons at
+   the row's end, then its time. Two lines in 44px, with no amber but the
+   Needs you dot. The request's AskRow lays its parts into the row's columns:
+   its wrappers draw no box, and its group takes the row's columns as a
+   subgrid, so a permission's row keeps FactoryAskCard's buttons and Details.
+   What it asks wraps when it doesn't fit, rather than end in an ellipsis,
+   and the row grows by a line. The row is a query container, so the parts
+   inside the AskRow's own container read the row's width. */
+.factory-request-row {
+  display: grid;
+  grid-template-columns: [lead] auto [dot] auto [kind] auto [text] minmax(8rem, 1fr) [note] fit-content(40%) [controls] auto [time] auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  height: auto;
+  min-height: 44px;
+  padding: 5px 22px;
+  container: factory-request-row / inline-size;
+}
+.factory-request-row__lead { grid-column: lead; grid-row: 1; display: flex; gap: 10px; margin-inline-end: 10px; }
+.factory-request-row__lead > span { width: 16px; height: 1px; }
+.factory-request-row > .factory-dot { grid-column: dot; grid-row: 1; margin-inline-end: 10px; }
+/* Over the ask's group, which spans both lines, so the pointer reaches it. */
+.factory-request-row .factory-request-row__name {
+  grid-column: kind / controls;
+  grid-row: 1;
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  max-width: 100%;
+  line-height: 17px;
+}
+.factory-request-row__time { grid-column: time; grid-row: 1 / 3; margin-inline-start: 10px; }
+.factory-request-row__ask,
+.factory-request-row__ask > div,
+.factory-request-row__ask .factory-ask-rows,
+.factory-request-row__ask .factory-ask-rows__list,
+.factory-request-row__ask .factory-ask-rows__list > div,
+.factory-request-row__ask div[role="presentation"]:has(> .factory-ask-row) { display: contents; }
+.factory-request-row__ask .factory-ask-rows__head { display: none; }
+.factory-request-row .factory-ask-row {
+  grid-column: kind / time;
+  grid-row: 1 / 3;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  align-items: center;
+  gap: 0;
+  min-height: 0;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.factory-request-row .factory-ask-row__icon { display: none; }
+/* The kind shows whole, "Work item change" included, and what it asks takes
+   the room that leaves. */
+.factory-request-row .factory-ask-row__kind { grid-column: 1; grid-row: 2; align-self: start; width: auto; margin-inline-end: 8px; font-size: 12px; }
+.factory-request-row .factory-ask-row__kind:empty { display: none; }
+/* A permission's line, "Run npm run test?", says its kind, which stays for
+   screen readers alone and leaves its room to the command. */
+.factory-request-row .factory-ask-row[data-factory-ask-kind="permission"] .factory-ask-row__kind {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Past four lines, the hover holds the rest. */
+.factory-request-row .factory-ask-row__text {
+  grid-column: 2;
+  grid-row: 2;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.factory-request-row .factory-ask-row[data-factory-ask-kind^="coordinator_"] .factory-ask-row__text { display: block; }
+/* A path's two parts run inline in the line, which wraps: the boxes that
+   keep a path's tail in a row of open asks (ask-cards.css) would hold each
+   part to one line here. The tail's end padding is plain padding, where a
+   row of open asks draws it as a spacer that gives way. */
+.factory-request-row :is(.factory-ask-path__head, .factory-ask-path__tail) { display: inline; }
+.factory-request-row .factory-ask-path__tail { padding-inline-end: 4px; }
+.factory-request-row .factory-ask-path__tail::after { content: none; }
+.factory-request-row .factory-ask-row > :is(.factory-ask-row__description, .factory-ask-row__note, .factory-ask-row__state, .factory-ask-row__off,
+  .factory-ask__auto-tag, .factory-ask__plan-input-state) {
+  grid-column: 3;
+  grid-row: 2;
+  max-width: none;
+  margin: 0 0 0 10px;
+  text-indent: 0;
+  white-space: normal;
+}
+/* A held permission's line, "Answer Coordinator's earlier ask first.", which
+   the AskRow draws in its supplement, takes the note's cell beside what it
+   asks. With no cell of its own, the grid would place it in the first free
+   one, over the name. It starts at the cell's edge, with none of the indent
+   that puts it under a row's kind in the rows of open asks. */
+.factory-request-row .factory-ask-row > .factory-ask-row__supplement { grid-column: 3; grid-row: 2; margin-inline-start: 10px; }
+.factory-request-row .factory-ask-row__held { padding-inline-start: 0; line-height: inherit; }
+.factory-request-row .factory-ask-row__controls {
+  grid-column: 4;
+  grid-row: 1 / 3;
+  margin-inline-start: 12px;
+}
+.factory-request-row :is(.factory-ask-refused, .factory-ask-row__untyped) { grid-column: kind / -1; grid-row: 3; }
+/* Why it asks, after what it asks: a Replace's reason, a Restart's stop and
+   its note's byline. */
+.factory-request-row__why { color: var(--ink-3); }
+.factory-request-row__byline > * + * { margin-inline-start: 6px; }
+.factory-request-row__changed { color: var(--ink-2); font-weight: 600; }
+.factory-request-row__failed { color: var(--danger-text); }
+/* In a pane too narrow for the buttons beside both lines, what it asks takes
+   the line under the name, and the buttons follow it: on the same line when
+   both fit there, else on a line of their own. The time gives up its room. */
+@container factory-request-row (max-width: 760px) {
+  .factory-request-row .factory-ask-row {
+    grid-column: kind / -1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .factory-request-row .factory-ask-row__kind { margin: 0; }
+  .factory-request-row .factory-ask-row__text { flex: 1 1 auto; min-width: 0; }
+  .factory-request-row .factory-ask-row > :is(.factory-ask-row__description, .factory-ask-row__note, .factory-ask-row__state, .factory-ask-row__off,
+    .factory-ask__auto-tag, .factory-ask__plan-input-state) { flex: 1 1 auto; margin: 0; }
+  .factory-request-row .factory-ask-row__controls { justify-content: flex-start; margin: 0; }
+  /* A held permission's line takes a note's place here too: it follows what
+     it asks, which stops at its own length beside it, and takes the room
+     that leaves, on the same line or the next. The AskRow draws the buttons
+     before the line, so the row places them after it. */
+  .factory-request-row .factory-ask-row__text:has(~ .factory-ask-row__supplement) { max-width: max-content; }
+  .factory-request-row .factory-ask-row > .factory-ask-row__supplement { flex: 1 1 auto; margin: 0; }
+  .factory-request-row .factory-ask-row:has(> .factory-ask-row__supplement) > .factory-ask-row__controls { order: 1; }
+  .factory-request-row__time { display: none; }
+}
+/* The due column is 78px wide, so the due days and the times line up down
+   the list. */
+.factory-work-row .factory-row__due { width: 78px; }
+.factory-work-items [role="checkbox"] { border-color: var(--border-strong); background: transparent; }
+.factory-work-items [role="checkbox"]:is([aria-checked="true"], [aria-checked="mixed"]) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.factory-work-items [role="checkbox"] svg { width: 11px; height: 11px; stroke-width: 3; }
+
+/* The title is the row's name, a button so Tab reaches it. */
+.factory-work-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-work-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* "2 rules to review" after the title, in the row's context: Ultracode's
+   cyan, with no border. */
+.factory-work-rules {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--factory-ultracode-ink);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-work-rules:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* The step chip: the progress bar in short 10px segments, then the step. */
+.factory-work-step .factory-progress { gap: 5px; }
+.factory-work-step .factory-progress-bar { gap: 2px; }
+.factory-work-step .factory-progress-bar > i { width: 10px; }
+
+/* The footer under the groups: how many work items the chips hide. */
+.factory-work-hidden {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 22px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.factory-work-hidden__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The rule count stays whole: the title gives up its room first. */
+.factory-work-row .factory-row__context { flex: 1 0 auto; }
+
+/* In a narrow pane the chips give up their room so the title keeps about
+   200px: first the due column, then the step chip, the kind and the PR chip.
+   The asks chip and the time stay. */
+@container (max-width: 900px) {
+  .factory-work-row .factory-row__due { display: none; }
+}
+@container (max-width: 760px) {
+  .factory-work-row .factory-work-step { display: none; }
+}
+@container (max-width: 640px) {
+  .factory-work-row .factory-kind-chip { display: none; }
+}
+@container (max-width: 520px) {
+  .factory-work-row .factory-work-pr { display: none; }
+}

@@ -2,7 +2,7 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
+import { Spinner, Badge, Button, Input, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
@@ -29,6 +29,7 @@ import { SidebarBrand } from './WorkspaceBrand';
 import { useAppHeaderSlots } from './appHeader';
 import { sharedTranslator, useTranslation } from '../../lib/i18n';
 import { scheduleRunResolver } from '../lib/scheduleRuns';
+import { UserTerminalToggle } from '../terminal/UserTerminalToggle';
 
 // Tone → banner palette (the only place tone becomes pixels). `ready`/`progress`
 // share the accent (progress is the same banner mid-download); `error` goes amber.
@@ -381,6 +382,15 @@ export default function Sidebar({
   connectorsCount = 0,
   // Whether this build offers Compare Models (compareAvailable).
   showCompare = false,
+  // Factory on the workspace switch, its amber dot, and the side bar body
+  // and rail it draws in place of Cowork's or Code's navigation.
+  showFactory = false,
+  factoryDot = false,
+  factoryBody = null,
+  factoryFooterNotice = null,
+  // Factory's project switcher, above the footer's line and the account's plan line.
+  factoryFoot = null,
+  factoryRail = null,
   activeRoute,
   activeTaskId,
   activeWorkspace = 'cowork',
@@ -415,6 +425,8 @@ export default function Sidebar({
   onOpenCodingSkills,
   onOpenSearch,
   collapsed = false,
+  // Shows the Terminal button, only while the factory route answers.
+  terminalToggle = false,
   // The voice call's card, docked above the footer while a call runs.
   callCard = null,
   onToggleCollapsed,
@@ -490,6 +502,7 @@ export default function Sidebar({
   }, [railRevealed]);
   const { t } = useTranslation('shell');
   const codeRoute = activeWorkspace === 'code';
+  const factoryRoute = activeWorkspace === 'factory';
   // Signed-in account identity (null when signed out) — decides whether the
   // footer shows the account row + user menu or the plain Settings row.
   const accountUser = useAccountUser(isSsoConnected);
@@ -666,6 +679,7 @@ export default function Sidebar({
         expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
         notices={notices}
       />
+      {factoryRoute ? factoryRail : (<>
       <RailButton
         icon={Ico.plus(16)}
         label={codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
@@ -731,6 +745,7 @@ export default function Sidebar({
           )}
         </>
       )}
+      </>)}
       <div className="flex-1" />
       {updateBanner && (
         <RailButton
@@ -753,11 +768,13 @@ export default function Sidebar({
       )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
-      {showsUserMenu && !firstRun && (
+      {/* The gauge is the Cowork chat's usage, so Factory's rail draws none. */}
+      {showsUserMenu && !firstRun && !factoryRoute && (
         <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 5 }}>
           <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />
         </div>
       )}
+      {terminalToggle && <UserTerminalToggle rail />}
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
       ) : (
@@ -786,6 +803,7 @@ export default function Sidebar({
 
   return (
     <aside
+      data-factory-destination={factoryRoute ? '' : undefined}
       // A full-height column on the window's left edge, docked or as the web's
       // drawer. A floating card's shadow competed with the page's own cards,
       // so one hairline on the right separates it instead.
@@ -830,6 +848,8 @@ export default function Sidebar({
             withCompare={showCompare}
             codeOffersDesktop={codeOffersDesktop}
             withCode={showCodeInSwitch}
+            withFactory={showFactory}
+            factoryDot={factoryDot}
           />
         )}
       </div>
@@ -858,6 +878,7 @@ export default function Sidebar({
       {/* px-1.5: flush to the window, the rows need their own inset from the
           sidebar's edges. */}
       <div className="app-sidebar__body flex-1 min-h-0 flex flex-col px-1.5 pt-1">
+        {factoryRoute ? factoryBody : (<>
         {/* The primary action follows the active workspace. Code tasks stay
             distinct from Cowork conversations, but use the same shell grammar. */}
         <div className="anton-sidebar__cta-wrap">
@@ -1056,14 +1077,13 @@ export default function Sidebar({
             <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
-                <button
-                  type="button"
+                <Button
+                  variant="link"
+                  className="mt-1"
                   onClick={onRetryTasks}
-                  className="mt-1 bg-transparent border-0 p-0 underline cursor-pointer text-xs"
-                  style={{ color: 'inherit' }}
                 >
                   {t('loadStatus.retry')}
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -1109,6 +1129,7 @@ export default function Sidebar({
         </Collapsible>
         </>
         )}
+        </>)}
 
         {/* Where the scrolling task list ends and the docked footer (plan,
             balance, settings) begins (ENG-5766): without it the balance read
@@ -1120,7 +1141,7 @@ export default function Sidebar({
         {/* A running voice call, docked where the onboarding steps sit. */}
         {callCard}
 
-        {!codeRoute && onStartChat && <OnboardingChecklist onStartChat={onStartChat} onOpenExamples={onOpenExamples} onOpenOwnWork={onOpenOwnWork} />}
+        {!codeRoute && !factoryRoute && onStartChat && <OnboardingChecklist onStartChat={onStartChat} onOpenExamples={onOpenExamples} onOpenOwnWork={onOpenOwnWork} />}
 
         {/* One banner for all three update mechanisms, chosen by
             deriveUpdateBanner (shell-first). Exactly one banner or none. */}
@@ -1195,10 +1216,15 @@ export default function Sidebar({
             Hidden for now behind WORKSPACE_SELECTOR_ENABLED. */}
         {/* What is left of the allowance, or that the balance is paying, one
             click from the detail. Signed in only: there is no usage otherwise.
+            Not in Factory: the gauge is the Cowork chat's usage.
             Above the workspace control, which stays docked with the account row. */}
-        {/* The plan and its upgrade sit right above the usage they explain. */}
+        {/* The plan and its upgrade sit right above the usage they explain.
+            Factory keeps the plan line, which is the account's, without the gauge. */}
+        {/* Factory's project switcher sits above the footer's line, with the
+            account's plan line and the account row below it. */}
+        {factoryRoute && factoryFoot && <div className="px-2.5 pb-2">{factoryFoot}</div>}
         {showsUserMenu && <SidebarPlanStatus />}
-        {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
+        {showsUserMenu && !factoryRoute && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 
@@ -1214,6 +1240,7 @@ export default function Sidebar({
             When the server is down or busy, the pill sits in its own row
             above the account row; signed out, it replaces the Settings row. */}
         <div className="anton-sidebar__footer">
+          {factoryRoute && factoryFooterNotice && <p role="status" className="px-2 text-xs text-ink-3">{factoryFooterNotice}</p>}
           {showsStatusPill && (
             <div className="anton-sidebar__footer-row">
               <Tooltip content={t('sidebar.status.details')}>
@@ -1256,6 +1283,7 @@ export default function Sidebar({
                 </Tooltip>
               )}
               {!accountUser && displayButton}
+              {!accountUser && terminalToggle && <UserTerminalToggle />}
             </div>
           )}
           {(accountUser || !showsStatusPill) && (
@@ -1279,6 +1307,7 @@ export default function Sidebar({
                 </button>
               )}
               {displayButton}
+              {terminalToggle && <UserTerminalToggle />}
             </div>
           )}
         </div>

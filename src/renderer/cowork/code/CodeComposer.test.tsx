@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { codingApi, type CodingSession, type EngineCommand, type InputReference } from './api';
@@ -7,6 +8,13 @@ import { CodeComposer } from './CodeComposer';
 import { resetComposerDrafts } from './composerDrafts';
 import { resetSkillLibraryCache } from './useSkillLibrary';
 import { host } from '../../platform/host';
+
+/* The composer's frame as it is, counting its draws. It draws once for each draw of the composer. */
+const { drawn } = vi.hoisted(() => ({ drawn: vi.fn() }));
+vi.mock('../components/chat/ComposerFrame', async original => {
+  const { ComposerFrame } = await original<typeof import('../components/chat/ComposerFrame')>();
+  return { ComposerFrame: (props: ComponentProps<typeof ComposerFrame>) => { drawn(); return <ComposerFrame {...props} />; } };
+});
 
 
 const baseSession: CodingSession = {
@@ -68,7 +76,57 @@ function renderComposer(session: CodingSession = baseSession, history: string[] 
 }
 
 
+describe("a caller's picks", () => {
+  const show = (session: CodingSession, picks?: ReactNode) =>
+    <CodeComposer session={session} busy={false} onSend={async () => {}} onStop={async () => {}} commands={commands} onClientCommand={() => {}} picks={picks} />;
+
+  it('sit in the toolbar before Stop and Send, and Code mode, which gives none, keeps its toolbar as it is', () => {
+    const { rerender } = render(show(baseSession, <button type="button">Model</button>));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Follow-up instruction' }), { target: { value: 'Next' } });
+    const pick = screen.getByRole('button', { name: 'Model' });
+    const toolbar = pick.closest('.code-composer__actions')!;
+    expect(toolbar).toHaveClass('code-composer__actions--picks');
+    for (const name of ['Stop coding agent', 'Queue instruction']) {
+      expect(pick.compareDocumentPosition(screen.getByRole('button', { name })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    rerender(show(baseSession));
+    expect(toolbar).toHaveClass('code-composer__actions', { exact: true });
+    expect(document.querySelector('.code-composer__picks')).toBeNull();
+  });
+
+  it('draw again with a new node, and a streamed event draws nothing', () => {
+    const picks = <button type="button">Model one</button>;
+    const { rerender } = render(show(baseSession, picks));
+    drawn.mockClear();
+    rerender(show({ ...baseSession, event_count: 2, updated_at: '2026-08-22T10:00:05Z' }, picks));
+    expect(drawn).not.toHaveBeenCalled();
+    rerender(show({ ...baseSession, event_count: 2 }, <button type="button">Model two</button>));
+    expect(screen.getByRole('button', { name: 'Model two' })).toBeVisible();
+    expect(drawn).toHaveBeenCalled();
+  });
+});
+
 describe('CodeComposer', () => {
+  it('shares an unsent draft, attachments and mode between two views and clears both on send', async () => {
+    const idle = { ...baseSession, status: 'completed' as const };
+    const attachment: InputReference = { kind: 'mention', name: 'notes.md', path: '/repo/notes.md' };
+    renderComposer(idle, [], { id: 1, item: attachment }, true);
+    const other = renderComposer(idle, [], null, true);
+    const [first, second] = screen.getAllByRole('textbox', { name: 'Follow-up instruction' });
+    fireEvent.change(first, { target: { value: '/plan' } });
+    fireEvent.keyDown(first, { key: 'Enter' });
+    fireEvent.change(first, { target: { value: 'Compare the notes' } });
+    expect(second).toHaveValue('Compare the notes');
+    expect(screen.getAllByText('notes.md')).toHaveLength(2);
+    fireEvent.change(second, { target: { value: 'Compare the notes today' } });
+    expect(first).toHaveValue('Compare the notes today');
+    fireEvent.keyDown(second, { key: 'Enter' });
+    await waitFor(() => expect(other.onModeSend).toHaveBeenCalledExactlyOnceWith('Compare the notes today', 'plan', [attachment]));
+    expect(first).toHaveValue('');
+    expect(second).toHaveValue('');
+    expect(screen.queryByText('notes.md')).toBeNull();
+  });
+
   it('keeps a Plan draft and attachments while capabilities reload or become unavailable', async () => {
     const user = userEvent.setup();
     const attachment: InputReference = { kind: 'mention', name: 'notes.md', path: '/repo/notes.md' };
