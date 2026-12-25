@@ -182,8 +182,19 @@ describe('element close-ups', () => {
       return scrolled ? at({ x: 10, y: 380, width: 24, height: 24 }) : at({ x: 10, y: 900, width: 24, height: 24 }, { inViewport: false });
     });
     const settle = vi.fn(async () => { calls.push('settle'); });
-    expect(await closeUpTarget(446, locate, settle)).toEqual({ x: 0, y: 356, width: 58, height: 72 });
-    expect(calls).toEqual(['read', 'reveal', 'settle', 'read']);
+    expect(await closeUpTarget(446, locate, settle, async () => {})).toEqual({ x: 0, y: 356, width: 58, height: 72 });
+    expect(calls).toEqual(['read', 'reveal', 'settle', 'read', 'read']);
+  });
+
+  it('waits after the scroll until the element holds still, and crops where it stopped', async () => {
+    const ys = [900, 500, 420, 380, 380];
+    const locate = vi.fn(async (): Promise<LocateResult> => {
+      const y = ys.length > 1 ? ys.shift()! : ys[0];
+      return at({ x: 10, y, width: 24, height: 24 }, { inViewport: y < 800 });
+    });
+    const pause = vi.fn(async () => {});
+    expect(await closeUpTarget(446, locate, async () => {}, pause)).toEqual({ x: 0, y: 356, width: 58, height: 72 });
+    expect(pause).toHaveBeenCalledTimes(2);
   });
 
   it('crops an element already on the screen without scrolling, and still refuses one the scroll could not bring in', async () => {
@@ -191,8 +202,8 @@ describe('element close-ups', () => {
     await closeUpTarget(15, shown, async () => {});
     expect(shown).toHaveBeenCalledTimes(1);
     const cutOff = vi.fn<(reveal: boolean) => Promise<LocateResult>>(async () => at({ x: 10, y: 900, width: 24, height: 24 }, { inViewport: false }));
-    await expect(closeUpTarget(15, cutOff, async () => {})).rejects.toMatchObject({ code: 'bad_request' });
-    expect(cutOff.mock.calls.map(([reveal]) => reveal)).toEqual([false, true, false]);
+    await expect(closeUpTarget(15, cutOff, async () => {}, async () => {})).rejects.toMatchObject({ code: 'bad_request' });
+    expect(cutOff.mock.calls.map(([reveal]) => reveal)).toEqual([false, true, false, false]);
   });
 
   it('answers stale_element for an element gone from the page', () => {

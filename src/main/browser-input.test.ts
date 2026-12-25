@@ -556,6 +556,101 @@ describe('runStep', () => {
     expect(locate).not.toHaveBeenCalledWith(4, true);
   });
 
+  describe('an element a block cuts off', () => {
+    // A strip of months in view; the day sits past its edge.
+    const day = (x: number) => located({ box: { x, y: 380, width: 40, height: 40 }, inViewport: false, cutByBlock: true });
+    const shown = located({ box: { x: 500, y: 380, width: 40, height: 40 } });
+    const wheels = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseWheel');
+    const pressed = (sent: Array<[string, Record<string, unknown>]>) => events(sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed');
+
+    it('has the page scroll a day past the strip\'s edge in, with no wheel over the strip or the screen', async () => {
+      let revealed = false;
+      const locate = vi.fn(async (_id: number, reveal: boolean) => {
+        revealed ||= reveal;
+        return revealed ? shown : day(1800);
+      });
+      const { dbg, stepHost } = host({ locate });
+      await runStep(stepHost, step({ action: 'click', element: 4 }));
+      expect(wheels(dbg.sent)).toEqual([]);
+      expect(locate).toHaveBeenNthCalledWith(2, 4, true);
+      expect(pressed(dbg.sent)).toMatchObject({ x: 520, y: 400 });
+    });
+
+    it('waits for the page at most half a second after scrolling a block, a second after scrolling the page', async () => {
+      const inBlock = host({ locate: vi.fn().mockResolvedValueOnce(day(900)).mockResolvedValue(shown) });
+      await runStep(inBlock.stepHost, step({ action: 'click', element: 4 }));
+      expect(inBlock.page.quiet).toHaveBeenCalledWith(500);
+      const onPage = host({ locate: vi.fn().mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false })).mockResolvedValue(located()) });
+      await runStep(onPage.stepHost, step({ action: 'click', element: 4 }));
+      expect(onPage.page.quiet).toHaveBeenCalledWith(1_000);
+      // A list below the fold: the page wheel brings it in, its item is still past the list's edge.
+      const listBelow = host({ locate: vi.fn()
+        .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+        .mockResolvedValueOnce(day(900))
+        .mockResolvedValue(shown) });
+      await runStep(listBelow.stepHost, step({ action: 'click', element: 4 }));
+      expect(listBelow.page.quiet).toHaveBeenCalledWith(1_000);
+      expect(listBelow.page.quiet).not.toHaveBeenCalledWith(500);
+    });
+
+    it('refuses a day still past the strip\'s edge as outside the view, not covered by what lies under the strip', async () => {
+      const { dbg, stepHost } = host({ locate: vi.fn(async () => ({ ...day(40), covered: true })) });
+      await expect(runStep(stepHost, step({ action: 'click', element: 4 }))).rejects.toMatchObject({
+        code: 'stale_element', message: 'element 4 is outside the view',
+      });
+      expect(pressed(dbg.sent)).toBeUndefined();
+    });
+
+    it('aims again when the strip snaps to its own stop while the mouse goes to the day', async () => {
+      // As Google's months: once the scroll ends, the strip jumps to a whole month and the day moves 144 px left.
+      let revealed = false;
+      let afterReveal = 0;
+      const locate = vi.fn(async (_id: number, reveal: boolean) => {
+        revealed ||= reveal;
+        if (!revealed) return day(1800);
+        afterReveal += 1;
+        return located({ box: { x: afterReveal <= 3 ? 500 : 356, y: 380, width: 40, height: 40 } });
+      });
+      const { dbg, stepHost } = host({ locate });
+      await runStep(stepHost, step({ action: 'click', element: 4 }));
+      expect(pressed(dbg.sent)).toMatchObject({ x: 376, y: 400 });
+    });
+  });
+
+  it('waits after a scroll until the element holds still and clicks where it stopped', async () => {
+    const ys = [2000, 500, 420, 380, 380];
+    const locate = vi.fn(async () => {
+      const y = ys.length > 1 ? ys.shift()! : ys[0];
+      return located({ box: { x: 100, y, width: 200, height: 40 }, inViewport: y < 900 });
+    });
+    const { dbg, stepHost } = host({ locate });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')).toMatchObject({ x: 200, y: 400 });
+  });
+
+  it('clicks the last place after a second of an element that keeps moving after the scroll', async () => {
+    let y = 2000;
+    const locate = vi.fn(async () => {
+      const box = { x: 100, y, width: 200, height: 40 };
+      y = y === 2000 ? 100 : y + 10;
+      return located({ box, inViewport: box.y < 900 });
+    });
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const { dbg, stepHost } = host({ locate }, { sleep, random: () => 0.5 });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(sleep.mock.calls.filter(([ms]) => ms === 100)).toHaveLength(10);
+    const last = (await locate.mock.results.at(-1)!.value as Extract<LocateResult, { found: true }>).box;
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')).toMatchObject({ x: 200, y: last.y + 20 });
+  });
+
+  it('reads an element in view once before clicking it, with no wait', async () => {
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const { page, stepHost } = host({}, { sleep, random: () => 0.5 });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(page.locate).toHaveBeenCalledTimes(1);
+    expect(sleep.mock.calls.filter(([ms]) => ms === 100)).toHaveLength(0);
+  });
+
   it('lets the page settle after scrolling to an element, then clicks it', async () => {
     const locate = vi.fn()
       .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
@@ -610,7 +705,10 @@ describe('runStep', () => {
   });
 
   describe('a slider', () => {
-    type Slider = { now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean; paired?: boolean };
+    type Slider = {
+      now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean; paired?: boolean;
+      shows?: (now: number) => string; end?: 'min' | 'max'; partner?: number;
+    };
     /* A slider that moves with the keys the step sends, as Kayak's layover filter does. */
     const sliding = (start: Slider) => {
       const { dbg, page, stepHost } = host();
@@ -631,7 +729,11 @@ describe('runStep', () => {
           else if (key === 'End') now = start.max;
           else now = Math.min(Math.max(now + (moves[key] ?? 0), start.min), start.max);
         }
-        return { ok: true, now, min: start.min, max: start.max, text: `${now} min`, ...(start.paired ? { paired: true as const } : {}) };
+        return {
+          ok: true, now, min: start.min, max: start.max, text: start.shows ? start.shows(now) : `${now} min`,
+          ...(start.paired ? { paired: true as const } : {}),
+          ...(start.end ? { end: start.end, partner: start.partner } : {}),
+        };
       });
       return { dbg, page, stepHost, pressed };
     };
@@ -686,6 +788,105 @@ describe('runStep', () => {
       }
       expect(pressed().length).toBeLessThan(60);
       expect(await page.slider(3)).not.toMatchObject({ now: 700 });
+    });
+
+    describe('set by a time it shows', () => {
+      const clock12 = (minutes: number) => {
+        const m = ((minutes % 1440) + 1440) % 1440;
+        const hour = Math.floor(m / 60);
+        return `${hour % 12 || 12}:${String(m % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+      };
+      const clock24 = (minutes: number) => {
+        const m = minutes % 1440;
+        return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      };
+      // A take-off scale of 0–30 whose numbers map to times unevenly: 10 and 11 are 8:40, 12 is 10:06, no 9:00.
+      const takeOff = (n: number) => (n <= 10 ? n * 52 : n === 11 ? 520 : 606 + (n - 12) * 46);
+      const kayak = (now = 0) => sliding({ now, min: 0, max: 30, step: 1, page: 3, shows: (n) => `Fri ${clock12(takeOff(n))}` });
+      const select = async (stepHost: StepHost, value: string) => runStep(stepHost, step({ action: 'select', element: 599, value }));
+
+      it.each([
+        ['the earliest time not before one the scale lacks', '9:00', 12, 'Fri 10:06 AM'],
+        ['the first number that shows the exact time', '8:40', 10, 'Fri 8:40 AM'],
+        ['the far end for a time past it', '23:59', 30, 'Fri 11:54 PM'],
+        ['its start for a time at or before it', '0:00', 0, 'Fri 12:00 AM'],
+      ])('takes the handle to %s', async (_what, value, number, text) => {
+        const { stepHost, page } = kayak(5);
+        await select(stepHost, value);
+        expect(await page.slider(599)).toMatchObject({ now: number, text });
+        // One focus per move of the handle.
+        expect(vi.mocked(page.focus).mock.calls.length).toBeLessThanOrEqual(6);
+      });
+
+      it('takes a time with AM or PM, 12 AM as midnight and 12 PM as noon', async () => {
+        const half = (n: number) => clock12(n * 30);
+        const noon = sliding({ now: 10, min: 0, max: 47, step: 1, page: 5, shows: half });
+        await select(noon.stepHost, '12:30 PM');
+        expect(await noon.page.slider(599)).toMatchObject({ now: 25, text: '12:30 PM' });
+        const midnight = sliding({ now: 10, min: 0, max: 47, step: 1, page: 5, shows: half });
+        await select(midnight.stepHost, '12:00 AM');
+        expect(await midnight.page.slider(599)).toMatchObject({ now: 0, text: '12:00 AM' });
+      });
+
+      it('reads a scale that runs past midnight as rising', async () => {
+        // 18:00 at 0, every half hour on to 05:30 at 23.
+        const { stepHost, page } = sliding({ now: 0, min: 0, max: 23, step: 1, page: 3, shows: (n) => clock24(18 * 60 + n * 30) });
+        await select(stepHost, '0:30');
+        expect(await page.slider(599)).toMatchObject({ now: 13, text: '00:30' });
+      });
+
+      it('takes a range\'s maximum handle to the latest time not after the one asked, by the second time in its text', async () => {
+        // Every 50 minutes from 6:00; the text shows the range, minimum handle at 2.
+        const at = (n: number) => 360 + n * 50;
+        const { stepHost, page, pressed } = sliding({
+          now: 20, min: 0, max: 20, step: 1, page: 4, paired: true, end: 'max', partner: 2,
+          shows: (n) => `${clock12(at(2))} – ${clock12(at(n))}`,
+        });
+        await select(stepHost, '18:00');
+        expect(await page.slider(599)).toMatchObject({ now: 14, text: '7:40 AM – 5:40 PM' });
+        expect(pressed()).not.toContain('Home');
+      });
+
+      it('waits for a slider greyed while the results reload after its first move, then goes on', async () => {
+        const { stepHost, page } = kayak(5);
+        const read = page.slider;
+        let greyed = 0;
+        page.slider = vi.fn(async (id: number) => {
+          const reading = await read(id);
+          // Greyed for the two reads after the handle first reaches its start: the key's and the move's.
+          if (reading.ok && reading.now === 0 && greyed < 2) {
+            greyed += 1;
+            return { ok: false, reason: 'disabled' } as const;
+          }
+          return reading;
+        });
+        await select(stepHost, '9:00');
+        expect(page.quiet).toHaveBeenCalledWith(2_000);
+        expect(await page.slider(599)).toMatchObject({ now: 12 });
+      });
+
+      it('refuses a time on a slider whose text shows none, without a key', async () => {
+        const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 1440, step: 10 });
+        await expect(select(stepHost, '9:00')).rejects.toMatchObject({
+          code: 'bad_request',
+          message: 'element 599: this slider doesn\'t show a time; give a number on its scale, 0 to 1440; it is at 0 ("0 min")',
+        });
+        expect(pressed()).toEqual([]);
+      });
+
+      it('ends on a time not before the one asked when the budget runs out', async () => {
+        const { stepHost, page } = kayak(0);
+        // Each look at the clock is 2 s later.
+        let clock = 0;
+        const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 2_000));
+        try {
+          await select(stepHost, '9:00');
+        } finally {
+          now.mockRestore();
+        }
+        const reading = await page.slider(599);
+        expect(reading.ok && takeOff(reading.now)).toBeGreaterThanOrEqual(540);
+      });
     });
 
     it('presses arrows in batches between reads once one arrow showed the step', async () => {

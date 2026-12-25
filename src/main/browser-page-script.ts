@@ -169,6 +169,10 @@ export type LocateResult =
     disabled: boolean;
     tag: string;
     viewport: { width: number; height: number };
+    /** A block in view cuts it off with its own edge (a strip of months, a
+        filter list), so the page scrolls it in. Absent when the block is out
+        of view or only the page's edge cuts it. */
+    cutByBlock?: true;
   };
 
 export type SelectResult =
@@ -206,9 +210,9 @@ export type TypingTarget =
 
 /** A slider's place on its own scale and what the site says it shows.
     `paired`: another handle of the same slider sits beside it (a range),
-    and `partner` is where that one is. */
+    `partner` is where that one is and `end` which end of the range this one sets. */
 export type SliderReading =
-  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number }
+  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number; end?: 'min' | 'max' }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** Where slider `id`'s handle is and the track it moves along, in viewport
@@ -369,6 +373,30 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     clipOf.set(el, clip);
     return clip;
+  };
+  /* Whether the nearest ancestor whose own box doesn't hold the centre of
+     `box` on an axis it clips, along the chain clipFor follows, is in view. */
+  const cutByBlock = (el: Element, box: Box): boolean => {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (let child = el; ;) {
+      const style = win.getComputedStyle(child);
+      if (style.position === 'fixed') return false;
+      let parent = parentOf(child);
+      if (style.position === 'absolute') {
+        while (parent && !holdsAbsoluteIn(parent)) parent = parentOf(parent);
+      }
+      if (!parent) return false;
+      const cut = cutAxes(parent);
+      const own = boxOf(parent);
+      const pastX = cut.x && (cx < own.x || cx > own.x + own.width);
+      const pastY = cut.y && (cy < own.y || cy > own.y + own.height);
+      if (pastX || pastY) {
+        const visible = overlapOf(own, clipFor(parent));
+        return visible.width >= 1 && visible.height >= 1;
+      }
+      child = parent;
+    }
   };
   /* Cut off whole by an ancestor's edge: the person sees none of it. */
   const clippedAway = (el: Element, box: Box): boolean => {
@@ -569,10 +597,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     if (!other) return label;
+    const end = rangeEnd(el, other, scale);
+    return label ? `${label} (${end})` : end;
+  };
+
+  /* Which end of a range handle `el` sets, beside its other handle: by value, or by order when both are equal. */
+  const rangeEnd = (el: Element, other: Element, scale: { now: number }): 'min' | 'max' => {
     const its = sliderOf(other);
     const after = (other.compareDocumentPosition(el) & 4) !== 0;
-    const end = (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
-    return label ? `${label} (${end})` : end;
+    return (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
   };
 
   /* The track a slider's handle moves along: the nearest of its parents that
@@ -1592,10 +1625,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { found: false };
       const drawn = drawnBy(el);
-      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
+      // Instant, so a page's smooth scroll-behavior doesn't leave the box moving.
+      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
       const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
+      const blocked = isShown && cutByBlock(drawn, box);
       return {
         found: true,
         box,
@@ -1608,6 +1643,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         disabled: isDisabled(el),
         tag: tagOf(el),
         viewport,
+        ...(blocked ? { cutByBlock: true as const } : {}),
       };
     }
     case 'viewport':
@@ -1642,7 +1678,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
       const other = secondHandle(el, slider);
       const its = other ? sliderOf(other) : null;
-      return other && its ? { ok: true, ...slider, paired: true, partner: its.now } : { ok: true, ...slider };
+      return other && its ? { ok: true, ...slider, paired: true, partner: its.now, end: rangeEnd(el, other, slider) } : { ok: true, ...slider };
     }
     case 'sliderTrack': {
       const el = world.ids.get(request.id);
