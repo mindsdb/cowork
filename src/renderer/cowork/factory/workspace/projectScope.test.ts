@@ -3,7 +3,7 @@ import { countOpenFactoryAsks } from '../../../../shared/factory-notifications';
 import { agent, ask, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { buildEntries, type InboxSnapshot } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
-import { openAsksByProject, scopeInbox, scopeLoad, scopeSnapshot, windowScope } from './projectScope';
+import { openAsksByProject, scopeInbox, scopeLoad, scopeSnapshot, windowScope, withoutCoordinatorsOf } from './projectScope';
 
 /* Cowork runs general (p1) and auth (p2). */
 const runs = (id: string) => id === 'p1' || id === 'p2';
@@ -99,5 +99,24 @@ describe("the window's project scope", () => {
   it("counts a coordinator that waits with no ask, at its trust prompt, as one on its project", () => {
     const trust = snapshot({ sessions: [agent('c2', null, { project_id: 'p2', flow_agent: 'coordinator', state: 'waiting_on_trust', group: 'needs_you' })] });
     expect([...openAsksByProject(trust, NOW)]).toEqual([['p2', 1]]);
+  });
+
+  it("leaves out the coordinators of the projects the window just deleted, and nothing else of theirs", () => {
+    const listed = snapshot({
+      work_items: [workItem(2, { project_id: 'p2' })],
+      sessions: [
+        agent('c1', null, { flow_agent: 'coordinator' }),
+        agent('c2', null, { project_id: 'p2', flow_agent: 'coordinator' }),
+        agent('b2', workItemUuid(2), { project_id: 'p2' }),
+      ],
+    });
+    const whole = inbox(listed);
+    const shown = withoutCoordinatorsOf(whole, new Set(['p2']));
+    expect(shown.load.snapshot?.sessions.map(row => row.session_id)).toEqual(['c1', 'b2']);
+    expect(shown.listSnapshot?.sessions.map(row => row.session_id)).toEqual(['c1', 'b2']);
+    expect(shown.load.snapshot?.work_items).toBe(listed.work_items);
+    // The same Inbox while nothing leaves, so no reader of it draws again.
+    expect(withoutCoordinatorsOf(whole, new Set())).toBe(whole);
+    expect(withoutCoordinatorsOf(shown, new Set(['p2']))).toBe(shown);
   });
 });
