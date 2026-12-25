@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createVoiceV2, V2_IDLE_MS, voiceV2Enabled } from './voice-v2';
+import { createVoiceV2, V2_IDLE_MS } from './voice-v2';
 
 const attention = (over: Record<string, unknown> = {}) => ({ front: { app: 'Google Chrome', pid: 710 }, window: { id: 11, title: 'Signup form' }, space: 3, ...over });
 const windows = { everywhere: [{ id: 11, pid: 710, app: 'Google Chrome', title: 'Signup form', desktop: 1, on_screen: true }, { id: 12, pid: 710, app: 'Google Chrome', title: 'Other', desktop: 1, on_screen: true }], desktops: { current: 1, list: [] } };
@@ -22,11 +22,6 @@ describe('voice v2 in the call', () => {
     return out as T;
   }
 
-  it('is off unless COWORK_VOICE_V2=1', () => {
-    expect(voiceV2Enabled({})).toBe(false);
-    expect(voiceV2Enabled({ COWORK_VOICE_V2: '1' })).toBe(true);
-  });
-
   it("runs an /act body's commands one at a time on the call's table, and answers as the helper does", async () => {
     const { v2, act } = make();
     const answer = await run(v2.act({ table_id: 't1', frame_seq: 4, commands: [{ op: 'el_focus', n: 2 }, { op: 'el_type', n: 2, text: 'hello' }] }));
@@ -38,6 +33,14 @@ describe('voice v2 in the call', () => {
     expect(v2.running()).toBe(true);
     await vi.advanceTimersByTimeAsync(V2_IDLE_MS + 100);
     expect(v2.running()).toBe(false);
+  });
+
+  it("passes back how each command landed (the helper's via, and whether it scrolled into view), nothing else of its answer", async () => {
+    const { v2, act } = make();
+    act.mockImplementationOnce(async () => ({ results: [{ ok: true, via: 'hid-events', scrolled: true, observed: null, at: 1 }] }) as never);
+    act.mockImplementationOnce(async () => ({ results: [{ ok: true, observed: null }] }) as never);
+    const answer = await run(v2.act({ table_id: 't1', commands: [{ op: 'el_press', n: 2 }, { op: 'el_focus', n: 3 }] }));
+    expect(answer).toEqual({ results: [{ ok: true, via: 'hid-events', scrolled: true }, { ok: true }] });
   });
 
   it('never sends a step once another window came to the front: the window changed', async () => {
@@ -53,6 +56,23 @@ describe('voice v2 in the call', () => {
     expect(answer.v2?.why).toBe('another window came to the front');
     expect(answer.results[0].ok).toBe(false);
     expect(act).not.toHaveBeenCalled();
+  });
+
+  it('a spoken key (Escape, Ctrl+C, an arrow, Tab) goes to the terminal in front however its title spins, never stale', async () => {
+    // A terminal running a CLI chat (made up): its title spins, and a read now and then misses its window id.
+    let reads = 0;
+    const spinning = () => {
+      reads += 1;
+      return attention({ front: { app: 'Terminal', pid: 4242 }, window: reads % 2 ? { id: 21, title: `demo — ${'⠋⠙⠹'[reads % 3]} thinking — 80×24` } : { title: 'demo — ⠸ working — 80×24' } });
+    };
+    const { v2, act } = make(spinning);
+    for (const keys of [['escape'], ['ctrl', 'c'], ['up'], ['tab']]) {
+      act.mockClear();
+      const answer = await run(v2.act({ commands: [{ op: 'press', keys }], front: true })) as { results: { ok: boolean }[] };
+      expect(answer.results[0].ok, keys.join('+')).toBe(true);
+      expect(act).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(300);
+    }
   });
 
   it('a kill stops typing between chunks', async () => {

@@ -114,4 +114,10 @@ describe('request groups', () => {
     expect(out).toMatchObject({ run: 'start', group: { goal: 'Open the report' } });
     expect(g.finish(out.group!.id)).toMatchObject({ run: 'start', group: { goal: 'Email it to Kenji' } });
   });
+  it('draft.13: a compound request\'s parts keep their tier, and the agent part takes the first part\'s result', () => {
+    const g = createRequestGroups({ now: () => 1 });
+    const out = g.apply({ decision: 'new', split: [{ goal: 'Read the weekly summary in Slack', tier: 'act' }, { goal: 'Build a widget of it', tier: 'agent', after: 0, input: 'result' }] }, '');
+    expect(out).toMatchObject({ run: 'start', group: { goal: 'Read the weekly summary in Slack', tier: 'act' } });
+    expect(g.finish(out.group!.id)).toMatchObject({ run: 'start', group: { goal: 'Build a widget of it', tier: 'agent', input: 'result' } });
+  });
 });

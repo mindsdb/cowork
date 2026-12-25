@@ -1,7 +1,7 @@
 /*
  * Presenters on the v2 stream (ENG-5836 P4): what each plan-loop event shows, per surface. The speech
  * presenter hands the call's speech arbiter (speechArbiter.js) an item, never GPT-Live directly, so
- * the arbiter's rules (one at a time, priorities, said once) hold for v2 as for v1. The feed presenter
+ * the arbiter's rules (one at a time, priorities, said once) hold for the plan loop as for every other line. The feed presenter
  * is main's (nav `feed`, from the context store).
  *
  * Events: {type: 'round', goal_id, round, actions: [{id, kind}]} before a round's actions run;

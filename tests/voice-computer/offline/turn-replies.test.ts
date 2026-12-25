@@ -28,8 +28,11 @@ async function play(c: Fixture) {
 }
 
 describe('the server\'s turn replies (draft.7), through the client', () => {
-  it('the catalog is draft.12 and defines the turn reply, the heads-up fields and the said-only plan reply', () => {
-    expect(catalog['x-version']).toBe('2.0.0-draft.12');
+  it('the catalog is draft.15 and defines the turn reply, the heads-up fields and the said-only plan reply', () => {
+    expect(catalog['x-version']).toBe('2.0.0-draft.15');
+    // draft.14: the agent's work will make a widget (the generating window opens at once).
+    expect(catalog.$defs.produces.properties.kind.enum).toEqual(['widget']);
+    expect(catalog.$defs.produces.properties.title.maxLength).toBe(40);
     expect(JSON.stringify(catalog.$defs)).toContain('"said"');
     expect(catalog.$defs.turn_reply).toBeTruthy();
     expect(catalog.$defs.heads_up).toBeTruthy();
@@ -52,7 +55,7 @@ describe('the server\'s turn replies (draft.7), through the client', () => {
     }
     expect(turnPlan({ unavailable: true }).route).toBeNull();
   });
-  it('a command runs with no planner call; a goal plans after the slow cue; a consult goes the v1 way, slow', async () => {
+  it('a command runs with no planner call; a goal plans after the slow cue; a consult goes to the step task, slow', async () => {
     for (const c of CASES) {
       const { out, plan, nav, events } = await play(c);
       const slow = events.filter((e) => e.type === 'slow');
@@ -64,7 +67,7 @@ describe('the server\'s turn replies (draft.7), through the client', () => {
         expect(turnPlan(c.reply).slow_kind).toBe('plan');
         expect(plan).toHaveBeenCalled();
       } else if (c.name === 'plan_consult') {
-        // A consult reply hands over: v1's task starts on its stuck ladder with what was tried.
+        // A consult reply hands over: the step task starts on its stuck ladder with what was tried.
         expect(out).toMatchObject({ fallback: true, escalated: { attempts: [] } });
         expect(slow.some((e) => e.kind === (c.reply as { slow_kind?: string }).slow_kind)).toBe(true);
       }

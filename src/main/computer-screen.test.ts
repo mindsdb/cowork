@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { desktopLabel, desktopsSummary, desktopTarget, displayOf, lookTarget, MIN_VISIBLE, ownWindowShows, pickWindow, screenLayout, withOwnName, visibleFractions, type HelperWindow, type HelperWindows } from './computer-screen';
+import { desktopLabel, desktopsSummary, desktopTarget, displayOf, frontWindowId, frontWindowIndex, lookTarget, MIN_VISIBLE, ownWindowShows, pickWindow, screenLayout, withOwnName, visibleFractions, type HelperWindow, type HelperWindows } from './computer-screen';
 import WINDOWS_SAMPLE from './__fixtures__/computer-contract/windows.json';
 
 const displays = [{ id: 1, x: 0, y: 0, width: 1000, height: 800 }, { id: 2, x: 1000, y: 0, width: 1000, height: 800 }];
@@ -36,6 +36,27 @@ describe('the screen, front to back', () => {
     expect(layout.visible[1].visible).toBeLessThan(0.5);
     expect(layout.visible[1].visible).toBeGreaterThanOrEqual(MIN_VISIBLE);
     expect(layout.displays.map((d) => [d.id, d.active, d.windows.map((x) => x.app)])).toEqual([[2, true, ['Electron', 'Safari']], [1, false, ['Slack']]]);
+  });
+
+  it("PRODUCT: the front window is the topmost a person uses, never a browser's untitled bubble or a sliver over it", () => {
+    // Pass 13: an untitled window of the browser's own on top made the front window "" (wrong place, window ref, steps).
+    const win = (title: string, width: number, height: number, pid = 7, id = 0): HelperWindow => ({ pid, app: 'Google Chrome', title, own: false, x: 100, y: 100, width, height, id });
+    const page = win('Acme Docs – Getting started', 1100, 760, 7, 12);
+    const layout = screenLayout({ frontmost: { app: 'Google Chrome', pid: 7, own: false }, pointer: null, windows: [win('', 320, 90, 7, 11), page, w('Slack', 0, 0, 900, 800, false, 2)] }, displays);
+    expect(layout.front).toMatchObject({ app: 'Google Chrome', title: 'Acme Docs – Getting started' });
+    // The page itself is not listed again as another visible window.
+    expect(layout.visible.map((v) => v.title)).not.toContain('Acme Docs – Getting started');
+    // A titled sliver (a status bubble's 24 pt) is passed over too.
+    expect(frontWindowIndex([win('example.org/pricing', 260, 24), page])).toBe(1);
+    // An app whose only window is untitled keeps it; an untitled window over another app's is still that app's front.
+    expect(frontWindowIndex([win('', 900, 700), w('Slack', 0, 0, 900, 800, false, 2)])).toBe(0);
+    // Nothing a person uses: the topmost.
+    expect(frontWindowIndex([win('', 100, 20)])).toBe(0);
+    expect(frontWindowIndex([])).toBe(-1);
+    // The window ref goes with the front window, not the bubble on top.
+    const everywhere = [{ id: 11, pid: 7, app: 'Google Chrome', title: '', own: false, on_screen: true, desktop: 1 }, { id: 12, pid: 7, app: 'Google Chrome', title: 'Acme Docs – Getting started', own: false, on_screen: true, desktop: 1 }];
+    expect(frontWindowId(everywhere, layout.front)).toBe(12);
+    expect(frontWindowId(everywhere, null)).toBe(11);
   });
 
   it('takes the display under the pointer as active when nothing is in front', () => {

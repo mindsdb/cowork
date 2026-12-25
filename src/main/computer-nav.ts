@@ -28,15 +28,17 @@
 // - COWORK_VOICE_RECORD_DIR (unpackaged runs only): each step the executor
 //   takes is appended to steps.jsonl there, for evals/voice_agent.
 
+import { AsyncLocalStorage } from 'async_hooks';
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
-import { widgetCommand, type VoiceWidgetCanvas, type WidgetCard } from './voice-widgets';
+import { HUD_KINDS, nameWords as nameWordsList, widgetCommand, widgetInputLine, widgetIntent, widgetReopen, type HudEntry, type VoiceWidgetCanvas, type WidgetCard, type WidgetInput, type WidgetIntent } from './voice-widgets';
 import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
-import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
+import { aimOf, type AimOf } from '../shared/voice-aim';
+import { ASK_BEFORE_DEFAULTS, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, pressesOnce, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
@@ -48,7 +50,11 @@ import { MAIN_KINDS, mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 import { STORE_MOST, type VoiceStore } from './voice-store';
 import { cardsFromStore, createCanvasModel } from './voice-canvas';
-import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { createMapReader, type MapLevel } from './computer-map-read';
+import { createComputerApi } from './computer-api-run';
+import { dragShare, type ApiCall } from '../shared/computer-api';
+import { sameStableTitle } from '../shared/computer-map';
+import { desktopLabel, desktopTarget, desktopsSummary, frontWindowId, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -142,6 +148,8 @@ export interface NavDeps {
   now: () => number;
   /** The "Ask before" switches, from main's own store (never from an act's arguments), and their save. */
   askBefore?: () => AskBefore;
+  /** Step-by-step voice is on (COWORK_VOICE_STEP_MODE): its spoken question about a send is the one confirmation. */
+  voiceStepMode?: () => boolean;
   saveAskBefore?: (ask: AskBefore) => void;
   /** The installed apps (computer-actions.ts createAppCatalog), where the OS lists them. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
@@ -170,18 +178,38 @@ export interface NavDeps {
   account?: () => string;
   /** Where the person was, for "go back" (createFocusHistory): app memory only, a sign-out forgets it. */
   focus?: FocusHistory | null;
-  /** Voice computer control v2 (voice-v2.ts), when its flag is on: runs the steps. */
-  v2?: VoiceV2 | null;
-  /** Cowork's floating widgets (voice-widgets.ts), with v2 on. */
+  /** Voice computer control v2 (voice-v2.ts): runs the steps, each checked against the world first. */
+  v2: VoiceV2;
+  /** Cowork's floating widgets (voice-widgets.ts). */
   canvas?: VoiceWidgetCanvas | null;
-  /** Desktops Cowork made (voice-desktops.ts), with v2 on: the only ones it may remove. */
+  /** The system's own steps (voice-system.ts, app.ts): the volume and a screenshot, on a Mac or a PC. */
+  system?: MainKindNav['system'];
+  /** Where the mouse pointer is now, in the helper's screen points: "click there" clicks it. */
+  cursor?: () => { x: number; y: number } | null;
+  /** Desktops Cowork made (voice-desktops.ts): the only ones it may remove. */
   desktops?: DesktopRegistry | null;
   /** How long since the person last typed or moved the pointer (Electron's powerMonitor), for the background lane. */
   idleMs?: () => number;
   /** The OS (tests); process.platform by default. */
   platform?: NodeJS.Platform;
-  /** The call's context store (voice-store.ts), with v2 on. */
+  /** The call's context store (voice-store.ts). */
   store?: VoiceStore | null;
+  /** The action orb (voice-aim.ts): flies to a step's target before the step runs; resolves as it lands. */
+  aim?: (aim: AimOf & { label: string }) => Promise<void>;
+  /** How long a press waits for the screen to change before it clicks with the pointer, then says nothing changed
+      (PRESS_VERIFY_MS in the app, with a voice flag on; 0 or absent: a press is not verified). */
+  pressVerifyMs?: number;
+  /** The steps ended: the orb shows how, then goes home into the widget orb. */
+  aimEnd?: (how: 'done' | 'stuck' | 'stopped' | 'ask') => void;
+  /** A stage the orb shows where it is, or beside the bear orb when it is home; 'clear' when the step came back. */
+  aimStage?: (stage: 'think' | 'ask' | 'look' | 'clear') => void;
+  /** "Show the orb while acting" (Settings › Computer control), kept by main; off by default. */
+  showOrb?: () => boolean;
+  saveShowOrb?: (on: boolean) => void;
+  /** "Ask before Anton uses the screen" (Settings › Computer control), kept by main; off by default: Anton's desktop
+      work (run_actions with `anton`) waits for a quiet moment and takes the screen without asking. */
+  askAntonScreen?: () => boolean;
+  saveAskAntonScreen?: (on: boolean) => void;
 }
 
 /** A place the person was: the app, its front window's title, a browser's shown tab, and its desktop's Space id (contract v1.8). */
@@ -270,7 +298,7 @@ const PANE_ROLES: Record<string, string> = {
 // The page beside the chat has no tabs nor address bar of its own: the browser's chords (cmd+1, cmd+l) aren't its.
 const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp', space: ' ', pagedown: 'PageDown', pageup: 'PageUp' };
 
-type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[]; notFront?: boolean; code?: string };
+type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; target?: string; results?: unknown[]; notFront?: boolean; code?: string };
 /** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
 export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string; stopped?: string };
 
@@ -442,6 +470,74 @@ export function ownWindowMayShowSecret(said: unknown): boolean {
 }
 
 /** One navigation session: the table last read, so an /act body runs on what /decide saw. */
+/**
+ * A pointer step with no point of its own: the element it names (the read's items are at their centers), and a
+ * scroll that names none goes in the window's main content (mainPanePoint: never its sidebar), never wherever the
+ * pointer happens to rest (live eval: a scroll at the screen's corner moved nothing). A plain left click stays a press of the element.
+ */
+export function pointedAt(action: RuntimeAction, table: { items: Map<number, HelperItem> } | null, n: number | null): RuntimeAction {
+  const t = action.target ?? {};
+  if (action.kind === 'pointer.drag') return dragAWay(action, table, n);
+  if (action.kind === 'pointer.scroll' && table && t.point && typeof t.point === 'object') {
+    const p = t.point as { x?: unknown; y?: unknown };
+    return typeof p.x === 'number' && typeof p.y === 'number' ? scrollSized(action, [...table.items.values()], { x: p.x, y: p.y }) : action;
+  }
+  if (!/^pointer\.(?:click|hover|move|scroll)$/.test(action.kind) || (t.point && typeof t.point === 'object')) return action;
+  const a = action.args ?? {};
+  if (action.kind === 'pointer.click' && (a.button ?? 'left') === 'left' && (a.count ?? 1) === 1) return action;
+  const item = table && n !== null ? table.items.get(n) : undefined;
+  const sized = (point: { x: number; y: number }) => (action.kind === 'pointer.scroll' && table ? scrollSized(action, [...table.items.values()], point) : action);
+  if (item && Number.isFinite(item.x) && Number.isFinite(item.y)) { const point = { x: Math.round(item.x), y: Math.round(item.y) }; return { ...sized(point), target: { ...t, point } }; }
+  if (action.kind !== 'pointer.scroll' || !table?.items.size) return action;
+  // No pane named: the window's main content (mainPanePoint), never its sidebar.
+  const point = mainPanePoint([...table.items.values()]);
+  return point ? { ...sized(point), target: { ...t, point } } : action;
+}
+
+/* A drag that says a way and an amount, not where to ("make the sidebar a bit wider": the divider right by a bit):
+   from the element's middle, by DRAG_SHARE of the pane it splits along that way. The pane: the smallest split group
+   around the element, else the window's elements end to end. Any other drag is left as it is. */
+const DRAG_WAYS = new Set(['left', 'right', 'up', 'down']);
+export function dragAWay(action: RuntimeAction, table: { items: Map<number, HelperItem> } | null, n: number | null): RuntimeAction {
+  const a = action.args ?? {};
+  const way = String(a.direction ?? '');
+  const item = table && n !== null ? table.items.get(n) : undefined;
+  if (!DRAG_WAYS.has(way) || a.to !== undefined || !item || !Number.isFinite(item.x) || !Number.isFinite(item.y)) return action;
+  const items = [...(table?.items.values() ?? [])].filter((i) => Number.isFinite(i.x) && Number.isFinite(i.y));
+  const vertical = way === 'up' || way === 'down';
+  const around = items.filter((i) => /^split ?group$/i.test(i.role) && i.n !== item.n && (i.w ?? 0) > 0 && (i.h ?? 0) > 0 && Math.abs(item.x - i.x) * 2 <= (i.w ?? 0) && Math.abs(item.y - i.y) * 2 <= (i.h ?? 0))
+    .sort((p, q) => (p.w ?? 0) * (p.h ?? 0) - (q.w ?? 0) * (q.h ?? 0))[0];
+  const lo = (i: HelperItem) => (vertical ? i.y - (i.h ?? 0) / 2 : i.x - (i.w ?? 0) / 2);
+  const hi = (i: HelperItem) => (vertical ? i.y + (i.h ?? 0) / 2 : i.x + (i.w ?? 0) / 2);
+  const span = around ? (vertical ? around.h ?? 0 : around.w ?? 0) : Math.max(...items.map(hi)) - Math.min(...items.map(lo));
+  if (!(span > 0)) return action;
+  const d = Math.round(dragShare(a.amount) * span) * (way === 'left' || way === 'up' ? -1 : 1);
+  const from = { x: Math.round(item.x), y: Math.round(item.y) };
+  const to = vertical ? { x: from.x, y: from.y + d } : { x: from.x + d, y: from.y };
+  return { ...action, target: { ...(action.target ?? {}), point: from }, args: { ...a, from, to } };
+}
+
+/* A scroll's step from the pane it scrolls (the owner's 05:24 call: "you scrolled in the right place but too far"):
+   a page is SCROLL_PAGE of the pane's visible height, so its last lines stay on screen as context and nothing is
+   skipped; "a bit" is a third. The pane: the smallest scroll area, list or table under the point. With none, the
+   executor's fixed step. */
+export const SCROLL_PAGE = 0.8;
+const SCROLL_PANES = /^(?:scrollarea|list|table|outline|grid|webarea|textarea|collection|browser)$/i;
+export function scrollSized(action: RuntimeAction, items: HelperItem[], point: { x: number; y: number }): RuntimeAction {
+  const a = action.args ?? {};
+  if (typeof a.dy === 'number' || typeof a.dx === 'number') return action;
+  const dir = String(a.direction ?? 'down');
+  const pages = typeof a.amount === 'number' && a.amount > 0 ? a.amount : 1;
+  const panes = items.filter((i) => SCROLL_PANES.test(i.role) && (i.w ?? 0) > 0 && (i.h ?? 0) >= 80
+    && Math.abs(point.x - i.x) * 2 <= (i.w ?? 0) && Math.abs(point.y - i.y) * 2 <= (i.h ?? 0));
+  const pane = panes.sort((p, q) => (p.w ?? 0) * (p.h ?? 0) - (q.w ?? 0) * (q.h ?? 0))[0];
+  if (!pane) return action;
+  const along = dir === 'left' || dir === 'right' ? (pane.w ?? 0) : (pane.h ?? 0);
+  const px = Math.max(40, Math.round(Math.min(pages, 10) * SCROLL_PAGE * along));
+  const signed = dir === 'up' || dir === 'left' ? -px : px;
+  return { ...action, args: { ...a, ...(dir === 'left' || dir === 'right' ? { dx: signed, dy: 0 } : { dy: signed, dx: 0 }) } };
+}
+
 export function createComputerNav(deps: NavDeps) {
   type AppTable = { source: 'app'; app: string; frame_seq: number; table_id: string; items: Map<number, HelperItem> };
   type PaneTable = { source: 'pane'; table_id: string; items: Map<number, HelperItem>; ids: Map<number, PageElement> };
@@ -556,7 +652,7 @@ export function createComputerNav(deps: NavDeps) {
     const appName = String(elements.app || app);
     if (!items.length) return { error: `${appName} has no window open.` };
     last = { source: 'app', app: appName, frame_seq: frame.seq, table_id: elements.table_id, items: new Map(items.map((i) => [i.n, i])) };
-    deps.v2?.noteElements({ table_id: elements.table_id, items: items as unknown as Record<string, unknown>[] });
+    deps.v2.noteElements({ table_id: elements.table_id, items: items as unknown as Record<string, unknown>[] });
     return {
       observation: { ...answer, elements: { ...elements, items } },
       window_title: windowTitle(items), read_ms: deps.now() - started,
@@ -571,21 +667,157 @@ export function createComputerNav(deps: NavDeps) {
     const label = clip(item.name, MAX_LABEL_CHARS);
     if (!isRiskyControl(item.role, label)) return null;
     if (deps.dryRun) return { dryRun: true, label };
-    if (asksBefore(item.role, label, ask) && !takeApproval(item, label)) return { ask: label, label };
+    // A Reply sends what its composer holds: with none on screen, or an empty one, it only opens the reply box.
+    const draft = last ? String([...last.items.values()].find((i) => i !== item && /textarea|webarea|textfield/i.test(i.role)
+      && (i.focused || /message|reply|body|compose|chat|write/i.test(String(i.name ?? ''))) && String(i.value ?? '').trim())?.value ?? '') : undefined;
+    // A bare Forward in a browser is its history, unless a message or a share dialog is in view.
+    const items = last ? [...last.items.values()] : [];
+    const where = last ? {
+      browser: last.source === 'pane' || isBrowserApp(last.app),
+      message: Boolean(item.dialog) || items.some((i) => (i.dialog && /share|forward|message|mail|send/i.test(i.dialog))
+        || (/textarea|textfield|webarea/i.test(i.role) && /\b(?:message|body|compose|to|recipients?)\b/i.test(String(i.name ?? '')))),
+    } : undefined;
+    if (asksBefore(item.role, label, ask, draft, where) && !takeApproval(item, label) && !takeConfirmedCall()) return { ask: label, label };
     return null;
+  }
+
+  /* A key that posts the message box's text (Return in a chat app's box, cmd+Return in a mail app's): a send,
+     like the Send button, whatever path sent the key. With "Sending, posting or calling" on it stops and asks
+     about what the box shows; the yes is for that box, once. Never in a dry run. */
+  function guardKey(command: Record<string, unknown>, ask: AskBefore, typedBefore = ''): ActAnswer | null {
+    // Typed text with a newline in it is Return too.
+    const typedReturn = (command.op === 'type' || command.op === 'el_type') && /\n/.test(String(command.text ?? ''));
+    if ((command.op !== 'press' && !typedReturn) || !last || last.source !== 'app' || !ask.send) return null;
+    const keys = typedReturn ? ['return'] : Array.isArray(command.keys) ? command.keys.map(String) : [];
+    if (typedReturn) typedBefore += String(command.text).split(/\r?\n/)[0];
+    const app = last.app;
+    // Web mail in a browser is known by its window's title ("… – Gmail").
+    const title = windowTitle([...last.items.values()]);
+    // A terminal (the owner's 05:33 call): Return after text typed there runs it, or sends it to the program running
+    // there. It has no message box to read, so what was typed is what this side typed, since the last Return.
+    const focusedName = String([...last.items.values()].find((i) => i.focused)?.name ?? '');
+    if (isTerminal(app, focusedName)) {
+      const key = keys.map((k) => k.toLowerCase());
+      if (key.length !== 1 || !['return', 'enter'].includes(key[0])) return null;
+      const typed = typedBefore || (termTyped && termTyped.app === app && deps.now() - termTyped.at < TERM_TYPED_MS ? termTyped.text : '');
+      if (!typed.trim()) return null;
+      if (deps.dryRun) return { dryRun: true, label: 'terminal' };
+      if (takeApproval({ n: -1 } as HelperItem, 'terminal') || takeConfirmedCall()) return null;
+      return { ask: `Send "${clip(typed, 60)}" to the terminal`, label: 'terminal', target: 'terminal' };
+    }
+    // A newline typed into a chat app's message box posts it like Return (the review of #2127): what it sends is the
+    // box's text and what this step types (a field step replaces the box's text). In a mail app it is a new line.
+    if (typedReturn) {
+      if (!postsMessage(app, ['return'], title)) return null;
+      const into = typeof command.n === 'number' ? last.items.get(command.n) : [...last.items.values()].find((i) => i.focused);
+      if (!into || !isMessageBox(app, into.role, String(into.name ?? ''), title)) return null;
+      const text = `${command.op === 'el_type' ? '' : String(into.value ?? '')}${typedBefore}`;
+      if (!text.trim()) return null;
+      const label = clip(into.name, MAX_LABEL_CHARS) || into.role;
+      if (deps.dryRun) return { dryRun: true, label };
+      if (takeApproval(into, label) || takeConfirmedCall()) return null;
+      return { ask: `Send "${clip(text, 60)}"`, label, target: `c${into.n}` };
+    }
+    if (!postsMessage(app, keys, title)) return null;
+    const box = [...last.items.values()].find((i) => i.focused && isMessageBox(app, i.role, String(i.name ?? ''), title));
+    if (!box || !String(box.value ?? '').trim()) return null;
+    const label = clip(box.name, MAX_LABEL_CHARS) || box.role;
+    if (deps.dryRun) return { dryRun: true, label };
+    if (takeApproval(box, label) || takeConfirmedCall()) return null;
+    return { ask: `Send "${clip(String(box.value), 60)}"`, label, target: `c${box.n}` };
+  }
+
+  /* What a run typed into a terminal since its last Return there (guardKey's "what would be sent"). */
+  function noteTerminalTyping(commands: Record<string, unknown>[]): void {
+    if (!last || last.source !== 'app') return;
+    const focusedName = String([...last.items.values()].find((i) => i.focused)?.name ?? '');
+    if (!isTerminal(last.app, focusedName)) return;
+    for (const c of commands) {
+      if (c.op === 'type' || c.op === 'el_type') {
+        const text = String(c.text ?? '');
+        const line = text.split(/\r?\n/).at(-1) ?? '';
+        termTyped = { app: last.app, text: /\n/.test(text) ? line : `${termTyped?.app === last.app ? termTyped.text : ''}${text}`, at: deps.now() };
+      }
+      const keys = Array.isArray(c.keys) ? c.keys.map((k) => String(k).toLowerCase()) : [];
+      if (c.op === 'press' && keys.length === 1 && ['return', 'enter'].includes(keys[0])) termTyped = null;
+      if (c.op === 'press' && keys.join('+') === 'ctrl+c') termTyped = null;
+    }
   }
 
   /* The person's yes, for one action only: the table, the item and its label
      main's own confirm asked about. It is made only by main's pill answering
      yes, or by a spoken yes reported while that very question is pending
      (confirm_spoken), and the click it allows uses it up. */
-  type Approval = { table_id: string; n: number; label: string };
+  // `spoken.at`: the element asked about (its role and middle), so a yes holds only for that one across reads.
+  type Approval = { table_id: string; n: number; label: string; spoken?: { app: string; until: number; at?: { role: string; x: number; y: number } } };
+  // How far an element's middle may move between the question and its press (a re-layout, a scroll of a few rows).
+  const SPOKEN_NEAR_PX = 48;
+  // What this side typed into a terminal since its last Return there: a Return now would send it.
+  const TERM_TYPED_MS = 10 * 60_000;
+  let termTyped: { app: string; text: string; at: number } | null = null;
   let pendingAsk: (Approval & { until: number }) | null = null;
   let approval: Approval | null = null;
   function takeApproval(item: HelperItem, label: string): boolean {
-    const ok = !!approval && !!last && approval.table_id === last.table_id && approval.n === item.n && approval.label === label;
+    // A spoken step's yes holds across the reads between the question and the press (each step reads the window
+    // again): the same Send control by its label, in the same app, while it lasts.
+    const at = approval?.spoken?.at;
+    const near = !at || (item.role === at.role && Math.abs(item.x - at.x) <= SPOKEN_NEAR_PX && Math.abs(item.y - at.y) <= SPOKEN_NEAR_PX);
+    const ok = !!approval && !!last && approval.label === label && (approval.spoken
+      ? deps.now() <= approval.spoken.until && last.source === 'app' && last.app === approval.spoken.app && near
+      : approval.table_id === last.table_id && approval.n === item.n);
     if (ok) approval = null;
     return ok;
+  }
+
+  /* The step loop's computer-api call run confirmed (api_call with `confirmed`: the person's spoken yes to that very
+     call, after its grace): main's guard lets that call's one guarded press or key through, once (the review of #2127:
+     a confirmed send or delete was held again forever). Step mode only. The pass lives in the call's own async
+     context, so nothing else running meanwhile (Anton's lane, a step the window sends) can use it up; and only a
+     call that was asked about (api_ask, or main's own ask for it) within ASKED_CALL_MS can run confirmed, so no
+     `confirmed` from the window alone turns a question off. */
+  const confirmedPass = new AsyncLocalStorage<{ left: number }>();
+  function takeConfirmedCall(): boolean {
+    const pass = confirmedPass.getStore();
+    if (!pass || pass.left < 1) return false;
+    pass.left -= 1;
+    return true;
+  }
+  const ASKED_CALL_MS = 180_000;
+  const askedCalls = new Map<string, number>();
+  const callKey = (call: ApiCall): string => `${call.tool}\u0000${JSON.stringify(call.args ?? {})}`;
+  function noteAskedCall(call: ApiCall): { ok: true } {
+    for (const [key, until] of askedCalls) if (until < deps.now()) askedCalls.delete(key);
+    askedCalls.set(callKey(call), deps.now() + ASKED_CALL_MS);
+    while (askedCalls.size > 8) askedCalls.delete(askedCalls.keys().next().value as string);
+    return { ok: true };
+  }
+  function takeAskedCall(call: ApiCall): boolean {
+    const key = callKey(call);
+    const until = askedCalls.get(key);
+    askedCalls.delete(key);
+    return until !== undefined && until >= deps.now();
+  }
+
+  /* Step-by-step voice asks about a send out loud, once ("Send 'see you at 3' to Dana?"), and the person's
+     spoken yes is the only confirmation (the owner: "yes should be enough"): the question is main's, for the one
+     Send control of the table it names, with no pill; confirm_spoken turns the yes into the approval its press
+     uses up. Only with step mode on, only for a send control, and only for a minute. Typed and other paths keep
+     the pill (confirm). */
+  const VOICE_ASK_MS = 60_000;
+  function askSpoken(target: string): { ok: boolean } {
+    if (!deps.voiceStepMode?.()) return { ok: false };
+    // A terminal's Return (guardKey): the question is about what was typed there, in that app.
+    if (target === 'terminal' && last?.source === 'app') {
+      pendingAsk = { table_id: last.table_id, n: -1, label: 'terminal', until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2 } };
+      approval = null;
+      return { ok: true };
+    }
+    const n = /^c(\d+)$/.exec(target)?.[1];
+    const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
+    if (!item || !last || last.source !== 'app' || (riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send' && !isMessageBox(last.app, item.role, String(item.name ?? ''), windowTitle([...last.items.values()])))) return { ok: false };
+    pendingAsk = { table_id: last.table_id, n: item.n, label: clip(item.name, MAX_LABEL_CHARS), until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2, at: { role: item.role, x: item.x, y: item.y } } };
+    approval = null;
+    return { ok: true };
   }
 
   /** A spoken yes to the question main's confirm asked (the pill closed as the person answered out loud). */
@@ -654,12 +886,16 @@ export function createComputerNav(deps: NavDeps) {
     const asked = Array.isArray(given.commands) ? given.commands.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
     if (!asked.length) return { error: "That step wasn't one I can take." };
     let label = '';
+    let typedHere = '';
     for (const command of asked) {
       if ((command.op === 'el_type' || command.op === 'type') && typeof command.text !== 'string') return { error: 'There was nothing to type.' };
       const item = itemFor(command);
       const presses = command.op === 'el_press' || command.op === 'click';
       // A press on nothing in the table could be anything: never run it unchecked.
       if (!item && presses) return { error: 'The window changed before I could act.' };
+      const keyStop = guardKey(command, ask, typedHere);
+      if (command.op === 'el_type' || command.op === 'type') typedHere += String(command.text);
+      if (keyStop) return keyStop;
       if (!item) continue;
       label ||= clip(item.name, MAX_LABEL_CHARS) || item.role;
       if (presses) {
@@ -683,8 +919,8 @@ export function createComputerNav(deps: NavDeps) {
     const gate = await ready();
     if ('error' in gate) return gate;
     try {
-      // v2 (ENG-5836, behind COWORK_VOICE_V2): each command checked against the world first, typing in chunks, a stop within a tick.
-      const answer = deps.v2 ? await deps.v2.act({ ...given, commands }) : await gate.computer.ops.act({ ...given, commands });
+      // v2 (ENG-5836): each command checked against the world first, typing in chunks, a stop within a tick.
+      const answer = await deps.v2.act({ ...given, commands });
       const results = (answer.results as { ok?: boolean; error?: string }[] | undefined) ?? [];
       const failed = results.find((r) => !r.ok);
       if (failed || results.length !== commands.length) {
@@ -702,6 +938,7 @@ export function createComputerNav(deps: NavDeps) {
         // The real reason, said plainly, when the code alone says nothing ("That didn't work.").
         return { error: why && !/^(?:stale_target|stopped)$/.test(code) ? `${actError(code).replace(/\.$/, '')}: ${why}.` : actError(code), label, results, ...(code ? { code } : {}) };
       }
+      noteTerminalTyping(commands);
       return { ok: true, label, results };
     } catch (error) {
       if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('accessibility', error), label };
@@ -775,8 +1012,13 @@ export function createComputerNav(deps: NavDeps) {
     const item = last?.source === 'app' ? asked : undefined;
     const at = item && last?.source === 'app' ? { x: item.x, y: item.y, frame_seq: last.frame_seq } : null;
     const countdown = Math.round(Math.min(MAX_VOICE_COUNTDOWN_S, Math.max(MIN_VOICE_COUNTDOWN_S, countdownS)));
-    // What this question is about, for one approval: none without an item in the table.
-    pendingAsk = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS), until: deps.now() + (countdown + 5) * 1000 } : null;
+    // What this question is about, for one approval: an item in the table, or a terminal's Return (guardKey's target
+    // 'terminal', what was typed there: held by its app across the reads before the key, as askSpoken holds it);
+    // none otherwise.
+    const until = deps.now() + (countdown + 5) * 1000;
+    pendingAsk = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS), until }
+      : target === 'terminal' && last?.source === 'app' ? { table_id: last.table_id, n: -1, label: 'terminal', until, spoken: { app: last.app, until: until + VOICE_ASK_MS } }
+        : null;
     approval = null;
     try {
       const answer = await computer.ops.confirm({
@@ -943,6 +1185,27 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
+  /* The window in front as the person sees it, for the simple decider's planning model (the owner's simple-mode call:
+     "send a screenshot of the window along so it sees what we see"): that app's window alone, its longest side at most
+     1024, as JPEG. Only with Screen Recording already on (never a prompt for it), never this app's own window, and
+     held while a password field shows. Never logged or kept. */
+  async function windowShot(app = ''): Promise<{ image?: string; width?: number; height?: number; error?: string }> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!computer.permissions().screen) return { error: needsScreen(deps.appName) };
+    if (app && isOwnApp(app, (await layoutOf(computer))?.raw)) return { error: 'not this app' };
+    try {
+      const answer = await computer.ops.observe({ window: true, elements: false, keep_stop: true, max_edge: 1024, ...(app ? { target_app: app } : { skip_own: true }) });
+      if (answer.frames_held) return { error: heldMessage(answer.frames_held) };
+      const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
+      if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
+      return { image: frame.jpeg_b64, width: frame.width, height: frame.height };
+    } catch {
+      return { error: "I couldn't capture the window." };
+    }
+  }
+
   /** The installed apps' names, for the operator to pick from (no Computer control needed).
       With `running`, the apps with a window come first (the one in front first), by the
       names open_app uses, then the installed ones; this app never, `most` at most:
@@ -1059,7 +1322,7 @@ export function createComputerNav(deps: NavDeps) {
      it, brought to the front (activated, else launched: `open -a` on a Mac
      also moves to its Space), then waited for until the window list has it
      in front. {app} once it is; {error, not_front} when it never came. */
-  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS, words = '' } = {}): Promise<{ app: { name: string; bundle: string } } | { error: string; not_front?: true }> {
+  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS, words = '' } = {}): Promise<{ app: { name: string; bundle: string }; desktop?: string } | { error: string; not_front?: true }> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
@@ -1068,8 +1331,12 @@ export function createComputerNav(deps: NavDeps) {
     if ('none' in found) return { error: `I couldn't find an app called ${name} on this computer.` };
     if ('ambiguous' in found) return { error: `More than one app matches ${name}: ${found.ambiguous.join(', ')}.` };
     // In front: the helper's front app, or the topmost window on screen being the app's.
+    /* In front means one of its windows is on the desktop in view too: an app activated while its window stays on
+       another Space shows its menu bar here and nothing else (the owner's 17:18 call: "Chrome's up", still elsewhere). */
     const inFront = async () => {
       const seen = await layoutOf(computer);
+      const everywhere = seen?.raw.everywhere;
+      if (everywhere?.length && !everywhere.some((w) => w.on_screen && namesSameApp(found.app.name, w.app, found.app.bundle))) return false;
       const front = seen?.layout.front;
       if (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle)) return true;
       const top = seen?.read.windows.find((w) => !w.own);
@@ -1088,13 +1355,23 @@ export function createComputerNav(deps: NavDeps) {
     // The window meant (owner retest: "bring up my terminal… and stay there"): the one the request
     // names, else where the person was last, else the app's front one, on whatever desktop it is,
     // raised and focused, then confirmed in front. It stays: nothing switches back after.
+    // In front already: its real window on the desktop in view, before anything is raised.
+    const wasFront = await inFront();
     const raised = await goToWindow(name, words, { raise: true });
     if (raised.went === true) {
       const ok = await waitFront();
       traceMain('bring_to_front', { app: found.app.name, raised: true, ok, ms: deps.now() - started });
-      return ok ? found : { error: `${found.app.name} didn't come to the front.`, not_front: true };
+      // Which desktop it came from, for the line ("Chrome's up, from desktop 4").
+      return ok ? { ...found, ...(typeof raised.desktop === 'string' && !raised.desktop.toLowerCase().startsWith(found.app.name.toLowerCase()) ? { desktop: raised.desktop } : {}) } : { error: `${found.app.name} didn't come to the front.`, not_front: true };
     }
-    if (await inFront()) {
+    // The go-to said why it couldn't get there: that, never an open that activates it again and claims nothing, and
+    // never "already in front" (the owner's 04:35 call: go_to_window ok:false, then already:true and "Chrome's up"):
+    // the go-to activated the app, which is not its window up.
+    if (typeof raised.error === 'string' && raised.error) {
+      traceMain('bring_to_front', { app: found.app.name, ok: false, ms: deps.now() - started });
+      return { error: raised.error, not_front: true };
+    }
+    if (wasFront || await inFront()) {
       traceMain('bring_to_front', { app: found.app.name, already: true, ms: deps.now() - started });
       return found;
     }
@@ -1219,6 +1496,17 @@ export function createComputerNav(deps: NavDeps) {
      the person was last): there, raised and in front. {went: false} when
      the one meant is on this desktop (or minimised): the usual read or
      bring-up goes on as before. */
+  /* The honest line for a go-to that didn't end with the window in front, by the helper's reason. */
+  const goToFailure = (reason: string, app: string, label: string): string => {
+    // A full-screen app's Space is labelled by the app ("Google Chrome, full screen").
+    if (label.toLowerCase().startsWith(app.toLowerCase())) label = 'its own full-screen desktop';
+    if (reason === 'desktop_keys_off') return `${app} is on ${label}, and the desktop shortcuts are off in System Settings, so I can't switch there.`;
+    if (reason === 'other_display') return `${app} is on ${label}, on another display, and switching to an app's desktop is off in System Settings.`;
+    if (reason === 'not_on_its_desktop' || reason === 'desktop_did_not_change') return `${app} is on ${label}, and I couldn't switch there.`;
+    if (reason === 'app_not_in_front' || reason === 'window_not_focused') return `I went to ${label}, but I couldn't bring ${app}'s window to the front.`;
+    if (reason === 'harness_blocked') return `I can't bring up ${app} right now.`;
+    return `I couldn't bring up ${app} on ${label}.`;
+  };
   // The window a bring-up raised last: where the person is looking, for the reads that follow.
   let shown: { app: string; id: number } | null = null;
   async function goToWindow(name: string, words: string, { raise = false }: { raise?: boolean } = {}): Promise<Record<string, unknown>> {
@@ -1230,7 +1518,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!('app' in found)) return { went: false };
     const seen = await layoutOf(computer);
     const current = seen?.raw.desktops?.current ?? null;
-    if (!seen || current === null) return { went: false };
+    if (!seen || current === null) { traceMain('go_to_window', { app: found.app.name, raise, went: false, why: seen ? 'no_desktop' : 'no_read' }); return { went: false }; }
     const windows = (seen.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
     const last = deps.focus?.all().reverse().find((p) => namesSameApp(found.app.name, p.app, found.app.bundle));
     const recent = last?.window ?? '';
@@ -1240,26 +1528,75 @@ export function createComputerNav(deps: NavDeps) {
     const named = index ? desktopTarget(seen.raw, { index }) : null;
     // The person is looking at the app (in front, or the window the call just brought up): a read
     // stays on it (owner retest: "go to my browser, then I give instructions"), unless the words name a desktop.
-    const front = seen.layout.front;
-    const looking = (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle))
-      || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));
-    const target = pickWindow(windows, { words, recent, recentDesktop, current, desktop: named?.number ?? null });
+    // In front means the active app's window on top: the topmost window alone (the layout's front) can be another
+    // app's while the active app's window sits behind it (R2-03 live: Slack active, Chrome's window topmost).
+    const active = seen.read.frontmost;
+    const front = seen.layout.front && (!active || active.own || seen.layout.front.own || namesSameApp(active.app, seen.layout.front.app, '')) ? seen.layout.front
+      : active ? { app: active.app, title: '', own: active.own, display: null } : null;
+    // The app's window in front that no person uses (untitled and parked off the displays, or untitled and smaller
+    // than a window), while the app has a real titled one, is not the app being looked at: the go-to goes on to its
+    // real window, never "already in front" (the owner-calls Chrome case).
+    const shownOn = deps.displays?.() ?? [];
+    // The topmost window of all (a helper window too small for the on-screen list can hold the focus), else the list's.
+    const topAny = (seen.raw.everywhere ?? []).find((w) => w.on_screen && !w.own);
+    const frontWin: HelperAnyWindow | null = topAny && namesSameApp(found.app.name, topAny.app, found.app.bundle) ? topAny
+      : seen.read.windows?.[0] ? { id: -1, desktop: current, on_screen: true, ...seen.read.windows[0] } : null;
+    const blankFront = !!front && !!frontWin && !frontWin.own && namesSameApp(found.app.name, frontWin.app, found.app.bundle) && !String(frontWin.title ?? '').trim()
+      && !isStandardWindow(frontWin, shownOn)
+      && windows.some((w) => String(w.title ?? '').trim() && isStandardWindow(w, shownOn));
+    const looking = !blankFront && ((front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle))
+      // The window brought up counts only while nothing else came in front since (the person may have clicked away).
+      || (shown && (!front || front.own || namesSameApp(found.app.name, front.app, found.app.bundle)) && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current)));
+    const target = pickWindow(windows, { words, recent, recentDesktop, current, desktop: named?.number ?? null, displays: shownOn });
     // …and a bring-up of the app in front changes nothing, unless the words name another window.
-    const said = new Set(plainTitleWords(words));
+    // The app's own name is not a window's title ("open Google Chrome" names no "Google …" window), and only the part
+    // of what was said that names the app picks its window: "…and go to calendar" is the next step's, in the window in
+    // front (the owner's 16:34 call: "open Google Chrome and go to calendar" with Chrome in front tried another desktop).
+    const own = new Set(plainTitleWords(`${name} ${found.app.name}`));
+    const clauses = String(words).split(/[,;]|\.\s|\b(?:and|then)\b/i);
+    const naming = clauses.filter((c) => plainTitleWords(c).some((w) => own.has(w)));
+    const said = new Set(plainTitleWords((naming.length ? naming : clauses).join(' ')).filter((w) => !own.has(w)));
     const saysWindow = !!target && plainTitleWords(target.title).some((w) => said.has(w));
-    if (looking && !index && !saysWindow && !/\b(?:other|another|next|previous)\s+desktop\b/i.test(words)) return { went: false, looking: true };
+    if (looking && !index && !saysWindow && !/\b(?:other|another|next|previous)\s+desktop\b/i.test(words)) {
+      traceMain('go_to_window', { app: found.app.name, raise, went: false, why: 'looking', front_untitled: !!frontWin && !String(frontWin.title ?? '').trim(), front_w: frontWin?.width ?? null, front_h: frontWin?.height ?? null, front_x: frontWin?.x ?? null, front_listed: !!topAny && topAny === frontWin, app_windows: windows.length });
+      return { went: false, looking: true };
+    }
     // A read goes only to another desktop's window. A bring-up (`raise`) also raises one on this
     // desktop that isn't the topmost window: the app's other window, or the app behind another.
     const top = (seen.raw.everywhere ?? []).find((w) => w.on_screen && !w.own);
     const here = target?.desktop === current;
-    if (!target || target.desktop === null || (here && (!raise || top?.id === target.id))) return { went: false };
+    // Topmost but not active (another app active, its window behind: R2-03 live) still needs the raise.
+    const topAndActive = top?.id === target?.id && (!active || active.own || namesSameApp(found.app.name, active.app, found.app.bundle));
+    if (!target || target.desktop === null || (here && (!raise || topAndActive))) {
+      // Why nothing moved, for the call log (plain values only): the owner-calls go-to that "was already" in front.
+      traceMain('go_to_window', { app: found.app.name, raise, went: false, why: !target ? 'no_window' : target.desktop === null ? 'minimized' : !raise ? 'here' : 'top', window_id: target?.id ?? null, top_id: top?.id ?? null, top_app: top?.app ?? null, app_windows: windows.length });
+      return { went: false };
+    }
     const there = (seen.raw.desktops?.list ?? []).find((d) => d.number === target.desktop) as HelperDesktop;
     deps.focus?.note(await placeNow(computer));
-    const went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+    let went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+    /* An older helper that only activates (no `path` in its answer) and left the window on its Space (the owner's
+       17:18 call): the window's desktop by the desktop keys, then the window raised there, then checked. The helper
+       now does it all itself: activation, the keys, the raise, and the check (SpaceRoute, GoToCheck). */
+    if (went.ok !== true && went.error !== 'unsupported' && !Array.isArray(went.path) && there && !here) {
+      const switched = await moveDesktop(computer, switchTo(there));
+      if (switched.ok === true) {
+        const again = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+        const after = await layoutOf(computer);
+        const shows = (after?.raw.everywhere ?? []).some((w) => w.id === target.id && w.on_screen);
+        went = { ...again, from: went.from ?? switched.from, from_space: went.from_space ?? switched.from_space, to: there.number, to_space: there.id, via: `keys+${String(again.via ?? 'raise')}`, ok: shows };
+      }
+    }
     if (went.ok === true && raise) shown = { app: found.app.name, id: target.id };
-    traceMain('go_to_window', { app: found.app.name, window: target.title, window_id: target.id, raise, from: went.from ?? null, from_space: went.from_space ?? null, to: went.to ?? null, to_space: went.to_space ?? null, via: went.via ?? null, ok: went.ok === true, raised: went.raised ?? null, ms: went.ms ?? null, error: went.error ?? null });
+    const label = desktopLabel(there, seen.raw);
+    // What was known, what was chosen, the way taken and what the check saw (never a window's contents).
+    const all = seen.raw.everywhere ?? [];
+    traceMain('go_to_window', { app: found.app.name, window: target.title, window_id: target.id, raise, from: went.from ?? null, from_space: went.from_space ?? null, to: went.to ?? null, to_space: went.to_space ?? null, via: went.via ?? null, ok: went.ok === true, raised: went.raised ?? null, ms: went.ms ?? null, error: went.error ?? null,
+      // A call log row keeps plain values only: the inventory and the path as short text.
+      inventory: `desktops=${(seen.raw.desktops?.list ?? []).length} current=${current} windows=${all.length} app_windows=${windows.length} on=${[...new Set(windows.map((w) => w.desktop ?? 'min'))].join(',')} switch_on_activate=${seen.raw.desktops?.switch_on_activate ?? '?'} keys=${seen.raw.desktops?.keys ? `${seen.raw.desktops.keys.arrows ? 'arrows' : 'no-arrows'}${(seen.raw.desktops.keys.desktop_n ?? []).map((n) => `,ctrl+${n}`).join('')}` : '?'}`,
+      target_desktop: target.desktop, path: Array.isArray(went.path) ? went.path.map(String).join(' > ') : null, verified: went.ok === true, reason: went.reason ?? null, focused_is_window: went.focused_is_window ?? null });
     if (went.error === 'unsupported') return { went: false };
-    if (went.ok !== true) return { error: `I couldn't bring up ${found.app.name} on ${desktopLabel(there, seen.raw)}.` };
+    if (went.ok !== true) return { error: goToFailure(String(went.reason ?? went.error ?? ''), found.app.name, label) };
     return { went: true, app: found.app.name, window: target.title, desktop: desktopLabel(there, seen.raw), from: went.from, from_space: went.from_space, to: went.to, ms: went.ms, via: went.via };
   }
 
@@ -1283,7 +1620,10 @@ export function createComputerNav(deps: NavDeps) {
     const pool: HelperAnyWindow[] = seen?.raw.everywhere ?? (seen?.raw.windows ?? []).filter((w) => typeof w.id === 'number')
       .map((w) => ({ id: w.id as number, pid: w.pid, app: w.app, title: w.title, own: w.own, on_screen: true, desktop: 1 }));
     const windows = pool.filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
-    const target = pickWindow(windows, { words, current: seen?.raw.desktops?.current ?? null });
+    // No window named ("minimize it"): the app's window in front, not merely its first in the list.
+    const front = seen?.layout.front;
+    const inFront = !words.trim() && front?.title && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle) ? front.title : '';
+    const target = pickWindow(windows, { words, current: seen?.raw.desktops?.current ?? null, ...(inFront ? { recent: inFront } : {}) });
     if (!target) return { error: `${found.app.name} has no window open.` };
     const answer = await computer.ops.windowStep({ ...step, id: target.id, title: target.title }).catch((e: unknown) => ({ ok: false, error: e instanceof ComputerError ? e.code : 'failed' }));
     traceMain('window_step', { app: found.app.name, window_id: target.id, op: step.op, ok: answer.ok === true, error: answer.error ?? null });
@@ -1291,6 +1631,46 @@ export function createComputerNav(deps: NavDeps) {
     if (answer.error === 'bad_command' && !('op' in answer)) return { error: 'This version of the helper cannot do that yet.' };
     if (answer.error === 'not_settable') return { error: `${found.app.name} doesn't let its window be changed that way.` };
     return { error: `I couldn't change ${found.app.name}'s window.` };
+  }
+
+  /* A window moved to desktop N the way a person does it on a Mac (the owner: "can you make drag work"): the
+     helper holds it by its title bar, changes the desktop with the Mission Control keys, lets go, and checks
+     which desktop it ended on. Only a window on this desktop, never Cowork's own; a PC has no such step. */
+  async function carryWindow(name: string, words: string, to: number): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    if (onPc()) return { error: "I can't move a window to another desktop on a PC; Task View (Win+Tab) lets you drag it there." };
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!name.trim()) {
+      const now = (await layoutOf(computer))?.layout.front;
+      if (!now?.app || now.own) return { error: `${deps.appName} is in front: say which app.` };
+      name = now.app;
+    }
+    const found = await resolve(name);
+    if ('error' in found) return found;
+    if (!('app' in found)) return { error: `${name} has no window open.` };
+    const seen = await layoutOf(computer);
+    const list = seen?.raw.desktops?.list ?? [];
+    const target = list.find((d) => d.number === to);
+    if (!target) return { error: list.length ? `There's no desktop ${to}.` : NO_DESKTOPS };
+    const here = seen?.raw.desktops?.current ?? null;
+    const windows = (seen?.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle) && !w.own && (here === null || w.desktop === here));
+    const front = seen?.layout.front;
+    const inFront = !words.trim() && front?.title && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle) ? front.title : '';
+    const win = pickWindow(windows, { words, current: here, ...(inFront ? { recent: inFront } : {}) });
+    if (!win) return { error: `${found.app.name} has no window on this desktop.` };
+    const went = await moveDesktop(computer, { op: 'carry', id: win.id, title: win.title, to, ...(typeof target.id === 'number' ? { space: target.id } : {}) });
+    traceMain('window_carry', { app: found.app.name, window_id: win.id, to, ok: went.ok === true, via: went.via ?? null, error: went.error ?? null, ms: went.ms ?? null });
+    if (went.ok === true) return { ok: true, app: found.app.name, window: win.title, desktop: to, via: went.via, on: went.on };
+    if (went.error === 'unsupported') return { error: 'This version of the helper cannot carry a window to another desktop yet.' };
+    const why: Record<string, string> = {
+      no_shortcut: 'the desktop keys are off in System Settings › Keyboard › Shortcuts › Mission Control',
+      no_title_bar: "I couldn't find a free spot on its title bar to hold it by",
+      desktop_did_not_change: "the desktop didn't change while I held it",
+      window_did_not_move: 'it stayed where it was when I let go',
+      not_on_this_desktop: "it isn't on this desktop",
+    };
+    return { error: `I couldn't move ${found.app.name}'s window to desktop ${to}${why[String(went.error)] ? `: ${why[String(went.error)]}` : ''}.` };
   }
 
   /* ENG-5836 (contract v1.10): a menu item of the app (brought to the front first) pressed by its path. */
@@ -1334,23 +1714,104 @@ export function createComputerNav(deps: NavDeps) {
   async function selectOption(n: number, option: string): Promise<Record<string, unknown>> {
     if (!last || last.source !== 'app') return { error: 'The window changed before I could act.' };
     const app = last.app;
-    const opened = await actBody({ table_id: last.table_id, commands: [{ op: 'el_press', n }] });
+    // Each press names the read it acts on (frame_seq): the contract refuses one without it.
+    const opened = await actBody({ table_id: last.table_id, frame_seq: last.frame_seq, commands: [{ op: 'el_press', n }] });
     if ('error' in opened || 'ask' in opened) return opened;
     await observe(app, false, true, true);
-    const now = last as ({ source: 'app'; table_id: string; items: Map<number, HelperItem> }) | null;
+    const now = last as ({ source: 'app'; table_id: string; frame_seq: number; items: Map<number, HelperItem> }) | null;
     const want = option.trim().toLowerCase();
     const item = now ? [...now.items.values()].find((i) => /menuitem|option|cell|row/i.test(i.role) && String(i.name ?? '').trim().toLowerCase() === want) : null;
-    if (!now || !item) return { error: `There's no ${option} option.` };
-    return actBody({ table_id: now.table_id, commands: [{ op: 'el_press', n: item.n }] });
+    // No such option: the menu closed again, nothing chosen, and the options it has said.
+    if (!now || !item) {
+      const offered = now ? [...now.items.values()].filter((i) => /menuitem|option/i.test(i.role) && String(i.name ?? '').trim()).map((i) => clip(String(i.name), 40)).slice(0, 8) : [];
+      if (now) await actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'press', keys: ['escape'] }] }).catch(() => null);
+      return { error: `There's no ${option} option${offered.length ? `; it has ${offered.join(', ')}` : ''}.` };
+    }
+    return actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'el_press', n: item.n }] });
   }
 
-  /* ENG-5836 P2, the fast path (v2 only): a short command said on its own runs now, no operator turn.
-     {handled: false} when v2 is off or the words aren't one (the call goes on as before); else
+  /* ENG-5836 P2, the fast path: a short command said on its own runs now, no operator turn.
+     {handled: false} when the words aren't one (the call goes on as before); else
      {handled: true, ok, line} or {handled: true, error}. */
+  /* W1 (the owner's 03:43-03:50 smoke test: "move the widget to the desktop" went to the planner, "close the Acme
+     widget" to change_artifact, "open the widget again" to open_task): a widget command, run on Cowork's own windows.
+     {handled: false} when there is no widget it could be about (the renderer may look in the call's work). */
+  async function widgetStep(intent: WidgetIntent, change = '', send = true): Promise<Record<string, unknown>> {
+    const canvas = deps.canvas;
+    if (!canvas) return { handled: false };
+    const open = () => canvas.list().map((w) => w.title).filter(Boolean).slice(0, 6);
+    const none = (name: string) => {
+      const titles = open();
+      return titles.length ? `No widget called "${name}" is open; the open ones: ${titles.join(', ')}.` : 'No widget is open.';
+    };
+    if (change) {
+      const title = canvas.fill(intent.name, change, send);
+      if (title === null) return { handled: true, error: intent.name ? none(intent.name) : 'No widget is open to change.' };
+      return { handled: true, ok: true, kind: 'widget.change', title, line: send ? `Sending "${change.slice(0, 80)}" to "${title}".` : `"${change.slice(0, 80)}" is typed in the ask box of "${title}", not sent.` };
+    }
+    if (intent.op === 'show') {
+      // One folded into the orb: back the way it went, its dot flying out ("bring the widget back").
+      const found = canvas.find(intent.name);
+      if (found && canvas.docked().some((d) => d.id === found.id)) return widgetStep({ op: 'restore', name: intent.name });
+      const shown = await canvas.reshowVisible(intent.name);
+      // Said only once its window is really on screen (the 03:50 call: "back on screen" for one that wasn't).
+      if (shown) return { handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." };
+      // None this run by that name: the renderer looks in the call's work for one (its task's widget artifact).
+      return { handled: false, reopen: { name: intent.name } };
+    }
+    if (intent.op === 'close') {
+      const closed = canvas.close(intent.name, intent.all);
+      if (!closed.length) return { handled: true, error: intent.all ? 'No widget is open.' : none(intent.name) };
+      return { handled: true, ok: true, kind: 'widget.close', line: closed.length > 1 ? `Closed all ${closed.length} widgets.` : closed[0] ? `Closed "${closed[0]}".` : 'Closed the widget.' };
+    }
+    if (intent.op === 'change') return widgetStep({ op: 'show', name: intent.name }, intent.change);
+    // The owner's 05:29 call ("minimize the widget" closed it): folded into the orb as its − does, never closed.
+    if (intent.op === 'minimize') {
+      const done = await canvas.minimize(intent.name);
+      if (!done) return { handled: true, error: intent.name ? none(intent.name) : 'No widget is open.' };
+      return { handled: true, ok: true, kind: 'widget.minimize', line: done.already ? `"${done.title}" is already minimized.` : `Minimized "${done.title}".` };
+    }
+    if (intent.op === 'restore') {
+      const done = await canvas.restore(intent.name);
+      if (done) return { handled: true, ok: true, kind: 'widget.restore', line: `"${done.title}" is back.` };
+      const docked = canvas.docked().map((d) => d.title).filter(Boolean);
+      return { handled: true, error: !docked.length ? 'No widget is minimized.' : intent.name ? `There's no minimized widget called "${intent.name}"; minimized: ${docked.join(', ')}.` : 'No widget is minimized.' };
+    }
+    let where: 'here' | 'all' = intent.to === 'here' ? 'here' : 'all';
+    let later = '';
+    if (intent.to === 'desktop' && intent.desktop) {
+      // Desktop N: the one the person is on is "here"; another, every desktop for now (no OS call puts a window on
+      // another Space), said plainly.
+      const computer = deps.computer();
+      const read = computer ? (await layoutOf(computer))?.raw : null;
+      const here = read?.desktops?.list?.find((d) => d.number === read?.desktops?.current);
+      if (here && here.index === intent.desktop) where = 'here';
+      else later = ` It's on every desktop for now, desktop ${intent.desktop} included; say "this desktop" there to keep it only there.`;
+    }
+    const title = canvas.place(intent.name, where);
+    if (title === null) return { handled: true, error: intent.name ? none(intent.name) : 'No widget is open.' };
+    return { handled: true, ok: true, kind: 'widget.move', line: later ? later.trim() : where === 'here' ? 'The widget stays on this desktop now.' : 'The widget is on every desktop.' };
+  }
+
   async function fastStep(text: string): Promise<Record<string, unknown>> {
-    if (!deps.v2 || !deps.supported()) return { handled: false };
+    if (!deps.supported()) return { handled: false };
+    // W1: "close the Acme widget", "open the widget about this performance again", "move the widget to desktop 2".
+    const intent = deps.canvas ? widgetIntent(text) : null;
+    if (intent) {
+      const done = intent.op === 'change' ? await widgetStep({ op: 'show', name: intent.name }, intent.change) : await widgetStep(intent);
+      if (done.handled || done.reopen) return done;
+    }
     // Phase 7: "put them side by side", "make the diagram bigger", "clear the widgets": Cowork's own windows.
     const canvas = deps.canvas;
+    // "Open the widget again": the last widget (or the named one) back on screen, from this run's widgets. None
+    // this run: not handled here (the operator answers).
+    const reopen = canvas ? widgetReopen(text) : null;
+    if (canvas && reopen) {
+      const id = canvas.reshow(reopen.name);
+      if (id !== null) return { handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." };
+      // None shown this run: the renderer looks in the call's work for one (its task's widget artifact).
+      return { handled: false, reopen: { name: reopen.name } };
+    }
     const onWidgets = canvas?.hasWidgets() ? widgetCommand(text, canvas.list()) : null;
     if (canvas && onWidgets) {
       if ('clear' in onWidgets) { canvas.clear(); return { handled: true, ok: true, kind: 'widgets.clear', line: 'Cleared the widgets. They stay in the feed.' }; }
@@ -1393,7 +1854,8 @@ export function createComputerNav(deps: NavDeps) {
         if (point) full.target = { point };
         const commands = helperCommands(full, { win: onPc() });
         if (!commands) return { handled: false };
-        const ran = await deps.v2.act({ commands });
+        // A spoken key ("press escape", "press enter"): to whatever is in front, never matched to a window's title.
+        const ran = await deps.v2.act({ commands, ...(kind === 'key.press' || kind === 'key.shortcut' ? { front: true } : {}) });
         failed = ((ran.results as { ok?: boolean; error?: string; code?: string }[] | undefined) ?? []).find((r) => !r.ok);
         if (!failed || !/self_target|off_screen|Cowork (?:widget|window)|not on any display/i.test(`${failed.code ?? ''} ${failed.error ?? ''}`)) break;
       }
@@ -1411,6 +1873,62 @@ export function createComputerNav(deps: NavDeps) {
 
   /* ENG-5836 P3: the planner's view (the server's /voice/v2 `given`): the app's window read now, the
      windows on every desktop and where the person was. Values are the read's own (secure fields none). */
+  /** The pointer's place now, for "click there" (the step path's click_pointer), when main knows it. */
+  function pointerNow(): { pointer?: { x: number; y: number } } {
+    const p = deps.cursor?.() ?? null;
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { pointer: { x: Math.round(p.x), y: Math.round(p.y) } } : {};
+  }
+
+  /* computer-map.1 (ENG-5836, the rebuild): the whole computer as one JSON, read-only. One reader for main's life,
+     so a ref names the same thing across reads. */
+  const mapReader = createMapReader({
+    computer: () => (deps.supported() ? deps.computer() : null),
+    displays: () => deps.displays?.() ?? [],
+    installed: async () => (deps.apps ? appNames(await deps.apps.list()) : []),
+  });
+  async function map(level: MapLevel, structureOnly: boolean): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    const m = await mapReader.read({ level, structureOnly });
+    return 'error' in m ? m : { map: m };
+  }
+
+  /* computer-api.1 (ENG-5836, the rebuild): a tool call over the map's refs, run through the functions below
+     (bringToFront, goToWindow, windowStep, carryWindow, the desktops, menuPath, runActions), checked by the map
+     read after it. Built lazily: those functions are declared further down. */
+  let computerApi: ReturnType<typeof createComputerApi> | null = null;
+  function apiCall(call: ApiCall, confirmed: boolean, { quick = false }: { quick?: boolean } = {}): Promise<Record<string, unknown>> {
+    computerApi ??= createComputerApi({
+      readMap: async () => { const m = await mapReader.read({ level: 2 }); return m; },
+      keyOf: (ref) => mapReader.refs.keyOf(ref),
+      lastSession: () => mapReader.lastSession(),
+      bringToFront: (name) => bringToFront(name),
+      goToWindow: (name, words, opts) => goToWindow(name, words, opts),
+      windowStep: (name, words, step) => windowStep(name, words, step),
+      carryWindow: (name, words, to) => carryWindow(name, words, to),
+      makeDesktop: () => makeDesktop(),
+      removeDesktop: (space) => removeDesktop(space),
+      desktop: (ask) => desktop(ask),
+      menuPath: (name, path) => menuPath(name, path),
+      selectOption: (n, option) => selectOption(n, option),
+      planGiven: (app) => planGiven(app),
+      runActions: (actions, goalId) => runActions(actions, goalId),
+      clipboard: (input) => clipboard(input),
+      sleep: (ms) => new Promise((done) => { setTimeout(done, ms); }),
+      ...(deps.system ? { system: deps.system } : {}),
+      opensBySection: (app, role) => pointerFirst(app, role),
+      readWindow: () => mapReader.rawWindow({ textMax: 1000 }),
+      os: onPc() ? 'win' : 'mac',
+    });
+    const run = computerApi;
+    // A yes counts only for a call that was asked about; else it runs unconfirmed, and its guard asks (noted here).
+    if (!confirmed || !takeAskedCall(call)) {
+      return (run.run(call, { confirmed: false, quick }) as unknown as Promise<Record<string, unknown>>)
+        .then((answer) => { if (answer && typeof answer === 'object' && answer.ask) noteAskedCall(call); return answer; });
+    }
+    if (deps.voiceStepMode?.() !== true) return run.run(call, { confirmed: true }) as unknown as Promise<Record<string, unknown>>;
+    return confirmedPass.run({ left: 1 }, () => run.run(call, { confirmed: true }) as unknown as Promise<Record<string, unknown>>);
+  }
+
   async function planGiven(app: string): Promise<Record<string, unknown>> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
@@ -1423,10 +1941,20 @@ export function createComputerNav(deps: NavDeps) {
     return {
       given: {
         stage: {
-          app: table?.app ?? front?.app ?? app, window: front?.title ?? '', window_id: (seen?.raw.everywhere ?? []).find((w) => w.on_screen && !w.own)?.id ?? null, table_id: table?.table_id ?? null,
-          elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.path ? { path: i.path } : {}) })) : [],
+          app: table?.app ?? front?.app ?? app, window: front?.title ?? '', window_id: frontWindowId(seen?.raw.everywhere ?? [], front), table_id: table?.table_id ?? null,
+          elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.focused ? { focused: true } : {}), ...(i.dialog ? { dialog: clip(i.dialog, 200) } : {}), ...(Number.isFinite(i.y) ? { y: Math.round(i.y) } : {}), ...(Number.isFinite(i.x) ? { x: Math.round(i.x) } : {}),
+            // Its size (the step loop's frames and scroll areas, ENG-5836 step-loop.1).
+            ...(Number.isFinite(i.w) && (i.w ?? 0) > 0 ? { w: Math.round(i.w as number) } : {}), ...(Number.isFinite(i.h) && (i.h ?? 0) > 0 ? { h: Math.round(i.h as number) } : {}),
+            ...(i.path ? { path: i.path } : {}) })) : [],
         },
-        windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop, ...(w.desktop === null ? { minimized: true } : {}) })),
+        // Minimized: no desktop, or (macOS 15 keeps a minimized window's Space) off screen on the desktop in view.
+        windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop,
+          // Its place and size, so a step that moves or sizes it can be read back.
+          ...(typeof w.x === 'number' && typeof w.y === 'number' && typeof w.width === 'number' && typeof w.height === 'number' ? { frame: { x: Math.round(w.x), y: Math.round(w.y), w: Math.round(w.width), h: Math.round(w.height) } } : {}),
+          ...(w.desktop === null || (!w.on_screen && w.desktop !== null && w.desktop === (seen?.raw.desktops?.current ?? -1)) ? { minimized: true } : {}) })),
+        ...pointerNow(),
+        // Widgets folded into the orb, with their status: "bring the Acme widget back" names one.
+        ...(deps.canvas ? { widgets_minimized: deps.canvas.docked().map((d) => ({ title: d.title, status: d.status })) } : {}),
         focus_history: deps.focus?.all() ?? [],
         // Teach: what the person showed (named anchors, the last demonstration), from the store.
         anchors: (deps.store?.recent(10, ['anchor']) ?? []).map((e) => e.anchor),
@@ -1438,11 +1966,13 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
+  /* What the pill asks with "Ask before Anton uses the screen" on. */
+  const ANTON_SCREEN_ASK = 'Your agent needs the screen for a moment. Go ahead?';
   /* ENG-5836 P3: the planner's actions, in order. Keys, pointer and element steps go through actBody on
      the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
-  async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false }: { background?: boolean; consented?: boolean } = {}): Promise<Record<string, unknown>> {
-    const results: { id: string; status: string; error?: string; read?: string; cut?: boolean; image?: string }[] = [];
+  async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false, anton = false }: { background?: boolean; consented?: boolean; anton?: boolean } = {}): Promise<Record<string, unknown>> {
+    const results: { id: string; status: string; error?: string; read?: string; cut?: boolean; image?: string; verified?: boolean | null; via?: string; code?: string }[] = [];
     const began = stops;
     // Phase 6, the background lane: work that needs the screen waits until the person has been idle a
     // moment; then it goes if they already allowed it ("when I'm done"), else it asks once.
@@ -1457,9 +1987,25 @@ export function createComputerNav(deps: NavDeps) {
         if (stops !== began || deps.now() >= until) return { results, waiting: true };
         await new Promise((r) => setTimeout(r, 500));
       }
-      if (!consented) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
+      // Anton's desktop work (the owner's decision): no question once the person is quiet, unless "Ask before Anton
+      // uses the screen" is on: then main asks on screen itself (the confirm pill, with or without a call) and goes on
+      // a yes; anything else ends it as the person's stop. The person's own background requests ask unless they
+      // already allowed it.
+      if (!consented && anton && askAntonScreen()) {
+        const answer = await confirm(ANTON_SCREEN_ASK);
+        if (!answer.approved) return { results, stopped: true, declined: true };
+        if (stops !== began) return { results, stopped: true };
+      } else if (!consented && !anton) {
+        return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
+      }
     }
-    const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look } as unknown as MainKindNav;
+    const tools = { bringToFront, goToWindow, windowStep, carryWindow, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look, ...(deps.system ? { system: deps.system } : {}) } as unknown as MainKindNav;
+    let aimed = false;
+    const ran = await runEach();
+    // The orb, when it flew: how the steps ended, then home.
+    if (aimed && !ran.stopped) deps.aimEnd?.(ran.ask ? 'ask' : ran.results.some((r) => r.status !== 'done' && r.status !== 'skipped') ? 'stuck' : 'done');
+    return ran;
+  async function runEach(): Promise<{ results: typeof results; stopped?: boolean; ask?: unknown }> {
     for (const action of actions.slice(0, 12)) {
       // The person said stop since this began: nothing more of it runs.
       if (stops !== began) return { results, stopped: true };
@@ -1487,7 +2033,30 @@ export function createComputerNav(deps: NavDeps) {
         deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: 'skipped' } });
         continue;
       }
-      const commands = helperCommands(action, { n, win: onPc() });
+      // The action orb flies to where this step acts, and the step runs as it lands (never on the background lane).
+      if (deps.aim && !background) {
+        const item = table && n !== null ? table.items.get(n) : undefined;
+        const focused = table ? [...table.items.values()].find((i) => i.focused) : undefined;
+        const aim = aimOf(action, item ? { x: item.x, y: item.y } : null, focused ? { x: focused.x, y: focused.y } : null);
+        if (aim) {
+          aimed = true;
+          await deps.aim({ ...aim, label: typeof action.target?.label === 'string' ? action.target.label.slice(0, 80) : '' }).catch(() => {});
+          if (stops !== began) { deps.aimEnd?.('stopped'); return { results, stopped: true }; }
+        }
+      }
+      // One verified path for every plain press on an element of the read: pressed, then checked (pressVerified).
+      const plain = action.kind !== 'pointer.click' || (!action.target?.point && (action.args?.button ?? 'left') === 'left' && (action.args?.count ?? 1) === 1);
+      const verify = (deps.pressVerifyMs ?? 0) > 0 && !background && !deps.dryRun && table && pressed && plain && action.kind !== 'pointer.double_click'
+        && !TEXT_ROLES.test(pressed.role) && action === actions.slice(0, 12).at(-1) ? { table, item: pressed } : null;
+      // A Chromium or Electron app's row: pressed by the helper's hit-tested route (el_press) from the start, judged as a
+      // navigation (only another app, title or rows show it opened), and never clicked again at the read's point.
+      const navRow = !!verify && pointerFirst(verify.table.app, verify.item.role) && Number.isFinite(verify.item.x) && Number.isFinite(verify.item.y);
+      const before = verify ? pressStateOf([...verify.table.items.values()], verify.item, await frontNow()) : null;
+      // The press goes to the helper as el_press, never as a click at the read's point (the owner's 05:24 call: a click
+      // at the row's point from the read opened nothing, where el_press had worked at 04:36): the helper reads the row
+      // again, hit-tests its centre in global points, scrolls it into view when something else is there, and only then
+      // clicks it (PressRoute); a raw click trusts a point that may be under a header, out of view, or moved since.
+      const commands = navRow && verify ? [{ op: 'el_press', n: verify.item.n }] : helperCommands(pointedAt(action, table, n), { n, win: onPc() });
       let answer: Record<string, unknown>;
       // A window action on one of Cowork's widgets: main moves its own windows, no helper.
       const widgetId = typeof action.target?.window_id === 'number' && deps.canvas?.ids().has(action.target.window_id) ? action.target.window_id : null;
@@ -1541,15 +2110,87 @@ export function createComputerNav(deps: NavDeps) {
         } else answer = await run;
         if ((answer as { ok?: boolean }).ok === false) answer = { error: String((answer as { error?: string }).error ?? 'it did not go through') };
       }
+      let checked: { verified: boolean | null; via: string } | null = null;
+      if (verify && before && !answer.error && !('ask' in answer) && stops === began) {
+        // How the helper's press landed: its route (hid-events, ax-press) and whether it scrolled the element into view.
+        const landed = ((answer as { results?: { via?: unknown; scrolled?: unknown }[] }).results ?? [])[0];
+        checked = await pressVerified(verify.table.app, verify.item, before, navRow, String(landed?.via ?? ''), typeof landed?.scrolled === 'boolean' ? landed.scrolled : null);
+        if (checked.verified === false) answer = { error: `Nothing on screen changed after pressing ${clip(verify.item.name, 60) || 'it'}.`, code: 'unchanged' };
+      }
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
       // A read's text goes back to the plan loop (the result line, the never-repeat check), never to the store.
-      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read, ...((answer as { cut?: boolean }).cut ? { cut: true } : {}) } : {}),
-        ...(typeof (answer as { image?: unknown }).image === 'string' && !answer.error ? { image: (answer as { image: string }).image } : {}) });
+      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(checked ? { verified: checked.verified, via: checked.via } : {}), ...(answer.code === 'unchanged' ? { code: 'unchanged' } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read, ...((answer as { cut?: boolean }).cut ? { cut: true } : {}) } : {}),
+        ...(typeof (answer as { image?: unknown }).image === 'string' && !answer.error ? { image: (answer as { image: string }).image } : {}),
+        ...((answer as { clip?: unknown }).clip && !answer.error ? { clip: (answer as { clip: { chars: number; sig: string } }).clip } : {}),
+        ...((answer as { system?: unknown }).system && !answer.error ? { system: (answer as { system: Record<string, unknown> }).system } : {}) });
       deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status, error: answer.error ?? null } });
       if ('ask' in answer) return { results, ask: answer.ask };
       if (status !== 'done') break;
     }
     return { results };
+  }
+  }
+
+  /** The app and window in front now, for a press's check (null without the helper's windows). */
+  async function frontNow(): Promise<{ app: string; title: string } | null> {
+    const computer = deps.computer();
+    const f = computer ? (await layoutOf(computer))?.layout.front : null;
+    return f ? { app: f.app, title: f.title ?? '' } : null;
+  }
+
+  /* A press checked (the owner's 04:35 call): the screen read again until it changed, within pressVerifyMs; nothing
+     changed, one real click with the pointer at the element's middle (the helper's guards: never on our own window,
+     never another app), then read again. Never pressed twice: a press the helper said landed (its route), a control
+     that sends, deletes or pays, a toggle (Star, Mute, Mark read) or a verb with consequences (Approve, Merge, Run). */
+  async function pressVerified(app: string, item: HelperItem, before: PressState, pointerUsed: boolean, route = '', scrolled: boolean | null = null): Promise<{ verified: boolean | null; via: string }> {
+    const via = pointerUsed ? 'pointer' : 'press';
+    const began0 = stops;
+    const started = deps.now();
+    let after: PressState | null = null;
+    let reads = 0;
+    // Which part changed (app, title, count, focus, value, layers), for the log: never its words.
+    let why = '';
+    // What the log needs to tell a click that missed from a check that missed (the owner's 05:24 call): the target's
+    // box in the read (frame pixels, centre), the helper's route (hid-events: a hit-tested click; ax-press), the app
+    // and title in front before and after, how many reads and how long.
+    const about = () => ({
+      role: item.role, route: route || null, scrolled, box: [item.x, item.y, item.w ?? null, item.h ?? null], frame_seq: last?.source === 'app' ? last.frame_seq : null,
+      front_before: clip(before.app, 40), title_before: clip(before.title, 80), front_after: after ? clip(after.app, 40) : null, title_after: after ? clip(after.title, 80) : null,
+      count_before: before.count, count_after: after?.count ?? null, reads, ms: deps.now() - started, why: why || null,
+    });
+    // true: it changed; false: nothing changed in time; null: the window couldn't be read (or a stop came), unknown.
+    const changedWithin = async (): Promise<boolean | null> => {
+      const until = deps.now() + (deps.pressVerifyMs ?? PRESS_VERIFY_MS);
+      do {
+        await new Promise((r) => { setTimeout(r, PRESS_POLL_MS); });
+        const read = await observe(app, false, true);
+        reads += 1;
+        if ('error' in read) return null;
+        const now = last?.source === 'app' ? last : null;
+        after = now ? pressStateOf([...now.items.values()], item, await frontNow()) : after;
+        why = now && after ? pressChange(before, after, { opens: pointerUsed && NAV_ROLES.test(item.role) }) : '';
+        if (why) return true;
+      } while (deps.now() < until && stops === began0);
+      return stops === began0 ? false : null;
+    };
+    const first = await changedWithin();
+    if (first !== false) {
+      traceMain('press_verified', { via, verified: first, fallback: false, ...about() });
+      return { verified: first, via };
+    }
+    const label = clip(item.name, MAX_LABEL_CHARS);
+    const now = last?.source === 'app' ? last : null;
+    const again = now ? [...now.items.values()].filter((i) => i.role === item.role && clip(i.name, MAX_LABEL_CHARS) === label)
+      .sort((a, b) => Math.hypot(a.x - item.x, a.y - item.y) - Math.hypot(b.x - item.x, b.y - item.y))[0] : undefined;
+    if (pointerUsed || route || !now || !again || !Number.isFinite(again.x) || !Number.isFinite(again.y) || isRiskyControl(item.role, label)
+      || pressesOnce(item.role, label, item.value) || stops !== began0) {
+      traceMain('press_verified', { via, verified: false, fallback: false, ...about() });
+      return { verified: false, via };
+    }
+    const clicked = await actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'click', x: Math.round(again.x), y: Math.round(again.y), button: 'left', count: 1 }] });
+    const second = clicked.error ? false : await changedWithin();
+    traceMain('press_verified', { via: 'pointer', verified: second, fallback: true, ...about() });
+    return { verified: second, via: 'pointer' };
   }
 
   /* The app in front, by name, and whether it is this one: for a task that
@@ -1574,6 +2215,17 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
+  const showOrb = (): boolean => deps.showOrb?.() ?? false;
+  const askAntonScreen = (): boolean => deps.askAntonScreen?.() ?? false;
+  function setAskAntonScreen(on: boolean): boolean {
+    deps.saveAskAntonScreen?.(on);
+    return askAntonScreen();
+  }
+  function setShowOrb(on: boolean): boolean {
+    deps.saveShowOrb?.(on);
+    return showOrb();
+  }
+  const aimStage = (stage: 'think' | 'ask' | 'look' | 'clear'): void => { deps.aimStage?.(stage); };
   function setAskBefore(ask: AskBefore): AskBefore {
     deps.saveAskBefore?.(ask);
     return askBefore();
@@ -1679,7 +2331,7 @@ export function createComputerNav(deps: NavDeps) {
     if (input.op === 'discard') { attentionReads.discard(); return { ok: true }; }
     const take = attentionReads.take(String(input.words || ''), input.said ?? []);
     if (!take) return { none: true };
-    // ENG-5836 teach (v2 on): the anchors and the demonstration it showed, into the call's store for the planner.
+    // ENG-5836 teach: the anchors and the demonstration it showed, into the call's store for the planner.
     if (deps.store) {
       const said = (input.said?.length ? input.said : [{ t: take.at.t, text: String(input.words || '') }]).map((w) => ({ t: w.t, text: w.text }));
       for (const anchor of anchorsFrom(take.timeline, said)) deps.store.write({ kind: 'anchor', by: 'executor', anchor });
@@ -1709,14 +2361,22 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  const stopActions = (): { ok: true } => { stops += 1; deps.v2?.kill('stop'); return { ok: true }; };
+  const stopActions = (): { ok: true } => { stops += 1; deps.v2.kill('stop'); deps.aimEnd?.('stopped'); return { ok: true }; };
   // Phase 6: the background lane's routing, for the renderer's plan loop.
   const backgroundRoute = (goal: string) => ({ background: BACKGROUND_WORDS.test(goal), connector: BACKGROUND_WORDS.test(goal) && connectorFirst(goal), consented: /\b(?:when I'?m done|when you can)\b/i.test(goal) });
-  const v2On = (): boolean => Boolean(deps.v2);
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, apiCall, noteAskedCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, askAntonScreen, setAskAntonScreen, aimStage, dismissConfirm, record, screen, look, windowShot, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+}
+
+/** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
+export function hudEntryOf(value: unknown): HudEntry | null {
+  const v = value as Record<string, unknown> | null;
+  if (!v || typeof v !== 'object' || typeof v.key !== 'string' || !v.key || typeof v.text !== 'string' || !v.text.trim()) return null;
+  const kind = HUD_KINDS.find((k) => k === v.kind) ?? 'other';
+  const status = v.status === 'done' || v.status === 'failed' ? v.status : 'running';
+  return { key: v.key.slice(0, 80), kind, icon: typeof v.icon === 'string' ? v.icon.slice(0, 20) : '', text: v.text.slice(0, 600), status };
 }
 
 /** What the call says after a fast step: what happened, in a few words. */
@@ -1745,6 +2405,78 @@ export function isWindowButton(item: { role?: unknown; name?: unknown }): boolea
 }
 const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 'minimize', 'restore', 'close', 'raise']);
 
+/* One verified press (the owner's 04:35 call: "Pressed acmehub_daily_stats", "No, you didn't"). A press is said only
+   after the screen changed: the front window's title or app, the focus, the element's value, a menu or dialog that
+   opened, rows that came or went. Chromium and Electron apps take an Accessibility press on many rows as done and do
+   nothing, so their navigation rows are clicked with the pointer from the start. */
+// Long enough for a chat app's channel switch to render and its title to follow (Slack's can take over a second).
+export const PRESS_VERIFY_MS = 2000;
+/** Whether a step-by-step voice experiment is on (COWORK_VOICE_STEP_MODE or COWORK_VOICE_LOOP is 1 or true). */
+export const voiceStepsOn = (env: Record<string, string | undefined>): boolean =>
+  /^(?:1|true)$/i.test(env.COWORK_VOICE_STEP_MODE ?? '') || /^(?:1|true)$/i.test(env.COWORK_VOICE_LOOP ?? '');
+const PRESS_POLL_MS = 150;
+const CHROMIUM_APPS = /^(?:slack|google chrome|chrome|chromium|brave browser|microsoft edge|arc|vivaldi|opera|visual studio code|code|cursor|discord|microsoft teams|teams|notion|figma|obsidian|spotify|linear|whatsapp|signal|postman)$/i;
+const NAV_ROLES = /^(?:row|cell|link|treeitem|listitem|outlinerow)$/i;
+// A press on a text field only focuses it; nothing to verify.
+const TEXT_ROLES = /^(?:textfield|textarea|searchfield|combobox|securetextfield)$/i;
+/** Whether a press on `role` in `app` goes as a pointer click from the start (a Chromium or Electron app's row). */
+export function pointerFirst(app: string, role: string): boolean {
+  return CHROMIUM_APPS.test(String(app || '').trim()) && NAV_ROLES.test(String(role || ''));
+}
+export interface PressState { app: string; title: string; focused: string; value: string; layers: string; count: number; target?: string }
+/** What a press can change, from a read of the window and the window in front. */
+export function pressStateOf(items: HelperItem[], target: { role: string; name?: string | null }, front: { app?: string; title?: string } | null): PressState {
+  const same = items.filter((i) => i.role === target.role && clip(i.name, MAX_LABEL_CHARS) === clip(target.name, MAX_LABEL_CHARS));
+  const focused = items.find((i) => i.focused);
+  return {
+    app: String(front?.app ?? ''), title: String(front?.title ?? ''), target: `${target.role}|${clip(target.name, MAX_LABEL_CHARS)}`,
+    focused: focused ? `${focused.role}|${clip(focused.name, MAX_LABEL_CHARS)}` : '',
+    value: same.length === 1 ? String(same[0].secure ? '' : same[0].value ?? '') : '',
+    layers: [...new Set(items.map((i) => `${i.layer ?? ''}|${i.dialog ?? ''}`).filter((l) => l !== '|'))].sort().join(','),
+    count: items.length,
+  };
+}
+/**
+ * What changed between two press states, or '' (a couple of rows that came or went counts). The focus moving onto the
+ * pressed element itself is no change: a click focuses what it hits, opened or not. A title whose unread badge moved
+ * is the same title. `opens` (a Chromium or Electron app's navigation row, pressed with the pointer): only another
+ * app, another title or rows that came or went show it opened; its own highlight, value or a hover layer never do
+ * (the owner's simple-mode call: a Slack row "verified" with the title and the read unchanged).
+ */
+export function pressChange(a: PressState, b: PressState, { opens = false }: { opens?: boolean } = {}): string {
+  if (a.app !== b.app) return 'app';
+  if (!sameStableTitle(a.title, b.title)) return 'title';
+  if (Math.abs(a.count - b.count) >= 2) return 'count';
+  if (opens) return '';
+  if (a.focused !== b.focused && !(b.focused && b.focused === b.target)) return 'focus';
+  if (a.value !== b.value) return 'value';
+  if (a.layers !== b.layers) return 'layers';
+  return '';
+}
+/** Whether the screen changed between two press states (pressChange). */
+export const pressChanged = (a: PressState, b: PressState, opts: { opens?: boolean } = {}): boolean => Boolean(pressChange(a, b, opts));
+
+/* The pane a scroll means when none is named (the owner's 04:35 call: "scroll up a little" scrolled Slack's sidebar):
+   the window's main content, never a sidebar. The sidebar is the leftmost column of five rows or more; the content is
+   what lies to its right, its middle. With no sidebar, the middle of the whole read. */
+export function mainPanePoint(items: HelperItem[]): { x: number; y: number } | null {
+  const all = items.filter((i) => Number.isFinite(i.x) && Number.isFinite(i.y));
+  if (!all.length) return null;
+  const rows = all.filter((i) => /^(?:button|row|cell|link|treeitem|listitem|outlinerow)$/i.test(i.role) && i.name);
+  const cols = new Map<number, HelperItem[]>();
+  for (const i of rows) { const k = Math.round(i.x / 40); cols.set(k, [...(cols.get(k) ?? []), i]); }
+  const xs0 = all.map((i) => i.x);
+  const left = Math.min(...xs0);
+  const right = Math.max(...all.map((i) => i.x + (i.w ?? 0) / 2));
+  const col = [...cols.entries()].filter(([, v]) => v.length >= 5).sort((a, b) => a[0] - b[0])[0]?.[1];
+  // A sidebar is a column on the left side of the window, not the window's one list.
+  const edge = col ? Math.max(...col.map((i) => i.x + (i.w ?? 0) / 2)) : null;
+  const content = edge !== null && edge < left + (right - left) * 0.5 ? all.filter((i) => i.x > edge) : [];
+  const pool = content.length >= 3 ? content : all;
+  const xs = pool.map((i) => i.x); const ys = pool.map((i) => i.y);
+  return { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
+}
+
 /** How long a background goal waits for the person to be idle before it gives up (and says so). */
 export const BACKGROUND_WAIT_MS = 120_000;
 
@@ -1768,9 +2500,23 @@ export function registerComputerNav(
     // `confirmed` and `ask` from the window are not read: main keeps both.
     if (op === 'act_body') return nav.actBody(given.body);
     if (op === 'confirm_spoken') return nav.confirmSpoken();
+    if (op === 'voice_ask') return nav.askSpoken(typeof given.target === 'string' ? given.target.slice(0, 20) : '');
     // Settings › Computer control › Ask before: kept by main.
     if (op === 'ask_before') return { ask: nav.askBefore() };
-    if (op === 'set_ask_before') return { ask: nav.setAskBefore(askBeforeOf(given.ask)) };
+    if (op === 'show_orb') return { on: nav.showOrb() };
+    if (op === 'set_show_orb') return { on: nav.setShowOrb(given.on !== false) };
+    if (op === 'ask_anton_screen') return { on: nav.askAntonScreen() };
+    if (op === 'set_ask_anton_screen') return { on: nav.setAskAntonScreen(given.on === true) };
+    if (op === 'aim_stage') {
+      if (given.stage === 'think' || given.stage === 'ask' || given.stage === 'look' || given.stage === 'clear') nav.aimStage(given.stage);
+      return { ok: true };
+    }
+    // Only the switches given change (a window that hasn't read main's yet sends just the one it changed).
+    if (op === 'set_ask_before') {
+      const ask = given.ask && typeof given.ask === 'object' ? given.ask as Record<string, unknown> : {};
+      const now = nav.askBefore();
+      return { ask: nav.setAskBefore({ delete: typeof ask.delete === 'boolean' ? ask.delete : now.delete, buy: typeof ask.buy === 'boolean' ? ask.buy : now.buy, send: typeof ask.send === 'boolean' ? ask.send : now.send }) };
+    }
     if (op === 'confirm') {
       return nav.confirm(
         typeof given.summary === 'string' ? given.summary : '',
@@ -1833,12 +2579,27 @@ export function registerComputerNav(
       if (typeof given.n !== 'number' || !Number.isInteger(given.n)) return { error: "That step wasn't one I can take." };
       return nav.selectOption(given.n, typeof given.option === 'string' ? given.option.slice(0, 200) : '');
     }
+    // computer-map.1: L0, plus the focused window's structure (1) and elements (2); `structure_only` for a census.
+    if (op === 'window_shot') return nav.windowShot(typeof given.app === 'string' ? given.app.trim().slice(0, 120) : '');
+    if (op === 'map') return nav.map(given.level === 0 || given.level === 1 ? given.level : 2, given.structure_only === true);
+    // computer-api.1: one tool call over the map's refs ({call: {tool, args}, confirmed}); the call is checked there.
+    if (op === 'api_call') {
+      const call = given.call && typeof given.call === 'object' ? given.call as Record<string, unknown> : null;
+      if (!call || typeof call.tool !== 'string') return { error: "That step wasn't one I can take." };
+      return nav.apiCall({ tool: call.tool.slice(0, 40), args: call.args && typeof call.args === 'object' ? call.args as Record<string, unknown> : {} }, given.confirmed === true, { quick: given.quick === true });
+    }
+    // The step loop's question about a computer-api call (the server's ask, or "Want me to send it?"): only a call
+    // asked about can run confirmed.
+    if (op === 'api_ask') {
+      const call = given.call && typeof given.call === 'object' ? given.call as Record<string, unknown> : null;
+      if (!call || typeof call.tool !== 'string') return { error: "That step wasn't one I can take." };
+      return nav.noteAskedCall({ tool: call.tool.slice(0, 40), args: call.args && typeof call.args === 'object' ? call.args as Record<string, unknown> : {} });
+    }
     if (op === 'plan_given') return nav.planGiven(typeof given.app === 'string' ? given.app.slice(0, 120) : '');
     if (op === 'run_actions') {
-      if (!nav.v2On()) return { error: "That step wasn't one I can take." };
       const actions = (Array.isArray(given.actions) ? given.actions : []).filter((a): a is RuntimeAction => !!a && typeof a === 'object' && typeof (a as { kind?: unknown }).kind === 'string' && typeof (a as { id?: unknown }).id === 'string')
         .map((a) => ({ id: a.id.slice(0, 40), lane: 'fg' as const, kind: a.kind.slice(0, 40), ...(a.args && typeof a.args === 'object' ? { args: a.args } : {}), ...(a.target && typeof a.target === 'object' ? { target: a.target } : {}) }));
-      return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true });
+      return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true, anton: given.anton === true });
     }
     if (op === 'desktop_create') return nav.makeDesktop(typeof given.group === 'string' ? given.group.slice(0, 80) : '');
     if (op === 'desktop_remove') return nav.removeDesktop(typeof given.space === 'number' ? given.space : undefined, typeof given.group === 'string' ? given.group.slice(0, 80) : '');
@@ -1864,7 +2625,7 @@ export function registerComputerNav(
       const kind = typeof given.kind === 'string' ? given.kind : '';
       const by = given.by === 'conversation' || given.by === 'planner' ? given.by : null;
       if (!by || !nav.store) return { ok: false };
-      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}), ...(kind === 'goal' && (given.status === 'done' || given.status === 'failed' || given.status === 'asked') ? { status: given.status } : {}), ...(kind === 'goal' && (given.tier === 'act' || given.tier === 'think' || given.tier === 'agent') ? { tier: given.tier } : {}) })) };
+      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}), ...(kind === 'goal' && (given.status === 'done' || given.status === 'failed' || given.status === 'asked') ? { status: given.status } : {}), ...(kind === 'goal' && (given.tier === 'act' || given.tier === 'think' || given.tier === 'agent') ? { tier: given.tier } : {}), ...(kind === 'goal' && typeof given.after === 'string' && given.after ? { after: given.after.slice(0, 80) } : {}) })) };
     }
     // ENG-5836 P4: the voice feed, one card per goal of the call (the store's), grouped as the canvas groups them.
     if (op === 'feed') {
@@ -1876,8 +2637,78 @@ export function registerComputerNav(
     }
     if (op === 'store_recent') return { events: nav.store?.recent(typeof given.n === 'number' ? Math.min(200, Math.max(1, given.n)) : 50) ?? [] };
     if (op === 'fast_step') return nav.fastStep(typeof given.text === 'string' ? given.text.slice(0, 200) : '');
-    if (op === 'v2_state') return { on: nav.v2On() };
-    // The person's stop: v2 kills what runs within a tick; v1 runs nothing between steps.
+    // W1: the operator's widget tools (widget_show / widget_close / widget_move / widget_change) and a widget request
+    // that came as operate_computer (`text`): the widget commands, never the planner.
+    if (op === 'widget_op') {
+      const text = typeof given.text === 'string' ? given.text.slice(0, 200) : '';
+      const title = typeof given.title === 'string' ? given.title.slice(0, 120) : '';
+      const name = title ? nameWordsList(title).join(' ') : '';
+      const tool = typeof given.tool === 'string' ? given.tool : '';
+      const heard = text ? widgetIntent(text) : null;
+      if (heard?.op === 'change') return nav.widgetStep({ op: 'show', name: heard.name }, heard.change);
+      const intent: WidgetIntent | null = text ? heard
+        : tool === 'widget_show' ? { op: 'show', name }
+        : tool === 'widget_close' ? { op: 'close', name, all: given.all === true }
+        : tool === 'widget_move' ? { op: 'move', name, to: given.to === 'here' || given.to === 'desktop' ? given.to : 'all', ...(typeof given.desktop === 'number' ? { desktop: Math.max(1, Math.round(given.desktop)) } : {}) }
+        : tool === 'widget_change' ? { op: 'show', name }
+        : tool === 'widget_minimize' ? { op: 'minimize', name }
+        : tool === 'widget_restore' ? { op: 'restore', name }
+        : null;
+      // W5: a scroll or a press inside the widget, said from what its page reads back.
+      if (!text && (tool === 'widget_scroll' || tool === 'widget_click' || tool === 'widget_set')) {
+        const canvas = nav.canvas;
+        if (!canvas) return { handled: false };
+        const label = typeof given.label === 'string' ? given.label.slice(0, 120) : '';
+        const value = typeof given.value === 'number' || typeof given.value === 'string' ? String(given.value).slice(0, 200) : '';
+        const input: WidgetInput = tool === 'widget_scroll'
+          ? { op: 'scroll', dir: given.dir === 'up' ? 'up' : 'down', amount: given.amount === 'bit' || given.amount === 'top' || given.amount === 'bottom' ? given.amount : 'page' }
+          : tool === 'widget_set' ? { op: 'set', label, value } : { op: 'click', label };
+        if (input.op === 'click' && !input.label.trim()) return { handled: true, error: 'What should I press in the widget?' };
+        if (input.op === 'set' && !value) return { handled: true, error: 'What value should it have?' };
+        const done = await canvas.input(name, input);
+        if (!done) return { handled: true, error: name ? `No widget called "${title}" is open.` : 'No widget is open.' };
+        const said = widgetInputLine(input, done.reads);
+        return { handled: true, ok: said.ok, kind: `widget.${input.op}`, line: said.line, ...(said.ok ? {} : { error: said.line }) };
+      }
+      if (!intent) return { handled: false };
+      const change = tool === 'widget_change' && typeof given.change === 'string' ? given.change.slice(0, 2000) : '';
+      if (tool === 'widget_change' && !change.trim()) return { handled: true, error: 'What should change in the widget?' };
+      return nav.widgetStep(intent, change, given.send !== false);
+    }
+    // W4: a widget being made for a task: its window now, its progress, its end.
+    if (op === 'widget_generating') {
+      const canvas = nav.canvas;
+      const goalId = typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '';
+      if (!canvas || !goalId) return { ok: false };
+      return { ok: canvas.generating({ goal_id: goalId, title: typeof given.title === 'string' ? given.title.slice(0, 80) : '' }) !== null };
+    }
+    if (op === 'widget_progress') {
+      const canvas = nav.canvas;
+      const goalId = typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '';
+      if (!canvas || !goalId) return { ok: false };
+      // Entries (a step's own, updated in place as it grows and ends); else the older shape, one line each.
+      const entries = Array.isArray(given.entries) ? given.entries.map(hudEntryOf).filter((e): e is HudEntry => e !== null).slice(0, 40) : [];
+      const lines = !entries.length && Array.isArray(given.lines) ? given.lines.filter((l): l is string => typeof l === 'string').slice(0, 20) : [];
+      const status = given.status === 'done' || given.status === 'failed' ? given.status : undefined;
+      let ok = false;
+      for (const entry of entries) ok = canvas.progress(goalId, { entry, status: 'running' }) || ok;
+      for (const line of lines) ok = canvas.progress(goalId, { line: line.slice(0, 200), status: 'running' }) || ok;
+      if (status) ok = canvas.progress(goalId, { status, ...(typeof given.reason === 'string' ? { reason: given.reason.slice(0, 300) } : {}) }) || ok;
+      return { ok };
+    }
+    /* The floating widgets open now, by title only (minimized ones say so), for the operator's tools (the owner's 06:38
+       call: "switch tabs" went to widget_change with no widget open). Never a widget's content. Null: no canvas. */
+    if (op === 'widget_list') {
+      const canvas = nav.canvas;
+      if (!canvas) return { widgets: null };
+      const minimized = new Set(canvas.docked().map((d) => d.id));
+      return { widgets: canvas.list().slice(0, 12).map((w) => ({ title: String(w.title ?? '').slice(0, 120), ...(minimized.has(w.id) ? { minimized: true } : {}) })) };
+    }
+    if (op === 'widget_shows_for') return { shows: Boolean(nav.canvas?.showsFor(typeof given.goal_id === 'string' ? given.goal_id : '')) };
+    // Whether this main runs v2: every main from ENG-5836 on does. A newer window on an older main that has no
+    // v2 asks this, and hears nothing.
+    if (op === 'v2_state') return { on: true };
+    // The person's stop: v2 kills what runs within a tick.
     if (op === 'stop_actions') return nav.stopActions();
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();
