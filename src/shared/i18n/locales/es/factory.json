@@ -1558,7 +1558,8 @@
       "coordinatorStarting": "El coordinador aún se está iniciando, así que tus notas se quedan en la bandeja. Vuelve a enviar cuando esté listo.",
       "coordinatorReplacing": "El coordinador se está reemplazando, así que tus notas se quedan en la bandeja. Termina el reemplazo en la página del coordinador y vuelve a enviar.",
       "pageNewer": "Hay una versión más reciente de esta página pendiente, así que no se envió nada. Combínala primero y vuelve a enviar.",
-      "pageUnsaved": "La página no se guardó, así que no se envió nada. Guárdala y vuelve a enviar."
+      "pageUnsaved": "La página no se guardó, así que no se envió nada. Guárdala y vuelve a enviar.",
+      "wordsChanged": "Las palabras de estas notas cambiaron en la página, así que no se envió nada."
     },
     "send": "Enviar",
     "sending": "Enviando…",

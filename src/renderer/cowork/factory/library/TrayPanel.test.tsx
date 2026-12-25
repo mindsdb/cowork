@@ -1888,6 +1888,28 @@ describe('Send', () => {
       expect(traySend.mock.calls[0][0].notes).toEqual([{ note_id: 'n2', resolved_version: 4, line: 1, number: 2 }]);
     });
 
+    it('says so and sends nothing when the save took away every note’s words', async () => {
+      sidecar({ notes: [RUNS] });
+      await show();
+      const panel = await openTray();
+      openEdit.left = stored('Part b is done.\n');
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+      await settle();
+      expect(panel.getByRole('alert')).toHaveTextContent('These notes’ words changed on the page, so nothing was sent.');
+      expect(traySend).not.toHaveBeenCalled();
+    });
+
+    it('sends a note on the page’s own file card, whatever words its link has', async () => {
+      sidecar({ notes: [PART] });
+      traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+      await show();
+      const panel = await openTray();
+      openEdit.left = { ...stored('New.\n\n[The raw sheet](project-file:Part) b is done.\n'), attachmentName: 'Part' };
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+      await settle();
+      expect(traySend.mock.calls[0][0].notes).toEqual([{ note_id: 'n2', resolved_version: 4, line: 3, number: 1 }]);
+    });
+
     it.each([
       ['newer', 'A newer version of this page waits, so nothing was sent. Merge it first, then send again.'],
       ['failed', 'The page didn’t save, so nothing was sent. Save it, then send again.'],

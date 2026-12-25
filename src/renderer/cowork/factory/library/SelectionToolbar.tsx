@@ -148,6 +148,7 @@ export function SelectionToolbar({
       <Button variant="subtle" size="sm" disabled={saving} onClick={onAttach}>{library('margin.attach')}</Button>
       <Button variant="subtle" size="sm" disabled={saving} onClick={onCancel}>{library('history.cancel')}</Button>
       {failed && <span role="alert">{library('margin.failed')}</span>}
+      {alert && <p role="alert" className="library-tray-toolbar__alert">{alert}</p>}
     </> : <>
       {formats && <>
         <Menu ariaLabel={t('tray.toolbar.style')} align="start" finalFocus={() => {

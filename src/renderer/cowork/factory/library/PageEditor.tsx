@@ -33,7 +33,7 @@ import { setViewEditSave } from './pageEditSaves';
 import { editorImagePhrases, uploadPastedImage, type ImageEditor } from './imageIntake';
 import { pageImagePaste, PendingPastes } from './pageImagePaste';
 import { LibraryImageContext } from './pageImages';
-import { pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
+import { attachmentNameOf, pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
 import type { ReaderTray } from './trayReader';
@@ -179,6 +179,8 @@ interface OpenEdit {
 export interface StoredEdit {
   save: DraftSave;
   stored: StoredBody | null;
+  /* The page's own file, whose card in the text reads as its name. */
+  attachmentName?: string;
 }
 
 /* The open edit session of each page. The window can mount one page in more
@@ -655,7 +657,7 @@ export function PageEditSession({
     });
   }, [pastes]);
   /* The tray's surface, whose keys and overlay the editor takes as it opens. */
-  const [surface] = useState(() => tray && livePreview ? new EditorSurface(opened.page_id) : null);
+  const [surface] = useState(() => tray && livePreview ? new EditorSurface(opened.page_id, attachmentNameOf(opened)) : null);
   const extensions = useMemo(() => surface ? [...pasteExtensions, surface.extension] : pasteExtensions, [surface, pasteExtensions]);
   const phrases = useMemo(() => ({
     'Control character': t('edit.phrases.controlCharacter'),
@@ -683,7 +685,9 @@ export function PageEditSession({
         void close().then(outcome => finished.current(outcome));
       },
       save: async () => { await latestSave.current?.(); },
-      store: async () => await latestStore.current?.() ?? { save: 'failed', stored: null },
+      store: async () => ({
+        ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
+      }),
     };
     finishOpenEdit(opened.page_id, false);
     openEdits.set(opened.page_id, edit);

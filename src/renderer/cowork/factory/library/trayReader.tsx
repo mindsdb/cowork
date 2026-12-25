@@ -28,7 +28,7 @@ import { anchorFromRange, resolveAnchor, type TextRange } from './anchorResolver
 import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
 import { placeNote, placeSent, type TrayPlacement, type TrayPlacements } from './trayModel';
 import { SELECTION_ACTIONS, SELECTION_KEYS, SelectionToolbar, type SelectionAction, type SelectionBox } from './SelectionToolbar';
-import { rangeBox, type DraftSave, type HeldWords, type SurfaceFormats, type SurfaceSelection, type TraySurface } from './traySurface';
+import { rangeBox, type DraftSave, type HeldWords, type SelectedWords, type SurfaceFormats, type TraySurface } from './traySurface';
 import { SendThreads, type PlacedThread } from './SendThreads';
 import { ThreadDrafts } from './threadDrafts';
 import { limitThreadText, type ReaderThreads, type LibraryThread, type ThreadWriteResult } from './threadModel';
@@ -341,10 +341,9 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     return (offsets && anchorOn(offsets)) ?? 'failed';
   }
 
-  /* The selection's anchor, which saves the page first when only the draft
-     holds the words. */
-  async function anchorSelection(selection: SurfaceSelection): Promise<TrayAnchor | NoAnchor> {
-    const words = selection.words();
+  /* The anchor of the selection's words, which saves the page first when
+     only the draft holds them. */
+  async function anchorWords(words: SelectedWords | null): Promise<TrayAnchor | NoAnchor> {
     if (!words) return 'empty';
     if (words.kind === 'stored') return anchorOn(words.offsets) ?? 'empty';
     const kept = surface.draft?.hold();
@@ -374,9 +373,10 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
   function highlight(): boolean {
     const current = latest.current;
     const selection = surface.selection();
-    if (!current?.connected || !selection || !selection.words()) return false;
+    const words = selection?.words();
+    if (!current?.connected || !selection || !words) return false;
     setRefusal(null);
-    void anchorSelection(selection).then(async anchor => {
+    void anchorWords(words).then(async anchor => {
       if (typeof anchor === 'string') {
         if (anchor !== 'empty') setRefusal(anchor);
         return;
@@ -420,10 +420,14 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     const threads = latest.current?.threads;
     const selection = surface.selection();
     if (!canPlace || !connected || !selection) return;
+    setRefusal(null);
     if (noteBox?.needsSelection) {
       const { id } = noteBox;
-      const anchor = await anchorSelection(selection);
-      if (typeof anchor === 'string') return;
+      const anchor = await anchorWords(selection.words());
+      if (typeof anchor === 'string') {
+        if (anchor !== 'empty') setRefusal(anchor);
+        return;
+      }
       setNoteBox(box => box?.id === id
         ? { ...box, anchor, quote: quoteOf(anchor), at: below(surface, selection.box), needsSelection: false } : box);
       surface.clearSelection();
@@ -432,9 +436,11 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     if (!picking || picking.saving || !threads) return;
     const { thread } = picking;
     setPicking({ thread, saving: true });
-    const anchor = await anchorSelection(selection);
-    const ok = typeof anchor !== 'string' && await threads.change(thread, 'reanchor', anchor.version, anchor);
-    setPicking(current => current?.thread === thread ? (ok ? null : { thread, failed: anchor !== 'empty' }) : current);
+    const anchor = await anchorWords(selection.words());
+    const refused = typeof anchor === 'string';
+    if (refused && anchor !== 'empty') setRefusal(anchor);
+    const ok = !refused && await threads.change(thread, 'reanchor', anchor.version, anchor);
+    setPicking(current => current?.thread === thread ? (ok ? null : { thread, failed: !refused }) : current);
     if (ok && selection.isCurrent()) surface.clearSelection();
   }
 

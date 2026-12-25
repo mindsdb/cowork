@@ -110,7 +110,7 @@ describe('a reply while the page has an open edit', () => {
     thread_id: 'th', page_id: 'page', revision: 1, state: 'open', to: 'writer', send_ids: [], entries: [], resolve_wait: null,
     anchor: { page_id: 'page', version: 3, block_line: 1, quote: 'passage', prefix: '', suffix: '', end_quote: null },
   };
-  async function replies() {
+  async function replies(on = thread) {
     vi.mocked(listThreads).mockResolvedValue([]);
     vi.mocked(hasOpenPageEdit).mockReturnValue(true);
     onTestFinished(() => { vi.mocked(hasOpenPageEdit).mockReturnValue(false); });
@@ -120,10 +120,19 @@ describe('a reply while the page has an open edit', () => {
     await waitFor(() => expect(hook.result.current.threads).toBeDefined());
     return async (id = 'req') => {
       let result: ReplyResult | undefined;
-      await act(async () => { result = await hook.result.current.threads!.reply(thread, 'writer', 'Look', 3, 1, id, false); });
+      await act(async () => { result = await hook.result.current.threads!.reply(on, 'writer', 'Look', 3, 1, id, false); });
       return result;
     };
   }
+
+  it('finds a passage on the page’s own file card, whatever words its link has', async () => {
+    vi.mocked(storeOpenPageEdit).mockResolvedValueOnce({
+      save: 'saved', stored: { version: 4, body: 'New.\n\nSee [the raw sheet](project-file:runs.csv).\n' }, attachmentName: 'runs.csv',
+    });
+    const reply = await replies({ ...thread, anchor: { ...thread.anchor, quote: 'runs.csv' } });
+    expect(await reply()).toBe('accepted');
+    expect(traySend).toHaveBeenLastCalledWith(expect.objectContaining({ threadReply: expect.objectContaining({ version: 4, line: 3 }) }));
+  });
 
   it('names the passage on the version the save made, and keeps that place when the same reply goes again', async () => {
     vi.mocked(storeOpenPageEdit).mockResolvedValueOnce({ save: 'saved', stored: { version: 4, body: 'New line.\n\nA passage here.\n' } })

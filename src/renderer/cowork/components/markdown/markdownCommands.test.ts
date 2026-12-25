@@ -77,6 +77,14 @@ describe.each<LineSeparator>(['\n', '\r\n'])('Markdown commands with %j line bre
       expect(run(toggleItalic, '_«resets the clock»_')).toBe('«resets the clock»');
     });
 
+    it('takes off an italic written with stars, and leaves bold in place', () => {
+      expect(run(toggleItalic, 'An *«important»* word')).toBe('An «important» word');
+      expect(run(toggleItalic, 'An «*important*» word')).toBe('An «important» word');
+      expect(run(toggleItalic, 'An ***«important»*** word')).toBe('An **«important»** word');
+      expect(run(toggleItalic, 'An **«important»** word')).toBe('An **_«important»_** word');
+      expect(run(toggleItalic, 'An *‸* word')).toBe('An *_‸_* word');
+    });
+
     it('leaves spaces at the selection\'s edges outside the marks', () => {
       expect(run(toggleBold, 'a« word »b')).toBe('a **«word»** b');
     });
@@ -300,6 +308,17 @@ describe('what the selection holds', () => {
     ['A **bold** word', 'bold** word', 'bold', false],
     ['An _italic_ word', 'italic', 'italic', true],
     ['snake_case_name', 'case', 'italic', false],
+    ['An *italic* word', 'italic', 'italic', true],
+    ['An *italic* word', '*italic*', 'italic', true],
+    ['An *italic* word', 'ital', 'italic', false],
+    ['A **bold** word', 'bold', 'italic', false],
+    ['A **bold** word', '*bold*', 'italic', false],
+    ['A ***bold italic*** word', 'bold italic', 'italic', true],
+    ['A ***bold italic*** word', '**bold italic**', 'italic', true],
+    ['*All of it, **most** too*', 'All of it, **most** too', 'italic', true],
+    ['An \\*escaped\\* word', 'escaped', 'italic', false],
+    ['An \\*escaped* word', 'escaped', 'italic', false],
+    ['2 * 3 * 4', ' 3 ', 'italic', false],
     ['Run `it` now', 'it', 'code', true],
     ['- one\n- two', 'one\n- two', 'bulletedList', true],
     ['- one\ntwo', 'one\ntwo', 'bulletedList', false],
@@ -309,14 +328,13 @@ describe('what the selection holds', () => {
 
   /* The pressed look promises that a press takes the format off. */
   it.each(['bold', 'italic', 'code', 'bulletedList'] as const)('a press takes %s off exactly when it reads as held', format => {
-    const mark = { bold: '**', italic: '_', code: '`', bulletedList: '- ' }[format];
-    for (const text of ['A **bold** word', 'An _italic_ one', 'Run `it` now', '- one\n- two', 'plain words']) {
+    for (const text of ['A **bold** word', 'An _italic_ one', 'An *italic* and ***both***', 'Run `it` now', '- one\n- two', 'plain words']) {
       for (let from = 0; from < text.length; from += 1) {
         for (let to = from + 1; to <= text.length; to += 1) {
           const state = EditorState.create({ doc: text, selection: { anchor: from, head: to } });
           let next = state;
           FORMAT_COMMANDS[format]({ state, dispatch: tr => { next = tr.state; } });
-          const removed = next.doc.length < state.doc.length && text.includes(mark);
+          const removed = next.doc.length < state.doc.length;
           expect([text.slice(from, to), holdsFormat(state, format)]).toEqual([text.slice(from, to), removed]);
         }
       }

@@ -179043,6 +179043,40 @@
       "text": "2509fd1bbca0"
     }
   },
+  "factory:tray.failures.wordsChanged": {
+    "de": {
+      "from": "1f059454e088",
+      "text": "fcd56e668828"
+    },
+    "es": {
+      "from": "1f059454e088",
+      "text": "5d9a5548ab92"
+    },
+    "fr": {
+      "from": "1f059454e088",
+      "text": "1a8c75577b7a"
+    },
+    "it": {
+      "from": "1f059454e088",
+      "text": "ad7007e33ac2"
+    },
+    "ja": {
+      "from": "1f059454e088",
+      "text": "8114f0463076"
+    },
+    "ko": {
+      "from": "1f059454e088",
+      "text": "0bbf70a29f4e"
+    },
+    "pt-BR": {
+      "from": "1f059454e088",
+      "text": "1e6b9217f023"
+    },
+    "zh-CN": {
+      "from": "1f059454e088",
+      "text": "35237f784e9b"
+    }
+  },
   "factory:tray.held.changed": {
     "de": {
       "from": "1c90bf91267e",

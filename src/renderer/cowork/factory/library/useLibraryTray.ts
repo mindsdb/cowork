@@ -175,12 +175,18 @@ export type TrayNotice =
 export const STORE_FAILURES = ['pageNewer', 'pageUnsaved'] as const;
 export type StoreFailure = (typeof STORE_FAILURES)[number];
 
+/* A version of the page as its open edit stored it, and what its rendered
+   text needs beside the body. */
+interface StoredText extends StoredBody {
+  attachmentName?: string;
+}
+
 /* The page's newest stored text once its open edit saved, null when no edit
    of it is open, or why the edit's words aren't stored. */
-export async function storeForSend(pageId: string): Promise<StoredBody | null | StoreFailure> {
+export async function storeForSend(pageId: string): Promise<StoredText | null | StoreFailure> {
   const edit = await storeOpenPageEdit(pageId);
   if (!edit) return null;
-  if (edit.save === 'saved') return edit.stored;
+  if (edit.save === 'saved') return edit.stored && { ...edit.stored, attachmentName: edit.attachmentName };
   return edit.save === 'newer' ? 'pageNewer' : 'pageUnsaved';
 }
 
@@ -188,8 +194,9 @@ export async function storeForSend(pageId: string): Promise<StoredBody | null | 
    keeps the notes in the tray when its start didn't go (`coordinator`),
    when the started coordinator didn't show in time (`coordinatorStarting`),
    or when a Replace card holds sends to it (`coordinatorReplacing`). A
-   StoreFailure held the send back from an edit of the page. */
-export type TrayFailure = StoreFailure | 'save' | 'remove' | 'resolve' | 'takeBack' | 'coordinator' | 'coordinatorStarting' | 'coordinatorReplacing';
+   StoreFailure held the send back from an edit of the page, and
+   `wordsChanged` means that edit no longer holds any note's words. */
+export type TrayFailure = StoreFailure | 'wordsChanged' | 'save' | 'remove' | 'resolve' | 'takeBack' | 'coordinator' | 'coordinatorStarting' | 'coordinatorReplacing';
 
 /* The tray's failure for a send's bring that didn't come to `ready`. */
 export function bringFailure(bring: Exclude<SendBring, 'ready'>): TrayFailure {
@@ -1012,7 +1019,8 @@ export function useLibraryTray({
     const stored = await storeForSend(forPage);
     if (typeof stored === 'string') return stored;
     if (!stored || placements?.version === stored.version) return placements;
-    return placeTray(forPage, stored.version, readRenderedSource(stored.body).rendered, notes.rows ?? NO_NOTES, sends.rows ?? []);
+    const { rendered } = readRenderedSource(stored.body, { attachmentName: stored.attachmentName });
+    return placeTray(forPage, stored.version, rendered, notes.rows ?? NO_NOTES, sends.rows ?? []);
   }
 
   async function send(sendAnyway = false): Promise<TraySendOutcome | null> {
@@ -1042,6 +1050,8 @@ export function useLibraryTray({
     const batch = numberedBatch(notes.rows ?? NO_NOTES, sendable.filter(note => isPlaced(placed.byNote.get(note.note_id))), placed);
     if (batch.length === 0) {
       setSendingPages(pages => new Set([...pages].filter(id => id !== forPage)));
+      update(forPage, { failure: 'wordsChanged', tab: 'notes' });
+      host.current.onShowPanel();
       return null;
     }
     const replaced = notesList.data?.returned?.send_id ?? null;

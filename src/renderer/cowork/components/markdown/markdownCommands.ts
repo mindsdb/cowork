@@ -196,7 +196,8 @@ function toggleFence(state: EditorState, range: SelectionRange): { changes: Chan
 /* Where the marks that a press would take off sit: just inside the selection
    or just outside it. Null when a press adds marks instead. An underscore
    with a letter or digit beyond it is part of a word, as in snake_case, so
-   it never counts as a mark. */
+   it never counts as a mark. Italic also takes off the stars that others
+   write it with. */
 function wrapAround(state: EditorState, { from, to }: SelectionRange, mark: string): 'inside' | 'outside' | null {
   const size = mark.length;
   /* Whether marks that end at `open` and start at `close` delimit the text
@@ -206,7 +207,26 @@ function wrapAround(state: EditorState, { from, to }: SelectionRange, mark: stri
   const inside = to - from >= 2 * size && state.sliceDoc(from, from + size) === mark && state.sliceDoc(to - size, to) === mark;
   if (inside && delimits(from, to)) return 'inside';
   const outside = state.sliceDoc(from - size, from) === mark && state.sliceDoc(to, to + size) === mark;
-  return outside && delimits(from - size, to + size) ? 'outside' : null;
+  if (outside && delimits(from - size, to + size)) return 'outside';
+  return mark === '_' && from < to ? starsAround(state, from, to) : null;
+}
+
+/* The same for italics written with a star. Stars side by side are one run:
+   two are bold, and one or three hold an italic. An escaped star, and a star
+   beside a space as in 2 * 3, mark nothing. */
+function starsAround(state: EditorState, from: number, to: number): 'inside' | 'outside' | null {
+  const text = state.sliceDoc(from, to);
+  const before = state.sliceDoc(state.doc.lineAt(from).from, from);
+  const after = state.sliceDoc(to, state.doc.lineAt(to).to);
+  const openIn = /^\**/.exec(text)![0].length;
+  const closeIn = /\**$/.exec(text)![0].length;
+  const openOut = /\**$/.exec(before)![0].length;
+  const closeOut = /^\**/.exec(after)![0].length;
+  const words = text.slice(openIn, text.length - closeIn);
+  if (words === '' || words !== words.trim() || before.charAt(before.length - openOut - 1) === '\\' || words.endsWith('\\')) return null;
+  if ((openIn + openOut) % 2 === 0 || (closeIn + closeOut) % 2 === 0) return null;
+  if (openIn > 0 && closeIn > 0) return 'inside';
+  return openOut > 0 && closeOut > 0 ? 'outside' : null;
 }
 
 /* Bold, Italic and Code: wraps the selection in `mark`, and the same press

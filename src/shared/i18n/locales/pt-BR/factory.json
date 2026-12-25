@@ -1558,7 +1558,8 @@
       "coordinatorStarting": "O coordenador ainda está iniciando, então suas notas ficam na bandeja. Envie de novo assim que ele estiver pronto.",
       "coordinatorReplacing": "O coordenador está sendo substituído, então suas notas ficam na bandeja. Conclua a substituição na página do coordenador e envie de novo.",
       "pageNewer": "Há uma versão mais recente desta página aguardando, então nada foi enviado. Mescle-a primeiro e envie novamente.",
-      "pageUnsaved": "A página não foi salva, então nada foi enviado. Salve-a e envie novamente."
+      "pageUnsaved": "A página não foi salva, então nada foi enviado. Salve-a e envie novamente.",
+      "wordsChanged": "As palavras destas notas mudaram na página, então nada foi enviado."
     },
     "send": "Enviar",
     "sending": "Enviando…",

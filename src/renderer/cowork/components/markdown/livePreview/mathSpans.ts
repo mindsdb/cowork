@@ -6,13 +6,13 @@ import type { CaretRange } from './caretSpan';
    escape inside it: a backslash in `\(x\)` or `\{` is part of the formula,
    and `$$a_1 * b_2$$` can parse as emphasis. The reader rewrites `\( … \)`
    and `\[ … \]` to `$$` in place (normalizeMathDelimiters with keepLines,
-   in MarkdownContent.jsx), then remark-math reads `$$` math with single
+   in readerPipeline.js), then remark-math reads `$$` math with single
    dollars turned off. These rules follow that function's; the patterns are
    copies of its private ones, since the module exports none of them.
    Single-dollar math is left out, so `$5` and its neighbors keep their
    marks drawn the usual way. */
 
-/* Fenced code and inline code, which hold no math (MarkdownContent's _MD_CODE_REGION). */
+/* Fenced code and inline code, which hold no math (readerPipeline's _MD_CODE_REGION). */
 const CODE_REGION = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
 /* Before a delimiter that starts its line inside a list item or a quote (_LINE_LEAD). */
 const LINE_LEAD = /^[ \t]*(?:(?:>|[-*+]|\d{1,9}[.)])[ \t]*)*$/;
@@ -44,7 +44,7 @@ function matchRanges(text: string, pattern: RegExp): CaretRange[] {
 }
 
 /* Whether the reader swaps a `\[ … \]` or `\( … \)` pair at `offset` for `$$`
-   (MarkdownContent's _swapInPlace): a one-line display pair only when it
+   (readerPipeline's _swapInPlace): a one-line display pair only when it
    fills its line, and a pair over several lines when both delimiters stand
    on their own lines, or, for `\(`, when neither starts one. */
 function swapsInPlace(match: string, body: string, offset: number, whole: string, display: boolean): boolean {

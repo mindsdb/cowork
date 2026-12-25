@@ -90,7 +90,8 @@ export class EditorSurface implements TraySurface {
   private storedBody: () => StoredBody | null = () => null;
   private save: () => Promise<DraftSave> = () => Promise.resolve('failed');
 
-  constructor(private readonly pageId: string) {
+  /* `attachmentName` is the page's own file, whose card reads as its name. */
+  constructor(private readonly pageId: string, private readonly attachmentName?: string) {
     this.overlay = document.createElement('div');
     this.overlay.className = 'library-editor-tray';
     this.extension = this.extend();
@@ -208,11 +209,15 @@ export class EditorSurface implements TraySurface {
     });
   }
 
+  private read(text: string): RenderedSource {
+    return readRenderedSource(text, { attachmentName: this.attachmentName });
+  }
+
   private storedSource(): StoredSource | null {
     const body = this.storedBody();
     if (!body) return null;
     if (this.stored?.version !== body.version || this.stored.body !== body.body) {
-      this.stored = { ...body, text: documentText(body.body), source: readRenderedSource(body.body) };
+      this.stored = { ...body, text: documentText(body.body), source: this.read(body.body) };
       this.sources = new Map();
     }
     return this.stored;
@@ -355,7 +360,7 @@ export class EditorSurface implements TraySurface {
   private wordsIn(range: SourceRange, state: EditorState): SelectedWords | null {
     const offsets = this.storedOffsets(range);
     if (offsets) return { kind: 'stored', offsets };
-    const draft = readRenderedSource(state.doc.toString());
+    const draft = this.read(state.doc.toString());
     const shown = sourceToRendered(draft, range);
     const quote = shown && draft.rendered.text.slice(shown.start, shown.end);
     return quote ? { kind: 'draft', quote } : null;

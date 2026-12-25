@@ -1558,7 +1558,8 @@
       "coordinatorStarting": "The coordinator is still starting, so your notes stay in the tray. Send again once it’s ready.",
       "coordinatorReplacing": "The coordinator is being replaced, so your notes stay in the tray. Finish the replacement on the coordinator’s page, then send again.",
       "pageNewer": "A newer version of this page waits, so nothing was sent. Merge it first, then send again.",
-      "pageUnsaved": "The page didn’t save, so nothing was sent. Save it, then send again."
+      "pageUnsaved": "The page didn’t save, so nothing was sent. Save it, then send again.",
+      "wordsChanged": "These notes’ words changed on the page, so nothing was sent."
     },
     "send": "Send",
     "sending": "Sending…",

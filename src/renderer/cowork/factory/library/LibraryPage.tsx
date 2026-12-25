@@ -20,7 +20,7 @@ import { PageHeader } from '../../components/collection';
 import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
 import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
 import {
-  isDeletable, pageGroup, readFailure, readPage, readRelativeLinkPage, refusedLinkPageId, type PageDetail, type PageSummary,
+  attachmentNameOf, isDeletable, pageGroup, readFailure, readPage, readRelativeLinkPage, refusedLinkPageId, type PageDetail, type PageSummary,
   type ReadFailure, type WrittenVersion,
 } from './pages';
 import { FirstReadRefusedLine, MissingFileLine, usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
@@ -139,7 +139,7 @@ function useLinkTarget(pageId: string, projectId: string, navigationActive: bool
     if (controller.signal.aborted || !detail) return null;
     return {
       pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
-      attachmentName: detail.kind === 'source' ? detail.attachment?.name : undefined,
+      attachmentName: attachmentNameOf(detail),
     };
   };
 }
@@ -1071,7 +1071,7 @@ export function LibraryPage({
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version} annotations={clash.annotations}
               tray={pageTray(page, !history && !diffInPage)} header={headerInReader ? header : null}
-              attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
+              attachmentName={attachmentNameOf(page)} loadPage={loadTarget}
               initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
               loadRelativePage={async (path, fromPageId) => {
                 if (page.page_id !== fromPageId) return null;

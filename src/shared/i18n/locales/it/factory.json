@@ -1558,7 +1558,8 @@
       "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi le tue note restano nel vassoio. Invia di nuovo appena è pronto.",
       "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi le tue note restano nel vassoio. Completa la sostituzione nella pagina del coordinatore, poi invia di nuovo.",
       "pageNewer": "È in attesa una versione più recente di questa pagina, quindi non è stato inviato nulla. Uniscila prima, poi invia di nuovo.",
-      "pageUnsaved": "La pagina non è stata salvata, quindi non è stato inviato nulla. Salvala, poi invia di nuovo."
+      "pageUnsaved": "La pagina non è stata salvata, quindi non è stato inviato nulla. Salvala, poi invia di nuovo.",
+      "wordsChanged": "Le parole di queste note sono cambiate nella pagina, quindi non è stato inviato nulla."
     },
     "send": "Invia",
     "sending": "Invio in corso…",

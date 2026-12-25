@@ -96,10 +96,10 @@ function trayOf(overrides: Partial<ReaderTray> = {}): ReaderTray {
   };
 }
 
-interface Shown { tray?: ReaderTray; version?: number; body?: string; head?: number; latest?: PageDetail | null }
+interface Shown { tray?: ReaderTray; version?: number; body?: string; head?: number; latest?: PageDetail | null; attachment?: string }
 
-async function edit({ tray = trayOf(), version = 3, body = BODY, head = version, latest = null }: Shown = {}) {
-  const opened = detail(version, body);
+async function edit({ tray = trayOf(), version = 3, body = BODY, head = version, latest = null, attachment }: Shown = {}) {
+  const opened: PageDetail = { ...detail(version, body), ...attachment && { kind: 'source', attachment: { name: attachment } } };
   const session = (given: { tray: ReaderTray; head: number; latest: PageDetail | null }) =>
     <PageEditSession page={opened} headVersion={given.head} agent="Build" writerSessionId="build-1" connected livePreview
       tray={given.tray} latest={given.latest} onFinished={() => {}}>{shown => shown.body}</PageEditSession>;
@@ -247,6 +247,55 @@ it('makes and saves nothing on unsaved words while a newer version waits, and sa
   expect(state.saves).toEqual([]);
   expect(tray.onHighlight).not.toHaveBeenCalled();
   expect(tray.onNote).not.toHaveBeenCalled();
+});
+
+function threadOn(words: string, line: number, state: LibraryThread['state'] = 'open'): LibraryThread {
+  return {
+    thread_id: 'th', page_id: pageId, revision: 1, state, to: 'writer', send_ids: [], resolve_wait: null,
+    entries: [{ author: 'user', text: 'Whose words?', created_at: '2026-12-06T20:00:00Z', send_id: null }],
+    anchor: { page_id: pageId, version: 3, block_line: line, quote: words, prefix: '', suffix: '', end_quote: null },
+  };
+}
+
+it('says to merge first when Attach here meets unsaved words while a newer version waits, for a comment', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(4);
+  const threads = threadsOf();
+  const { view, show } = await edit({ tray: trayOf({ threads }) });
+  select(view, 'second paragraph');
+  await user.click(within(await toolbar()).getByRole('button', { name: 'Comment' }));
+  await user.keyboard('Whose words?');
+  change(view, 'clock after', 'clock with new words after');
+  show({ head: 4, latest: detail(4, BODY.replace('second paragraph', 'last part')) });
+  select(view, 'new words');
+  await user.click(await screen.findByRole('button', { name: 'Attach here' }));
+  expect(await within(await toolbar()).findByRole('alert')).toHaveTextContent('A newer version of this page waits. Merge it first, then try again.');
+  expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Whose words?');
+  expect(state.saves).toEqual([]);
+});
+
+it('gives the same reason once when it moves a thread to new words', async () => {
+  const user = userEvent.setup();
+  sidecar(4);
+  const threads = threadsOf([threadOn('words that left', 3, 'orphaned')]);
+  const { view, show } = await edit({ tray: trayOf({ threads }) });
+  await user.click(await screen.findByRole('button', { name: 'Select new text' }));
+  change(view, 'clock after', 'clock with new words after');
+  show({ head: 4, latest: detail(4, BODY + '\nBuild added this.\n') });
+  select(view, 'new words');
+  await user.click(await screen.findByRole('button', { name: 'Attach here' }));
+  await waitFor(async () => expect(within(await toolbar()).getAllByRole('alert').map(alert => alert.textContent))
+    .toEqual(['A newer version of this page waits. Merge it first, then try again.']));
+  expect(threads.change).not.toHaveBeenCalled();
+});
+
+it('keeps a comment on the page’s own file card on its words, whatever words the link has', async () => {
+  sidecar(4);
+  const threads = threadsOf([threadOn('runs.csv', 3)]);
+  await edit({ tray: trayOf({ threads }), version: 4, attachment: 'runs.csv', body: '# Runs\n\nSee [the raw sheet](project-file:runs.csv) first.\n' });
+  await waitFor(() => expect(drawnWords().length).toBeGreaterThan(0));
+  expect(threads.change).not.toHaveBeenCalled();
+  expect((await storeOpenPageEdit(pageId))?.attachmentName).toBe('runs.csv');
 });
 
 it('quotes the newer version, on its own line, for words both it and the draft hold', async () => {

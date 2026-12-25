@@ -1558,7 +1558,8 @@
       "coordinatorStarting": "Le coordinateur démarre encore, donc vos notes restent dans le panier. Envoyez à nouveau dès qu’il est prêt.",
       "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc vos notes restent dans le panier. Terminez le remplacement sur la page du coordinateur, puis envoyez à nouveau.",
       "pageNewer": "Une version plus récente de cette page est en attente, donc rien n’a été envoyé. Fusionnez-la d’abord, puis renvoyez.",
-      "pageUnsaved": "La page n’a pas été enregistrée, donc rien n’a été envoyé. Enregistrez-la, puis renvoyez."
+      "pageUnsaved": "La page n’a pas été enregistrée, donc rien n’a été envoyé. Enregistrez-la, puis renvoyez.",
+      "wordsChanged": "Les mots de ces notes ont changé sur la page, donc rien n’a été envoyé."
     },
     "send": "Envoyer",
     "sending": "Envoi…",
