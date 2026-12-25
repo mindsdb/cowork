@@ -1,0 +1,22 @@
+{
+  // Type-checks the renderer's JavaScript, which tsconfig.json leaves out.
+  // Errors that predate this check are recorded per file in
+  // checkjs-baseline.json; scripts/check-js-types.mjs fails on any file that
+  // goes over its count. Implicit any is allowed for now: most of the
+  // untyped JS has unannotated parameters, and those are a later step.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noImplicitAny": false,
+    "noEmit": true
+  },
+  "include": [
+    "src/renderer/**/*.js",
+    "src/renderer/**/*.jsx",
+    "src/renderer/**/*.ts",
+    "src/renderer/**/*.tsx",
+    "src/shared/**/*.ts"
+  ],
+  "exclude": ["**/*.test.*", "src/renderer/public/**"]
+}
