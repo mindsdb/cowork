@@ -7,7 +7,7 @@ vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: (...a) => api.authFetc
 
 const {
   createDocTheme, deleteDocTheme, fetchDoc, fetchDocHistory, fetchDocThemes, fetchDocVersion, followConversationDocs, updateDocTheme,
-  postDocOps, restoreDocVersion, uploadDocImage,
+  fetchDocChanges, fetchDocState, joinDoc, postDocOps, restoreDocVersion, uploadDocImage,
 } = await import('./docApi');
 
 beforeEach(() => { vi.useFakeTimers(); api.authFetch.mockReset(); });
@@ -224,5 +224,37 @@ describe('saved doc themes', () => {
     api.authFetch.mockResolvedValue({ ok: false, status, json: async () => ({ detail: { code, message: `refused: ${code}` } }) });
     await expect(code === 'not_found' ? deleteDocTheme('th_9') : createDocTheme(THEME))
       .rejects.toMatchObject({ status, code, message: `refused: ${code}` });
+  });
+});
+
+describe('editing together', () => {
+  const json = (body) => ({ ok: true, status: 200, json: async () => body });
+  const asked = () => { const [url, options] = api.authFetch.mock.calls.at(-1); return [options.method || 'GET', url, options.body && JSON.parse(options.body)]; };
+
+  it('numbers an edit only when it is told to', async () => {
+    api.authFetch.mockResolvedValue(json({}));
+    await postDocOps('p', 'a', { ops: [], tab: 't', clientId: 'c', seq: 3, baseRev: 2, baseHash: 'h' });
+    expect(asked()).toEqual(['POST', '/api/v1/docs/p/a/ops', { ops: [], tab: 't', clientId: 'c', seq: 3, baseRev: 2, baseHash: 'h' }]);
+    await postDocOps('p', 'a', { ops: [], tab: 't', clientId: 'c' });
+    expect(asked()[2]).toEqual({ ops: [], tab: 't', clientId: 'c' });
+  });
+
+  it('asks for the doc\'s state, what changed since, and a token', async () => {
+    api.authFetch.mockResolvedValue(json({}));
+    await fetchDocState('p', 'a', 'c&1');
+    expect(asked().slice(0, 2)).toEqual(['GET', '/api/v1/docs/p/a?clientId=c%261']);
+    await fetchDocChanges('p', 'a', 'c', { rev: 4, hash: 'h' });
+    expect(asked().slice(0, 2)).toEqual(['GET', '/api/v1/docs/p/a/changes?clientId=c&rev=4&hash=h']);
+    await joinDoc('p', 'a');
+    expect(asked().slice(0, 2)).toEqual(['POST', '/api/v1/docs/p/a/live']);
+  });
+
+  it('gives up on a request that gets no answer', async () => {
+    api.authFetch.mockImplementation((_url, { signal }) => new Promise((_res, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    const failed = expect(fetchDocChanges('p', 'a', 'c', { rev: 4, hash: 'h' })).rejects.toMatchObject({ code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await failed;
   });
 });

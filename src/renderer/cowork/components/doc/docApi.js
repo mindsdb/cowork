@@ -36,15 +36,11 @@ export const fetchDoc = (projectRef, artifactId) => call(docPath(projectRef, art
 // it is not known then, so useDoc rereads the doc rather than send it again.
 const OPS_TIMEOUT_MS = 30_000;
 
-export async function postDocOps(projectRef, artifactId, { ops, tab, clientId }) {
+async function callInTime(path, options = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), OPS_TIMEOUT_MS);
   try {
-    return await call(`${docPath(projectRef, artifactId)}/ops`, {
-      method: 'POST',
-      body: JSON.stringify({ ops, ...(tab ? { tab } : {}), clientId }),
-      signal: ctrl.signal,
-    });
+    return await call(path, { ...options, signal: ctrl.signal });
   } catch (e) {
     if (!ctrl.signal.aborted) throw e;
     throw Object.assign(new Error(tr('notice.timeout')), { code: 'timeout' });
@@ -52,6 +48,26 @@ export async function postDocOps(projectRef, artifactId, { ops, tab, clientId })
     clearTimeout(timer);
   }
 }
+
+/** Send an edit. `seq`, `baseRev` and `baseHash` number it, for a doc edited together (coedit/docQueue). */
+export const postDocOps = (projectRef, artifactId, { ops, tab, clientId, seq, baseRev, baseHash }) =>
+  callInTime(`${docPath(projectRef, artifactId)}/ops`, {
+    method: 'POST',
+    body: JSON.stringify({ ops, ...(tab ? { tab } : {}), clientId, ...(seq ? { seq, baseRev, baseHash } : {}) }),
+  });
+
+// Editing one doc together (coedit/docSession).
+
+/** Whether the doc can be edited together: `{ coedit, canEdit, token }`, the token opening it once on the realtime connection. */
+export const joinDoc = (projectRef, artifactId) => callInTime(`${docPath(projectRef, artifactId)}/live`, { method: 'POST', body: '{}' });
+
+/** The doc with which state of it this is (`hash`) and which of `clientId`'s edits it holds (`lastSeq`, `evictedRev`). */
+export const fetchDocState = (projectRef, artifactId, clientId) =>
+  callInTime(`${docPath(projectRef, artifactId)}?clientId=${encodeURIComponent(clientId)}`);
+
+/** What was applied after the state `{ rev, hash }`: `{ coedit, canEdit, lastSeq, batches }`, or `reload` for the batches. */
+export const fetchDocChanges = (projectRef, artifactId, clientId, { rev, hash }) =>
+  callInTime(`${docPath(projectRef, artifactId)}/changes?${new URLSearchParams({ clientId, rev: String(rev), hash })}`);
 
 /** Download an export through the authenticated fetch, then hand it to the browser. */
 export async function downloadDocExport(projectRef, artifactId, format) {
