@@ -681,7 +681,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* How big the spot a click aims at is, around the point where the hit test
      found the element. */
   const HIT_SPOT_PX = 8;
-  const TRAILING_MARKS = /[^\p{L}\p{N}]+$/u;
+  const TRAILING_ARROWS = /[\s▾▼▿▽⌄˅⌵↓⏷⯆]+$/u;
   /* A spot around the point where the hit test finds `el` in the viewport, at
      the centre of a part or at two more points along it; null when another
      element covers every part. A hit in one of its labels is a hit, since
@@ -697,9 +697,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 500) : '';
     // A face ends with the chosen option as a word of its own, an arrow after it aside: "Qty: 1 ▾", not "Only 1 left".
     const showsChosen = (text: string): boolean => {
-      const want = chosen.replace(TRAILING_MARKS, '');
-      const shown = text.replace(TRAILING_MARKS, '');
-      return want !== '' && shown.endsWith(want) && !/[\p{L}\p{N}]$/u.test(shown.slice(0, -want.length));
+      const shown = text.replace(TRAILING_ARROWS, '');
+      return shown.endsWith(chosen) && !/[\p{L}\p{N}]$/u.test(shown.slice(0, -chosen.length));
     };
     const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
       && showsChosen(clean(at.textContent, 500));
