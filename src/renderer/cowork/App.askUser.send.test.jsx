@@ -780,8 +780,13 @@ describe('a superseded stream\'s late abort', () => {
   });
 });
 
-describe('finished tasks on Home', () => {
+describe('finished tasks in the sidebar', () => {
   const goHome = (user) => user.click(screen.getByRole('button', { name: /new task/i }));
+  const FINISHED = 'Finished since you last opened it';
+  // A finished task's row says how it ended on hover.
+  const hintFor = async (user) => {
+    await user.hover((await screen.findByLabelText(FINISHED)).closest('button'));
+  };
 
   it.each(['Home', 'chat'])('marks a new answer seen only in chat (viewing %s)', async (view) => {
     const user = userEvent.setup();
@@ -792,9 +797,10 @@ describe('finished tasks on Home', () => {
     await act(async () => { opts.onDone('budget'); });
     if (view === 'chat') {
       await goHome(user);
-      expect(screen.queryByTestId('home-finished-task')).toBeNull();
+      expect(screen.queryByLabelText(FINISHED)).toBeNull();
     } else {
-      expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Budget answer');
+      await hintFor(user);
+      expect(await screen.findByText('Budget answer')).toBeInTheDocument();
     }
   });
 
@@ -811,7 +817,7 @@ describe('finished tasks on Home', () => {
     expect(seen()).toBe(before);
   });
 
-  it.each(['first read', 'retry'])('lists an answer recovered after leaving (%s)', async (phase) => {
+  it.each(['first read', 'retry'])('marks an answer recovered after leaving (%s)', async (phase) => {
     const user = userEvent.setup();
     spies.fetchSessionResult.mockResolvedValueOnce({ status: 'ok', task: { id: 'conv-a', messages: [] } });
     await send(user, await openTask(user), 'Budget');
@@ -825,7 +831,8 @@ describe('finished tasks on Home', () => {
     if (phase === 'retry') await act(async () => { window.dispatchEvent(new Event('online')); });
     await waitFor(() => expect(resolveRead).toBeDefined());
     await act(async () => { resolveRead({ messages: [question, { role: 'assistant', content: 'Recovered', _turnComplete: true }] }); });
-    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Recovered');
+    await hintFor(user);
+    expect(await screen.findByText('Recovered')).toBeInTheDocument();
   });
 });
 
@@ -2761,7 +2768,7 @@ describe('attachment send that would strand at "Queued"', () => {
     await waitFor(() => expect(screen.queryByText('shot.png')).toBeNull());
   });
 
-  it('keeps the previous answer off Home if an upload fails before sending', async () => {
+  it('does not mark the previous answer finished if an upload fails before sending', async () => {
     const user = userEvent.setup();
     const composer = await openTask(user);
     let fail;
@@ -2772,7 +2779,7 @@ describe('attachment send that would strand at "Queued"', () => {
     await user.click(screen.getByRole('button', { name: /new task/i }));
     await act(async () => { fail(new Error('Upload failed')); });
     await screen.findByText(/upload failed/i);
-    expect(screen.queryByTestId('home-finished-task')).toBeNull();
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
   });
 
   it('surfaces a toast when the attachment upload fails, instead of failing silently', async () => {

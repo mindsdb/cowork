@@ -14,16 +14,18 @@ import { useTranslation } from '../../../lib/i18n';
 // motion (tokens zeroed) makes the entrance instant.
 // `modes` defaults to Home's task modes; the Compare screen passes its own
 // examples so both surfaces share one pill.
-export default function TaskModePills({ onPick, modes = TASK_MODES, label: labelProp }) {
+// With `more`, the row shows the first `limit` modes and ends in a pill that
+// opens the full list (the gallery), so Home offers a few starters, not all.
+export default function TaskModePills({ onPick, modes = TASK_MODES, label: labelProp, limit = Infinity, more = null }) {
   const { t } = useTranslation('chat');
   const label = labelProp ?? t('taskModes.pillsAriaLabel');
   return (
     <div
-      className="task-mode-pills mt-5 flex w-full max-w-[var(--composer-max-width,640px)] flex-wrap justify-center gap-2"
+      className="task-mode-pills mt-5 flex w-full max-w-[var(--composer-max-width,640px)] flex-wrap justify-start gap-2"
       role="group"
       aria-label={label}
     >
-      {modes.map((mode, i) => (
+      {(more ? modes.slice(0, limit) : modes).map((mode, i) => (
         <button
           key={mode.id}
           type="button"
@@ -43,6 +45,16 @@ export default function TaskModePills({ onPick, modes = TASK_MODES, label: label
           {mode.pillLabel}
         </button>
       ))}
+      {more && (
+        <button
+          type="button"
+          style={{ '--stagger': `calc(${3.5 + Math.min(limit, modes.length)} * var(--dur-stagger))` }}
+          className="inline-flex cursor-pointer items-center rounded-full border border-dashed border-line bg-transparent px-3.5 py-2 [font-family:inherit] text-base font-medium text-[var(--ink-3)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease] active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]"
+          onClick={more.onClick}
+        >
+          {more.label}
+        </button>
+      )}
     </div>
   );
 }

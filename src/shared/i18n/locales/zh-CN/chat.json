@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "老板好，今天有什么可以帮你？",
+    "placeholder": "描述一项任务",
     "removeMode": "移除“{mode}”模式",
     "attachment": {
       "connector": "连接器",

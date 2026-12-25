@@ -162,3 +162,18 @@ export function ageInDays(task, now = Date.now()) {
   const at = timeOf(task);
   return at === null ? null : Math.max(0, Math.floor((now - at) / DAY_MS));
 }
+
+/** What a finished task's sidebar hint says (with `t` from the shell
+ * namespace): what it made, the start of its answer, or how it ended. Null
+ * until its transcript has loaded and the ending is known. */
+export function finishedLine(t, summary) {
+  if (!summary) return null;
+  switch (summary.state) {
+    case FINISHED_STATE.ARTIFACT:
+      return summary.artifactTitle ? t('home.finished.made', { title: summary.artifactTitle }) : t('home.finished.done');
+    case FINISHED_STATE.ANSWER: return summary.excerpt || t('home.finished.done');
+    case FINISHED_STATE.QUESTION: return t('home.finished.waiting');
+    case FINISHED_STATE.STOPPED: return t('home.finished.stopped');
+    default: return t('home.finished.failed');
+  }
+}

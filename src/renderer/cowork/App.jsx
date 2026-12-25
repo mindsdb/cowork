@@ -41,7 +41,7 @@ import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
 import { orgSwitchLanded } from '../lib/orgSwitch';
-import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, sidebarFinishedMarks, touchedAtTurnEnd } from './lib/finishedTasks';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedLine, finishedSummary, forgetContinueCard, pickFinishedTasks, sidebarFinishedMarks, touchedAtTurnEnd } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
@@ -4272,10 +4272,6 @@ function AppCore() {
     newTaskRef.current = effectiveWorkspaceMode === 'code' ? openNewCodingTask : newTask;
   }, [effectiveWorkspaceMode, newTask, openNewCodingTask]);
 
-  const clearActive = useCallback(() => {
-    setTasks((prev) => prev.map((t) => t.status === 'active' ? { ...t, status: 'idle' } : t));
-  }, []);
-
   // MindsHub SSO — connected flag, sign-in error, and the login/provisioning
   // flow (incl. the main-process auth-changed subscription) live in useSso.
   const { ssoConnected, ssoError, handleSsoSignIn } = useSso({
@@ -4394,9 +4390,9 @@ function AppCore() {
   // or Projects, and a task that finishes there hasn't been seen.
   const taskOnScreen = !settingsOpen && route === 'task' && effectiveWorkspaceMode === 'cowork' ? activeTaskId : null;
   const onScreenUpdatedAt = tasks.find((t) => t.id === taskOnScreen)?.updatedAt ?? null;
-  const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, taskOnScreen, onScreenUpdatedAt);
-  // Every finished task the person hasn't seen; Home lists the newest few,
-  // and Clear marks them all, so clearing never pulls older ones in.
+  const { state: homeSeen } = useSeenMarks(FINISHED_SEEN_KEY, taskOnScreen, onScreenUpdatedAt);
+  // Every finished task the person hasn't seen. The newest few get their
+  // transcripts read below, so their sidebar rows can say how they ended.
   const unseenFinished = useMemo(
     () => pickFinishedTasks(tasks, {
       inFlight: inFlightSet,
@@ -4406,7 +4402,7 @@ function AppCore() {
     [tasks, inFlightSet, homeSeen, taskOnScreen],
   );
   const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
-  // Sidebar marks persist until seen; Home alone limits how old its rows are.
+  // Sidebar marks persist until seen, however old.
   const sidebarFinished = useMemo(() => sidebarFinishedMarks(pickFinishedTasks(tasks, {
     inFlight: inFlightSet,
     isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
@@ -4433,16 +4429,11 @@ function AppCore() {
     }
   }, [unloadedFinishedIds, warmTranscript]);
   useEffect(() => { forgetContinueCard(); }, []);
-  const homeFinished = useMemo(
-    () => finishedTasks.map((task) => ({ task, summary: finishedSummary(task) })),
-    [finishedTasks],
-  );
-  // Clear empties Home's list: running tasks stop showing as running, and the
-  // finished ones are marked seen.
-  const clearHomeTasks = () => {
-    clearActive();
-    markHomeSeen(unseenFinished.map((t) => [String(t.id), t.updatedAt]));
-  };
+  // What each unseen finished task ended with, for the hint on its sidebar
+  // row: Home no longer lists them.
+  const sidebarResults = useMemo(() => new Map(unseenFinished
+    .map((task) => [task.id, finishedLine(tShell, finishedSummary(task))])
+    .filter(([, line]) => line)), [unseenFinished]);
   useModelAvailabilityTriggers({
     refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
@@ -8576,6 +8567,7 @@ function AppCore() {
           pins={pins}
           inFlightIds={inFlightSet}
           finishedMarks={sidebarFinished}
+          finishedResults={sidebarResults}
           onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
@@ -8744,9 +8736,6 @@ function AppCore() {
             greeting={look.greeting}
             showDots={showDots}
             activeTasks={activeTasks}
-            finishedTasks={homeFinished}
-            onSelectTask={(id) => selectTask(id, 'home')}
-            onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
             project={runnableSelectedProject}
             onProjectChange={setSelectedProject}

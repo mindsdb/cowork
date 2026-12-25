@@ -462,8 +462,6 @@
   },
   "home": {
     "greetingFallback": "오늘 할 일을 하나씩 끝내 볼까요?",
-    "active": "내 작업",
-    "clearActive": "지우기",
     "connectProvider": {
       "title": "채팅을 시작하려면 제공업체를 연결하세요",
       "operatorTitle": "제공업체 설정이 필요합니다",
@@ -486,7 +484,8 @@
       "stopped": "이 작업은 끝나기 전에 중지했습니다.",
       "failed": "이 작업이 완료되지 않았습니다."
     },
-    "compareHelp": "비교는 작업을 두 모델에 동시에 맡깁니다. 각 모델이 파일의 사본에서 나란히 작업하므로 어느 쪽이 더 잘하는지 볼 수 있습니다. 두 모델을 고른 다음 보내세요."
+    "compareHelp": "두 모델이 같은 작업을 각자 파일 사본에서 나란히 진행합니다.",
+    "allUseCases": "모든 사용 사례"
   },
   "logout": {
     "title": "{product}에서 로그아웃할까요?",

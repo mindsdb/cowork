@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "Hallo Boss, wie kann ich Ihnen heute helfen?",
+    "placeholder": "Beschreibe eine Aufgabe",
     "removeMode": "Modus „{mode}“ entfernen",
     "attachment": {
       "connector": "Connector",
