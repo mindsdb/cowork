@@ -334,7 +334,7 @@ describe('the isolated-world page read', () => {
   it('lists the picks a multi-value field shows beside its input, and names each remove button after its pick', () => {
     const pick = (text: string) => `<div role="listitem"><div>${text}</div><div role="button" data-box aria-label="Remove value"></div></div>`;
     document.body.innerHTML = `<form>
-      <div class="field"><div><div role="list">${pick('Krasnodar (KRR)')}${pick('Berlin (BER)')}</div>
+      <div class="field"><div><div role="list">${pick('Amsterdam (AMS)')}${pick('Berlin (BER)')}</div>
         <input data-box role="combobox" aria-label="Origin location"></div></div>
       <div class="field"><div><input data-box role="combobox" aria-label="Destination"></div></div>
       <div role="list">${pick('Shared')}</div>
@@ -342,10 +342,10 @@ describe('the isolated-world page read', () => {
     layout();
     const page = snapshot(freshWorld());
     const named = (name: string) => page.elements.find((e) => e.name === name);
-    expect(named('Origin location')?.chosen).toEqual(['Krasnodar (KRR)', 'Berlin (BER)']);
+    expect(named('Origin location')?.chosen).toEqual(['Amsterdam (AMS)', 'Berlin (BER)']);
     expect(named('Destination')?.chosen).toBeUndefined();
     expect(page.elements.filter((e) => e.role === 'button').map((e) => e.name))
-      .toEqual(['Remove value: Krasnodar (KRR)', 'Remove value: Berlin (BER)', 'Remove value']);
+      .toEqual(['Remove value: Amsterdam (AMS)', 'Remove value: Berlin (BER)', 'Remove value']);
   });
 
   it('takes no list of filters or results beside a field for its picks, nor a hidden item or its remove mark', () => {
@@ -355,7 +355,7 @@ describe('the isolated-world page read', () => {
       <section><div><input data-box type="search" aria-label="Search shoes">
         <div role="list"><div role="listitem"><a data-box href="/shoe">Blue running shoe</a><button data-box aria-label="Add to cart"></button></div></div></div></section>
       <section><div><div role="list"><div role="listitem" style="display:none">Old (OLD)<span onclick="">×</span></div>
-        <div role="listitem">Krasnodar (KRR)<span data-box onclick="">×</span></div></div>
+        <div role="listitem">Amsterdam (AMS)<span data-box onclick="">×</span></div></div>
         <input data-box aria-label="From"></div></section>`;
     layout();
     const page = snapshot(freshWorld());
@@ -364,7 +364,7 @@ describe('the isolated-world page read', () => {
     expect(named('Search shoes')?.chosen).toBeUndefined();
     expect(named('Only')).toBeDefined();
     expect(named('Add to cart')).toBeDefined();
-    expect(named('From')?.chosen).toEqual(['Krasnodar (KRR)']);
+    expect(named('From')?.chosen).toEqual(['Amsterdam (AMS)']);
   });
 
   it('reads an ordinary field up to 200 characters', () => {
