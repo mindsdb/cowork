@@ -941,7 +941,8 @@ it('sends the finished edit\'s save once when it gets no answer, and the other p
   await user.click(paneOption(right, 'Edit'));
   const view = await paneEditor(right);
   expect(view.state.sliceDoc()).toBe(PAGE_1 + 'From the left.\n');
-  expect(within(right).getByText(/Unsaved draft restored/)).toBeInTheDocument();
+  /* The restored line comes into the status region after the editor mounts. */
+  expect(await within(right).findByText(/Unsaved draft restored/)).toBeInTheDocument();
   await waitFor(() => expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true'));
   expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
   await settle();
