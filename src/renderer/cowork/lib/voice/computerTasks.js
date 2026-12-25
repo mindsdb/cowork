@@ -18,7 +18,7 @@ import { createRequestGroups, shortAnswer } from './requestGroups';
 import { createHeadsUp } from './headsUp';
 import { compactState, createTaskState, taskInputs } from './taskState';
 import { runComputerTask, stuckContext } from './computerNav';
-import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
+import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, asksWhatWasDone, contradictsDone, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
 import { likeness, sayLine } from './speechArbiter';
 import { createNarrator } from './narrator';
 import { confirmReply, heldReply } from './stepLoop';
@@ -193,6 +193,10 @@ const TAKEN_LINES = {
 /* A result the computer task speaks for: the operator asks no more rounds,
    and the call says nothing more (runOperator, operator.js). */
 const narrated = (text) => ({ text, narrated: true });
+// A status question or a correction of one (intent.js), answered from what the runs did.
+const asksAboutDone = (said) => asksWhatWasDone(said) || contradictsDone(said);
+// Asked what was done with no computer run to tell about: the voice answers from the call, never starts one for it.
+const NO_RUN_TO_CHECK = 'No computer run in this call to check. Answer from what was said, in a few words; never say something was done.';
 // How long a new task waits for the one it replaces to finish its step: never two on the screen at once.
 export const HANDOVER_MS = 8_000;
 
@@ -1019,6 +1023,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const words = String(text || '').trim();
       // A dictation's opener, or words said while one is open: the computer's, no model picks a tool for them.
       if (stepLoop && !isActive(task) && (dictation || opensDictation(words) || tookForDictation(words, { handedOver: true }))) return true;
+      // "Did you send it?" or "no, you didn't" with a run to tell about: answered from what it did, never by a model's guess.
+      if (stepLoop && !isActive(task) && asksAboutDone(words) && stepLoop.status?.()) return true;
       if (!stepLoop?.open?.() || isActive(task)) return false;
       if (startsNew(words)) return false;
       // "Thank you", "Great", "OK" after a run sent (smoke test 8): the voice answers them; a run takes none of them
@@ -1089,6 +1095,14 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         if (tookForGrace(String(goal || '').trim())) return narrated('');
         // Said while a dictation is open: its text (the voice hands the words over too).
         if (tookForDictation(String(goal || '').trim(), { handedOver: true })) return narrated('');
+        /* "Did you send it?" or "no, you didn't" (the owner's 04:52 call: answered "Yep." with nothing sent, then run as
+           a goal of its own): what the runs actually did, said; never a run, never a guess. A question still waiting is
+           asked again with it, and stays open. */
+        if (asksAboutDone(goal)) {
+          const status = stepLoop.status?.();
+          log?.({ intent: 'step_loop_status', local: true, contradicts: contradictsDone(goal), known: Boolean(status) });
+          return status ? asIs(status.line) : NO_RUN_TO_CHECK;
+        }
         // "Type the following": the next words until a pause are the text; nothing is asked first.
         if (opensDictation(goal) && !String(inputs && Object.values(inputs).join('') || '').trim()) {
           const runApp = app || stepLoop.openApp?.() || lastApp();
@@ -1120,11 +1134,27 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           return asIs(stepLoop.run(text, { app: app || stepLoop.openApp?.() || lastApp() }));
         }
         if (stepLoop.running()) {
+          const runApp = app || stepLoop.openApp?.() || lastApp();
+          /* A run that took no step for a while is stuck (the owner's 04:54 call: three requests joined a run that never
+             stepped again, each answered with nothing): the words start a run of their own. */
+          if (stepLoop.stalled?.()) {
+            log?.({ intent: 'step_loop_new', local: true, stalled: true });
+            return asIs(stepLoop.run(text, { app: runApp }));
+          }
           // A yes before the question (smoke test 4: "Send it" while the text was typed) answers the send it asks
-          // next; other words join the run as a correction. The goal stays the run's.
-          if (confirmReply(text) === 'yes') stepLoop.preApprove(text);
-          else stepLoop.correct(text);
-          return narrated('Going on with that.');
+          // next. The goal stays the run's.
+          if (confirmReply(text) === 'yes') {
+            stepLoop.preApprove(text);
+            return narrated('Going on with that.');
+          }
+          // Other words join the run as a correction, once it takes its next step; none within HELD_STEP_MS, and they
+          // start a run of their own. Either way something is said: never nothing for a request.
+          stepLoop.correct(text);
+          return stepLoop.tookStep().then((took) => {
+            log?.({ intent: 'step_loop_correction', local: true, took });
+            if (took) return 'Going on with that, with what you said.';
+            return asIs(stepLoop.run(text, { app: runApp }));
+          });
         }
         if (stepLoop.parked()) return asIs(stepLoop.answer(text).then((line) => line ?? 'Going on with that.'));
         // A run that sent and said what happened: the next words go on with it, its goal kept.
@@ -1467,7 +1497,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (stepLoop && !isActive(task) && (stepLoop.parked() || stepLoop.running())) {
         log?.({ intent: 'held_for_loop', local: true, parked: Boolean(stepLoop.parked()) });
         // Their words answer the run's question: it isn't asked again, queued or owed (the owner's 05:50 call).
-        if (stepLoop.parked()) onAnswered?.();
+        if (stepLoop.parked() && !asksAboutDone(said)) onAnswered?.();
         return Promise.resolve({ tool: null });
       }
       const ask = !isActive(task) ? desktopAsk(said) : null;
@@ -1563,7 +1593,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      * takes the next call's words). */
     end() {
       clearTimeout(partialTimer);
-      stepLoop?.stop();
+      // Nothing of this call's runs or dictation is kept for the next one (the owner's 04:54 call: a run from the call
+      // before took the new call's requests); a dictation open now ends with no text, so nothing is typed after.
+      if (dictation) { dictation.parts.length = 0; dictation.end(); }
+      dictated = null;
+      heardLately.length = 0;
+      if (stepLoop?.reset) stepLoop.reset();
+      else stepLoop?.stop();
       if (task && isActive(task)) stopTask(task, 'The call ended.');
       release();
     },

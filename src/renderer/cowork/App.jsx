@@ -1040,7 +1040,11 @@ function AppCore() {
         nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext), os: host.computerOs() === 'win32' ? 'win' : 'mac', api: host.voiceComputerApi, decider: host.voiceDecider,
         // `background`: a report the run makes on its own (a watched send's reply): it waits for the floor and drops once
         // a newer request is made (useVoiceCall's tell); `stale`: the run let it go.
-        say: (line, { background = false, stale = null } = {}) => callNeedsSeenRef.current.voiceCall?.tell(sayLine(line), { source: 'step-loop', priority: 2, said: line, line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}`, ...(background ? { background: true } : {}), ...(stale ? { stale } : {}) }),
+        // `asks`: the run's question said again in other words (its send can't be confirmed): asked, never dropped as
+        // acknowledged after the line it corrects.
+        say: (line, { background = false, stale = null, asks = false } = {}) => callNeedsSeenRef.current.voiceCall?.tell(sayLine(line, { asks }), asks
+          ? { source: 'step-loop', priority: 1, question: true, said: line, line, event: `step-loop:${Date.now()}` }
+          : { source: 'step-loop', priority: 2, said: line, line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}`, ...(background ? { background: true } : {}), ...(stale ? { stale } : {}) }),
         log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
         // A yes's grace: "OK, sending it." said, the words heard while it plays read, before the step runs.
         grace: (asked) => computerTasksRef.current?.confirmGrace(asked) ?? { choice: 'failed' },
@@ -1141,8 +1145,9 @@ function AppCore() {
   // A computer task lasts as long as its call.
   const callUp = voiceCallRunning(voiceCall.phase);
   useEffect(() => { if (callUp) callStartRef.current = Date.now(); }, [callUp]);
+  // Ended at the call's end and again at its start: a new call never takes up a run from the one before.
   useEffect(() => {
-    if (!callUp) computerTasksRef.current?.end();
+    computerTasksRef.current?.end();
   }, [callUp]);
   // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
   const voiceZdrOff = jevOffForZdr(settings.routing);

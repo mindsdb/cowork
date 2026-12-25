@@ -337,6 +337,20 @@ describe('the speech arbiter, one thing said once', () => {
       expect(sent).toHaveLength(1);
     });
 
+    it("never drops a question as acknowledged after a short line it corrects (the owner's 04:52 call)", () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak('Done. Want me to send it?', 800);
+      advance(GAP_MS + 10);
+      const unsure = "I typed it but can't confirm it's there. Send anyway?";
+      arbiter.submit(item('step-loop', P2, { said: unsure, ack: true, ackWithin: 1500 }));
+      advance(200);
+      // A plain ack line is still dropped there; the same words as a question are said.
+      expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', source: 'step-loop', why: 'acknowledged' }));
+      arbiter.submit(item('step-loop', P1, { said: unsure, ack: true, ackWithin: 1500, question: true }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
     it('says a hold line ("One moment.") seconds after "On it.", unless the voice spoke within ackWithin', () => {
       const { arbiter, sent, item, speak, advance } = timeline();
       speak('On it.', 300);

@@ -63,6 +63,7 @@ import { offersBilling } from '../billingLinks';
 import { forTheAvatar, withoutPhoneNumbers } from './forTheAvatar';
 import { personWords } from './planLoop';
 import { claimsScreenAction } from './operator';
+import { asksWhatWasDone, contradictsDone } from './intent';
 import { host } from '../../../platform/host';
 
 const CHANNEL = 'oai-events';
@@ -591,6 +592,15 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // The latest request handed over: { request, mine, at, answered, asked }; requests merged into a later one.
   const inFlight = useRef(null);
   const superseded = useRef(new Set());
+  /* Requests that only asked what was done ("did you send it?", "no, you didn't"): an earlier request's answer still
+     answers them (the owner's 04:52 call: the run's answer was dropped as old news behind "Did you send it", and
+     GPT-Live said "Yep." itself). */
+  const statusAsks = useRef(new Set());
+  // Whether a request after `mine` asked for something else (one only asking what was done doesn't count).
+  const overtakenAfter = (mine) => {
+    for (let k = mine + 1; k <= delegations.current; k += 1) if (!statusAsks.current.has(k)) return true;
+    return false;
+  };
   // The delegation GPT-Live waits on now ({ owner, id }), until its answer closes it: a line of ours said meanwhile (a
   // yes's grace, a run's step line) goes as its commentary, the way its answers go (the owner's 05:49 call).
   const openDelegation = useRef(null);
@@ -632,6 +642,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     responseWords.current.clear();
     inFlight.current = null;
     superseded.current = new Set();
+    statusAsks.current = new Set();
     lingeringRef.current = false;
     setLingering(false);
     analyzingRef.current = false;
@@ -930,6 +941,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // Which request this is: a later one (the person asked something else since) makes this one's answer old news.
     delegations.current += 1;
     const mine = delegations.current;
+    if (asksWhatWasDone(request) || contradictsDone(request)) statusAsks.current.add(mine);
     const flight = { request, mine, at: Date.now(), answered: false, asked: false };
     inFlight.current = flight;
     setWorking(true);
@@ -966,7 +978,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     flight.answered = true;
     flight.asked = asks;
     // Merged into a later request: that one answers, even where this one would ask.
-    const overtaken = delegations.current !== mine && (!asks || superseded.current.has(mine));
+    const overtaken = overtakenAfter(mine) && (!asks || superseded.current.has(mine));
     if (!String(content || '').trim() || overtaken) reply('result', SAY_NOTHING, { silent: true });
     // "Say that again": the same words, on purpose.
     // Still old news if the person asks something else while it waits its turn to be said (ENG-5836 smoke:
@@ -984,7 +996,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // 19 s late, after they had asked again): old news, dropped.
     else {
       const at = Date.now();
-      reply('result', words, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine || Boolean(undelegatedRequest(heard.current.parts, Math.max(at, delegatedAt.current))), retry: true, resendContent: sayLine(words) });
+      reply('result', words, { said: words, again: asksAgain(request), stale: () => overtakenAfter(mine) || Boolean(undelegatedRequest(heard.current.parts, Math.max(at, delegatedAt.current))), retry: true, resendContent: sayLine(words) });
     }
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {

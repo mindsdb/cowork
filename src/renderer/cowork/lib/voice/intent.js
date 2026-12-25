@@ -135,6 +135,24 @@ const PLAIN_NO = /^(?:no|nope|nah|no thanks|no thank you|stop|cancel|never ?mind
 /** Whether what was said is a plain no to the question: it ends the wait. */
 export const saysNo = (utterance) => PLAIN_NO.test(String(utterance || '').replace(NON_SPEECH, ' ').replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim());
 
+/* The owner's 04:52 call: "Did you send it" got GPT-Live's own "Yep." while nothing was sent, and "no, you didn't" became
+   a computer goal of its own. A question about what was done, and a correction of what was said about it, are
+   answered from what was actually done; neither is ever a request. */
+const DONE_LEAD = String.raw`^\W*(?:(?:so|and|wait|hey|okay|ok|um+|uh+|well|but)[\s,.!]+)*`;
+const ASKS_DONE = new RegExp(`${DONE_LEAD}(?:(?:did|have|has)\\s+(?:you|it|that|this)\\s+(?:already\\s+|actually\\s+|really\\s+|just\\s+)?(?:send|sent|do|done|finish(?:ed)?|type|typed|go|gone|work|worked|press|pressed|submit|submitted|post|posted|get\\s+sent|go\\s+through|went\\s+through)|(?:is|was)\\s+(?:it|that|this)\\s+(?:already\\s+|actually\\s+|really\\s+)?(?:done|sent|finished|typed|posted|submitted)|are\\s+you\\s+done|what\\s+did\\s+you\\s+(?:do|send|type))\\b`, 'i');
+/** Whether the words ask what was done ("did you send it?", "is it done?"): a status question, never a request. */
+export const asksWhatWasDone = (said) => ASKS_DONE.test(String(said || '').replace(NON_SPEECH, ' ').replace(/[\u2019]/g, "'").trim());
+const CONTRADICTS = /^(?:you\s+(?:didn'?t|did\s+not|haven'?t|have\s+not|never)(?:\s+(?:send|sent|do|done|type|typed|press|pressed|post|posted|go|finish|finished|it|that|anything))*|it\s+(?:didn'?t|did\s+not|hasn'?t|has\s+not)(?:\s+(?:been|get|gotten))?\s+(?:send|sent|go|gone|work|worked|done|typed|posted|through)|that'?s\s+(?:wrong|not\s+(?:right|true|what\s+happened))|(?:that\s+)?(?:wasn'?t|isn'?t)\s+done|(?:that'?s\s+)?wrong)(?:\s+(?:it|that|this|yet|at\s+all))*$/i;
+// "It's not sent" is no correction of what was said: it asks for the send (computerTasks' RUN_WORDS).
+const BARE_NO_PART = /^(?:no|nope|nah|wait|but|um+|uh+|hmm+|mm+|what)$/i;
+/** Whether the words only contradict what was said about the work ("no, you didn't", "that's wrong"): a correction,
+ * answered with what was actually done; never a goal. Anything asked with it ("…send it now") makes it a request. */
+export function contradictsDone(said) {
+  const parts = String(said || '').replace(NON_SPEECH, ' ').replace(/[\u2019]/g, "'").split(/[.!?;,]+/).map((p) => p.trim()).filter(Boolean)
+    .map((p) => p.replace(/^(?:(?:no|nope|nah|wait|but|um+|uh+|mm+)\s+)+/i, '').trim()).filter((p) => p && !BARE_NO_PART.test(p));
+  return parts.length === 1 && CONTRADICTS.test(parts[0]);
+}
+
 // A question back, or not knowing: for the operator to answer, never help for the task. The transcript
 // often drops the "?", so a line that opens with a question word is one too ("What's in the Finder sidebar").
 const NOT_HELP = /\?|^\W*(?:what|what's|whats|which|who|why|when|how(?!\s+about\b))\b|\b(?:i\s+don'?t\s+know|no\s+idea|not\s+sure|i'?m\s+not\s+sure|dunno)\b/i;

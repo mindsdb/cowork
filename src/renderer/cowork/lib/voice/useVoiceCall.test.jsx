@@ -522,6 +522,28 @@ describe('a voice call', () => {
     expect(chrome.content).toBe('Chrome is in front.');
   });
 
+  it("an answer is still said after a request that only asked what was done (the owner's 04:52 call: dropped behind \"Did you send it\")", async () => {
+    let first;
+    const onAsk = vi.fn()
+      .mockImplementationOnce(() => new Promise((r) => { first = r; }))
+      .mockResolvedValueOnce("Not yet, I'm still working on it.");
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Yeah.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_y', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Did you send it?' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_d', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await act(async () => { first('Sent. The chat replied with three ideas.'); await vi.advanceTimersByTimeAsync(2 * START_WAIT_MS + 1000); });
+    await waitFor(() => expect(peer.channel.sent.filter((e) => e.type === 'session.commentary.append')).toHaveLength(2));
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_y').content).toBe('Sent. The chat replied with three ideas.');
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_d').content).toBe("Not yet, I'm still working on it.");
+  });
+
   it('drops an answer still waiting its turn once the person asks something else (ENG-5836 smoke: "Terminal\'s up." said 9 s late)', async () => {
     let second;
     const onAsk = vi.fn()

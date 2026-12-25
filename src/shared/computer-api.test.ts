@@ -74,6 +74,8 @@ describe('computer-api.1', () => {
     const web = mapOf('Google Chrome', [{ role: 'AXTextField', label: 'Address', value: 'example.org', focused: true, frame: [1, 1, 500, 30] }]);
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, web)).toBe(null);
     expect(guardQuestion({ tool: 'key', args: { keys: 'cmd+k' } }, term)).toBe(null);
+    // "Go to the third tab" in a terminal (the owner's 04:54 call): a tab's shortcut never asks; Return still does.
+    for (const keys of ['cmd+3', 'cmd+shift+]', 'cmd+shift+[']) expect(guardQuestion({ tool: 'key', args: { keys } }, term, { lastTyped: 'rm -rf build' })).toBe(null);
   });
 
   it('diffs two maps: title, value, focus, selection', () => {

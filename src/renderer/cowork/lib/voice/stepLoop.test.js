@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DICTATION_PAUSE_MS, createComputerTasks } from './computerTasks';
 import { NOT_SCREEN_ASK, runOperator } from './operator';
-import { ASK_AGAIN, REPLYING, TYPED_MISSING, sendReplyWords, withoutSent, confirmReply, createStepLoop, lateReport, PRE_APPROVED_LINE, SEND_ASK, SENT_EARLY, sendCallFor, sendsToo, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+import { ASK_AGAIN, HELD_STEP_MS, LOOP_STALL_MS, REPLYING, TYPED_UNSURE, sendReplyWords, withoutSent, confirmReply, createStepLoop, lateReport, PRE_APPROVED_LINE, SEND_ASK, SENT_EARLY, sendCallFor, sendsToo, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
 
 /* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
    button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
@@ -339,8 +339,10 @@ describe('the step loop in the call (computerTasks, COWORK_VOICE_LOOP)', () => {
     const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
     const first = tasks.operateNow({ goal: 'search for acmehub daily stats', app: 'Chat Example' });
     await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
-    expect(await tasks.operateNow({ goal: 'only in Northwind', app: '' })).toEqual({ text: 'Going on with that.', narrated: true });
+    // The correction is said as taken once the run steps again (the owner's 04:54 call: never nothing for a request).
+    const joined = tasks.operateNow({ goal: 'only in Northwind', app: '' });
     release();
+    expect(await joined).toBe('Going on with that, with what you said.');
     expect(await first).toBe('Done, with "only in Northwind".');
     expect(new Set(next.mock.calls.map((c) => c[0].run_id)).size).toBe(1);
   });
@@ -738,7 +740,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       await vi.waitFor(() => expect(typing.running()).toBe(true));
       const tasks = createComputerTasks({ nav: c.nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: typing });
       const preApprove = vi.spyOn(typing, 'preApprove');
-      await tasks.operateNow({ goal: 'Yes, wait', app: 'Terminal' });
+      // (The run never steps here: the words wait for its step, so they're not awaited.)
+      void tasks.operateNow({ goal: 'Yes, wait', app: 'Terminal' });
       expect(preApprove).not.toHaveBeenCalled();
     });
 
@@ -837,7 +840,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         expect(told).not.toHaveBeenCalled();
       });
 
-      it('typing comes back at once: the question is asked, the field is checked meanwhile; the text missing takes it back', async () => {
+      it('typing comes back at once: the question is asked, the field is checked meanwhile; text it can\'t confirm keeps the send asked, honestly, and a yes sends (the owner\'s 04:52 call)', async () => {
         const clock = fakeClock();
         const { t, nav: inner } = terminal(clock);
         let lands = true;
@@ -856,9 +859,15 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         expect(told).not.toHaveBeenCalled();
         lands = false;
         expect(await loop.run(GOAL)).toBe(SEND_ASK);
-        await vi.waitFor(() => expect(told).toHaveBeenCalledWith(TYPED_MISSING));
-        expect(loop.parked()).toBe(false);
+        // Never taken back silently: the send stays asked, in words that say what is known, as a question.
+        await vi.waitFor(() => expect(told).toHaveBeenCalledWith(TYPED_UNSURE, { asks: true }));
+        expect(loop.parked()).toBe(true);
+        expect(loop.asksToSend()).toBe(true);
+        expect(loop.status()).toEqual({ line: `Not yet. ${TYPED_UNSURE}`, asks: true });
         expect(t.returns).toEqual([]);
+        // "Yeah" to it sends, by the same yes path as "Done. Want me to send it?".
+        expect(await loop.answer('yeah')).toBe(SENT_EARLY);
+        expect(t.returns).toEqual([true]);
       });
 
       it('"type the following" opens a dictation: the next words until a pause are the text, nothing asked', async () => {
@@ -911,6 +920,128 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         const c2 = call(fakeClock());
         await runOperator({ request: GOAL, history: [], snapshot: () => 'Home', actions: c2.actions, operate: c2.operate });
         expect(c2.operate).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    // The owner's 04:52 and 04:54 calls (2026-12-25; the words made up): what is said and what waits always match.
+    describe("the owner's 04:52 and 04:54 calls", () => {
+      // A terminal whose field never shows what was typed (a full-screen program): the read-back can't find it.
+      function tui(clock) {
+        const { t, nav: inner } = terminal(clock);
+        const nav = vi.fn(async (op, args) => {
+          if (op === 'api_call' && args.call.tool === 'type' && args.quick) return { ok: true, verified: false, changed: true, line: 'Typed.', digest: 'e', pending: true };
+          return inner(op, args);
+        });
+        return { t, nav };
+      }
+      const typeIt = () => vi.fn(async () => ({ call: { tool: 'type', args: { element: 'E1', text: QUESTION } }, by: 'planning' }));
+
+      it('typed and said to send too, but the text can\'t be confirmed: asked first, honestly, nothing sent', async () => {
+        const clock = fakeClock();
+        const { t, nav } = tui(clock);
+        const loop = createStepLoop({ nav, next: typeIt(), api: true, ...clock });
+        expect(await loop.run(`go to terminal and type ${QUESTION} and send that`)).toBe(TYPED_UNSURE);
+        expect(t.returns).toEqual([]);
+        expect(loop.asksToSend()).toBe(true);
+        expect(await loop.answer('yes')).toBe(SENT_EARLY);
+        expect(t.returns).toEqual([true]);
+      });
+
+      it('"did you send it?" and "no, you didn\'t" are answered from what was done: no run, no goal, the send still asked; then "yeah" sends', async () => {
+        const clock = fakeClock();
+        const c = call(clock);
+        expect(await c.say(GOAL)).toBe(SEND_ASK);
+        const rounds = c.next.mock.calls.length;
+        const modelRounds = c.operate.mock.calls.length;
+        const NOT_YET = "Not yet: I typed it, but I haven't sent it. Want me to send it?";
+        expect(c.tasks.owns('Did you send it')).toBe(true);
+        expect(await c.say('Did you send it')).toBe(NOT_YET);
+        expect(await c.tasks.operateNow({ goal: "Mm no, you didn't", app: 'Terminal' })).toBe(NOT_YET);
+        expect(await c.tasks.operateNow({ goal: "that's wrong", app: 'Terminal' })).toBe(NOT_YET);
+        expect(c.next.mock.calls.length).toBe(rounds);
+        expect(c.loop.asksToSend()).toBe(true);
+        expect(c.t.returns).toEqual([]);
+        expect(await c.say('Yeah')).toBe(SENT_EARLY);
+        expect(c.t.returns).toEqual([true]);
+        expect(await c.tasks.operateNow({ goal: 'did it send?', app: 'Terminal' })).toBe('Yes, I sent it.');
+        // No model picked a tool for any of them: the run's own.
+        expect(c.operate.mock.calls.length).toBe(modelRounds);
+      });
+
+      it('a correction with no run to check is never a goal', async () => {
+        const clock = fakeClock();
+        const { nav } = terminal(clock);
+        const next = typeIt();
+        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: createStepLoop({ nav, next, api: true, ...clock }) });
+        expect(tasks.owns("no, you didn't")).toBe(false);
+        expect(await tasks.operateNow({ goal: "no, you didn't", app: '' })).toMatch(/never say something was done/);
+        expect(await tasks.operateNow({ goal: 'Did you send it', app: '' })).toMatch(/never say something was done/);
+        expect(next).not.toHaveBeenCalled();
+      });
+
+      // A server whose first round never answers (a run left hanging), then answers the new request.
+      const hangsFirst = () => {
+        let rounds = 0;
+        return vi.fn(async () => { rounds += 1; return rounds === 1 ? new Promise(() => {}) : { call: { tool: 'answer', args: { text: 'On the third tab.' } }, by: 'planning' }; });
+      };
+      const THIRD = 'go to the third tab on the terminal';
+
+      it('the call\'s end ends its run: the next call\'s request starts its own, never joins the old one', async () => {
+        const clock = fakeClock();
+        const { nav } = terminal(clock);
+        const next = hangsFirst();
+        const loop = createStepLoop({ nav, next, api: true, ...clock });
+        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+        void tasks.operateNow({ goal: 'type hello in the terminal', app: 'Terminal' });
+        await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+        expect(loop.running()).toBe(true);
+        tasks.end();
+        expect(loop.running()).toBe(false);
+        expect(loop.open()).toBe(false);
+        expect(loop.status()).toBe(null);
+        expect(await tasks.operateNow({ goal: THIRD, app: 'Terminal' })).toBe('On the third tab.');
+        expect(next.mock.calls[1][0]).toMatchObject({ goal: THIRD, corrections: [] });
+        expect(next.mock.calls[1][0].run_id).not.toBe(next.mock.calls[0][0].run_id);
+      });
+
+      it('a person\'s stop ends the run at once: it isn\'t running, and it says it stopped', async () => {
+        const clock = fakeClock();
+        const { nav } = terminal(clock);
+        const loop = createStepLoop({ nav, next: hangsFirst(), api: true, ...clock });
+        void loop.run('type hello in the terminal');
+        await vi.waitFor(() => expect(loop.running()).toBe(true));
+        loop.stop();
+        expect(loop.running()).toBe(false);
+        expect(loop.status()).toEqual({ line: 'No, I stopped it.' });
+      });
+
+      it('a run that took no step for a while is stuck: the words start their own run', async () => {
+        const clock = fakeClock();
+        const { nav } = terminal(clock);
+        const next = hangsFirst();
+        const loop = createStepLoop({ nav, next, api: true, ...clock });
+        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+        void tasks.operateNow({ goal: 'type hello in the terminal', app: 'Terminal' });
+        await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+        await clock.sleep(LOOP_STALL_MS + 1);
+        expect(loop.stalled()).toBe(true);
+        expect(await tasks.operateNow({ goal: THIRD, app: 'Terminal' })).toBe('On the third tab.');
+        expect(next.mock.calls[1][0].goal).toBe(THIRD);
+      });
+
+      it('words that join a working run wait for its next step; none within a few seconds, and they start their own run (never nothing said)', async () => {
+        const clock = fakeClock();
+        const { nav } = terminal(clock);
+        const next = hangsFirst();
+        const loop = createStepLoop({ nav, next, api: true, ...clock });
+        const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+        void tasks.operateNow({ goal: 'type hello in the terminal', app: 'Terminal' });
+        await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+        const started = clock.now();
+        const line = await tasks.operateNow({ goal: THIRD, app: 'Terminal' });
+        expect(line).toBe('On the third tab.');
+        expect(clock.now() - started).toBeGreaterThanOrEqual(HELD_STEP_MS);
+        expect(next.mock.calls[1][0]).toMatchObject({ goal: THIRD });
       });
     });
 
