@@ -846,6 +846,26 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: 13, text: '00:30' });
       });
 
+      it.each([
+        ['its start for a time before it on a scale within one day', 0, 35, 360, '5:00', 0, '06:00'],
+        ['its start for a time just before it on a scale past midnight', 0, 23, 1080, '17:00', 0, '18:00'],
+        ['its far end for a time just past it on a scale past midnight', 0, 23, 1080, '7:00', 23, '05:30'],
+      ])('takes the handle to %s', async (_what, min, max, from, value, number, text) => {
+        // Every half hour from `from`.
+        const { stepHost, page } = sliding({ now: 10, min, max, step: 1, page: 3, shows: (n) => clock24(from + n * 30) });
+        await select(stepHost, value);
+        expect(await page.slider(599)).toMatchObject({ now: number, text });
+      });
+
+      it('takes a range\'s minimum handle to the latest time not after the one asked, below its other handle', async () => {
+        const { stepHost, page } = sliding({
+          now: 20, min: 0, max: 30, step: 1, page: 3, paired: true, end: 'min', partner: 20,
+          shows: (n) => `${clock12(takeOff(n))} – ${clock12(takeOff(20))}`,
+        });
+        await select(stepHost, '9:00');
+        expect(await page.slider(599)).toMatchObject({ text: '8:40 AM – 4:14 PM' });
+      });
+
       it('takes a range\'s maximum handle to the earliest time not before the one asked, by the second time in its text', async () => {
         // Every 50 minutes from 6:00; the text shows the range, minimum handle at 2.
         const at = (n: number) => 360 + n * 50;
@@ -908,8 +928,11 @@ describe('runStep', () => {
         expect(pressed()).toEqual([]);
       });
 
-      it('ends on a time not after the one asked when the budget runs out', async () => {
-        const { stepHost, page } = kayak(0);
+      it('ends a range\'s maximum handle on a time not before the one asked when the budget runs out', async () => {
+        const { stepHost, page } = sliding({
+          now: 0, min: 0, max: 30, step: 1, page: 3, paired: true, end: 'max', partner: 0,
+          shows: (n) => `12:00 AM – ${clock12(takeOff(n))}`,
+        });
         // Each look at the clock is 2 s later.
         let clock = 0;
         const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 2_000));
@@ -919,7 +942,7 @@ describe('runStep', () => {
           now.mockRestore();
         }
         const reading = await page.slider(599);
-        expect(reading.ok && takeOff(reading.now)).toBeLessThanOrEqual(540);
+        expect(reading.ok && takeOff(reading.now)).toBeGreaterThanOrEqual(540);
       });
     });
 

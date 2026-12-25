@@ -715,8 +715,8 @@ const SLIDER_GREYED_QUIET_MS = 2_000;
 /* Moves slider `id` to time `wanted` (minutes into the day) by what it shows, as numbers on its scale map to
    times unevenly. The handle first goes to the lowest end it reaches: a time before that one's is the next day's,
    so a scale past midnight still rises. A range's maximum handle ends on the earliest time not before `wanted`,
-   any other handle on the latest not after it, so the filter keeps every time asked for; with none such,
-   on the nearer end. One budget for all moves.
+   any other handle on the latest not after it, so the filter keeps every time asked for. A time the scale
+   lacks, before its start or past its end, takes the handle to the end nearer on the clock. One budget for all moves.
    Guesses fall on the numbers the handle stops at, spaced by the least arrow move seen inside the span searched. */
 async function sliderToTime(
   host: StepHost, input: AgentInput, id: number, wanted: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
@@ -757,6 +757,7 @@ async function sliderToTime(
   let below: { n: number; t: number | null } = { n: reading.now, t: base };
   let above: { n: number; t: number | null } = { n: highest, t: null };
   const read = new Set([reading.now]);
+  let nearStart = false;
   // An arrow can move further on one part of a scale than on another, so only moves inside the span count.
   const grain = (): number => {
     const inside = arrows.filter((m) => Math.min(m.from, m.to) >= below.n && Math.max(m.from, m.to) <= above.n);
@@ -791,10 +792,13 @@ async function sliderToTime(
     } else if (point.n >= below.n) {
       below = point;
     }
-    // The far end is short of the time: it is the nearer end.
-    if (above.t === null && point.n === highest) break;
+    // The far end is short of the time. A time before the start was read as the next day's: the start can be nearer.
+    if (above.t === null && point.n === highest) {
+      nearStart = wanted < base && base - wanted < target - point.t;
+      break;
+    }
   }
-  const best = past(base) || atMost ? below.n : above.n;
+  const best = nearStart ? lowest : past(base) || atMost ? below.n : above.n;
   if (reading.now !== best && moves < SLIDER_TIME_MOVES) await moveTo(best, deadline);
 }
 
