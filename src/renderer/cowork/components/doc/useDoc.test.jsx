@@ -2,7 +2,9 @@
 // changes under queued edits, and what happens when answers come back late.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { AGENT_ACTIVE_MS, useDoc } from './useDoc';
+import { AGENT_ACTIVE_MS, ASK_AGAIN_MS, useDoc } from './useDoc';
+import { createBackend } from './coedit/fakeDocServer';
+import { asEdits } from './coedit/editorOps';
 
 const doc = (id, rev, blocks = [{ id: 'b_1', type: 'paragraph', text: 'One' }]) => ({
   schema: 'cowork.doc/1', id, title: id, rev, tabs: [{ id: 't_1', title: id, blocks }],
@@ -748,5 +750,356 @@ describe('useDoc publish events', () => {
     act(() => { t.streams[0].onEvent({ type: 'doc.published', rev: 0, gap: true }); });
     await act(async () => { t.fetches[1].resolve({ doc: doc('a', 4), capabilities: { canEdit: true }, card: { id: 'a' } }); });
     expect(result.current.doc.rev).toBe(4);
+  });
+});
+
+describe('useDoc in a doc edited together', () => {
+  const text = (id, edit) => ({ op: 'text', id, field: 'text', edit });
+
+  /** The hook over the model server: `editor` is its way to it, `backend` everyone else's. */
+  async function together(setup) {
+    vi.useFakeTimers();
+    const backend = createBackend({ ...doc('d', 0), rev: 0, tabs: [{ id: 't', title: 'T', blocks: [{ id: 'b_1', type: 'paragraph', text: 'One' }] }] });
+    const editor = backend.newEditor();
+    const { api } = editor;
+    const transport = {
+      ...api,
+      fetchDoc: vi.fn(async () => ({ ...(await api.fetchDocState('p', 'a', 'x')), capabilities: { canEdit: true, exportFormats: ['md'] }, card: { id: 'a' } })),
+      realtime: () => editor.connection,
+    };
+    setup?.({ backend, editor, transport });
+    const hook = renderHook(() => useDoc({ projectRef: 'p', artifactId: 'a', transport, refuseStep: undefined }));
+    const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await wait(500);
+    return { ...hook, backend, editor, transport, wait };
+  }
+  afterEach(() => { vi.clearAllTimers(); });
+
+  it('hands the doc to a session, which edits it from then on', async () => {
+    const { result, backend, editor, wait } = await together();
+    expect(result.current.together).not.toBe(null);
+    let saved;
+    act(() => { saved = result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One!' } }], { tab: 't' }); });
+    expect(texts(result.current.doc)).toEqual(['One!']);
+    expect(result.current.saving).toBe(true);
+    await wait(100);
+    expect(result.current.saving).toBe(false);
+    expect((await saved).doc.rev).toBe(1);
+    expect(editor.connection.sent.at(-1).ops).toEqual([text('b_1', [3, '!'])]);
+    backend.edit([text('b_1', ['So '])]);
+    await wait(100);
+    expect(texts(result.current.doc)).toEqual(['So One!']);
+    act(() => { result.current.undo(); });
+    await wait(200);
+    expect(texts(result.current.doc)).toEqual(['So One']);
+    expect(result.current.capabilities).toEqual({ canEdit: true, exportFormats: ['md'] });
+  });
+
+  it('leaves the doc\'s event stream, and a late read of it changes nothing', async () => {
+    const { result, editor, transport, wait } = await together();
+    const [[, , handlers]] = transport.followDoc.mock.calls;
+    expect(transport.followDoc.mock.results[0].value).toHaveBeenCalledTimes(1);
+    editor.refuse = () => 'busy';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'Mine' } }], { tab: 't' }); });
+    handlers.onReconnect();
+    await wait(200);
+    expect(texts(result.current.doc)).toEqual(['Mine']);
+    editor.refuse = null;
+    await wait(5000); // the session ends with its page once the edit is saved
+  });
+
+  it('draws others\' changes before anything else can happen', async () => {
+    const { result, backend } = await together();
+    await act(async () => {
+      backend.edit([text('b_1', ['So '])]);
+      vi.advanceTimersByTime(100);
+      expect(texts(result.current.doc)).toEqual(['So One']);
+    });
+  });
+
+  it('shows the words of an edit that was refused until dismissed', async () => {
+    const { result, editor, wait } = await together();
+    editor.refuse = () => 'changed';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One more' } }], { tab: 't' }); });
+    await wait(100);
+    expect(result.current.writeError).toMatchObject({ code: 'changed', lostText: ' more' });
+    act(() => { result.current.clearWriteError(); });
+    expect(result.current.writeError).toBe(null);
+  });
+
+  it('goes on alone where the server doesn\'t allow it, and asks again now and then', async () => {
+    const { result, backend, transport, wait } = await together(({ backend: b }) => { b.coedit = false; });
+    expect(result.current.together).toBe(null);
+    act(() => { result.current.apply(edit('b_1', 'Two'), { tab: 't' }); });
+    expect(transport.postDocOps.mock.calls[0][2]).toEqual({ ops: edit('b_1', 'Two'), tab: 't', clientId: expect.any(String) });
+    backend.coedit = true;
+    await wait(ASK_AGAIN_MS + 500);
+    expect(result.current.together).not.toBe(null);
+  });
+
+  /** The server for an edit without a number: it takes 200 ms. */
+  const alone = ({ backend, transport }) => {
+    const numbered = transport.postDocOps;
+    transport.postDocOps = vi.fn(async (p, a, sent) => {
+      if (sent.seq) return numbered(p, a, sent);
+      await new Promise((done) => { setTimeout(done, 200); });
+      backend.edit(asEdits(backend.server.now(), sent.ops, { tab: 't' }));
+      return { doc: { ...backend.server.now(), rev: backend.server.rev() } };
+    });
+  };
+  const savedTexts = (backend) => backend.server.now().tabs[0].blocks.map((b) => b.text);
+
+  it.each([503, undefined])('asks again soon when the answer was a failure (%s), not a no', async (code) => {
+    const { result, transport, wait } = await together(({ transport: t }) => {
+      t.joinDoc.mockRejectedValueOnce(Object.assign(new TypeError('failed'), { status: code }));
+      const read = t.fetchDocState;
+      let reads = 0;
+      t.fetchDocState = (...args) => {
+        reads += 1;
+        return reads === 1 ? Promise.reject(Object.assign(new Error('busy'), { status: 503 })) : read(...args);
+      };
+    });
+    expect(result.current.together).toBe(null);
+    await wait(4000);
+    expect(result.current.together).not.toBe(null);
+    expect(transport.joinDoc).toHaveBeenCalledTimes(3);
+  });
+
+  it('a server that knows nothing of it is asked only now and then', async () => {
+    const { transport, wait } = await together(({ transport: t }) => {
+      t.joinDoc.mockRejectedValue(Object.assign(new Error('no such route'), { status: 404 }));
+    });
+    await wait(ASK_AGAIN_MS - 1000);
+    expect(transport.joinDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('someone who never stops typing is let in all the same, with every word', async () => {
+    let letIn;
+    const { result, backend, transport, wait } = await together((given) => {
+      alone(given);
+      given.transport.joinDoc.mockImplementation(() => new Promise((done) => { letIn = () => done({ coedit: true, canEdit: true, token: 'token' }); }));
+      const read = given.transport.fetchDocState;
+      given.transport.fetchDocState = (...args) => {
+        given.backend.edit([text('b_1', ['So '])]); // someone else, as it is let in
+        return read(...args);
+      };
+    });
+    let typed = 'One';
+    for (let i = 0; i < 12; i++) {
+      typed += ` ${i}`;
+      act(() => { result.current.apply(edit('b_1', typed), { tab: 't' }); });
+      if (i === 3) letIn();
+      expect(texts(result.current.doc)[0].endsWith(typed)).toBe(true);
+      await wait(50);
+      typed = texts(result.current.doc)[0];
+    }
+    await wait(1000);
+    expect(result.current.together).not.toBe(null);
+    expect(savedTexts(backend)).toEqual(['So One 0 1 2 3 4 5 6 7 8 9 10 11']);
+    expect(texts(result.current.doc)).toEqual(savedTexts(backend));
+    expect(transport.postDocOps.mock.calls.length).toBeLessThan(5);
+  });
+
+  it('Cmd+Z pressed as it is let in takes back the last thing typed', async () => {
+    const { result, backend, wait } = await together((given) => {
+      alone(given);
+      const read = given.transport.fetchDocState;
+      given.transport.fetchDocState = async (...args) => {
+        await new Promise((done) => { setTimeout(done, 1000); });
+        return read(...args);
+      };
+    });
+    act(() => { result.current.apply(edit('b_1', 'One two'), { tab: 't' }); });
+    let undone;
+    act(() => { undone = result.current.undo(); });
+    await wait(3000);
+    expect(result.current.together).not.toBe(null);
+    expect(await undone).toBe('done');
+    expect(savedTexts(backend)).toEqual(['One']);
+  });
+
+  it('a page closed as it is let in still sends what was typed', async () => {
+    const { result, unmount, backend, wait } = await together((given) => {
+      alone(given);
+      given.transport.fetchDocState = vi.fn(() => new Promise((done) => { setTimeout(() => done({}), 1000); }));
+    });
+    act(() => {
+      result.current.apply(edit('b_1', 'One two'), { tab: 't' });
+      result.current.apply(edit('b_1', 'One two three'), { tab: 't' });
+    });
+    unmount();
+    await wait(3000);
+    expect(savedTexts(backend)).toEqual(['One two three']);
+  });
+
+  it('keeps a word sent just as the session ends', async () => {
+    const { result, backend, editor, wait } = await together(alone);
+    backend.coedit = false;
+    editor.close('off');
+    for (let i = 0; i < 50 && result.current.together; i++) await wait(5);
+    expect(result.current.together).toBe(null);
+    act(() => { result.current.apply(edit('b_1', 'One two'), { tab: 't' }); });
+    expect(texts(result.current.doc)).toEqual(['One two']);
+    await wait(1000);
+    expect(savedTexts(backend)).toEqual(['One two']);
+    expect(texts(result.current.doc)).toEqual(['One two']);
+  });
+
+  it('shows what was typed and not saved when the session ends without it', async () => {
+    const { result, editor, transport, wait } = await together();
+    editor.refuse = () => 'busy';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One more' } }], { tab: 't' }); });
+    editor.api.fetchDocState.mockRejectedValue(Object.assign(new Error('no'), { status: 403 }));
+    transport.fetchDoc.mockRejectedValue(Object.assign(new Error('no'), { status: 403 }));
+    editor.say({ type: 'doc.reload' });
+    await wait(500);
+    expect(result.current.together).toBe(null);
+    expect(result.current.writeError).toMatchObject({ code: 'forbidden', lostText: ' more' });
+    expect(result.current.saving).toBe(false);
+  });
+
+  it('keeps those words on show while editing goes on alone, until dismissed', async () => {
+    const { result, backend, editor, transport, wait } = await together(alone);
+    editor.refuse = () => 'changed';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One more' } }], { tab: 't' }); });
+    await wait(100);
+    editor.refuse = null;
+    backend.coedit = false;
+    editor.close('off');
+    await wait(500);
+    expect(result.current.together).toBe(null);
+    act(() => { result.current.apply(edit('b_1', 'One!'), { tab: 't' }); });
+    await wait(500);
+    expect(savedTexts(backend)).toEqual(['One!']);
+    expect(result.current.writeError).toMatchObject({ code: 'changed', lostText: ' more' });
+    transport.postDocOps.mockRejectedValueOnce(new TypeError('network down'));
+    act(() => { result.current.apply(edit('b_1', 'One?'), { tab: 't' }); });
+    await wait(100);
+    expect(result.current.writeError).toMatchObject({ code: 'offline', lostText: ' more' });
+    await wait(3000);
+    expect(result.current.writeError).toMatchObject({ code: 'changed', lostText: ' more' });
+    backend.coedit = true;
+    await wait(ASK_AGAIN_MS);
+    expect(result.current.together).not.toBe(null);
+    expect(result.current.writeError).toMatchObject({ lostText: ' more' });
+    act(() => { result.current.clearWriteError(); });
+    expect(result.current.writeError).toBe(null);
+  });
+
+  it('dismissed on one page of the doc, those words go from the other', async () => {
+    const { result, editor, transport, wait } = await together();
+    const other = renderHook(() => useDoc({ projectRef: 'p', artifactId: 'a', transport }));
+    await wait(500);
+    editor.refuse = () => 'changed';
+    act(() => { result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'One more' } }], { tab: 't' }); });
+    await wait(100);
+    expect(other.result.current.writeError).toMatchObject({ lostText: ' more' });
+    act(() => { result.current.clearWriteError(); });
+    expect(other.result.current.writeError).toBe(null);
+  });
+
+  it('a refusal with no words in it goes with the next edit saved alone', async () => {
+    const { result, backend, editor, wait } = await together(alone);
+    editor.refuse = () => 'changed';
+    act(() => { result.current.apply([{ op: 'text', id: 'b_1', field: 'text', edit: [{ d: 1 }] }], { tab: 't' }); });
+    await wait(100);
+    editor.refuse = null;
+    backend.coedit = false;
+    editor.close('off');
+    await wait(500);
+    expect(result.current.writeError).toMatchObject({ code: 'changed' });
+    act(() => { result.current.apply(edit('b_1', 'One!'), { tab: 't' }); });
+    await wait(500);
+    expect(result.current.writeError).toBe(null);
+  });
+
+  it('an edit refused as it is let in, for what someone else has just typed there, is merged', async () => {
+    const { result, backend, wait } = await together((given) => {
+      const numbered = given.transport.postDocOps;
+      given.transport.postDocOps = vi.fn(async (p, a, sent) => {
+        if (sent.seq) return numbered(p, a, sent);
+        await new Promise((done) => { setTimeout(done, 200); });
+        throw Object.assign(new Error('stale'), { status: 409, code: 'stale' });
+      });
+      given.transport.joinDoc.mockImplementation(async () => {
+        await new Promise((done) => { setTimeout(done, 550); });
+        return { coedit: true, canEdit: true, token: 'token' };
+      });
+    });
+    backend.edit([text('b_1', [3, ' three'])]);
+    act(() => { result.current.apply(edit('b_1', 'One two'), { tab: 't' }); });
+    await wait(1500);
+    expect(result.current.together).not.toBe(null);
+    expect(savedTexts(backend)[0]).toMatch(/^One( two three| three two)$/);
+    expect(result.current.writeError).toBe(null);
+  });
+
+  it('an undo made as it is let in is one there too', async () => {
+    let letIn;
+    const { result, backend, wait } = await together((given) => {
+      alone(given);
+      const post = given.transport.postDocOps;
+      given.transport.postDocOps = vi.fn(async (p, a, sent) => {
+        const was = given.backend.server.now().tabs[0].blocks[0].text;
+        return { ...(await post(p, a, sent)), ...(sent.seq ? {} : { undo: edit('b_1', was) }) };
+      });
+      given.transport.joinDoc.mockImplementation(() => new Promise((done) => { letIn = () => done({ coedit: true, canEdit: true, token: 'token' }); }));
+      const read = given.transport.fetchDocState;
+      given.transport.fetchDocState = async (...args) => {
+        await new Promise((done) => { setTimeout(done, 500); });
+        return read(...args);
+      };
+    });
+    act(() => { result.current.apply(edit('b_1', 'One A'), { tab: 't' }); });
+    await wait(300);
+    act(() => { result.current.apply(edit('b_1', 'One A B'), { tab: 't' }); });
+    await wait(300);
+    letIn();
+    await wait(50);
+    act(() => { result.current.undo(); });
+    await wait(1500);
+    expect(result.current.together).not.toBe(null);
+    expect(savedTexts(backend)).toEqual(['One A']);
+    act(() => { result.current.undo(); });
+    await wait(500);
+    expect(savedTexts(backend)).toEqual(['One A']); // not what was just undone
+    act(() => { result.current.redo(); });
+    await wait(500);
+    expect(savedTexts(backend)).toEqual(['One A B']);
+  });
+
+  it('goes back to editing alone when the server stops it, the doc still on the page', async () => {
+    const { result, backend, editor, transport, wait } = await together();
+    const streams = transport.followDoc.mock.calls.length;
+    backend.coedit = false;
+    editor.close('off');
+    await wait(500);
+    expect(result.current.together).toBe(null);
+    expect(texts(result.current.doc)).toEqual(['One']);
+    expect(transport.followDoc.mock.calls.length).toBe(streams + 1);
+  });
+
+  it('says the doc is gone when it is', async () => {
+    const { result, backend, editor, wait } = await together();
+    backend.gone = true;
+    editor.close('gone');
+    await wait(500);
+    expect(result.current.status).toBe('error');
+    expect(result.current.error.status).toBe(404);
+  });
+
+  it('two pages of one doc share a session, and it ends with the last', async () => {
+    const { result, unmount, editor, transport, wait } = await together();
+    const other = renderHook(() => useDoc({ projectRef: 'p', artifactId: 'a', transport }));
+    await wait(500);
+    expect(other.result.current.together).toBe(result.current.together);
+    expect(transport.joinDoc).toHaveBeenCalledTimes(1);
+    act(() => { other.result.current.apply([{ op: 'update', id: 'b_1', set: { text: 'Both' } }], { tab: 't' }); });
+    expect(texts(result.current.doc)).toEqual(['Both']);
+    unmount();
+    await wait(100);
+    expect(editor.connection.sent.at(-1).type).toBe('doc.ops');
+    other.unmount();
+    expect(editor.connection.sent.at(-1).type).toBe('doc.close');
   });
 });

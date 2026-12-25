@@ -22,7 +22,15 @@
 // the agent's later change with it. `refuseStep(ops)`, when it answers true,
 // keeps a step from being sent (a block it would change is locked) and leaves
 // it on the stack.
+//
+// Where the server lets people edit a doc together (`transport.joinDoc` says
+// so), the open doc is handed to a session (coedit/docSession) once it is read
+// and nothing is on its way, and the session keeps it from then on. When it is
+// over, or was never to be had, the doc goes on as above.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { heldSession, joinSession } from './coedit/docSession';
+import { withShown } from './coedit/editorOps';
 import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './docModel';
 
 /** @typedef {import('./docModel').Doc} Doc */
@@ -30,7 +38,8 @@ import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './doc
 /** @typedef {{ canEdit?: boolean, canAddressWithAgent?: boolean, exportFormats?: string[] }} DocCapabilities */
 /** @typedef {import('../artifact').ArtifactViewerArtifact & { htmlPath?: string }} DocCard */
 /** What docApi throws: the answer's status and the server's code beside the message.
- * @typedef {Error & { status?: number, code?: string }} DocError */
+ * `lostText`: what the person typed in an edit given up in a doc edited together.
+ * @typedef {Error & { status?: number, code?: string, lostText?: string }} DocError */
 /** An edit waiting for its answer; `resolve` takes the server's, or null when it was dropped.
  * @typedef {{
  *   ops: DocOp[], tab?: string, kind?: string, unsure?: boolean,
@@ -42,6 +51,7 @@ import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './doc
  *   projectRef: string, artifactId: string, base: Doc | null, queue: QueuedEdit[], sending: boolean,
  *   retry: { n: number, timer: ReturnType<typeof setTimeout> | null },
  *   undo: UndoStep[], redo: UndoStep[], idle: ((value?: unknown) => void)[], hasCard?: boolean,
+ *   session: ReturnType<typeof joinSession> | null, leave?: () => void, told?: boolean, hold: (() => void) | null,
  * }} DocRun
  */
 
@@ -54,17 +64,25 @@ const RETRY_MS = [1000, 2000, 4000, 8000];
  * connection dropped before its answer, so the edit may or may not have landed. */
 const notSent = (e) => e instanceof TypeError;
 
+// How often a doc that can't be edited together asks whether it can now.
+export const ASK_AGAIN_MS = 5 * 60_000;
+// How soon it asks again when the answer was a failure: until then it writes over what others type in the same block.
+const JOIN_RETRY_MS = [...RETRY_MS, 30_000];
+
 // Steps kept to undo; a longer history is the version history's.
 const UNDO_STEPS = 100;
 
 /** The server failed, or took too long to answer: the edit may have landed or not. */
+/** A failure that says nothing of whether the doc can be edited together. */
+const passing = (e) => !(e?.status >= 400 && e.status < 500) || e.status === 408 || e.status === 429;
+
 const outcomeUnknown = (e) => e?.code === 'timeout' || (typeof e?.status === 'number' && e.status >= 500);
 
 /** The server's copy with the edits still waiting replayed on it. */
 const withQueue = (r) => r.queue.reduce((d, item) => applyLocal(d, item.ops, { tab: item.tab }) || d, r.base);
 
 export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
-  const { fetchDoc, followDoc, postDocOps } = transport;
+  const { fetchDoc, followDoc, postDocOps, joinDoc } = transport;
   const [doc, setDoc] = useState(/** @type {Doc | null} */ (null));
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState(/** @type {DocError | null} */ (null));
@@ -75,6 +93,9 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   const [agentActive, setAgentActive] = useState(false);
   const [flash, setFlash] = useState({});
   const [writeError, setWriteError] = useState(/** @type {DocError | null} */ (null));
+  // The words of an edit given up in a doc edited together: on show until dismissed, whatever comes of later edits.
+  const [lostEdit, setLostEdit] = useState(/** @type {{ code: string, text: string } | null} */ (null));
+  const [together, setTogether] = useState(/** @type {import('./coedit/TogetherContext').TogetherFields | null} */ (null));
 
   const clientId = useMemo(() => newId('client_'), []);
   // One run per open doc (per run of the effect below): its server copy
@@ -89,7 +110,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
 
   const rebase = useCallback(() => {
     const r = run.current;
-    if (r?.base) setDoc(withQueue(r));
+    if (r?.base && !r.session) setDoc(withQueue(r));
   }, []);
 
   /** Read the doc into the open run; true once it has. */
@@ -188,6 +209,10 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     // leaving a second timer that retryNow could not cancel).
     if (!r || r.sending || !r.queue.length || r.retry.timer) return;
     const shown = () => r === run.current;
+    if (r.hold && !r.queue[0].unsure) { // a session takes it over
+      if (shown()) setSaving(true);
+      return;
+    }
     r.sending = true;
     if (shown()) setSaving(true);
     const item = r.queue[0];
@@ -247,6 +272,8 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
         waitAndRetry();
         return;
       }
+      // For what someone else has just typed there: the session merges the two.
+      if (r.hold && e?.status === 409) return;
       // Refused, or failed with its outcome unknown: either way it is not
       // sent again, since the server gives an id it already holds a new one
       // and an insert that did land would land twice (every few seconds, for
@@ -264,6 +291,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
       }
     } finally {
       r.sending = false;
+      if (r.hold && !r.queue[0]?.unsure) r.hold();
       if (shown()) setSaving(r.queue.length > 0);
       if (r.queue.length && !r.retry.timer) pump(r);
       else if (!r.queue.length) r.idle.splice(0).forEach((done) => done());
@@ -278,11 +306,74 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     pump(r);
   }, [pump]);
 
+  /** The agent wrote `touched`: its blocks flash, and it counts as writing until it has been quiet for a while. */
+  const agentWrote = useCallback((touched) => {
+    setAgentActive(true);
+    clearTimeout(agentTimer.current);
+    agentTimer.current = setTimeout(() => setAgentActive(false), AGENT_ACTIVE_MS);
+    flashBlocks(touched);
+  }, [flashBlocks]);
+
+  /** Hand the open doc to a session when the server lets people edit it together; true once it has. */
+  const joinTogether = useCallback(async (r, hooks) => {
+    const open = () => r === run.current && !r.session;
+    const answer = heldSession(r.artifactId) ? null : await joinDoc(r.projectRef, r.artifactId);
+    if (!open() || (answer && !answer.coedit)) return false;
+    let session;
+    try {
+      // The edit on its way gets its answer first; what is typed from now on waits for the session.
+      await new Promise((done) => {
+        r.hold = () => done(null);
+        if (!r.sending && !r.queue[0]?.unsure) r.hold();
+      });
+      if (!open()) return false;
+      session = heldSession(r.artifactId);
+      if (!session) {
+        const read = await transport.fetchDocState(r.projectRef, r.artifactId, clientId);
+        if (!open() || !read.hash) return false;
+        session = heldSession(r.artifactId) || joinSession({
+          projectRef: r.projectRef, artifactId: r.artifactId, read, token: answer?.token, canEdit: answer?.canEdit,
+          api: transport, connection: transport.realtime(),
+        });
+      }
+      r.session = session;
+    } finally {
+      r.hold = null;
+      if (!r.session) pump(r);
+    }
+    const show = () => {
+      const now = session.snapshot();
+      setDoc(now.doc);
+      setSaving(now.saving);
+      setCapabilities((cur) => (cur?.canEdit === now.canEdit ? cur : { ...cur, canEdit: now.canEdit }));
+      setWriteError((cur) => {
+        if (!now.offline) return null;
+        return cur?.code === 'offline' ? cur : Object.assign(new Error('not saved yet'), { code: 'offline' });
+      });
+      // One another page of the doc dismissed goes here too; one from before this session stays.
+      if (now.lost || r.told) setLostEdit(now.lost);
+      r.told = !!now.lost;
+    };
+    r.leave = session.subscribe({
+      changed: ({ atOnce }) => { if (atOnce) flushSync(show); else show(); },
+      agentWrote: (ids) => agentWrote({ ids }), published: () => reloadCard(r), over: hooks.over,
+    });
+    setTogether(session.fields);
+    let made = r.base;
+    for (const { ops, tab, kind, resolve } of r.queue.splice(0)) {
+      session.apply(withShown(made, ops, { tab }), { tab, kind }).then(resolve);
+      made = applyLocal(made, ops, { tab }) || made;
+    }
+    r.idle.splice(0).forEach((done) => done());
+    show();
+    return true;
+  }, [clientId, joinDoc, transport, agentWrote, reloadCard, pump]);
+
   useEffect(() => {
     const r = artifactId
       ? /** @type {DocRun} */ ({
         projectRef, artifactId, base: null, queue: [], sending: false, retry: { n: 0, timer: null },
-        undo: [], redo: [], idle: [],
+        undo: [], redo: [], idle: [], session: null, hold: null,
       })
       : null;
     run.current = r;
@@ -292,10 +383,54 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     // Whatever the doc open before still has waiting, failed or lit is its own.
     setSaving(false);
     setWriteError(null);
+    setLostEdit(null);
     setFlash({});
+    setTogether(null);
     if (!r) return undefined;
-    load();
-    const stop = followDoc(projectRef, artifactId, {
+    let stop = () => {};
+    let askTimer = null;
+    let asking = false;
+    let failures = 0;
+    const askTogether = async () => {
+      if (!joinDoc || asking || r.session || r !== run.current) return;
+      asking = true;
+      clearTimeout(askTimer);
+      let joined = false;
+      let wait = ASK_AGAIN_MS;
+      try {
+        joined = await joinTogether(r, { over });
+        failures = 0;
+      } catch (e) {
+        if (passing(e)) {
+          wait = JOIN_RETRY_MS[Math.min(failures, JOIN_RETRY_MS.length - 1)];
+          failures += 1;
+        }
+      }
+      asking = false;
+      if (joined) stop();
+      else if (r === run.current) askTimer = setTimeout(askTogether, wait);
+    };
+    const start = () => {
+      load().then((read) => { if (read) askTogether(); });
+      stop = follow();
+    };
+    /** The session ended while the doc is open: go on without it. */
+    const over = () => {
+      if (r !== run.current) return;
+      // The doc as the session left it takes what is typed until it is read; any copy read is newer.
+      const { lost } = r.session.snapshot();
+      Object.assign(r, { session: null, base: { ...r.session.snapshot().doc, rev: 0 }, undo: [], redo: [], told: false });
+      setTogether(null);
+      setSaving(false);
+      if (lost && !lost.text) { // no words to keep: the next edit's answer takes it off
+        setLostEdit(null);
+        setWriteError(Object.assign(new Error('not saved'), { code: lost.code }));
+      }
+      askTimer = setTimeout(askTogether, ASK_AGAIN_MS);
+      load();
+      stop = follow();
+    };
+    const follow = () => followDoc(projectRef, artifactId, {
       onEvent: (ev) => {
         // An event the stream delivers after this run ended is the doc open before's.
         if (r !== run.current) return;
@@ -311,31 +446,28 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
         if (r.base && ev.doc.rev <= r.base.rev) return;
         r.base = ev.doc;
         rebase();
-        if (ev.by === 'agent') {
-          // Shown until the agent has been quiet for a while: real state, so
-          // the pane re-renders when it ends.
-          setAgentActive(true);
-          clearTimeout(agentTimer.current);
-          agentTimer.current = setTimeout(() => setAgentActive(false), AGENT_ACTIVE_MS);
-          flashBlocks(ev.touched);
-        }
+        if (ev.by === 'agent') agentWrote(ev.touched);
         if (ev.gap) load();
       },
       onReconnect: () => {
-        load();
+        load().then((read) => { if (read) askTogether(); });
         retryNow(r);
       },
     });
+    start();
     return () => {
       if (run.current === r) run.current = null;
       clearTimeout(agentTimer.current);
+      clearTimeout(askTimer);
       stop();
+      r.leave?.();
     };
-  }, [projectRef, artifactId, clientId, load, rebase, flashBlocks, followDoc, retryNow, reloadCard]);
+  }, [projectRef, artifactId, clientId, load, rebase, agentWrote, followDoc, retryNow, reloadCard, joinDoc, joinTogether]);
 
   /** Apply ops: locally now when the op allows it, on the server always. A `set` may be a function (settleOps). */
   const apply = useCallback((asked, { tab, kind } = {}) => new Promise((resolve) => {
     const r = run.current;
+    if (asked?.length && r?.session) { resolve(r.session.apply(asked, { tab })); return; }
     if (!asked?.length || !r?.base) { resolve(null); return; }
     const ops = asked.some((op) => typeof op.set === 'function') ? settleOps(withQueue(r), asked, { tab }) : asked;
     if (!ops.length) { resolve(null); return; }
@@ -353,8 +485,10 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   const step = useCallback(async (kind) => {
     const r = run.current;
     if (!r) return 'none';
+    if (r.session) return r.session.step(kind, (ops) => refuse.current?.(ops));
     if (r.queue.length || r.sending) await new Promise((done) => r.idle.push(done));
     if (r !== run.current) return 'none';
+    if (r.session) return r.session.step(kind, (ops) => refuse.current?.(ops)); // let in meanwhile
     const stack = kind === 'undo' ? r.undo : r.redo;
     const entry = stack.at(-1);
     if (!entry) return 'none';
@@ -367,7 +501,15 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   const undo = useCallback(() => step('undo'), [step]);
   const redo = useCallback(() => step('redo'), [step]);
 
-  const clearWriteError = useCallback(() => setWriteError(null), []);
+  const clearWriteError = useCallback(() => {
+    run.current?.session?.clearLost();
+    setWriteError(null);
+    setLostEdit(null);
+  }, []);
+  const shownError = useMemo(() => (!lostEdit ? writeError
+    : /** @type {DocError} */ (Object.assign(new Error('not saved'), {
+      code: writeError ? writeError.code : lostEdit.code, status: writeError?.status, lostText: lostEdit.text,
+    }))), [writeError, lostEdit]);
 
   return {
     doc,
@@ -376,12 +518,13 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     capabilities,
     card,
     saving,
-    writeError,
+    writeError: shownError,
     clearWriteError,
     agentActive,
     flash,
     apply,
     undo,
     redo,
+    together,
   };
 }

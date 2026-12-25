@@ -5,10 +5,13 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('./docApi');
+const realtime = vi.hoisted(() => ({ connection: null }));
+vi.mock('../../../lib/realtimeConnection', () => ({ getRealtimeConnection: () => realtime.connection }));
 
 import DocPane, { deletionNotice, exportChoices, writeErrorText } from './DocPane';
 import { headerCorner } from '../layout/headerCorner';
 import * as api from './docApi';
+import { createBackend } from './coedit/fakeDocServer';
 import { host } from '../../../platform/host';
 import { COMMIT_MS } from './EditableText';
 import { setDocsEnabled } from '../../../lib/docsEnabled';
@@ -721,6 +724,31 @@ describe('DocPane undo, notices and shortcuts', () => {
     expect(writeErrorText(Object.assign(new Error('op 1 (update, counting from 0): nothing to change'), { status: 422 })))
       .toBe('That edit couldn’t be saved. The doc shows what is saved.');
     expect(writeErrorText({ code: 'too_big' })).toMatch(/too large/);
+    expect(writeErrorText({ code: 'gone' })).toMatch(/Someone else changed that part first/);
+    expect(writeErrorText({ code: 'changed' })).toMatch(/Someone else changed that part first/);
+    expect(writeErrorText({ code: 'forbidden' })).toMatch(/no longer edit/);
+  });
+
+  it('gives back the words of an edit refused in a doc edited together', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
+    const edited = createBackend({ ...doc(0), tabs: [{ id: 't', title: 'T', blocks: [{ id: 'b_1', type: 'paragraph', text: 'One' }] }] });
+    const editor = edited.newEditor();
+    editor.refuse = () => 'changed';
+    Object.assign(realtime, { connection: editor.connection });
+    for (const name of ['joinDoc', 'fetchDocState', 'fetchDocChanges']) api[name].mockImplementation(editor.api[name]);
+    api.fetchDoc.mockImplementation(async () => ({ doc: { ...edited.server.now(), rev: 0 }, capabilities: { canEdit: true } }));
+    const { unmount } = render(<DocPane projectRef="p" artifactId="a" onClose={() => {}} />);
+    await waitFor(() => expect(editor.connection.sent.map((m) => m.type)).toContain('doc.open'));
+    const field = screen.getByRole('textbox', { name: 'Paragraph' });
+    await user.click(field);
+    await user.type(field, ' more words');
+    expect(await screen.findByText('more words', { exact: false, selector: 'q' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copy your text' }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('more words'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Copy your text' })).toBe(null));
+    unmount();
   });
 
   it('copies the doc as Markdown through the app\'s clipboard helper', async () => {
