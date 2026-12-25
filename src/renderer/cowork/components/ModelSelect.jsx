@@ -22,8 +22,7 @@
 // Reasoning-effort footer (ENG-1940) — modeled on Claude Desktop's own model
 // picker: the effort control lives INSIDE this popup as a footer row below
 // the model list, not as a sibling control next to ModelSelect. Settings
-// opts in; the composer renders its own effort pill instead (ENG-2591). Opt in by
-// passing `modelEfforts` (the `{modelId: {efforts, default}}` map — pass the
+// and the composers opt in by passing `modelEfforts` (the `{modelId: {efforts, default}}` map — pass the
 // object even if callers don't yet care about the row's close interaction);
 // omitting it entirely (`undefined`, the default) keeps every call site that
 // hasn't been told about this feature on today's plain model-only behavior:
@@ -383,7 +382,12 @@ function EffortFooter({
   );
 
   return (
-    <Popover.Root open={flyoutOpen} onOpenChange={setFlyoutOpen}>
+    <Popover.Root
+      open={flyoutOpen}
+      // Hover has already opened it by the time a click or tap lands, so a
+      // press on the row must not toggle it shut.
+      onOpenChange={(next, details) => { if (next || details?.reason !== 'trigger-press') setFlyoutOpen(next); }}
+    >
       <Popover.Trigger
         className={rowClassName}
         onMouseEnter={openNow}

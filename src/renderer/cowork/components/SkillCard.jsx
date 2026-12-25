@@ -8,23 +8,17 @@
 //   • Save     → persist it into Cowork skills (shared store → the Skills page
 //     and the "/" menu update live).
 // Clicking the card body opens the SKILL.md in a read-only modal.
-//
-// Drawn as the artifact card's compact object row (Card + ActionBar + the
-// `chat-artifact-card` grid), so the two things an agent makes this turn look
-// like one family. No new UI is invented here.
 
 import { useState } from 'react';
 
 import Ico from './Icons';
-import ActionBar from './ui/ActionBar';
-import { Card } from './ui/Card';
+import ResultCard from './ResultCard';
 import { Modal, ModalHeader, ModalBody } from './ui/Modal';
 import { Select } from './ui';
 import { MarkdownContent } from './markdown/MarkdownContent';
 import { saveSkillAndSync, useSkills } from '../lib/skillsStore';
 import { downloadBlob, downloadUnavailableMessage } from '../lib/browserDownload';
 import { deleteSkillDraft } from '../api';
-import { cn } from '../lib/cn';
 import {
   canUseSharedResource,
   isReservedProjectName,
@@ -116,8 +110,8 @@ export default function SkillCard({ skill, projectName }) {
   ));
 
   const filename = `${skill.slug || skill.label || 'skill'}.md`;
-  // The rail's text at rest: what the skill does, else the file it would save.
-  const locText = skill.description || filename;
+  // What the skill does, else the file it would save.
+  const about = skill.description || filename;
 
   const handleDownload = () => {
     const downloaded = downloadText(filename, skill.skill_md || skill.instructions || '');
@@ -209,13 +203,6 @@ export default function SkillCard({ skill, projectName }) {
     }
   };
 
-  // Actions and the overflow menu React bubbles through its portal must not
-  // also open the preview. Only Enter and Space stop: other keys must still
-  // reach the window-level shortcut listeners. Same guard as ArtifactCard.
-  const keepInside = {
-    onClick: (e) => e.stopPropagation(),
-    onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); },
-  };
   // A saved draft has nothing left to do in the head; the meta line says so.
   const saveAction = saved ? null : {
     label: saving ? t('skillCard.saving') : !canSave ? t('skillCard.readOnly') : t('skillCard.save'),
@@ -224,77 +211,40 @@ export default function SkillCard({ skill, projectName }) {
     busy: saving,
   };
 
-  /*
-   * The compact object row the artifact card uses (`railed chat-artifact-card`):
-   * tile, title and kind, one primary action, and a footer rail that holds the
-   * skill's description at rest and an action's result after one. Download
-   * sits at the rail's end, where the artifact card keeps its own Download.
-   */
   return (
     <>
-      <Card
-        as="div"
-        interactive
-        flat
-        padding="none"
-        onActivate={() => setOpen(true)}
-        aria-label={t('skillCard.preview', { name })}
-        className="railed chat-artifact-card chat-skill-card"
-      >
-        {/* `cube` tells a skill apart from the artifact card's doc/sparkle. */}
-        <div className="chat-artifact-card__tile grid size-8 shrink-0 place-items-center rounded-lg bg-accent-bg text-accent">
-          {Ico.cube(16)}
-        </div>
-        <div className="chat-artifact-card__text flex min-w-0 flex-col gap-0.5">
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); setOpen(true); }}
-            title={t('skillCard.preview', { name })}
-            className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] hover:underline"
-          >{name}</button>
-          <span className="font-body text-xs text-ink-3">
-            {isSaved ? t('skillCard.saved') : t('skillCard.draft')}
-          </span>
-          {/* A disabled button takes no hover, so the reason is said here. */}
-          {!canSave && !saved && (
-            <span className="font-body text-xs text-ink-4">{t('skillCard.noPermission')}</span>
-          )}
-        </div>
-        <div className="chat-artifact-card__actions flex flex-wrap items-center gap-2" {...keepInside}>
-          {/* Its options render in a portal, whose events still bubble through
-              React, so keepInside also keeps them from opening the preview. */}
-          {asksSharing && (
-            <Select
-              size="sm"
-              ariaLabel={skillSharingLabel()}
-              title={skillSharingLabel()}
-              options={skillSharingOptions()}
-              value={sharing}
-              onValueChange={setSharing}
-              disabled={saving}
-              width={176}
-              menuMinWidth={300}
-            />
-          )}
-          <ActionBar size="sm" align="start" className="flex-wrap" primary={saveAction} />
-        </div>
-        {status ? (
-          <span className={cn('card__rail chat-artifact-card__status font-mono text-xs', status.kind === 'error' ? 'text-danger' : 'text-accent')}>
-            {status.text}
-          </span>
-        ) : (
-          <span className="card__rail chat-artifact-card__loc font-mono text-xs text-ink-3" title={locText}>
-            {Ico.doc(12)}
-            <span className="min-w-0 truncate">{locText}</span>
-          </span>
+      <ResultCard
+        // `cube` tells a skill apart from an artifact's doc/sparkle.
+        tile={Ico.cube(16)}
+        title={name}
+        onOpen={() => setOpen(true)}
+        openHint={t('skillCard.preview', { name })}
+        meta={(
+          <>
+            <span className="shrink-0">{isSaved ? t('skillCard.saved') : t('skillCard.draft')}</span>
+            <span aria-hidden="true">·</span>
+            <span className="min-w-0 truncate" title={about}>{about}</span>
+          </>
         )}
-        <div className="card__rail chat-artifact-card__tools" {...keepInside}>
-          <ActionBar
-            size="xs"
-            secondary={{ label: t('skillCard.download'), onClick: handleDownload, tooltip: t('skillCard.downloadFile', { filename }) }}
+        status={status}
+        note={!canSave && !saved && t('skillCard.noPermission')}
+        control={asksSharing && (
+          <Select
+            size="sm"
+            ariaLabel={skillSharingLabel()}
+            title={skillSharingLabel()}
+            options={skillSharingOptions()}
+            value={sharing}
+            onValueChange={setSharing}
+            disabled={saving}
+            width={176}
+            menuMinWidth={300}
           />
-        </div>
-      </Card>
+        )}
+        action={saveAction}
+        more={[{ label: t('skillCard.download'), onClick: handleDownload }]}
+        aria-label={t('skillCard.preview', { name })}
+      />
 
       <SkillModal skill={skill} open={open} onClose={() => setOpen(false)} />
     </>

@@ -1,9 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import Ico from '../components/Icons';
 import { ComposerFrame } from '../components/chat/ComposerFrame';
+import SendButton from '../components/chat/SendButton';
 import { useFitTextarea } from '../components/chat/useFitTextarea';
-import Button from '../components/ui/Button';
-import Select from '../components/ui/Select';
 import { Textarea } from '../components/ui/Input';
 import { useTranslation } from '../../lib/i18n';
 import { codingApi, type CodingSession, type EngineCommand, type InputReference, type PermissionMode, type SkillLibraryItem, type TaskMode } from './api';
@@ -26,7 +24,7 @@ import './task-control.css';
 type CodeComposerProps = {
   session: CodingSession;
   busy: boolean;
-  onSend: (prompt: string, delivery: 'turn' | 'steer' | 'queue', attachments: InputReference[]) => Promise<void>;
+  onSend: (prompt: string, delivery: 'turn' | 'queue', attachments: InputReference[]) => Promise<void>;
   onModeSend?: (prompt: string, mode: TaskMode, attachments: InputReference[]) => Promise<void>;
   supportsPlanning?: boolean;
   planningLoading?: boolean;
@@ -93,7 +91,6 @@ export const CodeComposer = memo(function CodeComposer({
   const [referenceError, setReferenceError] = useState('');
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const [detailItem, setDetailItem] = useState<SkillLibraryItem | null>(null);
-  const [delivery, setDelivery] = useState<'queue' | 'steer'>('queue');
   const [draftMode, setDraftMode] = useState<TaskMode | undefined>(() => readComposerDraft(session.id)?.taskMode);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useFitTextarea(textareaRef, prompt);
@@ -123,7 +120,6 @@ export const CodeComposer = memo(function CodeComposer({
     previousLiveMode.current = { mode: session.task_mode, active };
   }, [session.task_mode, active]);
   const waiting = !!session.pending_question || !!session.pending_approval;
-  useEffect(() => { if (waiting) setDelivery('queue'); }, [waiting]);
   const recoverable = ['failed', 'interrupted', 'recovering'].includes(session.run_status || '');
   const hasDraft = !!prompt.trim();
   const mentionMatch = /(?:^|\s)@([^\s@]*)$/.exec(prompt);
@@ -216,7 +212,7 @@ export const CodeComposer = memo(function CodeComposer({
         await onModeSend!(value, mode, submittedAttachments);
         setDraftMode(undefined);
       } else {
-        await onSend(value, active ? (waiting ? 'queue' : delivery) : 'turn', submittedAttachments);
+        await onSend(value, active ? 'queue' : 'turn', submittedAttachments);
       }
     } catch {
       restorePrompt(value);
@@ -233,7 +229,7 @@ export const CodeComposer = memo(function CodeComposer({
   return (
     <div className="code-composer">
       <ComposerFrame
-        className="code-composer__shell"
+        className="composer-wrap"
         dragging={input.dragging}
         {...input.dropProps}
       >
@@ -257,8 +253,8 @@ export const CodeComposer = memo(function CodeComposer({
           ref={textareaRef}
           value={prompt}
           onChange={(value: string) => { setPrompt(value); setHistoryIndex(null); }}
-          rows={2}
-          placeholder={active ? waiting ? t('composer.placeholder.queueWhileWaiting') : delivery === 'steer' ? t('composer.placeholder.steer') : t('composer.placeholder.followUp') : notStarted ? t(preparationHint) : recoverable ? t('composer.placeholder.recoverable') : mode === 'plan' ? t('composer.placeholder.refinePlan') : t('composer.placeholder.anotherChange')}
+          rows={1}
+          placeholder={active ? waiting ? t('composer.placeholder.queueWhileWaiting') : t('composer.placeholder.followUp') : notStarted ? t(preparationHint) : recoverable ? t('composer.placeholder.recoverable') : mode === 'plan' ? t('composer.placeholder.refinePlan') : t('composer.placeholder.anotherChange')}
           aria-label={t('composer.inputAriaLabel')}
           // Not disabled while a send is in flight: a disabled field drops
           // focus, so whatever the reader types next would be lost.
@@ -310,7 +306,7 @@ export const CodeComposer = memo(function CodeComposer({
             })}
           </div>
         )}
-        <div className="code-composer__actions">
+        <div className="composer-toolbar">
           {input.fileInput}
           <ComposerAddMenu disabled={busy} onAttach={input.pickFiles}
             planMode={mode === 'plan'} planDisabled={active}
@@ -322,16 +318,15 @@ export const CodeComposer = memo(function CodeComposer({
             disabled={busy || permissionsLocked}
             disabledReason={permissionsLocked ? t('composer.permissionsLocked') : undefined}
           />
-          <span className="code-composer__actions-spacer" aria-hidden="true" />
-          <div className="code-composer__delivery">
-            {active && <Button variant="subtle" size="sm" disabled={busy} onClick={() => void onStop()} aria-label={t('composer.stopAriaLabel')}>{Ico.stop(12)} {t('composer.stop')}</Button>}
-            {active && hasDraft && <Select variant="pill" aria-label={t('composer.deliveryAriaLabel')} value={waiting ? 'queue' : delivery} disabled={busy || waiting}
-              onValueChange={(value: string) => setDelivery(value === 'steer' ? 'steer' : 'queue')}
-              options={[{ value: 'queue', label: t('composer.queue') }, { value: 'steer', label: t('composer.steer') }]} />}
-            {(!active || hasDraft) && <Button variant="primary" size="sm" disabled={busy || !hasDraft || sendBlocked} onClick={() => void submit()} aria-label={active ? delivery === 'steer' && !waiting ? t('composer.steerAriaLabel') : t('composer.queueAriaLabel') : t('composer.sendAriaLabel')}>
-              {Ico.send(14)} {active ? delivery === 'steer' && !waiting ? t('composer.steer') : t('composer.queue') : t('composer.send')}
-            </Button>}
-          </div>
+          <span className="flex-1" />
+          {(!active || hasDraft) && (
+            <SendButton
+              label={t(active ? 'composer.queueAriaLabel' : 'composer.sendAriaLabel')}
+              disabled={busy || !hasDraft || sendBlocked}
+              onClick={() => void submit()}
+            />
+          )}
+          {active && <SendButton stop label={t('composer.stopAriaLabel')} disabled={busy} onClick={() => void onStop()} />}
         </div>
       </ComposerFrame>
       <SkillDetailModal item={detailItem} onClose={() => setDetailItem(null)} />

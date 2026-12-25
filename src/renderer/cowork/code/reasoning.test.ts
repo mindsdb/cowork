@@ -4,7 +4,6 @@ import {
   MODEL_DEFAULT_VALUE,
   effortLabel,
   effortLevelsFor,
-  effortOptions,
   projectEffortOptions,
   requestedEffort,
   resolveEffort,
@@ -69,14 +68,6 @@ describe('resolving the level a task runs at', () => {
 
 describe('picker options', () => {
   const gpt = effortLevelsFor('gpt', catalog)!;
-
-  it('mark the model default and the project default without inventing levels', () => {
-    const options = effortOptions(gpt, 'max');
-    expect(options.map((option) => option.value)).toEqual(gpt.levels);
-    expect(options.find((option) => option.value === 'medium')).toMatchObject({ triggerLabel: 'Medium effort', description: 'Model default' });
-    expect(options.find((option) => option.value === 'max')).toMatchObject({ label: 'Max', description: 'Project default' });
-    expect(options.find((option) => option.value === 'low')?.description).toBeUndefined();
-  });
 
   it('lead the project settings list with "Model default" naming that default', () => {
     const options = projectEffortOptions(gpt);

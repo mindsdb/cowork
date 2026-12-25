@@ -1,7 +1,7 @@
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
 import type { InputReference, QueuedInstruction } from './api';
-import { MoreNotices } from './ComposerLip';
+import { QueueFrame, QueueItem } from '../components/LipFrame';
 import { useTranslation } from '../../lib/i18n';
 
 
@@ -29,50 +29,50 @@ export function PromptQueue({
   const { t } = useTranslation('code');
   if (items.length === 0) return null;
   return (
-    <div className="code-prompt-queue" aria-label={t('promptQueue.ariaLabel')}>
+    <QueueFrame label={t('promptQueue.ariaLabel')} more={more} onShowMore={onShowMore}>
       {items.map((instruction, index) => (
-        <div className="code-prompt-queue__item" key={instruction.id}>
-          <span className="code-prompt-queue__icon" aria-hidden="true">{Ico.arrowUpLeft(12)}</span>
-          <p title={instruction.prompt}>{instruction.prompt}</p>
-          <small>{t('promptQueue.queued', { count: instruction.attachments?.length ?? 0 })}</small>
-          <div className="code-prompt-queue__actions">
-            {active && (
-              <Button
-                variant="subtle"
-                size="xs"
-                disabled={busy}
-                aria-label={t('promptQueue.steerAriaLabel', { position: index + 1 })}
-                onClick={() => void onSteer(instruction.id)}
-              >
-                {Ico.arrowUpLeft(12)} {t('promptQueue.steer')}
-              </Button>
-            )}
-            {onSend && index === 0 && (
-              <Button
-                variant="subtle"
-                size="xs"
-                disabled={busy}
-                aria-label={t('promptQueue.sendAriaLabel')}
-                onClick={() => void onSend(instruction.id)}
-              >
-                {Ico.send(12)} {t('promptQueue.send')}
-              </Button>
-            )}
+        <QueueItem
+          key={instruction.id}
+          text={instruction.prompt}
+          title={instruction.prompt}
+          note={t('promptQueue.queued', { count: instruction.attachments?.length ?? 0 })}
+          actions={<>
+          {active && (
             <Button
-              icon
               variant="subtle"
               size="xs"
               disabled={busy}
-              aria-label={t('promptQueue.removeAriaLabel', { position: index + 1 })}
-              onClick={() => void onRemove(instruction.id)}
+              aria-label={t('promptQueue.steerAriaLabel', { position: index + 1 })}
+              onClick={() => void onSteer(instruction.id)}
             >
-              {Ico.trash(12)}
+              {Ico.arrowUpLeft(12)} {t('promptQueue.steer')}
             </Button>
-          </div>
-        </div>
+          )}
+          {onSend && index === 0 && (
+            <Button
+              variant="subtle"
+              size="xs"
+              disabled={busy}
+              aria-label={t('promptQueue.sendAriaLabel')}
+              onClick={() => void onSend(instruction.id)}
+            >
+              {Ico.send(12)} {t('promptQueue.send')}
+            </Button>
+          )}
+          <Button
+            icon
+            variant="subtle"
+            size="xs"
+            disabled={busy}
+            aria-label={t('promptQueue.removeAriaLabel', { position: index + 1 })}
+            onClick={() => void onRemove(instruction.id)}
+          >
+            {Ico.trash(12)}
+          </Button>
+          </>}
+        />
       ))}
-      {more > 0 && <span className="code-prompt-queue__more"><MoreNotices count={more} onShow={onShowMore} /></span>}
-    </div>
+    </QueueFrame>
   );
 }
 

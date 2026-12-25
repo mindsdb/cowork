@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Notice",
-    "question": "Question",
-    "answered": "Answered",
-    "declined": "Declined",
-    "noLongerActive": "No longer active",
-    "connection": "Connection"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Click to re-open the form",
@@ -93,19 +85,6 @@
       "showing": "Showing",
       "kindOpen": "{kind} · open beside the chat"
     },
-    "kinds": {
-      "provider": "Provider",
-      "billing": "Billing",
-      "usage": "Usage",
-      "connection": "Connection",
-      "model": "Model",
-      "rateLimit": "Rate limit",
-      "attachment": "Attachment",
-      "conversation": "Conversation",
-      "agent": "Agent",
-      "server": "Server",
-      "error": "Error"
-    },
     "cards": {
       "taskStopped": "Task stopped",
       "providerLimitBody": "The provider's usage limit was reached. Contact your administrator before starting another task.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "Paused until more is available. Ask an owner of your organization to turn on balance use and add funds.",
       "turnOnBalanceUse": "Turn on balance use",
       "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
-      "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
+      "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going.",
+      "stoppedHere": "Stopped here"
     },
     "usageAlert": {
       "freeLow": "Free allowance {percent} left",
@@ -368,7 +348,9 @@
       "connectAppsAndData": "Connect Apps and Data",
       "enableConnector": "Enable {name} for this chat",
       "disableConnector": "Disable {name} for this chat",
-      "sharedWithYou": "Shared with you"
+      "sharedWithYou": "Shared with you",
+      "browserApprovals": "Ask before browser steps",
+      "browserApprovalsTitle": "Applies to all your chats"
     },
     "stop": "Stop generation",
     "send": "Send",
@@ -389,15 +371,12 @@
   },
   "askUser": {
     "announcement": "The agent is asking a question",
-    "needsAnswer": "Needs your answer",
     "hintCustom": "…or type your own answer below.",
     "hintSelectOnly": "Pick an option above — a typed reply won't be accepted. Skip to type something else.",
     "skip": "Skip",
-    "skipApprovals": "Skip approvals for later steps",
     "send": "Send",
     "skipped": "Skipped.",
     "timedOut": "No answer — timed out.",
-    "answered": "Answered:",
     "noLongerActive": "This question is no longer active.",
     "browserStep": {
       "title": "Approve this browser step?",
@@ -968,7 +947,6 @@
       "save": "Save connector",
       "saveAgain": "Save again",
       "saving": "Saving…",
-      "done": "Saved",
       "connect": "Connect"
     },
     "modal": {
@@ -1055,5 +1033,11 @@
     "tierAct": "On screen",
     "tierThink": "From the screen",
     "tierAgent": "With {agent}"
+  },
+  "approval": {
+    "deny": "Deny",
+    "allowOnce": "Allow once",
+    "alwaysAllow": "Always allow",
+    "back": "Back"
   }
 }

@@ -974,8 +974,6 @@
     "modelMenuLabel": "Modello",
     "modelPlaceholder": "Seleziona modello",
     "noModels": "Nessun modello di codice disponibile",
-    "effortLabel": "Livello di ragionamento",
-    "effortPlaceholder": "Livello",
     "starting": "Avvio…",
     "startPlanning": "Avvia pianificazione",
     "startTask": "Avvia attività",
@@ -1161,7 +1159,6 @@
     "searchFailed": "Impossibile cercare nei lavori collegati.",
     "linkedAriaLabel": "Lavori collegati",
     "remove": "Rimuovi {label}",
-    "addAnother": "Aggiungi un’altra issue o PR",
     "add": "Aggiungi issue o PR"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "Massimo"
     },
     "levelEffort": "Livello: {level}",
-    "projectDefault": "Predefinito del progetto",
     "modelDefault": "Predefinito del modello",
     "default": "Predefinito",
     "defaultEffort": "Livello predefinito"
@@ -1351,7 +1347,6 @@
     "dropHint": "Trascina qui i file da allegare",
     "placeholder": {
       "queueWhileWaiting": "Metti in coda un’istruzione mentre l’agente attende…",
-      "steer": "Correggi la rotta del lavoro in corso…",
       "followUp": "Aggiungi un’istruzione per dopo questo turno…",
       "notStarted": "Avvia una nuova attività per continuare",
       "recoverable": "Riapri l’attività, poi indica come continuare…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "Turno attuale: {current} · Prossimo turno: {next}",
     "permissionsLocked": "Potrai cambiare le autorizzazioni al termine del turno in corso",
     "stopAriaLabel": "Arresta l’agente di codice",
-    "stop": "Arresta",
-    "deliveryAriaLabel": "Invio dell’istruzione",
-    "queue": "Accoda",
-    "steer": "Correggi rotta",
-    "steerAriaLabel": "Correggi la rotta del turno in corso",
     "queueAriaLabel": "Metti in coda l’istruzione",
-    "sendAriaLabel": "Invia istruzione aggiuntiva",
-    "send": "Invia"
+    "sendAriaLabel": "Invia istruzione aggiuntiva"
   },
   "promptQueue": {
     "ariaLabel": "Istruzioni in coda",
@@ -1403,13 +1392,13 @@
     "hideDetails": "Nascondi dettagli",
     "showDetails": "Mostra dettagli",
     "details": "Dettagli",
-    "moreOptions": "Altre opzioni",
     "dismiss": "Ignora",
     "viewBudgets": "Visualizza budget",
     "allowWrites": "Consenti modifiche",
     "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
     "viewUsage": "Vedi utilizzo",
-    "turnOnBalanceUse": "Attiva uso del saldo"
+    "turnOnBalanceUse": "Attiva uso del saldo",
+    "showDecision": "Mostra"
   },
   "composerNotices": {
     "thisModel": "Questo modello",
@@ -1498,6 +1487,9 @@
     },
     "writesHeld": {
       "body": "Questa cartella non ha una cronologia Git per rivedere o annullare le modifiche, quindi l’agente chiede prima di ogni modifica."
+    },
+    "waiting": {
+      "title": "In attesa della tua risposta"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1579,6 @@
   "planDecision": {
     "error": "Impossibile continuare. Riprova.",
     "label": "Rivedi il piano",
-    "kind": "Piano pronto",
     "cancelRevision": "Annulla revisione",
     "revise": "Rivedi piano",
     "update": "Aggiorna piano",
@@ -1610,40 +1601,28 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "Terminale",
         "question": "Eseguire questo comando?"
       },
       "fileChange": {
-        "label": "Modifica dei file",
         "question": "Modificare file protetti?"
       },
       "network": {
-        "label": "Accesso",
         "question": "Concedere un accesso aggiuntivo?"
       },
       "elevated": {
-        "label": "Privilegi elevati",
         "question": "Approvare l’azione con privilegi elevati?"
       },
       "site": {
-        "label": "Sito web",
         "question": "Connettersi a questo sito?"
       }
     },
-    "deny": "Nega",
-    "alwaysAllow": "Consenti sempre",
-    "alwaysAllowTooltip": "Consenti ora questo comando e quelli indicati sotto per il resto dell’attività",
     "site": {
       "allowForTask": "Consenti per questa attività",
-      "allowForTaskTooltip": "Consenti questo sito per il resto di questa attività",
       "note": "I comandi possono inviare dati a questo sito, inclusi i file che possono leggere. Consenti una volta vale fino alla fine di questo turno."
     },
     "label": "Approvazione richiesta",
-    "kind": "Approvazione",
-    "allowOnce": "Consenti una volta",
     "fallbackQuestion": "L’agente richiede un’approvazione",
     "alwaysAllowKeeps": "Per il resto dell’attività, «Consenti sempre» consente ogni comando che inizia con:",
-    "confirm": "Fai di nuovo clic per consentire",
     "warnings": {
       "any_code": "Così l’agente può eseguire qualsiasi codice, non solo questo comando.",
       "editable_scripts": "Così vengono eseguiti script che l’agente può modificare, quindi può eseguire qualsiasi codice tramite essi."
@@ -1665,7 +1644,9 @@
       },
       "network": "Accesso alla rete",
       "other": "Concede anche questo, così come l’ha inviato Codex:"
-    }
+    },
+    "alwaysAllowMenu": "Consenti sempre…",
+    "alwaysAllowQuestion": "Consentire sempre comandi come questo?"
   },
   "promptReferences": {
     "desktopOnly": "Gli allegati di file locali sono disponibili nell’app desktop.",
@@ -1713,6 +1694,7 @@
     "installGitWindows": "Installa Git per Windows",
     "checkAgain": "Verifica di nuovo",
     "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova.",
-    "setupSandbox": "Configura sandbox"
+    "setupSandbox": "Configura sandbox",
+    "initializeOnStart": "L'avvio di questa attività inizializza anche Git nella cartella del progetto."
   }
 }

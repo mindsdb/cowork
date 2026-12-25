@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Avis",
-    "question": "Question",
-    "answered": "Répondu",
-    "declined": "Refusé",
-    "noLongerActive": "N’est plus actif",
-    "connection": "Connexion"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Cliquez pour rouvrir le formulaire",
@@ -93,19 +85,6 @@
       "showing": "Affiché",
       "kindOpen": "{kind} · ouvert à côté de la discussion"
     },
-    "kinds": {
-      "provider": "Fournisseur",
-      "billing": "Facturation",
-      "usage": "Utilisation",
-      "connection": "Connexion",
-      "model": "Modèle",
-      "rateLimit": "Limite de requêtes",
-      "attachment": "Pièce jointe",
-      "conversation": "Conversation",
-      "agent": "Agent",
-      "server": "Serveur",
-      "error": "Erreur"
-    },
     "cards": {
       "taskStopped": "Tâche arrêtée",
       "providerLimitBody": "La limite d’utilisation du fournisseur a été atteinte. Contactez votre administrateur avant de lancer une autre tâche.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "En pause jusqu’à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
       "turnOnBalanceUse": "Activer l’utilisation du solde",
       "planOffer": "{tier, select, pro {Ou passez à Pro, qui inclut ce modèle, pour un quota plus important au lieu de payer à l'usage.} other {Ou passez à Plus pour un quota plus important au lieu de payer à l'usage.}}",
-      "planNowActive": "Vous êtes maintenant sur {tier, select, pro {Pro} other {Plus}}. Renvoyez la tâche pour continuer."
+      "planNowActive": "Vous êtes maintenant sur {tier, select, pro {Pro} other {Plus}}. Renvoyez la tâche pour continuer.",
+      "stoppedHere": "Arrêté ici"
     },
     "usageAlert": {
       "freeLow": "Quota gratuit restant : {percent}",
@@ -368,7 +348,9 @@
       "connectAppsAndData": "Connecter des apps et des données",
       "enableConnector": "Activer {name} pour cette conversation",
       "disableConnector": "Désactiver {name} pour cette conversation",
-      "sharedWithYou": "Partagé avec vous"
+      "sharedWithYou": "Partagé avec vous",
+      "browserApprovals": "Demander avant d'agir dans le navigateur",
+      "browserApprovalsTitle": "S'applique à toutes vos discussions"
     },
     "stop": "Arrêter la génération",
     "send": "Envoyer",
@@ -389,15 +371,12 @@
   },
   "askUser": {
     "announcement": "L’agent pose une question",
-    "needsAnswer": "Réponse requise",
     "hintCustom": "…ou saisissez votre propre réponse ci-dessous.",
     "hintSelectOnly": "Choisissez une option ci-dessus : une réponse saisie ne sera pas acceptée. Passez la question pour écrire autre chose.",
     "skip": "Passer",
-    "skipApprovals": "Ignorer les approbations pour les étapes suivantes",
     "send": "Envoyer",
     "skipped": "Question passée.",
     "timedOut": "Aucune réponse : délai dépassé.",
-    "answered": "Réponse :",
     "noLongerActive": "Cette question n’est plus active.",
     "browserStep": {
       "title": "Approuver cette étape dans le navigateur ?",
@@ -968,7 +947,6 @@
       "save": "Enregistrer le connecteur",
       "saveAgain": "Enregistrer à nouveau",
       "saving": "Enregistrement…",
-      "done": "Enregistré",
       "connect": "Connecter"
     },
     "modal": {
@@ -1055,5 +1033,11 @@
     "tierAct": "À l’écran",
     "tierThink": "D’après l’écran",
     "tierAgent": "Avec {agent}"
+  },
+  "approval": {
+    "deny": "Refuser",
+    "allowOnce": "Autoriser une fois",
+    "alwaysAllow": "Toujours autoriser",
+    "back": "Retour"
   }
 }

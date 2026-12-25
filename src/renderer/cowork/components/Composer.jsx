@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
+import SendButton from './chat/SendButton';
 import { Spinner, Tooltip } from './ui';
 import { ToggleGroup } from './ui/ToggleGroup';
 import ProjectPicker from './ProjectPicker';
@@ -20,7 +21,7 @@ import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
 import ModelSelect, { routerDetailFields } from './ModelSelect.jsx';
 import Select from './ui/Select';
 import {
-  MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions, resolveEffort,
+  MODEL_DEFAULT_VALUE, effortLevelsFor, operatorEffortOptions, resolveEffort,
 } from '../code/reasoning';
 import ProviderIcon from './ProviderIcon.jsx';
 import { useFileDrop, FileDropOverlay, extractClipboardFiles } from '../lib/useFileDrop';
@@ -35,13 +36,15 @@ import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveComposerWarning } from '../lib/usageWarnings';
+import { saveApproveSteps, useBrowserPrefs } from '../lib/browserPrefs';
+import { Switch } from './ui/Switch';
 import { matchesConnectionEntry, normalizeComposerDisabledConnections } from '../lib/connectionMutes';
 import { listedConnectionIdentity } from '../lib/connectionIdentity';
 import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
-import { plainEnterSends, typesOnTouchKeyboard } from '../lib/enterKey';
+import { plainEnterSends } from '../lib/enterKey';
 import StartAttach from './taskmodes/StartAttach';
 import { imageRefNumbers, imageRefNumbersForAdded, insertImageRefs, removeImageRef } from '../lib/imageRefs';
 
@@ -172,7 +175,7 @@ export default function Composer({
       keeps it in the top bar). */
   voiceCall = null,
   /** In the model picker's place: New task in Compare's two pickers
-      (ENG-5106). Null keeps the composer's own model and effort pills. */
+      (ENG-5106). Null keeps the composer's own model pill. */
   modelControl = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
@@ -183,6 +186,10 @@ export default function Composer({
    * @type {{ on: boolean, onChange: (on: boolean) => void, agentLabel: string } | null}
    */
   browserSwitch = null,
+  // What the chat puts on the lip (a stop, the queue), and whether it shows
+  // now: one thing at a time, so the usage bar waits behind it.
+  lip = null,
+  lipShown = false,
   onRemoveAttachment,
   placeholder: placeholderProp,
   disabled = false,
@@ -1144,6 +1151,8 @@ export default function Composer({
   // polled usage; the pick decides whether the free allowance or the paid
   // balance is what the next turn spends.
   const hubUsage = useContext(HubUsageContext);
+  const browserPrefs = useBrowserPrefs();
+  const [savingApprovals, setSavingApprovals] = useState(false);
   // On Plus or Pro, a pick the plan does not cover runs on the wallet, so its
   // bar speaks of the wallet rather than the plan's windows (ENG-4186).
   const pickCoveredByTier = modelMeta?.modelCoveredByTier?.[model?.id ?? model] ?? null;
@@ -1192,11 +1201,12 @@ export default function Composer({
             here rather than in the conversation so it is in view when the
             next task starts and never becomes part of the task history. */}
         <UsageBar
-          warning={usageWarning}
+          warning={lipShown ? null : usageWarning}
           isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
           usageKnown={usageHealthy}
           onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
         />
+        {lip}
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
           {/* "/" slash-command menu — anchored to composer-wrap so it appears
@@ -1554,6 +1564,27 @@ export default function Composer({
                       </button>
                     </div>
                   )}
+                  {/* A standing choice, so it lives here rather than on each approval. */}
+                  {browserSwitch?.on && (
+                    <div
+                      className="menu-item flex-nowrap cursor-default"
+                      title={t('composer.menu.browserApprovalsTitle')}
+                    >
+                      {Ico.check(14)}
+                      <span className="flex-1">{t('composer.menu.browserApprovals')}</span>
+                      <Switch
+                        size="sm"
+                        checked={browserPrefs.askToApprove}
+                        disabled={savingApprovals}
+                        onCheckedChange={async (ask) => {
+                          setSavingApprovals(true);
+                          await saveApproveSteps(ask);
+                          setSavingApprovals(false);
+                        }}
+                        aria-label={t('composer.menu.browserApprovals')}
+                      />
+                    </div>
+                  )}
                   {onStartVoiceCall && (
                     <button
                       className="menu-item"
@@ -1722,24 +1753,12 @@ export default function Composer({
                 className="meta-pill"
                 ariaLabel={t('composer.model.choose')}
                 placeholder={t('composer.model.select')}
+                // Effort lives in the same menu, so the toolbar holds one model button.
+                modelEfforts={PLATFORM_UI && !operatorPicker ? modelMeta?.modelEfforts : undefined}
+                effort={resolvedEffort}
+                onEffortChange={onEffortChange}
               />
             ))}
-            {/* Reasoning effort as its own pill (ENG-2591), the same
-                <Select> Code mode's composer uses. Fixed with the model
-                once a task's model is read-only, and absent with no
-                provider connected, where the model pill is only a
-                shortcut to Settings. */}
-            {!modelControl && PLATFORM_UI && !modelReadOnly && !noRealModels && effortLevels && (
-              <Select
-                value={resolvedEffort}
-                onValueChange={onEffortChange}
-                options={effortOptions(effortLevels)}
-                variant="unstyled"
-                className="meta-pill"
-                ariaLabel={t('composer.model.effort')}
-                menuLabel={t('composer.model.effort')}
-              />
-            )}
             {operatorPicker && !modelReadOnly && operatorLevels.length > 0 && (
               <Select
                 value={operatorLevels.includes(effort) ? effort : MODEL_DEFAULT_VALUE}
@@ -1772,76 +1791,29 @@ export default function Composer({
                 </button>
               </Tooltip>
             )}
-            {/* Touch Enter inserts a newline. Keep Stop in its usual position
-                and offer Send beside it for a follow-up (ENG-5258). */}
-            {streaming && onStop && sendable && typesOnTouchKeyboard() && (
-              <button
-                type="button"
-                className="send-btn"
+            {streaming && onStop && sendable && (
+              <SendButton
+                label={t('composer.send')}
                 disabled={disabled || busy}
                 aria-busy={pendingSends.has(surface)}
                 onClick={handleSend}
-                aria-label={t('composer.send')}
-              >
-                {Ico.send(16)}
-              </button>
+              />
             )}
             {streaming && onStop ? (
-              <Tooltip content={t('composer.stop')}>
-              <button
-                className="send-btn stop"
-                onClick={onStop}
-                aria-label={t('composer.stop')}
-                style={{
-                  // cascade-forced: .send-btn sets background/color/border/
-                  // box-shadow at rest AND background on :hover — a same-
-                  // property Tailwind utility (or hover: variant) would lose
-                  // to it (loads after Tailwind), so this whole block
-                  // (incl. the JS hover handlers below) stays inline rather
-                  // than becoming hover: classes.
-                  //
-                  // Theme-aware "stop" treatment — uses the danger token
-                  // on a soft tinted surface, with an outline that
-                  // intensifies on hover. Matches the chat header
-                  // unpublish button so the destructive vocabulary is
-                  // consistent across surfaces.
-                  background: 'var(--danger-bg)',
-                  color: 'var(--danger)',
-                  border: '1px solid color-mix(in srgb, var(--danger) 35%, transparent)',
-                  boxShadow: 'none',
-                }}
-                onMouseOver={(e) => {
-                  e.currentTarget.style.background = 'var(--danger)';
-                  e.currentTarget.style.color = '#fff';
-                  e.currentTarget.style.borderColor = 'var(--danger)';
-                }}
-                onMouseOut={(e) => {
-                  e.currentTarget.style.background = 'var(--danger-bg)';
-                  e.currentTarget.style.color = 'var(--danger)';
-                  e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--danger) 35%, transparent)';
-                }}
-              >
-                {Ico.stop(14)}
-              </button>
-              </Tooltip>
+              <SendButton stop label={t('composer.stop')} onClick={onStop} />
             ) : (
               /* Send, or with nothing written yet, the voice call: one slot,
                  the two cross-fading as the box fills or empties (ENG-5106).
                  The one not showing stays mounted for the fade, out of reach. */
               <span className="send-slot">
-                <Tooltip content={t('composer.send')}>
-                  <button
-                    className={`send-btn${showsVoice ? ' is-swapped-out' : ''}`}
-                    disabled={disabled || !sendable || busy}
-                    onClick={handleSend}
-                    aria-label={t('composer.send')}
-                    aria-hidden={showsVoice || undefined}
-                    tabIndex={showsVoice ? -1 : undefined}
-                    title={(disabled || !sendable || busy) ? t('composer.send') : undefined}
-                  >
-                    {Ico.send(16)}
-                  </button>
-                </Tooltip>
+                <SendButton
+                  label={t('composer.send')}
+                  className={showsVoice ? 'is-swapped-out' : undefined}
+                  disabled={disabled || !sendable || busy}
+                  onClick={handleSend}
+                  aria-hidden={showsVoice || undefined}
+                  tabIndex={showsVoice ? -1 : undefined}
+                />
                 {voiceCallShown && (
                   <Tooltip content={voiceCall.label}>
                     <button

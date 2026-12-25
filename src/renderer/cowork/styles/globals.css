@@ -1117,14 +1117,6 @@ a[href],
 .composer-input-shell {
   position: relative;
   width: 100%;
-  /* Single source of truth for the metrics the textarea and overlay
-     must share. Surface variants (chat-floating-composer, etc.) override
-     these vars on their own .composer-input-shell scope so both children
-     stay coupled — never set font-size/line-height/padding directly on
-     the textarea or overlay. */
-  --composer-font-size: var(--text-md);
-  --composer-line-height: 1.5;
-  --composer-padding: 16px 18px 4px;
 }
 /* Font, line-height, and padding MUST match the textarea exactly — both
    consume the same custom properties from .composer-input-shell so any
@@ -1243,8 +1235,8 @@ body[data-theme="light"] .overlay-inline-code {
   padding: var(--space-2) var(--space-2-5) var(--space-2-5);
 }
 /* A narrow composer (a phone, in a task) gives the room to the round
-   buttons: +, Dictate, Send and Stop keep their size, and the model and
-   effort pills shrink, their labels ending in an ellipsis, so nothing is
+   buttons: +, Dictate, Send and Stop keep their size, and the model
+   pill shrinks, its label ending in an ellipsis, so nothing is
    squeezed or pushed past the box's edge. */
 .composer-toolbar > .send-btn,
 .composer-toolbar .composer-icon,
@@ -1338,6 +1330,8 @@ button.meta-pill:active { background: var(--ghost-press); }
   max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--text-sm); color: var(--danger);
 }
+.send-btn.stop { background: var(--surface); color: var(--danger); box-shadow: inset 0 0 0 1px var(--border-01); }
+.send-btn.stop:hover:not(:disabled) { background: var(--danger-bg); }
 .send-btn:active:not(:disabled) { transform: scale(0.97); }
 .send-btn:disabled {
   /* Dormant, not dead: the composer is its page's primary action, so the
@@ -2911,64 +2905,6 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
    Inter (display/labels + body), JetBrains Mono (operator metadata:
    timestamps, model, turn count). */
 
-/* Floating composer override — chat shell (18px radius, compact field).
-   Toolbar + / Send insets and control sizes match the default composer
-   (home, project prompt) so controls land in the same place inside the card. */
-.chat-floating-composer .composer-wrap {
-  /* 10px horizontal + textarea side padding = same 18px text inset as
-     .composer-textarea on home; toolbar is flush on the bottom so the card
-     doesn't pick up a double band (toolbar pb + wrap pb). Border and
-     shadow are the shared ComposerFrame's. */
-  padding: var(--space-4) var(--space-3-5) var(--space-3);
-}
-/* Override the shared metrics on the shell so the textarea and overlay
-   stay coupled. Font-family still ships on each child because it's not
-   in the shared var set (textarea uses --font-sans by default; the
-   floating composer flips it to --font-body via two thin overrides). */
-.chat-floating-composer .composer-input-shell {
-  /* 10px (wrap) + 8px = 18px body inset — matches home .composer-textarea.
-     Tighter bottom than default textarea: toolbar supplies top spacing so we
-     don't stack 12px + 10px and leave a tall band under the input line. */
-  --composer-font-size: var(--text-md);
-  --composer-line-height: 1.5;
-  --composer-padding: 4px 8px 8px;
-}
-.chat-floating-composer .composer-textarea {
-  font-family: var(--font-body);
-  min-height: 22px;
-}
-.chat-floating-composer .composer-textarea-overlay {
-  font-family: var(--font-body);
-}
-.chat-floating-composer .composer-toolbar {
-  /* Horizontal inset comes from .composer-wrap; no bottom padding — wrap's
-     padding-bottom gives the only inset below + / Send (matches pre-alignment). */
-  padding: var(--space-1-5) 0 0;
-  gap: var(--space-1-5);
-}
-.chat-floating-composer .composer-icon {
-  width: 32px; height: 32px; border-radius: var(--r-8);
-  border: 0; background: transparent;
-  color: var(--ink-2);
-}
-.chat-floating-composer .composer-icon:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
-}
-.chat-floating-composer .send-btn {
-  width: 30px; height: 30px; border-radius: var(--r-8);
-  background: var(--accent-solid); color: var(--accent-solid-ink);
-  box-shadow: none;
-}
-.chat-floating-composer .send-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-solid) 88%, var(--ink));
-}
-.chat-floating-composer .send-btn:disabled {
-  /* Same dormant accent wash as the base .send-btn:disabled. */
-  background: var(--accent-bg);
-  color: color-mix(in srgb, var(--accent) 60%, transparent);
-}
-
 /* ─────────────────────────────────────────────────────────────────────────
    Mobile shell
    Active only when the cowork SPA renders inside MobileShell (viewport
@@ -3689,9 +3625,8 @@ body[data-theme="dark"] .mshell__drawer-title {
     gap: var(--space-2);
     margin: 0 0 var(--space-4);
   }
-  .mshell [data-home-page] .composer-input-shell,
-  .mshell .chat-floating-composer .composer-input-shell { --composer-font-size: 16px; }
-  .mshell [data-home-page] .composer-textarea { min-height: 44px; }
+  .mshell .composer-frame { --composer-font-size: 16px; }
+  .mshell .composer-textarea { min-height: 44px; }
   .mshell [data-mobile-compose] { padding-top: var(--space-3); overflow: hidden; }
   .mshell [data-mobile-grid] .home-greeting-row { display: none; }
   .mshell [data-mobile-compose] .home-greeting-row { flex: none; min-height: 0; }
@@ -3758,12 +3693,6 @@ body[data-theme="dark"] .mshell__drawer-title {
     left: 14px;
     right: 14px;
     bottom: 8px;
-  }
-  .mshell .chat-floating-composer .composer-wrap { padding: var(--space-3); }
-  /* One line of glyphs plus the shared textarea/overlay block padding. */
-  .mshell .chat-floating-composer .composer-textarea {
-    display: block;
-    min-height: calc(1lh + 12px);
   }
   .mshell .answer-turn-footer {
     flex-wrap: wrap;
@@ -4023,8 +3952,7 @@ body[data-theme="dark"] .mshell__drawer-title {
    minimum the rest of the mobile shell uses. */
 @media (hover: none), (pointer: coarse) {
   .chat-card-shell .btn,
-  .chat-artifact-card__actions .btn,
-  .chat-artifact-card__tools .btn { min-height: 44px; }
+  .chat-artifact-card__actions .btn { min-height: 44px; }
 }
 
 /* ─── Inline artifact card in the transcript ─────────────────────────────
@@ -4033,71 +3961,22 @@ body[data-theme="dark"] .mshell__drawer-title {
    a phone — so a viewport breakpoint would leave the action row overflowing
    on exactly the desktop case it was reported on. */
 .chat-transcript-col { container: chat-col / inline-size; }
-/* A small window onto the artifact, on the railed card treatment: the head
-   cells carry their own inset, and the footer cells are the rail. The skill
-   draft card (SkillCard) is the same object row, so it uses this grid too. */
+/* One row for anything the agent made (ResultCard), with an inline
+   artifact's live page (ENG-4684) under it. */
 .card.chat-artifact-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "tile text actions"
-    "loc  loc  tools";
   align-items: center;
+  gap: var(--space-2-5) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
 }
-/* An inline artifact (ENG-4684): its live page runs the card's full width
-   between the head and the location bar. */
-.card.chat-artifact-card.is-inline {
-  grid-template-areas:
-    "tile  text  actions"
-    "frame frame frame"
-    "loc   loc   tools";
-}
+.chat-artifact-card__actions { min-width: 0; }
 .chat-artifact-card__frame {
-  grid-area: frame;
+  grid-column: 1 / -1;
   min-width: 0;
+  margin: 0 calc(var(--space-3) * -1) calc(var(--space-2-5) * -1);
   border-top: 1px solid var(--line);
 }
-/* Head spacing lives on the cells, not a grid gap, so the footer cells meet
-   with no seam of card surface between them. */
-.chat-artifact-card__tile    { grid-area: tile;    margin: var(--space-3) var(--space-3) var(--space-2-5); }
-.chat-artifact-card__text    { grid-area: text;    margin: var(--space-3) var(--space-3) var(--space-2-5) 0; }
-.chat-artifact-card__actions { grid-area: actions; margin: var(--space-3) var(--space-3) var(--space-2-5) 0; min-width: 0; }
-/* Footer — the path as a location bar, with the secondary actions at its end.
-   Each cell is a `.card__rail` so the strip reads as one. */
-.chat-artifact-card__loc,
-.chat-artifact-card__status,
-.chat-artifact-card__tools {
-  min-height: 34px;
-  box-sizing: border-box;
-}
-.chat-artifact-card__loc,
-.chat-artifact-card__status {
-  grid-area: loc;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  padding: 0 var(--space-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chat-artifact-card__loc svg { flex: none; color: var(--ink-4); }
-/* No secondary actions: the bar runs the full width. */
-.chat-artifact-card__loc:last-child,
-.chat-artifact-card__status:last-child { grid-column: 1 / -1; }
-.chat-artifact-card__tools {
-  grid-area: tools;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 var(--space-2) 0 0;
-  min-width: 0;
-}
-/* The title truncates before the primary action moves. Only below this does
-   the head stop holding a readable title beside the button, and it drops
-   under the title in the text column, so the tile column stays a column
-   instead of leaving a hole beside a right-aligned button. */
 /* Home greeting: at rest the orb sits 58px left of the 640px text column.
    Below ~756px of home width (676px inside its 40px side padding) there is
    no room for it and it would run into the sidebar edge, so it hides; the
@@ -4108,23 +3987,11 @@ body[data-theme="dark"] .mshell__drawer-title {
   }
 }
 
+/* Below this the row can't hold a readable title beside its button, so the
+   button drops under the title, in the text column. */
 @container chat-col (max-width: 400px) {
-  .card.chat-artifact-card {
-    grid-template-areas:
-      "tile text    text"
-      "tile actions actions"
-      "loc  loc     tools";
-    align-items: start;
-  }
-  .card.chat-artifact-card.is-inline {
-    grid-template-areas:
-      "tile  text    text"
-      "tile  actions actions"
-      "frame frame   frame"
-      "loc   loc     tools";
-  }
-  .chat-artifact-card__text    { margin-bottom: 0; }
-  .chat-artifact-card__actions { margin: var(--space-2) var(--space-3) var(--space-2-5) 0; }
+  .card.chat-artifact-card { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .chat-artifact-card__actions { grid-column: 2; }
 }
 
 /* ─── Shared turn-action toolbar ──────────────────────────────────────────
@@ -4841,8 +4708,8 @@ html.phone-browser-open .chat-floating-composer {
   position: fixed; z-index: 72; left: 10px; right: 10px;
   bottom: calc(var(--phone-keyboard, 0px) + max(8px, env(safe-area-inset-bottom, 0px)));
 }
-html.phone-browser-open .chat-floating-composer .composer-wrap { padding: var(--space-2) var(--space-2-5) var(--space-1-5); }
-html.phone-browser-open .chat-floating-composer .composer-toolbar { padding-top: var(--space-0-5); }
+html.phone-browser-open .chat-floating-composer .composer-frame { --composer-padding: 10px 18px 0; }
+html.phone-browser-open .chat-floating-composer .composer-toolbar { padding-block: var(--space-0-5) var(--space-1-5); }
 /* Japanese (ENG-4149). Inter and JetBrains Mono have no kana or kanji, so
    name Japanese faces right after them: Latin text keeps the brand faces,
    Japanese text gets a Japanese face instead of whatever the OS falls back to

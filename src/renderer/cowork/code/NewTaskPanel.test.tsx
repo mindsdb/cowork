@@ -159,6 +159,18 @@ const projectProps = {
 };
 
 
+const modelPill = () => screen.findByRole('combobox', { name: 'Choose model' });
+async function openEffort(user: ReturnType<typeof userEvent.setup>) {
+  if (!screen.queryByRole('button', { name: /^Effort/ })) await user.click(await modelPill());
+  await user.click(await screen.findByRole('button', { name: /^Effort/ }));
+}
+const effortLevels = () => [...document.querySelectorAll('[data-effort-flyout] button')].map((level) => level.textContent);
+
+async function openSourcePicker(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Add to prompt' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Add issue or PR' }));
+}
+
 describe('NewTaskPanel', () => {
   beforeEach(() => {
     localStorage.removeItem('mindshub-code:last-folder');
@@ -455,6 +467,8 @@ describe('NewTaskPanel', () => {
       models={models} modelMeta={modelMeta} {...projectProps} onCreate={onCreate} />);
     const start = await screen.findByRole('button', { name: 'Initialize Git and start task' });
     expect(start).toBeDisabled();
+    // The button is an icon, so the notice says what Start also does.
+    expect(screen.getByText(/also initializes Git/)).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Create a README for this project');
     await user.click(start);
     if (retry) {
@@ -996,14 +1010,11 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    const effort = await screen.findByRole('combobox', { name: 'Reasoning effort' });
-    expect(effort).toHaveTextContent('Medium effort');
-    await user.click(effort);
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'None', 'Low', 'MediumModel default', 'High', 'Xhigh', 'Max',
-    ]);
-    await user.click(screen.getByRole('option', { name: /^Max/ }));
-    expect(effort).toHaveTextContent('Max effort');
+    await waitFor(async () => expect(await modelPill()).toHaveTextContent('· Medium'));
+    await openEffort(user);
+    expect(effortLevels()).toEqual(['None', 'Low', 'MediumDefault', 'High', 'Xhigh', 'Max']);
+    await user.click(screen.getByRole('button', { name: 'Max' }));
+    expect(await modelPill()).toHaveTextContent('· Max');
 
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Think carefully');
     await user.click(screen.getByRole('button', { name: /start task/i }));
@@ -1029,17 +1040,13 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    const effort = await screen.findByRole('combobox', { name: 'Reasoning effort' });
-    expect(effort).toHaveTextContent('Low effort');
-    await user.click(effort);
-    expect(screen.getByRole('option', { name: /^Low/ })).toHaveTextContent('Project default');
-    await user.keyboard('{Escape}');
+    await waitFor(async () => expect(await modelPill()).toHaveTextContent('· Low'));
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Use the project default');
     await user.click(screen.getByRole('button', { name: /start task/i }));
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'low' })));
   });
 
-  it('shows no effort pill for a model that advertises no levels', async () => {
+  it('shows no effort for a model that advertises no levels', async () => {
     render(
       <NewTaskPanel
         busy={false}
@@ -1057,7 +1064,7 @@ describe('NewTaskPanel', () => {
     );
 
     expect(await screen.findByRole('combobox', { name: 'Choose model' })).toHaveTextContent('MindsHub Air');
-    expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).toBeNull();
+    expect(await modelPill()).not.toHaveTextContent('·');
   });
 
   it('drops a chosen level when switching to a model that does not offer it', async () => {
@@ -1081,17 +1088,16 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    const effort = await screen.findByRole('combobox', { name: 'Reasoning effort' });
-    await user.click(effort);
-    await user.click(screen.getByRole('option', { name: /^Max/ }));
-    expect(effort).toHaveTextContent('Max effort');
+    await openEffort(user);
+    await user.click(await screen.findByRole('button', { name: 'Max' }));
+    expect(await modelPill()).toHaveTextContent('· Max');
     expect(report).toHaveBeenLastCalledWith('gpt-5.6-sol');
 
     await user.click(screen.getByRole('combobox', { name: 'Choose model' }));
     await user.click(screen.getByRole('option', { name: /GPT 5.3 Codex|gpt-codex/i }));
-    expect(effort).toHaveTextContent('Medium effort');
-    await user.click(effort);
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Low', 'MediumModel default', 'High', 'Xhigh']);
+    expect(await modelPill()).toHaveTextContent('· Medium');
+    await openEffort(user);
+    expect(effortLevels()).toEqual(['Low', 'MediumDefault', 'High', 'Xhigh']);
     expect(report).toHaveBeenLastCalledWith('gpt-codex');
     unmount();
     expect(report).toHaveBeenLastCalledWith(null);
@@ -1531,7 +1537,7 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.type(screen.getByRole('textbox', { name: 'Issue or pull-request link' }), 'https://github.com/mindsdb/cowork/issues/42');
     await user.click(screen.getByRole('combobox', { name: 'GitHub account' }));
     await user.click(screen.getByRole('option', { name: 'Work' }));
@@ -1580,7 +1586,7 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.click(await screen.findByRole('option', { name: /Make Code projects first class/ }));
 
     expect(searchWorkItems).toHaveBeenCalledWith(connectedProject.id, expect.objectContaining({
@@ -1631,7 +1637,7 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.click(await screen.findByRole('option', { name: /Schedule task state is not accurate/ }));
 
     await waitFor(() => expect(readSourceContext).toHaveBeenCalledWith(connectedProject.id, expect.objectContaining({
@@ -1668,7 +1674,7 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     expect(screen.queryByText('Connect GitHub or Linear to start from an issue or pull request.')).not.toBeInTheDocument();
     await waitFor(() => expect(searchWorkItems).toHaveBeenCalledWith(project.id, expect.objectContaining({
       provider: 'github',
@@ -1714,7 +1720,6 @@ describe('NewTaskPanel', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Add issue or PR' })).toBeVisible();
     const input = screen.getByRole('textbox', { name: 'Coding task' });
     for (const text of [
       'https://linear.app/mindsdb/issue/ENG-2382/cannot-paste-linear-urls',
@@ -1748,7 +1753,7 @@ describe('NewTaskPanel', () => {
       connections={[{ engine: 'linear', name: 'work', status: 'connected' }]} onCreate={onCreate} />);
     await user.click(screen.getByRole('button', { name: 'Choose folder' }));
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Fix the issue with a regression test');
-    await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     const url = 'https://linear.app/mindsdb/issue/ENG-2382/cannot-paste-linear-urls';
     await user.type(screen.getByRole('textbox', { name: 'Issue or pull-request link' }), url);
     await user.click(screen.getByRole('button', { name: 'Add' }));
@@ -1774,7 +1779,7 @@ describe('NewTaskPanel', () => {
     };
     const { rerender } = render(<NewTaskPanel {...props} selectedProjectId={null} />);
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Keep this brief');
-    await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.type(screen.getByRole('textbox', { name: 'Issue or pull-request link' }), 'https://linear.app/mindsdb/issue/ENG-2382');
     await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(readSourceContext).toHaveBeenCalledOnce());
@@ -1816,7 +1821,7 @@ describe('NewTaskPanel', () => {
     );
     const prompt = screen.getByRole('textbox', { name: 'Coding task' });
 
-    await user.click(await screen.findByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.type(
       screen.getByRole('textbox', { name: 'Issue or pull-request link' }),
       'https://linear.app/mindsdb/issue/ENG-289/fix-the-schedule',
@@ -1826,7 +1831,7 @@ describe('NewTaskPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove ENG-289' }));
     expect(prompt).toHaveValue('');
-    await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.type(
       screen.getByRole('textbox', { name: 'Issue or pull-request link' }),
       'https://github.com/mindsdb/cowork/pull/84',
@@ -1868,7 +1873,7 @@ describe('NewTaskPanel', () => {
     );
     const prompt = screen.getByRole('textbox', { name: 'Coding task' });
 
-    await user.click(await screen.findByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.type(
       screen.getByRole('textbox', { name: 'Issue or pull-request link' }),
       'https://linear.app/mindsdb/issue/ENG-289/fix-the-schedule',
@@ -1876,7 +1881,7 @@ describe('NewTaskPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(prompt).toHaveValue('Work on ENG-289: Fix the schedule'));
 
-    await user.click(screen.getByRole('button', { name: 'Add another issue or PR' }));
+    await openSourcePicker(user);
     await user.type(
       screen.getByRole('textbox', { name: 'Issue or pull-request link' }),
       'https://github.com/mindsdb/cowork/pull/84',
@@ -1911,7 +1916,7 @@ describe('NewTaskPanel', () => {
     );
     const prompt = screen.getByRole('textbox', { name: 'Coding task' });
     await user.type(prompt, 'Keep this exact implementation brief');
-    await user.click(await screen.findByRole('button', { name: 'Add issue or PR' }));
+    await openSourcePicker(user);
     await user.type(
       screen.getByRole('textbox', { name: 'Issue or pull-request link' }),
       'https://github.com/mindsdb/cowork/issues/42',

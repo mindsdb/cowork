@@ -27,7 +27,7 @@ theming, and behaviour get fixed in one place instead of per call-site.
   outlined. Each action is `{ label, onClick, disabled, busy, tone: 'default'|'danger', tooltip,
   shortcut, icon, expanded, type }`; `type: 'submit'` when the bar sits in a form it submits; `shortcut` sets `aria-keyshortcuts` and a key hint in the tooltip, but the
   surface still handles the key. After a decision resolves, replace the bar with a status line.
-  `DecisionTray` takes it as its `actions` prop.
+  `DecisionCard` takes it as its `actions` prop.
 - `<RadioGroup>` + `<Radio>` — one choice from a short list; a `<Radio>` with children is the whole
   clickable row (indicator + content). `variant="card"` is the bordered title-and-description option
   row, with one shared selected style. Use it instead of native `<input type="radio">` rows.

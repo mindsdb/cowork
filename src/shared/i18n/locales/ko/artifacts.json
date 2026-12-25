@@ -649,8 +649,6 @@
     "turnOnBalanceUse": "잔액 사용 켜기",
     "followUpBoth": "두 모델에게 후속 질문하기…",
     "followUpOne": "{name}에게 후속 질문하기…",
-    "bothGet": "두 모델 모두 이 메시지를 받습니다.",
-    "onlyOneGets": "{name}만 이 메시지를 받으므로 양쪽의 대화가 갈라집니다.",
     "deleteTitle": "이 비교를 삭제할까요?",
     "deleteMessage": "양쪽과 양쪽이 만든 모든 항목이 제거됩니다. 작업으로 계속한 쪽은 유지됩니다.",
     "whichBetter": "어느 답변이 더 좋았나요?",

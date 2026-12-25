@@ -974,8 +974,6 @@
     "modelMenuLabel": "Modèle",
     "modelPlaceholder": "Sélectionner un modèle",
     "noModels": "Aucun modèle de code disponible",
-    "effortLabel": "Niveau de raisonnement",
-    "effortPlaceholder": "Niveau",
     "starting": "Démarrage…",
     "startPlanning": "Lancer la planification",
     "startTask": "Lancer la tâche",
@@ -1161,7 +1159,6 @@
     "searchFailed": "Impossible de rechercher dans le travail connecté.",
     "linkedAriaLabel": "Travail lié",
     "remove": "Retirer {label}",
-    "addAnother": "Ajouter un autre ticket ou une autre PR",
     "add": "Ajouter un ticket ou une PR"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "Maximal"
     },
     "levelEffort": "Niveau : {level}",
-    "projectDefault": "Par défaut du projet",
     "modelDefault": "Par défaut du modèle",
     "default": "Par défaut",
     "defaultEffort": "Niveau par défaut"
@@ -1351,7 +1347,6 @@
     "dropHint": "Déposez des fichiers pour les joindre",
     "placeholder": {
       "queueWhileWaiting": "Mettez une instruction en file d’attente pendant que l’agent patiente…",
-      "steer": "Réorientez le travail en cours…",
       "followUp": "Ajoutez une instruction pour après ce tour…",
       "notStarted": "Lancez une nouvelle tâche pour continuer",
       "recoverable": "Rouvrez la tâche, puis indiquez comment continuer…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "Tour actuel : {current} · Prochain tour : {next}",
     "permissionsLocked": "Les autorisations pourront être modifiées une fois le tour en cours terminé",
     "stopAriaLabel": "Arrêter l’agent de code",
-    "stop": "Arrêter",
-    "deliveryAriaLabel": "Envoi de l’instruction",
-    "queue": "File d’attente",
-    "steer": "Réorienter",
-    "steerAriaLabel": "Réorienter le tour en cours",
     "queueAriaLabel": "Mettre l’instruction en file d’attente",
-    "sendAriaLabel": "Envoyer l’instruction de suivi",
-    "send": "Envoyer"
+    "sendAriaLabel": "Envoyer l’instruction de suivi"
   },
   "promptQueue": {
     "ariaLabel": "Instructions en file d’attente",
@@ -1403,13 +1392,13 @@
     "hideDetails": "Masquer les détails",
     "showDetails": "Afficher les détails",
     "details": "Détails",
-    "moreOptions": "Plus d’options",
     "dismiss": "Ignorer",
     "viewBudgets": "Voir les budgets",
     "allowWrites": "Autoriser les modifications",
     "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
     "viewUsage": "Voir l’utilisation",
-    "turnOnBalanceUse": "Activer l’utilisation du solde"
+    "turnOnBalanceUse": "Activer l’utilisation du solde",
+    "showDecision": "Afficher"
   },
   "composerNotices": {
     "thisModel": "Ce modèle",
@@ -1498,6 +1487,9 @@
     },
     "writesHeld": {
       "body": "Ce dossier n’a pas d’historique Git pour relire ou annuler les modifications ; l’agent demande donc avant chaque modification."
+    },
+    "waiting": {
+      "title": "En attente de votre réponse"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1579,6 @@
   "planDecision": {
     "error": "Impossible de continuer. Réessayez.",
     "label": "Relire le plan",
-    "kind": "Plan prêt",
     "cancelRevision": "Annuler la révision",
     "revise": "Réviser le plan",
     "update": "Mettre à jour le plan",
@@ -1610,40 +1601,28 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "Terminal",
         "question": "Exécuter cette commande ?"
       },
       "fileChange": {
-        "label": "Modification de fichiers",
         "question": "Modifier des fichiers protégés ?"
       },
       "network": {
-        "label": "Accès",
         "question": "Accorder un accès supplémentaire ?"
       },
       "elevated": {
-        "label": "Accès élevé",
         "question": "Approuver l’action avec privilèges élevés ?"
       },
       "site": {
-        "label": "Site web",
         "question": "Se connecter à ce site ?"
       }
     },
-    "deny": "Refuser",
-    "alwaysAllow": "Toujours autoriser",
-    "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes indiquées ci-dessous pour le reste de cette tâche",
     "site": {
       "allowForTask": "Autoriser pour cette tâche",
-      "allowForTaskTooltip": "Autoriser ce site pour le reste de cette tâche",
       "note": "Les commandes peuvent envoyer des données à ce site, y compris les fichiers qu’elles peuvent lire. Autoriser une fois vaut jusqu’à la fin de ce tour."
     },
     "label": "Approbation requise",
-    "kind": "Approbation",
-    "allowOnce": "Autoriser une fois",
     "fallbackQuestion": "L’agent a besoin de votre approbation",
     "alwaysAllowKeeps": "Pour le reste de cette tâche, « Toujours autoriser » autorise toute commande qui commence par :",
-    "confirm": "Cliquez à nouveau pour autoriser",
     "warnings": {
       "any_code": "L’agent pourra exécuter n’importe quel code, pas seulement cette commande.",
       "editable_scripts": "Cela exécute des scripts que l’agent peut modifier, donc il peut exécuter n’importe quel code par ce biais."
@@ -1665,7 +1644,9 @@
       },
       "network": "Accès au réseau",
       "other": "Il accorde aussi ceci, tel que Codex l’a envoyé :"
-    }
+    },
+    "alwaysAllowMenu": "Toujours autoriser…",
+    "alwaysAllowQuestion": "Toujours autoriser les commandes de ce type ?"
   },
   "promptReferences": {
     "desktopOnly": "Les pièces jointes de fichiers locaux sont disponibles dans l’application de bureau.",
@@ -1713,6 +1694,7 @@
     "installGitWindows": "Installer Git pour Windows",
     "checkAgain": "Vérifier à nouveau",
     "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez.",
-    "setupSandbox": "Configurer le bac à sable"
+    "setupSandbox": "Configurer le bac à sable",
+    "initializeOnStart": "Le démarrage de cette tâche initialise aussi Git dans le dossier du projet."
   }
 }

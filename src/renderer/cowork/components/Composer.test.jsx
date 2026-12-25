@@ -263,28 +263,24 @@ describe('Composer — model picker (ENG-1656)', () => {
   });
 });
 
-// ─── Reasoning effort pill (ENG-2591) ────────────────────────────────
+// ─── Reasoning effort on the model pill ───────────────────────────────
 //
-// Effort is its own pill next to the model pill, the same <Select> Code
-// mode's composer uses. These cases check the wiring: the pill reads the
-// level the task will run at, hides for a model with no levels, and
-// round-trips a pick through onEffortChange.
+// The model pill reads the level the task will run at, and the level is
+// picked in the model menu. A model with no levels shows its name alone.
 
 const MODEL_EFFORTS = { sonnet: { efforts: ['low', 'medium', 'high'], default: 'medium' } };
-const effortPill = () => screen.getByRole('combobox', { name: 'Reasoning effort' });
-const queryEffortPill = () => screen.queryByRole('combobox', { name: 'Reasoning effort' });
+const modelPill = () => screen.getByRole('combobox', { name: 'Choose model' });
 
-describe('Composer — reasoning effort pill (ENG-2591)', () => {
-  it('shows the picked level on its own pill and leaves the model pill to the model', () => {
+describe('Composer — reasoning effort on the model pill', () => {
+  it('shows the picked level beside the model name', () => {
     renderComposer({
       models: MODELS,
       modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS },
       model: MODELS[1], // sonnet
       effort: 'high',
     });
-    expect(effortPill()).toHaveTextContent('High effort');
-    expect(screen.getByRole('combobox', { name: 'Choose model' })).toHaveTextContent('Claude Sonnet 5');
-    expect(screen.getByRole('combobox', { name: 'Choose model' })).not.toHaveTextContent('High');
+    expect(modelPill()).toHaveTextContent('Claude Sonnet 5 · High');
+    expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).toBeNull();
   });
 
   it("shows the model's default level when nothing was picked", () => {
@@ -294,7 +290,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       model: MODELS[1],
       effort: '',
     });
-    expect(effortPill()).toHaveTextContent('Medium effort');
+    expect(modelPill()).toHaveTextContent('· Medium');
   });
 
   // An empty pick sends no effort, and the server then runs the turn at the
@@ -308,7 +304,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       model: MODELS[1],
       effort: '',
     });
-    expect(effortPill()).toHaveTextContent('High effort');
+    expect(modelPill()).toHaveTextContent('· High');
   });
 
   it("shows the picked model's default when it isn't the planning model the effort was saved for", () => {
@@ -323,7 +319,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       model: MODELS[1], // sonnet
       effort: '',
     });
-    expect(effortPill()).toHaveTextContent('Medium effort');
+    expect(modelPill()).toHaveTextContent('· Medium');
   });
 
   it('lets an explicit pick win over the effort saved in Settings', () => {
@@ -333,7 +329,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       model: MODELS[1],
       effort: 'low',
     });
-    expect(effortPill()).toHaveTextContent('Low effort');
+    expect(modelPill()).toHaveTextContent('· Low');
   });
 
   it("falls back to the model's default when the saved Settings effort is a level it does not offer", () => {
@@ -343,17 +339,17 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       model: MODELS[1],
       effort: '',
     });
-    expect(effortPill()).toHaveTextContent('Medium effort');
+    expect(modelPill()).toHaveTextContent('· Medium');
   });
 
-  it('renders no effort pill for a model with no levels', () => {
+  it('shows no effort for a model with no levels', () => {
     renderComposer({
       models: MODELS,
       modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS },
       model: MODELS[0], // mindshub_air, not in MODEL_EFFORTS
       effort: '',
     });
-    expect(queryEffortPill()).toBeNull();
+    expect(modelPill()).not.toHaveTextContent('·');
   });
 
   it('fires onEffortChange with the picked level', async () => {
@@ -366,8 +362,9 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       onEffortChange: vi.fn(),
     });
 
-    await user.click(effortPill());
-    await user.click(await screen.findByRole('option', { name: /^High/ }));
+    await user.click(modelPill());
+    await user.click(await screen.findByRole('button', { name: /^Effort/ }));
+    await user.click(await screen.findByRole('button', { name: 'High' }));
 
     expect(props.onEffortChange).toHaveBeenCalledWith('high');
   });
@@ -381,7 +378,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       onEffortChange: vi.fn(),
     });
     expect(props.onEffortChange).toHaveBeenCalledWith('');
-    expect(effortPill()).toHaveTextContent('Medium effort');
+    expect(modelPill()).toHaveTextContent('· Medium');
   });
 
   it('keeps a pick until the catalog has loaded', () => {
@@ -393,7 +390,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       onEffortChange: vi.fn(),
     });
     expect(props.onEffortChange).not.toHaveBeenCalled();
-    expect(queryEffortPill()).toBeNull();
+    expect(modelPill()).not.toHaveTextContent('·');
   });
 
   it('keeps a pick when the catalog has no entry for the model', () => {
@@ -420,7 +417,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
     expect(props.onEffortChange).not.toHaveBeenCalled();
   });
 
-  it('renders no effort pill when no provider is connected', () => {
+  it('shows no effort when no provider is connected', () => {
     renderComposer({
       models: [],
       modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS },
@@ -429,7 +426,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       onOpenSettings: vi.fn(),
     });
     expect(screen.queryByRole('combobox', { name: 'Choose model' })).toBeNull();
-    expect(queryEffortPill()).toBeNull();
+    expect(screen.queryByText(/Medium/)).toBeNull();
   });
 
   it('is fixed with the model under modelReadOnly', () => {
@@ -441,7 +438,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
       modelReadOnly: true,
     });
     expect(screen.queryByRole('combobox', { name: 'Choose model' })).toBeNull();
-    expect(queryEffortPill()).toBeNull();
+    expect(screen.queryByText(/Medium/)).toBeNull();
   });
 });
 
@@ -1250,7 +1247,7 @@ describe('a keyboard send while the previous send is still settling', () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps Stop available and sends once from the touch button during a turn', async () => {
+  it('offers Send beside Stop during a turn and sends once', async () => {
     coarsePointer(true);
     const user = userEvent.setup();
     const { onSend, settle } = pendingSend();
@@ -1270,6 +1267,20 @@ describe('a keyboard send while the previous send is still settling', () => {
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     await user.click(document.querySelector('.send-btn.stop'));
     expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Send beside Stop with a mouse, only while there is a draft', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    const onStop = vi.fn();
+    renderComposer({ onSend, streaming: true, onStop, draftKey: 'mouse-send' });
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    await user.type(screen.getByRole('textbox'), 'follow up');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onSend).toHaveBeenCalledWith('follow up');
+    expect(onStop).not.toHaveBeenCalled();
+    await settle();
   });
 
   it('preserves a replacement draft typed while the first send settles', async () => {

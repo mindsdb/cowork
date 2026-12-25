@@ -198,7 +198,8 @@ describe('Task and project connector detours', () => {
       await user.click(screen.getByRole('combobox', { name: 'Code Project' }));
       await user.click(screen.getByRole('option', { name: /New project/ }));
     } else {
-      await user.click(screen.getByRole('button', { name: 'Edit Existing project' }));
+      await user.click(screen.getByRole('combobox', { name: 'Code Project' }));
+      await user.click(await screen.findByRole('option', { name: 'Edit Existing project' }));
     }
     fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Unsaved project edit' } });
     await user.click(screen.getByRole('button', { name: /^(Clone a repository|Add repository)/ }));
@@ -225,7 +226,8 @@ describe('Task and project connector detours', () => {
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['brief'], 'brief.md')] } });
     await user.click(screen.getByRole('combobox', { name: 'Coding permissions' }));
     await user.click(screen.getByRole('option', { name: 'Full access' }));
-    await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
+    await user.click(screen.getByRole('button', { name: 'Add to prompt' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add issue or PR' }));
     await user.click(screen.getByRole('button', { name: 'Open Connectors' }));
 
     expect(screen.queryByRole('textbox', { name: 'Coding task' })).toBeNull();
@@ -315,7 +317,8 @@ describe('Task and project connector detours', () => {
     render(<App />);
     const prompt = await screen.findByRole('textbox', { name: 'Coding task' });
     fireEvent.change(prompt, { target: { value: 'Old draft' } });
-    await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
+    await user.click(screen.getByRole('button', { name: 'Add to prompt' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add issue or PR' }));
     await user.click(screen.getByRole('button', { name: 'Open Connectors' }));
     await user.click(screen.getByRole('button', { name: 'Navigate to projects' }));
     expect(prompt).not.toBeInTheDocument();

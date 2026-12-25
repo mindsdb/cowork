@@ -11,13 +11,14 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
 import { planSummary } from '../lib/planSummary';
 import Ico from '../components/Icons';
+import { createPortal } from 'react-dom';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
 import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
@@ -34,7 +35,7 @@ import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
 import { ChatHeaderPlacement, MobileChatHeaderTarget } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
-import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
+import { Badge, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
@@ -66,6 +67,9 @@ import ConnectorDraftCard from '../components/ConnectorDraftCard';
 import AskUserCard from '../components/AskUserCard';
 import HandOverCard from '../components/HandOverCard';
 import ChatCardShell, { cardActions } from '../components/ChatCardShell';
+import LipFrame, { QueueFrame, QueueItem } from '../components/LipFrame';
+import NoticeText from '../components/NoticeText';
+import ResultCard from '../components/ResultCard';
 import { DataVaultFormPanel } from '../components/datavault/DataVaultFormPanel';
 import { getForm as getDataVaultForm, setForm as setDataVaultForm, subscribe as subscribeDataVaultForm, clearForm as clearDataVaultForm } from '../components/datavault/formStore';
 import { FormErrorBoundary } from '../components/datavault/FormErrorBoundary';
@@ -1315,7 +1319,6 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const openInAppAction = !deleted && !orgMode && hasBridge && canPreviewDoc && openTarget === 'preview'
     ? { label: t('chatView.artifactCard.open'), onClick: openInDefaultApp, tooltip: t('chatView.artifactCard.openInDefaultApp') }
     : null;
-  const secondaryAction = sharedLinkAction || downloadAction || openInAppAction;
   /*
    * Share offers the viewer's own Share dialog, so it follows the viewer's rule
    * for showing it: a page or document the person may edit, and not a full-stack
@@ -1423,66 +1426,19 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       </div>
     );
   }
-  /*
-   * Whole-card click → preview. The inner buttons (the primary action,
-   * Title) all stopPropagation so their own handlers run instead of
-   * bubbling up to this. Disabled paths fall through to a status toast
-   * instead of opening, mirroring the prior button behaviour. Cursor +
-   * hover lift mark the entire surface as interactive at a glance.
-   */
+  const [action, ...more] = [openAction, shareAction, sharedLinkAction, downloadAction, openInAppAction].filter(Boolean);
   return (
-    <>
-      {/* Outside the Card on purpose: Card renders role="button", and ARIA
-          treats a button's non-focusable descendants as presentational, so a
-          region nested inside it can be left out of the accessibility tree.
-          It mounts empty because `status` starts null, which is what lets
-          aria-live see a content CHANGE when an action fills it. */}
-      <div className="sr-only" role="status" aria-live="polite">{status?.text ?? ''}</div>
-    {/* Inline, the card is a group, not a button: a live page cannot sit
-        inside a role="button" (its content would leave the accessibility
-        tree), and its clicks belong to the page. The title and Preview still
-        open the viewer. */}
-    <Card
-      as="div"
-      interactive={canActivate && !framed}
-      flat
-      padding="none"
-      onActivate={canActivate && !framed ? handleOpen : undefined}
-      role={framed ? 'group' : undefined}
-      aria-label={deleted
-        ? t('chatView.artifactCard.deletedAriaLabel', { title: artifact.title })
-        : framed
-          ? artifact.title
-          : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-      className={cn('railed chat-artifact-card', framed && 'is-inline')}
-      data-active={active || undefined}
-      data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
-      data-testid={superseded ? 'artifact-inline-superseded' : undefined}
-    >
-      <div
-        className={cn(
-          'chat-artifact-card__tile grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-accent-bg text-accent',
-          deleted && 'opacity-70',
-        )}
-      >
-        {thumbSrc ? (
-          <img src={thumbSrc} alt={artifact.title || t('chatView.artifactCard.thumbnailAlt')} className="block size-full object-cover" />
-        ) : (
-          isImage ? Ico.image(16) : (artifact.icon === 'doc' ? Ico.doc(16) : Ico.sparkle(16))
-        )}
-      </div>
-      <div className="chat-artifact-card__text flex min-w-0 flex-col gap-0.5">
-        {/* The title is a keyboard stop of its own: it opens what the card
-            opens, and carries the reason in `title` when there is nowhere to
-            go. Preflight is off, so the native button chrome is reset here. */}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); if (canActivate) openArtifact(liveInline ? liveInlineViewRef.current : null); }}
-          disabled={!canActivate}
-          title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-          className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
-        >{artifact.title}</button>
-        <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
+    <ResultCard
+      tile={thumbSrc ? (
+        <img src={thumbSrc} alt={artifact.title || t('chatView.artifactCard.thumbnailAlt')} className="block size-full object-cover" />
+      ) : isImage ? Ico.image(16) : artifact.icon === 'doc' ? Ico.doc(16) : Ico.sparkle(16)}
+      title={artifact.title}
+      onOpen={canActivate ? handleOpen : null}
+      // A live frame opens the viewer on the place its page is at.
+      onOpenTitle={() => openArtifact(liveInline ? liveInlineViewRef.current : null)}
+      openHint={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
+      meta={(
+        <>
           {superseded ? (
             <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
               <button
@@ -1494,86 +1450,38 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           ) : (
             <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : kindText}</span>
           )}
-          {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
-        </span>
-        {/* A disabled button takes no hover, so its reason is said here, in
-            the text column: beside the button it would widen the actions
-            track and squeeze the title to nothing. */}
-        {!deleted && primaryAction && primaryReason && (
-          <span className="font-body text-xs text-ink-4">{primaryReason}</span>
-        )}
-      </div>
-      {/* The card is role="button" with a whole-surface click and Enter/Space
-          handler. Actions, and the overflow menu whose events React bubbles
-          through its portal, must not also open the preview. Only Enter and
-          Space stop here: other keys (Cmd+K, Cmd+N, Escape) must still reach
-          the window-level shortcut listeners. */}
-      <div
-        className="chat-artifact-card__actions"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-      >
-        {shareAction ? (
-          /* Preview stays the filled action, with Share a full outlined
-             button after it: ActionBar would put its secondary before the
-             primary, in the quiet style. */
-          <div className="flex min-w-0 flex-wrap items-center justify-start gap-1.5">
-            {openAction && (
-              <Tooltip content={openAction.tooltip} side="top">
-                <Button size="sm" variant="primary" disabled={openAction.disabled} onClick={openAction.onClick}>
-                  {openAction.label}
-                </Button>
-              </Tooltip>
+          {deleted
+            ? <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>
+            : previewText && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0 truncate" title={previewText}>{previewText}</span>
+              </>
             )}
-            <Tooltip content={shareAction.tooltip} side="top">
-              <Button size="sm" variant="default" onClick={shareAction.onClick}>{shareAction.label}</Button>
-            </Tooltip>
-          </div>
-        ) : (
-          <ActionBar size="sm" align="start" className="flex-wrap" primary={openAction} />
-        )}
-      </div>
-      {framed && (
-        <div className="chat-artifact-card__frame">
-          <ArtifactInlinePreview
-            artifact={artifact}
-            title={artifact.title || ''}
-            revisionId={versionRevisionId || undefined}
-            onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
-            onView={liveInline ? (view) => { liveInlineViewRef.current = view; } : null}
-          />
-        </div>
+        </>
       )}
-      {/* The footer is the artifact's location bar: the path at rest, and the
-          result of an action for the moment it is on screen. One or the
-          other, so a long message never crushes the path beside it. */}
-      {status ? (
-        <span
-          className={cn('card__rail chat-artifact-card__status text-xs', status.kind === 'error' ? 'text-danger' : 'text-accent')}
-        >
-          {status.text}
-        </span>
-      ) : (
-        <span className="card__rail chat-artifact-card__loc text-xs text-ink-3" title={previewText}>
-          {Ico.folder(12)}
-          <span className="min-w-0 truncate">{previewText}</span>
-        </span>
+      status={status}
+      note={!deleted && primaryAction && primaryReason}
+      action={action}
+      more={more.map(({ label, onClick, disabled }) => ({ label, onClick, disabled }))}
+      frame={framed && (
+        <ArtifactInlinePreview
+          artifact={artifact}
+          title={artifact.title || ''}
+          revisionId={versionRevisionId || undefined}
+          onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
+          onView={liveInline ? (view) => { liveInlineViewRef.current = view; } : null}
+        />
       )}
-      {secondaryAction && (
-        <div
-          className="card__rail chat-artifact-card__tools"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-        >
-          <ActionBar
-            size="xs"
-            secondary={secondaryAction}
-            overflow={[sharedLinkAction && downloadAction]}
-          />
-        </div>
-      )}
-    </Card>
-    </>
+      aria-label={deleted
+        ? t('chatView.artifactCard.deletedAriaLabel', { title: artifact.title })
+        : framed
+          ? artifact.title
+          : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
+      data-active={active || undefined}
+      data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
+      data-testid={superseded ? 'artifact-inline-superseded' : undefined}
+    />
   );
 }
 
@@ -1614,16 +1522,37 @@ async function waitForServerReady(timeoutMs = 8000) {
 // gateway sees is invalid (revoked / rotated / never provisioned / org drift),
 // so chat calls 401.
 //
-// ── ActionCard: the shared shell for inline "actionable error" cards ───────
-// One chrome for the reconnect / token-limit / model-403 / provider-required
-// cards (ENG-650), drawn by ChatCardShell. Callers own copy, button wiring and
-// the `kind` named in the card's top row (Billing, Model, …); the shell owns
-// layout and the action hierarchy (`cardActions`: the button marked `primary`
-// is the filled action, the next is the quiet secondary, any further ones go
-// behind "…").
-// buttons: [{ label, onClick, primary, disabled, busy }]. An empty list hides
-// the row (e.g. reconnect's "done" state). `state` and `receipt` are the
-// shell's state vocabulary; any other prop (a role) lands on the shell.
+// ── ActionCard: what a turn that stopped says, and its ways on ─────────────
+// Callers own copy and buttons ([{ label, onClick, primary, disabled, busy }],
+// ranked by `cardActions`); any other prop (a role) lands on the row.
+//
+// A one-off failure is a row in the transcript. A stop on a condition that
+// holds for the next message too (CONDITION_CODES: no funds, a model that
+// can't run, a wait) leaves a line there, and its card moves to the composer
+// lip while it is the task's open one. `resolved` takes it off the lip: the
+// condition no longer holds. One `aboutModel` also ends when the person picks
+// another model. A compare pane has no composer, so no context,
+// and shows the row.
+const ConditionContext = createContext(null);
+const PAST_CONDITION = { open: false };
+
+const CONDITION_CODES = new Set([
+  'token_limit', 'included_allowance_exhausted', 'window_allowance_exhausted', 'free_serving_paused',
+  'budget_exceeded', 'provider_auth',
+  'model_access_denied', 'model_disabled', 'model_restricted', 'zdr_restricted', 'model_not_in_tier',
+  'model_not_found', 'unknown_model', 'rate_limited', 'server_busy', 'cowork_unavailable',
+]);
+
+function isConditionStop(m) {
+  return m.role === 'provider_required' || (m.role === 'error' && CONDITION_CODES.has(m.code));
+}
+
+/** Whether a time the gate sent has gone by; no usable time has not. */
+function isPast(at) {
+  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+  return ms <= Date.now();
+}
+
 // Beside a lost connection's error while the app tries to reach the turn
 // again; the error goes away once it does.
 /** Whole seconds until `at` (ms since the epoch), never below 0. */
@@ -1659,12 +1588,42 @@ function Reconnecting({ at = null }) {
   );
 }
 
-function ActionCard({ time, agentLabel, kind, title, body, buttons = [], deleting = false, ...shell }) {
+function ActionCard({
+  time, agentLabel, title, body, buttons = [], deleting = false, tone = 'danger', resolved = false, aboutModel = false, ...shell
+}) {
+  const { t } = useTranslation('chat');
+  const condition = useContext(ConditionContext);
+  const onLip = !!condition?.open && !resolved && !(aboutModel && condition.modelSwitched);
+  const setOnLip = condition?.setOnLip;
+  useEffect(() => {
+    if (!onLip) return undefined;
+    setOnLip(true);
+    return () => setOnLip(false);
+  }, [onLip, setOnLip]);
   return (
     <AnswerTurn state="done" time={time} showActions={false} agentLabel={agentLabel} deleting={deleting}>
-      <ChatCardShell kind={kind} title={title} actions={cardActions(buttons)} {...shell}>
-        {body}
-      </ChatCardShell>
+      {condition ? (
+        <p className="m-0 flex items-start gap-2 font-body text-sm text-ink-3">
+          <Icon of={CircleAlert} size={14} className="mt-[3px] shrink-0 text-ink-4" />
+          <span>{onLip ? t('chatView.cards.stoppedHere') : <NoticeText title={title}>{body}</NoticeText>}</span>
+        </p>
+      ) : (
+        <ChatCardShell title={title} actions={cardActions(buttons)} {...shell}>
+          {body}
+        </ChatCardShell>
+      )}
+      {onLip && condition.slot && createPortal(
+        <LipFrame
+          tone={tone}
+          icon={tone === 'warning' ? 'clock' : tone === 'neutral' ? 'refresh' : 'warning'}
+          title={title}
+          body={body}
+          actions={cardActions(buttons)}
+          more={condition.more}
+          onShowMore={condition.onShowMore}
+        />,
+        condition.slot,
+      )}
     </AnswerTurn>
   );
 }
@@ -1676,7 +1635,6 @@ function ProviderLimitCard({ time, agentLabel, deleting }) {
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t('chatView.kinds.provider')}
       title={t('chatView.cards.taskStopped')}
       body={t('chatView.cards.providerLimitBody')}
     />
@@ -1738,12 +1696,10 @@ export function AllowanceExhaustedCard({
      time. The read also says when the org has no grant to refill at all. */
   return (
     <ActionCard
+      resolved={isPast(resetAt)}
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      // The gate only issues this code when the org has no
-      // balance to fall onto, so the turn ended.
-      kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
       title={t('chatView.cards.taskStopped')}
       // Asked to get an admin to add funds but free to set up auto top up: said so beside its button.
       body={offersBilling() && asksAdmin && mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') && !usage?.autoTopUp?.enabled
@@ -1790,10 +1746,10 @@ function PlanBoughtCard({ time, agentLabel, tier, onTryAgain, deleting }) {
   const { t } = useTranslation('chat');
   return (
     <ActionCard
+      tone="neutral"
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t('chatView.kinds.billing')}
       title={t('chatView.cards.taskStopped')}
       body={t('chatView.cards.planNowActive', { tier })}
       buttons={onTryAgain ? [{ label: t('chatView.cards.tryAgain'), onClick: onTryAgain, primary: true }] : []}
@@ -1839,10 +1795,10 @@ export function WindowAllowanceExhaustedCard({
     const ownerAsk = asksOwner ? 'Member' : '';
     return (
       <ActionCard
+        resolved={isPast(resetAt)}
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
-        kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.windowUsedUpBalanceOffTitle', { window: windowKey })}
         body={until
           ? t(`chatView.cards.windowPausedUntilBalanceOff${funds}${ownerAsk}`, { time: until })
@@ -1857,10 +1813,10 @@ export function WindowAllowanceExhaustedCard({
   }
   return (
     <ActionCard
+      resolved={isPast(resetAt)}
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
       title={t('chatView.cards.windowUsedUpTitle')}
       body={body}
       buttons={billingActions([
@@ -1961,7 +1917,7 @@ export function BalanceEmptyCard({
   const room = airRoom(usage);
   if (!offersBilling()) {
     return <ActionCard time={time} agentLabel={agentLabel} deleting={deleting}
-      kind={t('chatView.kinds.usage')} title={t('chatView.cards.taskStopped')}
+      title={t('chatView.cards.taskStopped')}
       body={free.status === 'spent' ? allowanceStopCopy({ usage }) : t('chatView.cards.providerLimitBody')}
       buttons={room ? switchToAirButtons(onSwitchToAir) : []} />;
   }
@@ -2006,12 +1962,12 @@ export function BalanceEmptyCard({
   if (plan) body = `${body} ${t('chatView.cards.planOffer', { tier: offerTier })}`;
   return (
     <ActionCard
+      resolved={walletPaysNow && onMindsHub}
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
       // A billing failure ends the turn; there is no resume,
       // so this is "stopped", never "paused".
-      kind={t('chatView.kinds.billing')}
       title={t('chatView.cards.taskStopped')}
       body={body}
       buttons={buttons}
@@ -2040,10 +1996,10 @@ export function FreeServingPausedCard({
   if (!PLATFORM_UI) {
     return (
       <ActionCard
+        resolved={isPast(resetAt)}
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
-        kind={t('chatView.kinds.provider')}
         title={t('chatView.cards.providerUnavailableTitle')}
         body={t('chatView.cards.providerPausedBody')}
       />
@@ -2053,10 +2009,10 @@ export function FreeServingPausedCard({
      says the same thing about the same fuse. */
   return (
     <ActionCard
+      resolved={isPast(resetAt)}
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t('chatView.kinds.usage')}
       title={t('chatView.cards.freeAirPausedTitle')}
       body={freeServingPausedCopy(resetAt, hubUsage?.usage)}
       buttons={billingActions(asksAdmin ? [] : [
@@ -2092,7 +2048,7 @@ export function BudgetExceededCard({
   const budgetsUrl = useBudgetsUrl({ fromDenial: true });
   if (!offersBilling()) {
     return <ActionCard time={time} agentLabel={agentLabel} deleting={deleting}
-      kind={t('chatView.kinds.usage')} title={t('chatView.cards.taskStopped')}
+      title={t('chatView.cards.taskStopped')}
       body={t('chatView.cards.providerLimitBody')}
       buttons={airRoom(usage) ? switchToAirButtons(onSwitchToAir) : []} />;
   }
@@ -2102,7 +2058,6 @@ export function BudgetExceededCard({
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
-        kind={t('chatView.kinds.provider')}
         title={t('chatView.cards.taskStopped')}
         body={t('chatView.cards.adminSpendingLimitBody')}
       />
@@ -2114,7 +2069,6 @@ export function BudgetExceededCard({
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t('chatView.kinds.billing')}
       title={t('chatView.cards.budgetUsedUpTitle', { scope: budgetScopeOf(budgetScope), period: budgetPeriodOf(budgetPeriod) })}
       body={budgetExceededCopy({ usage, budgetScope, budgetModelLabel })}
       buttons={[
@@ -2142,7 +2096,6 @@ export function ConnectProviderCard({ time, onOpenSettings, deleting = false }) 
     <ActionCard
       deleting={deleting}
       time={time}
-      kind={t('chatView.kinds.connection')}
       title={PLATFORM_UI ? t('chatView.cards.connectProviderTitle') : t('chatView.cards.providerSetupRequiredTitle')}
       body={PLATFORM_UI
         ? t(billingCopyKey('chatView.cards.connectProviderBody'))
@@ -2194,7 +2147,6 @@ function UsageAlertCard({
       <ActionCard
         time={time}
         agentLabel={agentLabel}
-        kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.autoTopUpFailedTitle')}
         // Someone who may buy credits but not change the card is told only about Add funds.
         body={t(billingAccessOf(cardUsage)?.topUp && !billingAccessOf(cardUsage)?.managePaymentMethods
@@ -2269,15 +2221,14 @@ function UsageAlertCard({
 // from a broken card (ENG-1537 review).
 const MAX_RETRY_GATE_MS = 10 * 60 * 1000;
 
-/* `kind` and `title` default to the rate limit's. A busy server (`server_busy`)
+/* `title` defaults to the rate limit's. A busy server (`server_busy`)
    passes its own: the same wait-then-retry gate, but a cause the user's own
    requests didn't create. */
 function RateLimitedCard({
   time, agentLabel, body, retryAt, onRetry, deleting = false,
-  kind: kindProp, title: titleProp,
+  title: titleProp,
 }) {
   const { t } = useTranslation('chat');
-  const kind = kindProp ?? t('chatView.kinds.rateLimit');
   const title = titleProp ?? t('chatView.cards.rateLimitedTitle');
   const readyAt = useMemo(() => {
     // The server sends an ABSOLUTE, offset-bearing instant. Deliberately not
@@ -2325,10 +2276,10 @@ function RateLimitedCard({
     <>
       <div className="sr-only" role="alert">{announcement}</div>
       <ActionCard
+        tone="warning"
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
-        kind={kind}
         title={title}
         body={body}
         buttons={buttons}
@@ -2414,10 +2365,10 @@ function ReconnectCard({ time, agentLabel, onOpenSettings, reconnectable, provid
 
   return (
     <ActionCard
+      tone={done ? 'neutral' : 'danger'}
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t('chatView.kinds.connection')}
       title={title}
       body={body}
       buttons={!PLATFORM_UI || done ? [] : [
@@ -2489,10 +2440,10 @@ export function ModelUnavailableCard({
     const zdr = code === 'zdr_restricted';
     return (
       <ActionCard
+        aboutModel
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
-        kind={t('chatView.kinds.model')}
         title={zdr
           ? t('chatView.model.zdrRestrictedTitle', { model: label })
           : code === 'model_restricted' ? t('chatView.model.restrictedTitle', { model: label }) : t('chatView.model.unavailableTitle', { model: label })}
@@ -2523,10 +2474,10 @@ export function ModelUnavailableCard({
     const ownerAsk = balanceOff && asksOwnerForPlan(hubUsageForCard) ? 'Member' : '';
     return (
       <ActionCard
+        aboutModel
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
-        kind={t('chatView.kinds.model')}
         title={billing
           ? t('chatView.model.notInTierTitle', { model: label })
           : t('chatView.model.unavailableTitle', { model: label })}
@@ -2581,10 +2532,10 @@ export function ModelUnavailableCard({
   // which under pay as you go misdescribes an empty wallet.
   return (
     <ActionCard
+      aboutModel
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t('chatView.kinds.model')}
       title={title}
       body={denied
         ? t(offersBilling() ? billingCopyKey('chatView.model.needsCreditsBody', { asksAdmin }) : 'chatView.model.askOperatorBody')
@@ -2638,7 +2589,6 @@ function ProviderOverloadedCard({
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
-      kind={t('chatView.kinds.provider')}
       title={t('chatView.overloaded.title', { who })}
       body={body}
       buttons={providerOverloadedButtons({ reconnectable: onManaged, onRetry, onOpenSettings })}
@@ -2867,6 +2817,7 @@ export default function ChatView({
   pane = false,
 }) {
   const { t } = useTranslation('chat');
+  const { t: tCode } = useTranslation('code');
   const scrollRef = useRef(null);
   const { isNarrow, paneFloats, isMobile } = useBreakpoint();
   // Wide: inline grid column. Narrow: fixed overlay from the right.
@@ -3075,6 +3026,90 @@ export default function ChatView({
   const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
   // The model the next send in this task uses, which the Air switch would change.
   const taskModelId = typeof model === 'string' ? model : model?.id ?? null;
+
+  // The composer lip shows one thing at a time: what stops the next message,
+  // then the queue. The stop is the last message, a condition with nothing
+  // sent after it; its card draws itself into `lipSlot` (ActionCard).
+  const lastIndex = visibleMessages.length - 1;
+  const openStop = !pane && !isStreaming && lastIndex >= 0 && isConditionStop(visibleMessages[lastIndex]) ? lastIndex : -1;
+  const [lipSlot, setLipSlot] = useState(null);
+  const [stopOnLip, setStopOnLip] = useState(false);
+  const [queueFirst, setQueueFirst] = useState(false);
+  const lipHasBoth = stopOnLip && shownQueue.length > 0;
+  const showsQueue = shownQueue.length > 0 && (!stopOnLip || queueFirst);
+  const swapLip = useCallback(() => setQueueFirst((v) => !v), []);
+  // The model the stop was about, to tell when the person picked another.
+  const stopKey = openStop < 0 ? null : `${task.id}:${openStop}`;
+  const [stopModel, setStopModel] = useState({ key: null, id: null });
+  if (stopModel.key !== stopKey || (stopKey && !stopModel.id && taskModelId)) setStopModel({ key: stopKey, id: taskModelId });
+  const modelSwitched = !!stopModel.id && !!taskModelId && stopModel.id !== taskModelId;
+  const openCondition = useMemo(() => ({
+    open: true, slot: lipSlot, setOnLip: setStopOnLip, more: lipHasBoth ? 1 : 0, onShowMore: swapLip, modelSwitched,
+  }), [lipSlot, lipHasBoth, swapLip, modelSwitched]);
+  const offersAddToTask = (q) => onAddQueuedToTask && isStreaming && !q.paused && !q.addonPending
+    && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q);
+  const lip = pane ? null : (
+    <>
+      <div ref={setLipSlot} hidden={showsQueue} />
+      {showsQueue && (
+        <QueueFrame
+          label={t('chatView.queue.status', { count: shownQueue.length, agent: agentLabel || 'Anton' })}
+          more={lipHasBoth ? 1 : 0}
+          onShowMore={swapLip}
+        >
+          {shownQueue.map((q) => {
+            // Why it waits rather than joining the running task, or that nobody
+            // could say whether it joined: it waits for the person then,
+            // instead of running a second time (ENG-4194).
+            const why = q.unconfirmed ? null : queuedReasonKey(q.queuedReason);
+            const reason = q.unconfirmed ? t('chatView.addon.unconfirmed') : why ? t(`chatView.addon.queued.${why}`) : null;
+            return (
+              <QueueItem
+                key={q.id}
+                // The full text on hover, unless the row has a reason to show
+                // there: two tooltips at once overlap (ENG-4194).
+                title={reason ? undefined : q.text}
+                data-testid="queued-chip"
+                data-paused={q.paused || undefined}
+                aria-busy={q.addonPending || undefined}
+                text={reason ? (
+                  <Tooltip content={reason}>
+                    <span data-testid={q.unconfirmed ? 'queued-unconfirmed' : 'queued-reason'} data-reason={why || undefined}>{q.text}</span>
+                  </Tooltip>
+                ) : q.text}
+                note={tCode('promptQueue.queued', { count: (q.attachments || []).length })}
+                actions={(
+                  <>
+                    {q.unconfirmed && onResendQueued && (
+                      <Button size="xs" variant="subtle" onClick={() => onResendQueued(q.id)}>{t('chatView.addon.sendAgain')}</Button>
+                    )}
+                    {q.addonPending && (
+                      <span role="status" className="px-1 text-sm text-ink-3" aria-label={t('chatView.addon.addingToTask')}>…</span>
+                    )}
+                    {/* The person's own override of the queue, like Code Mode's
+                        Steer: only while this task's turn is running, and text
+                        only; files always wait. */}
+                    {offersAddToTask(q) && (
+                      <Tooltip content={t('chatView.addon.addToTask')}>
+                        <Button icon size="xs" variant="subtle" aria-label={t('chatView.addon.addToTask')} onClick={() => onAddQueuedToTask(q.id)}>
+                          {Ico.arrowUpLeft(12)}
+                        </Button>
+                      </Tooltip>
+                    )}
+                    <Tooltip content={t('chatView.queue.remove')}>
+                      <Button icon size="xs" variant="subtle" aria-label={t('chatView.queue.remove')} onClick={() => onRemoveFromQueue?.(q.id)}>
+                        {Ico.close(12)}
+                      </Button>
+                    </Tooltip>
+                  </>
+                )}
+              />
+            );
+          })}
+        </QueueFrame>
+      )}
+    </>
+  );
   // Usage alerts sit at the turn they happened in (lib/usageNoticePlacement).
   // Computed out here because the last bucket renders below the streaming turn,
   // a sibling of these rows. Keyed by identity: a positional key would collide.
@@ -4156,7 +4191,7 @@ export default function ChatView({
               // the toolbar on the user message. When streaming, nothing
               // needs isLast since the streaming turn has no actions yet.
               const lastTurnIdx = streamingMsg ? -1 : lastVisibleTurnIdx(visibleMessages);
-              const turns = visibleMessages.map((m, i) => {
+              const rows = visibleMessages.map((m, i) => {
               if (m.role === 'user') {
                 // An old quick-edit request: the card after it shows it.
                 if (quickEditPlan.hidden.has(i)) return null;
@@ -4418,11 +4453,11 @@ export default function ChatView({
                   const badModel = typeof m.failedModel === 'string' ? m.failedModel.trim() : '';
                   return (
                     <ActionCard
+                      aboutModel
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.model')}
                       title={badModel ? t('chatView.errors.modelNotFoundNamedTitle', { model: badModel }) : t('chatView.errors.modelNotFoundTitle')}
                       body={!PLATFORM_UI
                         ? t('chatView.errors.modelNotFoundOperatorBody')
@@ -4453,7 +4488,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.attachment')}
                       title={t('chatView.errors.imageFormatTitle')}
                       body={t('chatView.errors.imageFormatBody')}
                     />
@@ -4475,7 +4509,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.conversation')}
                       title={t('chatView.errors.contentRecoveryTitle')}
                       body={t('chatView.errors.contentRecoveryBody')}
                       buttons={resend && sendAgain
@@ -4507,7 +4540,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.attachment')}
                       title={t('chatView.errors.contentTooLargeTitle')}
                       body={m.content}
                     />
@@ -4524,7 +4556,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={PLATFORM_UI ? t('chatView.kinds.billing') : t('chatView.kinds.provider')}
                       title={PLATFORM_UI ? t('chatView.errors.billingUnavailableTitle') : t('chatView.cards.providerUnavailableTitle')}
                       body={PLATFORM_UI
                         ? t('chatView.errors.billingUnavailableBody')
@@ -4551,7 +4582,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.agent')}
                       title={t('chatView.errors.workerUnresponsiveTitle')}
                       body={t('chatView.errors.workerUnresponsiveBody')}
                       buttons={resend && sendAgain
@@ -4572,7 +4602,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.agent')}
                       title={t('chatView.errors.modelTimeoutTitle')}
                       body={PLATFORM_UI
                         ? t('chatView.errors.modelTimeoutBody')
@@ -4599,7 +4628,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.agent')}
                       title={t('chatView.errors.turnLostTitle')}
                       body={t('chatView.errors.turnLostBody')}
                       buttons={resend && sendAgain
@@ -4624,7 +4652,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.agent')}
                       title={t('chatView.errors.stalledTitle')}
                       body={<>
                         {t('chatView.errors.stalledBody', { product: productName('Cowork') })}
@@ -4705,7 +4732,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.server')}
                       title={t('chatView.errors.serverBusyTitle')}
                       body={m.content}
                       retryAt={m.retryAt}
@@ -4726,7 +4752,6 @@ export default function ChatView({
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
-                      kind={t('chatView.kinds.server')}
                       title={t('chatView.errors.coworkUnavailableTitle')}
                       body={m.content}
                       retryAt={m.retryAt}
@@ -4763,11 +4788,10 @@ export default function ChatView({
                     time={formatMetaTime(m.createdAt)}
                     agentLabel={agentLabel}
                     role="alert"
-                    state="failed"
-                    kind={t('chatView.kinds.error')}
+                    failed
                     title={t('chatView.errors.genericTitle')}
                     body={<>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</>}
-                    receipt={m.requestId ? (
+                    footer={m.requestId ? (
                       <span className="flex items-center gap-2 flex-wrap">
                         <span>{t('chatView.errors.reference', { id: m.requestId })}</span>
                         <CopyDiagnosticsButton requestId={m.requestId} code={m.code} health={health} />
@@ -4948,19 +4972,24 @@ export default function ChatView({
                   {shownStopReason(m.incompleteReason) && (
                     // role="note": a saved answer's notice must not be announced again on every reload.
                     // A Stop is the person's own choice, so it reads as a plain note, not a warning.
-                    <Alert
-                      variant={m.incompleteReason === 'user_stopped' ? 'info' : 'warning'}
-                      role="note"
-                      icon={m.incompleteReason === 'user_stopped' ? undefined : Ico.warning(16)}
-                      className="mt-2"
-                      data-testid="incomplete-reason"
-                    >
-                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason])}
-                    </Alert>
+                    m.incompleteReason === 'user_stopped' ? (
+                      <p role="note" data-testid="incomplete-reason" className="m-0 mt-2 font-body text-sm text-ink-3">
+                        {t(INCOMPLETE_REASON_KEYS[m.incompleteReason])}
+                      </p>
+                    ) : (
+                      <ChatCardShell role="note" className="mt-2" data-testid="incomplete-reason">
+                        {t(INCOMPLETE_REASON_KEYS[m.incompleteReason])}
+                      </ChatCardShell>
+                    )
                   )}
                 </AnswerTurn>
               );
               });
+              const turns = pane ? rows : rows.map((row, i) => (row && isConditionStop(visibleMessages[i]) ? (
+                <ConditionContext.Provider key={messageKey(visibleMessages[i], i)} value={i === openStop ? openCondition : PAST_CONDITION}>
+                  {row}
+                </ConditionContext.Provider>
+              ) : row));
               // The trailing bucket renders after the streaming turn below, so
               // a live turn's notice cannot split the question from its reply.
               const rendered = [];
@@ -5052,83 +5081,6 @@ export default function ChatView({
             dark band over the gravity field, while a mask fades the content
             itself and holds over any backdrop. */}
         {!pane && (<div ref={dockRef} className="chat-floating-composer absolute inset-x-[var(--chat-gutter)] bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
-          {/* Queued-messages strip — pills with each waiting prompt
-              + a × to drop it. The pills cross-fade in/out so the
-              transition between queue states reads as deliberate. */}
-          {shownQueue.length > 0 && (
-            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
-              <div className="section-label text-accent flex items-center gap-1.5">
-                <span className="pulse-dot w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" />
-                {t('chatView.queue.status', { count: shownQueue.length, agent: agentLabel || 'Anton' })}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {shownQueue.map((q) => (
-                  <span
-                    key={q.id}
-                    // The full text on hover, unless the chip has a reason to
-                    // show there: two tooltips at once overlap (ENG-4194).
-                    title={queuedReasonKey(q.queuedReason) || q.unconfirmed ? undefined : q.text}
-                    data-testid="queued-chip"
-                    data-paused={q.paused || undefined}
-                    aria-busy={q.addonPending || undefined}
-                    className={`inline-flex items-center gap-1.5 max-w-full pt-1 pr-1 pb-1 pl-3 rounded-full bg-surface border border-solid border-line font-body text-sm text-ink-2 transition-[background,border-color,opacity] duration-hover ease-[ease]${q.addonPending ? ' opacity-70' : ''}`}
-                  >
-                    {(() => {
-                      const text = <span className="max-w-[360px] overflow-hidden text-ellipsis whitespace-nowrap">{q.text}</span>;
-                      // Nobody could say whether it joined the task: it waits
-                      // for the person instead of running a second time.
-                      if (q.unconfirmed) {
-                        return (
-                          <Tooltip content={t('chatView.addon.unconfirmed')}>
-                            <span className="inline-flex min-w-0" data-testid="queued-unconfirmed">{text}</span>
-                          </Tooltip>
-                        );
-                      }
-                      // Why it waits rather than joining the running task (ENG-4194).
-                      const why = queuedReasonKey(q.queuedReason);
-                      return why ? (
-                        <Tooltip content={t(`chatView.addon.queued.${why}`)}>
-                          <span className="inline-flex min-w-0" data-testid="queued-reason" data-reason={why}>{text}</span>
-                        </Tooltip>
-                      ) : text;
-                    })()}
-                    {/* The person's own override of the queue (ENG-4194), like
-                        the Coding view's Steer: only while this task's turn is
-                        running, and text only — files always wait. */}
-                    {q.unconfirmed && onResendQueued ? (
-                      <Tooltip content={t('chatView.addon.unconfirmed')}>
-                        <button
-                          type="button"
-                          onClick={() => onResendQueued(q.id)}
-                          className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
-                        >{t('chatView.addon.sendAgain')}</button>
-                      </Tooltip>
-                    ) : null}
-                    {q.addonPending ? (
-                      <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
-                    ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
-                      <Tooltip content={t('chatView.addon.addToTask')}>
-                        <button
-                          type="button"
-                          onClick={() => onAddQueuedToTask(q.id)}
-                          aria-label={t('chatView.addon.addToTask')}
-                          className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-transparent border-0 text-ink-4 cursor-pointer flex-shrink-0 hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] hover:text-accent"
-                        >{Ico.arrowUpLeft(12)}</button>
-                      </Tooltip>
-                    ))}
-                    <Tooltip content={t('chatView.queue.remove')}>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveFromQueue?.(q.id)}
-                        aria-label={t('chatView.queue.remove')}
-                        className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-transparent border-0 text-ink-4 cursor-pointer flex-shrink-0 hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-danger"
-                      >{Ico.close(12)}</button>
-                    </Tooltip>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
           <Composer
             onSend={onSend}
             project={project}
@@ -5161,6 +5113,8 @@ export default function ChatView({
             hideMeta
             streaming={isStreaming}
             onStop={stopTurn}
+            lipShown={stopOnLip || showsQueue}
+            lip={lip}
             prefill={composerPrefill}
             onOpenSettings={onOpenSettings}
             codingModelDefault={codingModelDefault}

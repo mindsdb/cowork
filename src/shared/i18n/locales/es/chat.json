@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "Aviso",
-    "question": "Pregunta",
-    "answered": "Respondida",
-    "declined": "Rechazada",
-    "noLongerActive": "Ya no está activa",
-    "connection": "Conexión"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Haz clic para volver a abrir el formulario",
@@ -93,19 +85,6 @@
       "showing": "Abierto",
       "kindOpen": "{kind} · abierto junto al chat"
     },
-    "kinds": {
-      "provider": "Proveedor",
-      "billing": "Facturación",
-      "usage": "Uso",
-      "connection": "Conexión",
-      "model": "Modelo",
-      "rateLimit": "Límite de solicitudes",
-      "attachment": "Adjunto",
-      "conversation": "Conversación",
-      "agent": "Agente",
-      "server": "Servidor",
-      "error": "Error"
-    },
     "cards": {
       "taskStopped": "Tarea detenida",
       "providerLimitBody": "Se alcanzó el límite de uso del proveedor. Contacta a tu administrador antes de iniciar otra tarea.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "En pausa hasta que haya más disponible. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
       "turnOnBalanceUse": "Activar uso del saldo",
       "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mayor en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mayor en lugar de pagar por uso.}}",
-      "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar."
+      "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar.",
+      "stoppedHere": "Se detuvo aquí"
     },
     "usageAlert": {
       "freeLow": "Queda {percent} del cupo gratuito",
@@ -368,7 +348,9 @@
       "connectAppsAndData": "Conectar apps y datos",
       "enableConnector": "Activar {name} para este chat",
       "disableConnector": "Desactivar {name} para este chat",
-      "sharedWithYou": "Compartido contigo"
+      "sharedWithYou": "Compartido contigo",
+      "browserApprovals": "Preguntar antes de actuar en el navegador",
+      "browserApprovalsTitle": "Se aplica a todos tus chats"
     },
     "stop": "Detener generación",
     "send": "Enviar",
@@ -389,15 +371,12 @@
   },
   "askUser": {
     "announcement": "El agente te está haciendo una pregunta",
-    "needsAnswer": "Necesita tu respuesta",
     "hintCustom": "…o escribe tu propia respuesta abajo.",
     "hintSelectOnly": "Elige una opción de arriba; no se aceptará una respuesta escrita. Omite la pregunta para escribir otra cosa.",
     "skip": "Omitir",
-    "skipApprovals": "Omitir aprobaciones en los próximos pasos",
     "send": "Enviar",
     "skipped": "Omitida.",
     "timedOut": "Sin respuesta: se agotó el tiempo.",
-    "answered": "Respuesta:",
     "noLongerActive": "Esta pregunta ya no está activa.",
     "browserStep": {
       "title": "¿Apruebas este paso en el navegador?",
@@ -968,7 +947,6 @@
       "save": "Guardar conector",
       "saveAgain": "Guardar de nuevo",
       "saving": "Guardando…",
-      "done": "Guardado",
       "connect": "Conectar"
     },
     "modal": {
@@ -1055,5 +1033,11 @@
     "tierAct": "En pantalla",
     "tierThink": "Desde la pantalla",
     "tierAgent": "Con {agent}"
+  },
+  "approval": {
+    "deny": "Denegar",
+    "allowOnce": "Permitir una vez",
+    "alwaysAllow": "Permitir siempre",
+    "back": "Atrás"
   }
 }

@@ -974,8 +974,6 @@
     "modelMenuLabel": "모델",
     "modelPlaceholder": "모델 선택",
     "noModels": "사용 가능한 코딩 모델이 없습니다",
-    "effortLabel": "추론 수준",
-    "effortPlaceholder": "수준",
     "starting": "시작하는 중…",
     "startPlanning": "계획 시작",
     "startTask": "작업 시작",
@@ -1161,7 +1159,6 @@
     "searchFailed": "연결된 작업 항목을 검색하지 못했습니다.",
     "linkedAriaLabel": "연결된 작업 항목",
     "remove": "{label} 제거",
-    "addAnother": "이슈 또는 PR 추가",
     "add": "이슈 또는 PR 추가"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "최대"
     },
     "levelEffort": "추론 수준: {level}",
-    "projectDefault": "프로젝트 기본값",
     "modelDefault": "모델 기본값",
     "default": "기본값",
     "defaultEffort": "기본 추론 수준"
@@ -1351,7 +1347,6 @@
     "dropHint": "파일을 놓아 첨부",
     "placeholder": {
       "queueWhileWaiting": "에이전트가 기다리는 동안 후속 지시를 대기열에 추가…",
-      "steer": "현재 작업 방향 수정…",
       "followUp": "이번 턴 이후의 후속 지시 추가…",
       "notStarted": "계속하려면 새 작업을 시작하세요",
       "recoverable": "작업을 다시 연 후 계속할 방법을 알려 주세요…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "현재 턴: {current} · 다음 턴: {next}",
     "permissionsLocked": "현재 턴이 끝난 후 권한을 변경할 수 있습니다",
     "stopAriaLabel": "코딩 에이전트 중지",
-    "stop": "중지",
-    "deliveryAriaLabel": "지시 전달 방식",
-    "queue": "대기열",
-    "steer": "방향 수정",
-    "steerAriaLabel": "현재 턴 방향 수정",
     "queueAriaLabel": "지시를 대기열에 추가",
-    "sendAriaLabel": "후속 지시 보내기",
-    "send": "보내기"
+    "sendAriaLabel": "후속 지시 보내기"
   },
   "promptQueue": {
     "ariaLabel": "대기 중인 지시",
@@ -1403,13 +1392,13 @@
     "hideDetails": "세부 정보 숨기기",
     "showDetails": "세부 정보 보기",
     "details": "세부 정보",
-    "moreOptions": "옵션 더 보기",
     "dismiss": "닫기",
     "viewBudgets": "예산 보기",
     "allowWrites": "편집 허용",
     "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}",
     "viewUsage": "사용량 보기",
-    "turnOnBalanceUse": "잔액 사용 켜기"
+    "turnOnBalanceUse": "잔액 사용 켜기",
+    "showDecision": "보기"
   },
   "composerNotices": {
     "thisModel": "이 모델",
@@ -1498,6 +1487,9 @@
     },
     "writesHeld": {
       "body": "이 폴더에는 변경 사항을 검토하거나 되돌릴 Git 기록이 없으므로 에이전트가 편집할 때마다 확인합니다."
+    },
+    "waiting": {
+      "title": "답변을 기다리는 중"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1579,6 @@
   "planDecision": {
     "error": "계속하지 못했습니다. 다시 시도하세요.",
     "label": "계획 검토",
-    "kind": "계획 준비됨",
     "cancelRevision": "수정 취소",
     "revise": "계획 수정",
     "update": "계획 업데이트",
@@ -1610,40 +1601,28 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "터미널",
         "question": "이 명령을 실행할까요?"
       },
       "fileChange": {
-        "label": "파일 변경",
         "question": "보호된 파일을 수정할까요?"
       },
       "network": {
-        "label": "액세스",
         "question": "추가 액세스 권한을 부여할까요?"
       },
       "elevated": {
-        "label": "상승된 권한",
         "question": "상승된 권한으로 작업을 승인할까요?"
       },
       "site": {
-        "label": "웹사이트",
         "question": "이 사이트에 연결할까요?"
       }
     },
-    "deny": "거부",
-    "alwaysAllow": "항상 허용",
-    "alwaysAllowTooltip": "지금 허용하고, 이 작업이 끝날 때까지 아래에 표시된 명령도 허용합니다",
     "site": {
       "allowForTask": "이 작업에서 허용",
-      "allowForTaskTooltip": "이 작업이 끝날 때까지 이 사이트를 허용합니다",
       "note": "명령이 읽을 수 있는 파일을 포함한 데이터를 이 사이트로 보낼 수 있습니다. 한 번 허용은 이 턴이 끝날 때까지 유지됩니다."
     },
     "label": "승인 필요",
-    "kind": "승인",
-    "allowOnce": "한 번 허용",
     "fallbackQuestion": "에이전트에 승인이 필요합니다",
     "alwaysAllowKeeps": "이 작업이 끝날 때까지 '항상 허용'은 다음으로 시작하는 모든 명령을 허용합니다:",
-    "confirm": "다시 클릭해 허용",
     "warnings": {
       "any_code": "이 명령뿐 아니라 에이전트가 어떤 코드든 실행할 수 있게 됩니다.",
       "editable_scripts": "에이전트가 편집할 수 있는 스크립트를 실행하므로, 에이전트가 이를 통해 어떤 코드든 실행할 수 있습니다."
@@ -1665,7 +1644,9 @@
       },
       "network": "네트워크 접근",
       "other": "Codex가 보낸 그대로 다음 항목도 허용됩니다:"
-    }
+    },
+    "alwaysAllowMenu": "항상 허용…",
+    "alwaysAllowQuestion": "이와 같은 명령을 항상 허용할까요?"
   },
   "promptReferences": {
     "desktopOnly": "로컬 파일 첨부는 데스크톱 앱에서 사용할 수 있습니다.",
@@ -1713,6 +1694,7 @@
     "installGitWindows": "Git for Windows 설치",
     "checkAgain": "다시 확인",
     "checkFailed": "Git 사용 가능 여부를 확인하지 못했습니다. 다시 시도하세요.",
-    "setupSandbox": "샌드박스 설정"
+    "setupSandbox": "샌드박스 설정",
+    "initializeOnStart": "이 작업을 시작하면 프로젝트 폴더에서 Git도 초기화됩니다."
   }
 }

@@ -10,14 +10,13 @@ const pending: PendingQuestion = { id: 'question-1', questions: [{
 }] };
 
 describe('Task decisions', () => {
-  it('requires an explicit answer and sends only after Continue', async () => {
+  it('starts with nothing chosen and answers a lone question on one click', async () => {
     const answer = vi.fn(async () => {});
     render(<QuestionCard pending={pending} busy={false} onAnswer={answer} />);
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /Compact/ })).not.toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: /Compact/ }));
+    const compact = screen.getByRole('button', { name: /Compact/ });
+    expect(compact).toHaveAttribute('aria-pressed', 'false');
     expect(answer).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(compact);
     await waitFor(() => expect(answer).toHaveBeenCalledWith({ layout: ['Compact'] }));
   });
 
@@ -32,7 +31,7 @@ describe('Task decisions', () => {
   it('requires all answers, masks private input and disables duplicate submissions', () => {
     const questions = [...pending.questions, { id: 'secret', header: 'Private', question: 'Enter a private value', isOther: true, isSecret: true }];
     const view = render(<QuestionCard pending={{ ...pending, questions }} busy={false} onAnswer={vi.fn()} />);
-    fireEvent.click(screen.getByRole('radio', { name: /Compact/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Compact/ }));
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
     expect(screen.getByLabelText('Private answer')).toHaveAttribute('type', 'password');
     fireEvent.change(screen.getByLabelText('Private answer'), { target: { value: 'private' } });

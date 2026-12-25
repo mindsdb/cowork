@@ -1,12 +1,4 @@
 {
-  "cardShell": {
-    "notice": "알림",
-    "question": "질문",
-    "answered": "답변됨",
-    "declined": "거부됨",
-    "noLongerActive": "더 이상 유효하지 않음",
-    "connection": "연결"
-  },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "클릭하여 양식 다시 열기",
@@ -93,19 +85,6 @@
       "showing": "표시 중",
       "kindOpen": "{kind} · 채팅 옆에 열림"
     },
-    "kinds": {
-      "provider": "공급자",
-      "billing": "결제",
-      "usage": "사용량",
-      "connection": "연결",
-      "model": "모델",
-      "rateLimit": "요청 한도",
-      "attachment": "첨부 파일",
-      "conversation": "대화",
-      "agent": "에이전트",
-      "server": "서버",
-      "error": "오류"
-    },
     "cards": {
       "taskStopped": "작업이 중지됨",
       "providerLimitBody": "공급자의 사용 한도에 도달했습니다. 다른 작업을 시작하기 전에 관리자에게 문의하세요.",
@@ -157,7 +136,8 @@
       "windowPausedBalanceOffFundsMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
       "turnOnBalanceUse": "잔액 사용 켜기",
       "planOffer": "{tier, select, pro {또는 이 모델이 포함된 Pro를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.} other {또는 Plus를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.}}",
-      "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요."
+      "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요.",
+      "stoppedHere": "여기서 중지됨"
     },
     "usageAlert": {
       "freeLow": "무료 제공량 {percent} 남음",
@@ -368,7 +348,9 @@
       "connectAppsAndData": "앱 및 데이터 연결",
       "enableConnector": "이 채팅에서 {name} 사용",
       "disableConnector": "이 채팅에서 {name} 사용 안 함",
-      "sharedWithYou": "나와 공유됨"
+      "sharedWithYou": "나와 공유됨",
+      "browserApprovals": "브라우저 작업 전에 확인",
+      "browserApprovalsTitle": "모든 채팅에 적용됩니다"
     },
     "stop": "생성 중지",
     "send": "보내기",
@@ -389,15 +371,12 @@
   },
   "askUser": {
     "announcement": "에이전트가 질문하고 있습니다",
-    "needsAnswer": "답변 필요",
     "hintCustom": "…또는 아래에 직접 답변을 입력하세요.",
     "hintSelectOnly": "위에서 옵션을 선택하세요. 직접 입력한 답변은 받을 수 없습니다. 다른 내용을 입력하려면 건너뛰세요.",
     "skip": "건너뛰기",
-    "skipApprovals": "다음 단계부터 승인 건너뛰기",
     "send": "보내기",
     "skipped": "건너뛰었습니다.",
     "timedOut": "답변 없음 — 시간이 초과되었습니다.",
-    "answered": "답변:",
     "noLongerActive": "더 이상 유효하지 않은 질문입니다.",
     "browserStep": {
       "title": "이 브라우저 단계를 승인하시겠습니까?",
@@ -968,7 +947,6 @@
       "save": "커넥터 저장",
       "saveAgain": "다시 저장",
       "saving": "저장 중…",
-      "done": "저장됨",
       "connect": "연결"
     },
     "modal": {
@@ -1055,5 +1033,11 @@
     "tierAct": "화면에서",
     "tierThink": "화면 내용으로",
     "tierAgent": "{agent} 담당"
+  },
+  "approval": {
+    "deny": "거부",
+    "allowOnce": "한 번 허용",
+    "alwaysAllow": "항상 허용",
+    "back": "뒤로"
   }
 }

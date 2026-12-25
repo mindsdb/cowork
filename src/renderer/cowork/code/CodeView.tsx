@@ -17,9 +17,10 @@ import { CodeSkillsView } from './CodeSkillsView';
 import { DeliveryAutomationMonitor } from './DeliveryAutomationMonitor';
 import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
+import { useOffscreenDecision } from './useOffscreenDecision';
 import { ComposerLip } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
-import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, usageNotice, writesNotice } from './composerNotices';
+import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, usageNotice, waitingNotice, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
@@ -322,8 +323,61 @@ export default function CodeView({
       coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
     })
     : null;
+  const approval = session?.pending_approval?.id === resolvingApprovalId
+    ? null
+    : session?.pending_approval;
+  let decision = null;
+  if (!session) {
+    decision = null;
+  } else if (session.pending_question) {
+    const question = session.pending_question;
+    decision = (
+      <QuestionCard
+        key={question.id}
+        pending={question}
+        busy={resolvingQuestionId === question.id}
+        onAnswer={async (answers) => {
+          // An input request can arrive while a steer RPC is waiting
+          // on Codex's reader. Answering must remain independently usable.
+          setResolvingQuestionId(question.id);
+          try { await runAction(() => codingApi.answerQuestion(session.id, question.id, answers), true, true); }
+          finally { setResolvingQuestionId((current) => current === question.id ? null : current); }
+        }}
+      />
+    );
+  } else if (approval) {
+    decision = (
+      <ApprovalCard
+        key={approval.id}
+        approval={approval}
+        busy={!!resolvingApprovalId}
+        onDecision={(answer) => {
+          // The user's decision is final from the UI's perspective.
+          // Remove the card synchronously, then reconcile with the
+          // server; a failed request restores it with the error shown.
+          setResolvingApprovalId(approval.id);
+          void runAction(
+            () => codingApi.approve(session.id, approval.id, answer),
+            true,
+            true,
+          ).catch(() => {}).finally(() => setResolvingApprovalId(null));
+        }}
+      />
+    );
+  } else if (session.task_mode === 'plan' && session.status === 'completed') {
+    decision = (
+      <PlanDecision
+        key={`plan-${session.id}`}
+        busy={busy}
+        onBuild={() => runAction(() => codingApi.modeTurn(session.id, 'Implement the plan we just reviewed. Verify the result and report what changed.', 'build', session.event_count), true, true)}
+        onRevise={(changes) => runAction(() => codingApi.turn(session.id, changes), true, true)}
+      />
+    );
+  }
+  const { ref: decisionRef, offscreen, show: showDecision } = useOffscreenDecision();
   // One lip at a time, most blocking first; queued follow-ups, then the usage warning, come last.
   const lip = useComposerNotice(session ? [
+    decision && offscreen ? waitingNotice() : null,
     turnFailure,
     recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
@@ -335,9 +389,6 @@ export default function CodeView({
     // not hide the task's own short-lived controls (Allow edits, the queue).
     usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
   ] : [], selectedId);
-  const approval = session?.pending_approval?.id === resolvingApprovalId
-    ? null
-    : session?.pending_approval;
   const suggestedUpdate = detail.latestEvents.agent_message?.latestWithText?.text.trim() || '';
   const history = useMemo(() => promptHistory(detail.events), [detail.events]);
   const showRecoveryPlan = (plan: RecoveryPlan, preferredId?: string) => {
@@ -567,6 +618,7 @@ export default function CodeView({
                   latestEvents={detail.latestEvents}
                   session={session}
                   recovering={recoveringTaskId === session.id}
+                  decision={decision && <div ref={decisionRef}>{decision}</div>}
                   onOpenReview={can('review') ? openReview : undefined}
                 />
                 <div ref={dockRef} className="code-composer-dock">
@@ -621,48 +673,13 @@ export default function CodeView({
                         }));
                       }}
                       onViewUsage={onOpenUsage}
+                      onShowDecision={showDecision}
                       onReopen={() => void recoverTask(session)}
                       onAllowWrites={() => runAction(
                         () => codingApi.updateSession(session.id, { writes_allowed: true }),
                         true,
                       )}
                       onDismiss={lip.dismiss}
-                    />
-                  )}
-                  {session.pending_question && <QuestionCard
-                    key={session.pending_question.id}
-                    pending={session.pending_question}
-                    busy={resolvingQuestionId === session.pending_question.id}
-                    onAnswer={async answers => {
-                      // An input request can arrive while a steer RPC is waiting
-                      // on Codex's reader. Answering must remain independently usable.
-                      const questionId = session.pending_question!.id;
-                      setResolvingQuestionId(questionId);
-                      try { await runAction(() => codingApi.answerQuestion(session.id, questionId, answers), true, true); }
-                      finally { setResolvingQuestionId(current => current === questionId ? null : current); }
-                    }}
-                  />}
-                  {session.task_mode === 'plan' && session.status === 'completed' && <PlanDecision
-                    key={`plan-${session.id}`}
-                    busy={busy}
-                    onBuild={() => runAction(() => codingApi.modeTurn(session.id, 'Implement the plan we just reviewed. Verify the result and report what changed.', 'build', session.event_count), true, true)}
-                    onRevise={changes => runAction(() => codingApi.turn(session.id, changes), true, true)}
-                  />}
-                  {approval && !session.pending_question && (
-                    <ApprovalCard
-                      approval={approval}
-                      busy={!!resolvingApprovalId}
-                      onDecision={(decision) => {
-                        // The user's decision is final from the UI's perspective.
-                        // Remove the card synchronously, then reconcile with the
-                        // server; a failed request restores it with the error shown.
-                        setResolvingApprovalId(approval.id);
-                        void runAction(
-                          () => codingApi.approve(session.id, approval.id, decision),
-                          true,
-                          true,
-                        ).catch(() => {}).finally(() => setResolvingApprovalId(null));
-                      }}
                     />
                   )}
                   <CodeComposer
@@ -676,11 +693,9 @@ export default function CodeView({
                       () => codingApi.modeTurn(session.id, prompt, mode, session.event_count, attachments), true, true,
                     )}
                     onSend={(prompt, delivery, attachments) => runAction(
-                      () => delivery === 'steer'
-                        ? withControlTimeout(codingApi.steer(session.id, prompt, attachments), t('codeView.steerTimeout'))
-                        : delivery === 'queue'
-                          ? codingApi.queue(session.id, prompt, attachments)
-                          : codingApi.turn(session.id, prompt, attachments),
+                      () => delivery === 'queue'
+                        ? codingApi.queue(session.id, prompt, attachments)
+                        : codingApi.turn(session.id, prompt, attachments),
                       true,
                       true,
                     )}

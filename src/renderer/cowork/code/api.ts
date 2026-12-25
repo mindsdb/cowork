@@ -1021,8 +1021,6 @@ const liveCodingApi = {
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/mode-turns`, { method: 'POST', body: JSON.stringify({ prompt, task_mode: taskMode, expected_event_count: expectedEventCount, attachments }) }),
   answerQuestion: (id: string, questionId: string, answers: Record<string, string[]>) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/questions/${encodeURIComponent(questionId)}`, { method: 'POST', body: JSON.stringify({ answers }) }),
-  steer: (id: string, prompt: string, attachments: InputReference[] = []) =>
-    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/steer`, { method: 'POST', body: JSON.stringify({ prompt, attachments }) }),
   queue: (id: string, prompt: string, attachments: InputReference[] = []) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue`, { method: 'POST', body: JSON.stringify({ prompt, attachments }) }),
   removeQueued: (id: string, instructionId: string) =>

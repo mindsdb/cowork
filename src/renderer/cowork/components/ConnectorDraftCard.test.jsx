@@ -27,8 +27,8 @@ describe('ConnectorDraftCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save connector' }));
 
     expect(api.saveConnectorDraft).toHaveBeenCalledWith(connector);
-    expect(await screen.findByText('Saved. Add your credentials in Connect Apps and Data.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Saved' }).disabled).toBe(true);
+    expect(await screen.findByText('Saved. Add your credentials in Connect Apps and Data.', { selector: '.chat-artifact-card__status' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
   });
 
   it('offers Connect once saved, which opens the connector without saving again', async () => {
@@ -37,7 +37,7 @@ describe('ConnectorDraftCard', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Save connector' }));
-    expect(await screen.findByText('Saved. Connect it to add your credentials.')).toBeTruthy();
+    expect(await screen.findByText('Saved. Connect it to add your credentials.', { selector: '.chat-artifact-card__status' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
     expect(onConnect).toHaveBeenCalledWith({ id: 'acme_crm', label: connector.label, custom: true });
@@ -52,7 +52,7 @@ describe('ConnectorDraftCard', () => {
 
     expect(api.saveConnectorDraft).toHaveBeenCalledTimes(1);
     expect(api.saveConnectorDraft).toHaveBeenCalledWith(connector);
-    expect(await screen.findByRole('button', { name: 'Saved' })).toBeTruthy();
+    expect(await screen.findByText(/^Saved\./, { selector: '.chat-artifact-card__status' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -74,7 +74,7 @@ describe('ConnectorDraftCard', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save connector' }));
 
-    expect(await screen.findByText('label looks like it holds a credential value.')).toBeTruthy();
+    expect(await screen.findByText('label looks like it holds a credential value.', { selector: '.chat-artifact-card__status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save connector' }).disabled).toBe(false);
   });
 
@@ -91,7 +91,7 @@ describe('ConnectorDraftCard', () => {
     await userEvent.click(button);
 
     expect(api.saveConnectorDraft).toHaveBeenCalledWith(corrected);
-    expect(await screen.findByRole('button', { name: 'Saved' })).toBeTruthy();
+    expect(await screen.findByText(/^Saved\./, { selector: '.chat-artifact-card__status' })).toBeTruthy();
   });
 
   it('shows every model-written text as plain text, the help address not as a link', async () => {
