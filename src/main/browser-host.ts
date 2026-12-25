@@ -55,6 +55,7 @@ import { BrowserSessions, type TabFactory, type TabHooks, type ViewBounds } from
 import { BrowserStore } from './browser-store';
 import { PageRequests } from './browser-requests';
 import { electronTabFactory, type TabContext } from './browser-view';
+import { refusalOfFolderTree, throwIfFileRefused } from './private-files';
 
 const IDLE_SWEEP_MS = 60_000;
 /* Under the account's data root: downloads that wait for the person's Save. */
@@ -324,8 +325,14 @@ export class InAppBrowserHost {
       this.requests.set(ses, new PageRequests(ses));
       this.configured.add(ses);
       // A download left waiting when the app last closed never resumes.
+      const staging = path.join(root, DOWNLOAD_STAGING);
       try {
-        fs.rmSync(path.join(root, DOWNLOAD_STAGING), { recursive: true, force: true });
+        /* Not in a refused home, nor at, above or below another account's
+           FUSE mount, whose daemon would get each removal: the removal goes
+           into every folder below staging (`refusalOfFolderTree`). */
+        const refused = refusalOfFolderTree(staging);
+        if (refused !== null) throw refused;
+        fs.rmSync(staging, { recursive: true, force: true });
       } catch (error) {
         diagnostic('main.browser-host', 'WARNING', 'browser_host_could_not_clear_staged_downloads', error);
       }
@@ -382,6 +389,7 @@ export class InAppBrowserHost {
     const id = randomBytes(6).toString('hex');
     const suggested = item.getFilename();
     const staging = path.join(root, DOWNLOAD_STAGING);
+    const staged = path.join(staging, `${id}.part`);
     const personHolds = hooks.personHolds();
     const refuse = (state: BrowserDownload['state']): void => {
       item.cancel();
@@ -392,6 +400,10 @@ export class InAppBrowserHost {
       return;
     }
     try {
+      /* A staged download is written in the account root, where a refused
+         home, or another account's FUSE mount, would get it
+         (`throwIfFileRefused`). */
+      if (!personHolds) throwIfFileRefused(staged);
       fs.mkdirSync(personHolds ? folder : staging, { recursive: true, mode: 0o700 });
     } catch (error) {
       // Nowhere to put it: nothing downloads, rather than landing loose.
@@ -411,7 +423,6 @@ export class InAppBrowserHost {
       });
       return;
     }
-    const staged = path.join(staging, `${id}.part`);
     const name = path.basename(uniqueDownloadPath(folder, suggested, this.reservedPaths));
     item.setSavePath(staged);
     item.pause();

@@ -97,6 +97,20 @@ describe('loadBrandImage', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  /* The cache sits in the Cowork home, and on Windows the boot step records
+   * a home outside the profile that another account owns
+   * (`recordRefusedHome`): the image is still shown, and no cache folder is
+   * made there. */
+  it('makes no cache folder, and writes no entry, in a home another account owns', async () => {
+    const { PrivateFolderError, recordRefusedHome } = await import('./private-files');
+    recordRefusedHome(cacheRoot, new PrivateFolderError('another-owner', cacheRoot));
+    const fetchImpl = fetchWith({ [ICON_URL]: PNG });
+
+    expect(await loadBrandImage(ICON_URL, path.join(cacheRoot, 'org-branding'), fetchImpl)).toMatchObject({ type: 'image/png' });
+
+    expect(fs.readdirSync(cacheRoot)).toEqual([]);
+  });
+
   it('keeps one entry per org and kind, replacing it when a new upload changes the version', async () => {
     const v2 = ICON_URL.replace('v=a1', 'v=a2');
     const fetchImpl = fetchWith({ [ICON_URL]: PNG, [v2]: JPEG });

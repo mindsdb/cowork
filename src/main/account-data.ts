@@ -24,6 +24,7 @@ import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
 import { STORE_DATABASE_FILE } from './migration-backup';
+import { OwnerUnread, isAnotherAccountsLink, readOwnTextFileSync, refusalOfFolderTree, refusalOfHome, refusalOfName, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -136,14 +137,23 @@ function dirHoldsEntries(dir: string): boolean {
  * and sidecars from before the launch hand-off wrote a generated
  * COWORK_AUTH_TOKEN there, so a plain launch produces a dotenv on an install
  * nobody has configured. A credential key with a value does prove it.
+ * Throws `OwnerUnread` for a `.env` whose owner Cowork could not check.
  */
 function envHoldsCredential(root: string): boolean {
-  let text: string;
+  let text: string | null;
   try {
-    text = fs.readFileSync(path.join(root, ENV_FILE), 'utf-8');
-  } catch {
-    return false; // missing or unreadable
+    // One another account wrote while an older build left the home open holds
+    // none of this user's credentials (readOwnTextFileSync).
+    text = readOwnTextFileSync(path.join(root, ENV_FILE));
+  } catch (err) {
+    /* One whose owner Cowork could not check, as where Windows could not
+     * report it or the Linux mount table could not be read, may hold the
+     * user's own credentials, so the root counts as holding data
+     * (`rootHoldsUserData`), rather than go to whoever signs in first. */
+    if (err instanceof OwnerUnread) throw err;
+    return false; // unreadable
   }
+  if (text === null) return false; // missing, or not the user's
   return text.split('\n').some((line) => {
     const eq = line.indexOf('=');
     if (eq <= 0 || line.trimStart().startsWith('#')) return false;
@@ -159,13 +169,34 @@ function envHoldsCredential(root: string): boolean {
  * keys but never got a working sidecar has no `cowork.db`, so it recorded as
  * empty and the first account to sign in would claim it and inherit those
  * credentials, and the connector vault, with nobody asked.
+ *
+ * First, on macOS and Linux, a name that is a link another account owns
+ * counts as data, by its own lstat, with no look through it
+ * (`isAnotherAccountsLink`), as one another account planted while an older
+ * build left the root open. That account owns the folder the link leads to,
+ * and could mount its own filesystem there at any moment, as right after a
+ * read of the mount table, so even the table check below, which follows the
+ * link, would reach that account's daemon. The callers have judged the root
+ * itself by the table first, so this lstat looks only in the root.
+ *
+ * Then each name is judged by the Linux mount table, as the kernel resolves
+ * it (`refusalOfFolderTree`). A name that is the top of a FUSE mount another
+ * account made, sits below one, holds one, or is the user's own link that
+ * leads to such a place counts as data with no look there. That account's
+ * daemon would answer the look as it likes, or never, which would hang boot,
+ * and decide whether the root counts as data.
  */
 function rootHoldsUserData(root: string): boolean {
   try {
-    if (fs.existsSync(path.join(root, ROOT_DATA_MARKER))) return true;
-    if (fs.existsSync(path.join(root, PROVIDER_STATE_MARKER))) return true;
+    const at = (name: string) => path.join(root, name);
+    const names = [ROOT_DATA_MARKER, PROVIDER_STATE_MARKER, ...USER_DATA_DIRS];
+    if (names.some((name) => isAnotherAccountsLink(at(name)))) return true;
+    // `.env` is read through readOwnTextFileSync, which reads such a file as none.
+    if (names.some((name) => refusalOfFolderTree(at(name)) !== null)) return true;
+    if (fs.existsSync(at(ROOT_DATA_MARKER))) return true;
+    if (fs.existsSync(at(PROVIDER_STATE_MARKER))) return true;
     if (envHoldsCredential(root)) return true;
-    return USER_DATA_DIRS.some((name) => dirHoldsEntries(path.join(root, name)));
+    return USER_DATA_DIRS.some((name) => dirHoldsEntries(at(name)));
   } catch {
     // Unreadable. Assume there is something here and ask, rather than handing
     // it to whoever signs in first.
@@ -186,8 +217,20 @@ function rootHoldsUserData(root: string): boolean {
 export function observePreExistingData(home: string, incumbentAccountId: string | null = null): void {
   const marker = path.join(home, PRE_EXISTING_FILE);
   try {
-    if (fs.existsSync(marker)) return;
-    const hadData = rootHoldsUserData(home);
+    /* Nothing is observed or recorded in a refused home, as another
+     * account's FUSE mount, whose daemon would answer each look below for
+     * data there, and get the record (`throwIfFileRefused`). */
+    throwIfFileRefused(marker);
+    /* Observed already only when the user's own record is there. A link at
+     * the name, one that leads nowhere included, or a record another account
+     * wrote while an older build left the home open, is replaced below,
+     * never written through. */
+    if (readPreExistingRecord(home) !== null) return;
+    /* Another account's FUSE mount below the home, as at its `data-vault`,
+     * would answer the look for data there, and so decide what is
+     * recorded: such a home counts as one that had data, the direction an
+     * unrecorded one reads too, with no look there (`refusalOfFolderTree`). */
+    const hadData = refusalOfFolderTree(home) !== null || rootHoldsUserData(home);
     // Only meaningful alongside data. On a fresh install the first account
     // claims the root through the ordinary path, so recording an identity here
     // would be state kept for nothing.
@@ -195,10 +238,7 @@ export function observePreExistingData(home: string, incumbentAccountId: string 
       ? incumbentAccountId
       : null;
     fs.mkdirSync(home, { recursive: true });
-    fs.writeFileSync(marker, JSON.stringify({ hadData, incumbent }) + '\n', {
-      encoding: 'utf-8',
-      mode: 0o600,
-    });
+    writePrivateFileSync(marker, JSON.stringify({ hadData, incumbent }) + '\n');
   } catch (err) {
     diagnostic("main.account-data", "WARNING", "account_data_could_not_record_whether_this_install_had_data", '[account-data] could not record whether this install had data', err);
   }
@@ -215,7 +255,8 @@ export function observePreExistingData(home: string, incumbentAccountId: string 
  */
 export function recordedIncumbent(home: string): string | null {
   try {
-    const raw = fs.readFileSync(path.join(home, PRE_EXISTING_FILE), 'utf-8');
+    const raw = readPreExistingRecord(home);
+    if (raw === null) return null;
     const value = (JSON.parse(raw) as { incumbent?: unknown }).incumbent;
     return typeof value === 'string' && isUsableAsPathSegment(value) ? value : null;
   } catch {
@@ -227,18 +268,36 @@ export function recordedIncumbent(home: string): string | null {
  *  root we cannot vouch for rather than onto it. */
 export function hadPreExistingData(home: string): boolean {
   try {
-    const raw = fs.readFileSync(path.join(home, PRE_EXISTING_FILE), 'utf-8');
+    const raw = readPreExistingRecord(home);
+    if (raw === null) return true;
     return (JSON.parse(raw) as { hadData?: unknown }).hadData !== false;
   } catch {
     return true;
   }
 }
 
-/** Every per-account root this install has created, by directory name. */
+/* The record observePreExistingData wrote, or null when there is none. One
+ * another account wrote while an older build left the home open reads as
+ * unrecorded (readOwnTextFileSync), which keeps every account off the
+ * default root it can't vouch for. */
+function readPreExistingRecord(home: string): string | null {
+  return readOwnTextFileSync(path.join(home, PRE_EXISTING_FILE));
+}
+
+/** Every per-account root this install has created, by directory name.
+ *  None where `accounts` is a link another account owns, by its own lstat
+ *  (`isAnotherAccountsLink`), as one another account planted while an older
+ *  build left the home open: readdir would list the folder that account
+ *  decides, as its own FUSE mount, whose daemon would answer as it likes, or
+ *  never. Its names are no root of the user's, so a session routes as on a
+ *  home that holds no account root. A link at a root's own name is no
+ *  folder, so it is never listed. */
 export function knownAccountRoots(home: string): string[] {
+  const accounts = path.join(home, ACCOUNTS_DIR);
   try {
+    if (isAnotherAccountsLink(accounts)) return [];
     return fs
-      .readdirSync(path.join(home, ACCOUNTS_DIR), { withFileTypes: true })
+      .readdirSync(accounts, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
   } catch {
@@ -246,19 +305,49 @@ export function knownAccountRoots(home: string): string[] {
   }
 }
 
+/** Whether `accountRoot`, the home `home` itself or a root in its `accounts`,
+ *  is reached through a link another account owns: at `accounts`, or at
+ *  the root's own name, each by its own lstat, `accounts` first, so neither
+ *  look follows such a link (`isAnotherAccountsLink`). Another account
+ *  planted it while an older build left the folder open, and decides where
+ *  it leads, so the stores below it are no stores of the user's. False where
+ *  it can't be looked at, as the look that follows meets the same error. */
+export function isReachedThroughAnotherAccountsLink(home: string, accountRoot: string): boolean {
+  if (accountRoot === home) return false;
+  try {
+    return isAnotherAccountsLink(path.join(home, ACCOUNTS_DIR)) || isAnotherAccountsLink(accountRoot);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Who owns `home`. `unreadable` is distinct from `unclaimed` on purpose: a
  * corrupt claim must never read as free, or the next account to sign in would
- * adopt a root that already holds someone's data.
+ * adopt a root that already holds someone's data. The record of a new sign-in
+ * can survive a restart before the second account's directory exists, so an
+ * empty directory listing cannot establish who owns the default root.
  */
-function readClaimRecord(dir: string, file: string, key: string): ClaimRecord {
-  let raw: string;
+function readClaimRecord(
+  dir: string,
+  file: string,
+  key: string,
+): ClaimRecord {
+  const claimPath = path.join(dir, file);
+  let raw: string | null;
   try {
-    raw = fs.readFileSync(path.join(dir, file), 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'unclaimed' };
+    /* Another account's FUSE mount, or a refused home, holds no claim of the
+     * user's, and never one that reads as free, which the look for a file at
+     * the name below would ask that daemon. */
+    throwIfFileRefused(claimPath);
+    raw = readOwnTextFileSync(claimPath);
+  } catch {
     return { kind: 'unreadable' };
   }
+  // Nothing there is free. A claim another account wrote while an older build
+  // left the folder open, or a link to one, is skipped (readOwnTextFileSync)
+  // but never reads as free.
+  if (raw === null) return fs.lstatSync(claimPath, { throwIfNoEntry: false }) === undefined ? { kind: 'unclaimed' } : { kind: 'unreadable' };
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const id = typeof parsed?.[key] === 'string' ? (parsed[key] as string).trim() : '';
@@ -281,6 +370,14 @@ function writeClaimRecord(dir: string, file: string, key: string, id: string): C
   // every account to its own root and can never be repaired, so this file is one
   // that must not be writable in a partial state.
   const target = path.join(dir, file);
+  try {
+    /* Another account's FUSE mount, or a refused home, gets no claim, which
+     * then reads as unreadable. Before the temp name below, whose cleanup
+     * would look it up there. */
+    throwIfFileRefused(target);
+  } catch {
+    return { kind: 'unreadable' };
+  }
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   try {
     fs.mkdirSync(dir, { recursive: true });
@@ -371,15 +468,32 @@ export function clearInMemorySessionQuarantine(): void {
 }
 
 export function readActiveAccount(home: string): ActiveAccount {
+  try {
+    return readActiveAccountOrUnread(home);
+  } catch {
+    // A record whose owner Cowork could not check (`OwnerUnread`).
+    return { kind: 'unknown' };
+  }
+}
+
+/* `readActiveAccount`, except that a record whose owner Cowork could not
+ * check throws `OwnerUnread`, as where Windows could not report it or the
+ * Linux mount table could not be read, so a sign-out that has to keep the
+ * account the record names can tell that from no record. */
+function readActiveAccountOrUnread(home: string): ActiveAccount {
   // Ahead of the file, which is exactly what this exists to override.
   if (_sessionUnresolved) return { kind: 'unresolved' };
 
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = fs.readFileSync(path.join(home, ACTIVE_FILE), 'utf-8');
-  } catch {
+    // One another account wrote while an older build left the home open reads
+    // as none (readOwnTextFileSync); the next sign-in or sign-out replaces it.
+    raw = readOwnTextFileSync(path.join(home, ACTIVE_FILE));
+  } catch (err) {
+    if (err instanceof OwnerUnread) throw err;
     return { kind: 'unknown' };
   }
+  if (raw === null) return { kind: 'unknown' };
   try {
     const parsed = JSON.parse(raw) as {
       accountId?: unknown;
@@ -399,8 +513,9 @@ export function readActiveAccount(home: string): ActiveAccount {
 }
 
 function stageUnresolved(home: string): { tmp: string; target: string } {
-  fs.mkdirSync(home, { recursive: true });
   const target = path.join(home, ACTIVE_FILE);
+  throwIfFileRefused(target);
+  fs.mkdirSync(home, { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   fs.writeFileSync(tmp, JSON.stringify({ unresolved: true }) + '\n', {
     encoding: 'utf-8',
@@ -418,8 +533,12 @@ function stageActiveAccount(
     // A sign-out keeps the account it was, read from the record rather than
     // passed in, because the caller has cleared its tokens by the time it gets
     // here. Without it a non-owning account would fall back onto the OWNER's
-    // stores, and sign-out would then scrub the owner's credentials.
-    const current = readActiveAccount(home);
+    // stores, and sign-out would then scrub the owner's credentials. A record
+    // whose owner Cowork could not check (`OwnerUnread`), as where Windows could
+    // not report it or the Linux mount table could not be read, may still name
+    // that account, so it throws here and nothing is written: the record left
+    // on disk resolves to the same root as the one this would write.
+    const current = readActiveAccountOrUnread(home);
     // Signing out does not make an unnameable session nameable, and a record
     // with no name in it resolves back onto the default root. That is the same
     // scrub, aimed at the incumbent.
@@ -434,8 +553,9 @@ function stageActiveAccount(
     assertUsableAsPathSegment(trimmed);
     record = { accountId: trimmed, lastAccountId: trimmed };
   }
-  fs.mkdirSync(home, { recursive: true });
   const target = path.join(home, ACTIVE_FILE);
+  throwIfFileRefused(target);
+  fs.mkdirSync(home, { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   fs.writeFileSync(tmp, JSON.stringify(record) + '\n', { encoding: 'utf-8', mode: 0o600 });
   return { tmp, target };
@@ -491,7 +611,9 @@ export function markActiveAccountUnresolved(home: string): void {
  * record that names somebody else only because it takes no side.
  */
 export function clearActiveAccountRecord(home: string): void {
-  fs.rmSync(path.join(home, ACTIVE_FILE), { force: true });
+  const record = path.join(home, ACTIVE_FILE);
+  throwIfFileRefused(record);
+  fs.rmSync(record, { force: true });
 }
 
 /**
@@ -613,9 +735,10 @@ export function readActiveOrg(accountRoot: string): string | null {
   // against it and agrees, so the sidecar is never moved off those stores.
   if (_organizationUnresolved) return null;
   try {
-    const parsed = JSON.parse(
-      fs.readFileSync(path.join(accountRoot, ACTIVE_ORG_FILE), 'utf-8'),
-    ) as { orgId?: unknown };
+    // One another account wrote reads as none (readOwnTextFileSync).
+    const raw = readOwnTextFileSync(path.join(accountRoot, ACTIVE_ORG_FILE));
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as { orgId?: unknown };
     const orgId = typeof parsed?.orgId === 'string' ? parsed.orgId.trim() : '';
     return orgId && isUsableAsPathSegment(orgId) ? orgId : null;
   } catch {
@@ -634,6 +757,7 @@ export function readActiveOrg(accountRoot: string): string | null {
  */
 export function writeActiveOrgSync(accountRoot: string, orgId: string | null): void {
   const target = path.join(accountRoot, ACTIVE_ORG_FILE);
+  throwIfFileRefused(target);
   if (orgId === null) {
     try {
       fs.rmSync(target, { force: true });
@@ -695,11 +819,18 @@ export function knownOrgRoots(accountRoot: string): string[] {
 /** Every organization subtree directory under an account root, quarantine
  *  buckets included. Callers that must not count a quarantine bucket filter it
  *  themselves, because the two questions differ: "has this root been
- *  partitioned" excludes them, "is this orphan one of ours" does not. */
+ *  partitioned" excludes them, "is this orphan one of ours" does not.
+ *  None where `orgs` is a link another account owns, by its own lstat
+ *  (`isAnotherAccountsLink`), as one another account planted while an older
+ *  build left the root open: readdir would list the folder that account
+ *  decides, as its own FUSE mount, whose daemon would answer as it likes, or
+ *  never. A link at a subtree's name is no folder, so it is never listed. */
 export function listOrgSegments(accountRoot: string): string[] {
+  const orgs = path.join(accountRoot, ORGS_DIR);
   try {
+    if (isAnotherAccountsLink(orgs)) return [];
     return fs
-      .readdirSync(path.join(accountRoot, ORGS_DIR), { withFileTypes: true })
+      .readdirSync(orgs, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
   } catch {
@@ -853,7 +984,14 @@ function settledPath(home: string): string {
  *  data behind a support path instead of offering it to whoever signs in. That
  *  is the direction to fail in. */
 export function isOwnershipSettled(home: string): boolean {
-  return fs.existsSync(settledPath(home));
+  const settled = settledPath(home);
+  try {
+    // A refused home, as another account's FUSE mount, counts as answered, with no look there.
+    throwIfFileRefused(settled);
+  } catch {
+    return true;
+  }
+  return fs.existsSync(settled);
 }
 
 /**
@@ -861,12 +999,16 @@ export function isOwnershipSettled(home: string): boolean {
  *
  * Adopting also lands a claim, which stops the question on its own; this is what
  * makes DECLINING final. Otherwise the next account to sign in would be offered
- * data the previous one had just disclaimed.
+ * data the previous one had just disclaimed. The record is a new 0600 file
+ * renamed over its name (`writePrivateFileSync`), so a link another account
+ * planted there is replaced, never written through.
  */
 export function settleOwnership(home: string): void {
   try {
+    // Before the home is made, which would look it up in a refused one.
+    throwIfFileRefused(settledPath(home));
     fs.mkdirSync(home, { recursive: true });
-    fs.writeFileSync(settledPath(home), '', { encoding: 'utf-8', mode: 0o600 });
+    writePrivateFileSync(settledPath(home), '');
   } catch (err) {
     // Worst case the question is asked once more; nothing is lost either way.
     diagnostic("main.account-data", "WARNING", "account_data_could_not_record_the_ownership_choice", '[account-data] could not record the ownership choice', err);
@@ -880,6 +1022,7 @@ export function settleOwnership(home: string): void {
  */
 function reapQuarantineRoot(root: string, name: string): void {
   if (!name.startsWith(QUARANTINE_PREFIX) || name === QUARANTINE_ACCOUNT) return;
+  if (!mayRemove(root)) return;
   if (rootHoldsUserData(root)) {
     diagnostic("main.account-data", "WARNING", "account_data_a_quarantined_session_left_data_behind_at_s", '[account-data] a quarantined session left data behind at %s', root);
     return;
@@ -897,13 +1040,60 @@ function reapQuarantineRoot(root: string, name: string): void {
  *  has no `accounts/<id>` directory of its own, and a single-account install is
  *  the common case rather than the rare one. */
 export function sweepStaleQuarantineRoots(home: string): void {
-  const accountRoots = [home, ...knownAccountRoots(home).map((n) => path.join(home, ACCOUNTS_DIR, n))];
-  for (const accountRoot of accountRoots) {
-    for (const name of listOrgSegments(accountRoot)) {
-      reapQuarantineRoot(path.join(accountRoot, ORGS_DIR, name), name);
+  const accountRoots = sweepableIn(home, ACCOUNTS_DIR, () => knownAccountRoots(home));
+  for (const accountRoot of [home, ...accountRoots]) {
+    for (const orgRoot of sweepableIn(accountRoot, ORGS_DIR, () => listOrgSegments(accountRoot))) {
+      reapQuarantineRoot(orgRoot, path.basename(orgRoot));
     }
   }
-  for (const name of knownAccountRoots(home)) {
-    reapQuarantineRoot(path.join(home, ACCOUNTS_DIR, name), name);
+  for (const root of accountRoots) {
+    reapQuarantineRoot(root, path.basename(root));
+  }
+}
+
+/* The roots in the folder `name` of the root at `root`, listed by `list`, by
+ * their paths, or none: where the root, or the folder's own name, sits at or
+ * below another account's FUSE mount, or in a refused home (`refusalOfName`),
+ * where that folder is a link another account owns, by its own lstat
+ * (`isAnotherAccountsLink`), or where the folder may not be listed either
+ * (`mayList`). The root and the name are judged by the table first, so the
+ * lstat looks nothing up at or below such a mount, a top at that very name
+ * included, and the link is judged before the table's check of the folder,
+ * which would follow it into the folder that account decides, where it can
+ * mount at any moment, as right after the table was read. A sweep that skips
+ * a folder loses nothing. */
+function sweepableIn(root: string, name: string, list: () => string[]): string[] {
+  const folder = path.join(root, name);
+  try {
+    if (refusalOfName(folder) !== null || isAnotherAccountsLink(folder) || !mayList(folder)) return [];
+  } catch {
+    return [];
+  }
+  return list().map((entry) => path.join(folder, entry));
+}
+
+/* Whether the sweep may list the folder at `folder`: not in a refused home,
+ * nor at or below another account's FUSE mount, whose daemon would answer
+ * each lookup there (`refusalOfHome`). A folder it can't judge is left too,
+ * as a sweep that skips one loses nothing. */
+function mayList(folder: string): boolean {
+  try {
+    return refusalOfHome(folder) === null;
+  } catch {
+    return false;
+  }
+}
+
+/* Whether the sweep may look for data in, and remove, the quarantine root at
+ * `root`: as `mayList`, and with no FUSE mount another account made below it
+ * either (`refusalOfFolderTree`), since the look for data lists the root's
+ * data folders, and the removal goes into every folder below the root, such
+ * a mount's top included, through that account's daemon. A root it can't
+ * judge is left too. */
+function mayRemove(root: string): boolean {
+  try {
+    return refusalOfFolderTree(root) === null;
+  } catch {
+    return false;
   }
 }

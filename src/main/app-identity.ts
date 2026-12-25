@@ -17,6 +17,7 @@ import { diagnostic } from '../shared/diagnostics';
 
 import { app } from 'electron';
 import { buildKind, devUserDataDir } from './cowork-home';
+import { passStartGate } from './start-gate';
 import { CHANNELS } from './channels';
 import { startCrashReporter } from './crash-reporter';
 
@@ -30,7 +31,7 @@ if (kind !== 'prod') {
 // there too, so its single-instance lock doesn't hand over to another
 // checkout's window.
 const devUserData = devUserDataDir(app.commandLine.hasSwitch('user-data-dir'));
-if (devUserData) {
+if (devUserData && passStartGate()) {
   app.setPath('userData', devUserData);
   diagnostic("main.app-identity", "INFO", "app_identity_dev_home_userdata", `[app-identity] userData in COWORK_DEV_HOME: ${devUserData}`);
 }

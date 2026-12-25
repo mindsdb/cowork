@@ -22,6 +22,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { coworkHome } from './cowork-home';
+import { OwnerUnread, PrivateFolderError, readOwnTextFileSync, throwIfHomeRefused, writePrivateFileSync } from './private-files';
 
 const FALLBACK_FILE = path.join(coworkHome(), 'keychain-fallback.json');
 
@@ -54,16 +55,29 @@ function decrypt(value: string): string {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
 }
 
+/* A store another account wrote while an older build left the home open, or a
+ * link to one, reads as empty (`readOwnTextFileSync`), and the next write
+ * replaces it with a file of the user's own (`writePrivateFileSync`), so no
+ * secret ever lands in a file another account made or holds a second name to.
+ * One whose owner Cowork could not check may be the user's own, so this
+ * throws `OwnerUnread` for it: a read finds no entry there, and no write
+ * replaces the entries it holds. That is one whose owner Windows could not
+ * report, and, on Linux, one in a home whose check, or whose reader's check,
+ * could not read the mount table (`mount-table-unread`), since a write a
+ * moment later may read it again and pass. In a home that is refused, as one
+ * that is another account's FUSE mount, whose daemon serves whatever file it
+ * likes and gets whatever is written there (`throwIfHomeRefused`), the store
+ * reads as empty and every write throws. */
 function readStore(): Record<string, string> {
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = fs.readFileSync(FALLBACK_FILE, 'utf8');
+    throwIfHomeRefused(path.dirname(FALLBACK_FILE));
+    raw = readOwnTextFileSync(FALLBACK_FILE);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
-      diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_read_fallback_store_treating_as_empty", '[keychain-fallback] could not read fallback store, treating as empty:', err);
-    }
-    return {};
+    if (err instanceof PrivateFolderError && err.refusal === 'mount-table-unread') throw new OwnerUnread(FALLBACK_FILE, { cause: err });
+    throw err;
   }
+  if (raw === null) return {};
   try {
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
@@ -74,12 +88,19 @@ function readStore(): Record<string, string> {
 }
 
 function writeStore(store: Record<string, string>): void {
-  fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
-  fs.writeFileSync(FALLBACK_FILE, JSON.stringify(store), { mode: 0o600 });
+  throwIfHomeRefused(path.dirname(FALLBACK_FILE));
+  fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true, mode: 0o700 });
+  writePrivateFileSync(FALLBACK_FILE, JSON.stringify(store));
 }
 
 export function getFallbackPassword(service: string, account: string): string | null {
-  const value = readStore()[entryKey(service, account)];
+  let store: Record<string, string>;
+  try {
+    store = readStore();
+  } catch {
+    return null;
+  }
+  const value = store[entryKey(service, account)];
   if (value === undefined) return null;
   try {
     return decrypt(value);
@@ -95,8 +116,16 @@ export function setFallbackPassword(service: string, account: string, value: str
   writeStore(store);
 }
 
+/* A store whose owner Cowork could not check (`readStore`) is left as it is,
+ * as one that holds no such entry is. */
 export function deleteFallbackPassword(service: string, account: string): void {
-  const store = readStore();
+  let store: Record<string, string>;
+  try {
+    store = readStore();
+  } catch (err) {
+    diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_left_a_store_whose_owner_it_could_not_check", '[keychain-fallback] left the fallback store as it is because Cowork could not read it', err);
+    return;
+  }
   const key = entryKey(service, account);
   if (!(key in store)) return;
   delete store[key];

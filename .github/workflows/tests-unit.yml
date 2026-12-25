@@ -136,6 +136,32 @@ jobs:
         if: runner.os == 'Windows'
         with:
           node-version: 22
+      # On Windows, modes do nothing, so the profile's access list is what keeps
+      # other accounts out of every Cowork home (pinPrivateDir in
+      # src/main/private-files.ts only creates the folder there). A folder and
+      # a file made with Node under the profile must grant no Allow rule to
+      # Everyone, Authenticated Users, Users or INTERACTIVE. The loose sibling
+      # grants Users read and must trip the same check, so the check can fail.
+      # One matrix entry is enough: the access list does not depend on Python.
+      - name: Folders under the profile grant no broad group access
+        if: runner.os == 'Windows' && matrix.python == '3.12'
+        shell: pwsh
+        run: |
+          $probe = node -e "const fs=require('fs'),os=require('os'),p=require('path');const d=p.join(os.homedir(),'.cowork-acl-probe');fs.mkdirSync(d,{recursive:true});fs.writeFileSync(p.join(d,'cowork.db'),'x');process.stdout.write(d)"
+          # Everyone, Authenticated Users, Users, INTERACTIVE
+          $broad = 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4'
+          function Get-BroadGrants([string]$path) {
+            (Get-Acl -LiteralPath $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+              Where-Object { $_.AccessControlType -eq 'Allow' -and $broad -contains $_.IdentityReference.Value }
+          }
+          icacls $probe
+          foreach ($path in $probe, (Join-Path $probe 'cowork.db')) {
+            if (Get-BroadGrants $path) { throw "$path grants a broad group access" }
+          }
+          $loose = Join-Path $env:USERPROFILE '.cowork-acl-loose'
+          New-Item -ItemType Directory -Force $loose | Out-Null
+          icacls $loose /grant '*S-1-5-32-545:(OI)(CI)R' | Out-Null
+          if (-not (Get-BroadGrants $loose)) { throw 'the check missed a folder that grants Users read' }
       - name: Install the supported resolver and the fixture packaging and TLS libraries
         run: python -m pip install uv==0.7.22 packaging==26.0 cryptography==50.0.2
       - name: Verify release installs, rollback, controlled-index failures and download trust
@@ -181,6 +207,120 @@ jobs:
             Import-Certificate -FilePath $_.FullName -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null
             "Restored $($_.BaseName)"
           }
+
+  windows-project-privacy:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci
+      - name: Verify real project, checkout and home permissions
+        run: npm exec -- vitest run --project main src/main/coding-workspace.windows.test.ts
+      # The runner's own account is elevated, so the step above shows nothing
+      # about what an account with no administrator rights may do. This step
+      # makes a local standard account, runs the owner-only list's apply and
+      # the removal of a grant below it as that account in a child process,
+      # and then reads the lists itself: the folder's must be protected,
+      # and each must hold only SYSTEM, Administrators and that account.
+      - name: Apply the owner-only list and remove a grant below it as a standard account
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = 'cowork-standard'
+          $password = 'Cw1!' + [guid]::NewGuid().ToString('N')
+          Write-Output "::add-mask::$password"
+          $account = New-LocalUser -Name $name -Password (ConvertTo-SecureString $password -AsPlainText -Force) -PasswordNeverExpires
+          $sid = $account.SID.Value
+          # A standard account's own group. The cases check from inside that the account holds no administrator rights.
+          try { Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account } catch [Microsoft.PowerShell.Commands.MemberExistsException] { }
+          $out = Join-Path $env:RUNNER_TEMP 'standard-account'
+          $work = Join-Path $out 'work'
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          foreach ($folder in @($env:GITHUB_WORKSPACE, $out)) {
+            & icacls.exe $folder /grant "*${sid}:(OI)(CI)M" /Q | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls could not give $name access to $folder" }
+          }
+          $node = (Get-Command node).Source
+          $log = Join-Path $out 'vitest.log'
+          $runner = Join-Path $out 'run.cmd'
+          # Return Vitest's exit code to the parent process.
+          Set-Content -LiteralPath $runner -Encoding ascii -Value @(
+            '@echo off',
+            "set `"PATH=$(Split-Path $node);%PATH%`"",
+            "set `"COWORK_STANDARD_USER_DIR=$work`"",
+            "cd /d `"$env:GITHUB_WORKSPACE`"",
+            "`"$node`" node_modules\vitest\vitest.mjs run --project main src/main/private-files.standard-user.windows.test.ts > `"$log`" 2>&1",
+            'exit %ERRORLEVEL%'
+          )
+          # A fresh local user can log on normally, but a hosted runner may
+          # withhold batch logon rights. Keep the user unprivileged and run
+          # directly with that user's profile. Leave the environment unset so
+          # Windows supplies the test user's paths instead of the runner's.
+          $start = [System.Diagnostics.ProcessStartInfo]::new()
+          $start.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+          $start.Arguments = '/d /s /c ""{0}""' -f $runner
+          $start.WorkingDirectory = $work
+          $start.UseShellExecute = $false
+          $start.LoadUserProfile = $true
+          $start.UserName = $name
+          $start.Domain = $env:COMPUTERNAME
+          $start.Password = ConvertTo-SecureString $password -AsPlainText -Force
+          $process = [System.Diagnostics.Process]::Start($start)
+          try {
+              if (-not $process.WaitForExit(600000)) {
+                  $process.Kill()
+                  throw "The standard account's run did not finish within 10 minutes"
+              }
+              if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+              if ($process.ExitCode -ne 0) {
+                  throw "The standard account's run exited with status $($process.ExitCode)"
+              }
+          }
+          finally {
+              $process.Dispose()
+              $start.Password.Dispose()
+          }
+          $mindshub = Join-Path $work '.claude-mindshub'
+          $allowed = @('SY', 'S-1-5-18', 'BA', 'S-1-5-32-544', $sid)
+          foreach ($entry in @($mindshub, (Join-Path $mindshub 'config\settings.json'))) {
+            $sddl = (Get-Acl -LiteralPath $entry).Sddl
+            Write-Output "$entry $sddl"
+            $sids = @([regex]::Matches($sddl.Substring($sddl.IndexOf('D:')), '\(([^()]*)\)') | ForEach-Object { $_.Groups[1].Value.Split(';')[5] })
+            if ($sids -notcontains $sid) { throw "$entry grants $name nothing" }
+            $others = @($sids | Where-Object { $allowed -notcontains $_ })
+            if ($others.Count -gt 0) { throw "$entry names $($others -join ', ') beside SYSTEM, Administrators and $name" }
+          }
+          $folderAcl = Get-Acl -LiteralPath $mindshub
+          if (-not $folderAcl.AreAccessRulesProtected) { throw "$mindshub takes entries from its folder's list" }
+          if ($folderAcl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid) { throw "$mindshub was not made by $name" }
+
+  # macOS is where most desktop installs live, and its pin and pass reach
+  # folders through volume file IDs (/.vol), which only macOS has. The Linux
+  # `test` job runs the same files against procfs instead.
+  macos-private-files:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci
+      - name: Verify the private folder pin and pass on macOS
+        run: npm exec -- vitest run --project main src/main/private-files.test.ts src/main/cowork-home.permissions.test.ts src/main/cowork-home.outside-homes.test.ts
 
   nginx-logging:
     needs: contract-changes

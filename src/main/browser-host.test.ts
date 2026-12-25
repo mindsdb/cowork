@@ -11,19 +11,25 @@ import { browserMemoryPartition, browserProfilePath } from './browser-profile';
 import type { TabFactory, TabHooks } from './browser-sessions';
 import { BrowserStore } from './browser-store';
 import type { TabContext } from './browser-view';
+import { PrivateFolderError, recordRefusedHome } from './private-files';
 
 vi.mock('electron', () => ({ WebContentsView: class {}, nativeImage: {} }));
 
 /* Fails the removal of one path only, as a file another program holds open
-   fails it on Windows. */
-const failRemoval = vi.hoisted(() => ({ path: '' }));
+   fails it on Windows. `mountInfo`, when set, is what a read of the Linux
+   mount table gives. */
+const failRemoval = vi.hoisted(() => ({ path: '', mountInfo: null as string | null }));
 vi.mock('fs', async (importActual) => {
   const actual = await importActual<typeof import('fs')>();
   const rmSync = ((target: fs.PathLike, options?: fs.RmOptions) => {
     if (target === failRemoval.path) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
     actual.rmSync(target, options);
   }) as typeof actual.rmSync;
-  return { ...actual, default: { ...actual, rmSync }, rmSync };
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (args[0] === '/proc/self/mountinfo' && failRemoval.mountInfo !== null) return args[1] === undefined ? Buffer.from(failRemoval.mountInfo) : failRemoval.mountInfo;
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  return { ...actual, default: { ...actual, rmSync, readFileSync }, rmSync, readFileSync };
 });
 
 const { InAppBrowserHost, MAX_WAITING_DOWNLOADS, ReservedPaths, accountDownloadsFolder, uniqueDownloadPath } = await import('./browser-host');
@@ -363,6 +369,24 @@ describe('the profile', () => {
     expect(ses.setPermissionRequestHandler).toHaveBeenCalledTimes(1);
     expect(ses.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1);
     expect(await requestListener(ses)('http://169.254.169.254/latest/meta-data/')).toBe(true);
+    expect(warnings(warn).filter((r) => r.logger === 'main.browser-host' && r.event === 'browser_host_could_not_clear_staged_downloads')).toHaveLength(1);
+  });
+
+  /* A home another account owns: on Windows, one outside the profile that
+     the boot step refused (`recordRefusedHome`); on Linux, another account's
+     FUSE mount at, above or below the staging folder, by the mount table
+     (`refusalOfFolderTree` in private-files.ts, whose cases cover that). */
+  it('clears no staged download in a home another account owns, and logs why, while the profile still locks down', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const staged = path.join(root, 'browser-downloads', 'waiting.part');
+    fs.mkdirSync(path.dirname(staged), { recursive: true });
+    fs.writeFileSync(staged, 'theirs');
+    recordRefusedHome(root, new PrivateFolderError('another-owner', root));
+    host.attachWindow(fakeWindow().window);
+    await host.rendererIsReady();
+    await open('t-a');
+    expect(profileOf(root).webRequest.onBeforeRequest).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(staged, 'utf8')).toBe('theirs');
     expect(warnings(warn).filter((r) => r.logger === 'main.browser-host' && r.event === 'browser_host_could_not_clear_staged_downloads')).toHaveLength(1);
   });
 
@@ -732,6 +756,67 @@ describe('downloads', () => {
     expect(seen.at(-1)).toMatchObject({ state: 'completed' });
     expect(fs.existsSync(path.join(folder(), 'invoice.pdf'))).toBe(true);
     expect(fs.readdirSync(path.join(root, 'browser-downloads'))).toEqual([]);
+  });
+
+  /* The staged file would be written in the account root, which that
+     account, or its FUSE daemon on Linux, would get. */
+  it('stages no download in a home another account owns, and says it was interrupted', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    recordRefusedHome(root, new PrivateFolderError('another-owner', root));
+    const item = fakeItem('invoice.pdf');
+    const { seen, hooks: h } = hooks(false);
+    host.placeDownload(root, item as never, h);
+    expect(item.cancel).toHaveBeenCalled();
+    expect(item.setSavePath).not.toHaveBeenCalled();
+    expect(seen.at(-1)).toMatchObject({ name: 'invoice.pdf', state: 'interrupted' });
+    expect(fs.existsSync(path.join(root, 'browser-downloads'))).toBe(false);
+  });
+
+  /* On Linux, another account's FUSE mount at or above the staging folder
+     would get the staged file. So may one in it: the staged file's name is
+     one the folder doesn't list yet, and on a filesystem that finds an entry
+     by more than one name, a lookup of such a name may reach that top, so
+     staging takes it as reached there (`throwIfFileRefused`), by the start
+     gate's listing rule. The same holds for one beside the staging folder in
+     the account root before that folder is made. Once the account root lists
+     `browser-downloads`, one beside it gets nothing, and neither does one
+     further below the staging folder, which holds it only further down, and
+     the download is staged: staging checks the staged file, and only the
+     cleanup in `lockedProfile`, whose removal would go into a mount below,
+     checks the folder's whole tree. A `user_id` that is no number counts as
+     another account's. */
+  it.each([
+    ['at the staging folder', 'browser-downloads', true, true],
+    ['in the staging folder', path.join('browser-downloads', 'older'), true, true],
+    ['further below the staging folder', path.join('browser-downloads', 'older', 'deep'), true, false],
+    ['beside the staging folder, at a name the account root lists', 'older-downloads', true, false],
+    ['beside the staging folder, before that folder is made', 'older-downloads', false, true],
+  ])("on Linux, with another account's FUSE mount %s, stages the download only where it can tell the staged file apart from that mount", (_case, at, stagingMade, refused) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const staging = path.join(root, 'browser-downloads');
+    if (stagingMade) fs.mkdirSync(staging, { recursive: true });
+    fs.mkdirSync(path.join(root, at), { recursive: true });
+    const top = fs.realpathSync(path.join(root, at));
+    failRemoval.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs x@host:/ rw,user_id=abc,group_id=0,allow_other\n`;
+    const item = fakeItem('invoice.pdf');
+    const { seen, hooks: h } = hooks(false);
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    try {
+      host.placeDownload(root, item as never, h);
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+      failRemoval.mountInfo = null;
+    }
+    if (refused) {
+      expect(item.cancel).toHaveBeenCalled();
+      expect(item.setSavePath).not.toHaveBeenCalled();
+      expect(seen.at(-1)).toMatchObject({ name: 'invoice.pdf', state: 'interrupted' });
+    } else {
+      expect(item.cancel).not.toHaveBeenCalled();
+      expect(path.dirname(item.savePath)).toBe(staging);
+      expect(seen.at(-1)).toMatchObject({ name: 'invoice.pdf', state: 'waiting' });
+    }
   });
 
   it('cancels it and lands nothing when the person says no', () => {

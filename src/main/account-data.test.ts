@@ -1,7 +1,48 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+
+/* The real reader, except for the files a test names: there it fails as it
+ * does where one owner read of a file in a Windows home outside the profile
+ * fails while PowerShell runs, before the walk has checked the home. And the
+ * real refusals, except for the folders a test names, whose judgment fails,
+ * as a real path read that Windows denies fails it in a home another account
+ * owns. */
+const unread = vi.hoisted(() => new Set<string>());
+const unjudged = vi.hoisted(() => new Set<string>());
+/* The files whose reader runs as on Linux while each read of the mount table
+ * fails (`tableUnread`), as one read fails with EMFILE where the process runs
+ * out of descriptors, while every other check, a writer's included, reads it
+ * as the host does. */
+const tableUnread = vi.hoisted(() => ({ files: new Set<string>(), failing: false }));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (tableUnread.failing && args[0] === '/proc/self/mountinfo') throw Object.assign(new Error("EMFILE: too many open files, open '/proc/self/mountinfo'"), { code: 'EMFILE' });
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  const mocked = { ...actual, readFileSync };
+  return { ...mocked, default: mocked };
+});
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
+    if (unread.has(file)) throw new actual.OwnerUnread(file);
+    if (!tableUnread.files.has(file)) return actual.readOwnTextFileSync(file, options);
+    tableUnread.failing = true;
+    try {
+      return actual.readOwnTextFileSync(file, { ...options, platform: 'linux' });
+    } finally {
+      tableUnread.failing = false;
+    }
+  };
+  const judged = <T extends (folder: string, options?: { platform?: NodeJS.Platform }) => unknown>(refusal: T): T => ((folder: string, options?: { platform?: NodeJS.Platform }) => {
+    if (unjudged.has(folder)) throw Object.assign(new Error(`EACCES: permission denied, realpath '${folder}'`), { code: 'EACCES' });
+    return refusal(folder, options);
+  }) as T;
+  return { ...actual, readOwnTextFileSync, refusalOfHome: judged(actual.refusalOfHome), refusalOfFolderTree: judged(actual.refusalOfFolderTree) };
+});
 
 // This module decides which account's data a session reads, so the whole
 // resolution table is enumerated below rather than sampled. Two cells carry the
@@ -14,9 +55,12 @@ import {
   claimDefaultRoot,
   clearActiveAccountRecord,
   claimForRecordedIncumbent,
+  clearOrganizationQuarantine,
   markActiveAccountUnresolved,
+  markOrganizationUnresolvedInMemory,
   hadPreExistingData,
   isOwnershipSettled,
+  isReachedThroughAnotherAccountsLink,
   knownAccountRoots,
   knownOrgRoots,
   needsOwnershipDecision,
@@ -25,8 +69,6 @@ import {
   rendererAccountSession,
   settleOwnership,
   claimOrgRoot,
-  clearOrganizationQuarantine,
-  markOrganizationUnresolvedInMemory,
   readActiveOrg,
   writeActiveOrgSync,
   orgStoreEnv,
@@ -111,6 +153,24 @@ describe('observing whether the install already had data', () => {
     expect(hadPreExistingData(home)).toBe(true);
   });
 
+  /* Read as no file, such a dotenv would let the record say this install
+   * had no data, and the first account to sign in would take its keys. */
+  it.each([
+    ['Windows could not report it', (env: string) => unread.add(env)],
+    ['the Linux mount table could not be read at its read', (env: string) => tableUnread.files.add(env)],
+  ])('records true for provider keys in a dotenv whose owner Cowork could not check, as where %s, and no database', (_case, uncheck) => {
+    const env = path.join(home, '.env');
+    fs.writeFileSync(env, 'ANTON_ANTHROPIC_API_KEY=sk-not-a-real-key\n', 'utf-8');
+    uncheck(env);
+    try {
+      observePreExistingData(home);
+    } finally {
+      unread.clear();
+      tableUnread.files.clear();
+    }
+    expect(hadPreExistingData(home)).toBe(true);
+  });
+
   it('records true for a connector vault and no database', () => {
     fs.mkdirSync(path.join(home, 'data-vault'), { recursive: true });
     fs.writeFileSync(path.join(home, 'data-vault', 'postgres.json'), '{}', 'utf-8');
@@ -160,6 +220,12 @@ describe('observing whether the install already had data', () => {
       '# ANTON_ANTHROPIC_API_KEY=sk-not-a-real-key\n',
       'utf-8',
     );
+    observePreExistingData(home);
+    expect(hadPreExistingData(home)).toBe(false);
+  });
+
+  it('records false for a folder at the dotenv name, which holds no credential', () => {
+    fs.mkdirSync(path.join(home, '.env'));
     observePreExistingData(home);
     expect(hadPreExistingData(home)).toBe(false);
   });
@@ -556,6 +622,14 @@ describe('the active-account record', () => {
     expect(readActiveAccount(home)).toEqual(signedOut(A));
   });
 
+  it('keeps the account across a second sign-out', async () => {
+    // Without it the account would fall back onto the owner's stores.
+    await writeActiveAccount(home, A);
+    await writeActiveAccount(home, null);
+    await writeActiveAccount(home, null);
+    expect(readActiveAccount(home)).toEqual(signedOut(A));
+  });
+
   it('reads a corrupt record as never-signed-in', () => {
     fs.writeFileSync(path.join(home, 'active-account.json'), '{ broken', 'utf-8');
     expect(readActiveAccount(home)).toEqual(NEVER);
@@ -698,11 +772,65 @@ describe('stale quarantine roots', () => {
     expect(fs.existsSync(path.join(accountRoot('_unresolved-deadbeef'), 'cowork.db'))).toBe(true);
   });
 
+  /* A sweep that took such a dotenv as none would remove the keys in it
+   * with the root. */
+  it.each([
+    ['Windows could not report it', (env: string) => unread.add(env)],
+    ['the Linux mount table could not be read at its read', (env: string) => tableUnread.files.add(env)],
+  ])('one whose dotenv holds provider keys is left where Cowork could not check who owns that dotenv, as where %s', (_case, uncheck) => {
+    makeAccountRoot('_unresolved-deadbeef');
+    const env = path.join(accountRoot('_unresolved-deadbeef'), '.env');
+    fs.writeFileSync(env, 'ANTON_ANTHROPIC_API_KEY=sk-not-a-real-key\n', 'utf-8');
+    uncheck(env);
+    try {
+      sweepStaleQuarantineRoots(home);
+    } finally {
+      unread.clear();
+      tableUnread.files.clear();
+    }
+    expect(fs.existsSync(env)).toBe(true);
+  });
+
   it('a real account root is never swept', () => {
     makeAccountRoot(B);
     sweepStaleQuarantineRoots(home);
     expect(fs.existsSync(accountRoot(B))).toBe(true);
     expect(knownAccountRoots(home)).toContain(B);
+  });
+
+  /* A sweep that skips a folder loses nothing, so a folder whose refusal
+   * can't be judged is left, and the rest is still swept. */
+  it('one whose refusal cannot be judged is left, with the folder it cannot list, and the rest is swept', () => {
+    makeAccountRoot('_unresolved-deadbeef');
+    makeAccountRoot('_unresolved-feedface');
+    const unlisted = path.join(home, ORGS_DIR);
+    fs.mkdirSync(path.join(unlisted, '_unresolved-0ddba11'), { recursive: true });
+    unjudged.add(accountRoot('_unresolved-deadbeef'));
+    unjudged.add(unlisted);
+    try {
+      sweepStaleQuarantineRoots(home);
+    } finally {
+      unjudged.clear();
+    }
+    expect(fs.existsSync(accountRoot('_unresolved-deadbeef'))).toBe(true);
+    expect(fs.existsSync(path.join(unlisted, '_unresolved-0ddba11'))).toBe(true);
+    expect(fs.existsSync(accountRoot('_unresolved-feedface'))).toBe(false);
+  });
+
+  /* The lstat of an account root's `orgs`, which comes before the sweep
+   * lists it, fails in a root the user may not search: the sweep leaves that
+   * root's organizations, and sweeps the rest. */
+  it('skips the organizations of an account root whose orgs it cannot look at, and sweeps the rest', () => {
+    makeAccountRoot(B);
+    makeAccountRoot('_unresolved-feedface');
+    fs.chmodSync(accountRoot(B), 0o000);
+    try {
+      expect(() => sweepStaleQuarantineRoots(home)).not.toThrow();
+    } finally {
+      fs.chmodSync(accountRoot(B), 0o700);
+    }
+    expect(fs.existsSync(accountRoot(B))).toBe(true);
+    expect(fs.existsSync(accountRoot('_unresolved-feedface'))).toBe(false);
   });
 });
 
@@ -726,6 +854,14 @@ describe('the fail-safes, when the disk will not cooperate', () => {
     fs.writeFileSync(blocked, 'not a directory', 'utf-8');
     expect(() => observePreExistingData(path.join(blocked, 'home'))).not.toThrow();
     expect(hadPreExistingData(path.join(blocked, 'home'))).toBe(true);
+  });
+
+  /* A file where `accounts` belongs fails the lstat of a root below it
+   * (ENOTDIR), as the look that follows fails too, so no link is found. */
+  it('an account root it cannot look at is reached through no link of another account', () => {
+    fs.writeFileSync(path.join(home, 'accounts'), 'not a directory', 'utf-8');
+    expect(isReachedThroughAnotherAccountsLink(home, accountRoot(A))).toBe(false);
+    expect(isReachedThroughAnotherAccountsLink(home, home)).toBe(false);
   });
 
   it('the sweep does not throw when a root cannot be removed', () => {
@@ -801,6 +937,15 @@ describe('records that were hand-edited or written by an older build', () => {
     expect(readAccountClaim(home)).toEqual({ kind: 'unreadable' });
   });
 
+  it('a link at the claim name that leads nowhere reads as unreadable, never as free, and no claim is written through it', () => {
+    fresh();
+    const target = path.join(home, 'elsewhere');
+    fs.symlinkSync(target, path.join(home, '.account'));
+    expect(readAccountClaim(home)).toEqual({ kind: 'unreadable' });
+    expect(claimDefaultRoot(home, A)).toEqual({ kind: 'unreadable' });
+    expect(fs.existsSync(target)).toBe(false);
+  });
+
   it('a non-boolean observation reads as "had data"', () => {
     // Anything but an explicit false keeps an account off a root we cannot
     // vouch for, which is the safe direction.
@@ -813,6 +958,121 @@ describe('records that were hand-edited or written by an older build', () => {
   it('an explicit false is the only thing that means "fresh"', () => {
     write('.pre-existing-data', { hadData: false });
     expect(hadPreExistingData(home)).toBe(false);
+  });
+});
+
+// A claim or account record whose one owner read fails while PowerShell runs,
+// in a Windows home outside the profile that the walk has not checked yet, or,
+// on Linux, whose reader can't read the mount table. An unreadable claim keeps every
+// account off the default root. No writer may replace it.
+describe('a claim or record whose owner Cowork could not check', () => {
+  let accounts: typeof import('./account-data');
+  let files: typeof import('./private-files');
+  const claimFile = () => path.join(home, '.account');
+  const recordFile = () => path.join(home, 'active-account.json');
+  // The account record an earlier launch left.
+  const recorded = (value: { accountId: string | null; lastAccountId: string | null }) => fs.writeFileSync(recordFile(), `${JSON.stringify(value)}\n`, 'utf-8');
+
+  beforeEach(async () => {
+    vi.resetModules();
+    accounts = await import('./account-data');
+    files = await import('./private-files');
+  });
+
+  afterEach(() => {
+    unread.clear();
+  });
+
+  it('keeps the default root unavailable when its owner check fails, even on a single-account install', () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: A, lastAccountId: A });
+    makeAccountRoot('_unresolved-deadbeef');
+    unread.add(claimFile());
+
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(A));
+    // Signing in again as the account the record names changes no account.
+    accounts.writeActiveAccountSync(home, A);
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(A));
+    // Every reader takes the claim as unreadable, and no writer replaces it.
+    expect(accounts.readAccountClaim(home)).toEqual({ kind: 'unreadable' });
+    expect(accounts.claimDefaultRoot(home, B)).toEqual({ kind: 'unreadable' });
+    expect(JSON.parse(fs.readFileSync(claimFile(), 'utf-8'))).toEqual({ accountId: A });
+  });
+
+  it('routes the claim as unreadable once a second account has a root, so each account stays on its own', () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: B, lastAccountId: B });
+    makeAccountRoot(B);
+    unread.add(claimFile());
+
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(B));
+    expect(accounts.resolveAccountRoot(home, NEVER)).toMatch(/^_unresolved-/);
+  });
+
+  it('keeps a new account off the default root after a restart, even before it has its own folder', async () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: null, lastAccountId: A });
+    unread.add(claimFile());
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(A));
+
+    accounts.writeActiveAccountSync(home, B);
+
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(B));
+
+    // The process stops after recording B but before creating B's folder.
+    // Even an error listing accounts on the next launch grants no access.
+    fs.writeFileSync(path.join(home, 'accounts'), 'not a directory');
+    vi.resetModules();
+    const restarted = await import('./account-data');
+    expect(restarted.accountDataHome(home, restarted.readActiveAccount(home))).toBe(accountRoot(B));
+    expect(JSON.parse(fs.readFileSync(claimFile(), 'utf-8'))).toEqual({ accountId: A });
+  });
+
+  it('counts a sign-in over a record it could not read as a change of account, so that account stays off the default root', () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: null, lastAccountId: A });
+    unread.add(claimFile());
+    unread.add(recordFile());
+
+    accounts.writeActiveAccountSync(home, B);
+    unread.delete(recordFile()); // the sign-in replaced it with the user's own
+
+    expect(accounts.readActiveAccount(home)).toEqual(signedIn(B));
+    expect(accounts.accountDataHome(home, signedIn(B))).toBe(accountRoot(B));
+  });
+
+  it('writes nothing at a sign-out over a record it could not read, which may still name the account signing out', () => {
+    recorded({ accountId: B, lastAccountId: B });
+    const before = fs.readFileSync(recordFile(), 'utf-8');
+    unread.add(recordFile());
+
+    expect(accounts.readActiveAccount(home)).toEqual(NEVER);
+    expect(() => accounts.writeActiveAccountSync(home, null)).toThrow(files.OwnerUnread);
+    expect(fs.readFileSync(recordFile(), 'utf-8')).toBe(before);
+    expect(fs.readdirSync(home).filter((n) => n.startsWith('active-account.json.tmp-'))).toEqual([]);
+  });
+
+  /* On Linux the record's reader refuses where it can't read the mount table,
+   * and the sign-out's own write reads the table again a moment later, which
+   * may work: read as no record, the sign-out would write one that names no
+   * account, and the next sign-in would fall onto the default root's stores. */
+  it('writes nothing at a sign-out over a record whose reader could not read the Linux mount table', () => {
+    recorded({ accountId: B, lastAccountId: B });
+    const before = fs.readFileSync(recordFile(), 'utf-8');
+    tableUnread.files.add(recordFile());
+    try {
+      expect(accounts.readActiveAccount(home)).toEqual(NEVER);
+      expect(() => accounts.writeActiveAccountSync(home, null)).toThrow(files.OwnerUnread);
+    } finally {
+      tableUnread.files.clear();
+    }
+    expect(fs.readFileSync(recordFile(), 'utf-8')).toBe(before);
+    expect(accounts.readActiveAccount(home)).toEqual(signedIn(B));
+    expect(fs.readdirSync(home).filter((n) => n.startsWith('active-account.json.tmp-'))).toEqual([]);
   });
 });
 
@@ -1033,6 +1293,19 @@ describe('recording which organization a session is operating as', () => {
   it('refuses a blank organization id rather than claiming for one', () => {
     expect(claimOrgRoot(root, '   ')).toEqual({ kind: 'unreadable' });
     expect(readOrgClaim(root)).toEqual({ kind: 'unclaimed' });
+  });
+
+  it('reads no organization while one the disk would not record is held in memory, and the record again once that is lifted', () => {
+    writeActiveOrgSync(root, 'org-aaaa');
+    markOrganizationUnresolvedInMemory();
+    try {
+      expect(readActiveOrg(root)).toBeNull();
+      expect(path.relative(root, orgStoreRoot(root, 'org-aaaa'))).toMatch(/^orgs[\\/]_unresolved-/);
+    } finally {
+      clearOrganizationQuarantine();
+    }
+    expect(readActiveOrg(root)).toBe('org-aaaa');
+    expect(orgStoreRoot(root, 'org-aaaa')).toBe(root);
   });
 });
 

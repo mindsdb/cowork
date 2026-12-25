@@ -18,6 +18,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { coworkHome } from './cowork-home';
+import { readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 function installationIdPath(): string {
   return path.join(coworkHome(), '.installation_id');
@@ -39,33 +40,35 @@ export function getInstallationId(): string {
   if (_cached) return _cached;
 
   const idPath = installationIdPath();
+  let persist = true;
   try {
-    if (fs.existsSync(idPath)) {
-      const existing = fs.readFileSync(idPath, 'utf-8').trim().slice(0, 16);
-      if (HEX_ID.test(existing)) {
-        _cached = existing;
-        return _cached;
-      }
-      // Non-hex/corrupt contents: fall through and regenerate, overwriting it.
+    // An id another account wrote while an older build left the home open
+    // reads as none (readOwnTextFileSync), and is replaced below.
+    const existing = readOwnTextFileSync(idPath)?.trim().slice(0, 16);
+    if (existing !== undefined && HEX_ID.test(existing)) {
+      _cached = existing;
+      return _cached;
     }
+    // Absent, or non-hex/corrupt contents: fall through and regenerate, replacing it.
   } catch {
-    // fall through and (re)create
+    // A transient read failure must not overwrite an existing device ID.
+    persist = false;
   }
 
   const id = crypto.randomBytes(8).toString('hex');
-  try {
-    // Owner-only perms, as the rest of ~/.cowork's state files: the
-    // id lives alongside secrets under ~/.cowork, so keep it readable only by
-    // this OS user (least-privilege hygiene — it's an opaque device id, not a
-    // credential). chmod pins the mode past umask / a pre-existing file.
-    fs.mkdirSync(coworkHome(), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(idPath, id + '\n', { encoding: 'utf-8', mode: 0o600 });
-    fs.chmodSync(idPath, 0o600);
-  } catch (err) {
-    // best-effort persistence; keep the id stable for at least this process.
-    // Warn so the orphaned-key-per-launch degradation is diagnosable in the
-    // field instead of silent.
-    diagnostic("main.installation-id", "WARNING", "installation_id_could_not_persist_device_id_to_s", '[installation-id] could not persist device id to %s', idPath, err);
+  if (persist) {
+    try {
+      /* Check the path before mkdir can consult it. Replace the name with a
+       * fresh private file so the id cannot be written through a link. */
+      throwIfFileRefused(idPath);
+      fs.mkdirSync(coworkHome(), { recursive: true, mode: 0o700 });
+      writePrivateFileSync(idPath, id + '\n');
+    } catch (err) {
+      // best-effort persistence; keep the id stable for at least this process.
+      // Warn so the orphaned-key-per-launch degradation is diagnosable in the
+      // field instead of silent.
+      diagnostic("main.installation-id", "WARNING", "installation_id_could_not_persist_device_id_to_s", '[installation-id] could not persist device id to %s', idPath, err);
+    }
   }
   _cached = id;
   return _cached;

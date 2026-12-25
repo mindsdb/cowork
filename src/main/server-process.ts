@@ -25,7 +25,9 @@ import {
   readActiveOrg,
   readOrgClaim,
 } from './account-data';
-import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
+import { accountDataRoot, ensureAccountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
+import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
+import { type PrivateFolderError, readOwnTextFileSync, refusalOfHome, setHomeRefusedHook, startRefusalOfHome, throwIfFileRefused, toolEnvironmentRefusal } from './private-files';
 import { takeConnectorSecrets } from '../shared/connector-credentials';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
@@ -764,7 +766,9 @@ export async function resolveServerPort(): Promise<number> {
   if (_portResolved || serverStarted) return serverPort;
   try {
     const expected = await expectedServerCommand();
-    const recorded = fs.existsSync(recordFile());
+    /* Read as the record is (readServerRecord), never by a lookup that
+       follows a link another account planted at its name. */
+    const recorded = readServerRecord(recordFile()) !== null;
     _recordedSurvivor = await stopRecordedServer(recordFile(), expected);
 
     // A dev/web/test override pins the port (and matches the Vite proxy).
@@ -808,13 +812,24 @@ async function checkResolvedPort(): Promise<void> {
  * which the server echoes at /health. Only when the launch found no record and
  * that file exists, main stops the preferred port's listener when /health
  * names that owner and the listener runs this build's server command. The file
- * goes either way, so this runs once.
+ * goes either way, so this runs once. Only the user's own file counts
+ * (`readOwnTextFileSync`): one another account wrote, or a link to one, while
+ * an older build left the home open, reads as none and stays, as does one at
+ * or below another account's FUSE mount, before any lookup there, and one
+ * whose owner Cowork could not check.
  */
 async function stopServerOfOlderDesktop(port: number, expected: ServerCommand): Promise<void> {
   const ownerFile = path.join(coworkHome(), '.server_owner');
-  if (!fs.existsSync(ownerFile)) return;
+  let text: string | null;
   try {
-    const owner = fs.readFileSync(ownerFile, 'utf-8').trim();
+    text = readOwnTextFileSync(ownerFile);
+  } catch (err) {
+    diagnostic("main.server-process", "WARNING", "server_older_desktops_owner_unread", err);
+    return;
+  }
+  if (text === null) return;
+  try {
+    const owner = text.trim();
     const health = owner ? await fetchHealthOn(port) : null;
     if (!health || health.owner !== owner) return;
     for (const pid of (await listenerPids(port)) ?? []) {
@@ -826,7 +841,10 @@ async function stopServerOfOlderDesktop(port: number, expected: ServerCommand): 
   } catch (err) {
     diagnostic("main.server-process", "WARNING", "server_older_desktops_server_stop_failed", err);
   } finally {
-    try { fs.rmSync(ownerFile, { force: true }); } catch { /* gone */ }
+    try {
+      throwIfFileRefused(ownerFile);
+      fs.rmSync(ownerFile, { force: true });
+    } catch { /* gone, or refused, where nothing is removed */ }
   }
 }
 
@@ -908,6 +926,10 @@ export interface StartServerResult {
   ok: boolean;
   reason?: string;
   port?: number;
+  /** True when the start refused the home, or its `uv`, before it ran
+   *  anything (`recordedHomeRefusal`, `toolEnvironmentRefusal`): no recovery
+   *  may then run uv against that environment. */
+  refused?: boolean;
   /** What a failed start did with its store's pre-migration backup, or the
    *  owed restore that kept it from spawning. When the failed start had
    *  nothing to put back, an owed restore it finished before its spawn.
@@ -997,6 +1019,66 @@ function settleMigrationBackupAfterStart(start: MigrationStart, held: boolean): 
   cleanUpMigrationBackup(start.spawn.databasePath, { kind: 'start-succeeded', held });
 }
 
+/* Whether the last start refused the home, or its `uv`, before it ran
+ * anything (`StartServerResult.refused`). */
+let lastStartRefused = false;
+
+/** Whether the sidecar must not start for the current Cowork home now: the
+ *  last start refused it (`StartServerResult.refused`), this process recorded
+ *  a refusal for the home (`recordedHomeRefusal`), or the verdict on its `uv`
+ *  refuses it (`toolEnvironmentRefusal`, which waits for that verdict, for at
+ *  most `HOME_PASS_WAIT_LIMIT_MS`). The updater runs no uv against that
+ *  environment while this holds: no server update, no rollback and no update
+ *  check (`maybeUpdateServer`, `checkForServerUpdate` in server-updater.ts). */
+export async function serverStartIsRefused(): Promise<boolean> {
+  await untilHomePassFinishes();
+  if (lastStartRefused || recordedHomeRefusal() !== null) return true;
+  return (await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS })) !== null;
+}
+
+/* Why the sidecar must not run on the current Cowork home, from what this
+ * process recorded or the Linux mount table shows, or null: a home at or
+ * below the top of another account's FUSE mount, or on Windows a home outside
+ * the profile another account owns (`refusalOfHome`), or what the home's
+ * one-time pass or Windows walk recorded (`startRefusalOfHome`), the entries
+ * another account owns there, the top of each FUSE mount another account
+ * made in the home, at or below `uv` included, by the mount table read now,
+ * or a Windows `uv` the walk could not remove. */
+function recordedHomeRefusal(): PrivateFolderError | null {
+  const home = coworkHome();
+  return refusalOfHome(home) ?? startRefusalOfHome(home);
+}
+
+/* The home's one-time pass can record a refusal of the current home after
+ * the sidecar has started: the start stops waiting for a slow pass, and that
+ * pass may still be walking the store roots. Each refusal the pass or the
+ * Windows walk records reaches this hook (`setHomeRefusedHook` in
+ * private-files.ts), which stops a running sidecar when the current home is
+ * refused, and leaves the refusal's message as the start error, so the panel
+ * says what to do. In the lifecycle queue, so a start in flight finishes
+ * first and is then stopped. Never rejects. */
+async function stopOnLateHomeRefusal(): Promise<void> {
+  try {
+    await withServerLifecycle(async () => {
+      const refusal = recordedHomeRefusal();
+      if (refusal === null || !serverStarted) return;
+      diagnostic("main.server-process", "ERROR", "server_stopped_on_a_home_refused_after_it_started", '[server] stopped the sidecar on a home the one-time pass refused after it started', refusal);
+      await stopServerUnlocked();
+      lastStartError = `${refusal.message}.`;
+      lastStartErrorKind = null;
+      lastPortHolderPid = null;
+      lastStopIntentional = false;
+      lastStartRefused = true;
+    });
+  } catch (err) {
+    diagnostic("main.server-process", "WARNING", "server_could_not_stop_on_a_home_refused_after_it_started", '[server] could not stop the sidecar on a home refused after it started', err);
+  }
+}
+
+setHomeRefusedHook(() => {
+  void stopOnLateHomeRefusal();
+});
+
 /**
  * Run after every successful start, before `startServer` resolves.
  *
@@ -1063,6 +1145,58 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
   lastDataStoreFailure = null;
   // Before the port lookups and the stop of a recorded server.
   holdRequestsForStart(holdLimitMs);
+
+  /* On the launch whose home holds no pass marker, the sidecar starts only
+   * once the home's one-time pass has checked what another account left there
+   * (makeHomesPrivateAtBoot), or once the start stops waiting for it. A home
+   * that pass refused, for entries another account owns, refuses the start,
+   * naming them and what to do. Nor does the sidecar start from the home's
+   * `uv` before the pass, or the start itself when the pass is slow, has
+   * judged it, or from one another account could write that the pass could
+   * not move out of the way, or, on Windows, before the walk has judged it, or
+   * one the walk could not remove.
+   * The refusal of the home is read again once that verdict is made, since
+   * the pass may have recorded it meanwhile; a pass still walking the store
+   * roots after both waits can record it only after the sidecar has started,
+   * and then stops it (`stopOnLateHomeRefusal`).
+   * Only the start is refused: the home's pins, and so settings writes, go
+   * on (`startRefusalOfHome`), except in a home at or below the top of
+   * another account's FUSE mount, which every pin refuses from boot's first
+   * on, by the mount table (`refusalOfHome` in private-files.ts). The start
+   * also reads that table itself, so another account's FUSE mount in the
+   * home refuses it whether or not the pass reached that mount. */
+  await untilHomePassFinishes();
+  let homeRefused = recordedHomeRefusal();
+  let toolsRefused: PrivateFolderError | null = null;
+  if (homeRefused === null) {
+    toolsRefused = await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS });
+    homeRefused = recordedHomeRefusal();
+  }
+  lastStartRefused = homeRefused !== null || toolsRefused !== null;
+  if (homeRefused !== null) {
+    lastStartError = `${homeRefused.message}.`;
+    lastStartErrorKind = null;
+    lastPortHolderPid = null;
+    diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home the boot step, its one-time pass or its Windows walk refused', homeRefused);
+    return { ok: false, reason: lastStartError, refused: true };
+  }
+  if (toolsRefused !== null) {
+    lastStartError = `${toolsRefused.message}.`;
+    lastStartErrorKind = null;
+    lastPortHolderPid = null;
+    diagnostic("main.server-process", "ERROR", "server_refused_to_start_from_a_tool_environment_its_pass_refused", '[server] refused to start from a tool environment the home pass has not cleared', toolsRefused);
+    return { ok: false, reason: lastStartError, refused: true };
+  }
+
+  try {
+    ensureAccountDataRoot();
+  } catch (err) {
+    lastStartRefused = true;
+    lastStartError = `Cowork could not secure the active account folder. ${err instanceof Error ? err.message : ''} Check its permissions and try again.`;
+    lastStartErrorKind = null;
+    lastPortHolderPid = null;
+    return { ok: false, reason: lastStartError, refused: true };
+  }
 
   /* Resolve the port unless a caller pins one. The first start (or boot, before
      the window) stops the server an earlier launch recorded and picks a
@@ -1249,6 +1383,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // page. Pin the origin to the port we actually spawned on. Google does
       // not validate the port for loopback (127.0.0.1) redirect URIs.
       COWORK_SERVER_ORIGIN: getServerOrigin(),
+      // The desktop owns its per-project folders. Managed servers retain the
+      // permissions selected by the operator for their mounted workspaces.
+      COWORK_PRIVATE_PROJECT_DIRS: 'true',
       // Lets anton's html artifact lint reuse the Chromium
       // we already ship instead of needing its own browser install.
       // `process.execPath` is the binary currently running us — correct in

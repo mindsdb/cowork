@@ -26,6 +26,7 @@ vi.mock('electron', () => ({
 vi.mock('./cowork-home', () => ({
   coworkHome: () => dirs.home,
   accountDataRoot: () => dirs.home,
+  ensureAccountDataRoot: () => dirs.home,
   buildKind: () => 'preview',
   readEnvFile: () => ({}),
 }));

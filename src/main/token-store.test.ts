@@ -22,6 +22,20 @@ const h = vi.hoisted(() => {
     encrypted: [] as string[],
     decrypted: [] as Buffer[],
     events: [] as string[],
+    // The user's profile: by default the folder that holds the Cowork home, as on Windows.
+    profile: { value: base },
+    // Who a Windows owner read reports as the owner of each path, the user unless named.
+    owners: new Map<string, string>(),
+    // Whether every owner read fails while PowerShell itself still runs, as a transient failure does.
+    ownerReadBlocked: { value: false },
+    // The paths whose owner reads fail while PowerShell itself still runs, as a transient failure does.
+    ownerReadFailsFor: new Set<string>(),
+    // Whether Windows runs no PowerShell at all, as where AppLocker blocks it.
+    powershellBlocked: { value: false },
+    // What a read of Linux's /proc/self/mountinfo gives, or null to read the real one.
+    mountInfo: { value: null as string | null },
+    // Each path statSync was asked for, in order.
+    statted: [] as string[],
   };
 });
 
@@ -60,8 +74,9 @@ vi.mock('electron', () => {
   };
 });
 
-// Real fs, with two switches: a rename that fails a set number of times, and a
-// write to one path that always fails.
+// Real fs, with three switches: a rename that fails a set number of times, a
+// write to one path that always fails, and the Linux mount table; and a record
+// of each statSync.
 vi.mock('fs', async (importActual) => {
   const actual = await importActual<typeof import('fs')>();
   const renameSync: typeof actual.renameSync = (from, to) => {
@@ -78,7 +93,42 @@ vi.mock('fs', async (importActual) => {
     }
     return actual.writeFileSync(file, data, options);
   }) as typeof actual.writeFileSync;
-  return { ...actual, default: { ...actual, renameSync, writeFileSync }, renameSync, writeFileSync };
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (args[0] === '/proc/self/mountinfo' && h.mountInfo.value !== null) return args[1] === undefined ? Buffer.from(h.mountInfo.value) : h.mountInfo.value;
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  const statSync = ((...args: Parameters<typeof actual.statSync>) => {
+    h.statted.push(String(args[0]));
+    return actual.statSync(...args);
+  }) as typeof actual.statSync;
+  return { ...actual, default: { ...actual, renameSync, writeFileSync, readFileSync, statSync }, renameSync, writeFileSync, readFileSync, statSync };
+});
+
+vi.mock('os', async (importActual) => {
+  const actual = await importActual<typeof import('os')>();
+  const homedir = () => h.profile.value;
+  return { ...actual, homedir, default: { ...actual, homedir } };
+});
+
+/* Windows' own tools, as a read of a file in a home outside the profile runs
+ * them before the home's walk (readOwnFileSync in private-files.ts): whoami
+ * reports the user, PowerShell's owner read the owner `h.owners` names, and
+ * any other PowerShell script, as the question of its language mode, answers
+ * Full Language. */
+const WINDOWS_USER = 'S-1-5-21-1-2-3-1001';
+vi.mock('child_process', async (importActual) => {
+  const actual = await importActual<typeof import('child_process')>();
+  const tools = await import('../../tests/helpers/windowsTools');
+  const execFileSync = ((file: string, args: readonly string[], options?: { env?: Record<string, string> }) => {
+    if (file === tools.WHOAMI) return tools.whoamiAnswer(WINDOWS_USER);
+    if (file === tools.POWERSHELL && h.powershellBlocked.value) throw Object.assign(new Error('This program is blocked by group policy.'), { code: 'EACCES' });
+    const paths = file === tools.POWERSHELL ? tools.ownerReadPaths(options?.env) : undefined;
+    if (paths !== undefined && (h.ownerReadBlocked.value || paths.some((entry) => h.ownerReadFailsFor.has(entry)))) throw new Error('Windows PowerShell ran past its time limit.');
+    if (paths !== undefined) return tools.ownerReadAnswer(paths, (entry) => h.owners.get(entry) ?? WINDOWS_USER);
+    if (file === tools.POWERSHELL) return 'FullLanguage\r\n';
+    return actual.execFileSync(file, args as string[], options as Parameters<typeof actual.execFileSync>[2]);
+  }) as typeof actual.execFileSync;
+  return { ...actual, execFileSync, default: { ...actual, execFileSync } };
 });
 
 // Records every diagnostic event name, then logs as usual.
@@ -182,6 +232,12 @@ beforeEach(() => {
   h.encrypted.length = 0;
   h.decrypted.length = 0;
   h.events.length = 0;
+  h.profile.value = path.dirname(h.home);
+  h.owners.clear();
+  h.ownerReadBlocked.value = false;
+  h.ownerReadFailsFor.clear();
+  h.powershellBlocked.value = false;
+  h.mountInfo.value = null;
 });
 
 afterEach(() => {
@@ -269,6 +325,66 @@ describe('token-store persistence', () => {
 
     store = await bootStore('linux');
     expect(store.getRefreshToken()).toBe('fallback-refresh-token');
+  });
+
+  /* With no Secret Service the token sits in the Cowork home, and in a home
+   * that is the top of another account's FUSE mount, that account's daemon
+   * answers each read there and gets each write (refusalOfHome in
+   * private-files.ts). */
+  it('neither reads nor writes the fallback file in a home that is another account’s FUSE mount', async () => {
+    writeFallback('their-token');
+    h.mountInfo.value = `36 25 0:50 / ${fs.realpathSync(h.home)} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    h.available.value = false;
+    const store = await bootStore('linux');
+    expect(store.getRefreshToken()).toBeNull();
+
+    store.saveTokens('at', 3600, 'users-token');
+    await store.flushTokenStore();
+    expect(readFallback()).toBe('their-token');
+    expect(logged('token_store_failed_to_persist_refresh_token')).toBe(true);
+  });
+
+  /* The secure store sits outside the home, but boot removes the fallback's
+   * temp file and reads the fallback's time, and a write to the secure store
+   * removes the fallback file: each a lookup that account's daemon would
+   * answer as it likes, or never, and a removal it would get. */
+  it('removes nothing, and reads no time, in a home that is another account’s FUSE mount while the token goes to the secure store', async () => {
+    writeFallback('their-token');
+    fs.writeFileSync(`${FALLBACK()}.tmp`, 'their-temp');
+    h.mountInfo.value = `36 25 0:50 / ${fs.realpathSync(h.home)} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    h.statted.length = 0;
+    const store = await bootStore('linux');
+    expect(store.getRefreshToken()).toBeNull();
+    expect(h.statted.filter((entry) => entry === FALLBACK())).toEqual([]);
+
+    store.saveTokens('at', 3600, 'users-token');
+    await store.flushTokenStore();
+    expect(readSecure()).toBe('users-token');
+    expect(readFallback()).toBe('their-token');
+    expect(fs.readFileSync(`${FALLBACK()}.tmp`, 'utf8')).toBe('their-temp');
+  });
+
+  /* On Windows the boot step records a home outside the profile that another
+   * account owns (`recordRefusedHome` in private-files.ts); that account can
+   * read and change what is written there. */
+  it('neither reads nor writes the fallback file in a Windows home outside the profile that the boot step found another account owns', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    try {
+      writeFallback('their-token');
+      h.available.value = false;
+      const store = await loadStore('win32');
+      const files = await import('./private-files');
+      files.recordRefusedHome(h.home, new files.PrivateFolderError('another-owner', h.home));
+      await store.initTokenStore();
+      expect(store.getRefreshToken()).toBeNull();
+
+      store.saveTokens('at', 3600, 'users-token');
+      await store.flushTokenStore();
+      expect(readFallback()).toBe('their-token');
+      expect(logged('token_store_failed_to_persist_refresh_token')).toBe(true);
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
   });
 
   it('treats a failing availability check as unavailable', async () => {
@@ -560,6 +676,215 @@ describe('token-store write ordering', () => {
     expect(present()).toEqual({ secure: false, fallback: false });
   });
 
+  /* The token load runs before the boot step that gives a Windows home
+   * outside the profile its owner-only list and walks it. An older build left
+   * such a home under the drive's inherited list, and the fallback file's key
+   * comes from public values, so another account could plant a token there
+   * that signs the user in to that account. */
+  it('leaves a fallback token another account owns unread, on Windows in a home outside the profile, before any walk, and the session signed out', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    try {
+      writeFallback('another-accounts-token');
+      // By its real path, as the owner read names it.
+      h.owners.set(fs.realpathSync(FALLBACK()), 'S-1-5-21-9-9-9-1002');
+
+      const store = await bootStore('win32');
+
+      expect(store.getRefreshToken()).toBeNull();
+      expect(h.events).toContain('private_files_skipped_a_file_another_account_owns_in_a_home');
+      expect(fs.existsSync(SECURE())).toBe(false);
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
+  /* One owner read that fails while PowerShell runs. The token may be the
+   * user's own, but nothing shows it, so it is not used, and nothing replaces
+   * or removes it: the next launch reads it again. */
+  it('leaves a fallback token unread and in place where its owner read fails while PowerShell runs, before any walk, and the session signed out', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    try {
+      writeFallback('the-users-token');
+      const before = fs.readFileSync(FALLBACK());
+      h.ownerReadBlocked.value = true;
+
+      const store = await bootStore('win32');
+      await store.flushTokenStore();
+
+      expect(store.getRefreshToken()).toBeNull();
+      expect(h.events).toContain('private_files_could_not_read_the_owner_of_a_file_in_a_home');
+      expect(fs.readFileSync(FALLBACK())).toEqual(before);
+      expect(fs.existsSync(SECURE())).toBe(false);
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
+  /* As where AppLocker blocks PowerShell, so no owner read, list or walk can
+   * ever run: the home is used as Cowork uses a volume with no access lists,
+   * and an install that was signed in stays signed in, on its own root. */
+  it('reads an existing single-account home as it is where Windows runs no PowerShell at all, says so once, keeps it on its default root, and signs in', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    const account = '11111111-1111-4111-8111-111111111111';
+    try {
+      writeFallback('the-users-token');
+      fs.writeFileSync(path.join(h.home, 'active-account.json'), `${JSON.stringify({ accountId: account, lastAccountId: account })}\n`);
+      fs.writeFileSync(path.join(h.home, '.account'), `${JSON.stringify({ accountId: account })}\n`);
+      fs.writeFileSync(path.join(h.home, '.pre-existing-data'), `${JSON.stringify({ hadData: true, incumbent: account })}\n`);
+      fs.writeFileSync(path.join(h.home, '.env'), 'ANTON_TERMS_CONSENT=true\n');
+      h.powershellBlocked.value = true;
+
+      const store = await bootStore('win32');
+      const accounts = await import('./account-data');
+      const { updateEnvFile } = await import('./dotenv-update');
+
+      expect(store.getRefreshToken()).toBe('the-users-token');
+      expect(accounts.accountDataHome(h.home, accounts.readActiveAccount(h.home))).toBe(h.home);
+      const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+      store.saveTokens(`${segment({ alg: 'none' })}.${segment({ sub: account })}.signature`, 3600, 'rt-new');
+      await store.flushTokenStore();
+      // The dotenv a sign-in merges its keys into.
+      await updateEnvFile(path.join(h.home, '.env'), (existing) => `${existing ?? ''}ANTON_MINDS_URL=https://example.test\n`);
+
+      expect(store.getRefreshToken()).toBe('rt-new');
+      expect(accounts.readAccountClaim(h.home)).toEqual({ kind: 'claimed', accountId: account });
+      expect(accounts.accountDataHome(h.home, accounts.readActiveAccount(h.home))).toBe(h.home);
+      expect(fs.readFileSync(path.join(h.home, '.env'), 'utf8')).toBe('ANTON_TERMS_CONSENT=true\nANTON_MINDS_URL=https://example.test\n');
+      expect(h.events.filter((event) => event === 'private_files_uses_homes_outside_the_profile_as_they_are_where_windows_wont_run_the_owner_read')).toHaveLength(1);
+      expect(h.events).not.toContain('private_files_could_not_read_the_owner_of_a_file_in_a_home');
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
+  /* The record still names the account, and resolves to the same root that
+   * the one a sign-out writes would, so writing nothing keeps that account on
+   * its own data. */
+  it('writes nothing over the account record at a sign-out once one owner read of it fails while PowerShell runs, so the account keeps its root', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    const record = `${JSON.stringify({ accountId: 'acct-second', lastAccountId: 'acct-second' })}\n`;
+    try {
+      fs.writeFileSync(path.join(h.home, 'active-account.json'), record);
+      h.ownerReadFailsFor.add(fs.realpathSync(path.join(h.home, 'active-account.json')));
+
+      const store = await bootStore('win32');
+      store.clearTokens();
+
+      expect(fs.readFileSync(path.join(h.home, 'active-account.json'), 'utf8')).toBe(record);
+      expect(h.events).toContain('token_store_could_not_record_the_sign_out');
+      expect(h.events).not.toContain('private_files_uses_homes_outside_the_profile_as_they_are_where_windows_wont_run_the_owner_read');
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
+  it('quarantines an unknown account when both its record and default claim are unreadable', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    try {
+      fs.writeFileSync(path.join(h.home, 'active-account.json'), `${JSON.stringify({ accountId: 'acct-only', lastAccountId: 'acct-only' })}\n`);
+      fs.writeFileSync(path.join(h.home, '.account'), `${JSON.stringify({ accountId: 'acct-only' })}\n`);
+      fs.writeFileSync(path.join(h.home, '.pre-existing-data'), `${JSON.stringify({ hadData: true, incumbent: 'acct-only' })}\n`);
+      for (const name of ['active-account.json', '.account']) h.ownerReadFailsFor.add(fs.realpathSync(path.join(h.home, name)));
+
+      await bootStore('win32');
+      const accounts = await import('./account-data');
+
+      expect(accounts.readActiveAccount(h.home)).toEqual({ kind: 'unknown' });
+      expect(accounts.accountDataHome(h.home, accounts.readActiveAccount(h.home))).not.toBe(h.home);
+      // Every other reader still takes the claim it could not read as unreadable, and nothing replaces it.
+      expect(accounts.readAccountClaim(h.home)).toEqual({ kind: 'unreadable' });
+      expect(accounts.claimForRecordedIncumbent(h.home)).toBeNull();
+      expect(JSON.parse(fs.readFileSync(path.join(h.home, '.account'), 'utf8'))).toEqual({ accountId: 'acct-only' });
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
+  /* A fresh install after the partition build: acct-a claimed the default
+   * root, and acct-b, signed in later, has a root of its own. The claim may
+   * then be another account's, so one owner read of it that fails keeps acct-b
+   * on its own root, and its sign-out marks none of acct-a's stores. */
+  it('keeps a second account on its own root, and its sign-out off the default root, when one owner read of the claim fails while PowerShell runs', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    const ownRoot = path.join(h.home, 'accounts', 'acct-b');
+    try {
+      fs.writeFileSync(path.join(h.home, '.pre-existing-data'), `${JSON.stringify({ hadData: false, incumbent: null })}\n`);
+      fs.writeFileSync(path.join(h.home, '.account'), `${JSON.stringify({ accountId: 'acct-a' })}\n`);
+      fs.writeFileSync(path.join(h.home, 'active-account.json'), `${JSON.stringify({ accountId: 'acct-b', lastAccountId: 'acct-b' })}\n`);
+      fs.mkdirSync(ownRoot, { recursive: true });
+      // Each root holds a store with a database, as a sign-out marks it.
+      for (const root of [h.home, ownRoot]) fs.writeFileSync(path.join(root, 'cowork.db'), '');
+      h.ownerReadFailsFor.add(fs.realpathSync(path.join(h.home, '.account')));
+
+      await bootStore('win32');
+      const accounts = await import('./account-data');
+      const clears = await import('./pending-credential-clear');
+      const active = accounts.readActiveAccount(h.home);
+
+      expect(active).toEqual({ kind: 'signed-in', accountId: 'acct-b' });
+      expect(accounts.accountDataHome(h.home, active)).toBe(ownRoot);
+      const stores = clears.storesToClearAtSignOut(h.home, active, null, true);
+      expect(stores).toEqual([ownRoot]);
+      clears.markStoresForCredentialClear(stores, null);
+      expect(fs.existsSync(path.join(h.home, clears.PENDING_CLEAR_MARKER))).toBe(false);
+      expect(fs.existsSync(path.join(ownRoot, clears.PENDING_CLEAR_MARKER))).toBe(true);
+      expect(JSON.parse(fs.readFileSync(path.join(h.home, '.account'), 'utf8'))).toEqual({ accountId: 'acct-a' });
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
+  /* The same fresh install, before acct-b has a root: acct-a claimed the
+   * default root and is the only account so far. In a launch whose one owner
+   * read of the claim fails while PowerShell runs, acct-a has signed out and
+   * acct-b signs in for the first time. The claim may be acct-a's, so acct-b
+   * gets a root of its own, and its sign-out marks none of acct-a's stores. */
+  it('keeps a second account’s first sign-in off the default root, and its sign-out off the default root’s stores, when one owner read of the claim fails while PowerShell runs', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    try {
+      fs.writeFileSync(path.join(h.home, '.pre-existing-data'), `${JSON.stringify({ hadData: false, incumbent: null })}\n`);
+      fs.writeFileSync(path.join(h.home, '.account'), `${JSON.stringify({ accountId: 'acct-a' })}\n`);
+      fs.writeFileSync(path.join(h.home, 'active-account.json'), `${JSON.stringify({ accountId: null, lastAccountId: 'acct-a' })}\n`);
+      fs.writeFileSync(path.join(h.home, 'cowork.db'), '');
+      h.ownerReadFailsFor.add(fs.realpathSync(path.join(h.home, '.account')));
+
+      const store = await bootStore('win32');
+      const accounts = await import('./account-data');
+      const clears = await import('./pending-credential-clear');
+      expect(fs.existsSync(path.join(h.home, 'accounts'))).toBe(false);
+      const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+      store.saveTokens(`${segment({ alg: 'none' })}.${segment({ sub: 'acct-b' })}.signature`, 3600, 'rt-b');
+      await store.flushTokenStore();
+      const active = accounts.readActiveAccount(h.home);
+
+      expect(active).toEqual({ kind: 'signed-in', accountId: 'acct-b' });
+      expect(accounts.accountDataHome(h.home, active)).toBe(path.join(h.home, 'accounts', 'acct-b'));
+      expect(clears.storesToClearAtSignOut(h.home, active, null, true)).not.toContain(h.home);
+
+      // Restart before creating B's directory. No process-local state survives.
+      expect(fs.existsSync(path.join(h.home, 'accounts'))).toBe(false);
+      await bootStore('win32');
+      const restarted = await import('./account-data');
+      expect(restarted.accountDataHome(h.home, restarted.readActiveAccount(h.home))).toBe(path.join(h.home, 'accounts', 'acct-b'));
+      expect(JSON.parse(fs.readFileSync(path.join(h.home, '.account'), 'utf8'))).toEqual({ accountId: 'acct-a' });
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the user’s own fallback token there once its owner read shows the user', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    try {
+      writeFallback('the-users-token');
+
+      const store = await bootStore('win32');
+
+      expect(store.getRefreshToken()).toBe('the-users-token');
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(process.platform === 'win32')('tightens the mode of a secure file written without one', async () => {
     writeSecure('loose');
     fs.chmodSync(SECURE(), 0o644);
@@ -700,6 +1025,41 @@ describe('token-store on macOS', () => {
     expect(store.getRefreshToken()).toBe('fresh');
     await store.flushTokenStore();
     expect(fs.existsSync(FALLBACK())).toBe(false);
+  });
+});
+
+/* Node applies a write's mode only when it creates the file, so a token file an
+ * older build left at 0644 stayed 0644 through every later write. */
+describe('token files are owner-only', () => {
+  const modeOf = (file: string) => fs.statSync(file).mode & 0o777;
+
+  it('leaves the secure file 0600 and no readable fallback copy on Linux with safeStorage available', async () => {
+    writeSecure('older-build', 1_000);
+    writeFallback('older-build', 1_000);
+    fs.chmodSync(SECURE(), 0o644);
+    fs.chmodSync(FALLBACK(), 0o644);
+    const store = await bootStore('linux');
+
+    store.saveTokens('at', 3600, 'linux-refresh-token');
+    await store.flushTokenStore();
+
+    expect(modeOf(SECURE())).toBe(0o600);
+    expect(readSecure()).toBe('linux-refresh-token');
+    expect(fs.existsSync(FALLBACK())).toBe(false);
+  });
+
+  it('sets an existing 0644 fallback file to 0600 on Linux with no keyring (basic_text)', async () => {
+    h.available.value = false;
+    writeFallback('older-build');
+    fs.chmodSync(FALLBACK(), 0o644);
+    const store = await bootStore('linux');
+
+    store.saveTokens('at', 3600, 'basic-text-refresh-token');
+    await store.flushTokenStore();
+
+    expect(modeOf(FALLBACK())).toBe(0o600);
+    expect(readFallback()).toBe('basic-text-refresh-token');
+    expect(store.getRefreshToken()).toBe('basic-text-refresh-token');
   });
 });
 

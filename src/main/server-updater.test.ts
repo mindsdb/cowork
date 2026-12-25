@@ -17,6 +17,8 @@ vi.mock('./server-process', () => ({
   // just run the wrapped fn so runUv still invokes execFile.
   withServerMaintenance: vi.fn(async (fn: () => Promise<unknown>) => fn()),
   forgetServerCapability: vi.fn(),
+  // Whether the sidecar's start refuses the home or its uv; server-process.test.ts covers it.
+  serverStartIsRefused: vi.fn(async () => false),
   // The database restore and cleanup around the updater's start of a new build.
   restoreMigrationBackupAfterStop: vi.fn(async () => null),
   acceptMigrationBackup: vi.fn(async () => {}),
@@ -40,6 +42,7 @@ import {
   forgetServerCapability,
   isServerRunning,
   restoreMigrationBackupAfterStop,
+  serverStartIsRefused,
   startServer,
   stopServer,
 } from './server-process';
@@ -98,6 +101,8 @@ function mockAuthProbe(statusCode: number) {
 beforeEach(() => {
   vi.stubEnv("LOG_LEVEL", "INFO");
   mockAuthProbe(200);
+  // fs is automocked, and the uv overrides file goes in a folder mkdtemp names.
+  vi.mocked(fs.mkdtempSync).mockImplementation(((prefix: string) => `${prefix}test`) as never);
 });
 
 afterEach(() => {
@@ -286,6 +291,12 @@ describe('maybeUpdateServer (orchestration)', () => {
         c.includes(`anton-agent @ git+https://github.com/mindsdb/anton.git@${OLD_ANTON}`),
       ),
     ).toBe(antonFromGit);
+    // Each overrides folder is removed once its uv install has exited.
+    const overrideFolders = vi.mocked(fs.mkdtempSync).mock.results.map((r) => r.value as string);
+    expect(overrideFolders).toHaveLength(antonFromGit ? 2 : 1);
+    for (const folder of overrideFolders) {
+      expect(fs.rmSync).toHaveBeenCalledWith(folder, { recursive: true, force: true });
+    }
 
     // And the rolled-back server was started again (recovery, not a dead app).
     expect(vi.mocked(startServer)).toHaveBeenCalledTimes(2);
@@ -514,6 +525,66 @@ describe('uv-unresolvable bails are loud', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(recreateVenvIfUnsupportedPython()).resolves.toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('uv not found'));
+  });
+});
+
+/* A start refused for the home, or for its uv, names what to do; the updater
+ * running uv against that environment would change, or run, what another
+ * account could write. */
+describe('while the sidecar’s start is refused', () => {
+  /* An installed 0.26.7.27.1, a newer 0.26.7.28.1 on PyPI, and uv answering every call. */
+  function newerRelease(): void {
+    process.env.UV_TOOL_DIR = '/fake/uv/tools';
+    vi.mocked(fs.existsSync).mockImplementation(((p: string) => !String(p).endsWith('direct_url.json')) as never);
+    vi.mocked(fs.readdirSync).mockReturnValue(['cowork_server-0.26.7.27.1.dist-info'] as never);
+    vi.mocked(fs.readFileSync).mockReturnValue('' as never);
+    mockPypi(() => JSON.stringify({ info: { version: '0.26.7.28.1' }, releases: { '0.26.7.27.1': [{}], '0.26.7.28.1': [{}] } }));
+    vi.mocked(cp.execFile).mockImplementation(((
+      _cmd: string, args: string[], _opts: unknown,
+      cb: (err: Error | null, stdout: string, stderr: string) => void,
+    ) => {
+      cb(null, args[0] === 'tool' && args[1] === 'list' ? 'cowork-server v0.26.7.27.1\n' : '', '');
+      return {} as never;
+    }) as never);
+  }
+  const uvCalls = () => vi.mocked(cp.execFile).mock.calls.filter(([, args]) => Array.isArray(args) && args[0] === 'tool');
+
+  it('runs neither the version probe nor repair after startup was refused', async () => {
+    newerRelease();
+    vi.mocked(serverStartIsRefused).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    await expect(recreateVenvIfUnsupportedPython()).resolves.toBe(false);
+    await expect(repairServerInstall('ModuleNotFoundError: No module named cowork')).resolves.toBe(false);
+    expect(uvCalls()).toEqual([]);
+  });
+
+  it('runs no update check against the refused uv', async () => {
+    newerRelease();
+    vi.mocked(serverStartIsRefused).mockResolvedValueOnce(true);
+
+    await expect(checkForServerUpdate()).resolves.toEqual({ updateAvailable: false });
+    expect(uvCalls()).toEqual([]);
+  });
+
+  it('applies no server update to the refused uv', async () => {
+    newerRelease();
+    vi.mocked(serverStartIsRefused).mockResolvedValueOnce(true);
+
+    await expect(maybeUpdateServer()).resolves.toEqual({ updated: false });
+    expect(uvCalls()).toEqual([]);
+    expect(stopServer).not.toHaveBeenCalled();
+  });
+
+  it('runs no rollback when the restart after the update is refused', async () => {
+    newerRelease();
+    vi.mocked(startServer).mockResolvedValueOnce({ ok: false, reason: 'Cowork could not remove /home/u/.cowork/uv.', refused: true } as never);
+
+    const result = await maybeUpdateServer();
+
+    expect(result).toMatchObject({ updated: false, previousVersion: '0.26.7.27.1', newVersion: '0.26.7.28.1', error: "The sidecar's start was refused: Cowork could not remove /home/u/.cowork/uv." });
+    const installs = uvCalls().filter(([, args]) => (args as string[])[1] === 'install');
+    expect(installs).toHaveLength(1);
+    expect(installs[0][1]).toContain('cowork-server==0.26.7.28.1');
+    expect(startServer).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -764,6 +835,30 @@ describe('repairServerInstall (orchestration)', () => {
     const toolDirCalls = execCalls.filter((args) => args[0] === 'tool' && args[1] === 'dir');
     expect(toolDirCalls.length).toBeGreaterThan(0);
     for (const args of toolDirCalls) expect(args).toEqual(['tool', 'dir', '--color', 'never']);
+  });
+
+  /* By default uv builds on a system interpreter when it has no managed one
+   * installed. Every install the updater runs (`runUv`), a repair among them,
+   * asks uv for its managed interpreters only. */
+  it('reinstalls only on an interpreter uv manages', async () => {
+    process.env.UV_TOOL_DIR = '/fake/uv/tools';
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    vi.mocked(fs.readdirSync).mockReturnValue([] as never);
+    const installEnvs: (NodeJS.ProcessEnv | undefined)[] = [];
+    vi.mocked(cp.execFile).mockImplementation(((
+      _cmd: string,
+      args: string[],
+      opts: { env?: NodeJS.ProcessEnv } | undefined,
+      cb: (err: Error | null, stdout: string, stderr: string) => void,
+    ) => {
+      if (args[0] === 'tool' && args[1] === 'install') installEnvs.push(opts?.env);
+      cb(null, args[0] === 'tool' && args[1] === 'dir' ? '/fake/uv/tools\n' : '', '');
+      return {} as never;
+    }) as never);
+
+    await expect(repairServerInstall(BROKEN)).resolves.toBe(true);
+
+    expect(installEnvs.map((env) => env?.UV_PYTHON_PREFERENCE)).toEqual(['only-managed']);
   });
 });
 

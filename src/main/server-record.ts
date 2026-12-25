@@ -13,6 +13,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { diagnostic } from '../shared/diagnostics';
+import { readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 import { isAlive, processIdentity, stopProcessTree } from './server-os';
 
 /** What main recorded about the server it spawned. */
@@ -51,12 +52,18 @@ function isRecordedServer(value: unknown): value is RecordedServer {
     && (v.startedAt === null || typeof v.startedAt === 'string');
 }
 
-/** Owner-only, as the rest of the Cowork home's state files. */
+/** Owner-only, as the rest of the Cowork home's state files: a new 0600 file
+ *  renamed over the name (`writePrivateFileSync`), so a link or a file another
+ *  account planted at that name, while an older build left the home open, is
+ *  replaced rather than written through, and no mode changes outside the
+ *  home. Nothing is looked up or written where the file is refused
+ *  (`throwIfFileRefused`), as at or below another account's FUSE mount. */
 export function writeServerRecord(file: string, record: RecordedServer): void {
   try {
+    // Before the home is made, which would look it up in a refused one, as another account's FUSE mount.
+    throwIfFileRefused(file);
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(file, `${JSON.stringify(record)}\n`, { encoding: 'utf-8', mode: 0o600 });
-    fs.chmodSync(file, 0o600);
+    writePrivateFileSync(file, `${JSON.stringify(record)}\n`);
   } catch (err) {
     diagnostic('main.server-record', 'WARNING', 'server_record_write_failed', err);
   }
@@ -65,18 +72,24 @@ export function writeServerRecord(file: string, record: RecordedServer): void {
 /**
  * The recorded server, or null when there is none. A record that can't be read
  * or parsed is reported and read as none: main then leaves whatever runs alone
- * and starts on a free port, so a bad record never stops a process.
+ * and starts on a free port, so a bad record never stops a process. Only the
+ * user's own file is read (`readOwnTextFileSync`): one another account wrote,
+ * or a link to one, while an older build left the home open, reads as none,
+ * and so does one at or below another account's FUSE mount, before any
+ * lookup there. One whose owner Cowork could not check is reported and read
+ * as none too.
  */
 export function readServerRecord(file: string): RecordedServer | null {
-  let text: string;
+  let text: string | null;
   try {
-    text = fs.readFileSync(file, 'utf-8');
+    text = readOwnTextFileSync(file);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       diagnostic('main.server-record', 'WARNING', 'server_record_read_failed', err);
     }
     return null;
   }
+  if (text === null) return null;
   try {
     const parsed: unknown = JSON.parse(text);
     if (isRecordedServer(parsed)) return parsed;
@@ -86,11 +99,13 @@ export function readServerRecord(file: string): RecordedServer | null {
 }
 
 /** Forget the record, but only while it still names `pid`: a later spawn's
- *  record stays. */
+ *  record stays. Nothing is removed where the file is refused
+ *  (`throwIfFileRefused`), as at or below another account's FUSE mount. */
 export function clearServerRecord(file: string, pid: number): void {
   const record = readServerRecord(file);
   if (record && record.pid !== pid) return;
   try {
+    throwIfFileRefused(file);
     fs.rmSync(file, { force: true });
   } catch (err) {
     diagnostic('main.server-record', 'WARNING', 'server_record_clear_failed', err);

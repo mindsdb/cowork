@@ -28,7 +28,7 @@ vi.mock('./update-journal', async (importActual) => ({
   recordUpdatePhase: vi.fn(),
 }));
 vi.mock('./server-updater', () => ({ checkForServerUpdate: vi.fn(), maybeUpdateServer: vi.fn() }));
-vi.mock('./server-process', () => ({ isServerRunning: () => true }));
+vi.mock('./server-process', () => ({ isServerRunning: () => true, serverStartIsRefused: async () => false }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: vi.fn(async () => 0) }));
 vi.mock('./cowork-home', () => ({ buildKindStrict: () => 'prod' }));
 vi.mock('./server-source', () => ({ getAppDisplayVersion: () => '2.26.9.28.1' }));
@@ -84,6 +84,7 @@ function scenario(over: Partial<UpdatePollDeps> & { shell?: ShellSnapshot } = {}
     checkShellManual: async () => ({ available: false }),
     getShellSnapshot: () => coordinator.getInput().shell ?? shell('idle'),
     isServerRunning: () => true,
+    startRefused: async () => false,
     getMode: () => 'auto',
     applyUpdates: async (applyServer, applyUi) => { applied.push([applyServer, applyUi]); return true; },
     recordCheck: (check) => { reported.push(check); coordinator.feed({ otaOffer: offerAfterCheck(coordinator.getInput().otaOffer, check) }); },
@@ -138,6 +139,25 @@ beforeEach(async () => {
 });
 
 describe('runUpdatePoll', () => {
+  /* The start refused the home or its uv, so the server is down by that
+   * refusal, and an update would run uv against the refused environment. */
+  it('applies no server update to recover a server whose start was refused, and still applies the UI', async () => {
+    const { deps, applied } = scenario({
+      checkUi: async () => uiFound,
+      checkServer: async () => serverFound,
+      isServerRunning: () => false,
+      startRefused: async () => true,
+      getMode: () => 'manual',
+    });
+
+    await runUpdatePoll(deps, false);
+
+    expect(applied).toEqual([]);
+    const { deps: boot, applied: atBoot } = scenario({ checkUi: async () => uiFound, checkServer: async () => serverFound, isServerRunning: () => false, startRefused: async () => true });
+    await runUpdatePoll(boot, true);
+    expect(atBoot).toEqual([[false, true]]);
+  });
+
   it.each<[string, Partial<UpdatePollDeps>, boolean, Array<[boolean, boolean]>, string | null]>([
     ['everything current', {}, true, [], null],
     ['boot applies both and offers nothing', { checkUi: async () => uiFound, checkServer: async () => serverFound }, true, [[true, true]], null],

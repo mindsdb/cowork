@@ -35,6 +35,8 @@ import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { createQuitDrain } from './quit-drain';
+import { passStartGate } from './start-gate';
+import { recoverFromFailedStart } from './boot-recovery';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
@@ -105,7 +107,9 @@ import {
   settleOwnership,
   sweepStaleQuarantineRoots,
 } from './account-data';
-import { accountDataRoot, carryTermsConsentToFreshRoot, coworkHome, coworkEnvPath, coworkEnvPathIn, coworkStatePathIn, ensureAccountDataRoot, migrateLegacyHome, readEnvFile, buildKind, buildKindStrict } from './cowork-home';
+import { accountDataRoot, carryTermsConsentToFreshRoot, coworkHome, coworkEnvPath, coworkEnvPathIn, coworkStatePathIn, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHome, readEnvFile, buildKind, buildKindStrict } from './cowork-home';
+import { updateEnvFile } from './dotenv-update';
+import { appendPrivateLog, checkedHomeFile, pinPrivateDir, readOwnTextFileSync, writePrivateFileSync } from './private-files';
 import { usageEventsOn, writeUsageEventsPref } from './analytics-env';
 import { checkChannelConsistency } from './channels';
 import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
@@ -402,11 +406,16 @@ function getAntonEnvPath(): string {
   return coworkEnvPath();
 }
 
+/* A state.json another account wrote while an older build left the home open
+ * reads as none (readOwnTextFileSync), and the rewrite is a new file renamed
+ * over the name (writePrivateFileSync), never a write into the one there. One
+ * whose owner Cowork could not check (`OwnerUnread`) throws, and is left as it
+ * is. */
 function clearStoredProviderState(accountRoot: string): void {
   const statePath = coworkStatePathIn(accountRoot);
-  if (!fs.existsSync(statePath)) return;
   try {
-    const raw = fs.readFileSync(statePath, 'utf-8');
+    const raw = readOwnTextFileSync(statePath);
+    if (raw === null) return;
     const parsed = JSON.parse(raw) as { preferences?: Record<string, unknown> };
     if (!parsed || typeof parsed !== 'object') return;
     const prefs = parsed.preferences;
@@ -416,7 +425,7 @@ function clearStoredProviderState(accountRoot: string): void {
     delete prefs.modelOverrides;
     delete prefs.providerStatus;
     delete prefs.providerStatusDetails;
-    fs.writeFileSync(statePath, JSON.stringify(parsed, null, 2) + '\n', 'utf-8');
+    writePrivateFileSync(statePath, JSON.stringify(parsed, null, 2) + '\n');
   } catch (error) {
     diagnostic("main.app", "WARNING", "logout_failed_to_clear_provider_state", '[logout] failed to clear provider state', error);
   }
@@ -1805,8 +1814,9 @@ function setupIPC() {
       // terms screen — the same account being asked again, minutes after
       // answering, in a way that reads as having been signed out rather than as
       // having started fresh.
-      carryTermsConsentToFreshRoot(home);
+      const carryingConsent = carryTermsConsentToFreshRoot(home);
       settleOwnership(home);
+      await carryingConsent;
       await ensureSidecarOnCurrentAccountRoot();
       return { ok: true, keptExisting: false };
     }
@@ -1857,19 +1867,14 @@ function setupIPC() {
 
   ipcMain.handle(IPC.SETTINGS_SAVE, async (_event, content: string) => {
     ensureAccountDataRoot();
-    const envPath = coworkEnvPath();
-    const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
-    const merged = new Map<string, string>();
-    for (const line of existing.split('\n')) {
-      const eq = line.indexOf('=');
-      if (eq > 0) merged.set(line.slice(0, eq), line.slice(eq + 1));
-    }
-    for (const line of content.split('\n')) {
-      const eq = line.indexOf('=');
-      if (eq > 0) merged.set(line.slice(0, eq), line.slice(eq + 1));
-    }
-    const out = [...merged.entries()].map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
-    fs.writeFileSync(envPath, out, 'utf-8');
+    await updateEnvFile(coworkEnvPath(), (existing) => {
+      const merged = new Map<string, string>();
+      for (const line of [...(existing ?? '').split('\n'), ...content.split('\n')]) {
+        const eq = line.indexOf('=');
+        if (eq > 0) merged.set(line.slice(0, eq), line.slice(eq + 1));
+      }
+      return [...merged.entries()].map(([key, value]) => `${key}=${value}`).join('\n') + '\n';
+    });
 
     // Analytics — fire-and-forget, never blocks
     if (content.includes('ANTON_TERMS_CONSENT=true')) {
@@ -1894,7 +1899,7 @@ function setupIPC() {
     if (typeof enabled !== 'boolean') return { ok: false };
     try {
       ensureAccountDataRoot();
-      writeUsageEventsPref(coworkEnvPath(), enabled);
+      await writeUsageEventsPref(coworkEnvPath(), enabled);
       return { ok: true };
     } catch (error) {
       diagnostic("main.app", "ERROR", "usage_events_failed_to_set_preference", '[usage-events] failed to set preference', error);
@@ -2071,11 +2076,21 @@ function setupIPC() {
   });
   computerControl.setDock((id, op) => widgetCanvas.dockOp(id, op));
   // ENG-5836 v1.12: the desktops Cowork made (the only ones it may remove), kept under the home.
-  const desktopsFile = path.join(coworkHome(), 'memory', 'voice_v2', 'desktops.json');
+  const desktopsFile = (create: boolean) => checkedHomeFile(coworkHome(), ['memory', 'voice_v2'], 'desktops.json', create);
   const coworkDesktops = createDesktopRegistry({
     now: () => Date.now(),
-    read: () => { try { return fs.readFileSync(desktopsFile, 'utf8'); } catch { return ''; } },
-    write: (text) => { fs.mkdirSync(path.dirname(desktopsFile), { recursive: true }); fs.writeFileSync(desktopsFile, text, 'utf8'); },
+    read: () => {
+      try {
+        const file = desktopsFile(false);
+        return file ? readOwnTextFileSync(file) ?? '' : '';
+      } catch {
+        return '';
+      }
+    },
+    write: (text) => {
+      const file = desktopsFile(true);
+      if (file) writePrivateFileSync(file, text);
+    },
   });
   const computerNav = createComputerNav({
     canvas: widgetCanvas,
@@ -2147,8 +2162,7 @@ function setupIPC() {
         const dir = path.join(coworkHome(), 'memory', 'voice_calls');
         const target = callLogPath(dir, file);
         if (!target) return;
-        await fs.promises.mkdir(dir, { recursive: true });
-        await fs.promises.appendFile(target, line, 'utf8');
+        appendPrivateLog(coworkHome(), ['memory', 'voice_calls'], path.basename(target), line);
       }
       : null,
     // Dev only (voice test harness): the words said and heard, to voice-text.jsonl, when asked for as well.
@@ -2201,9 +2215,7 @@ function setupIPC() {
       now: () => Date.now(),
       append: !app.isPackaged
         ? async (line) => {
-          const dir = path.join(coworkHome(), 'memory', 'voice_v2');
-          await fs.promises.mkdir(dir, { recursive: true });
-          await fs.promises.appendFile(path.join(dir, `${new Date().toISOString().slice(0, 10)}.jsonl`), line, 'utf8');
+          appendPrivateLog(coworkHome(), ['memory', 'voice_v2'], `${new Date().toISOString().slice(0, 10)}.jsonl`, line);
         }
         : null,
     }),
@@ -2285,15 +2297,32 @@ watchMainLag();
 app.whenReady().then(async () => {
   diagnostic("main.app", "INFO", "boot_app_ready", '[boot] app ready');
 
+  diagnostic("main.app", "INFO", "boot_start_gate", '[boot] start gate');
+  /* On Linux, before anything reads, writes, pins, walks or looks up a Cowork
+   * home, an account root or ~/.anton: another account's FUSE mount at, above
+   * or inside one, or a mount table that can't be read, refuses the start,
+   * and the app quits with a message that names the mount's top. */
+  if (!passStartGate()) return;
+
+  try {
+    // No token, account metadata, migration or sidecar may use an unpinned
+    // active home. On Windows the ACL check also precedes the legacy import.
+    pinPrivateDir(coworkHome());
+    const legacyFolder = process.platform === 'win32' ? null : await migrateLegacyHome();
+    await makeHomesPrivateAtBoot(legacyFolder);
+    ensureAccountDataRoot();
+    if (process.platform === 'win32') await migrateLegacyHome();
+  } catch (err) {
+    diagnostic("main.app", "ERROR", "boot_home_unavailable", '[boot] could not secure the active home', err);
+    dialog.showErrorBox('Cowork can’t start', `Cowork could not secure your data folder. ${err instanceof Error ? err.message : ''} Check its permissions and try again.`);
+    app.exit(1);
+    return;
+  }
+
   diagnostic("main.app", "INFO", "boot_token_store", '[boot] token store');
   // Everything below reads the stored session synchronously. No timeout: one
   // would turn a slow answer to a Keychain or wallet prompt into a sign-out.
   await initTokenStore();
-
-  diagnostic("main.app", "INFO", "boot_migrate_legacy_home", '[boot] migrate legacy home');
-  // Consolidate the legacy ~/.anton global config into ~/.cowork before
-  // anything reads the env or starts the server. Best-effort + idempotent.
-  migrateLegacyHome();
 
   diagnostic("main.app", "INFO", "boot_account_data_root", '[boot] account data root');
   // Answer, once and before anything can create a database, whether this
@@ -2552,38 +2581,14 @@ app.whenReady().then(async () => {
     });
     if (next === 'not-installed') return next;
 
-    let result = await startServer();
-    if (!result.ok) {
-      // The server is installed but won't boot. Two self-heal paths, tried in
-      // order; each rebuilds the venv with a clean --force --reinstall on the
-      // source it was installed from, then we retry start once.
-      diagnostic("main.app", "ERROR", "server_start_failed_attempting_recovery", `[server] start failed (${result.reason}); attempting recovery`);
-
-      // 1. Venv stranded on an unsupported Python (a pre-3.12 install an
-      //    in-place update loaded newer 3.12+ code into) — crashes at import
-      //    time. Recreating it re-selects a supported interpreter.
-      const recreated = await recreateVenvIfUnsupportedPython();
-      if (recreated) {
-        diagnostic("main.app", "INFO", "server_recreated_venv_on_a_supported_python_retrying_start", '[server] recreated venv on a supported Python; retrying start');
-        recordUpdatePhase({ channel: 'server', phase: 'repaired', trigger: 'boot', errorCode: 'unsupported-python' });
-        result = await startServer();
-      }
-
-      // 2. Venv on a supported Python but still dead — a corrupt or partially
-      //    written environment (e.g. an interrupted upgrade left a dependency
-      //    as a bare namespace package that ImportErrors at startup). A clean
-      //    reinstall repairs it. Gated on the crash signature: repairServerInstall
-      //    only reinstalls when the captured stderr looks like a broken install,
-      //    so a migration/port/config failure never triggers a pointless (and
-      //    potentially env-corrupting) reinstall. Skip when we just recreated:
-      //    that already did a --force --reinstall.
-      const failureLog = getServerDiagnostics().recentLog;
-      if (!result.ok && !recreated && await repairServerInstall(failureLog)) {
-        diagnostic("main.app", "INFO", "server_repaired_the_server_environment_retrying_start", '[server] repaired the server environment; retrying start');
-        recordUpdatePhase({ channel: 'server', phase: 'repaired', trigger: 'boot', errorCode: 'broken-install' });
-        result = await startServer();
-      }
-    }
+    // Boot's recovery never runs after a start refused for the home or its uv.
+    const result = await recoverFromFailedStart(await startServer(), {
+      startServer,
+      recreateVenvIfUnsupportedPython,
+      repairServerInstall,
+      recentServerLog: () => getServerDiagnostics().recentLog,
+      recordUpdatePhase,
+    });
     if (result.ok) {
       diagnostic("main.app", "INFO", "server_running_on_http_127_0_0_1", `[server] running on http://127.0.0.1:${result.port}`);
       // Resume refresh loops for Google OAuth connections already in the

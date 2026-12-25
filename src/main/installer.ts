@@ -8,6 +8,9 @@ import { sendEvent } from './analytics';
 import { getChannel, getInstallSpec, getMinServerVersion } from './server-source';
 import { installerStepPlan, meetsMinVersion } from './update-logic';
 import { forgetServerCapability, withServerMaintenance } from './server-process';
+import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
+import { coworkHome } from './cowork-home';
+import { startRefusalOfHome, toolEnvironmentRefusal } from './private-files';
 import { devServerDir } from './dev-server-dir';
 import { lockedServerInstallArgs } from './server-release-install';
 import {
@@ -265,6 +268,19 @@ export async function checkInstallStatus(): Promise<{
   antonInstalled: boolean;
   serverDepsReady: boolean;
 }> {
+  /* The home's first pass removes the home's `uv` on proven exposure, when
+   * another account could write it (`tightenHomeOnce` in private-files.ts),
+   * and the look for cowork-server runs uv against that environment, so it
+   * runs only once that pass has run and the verdict on `uv` is made, by the
+   * pass or by this wait when the pass is slow (`toolEnvironmentRefusal`). A
+   * `uv` that verdict refuses is never looked at, and counts as installed, so
+   * the sidecar's start, which refuses it, says why and what to do. So does a
+   * home whose pass found entries another account owns, or where the Linux
+   * mount table shows another account's FUSE mount (`startRefusalOfHome`):
+   * the installer would write into a home the start refuses. */
+  await untilHomePassFinishes();
+  if (startRefusalOfHome(coworkHome()) !== null) return { antonInstalled: true, serverDepsReady: true };
+  if ((await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS })) !== null) return { antonInstalled: true, serverDepsReady: true };
   const installed = await checkCoworkServerInstalled();
   // Both fields report the same value — cowork-server is a single
   // package that includes all server dependencies. The two-field
@@ -301,6 +317,14 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
 
   try {
     if (abortIfRequested()) return false;
+
+    await untilHomePassFinishes();
+    if (abortIfRequested()) return false;
+    const refusal = startRefusalOfHome(coworkHome()) ?? await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS });
+    if (refusal !== null) {
+      sendInstallError(win, refusal.message);
+      return false;
+    }
 
     const plan = installerStepPlan(process.platform, getChannel());
 
@@ -512,10 +536,11 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
      * outside their activation shell. A uv-managed standalone CPython has no
      * such dependency, and uv fetches it on demand if absent.
      */
+    const uvOverrides = writeUvOverrides(spec.overrides);
     const uvEnv: NodeJS.ProcessEnv = {
       UV_PYTHON_PREFERENCE: 'only-managed',
       // Exact requirements in the release contract enable only reviewed rc versions.
-      ...writeUvOverrides(spec.overrides),
+      ...uvOverrides.env,
     };
     sendLog(win, 'Python: uv-managed (UV_PYTHON_PREFERENCE=only-managed)\n');
 
@@ -525,7 +550,7 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
         forgetServerCapability();
         return runCommand(uvBin, lockedServerInstallArgs(uvBin, installArgs), win, { shouldAbort, env: uvEnv });
       },
-    );
+    ).finally(() => uvOverrides.remove());
     if (abortIfRequested()) return false;
 
     if (installResult.code !== 0) {
