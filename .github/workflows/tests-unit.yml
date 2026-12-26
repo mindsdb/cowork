@@ -395,8 +395,8 @@ jobs:
           command: npm ci
       - run: npm run build:renderer
 
-  # Layout checks happy-dom cannot make: every playwright.<name>.config.ts that
-  # points at e2e/ (playwright.fixtures.config.ts). About 40 s of tests locally.
+  # Layout checks happy-dom cannot make: every e2e/config/playwright.<name>.config.ts that
+  # points at e2e/ (e2e/config/playwright.fixtures.config.ts). About 40 s of tests locally.
   browser-fixtures:
     runs-on: ubuntu-latest
     timeout-minutes: 15

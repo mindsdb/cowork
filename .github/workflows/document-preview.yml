@@ -1,6 +1,6 @@
 name: Document preview
 
-# The document preview suite (playwright.document-preview.config.ts), plus the
+# The document preview suite (e2e/config/playwright.document-preview.config.ts), plus the
 # desktop cases that need a real runtime:
 #   web           Chromium against the preview harness, one spec per document type.
 #   electron      The real Electron quit-signal case (e2e/quit-signals.spec.ts) and
@@ -43,7 +43,7 @@ jobs:
       - name: Build web
         run: npm run build:web
       - name: Run the web project
-        run: npx playwright test --config playwright.document-preview.config.ts --project web
+        run: npx playwright test --config e2e/config/playwright.document-preview.config.ts --project web
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -85,7 +85,7 @@ jobs:
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: quit-signals.xml
       - name: Run the electron project (headless via xvfb)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: xvfb-run --auto-servernum -- npx playwright test --config playwright.document-preview.config.ts --project electron
+        run: xvfb-run --auto-servernum -- npx playwright test --config e2e/config/playwright.document-preview.config.ts --project electron
         env:
           # Surface the Electron main process stdout/stderr in the CI log; a
           # main-process crash otherwise reads as a bare firstWindow timeout.
@@ -136,7 +136,7 @@ jobs:
         env:
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: macos-sandbox.xml
         run: |
-          npx playwright test --config playwright.document-preview.config.ts --project electron --grep 'runs the frame in an OS-sandboxed process on macOS' --reporter=list,github,junit
+          npx playwright test --config e2e/config/playwright.document-preview.config.ts --project electron --grep 'runs the frame in an OS-sandboxed process on macOS' --reporter=list,github,junit
           python3 scripts/check-native-results.py macos-sandbox.xml --case 'runs the frame in an OS-sandboxed process on macOS'
       - name: OTA lifecycle with real cache directories
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

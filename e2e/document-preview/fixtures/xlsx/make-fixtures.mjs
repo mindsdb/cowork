@@ -30,7 +30,7 @@ const XML_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 /* The harness page's origin, which stands in for the Cowork origin.
    fixtures.test.ts checks it against the web project's baseURL in
-   playwright.document-preview.config.ts. */
+   e2e/config/playwright.document-preview.config.ts. */
 export const HARNESS_ORIGIN = 'http://127.0.0.1:5210';
 
 function escapeXml(text) {

@@ -16,7 +16,7 @@ const HARNESS_VITE_CONFIG = 'e2e/document-preview/vite.config.ts';
 const HARNESS_URL = 'http://127.0.0.1:5210';
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '..',
   testMatch: ['document-preview/**/*.spec.ts', 'document-preview-electron.spec.ts'],
   timeout: 60_000,
   // The Electron app is a singleton (one instance, one userData dir).
@@ -33,7 +33,7 @@ export default defineConfig({
   projects: [
     {
       name: 'web',
-      testDir: './e2e/document-preview',
+      testDir: '../document-preview',
       testMatch: '*.spec.ts',
       use: { ...devices['Desktop Chrome'], baseURL: HARNESS_URL },
     },
@@ -42,5 +42,5 @@ export default defineConfig({
       testMatch: 'document-preview-electron.spec.ts',
     },
   ],
-  webServer: { command: `npx vite --config ${HARNESS_VITE_CONFIG}`, url: HARNESS_URL, reuseExistingServer: !process.env.CI },
+  webServer: { cwd: '../..', command: `npx vite --config ${HARNESS_VITE_CONFIG}`, url: HARNESS_URL, reuseExistingServer: !process.env.CI },
 });
