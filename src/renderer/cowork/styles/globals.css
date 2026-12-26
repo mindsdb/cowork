@@ -2453,17 +2453,12 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
 .app-sidebar .section-label:hover .lucide-chevron-down,
 .app-sidebar .section-label:focus-within .lucide-chevron-down { opacity: 1; }
 
-/* Recent row — same shape, mono meta on the right */
+/* A task row (SidebarTaskRow), the same in Cowork and Code Mode. */
+.recent-row { position: relative; }
 .app-sidebar .recent-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  /* Match .nav-item exactly so nav rows and task/pinned rows read as one
-     consistent list, matched to the nav rows (ENG-1038: both tightened to 30). */
-  min-height: 30px;
-  padding: 0 var(--space-2-5);
-  border-radius: var(--r);
+  /* Match .nav-item exactly so nav rows and task rows read as one consistent
+     list (ENG-1038: both tightened to 30). */
+  height: 30px;
   font-family: var(--font-sans);
   font-size: var(--text-13);
   /* A step below the nav rows' ink, so the places to go and the task list
@@ -2471,33 +2466,38 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   color: var(--ink-3);
   cursor: pointer;
   transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-  border: 0; background: transparent; width: 100%; text-align: left;
 }
-.app-sidebar .recent-item:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-  color: var(--ink);
-}
+/* The fill follows the row, not the button, so it holds while the pointer is
+   on the menu button. */
+.recent-row:hover .recent-item { background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink); }
+.recent-row.is-selected .recent-item { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.recent-row .recent-item:focus-visible { outline: 0; box-shadow: inset var(--ring); }
+/* Archived: greyed, back to full strength under the pointer. */
+.recent-row.is-archived:not(:hover, :focus-within, .is-selected) { opacity: 0.55; }
 /* A task title runs to the row's end and fades out there instead of
-   ellipsizing. While the row's menu button floats over its end, the fade
-   finishes --title-clip earlier, clear of the button. A mask, so the fade
-   holds over the row's hover and selected fills in either theme. */
-.recent-row__title,
-.code-sidebar-session__title {
+   ellipsizing. Without an aside holding the row's end, the menu button floats
+   over the title, so while it shows the fade finishes --title-clip earlier,
+   clear of the button. A mask, so the fade holds over the row's hover and
+   selected fills in either theme. */
+.recent-row__title {
   --title-clip: 0px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--title-clip) - 28px), transparent calc(100% - var(--title-clip)));
           mask-image: linear-gradient(to right, #000 calc(100% - var(--title-clip) - 28px), transparent calc(100% - var(--title-clip)));
 }
-.recent-row__title.is-clipped { --title-clip: 20px; }
-
-/* Currently-open task — same quiet neutral fill as the active nav item,
-   so "which conversation am I in" reads without shouting. */
-.app-sidebar .recent-item.is-selected,
-.app-sidebar .recent-item.is-selected:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
-}
+.recent-row.has-mark .recent-row__title { color: var(--ink); font-weight: 500; }
+.recent-row:not(.has-aside):is(:hover, :has(:focus-visible, [data-popup-open])) .recent-row__title { --title-clip: 20px; }
+.recent-row__aside { flex: none; max-width: 45%; display: inline-flex; align-items: center; gap: var(--space-1-5); overflow: hidden; color: var(--ink-4); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+/* The menu button takes the row's end on hover, keyboard focus, and while its
+   menu is open; the mark or age gives way to it. */
+.recent-row__menu { position: absolute; top: 50%; right: 4px; opacity: 0; transform: translateY(-50%); }
+.recent-row:is(:hover, :has(:focus-visible, [data-popup-open])) .recent-row__menu { opacity: 1; }
+.recent-row:is(:hover, :has(:focus-visible, [data-popup-open])) .recent-row__aside { opacity: 0; }
+.recent-row__spinner { flex: none; width: 11px; height: 11px; border: 1.5px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .recent-row__spinner { animation: none; } }
 
 /* Footer status bar */
 .anton-sidebar__footer {

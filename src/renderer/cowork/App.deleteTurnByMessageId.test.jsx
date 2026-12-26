@@ -716,6 +716,7 @@ describe('a late empty reopen result after a turn completed meanwhile', () => {
       : Promise.resolve({ status: 'ok', task: baseTask({ id, title: 'Beta task' }) })));
     await user.click(screen.getByText('Beta task'));
     await user.click(screen.getByText('Alpha task'));
+    await waitFor(() => expect(releaseReopen).toBeTypeOf('function'));
     const composer = await waitFor(() => {
       const ta = document.querySelector('textarea');
       if (!ta) throw new Error('composer not mounted');
@@ -866,6 +867,7 @@ describe('a late empty reopen result after a turn completed meanwhile', () => {
       : Promise.resolve({ status: 'ok', task: baseTask({ id, title: 'Beta task' }) })));
     await user.click(screen.getByText('Beta task'));
     await user.click(screen.getByText('Alpha task'));
+    await waitFor(() => expect(releaseReopen).toBeTypeOf('function'));
     const composer = await waitFor(() => {
       const ta = document.querySelector('textarea');
       if (!ta) throw new Error('composer not mounted');
@@ -946,6 +948,8 @@ describe('a late reopen page that ends before rows the client added since', () =
       : Promise.resolve({ status: 'ok', task: baseTask({ id, title: 'Beta task' }) })));
     await user.click(screen.getByText('Beta task'));
     await user.click(screen.getByText('Alpha task'));
+    // The text box is already there from the last task, so wait for the read itself.
+    await waitFor(() => expect(release).toBeTypeOf('function'));
     const composer = await waitFor(() => {
       const ta = document.querySelector('textarea');
       if (!ta) throw new Error('composer not mounted');

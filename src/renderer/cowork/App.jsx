@@ -8555,7 +8555,6 @@ function AppCore() {
             ? activeCodingSessionId
             : null}
           serverOnline={serverOnline}
-          agentLabel={agentLabel}
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
           onSelectTask={(id) => selectTask(id, 'sidebar')}
@@ -8585,7 +8584,6 @@ function AppCore() {
           onRenameTask={handleRenameTask}
           onDeleteTask={handleDeleteTask}
           onMoveTaskToProject={handleOpenMoveModal}
-          projects={runnableProjects}
           schedules={scheduled}
           onOpenSchedule={(scheduleId) => {
             if (sidebarPopout) setNavPopoutOpen(false);

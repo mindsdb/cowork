@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
+import { TaskMark } from './SidebarTaskRow';
 import { Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
 
@@ -51,13 +52,12 @@ export function railRecents(pinned, recents, limit = RAIL_RECENTS_LIMIT) {
  *   tasks: Array<{ id: string, title?: string, _scheduleGroup?: { scheduleId: string } }>,
  *   selectedId?: string | null,
  *   activeIds?: Set<string> | null,
- *   agentLabel?: string,
  *   onPeek?: (() => void) | null,
  *   onViewAll: () => void,
  *   onOpenTask: (task: object) => void,
  * }} props
  */
-export default function RailRecentTasks({ icon, label, active = false, tasks, selectedId = null, activeIds = null, agentLabel, onPeek = null, onViewAll, onOpenTask }) {
+export default function RailRecentTasks({ icon, label, active = false, tasks, selectedId = null, activeIds = null, onPeek = null, onViewAll, onOpenTask }) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(false);
   const timer = useRef(null);
@@ -130,13 +130,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
                     onClick={() => go(() => onOpenTask(task))}
                   >
                     <span className="recent-row__title flex-1 min-w-0 text-left">{task.title || t('recents.untitled')}</span>
-                    {activeIds?.has?.(task.id) && (
-                      <span
-                        className="pulse-dot inline-block w-[7px] h-[7px] mx-[7.5px] shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
-                        title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
-                        aria-label={t('sidebar.active')}
-                      />
-                    )}
+                    {activeIds?.has?.(task.id) && <TaskMark tone="working" label={t('sidebar.active')} />}
                   </button>
                 </li>
               ))}

@@ -80,7 +80,7 @@ describe('CodeSidebarSessions', () => {
     const active = screen.getByRole('button', { name: /Task active, Completed/ });
     const old = screen.getByRole('button', { name: /Task old, Archived/ });
     expect(active.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(old.closest('.code-sidebar-session-row')).toHaveClass('is-archived');
+    expect(old.closest('.recent-row')).toHaveClass('is-archived');
     expect(old).toHaveTextContent('Archived');
     expect(container.querySelector('.code-sidebar-archived, section[aria-label="Archived"]')).toBeNull();
   });
@@ -199,19 +199,18 @@ describe('CodeSidebarSessions', () => {
       />,
     );
 
-    const row = (id: string) => screen.getByRole('button', { name: new RegExp(`^Task ${id},`) }).closest('.code-sidebar-session-row')!;
-    expect(row('running').querySelector('.code-sidebar-session__spinner')).not.toBeNull();
+    const row = (id: string) => screen.getByRole('button', { name: new RegExp(`^Task ${id},`) }).closest('.recent-row')!;
+    expect(row('running').querySelector('.recent-row__spinner')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Task running, Working/ })).toBeInTheDocument();
     expect(row('running')).not.toHaveTextContent('Working');
     expect(row('approval')).toHaveTextContent('Needs approval');
-    expect(row('unread').querySelector('.code-status-dot.is-unread')).not.toBeNull();
+    expect(row('unread').querySelector('.bg-accent')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Task unread, Completed, unread/ })).toBeInTheDocument();
     for (const id of ['seen', 'old']) {
-      expect(row(id)).toHaveClass('is-resting');
       expect(row(id)).not.toHaveTextContent('Completed');
-      expect(row(id).querySelector('.code-status-dot')).toBeNull();
+      expect(row(id).querySelector('.recent-row__aside')).toBeNull();
     }
-    expect(container.querySelectorAll('.code-status-dot.is-unread')).toHaveLength(1);
+    expect(container.querySelectorAll('.bg-accent')).toHaveLength(1);
   });
 
   it('shows row dates and group counts only with nav-panel counters on, as Cowork does', () => {
@@ -227,17 +226,17 @@ describe('CodeSidebarSessions', () => {
       ...rowActions(),
     };
     const { container, rerender } = render(<CodeSidebarSessions {...props} />);
-    const row = (id: string) => screen.getByRole('button', { name: new RegExp(`^Task ${id},`) }).closest('.code-sidebar-session-row')!;
+    const row = (id: string) => screen.getByRole('button', { name: new RegExp(`^Task ${id},`) }).closest('.recent-row')!;
 
     // Off: no date and no count, so a resting title has the row to itself.
-    expect(row('done').querySelector('.code-sidebar-session__aside')).toBeNull();
+    expect(row('done').querySelector('.recent-row__aside')).toBeNull();
     expect(row('done')).not.toHaveClass('has-aside');
     expect(container.querySelector('.code-sidebar-session-group__label b')).toBeNull();
     // Live status is not a counter: what needs the user still shows.
     expect(row('approval')).toHaveTextContent('Needs approval');
 
     rerender(<CodeSidebarSessions {...props} showCounters />);
-    expect(row('done').querySelector('.code-sidebar-session__aside-label')).not.toBeNull();
+    expect(row('done').querySelector('.recent-row__aside')).not.toBeNull();
     expect(container.querySelector('.code-sidebar-session-group__label b')).toHaveTextContent('1');
   });
 
@@ -272,12 +271,12 @@ describe('CodeSidebarSessions', () => {
       />,
     );
 
-    const row = screen.getByRole('button', { name: /^Task queued,/ }).closest('.code-sidebar-session-row')!;
+    const row = screen.getByRole('button', { name: /^Task queued,/ }).closest('.recent-row')!;
     expect(row).not.toHaveClass('is-resting');
     // The spinner carries the motion; the status word stays in the accessible name only.
     expect(screen.getByRole('button', { name: /^Task queued, Preparing/ })).toBeInTheDocument();
     expect(row).not.toHaveTextContent('Preparing');
-    expect(row.querySelector('.code-sidebar-session__spinner')).not.toBeNull();
+    expect(row.querySelector('.recent-row__spinner')).not.toBeNull();
   });
 
   it('clears the unread mark once the task has been opened', () => {
@@ -330,12 +329,13 @@ describe('CodeSidebarSessions', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Actions for Task done' }));
     await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
-    const field = screen.getByRole('textbox', { name: 'Task name' });
+    const field = screen.getByRole('textbox', { name: 'Rename task' });
     await user.clear(field);
     await user.type(field, 'Renamed{Enter}');
 
     await waitFor(() => expect(actions.onRename).toHaveBeenCalledWith('done', 'Renamed'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(actions.onRename).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('archives a task from its row menu', async () => {

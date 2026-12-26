@@ -3500,7 +3500,8 @@ const ECHO = 'echo from home';
 /** The sidebar row for `title`. A task started from Home is titled with its
  *  own text, which its user bubble repeats, so the lookup stays in the sidebar. */
 function sidebarRow(title) {
-  return within(document.querySelector('aside')).findByRole('button', { name: title });
+  // A running row's name ends with its mark.
+  return within(document.querySelector('aside')).findByRole('button', { name: (name) => name === title || name === `${title} Active` });
 }
 
 /** Whether the sidebar marks `title` as running. */
