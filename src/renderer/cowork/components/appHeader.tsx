@@ -25,6 +25,8 @@ interface Slots {
 
 const SlotContext = createContext<Slots>({ header: null, attention: null, setHeader: () => {}, setAttention: () => {} });
 const ScopeContext = createContext(true);
+// Set by Page: a header rendered inside one lines up with the page's column.
+export const InPageContext = createContext(false);
 
 export function AppHeaderProvider({ children }: { children: ReactNode }) {
   const [header, setHeader] = useState<HTMLElement | null>(null);
@@ -51,6 +53,7 @@ export function AppHeaderScope({ active, children }: { active: boolean; children
 export function AppHeader({ children, className, as: Tag = 'header' }: { children: ReactNode; className?: string; as?: 'header' | 'div' }) {
   const { header } = useContext(SlotContext);
   const active = useContext(ScopeContext);
+  const inPage = useContext(InPageContext);
   if (!header) {
     return (
       <Tag
@@ -67,7 +70,7 @@ export function AppHeader({ children, className, as: Tag = 'header' }: { childre
   }
   if (!active) return null;
   return createPortal(
-    <div className={cn('app-titlebar__view', className)}>{children}</div>,
+    <div className={cn('app-titlebar__view', inPage && 'is-page', className)}>{children}</div>,
     header,
   );
 }

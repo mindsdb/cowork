@@ -82,3 +82,16 @@ for (const { view, title, action } of PAGES) {
     });
   }
 }
+
+// The breadcrumb sits in the titlebar and the title in the page, so only their
+// shared gutter keeps them on one edge, past 1144px where the column centres too.
+for (const width of [900, 1144, 1440, 1920]) {
+  test(`a detail page's breadcrumb and title share a left edge at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/?view=trail');
+    const title = (await page.getByRole('heading', { name: 'Weekly digest' }).boundingBox())!;
+    const crumb = page.getByTestId('app-titlebar').getByRole('button', { name: 'Reports' });
+    const text = await crumb.evaluate((el) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
+    expect(Math.abs(text - title.x)).toBeLessThanOrEqual(0.5);
+  });
+}

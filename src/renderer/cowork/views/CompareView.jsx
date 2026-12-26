@@ -1072,7 +1072,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <PageHeader onBack={onBack} backLabel={t('compare.historyTitle')} current={t('compare.comparison')} />
-        {error ? <div className="px-7 max-sm:px-3.5"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
+        {error ? <div className="px-8 max-sm:px-3.5"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
       </div>
     );
   }
@@ -1093,7 +1093,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         )}
       />
-      <div className="px-7 max-sm:px-3.5 pb-3 flex flex-col gap-1">
+      <div className="px-8 max-sm:px-3.5 pb-3 flex flex-col gap-1">
         <h1 className="m-0 font-[family-name:var(--font-display)] text-xl leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
           {comparison.title}
         </h1>
@@ -1107,7 +1107,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </span>
       </div>
       {error && (
-        <div className="px-7 max-sm:px-3.5 pb-2">
+        <div className="px-8 max-sm:px-3.5 pb-2">
           <Alert variant="danger">
             <span className="flex flex-wrap items-center gap-3">
               <span>{firstSendFailed ? t('compare.firstSendFailed', { error }) : error}</span>
@@ -1117,7 +1117,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </div>
       )}
       {diverged !== null && (
-        <div className="px-7 max-sm:px-3.5 pb-2 text-xs text-ink-3" role="status">
+        <div className="px-8 max-sm:px-3.5 pb-2 text-xs text-ink-3" role="status">
           {t('compare.diverged', { turn: diverged + 1 })}
         </div>
       )}

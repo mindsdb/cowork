@@ -1,10 +1,13 @@
 // Test-only entry: a header with a description beside an action, and the real
 // Live Artifacts page, so Playwright can measure where the page description
 // wraps (happy-dom has no layout). `?view=action` or `?view=artifacts`.
+// `?view=trail` is a detail page under the real titlebar, long enough to scroll.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, PageHeader } from '../../src/renderer/cowork/components/collection';
 import { Button } from '../../src/renderer/cowork/components/ui';
+import AppTitlebar from '../../src/renderer/cowork/components/AppTitlebar';
+import { AppHeaderProvider } from '../../src/renderer/cowork/components/appHeader';
 import ArtifactsView from '../../src/renderer/cowork/views/ArtifactsView';
 import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
 import '../../src/renderer/cowork/styles/tailwind.css';
@@ -16,6 +19,16 @@ const view = new URLSearchParams(location.search).get('view');
 
 const page = view === 'artifacts'
   ? <ArtifactsView artifacts={[]} agentLabel="Anton" />
+  : view === 'trail'
+  ? (
+    <AppHeaderProvider>
+      <AppTitlebar />
+      <Page>
+        <PageHeader crumbs={[{ label: 'Reports' }]} title="Weekly digest" />
+        <div style={{ height: 2000 }} />
+      </Page>
+    </AppHeaderProvider>
+  )
   : (
     <Page>
       <PageHeader

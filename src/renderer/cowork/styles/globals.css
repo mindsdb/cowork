@@ -77,6 +77,10 @@
      their 1px icon strokes stay crisp. */
   --titlebar-h:   64px;
   --sidebar-w:    clamp(268px, 24vw, 344px);
+  /* The side gutter of a page's centred 1080px column, shared by the page and
+     its breadcrumb in the titlebar. The % is of the parent's width, so a
+     scrollbar in the page doesn't move its left edge. */
+  --page-gutter:  max(var(--space-8), (100% - 1080px) / 2);
 
   /* Stone */
   --stone-50:  #FAFAF9;
@@ -555,7 +559,7 @@ input, textarea { font-family: inherit; }
    the end clears the button floating over it. */
 .page {
   flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
-  padding-inline: max(var(--space-8), (100% - 1080px) / 2);
+  padding-inline: var(--page-gutter);
   padding-bottom: 60px;
 }
 @media (max-width: 639.98px) {
@@ -620,6 +624,8 @@ input, textarea { font-family: inherit; }
   padding: 0 12px 0 26px;
   overflow: hidden;
 }
+/* A page's breadcrumb starts on the page's own left edge, less the crumb's 6px. */
+.app-titlebar__view.is-page { padding-left: calc(var(--page-gutter) - 6px); }
 .app-titlebar.has-drawer .app-titlebar__view { padding-left: 8px; }
 
 /* A hairline between neighbouring right-rail sections; the rail's gap sits
