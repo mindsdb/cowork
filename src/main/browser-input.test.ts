@@ -819,6 +819,7 @@ describe('runStep', () => {
       it.each([
         ['the latest time not after one the scale lacks', '9:00', 11, 'Fri 8:40 AM'],
         ['a number that shows the exact time', '8:40', 11, 'Fri 8:40 AM'],
+        ['a time written as the handle shows it, day first', 'Fri 9:00 AM', 11, 'Fri 8:40 AM'],
         ['the far end for a time past it', '23:59', 30, 'Fri 11:54 PM'],
         ['its start for a time at or before it', '0:00', 0, 'Fri 12:00 AM'],
       ])('takes the handle to %s', async (_what, value, number, text) => {

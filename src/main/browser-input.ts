@@ -689,9 +689,10 @@ async function keysToNumber(
   return { arrows, now };
 }
 
-/* A time of day as a step gives it, "9:00", "09:30" or "9:00 PM": minutes into the day. */
+/* A time of day as a step gives it, "9:00", "09:30" or "9:00 PM": minutes into the day.
+   A word before it, as in a handle's own "Fri 9:00 AM", is left out. */
 function timeOfDay(value: string): number | null {
-  const match = /^(\d{1,2}):([0-5]\d)(?:\s*([ap])\.?\s?m\.?)?$/i.exec(value);
+  const match = /^(?:[a-z]+\.?,?\s+)?(\d{1,2}):([0-5]\d)(?:\s*([ap])\.?\s?m\.?)?$/i.exec(value);
   return match ? minutesOf(match) : null;
 }
 
