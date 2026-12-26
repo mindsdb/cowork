@@ -216987,40 +216987,6 @@
       "text": "1d16d370a9be"
     }
   },
-  "shell:sidebar.agentWorking": {
-    "de": {
-      "from": "e9ed650a4b29",
-      "text": "3242191f8a70"
-    },
-    "es": {
-      "from": "e9ed650a4b29",
-      "text": "edcd63e1f5e8"
-    },
-    "fr": {
-      "from": "e9ed650a4b29",
-      "text": "e9bc1d78fb9e"
-    },
-    "it": {
-      "from": "e9ed650a4b29",
-      "text": "b19568ba8ff6"
-    },
-    "ja": {
-      "from": "e9ed650a4b29",
-      "text": "959618f0936d"
-    },
-    "ko": {
-      "from": "e9ed650a4b29",
-      "text": "4fc8709b101c"
-    },
-    "pt-BR": {
-      "from": "e9ed650a4b29",
-      "text": "b351252d2d75"
-    },
-    "zh-CN": {
-      "from": "e9ed650a4b29",
-      "text": "501f071af995"
-    }
-  },
   "shell:sidebar.close": {
     "de": {
       "from": "17e28e230217",

@@ -362,7 +362,6 @@
     "soon": "Soon",
     "renameTask": "Rename task",
     "runs": "{count, plural, one {# run} other {# runs}}",
-    "agentWorking": "{agent} is working on this task",
     "active": "Active",
     "updatedUnseen": "Updated since you last opened it",
     "finishedUnseen": "Finished since you last opened it",

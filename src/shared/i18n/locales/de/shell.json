@@ -362,7 +362,6 @@
     "soon": "Bald",
     "renameTask": "Aufgabe umbenennen",
     "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
-    "agentWorking": "{agent} arbeitet an dieser Aufgabe",
     "active": "Aktiv",
     "updatedUnseen": "Seit dem letzten Öffnen aktualisiert",
     "finishedUnseen": "Seit dem letzten Öffnen abgeschlossen",

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 import i18n, { useTranslation } from '../../lib/i18n';
 import Ico from '../components/Icons';
+import { SidebarTaskRow, type TaskMarkState } from '../components/SidebarTaskRow';
 import Button from '../components/ui/Button';
 import Menu from '../components/ui/Menu';
 import type { CodingSession } from './api';
@@ -155,65 +156,41 @@ export function CodeSidebarSessions({
     onError: setRowError,
   });
 
+  const rename = (session: CodingSession, title: string) => {
+    setRowError(null);
+    onRename(session.id, title).catch(() => setRowError(t('renameTask.failed')));
+  };
+
   const sessionRow = (session: CodingSession) => {
     const status = codingSessionStatus(session);
     const repository = repositoryLabel(session);
     const updated = compactAge(session.updated_at);
-    const isPinned = Boolean(session.pinned);
     const unread = isUnread(session);
-    // Colour and a label are kept for work in motion and for what needs the
-    // user; a finished task only earns a mark until it has been seen.
-    const working = status.tone === 'accent';
-    const needsYou = status.tone === 'warning' || status.tone === 'danger';
-    const resting = !working && !needsYou && !unread;
-    const isArchived = Boolean(session.archived);
-    // Live status always shows; the date only with counters on, as in
-    // Cowork's rows. With nothing to show, the title runs to the row's end.
-    const restingLabel = needsYou ? status.label : (isArchived ? t('sidebarSessions.archived') : (showCounters ? updated : null));
-    const hasAside = working || needsYou || unread || !!restingLabel;
-    const name = session.title || t('sidebarSessions.untitledLower');
+    const archived = Boolean(session.archived);
     const title = session.title || t('sidebarSessions.untitled');
+    // A mark is kept for work in motion and for what needs the user; a
+    // finished task only earns one until it has been seen.
+    const mark: TaskMarkState | null = status.tone === 'accent' ? { tone: 'working', label: status.label }
+      : status.tone === 'warning' || status.tone === 'danger' ? { tone: status.tone, label: status.label, showLabel: true }
+        : unread ? { tone: 'new', label: status.label } : null;
     return (
-      <div
+      <SidebarTaskRow
         key={session.id}
-        className={`code-sidebar-session-row${selectedId === session.id ? ' is-selected' : ''}${isPinned ? ' is-pinned' : ''}${resting ? ' is-resting' : ''}${hasAside ? ' has-aside' : ''}${isArchived ? ' is-archived' : ''}`}
-      >
-        {/* One line, like Cowork's recent rows: the title, then the live
-            status (a spinner while it runs, or what needs you in its colour) or, at rest,
-            when it last changed. The project is left to the tooltip and
-            accessible name: rows mostly share one, and Organize › Projects
-            groups by it. */}
-        <button
-          type="button"
-          className="code-sidebar-session"
-          onClick={() => onSelect(session.id)}
-          aria-current={selectedId === session.id ? 'page' : undefined}
-          aria-label={t('sidebarSessions.rowAriaLabel', { title, status: isArchived ? t('sidebarSessions.archived') : status.label, unread: unread ? 'yes' : 'no', repository, updated })}
-          title={`${title} · ${repository}`}
-        >
-          <span className="code-sidebar-session__title">{title}</span>
-          {hasAside && (
-            <span className={`code-sidebar-session__aside${needsYou ? ` is-${status.tone}` : ''}`}>
-              {working && <span className="code-sidebar-session__spinner" aria-hidden="true" />}
-              {!working && needsYou && <span className={`code-status-dot is-${status.tone}`} aria-hidden="true" />}
-              {!working && !needsYou && unread && <span className="code-status-dot is-unread" aria-hidden="true" />}
-              {!working && restingLabel && <span className="code-sidebar-session__aside-label">{restingLabel}</span>}
-            </span>
-          )}
-        </button>
-        <Menu
-          side="bottom"
-          align="end"
-          width={200}
-          ariaLabel={t('sidebarSessions.actionsFor', { name })}
-          trigger={(
-            <Button icon size="xxs" variant="subtle" className="code-sidebar-session__menu" aria-label={t('sidebarSessions.actionsFor', { name })}>
-              {Ico.moreVert(12)}
-            </Button>
-          )}
-          items={taskMenu.items(session, { pinBusy: pinBusy.has(session.id) })}
-        />
-      </div>
+        title={title}
+        label={t('sidebarSessions.rowAriaLabel', { title, status: archived ? t('sidebarSessions.archived') : status.label, unread: unread ? 'yes' : 'no', repository, updated })}
+        // The project is left to the tooltip and accessible name: rows mostly
+        // share one, and Organize › Projects groups by it.
+        tooltip={`${title} · ${repository}`}
+        mark={mark}
+        // The date only with counters on, as in Cowork's rows.
+        aside={archived ? t('sidebarSessions.archived') : (showCounters ? updated : null)}
+        selected={selectedId === session.id}
+        archived={archived}
+        onOpen={() => onSelect(session.id)}
+        menuLabel={t('sidebarSessions.actionsFor', { name: session.title || t('sidebarSessions.untitledLower') })}
+        menuItems={(startRename) => taskMenu.items(session, { pinBusy: pinBusy.has(session.id), onRename: startRename })}
+        onRename={(next) => rename(session, next)}
+      />
     );
   };
 

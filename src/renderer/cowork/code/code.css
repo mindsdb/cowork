@@ -50,54 +50,8 @@
 .code-sidebar-session-group + .code-sidebar-session-group { margin-top: var(--space-2); }
 .code-sidebar-session-group__label { min-height: 23px; padding: var(--space-1) var(--space-2-5) var(--space-0-5); display: flex; align-items: center; color: var(--ink-4); font: 500 12px/18px var(--font-sans); }
 .code-sidebar-session-group__label b { margin-left: auto; font-size: var(--text-xs); font-weight: 500; font-variant-numeric: tabular-nums; }
-.code-sidebar-session-row { position: relative; border-radius: var(--r); transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.code-sidebar-session-row + .code-sidebar-session-row { margin-top: 1px; }
-/* Same neutral ink washes as the chat rail's .nav-item / .recent-item hover and selection. */
-.code-sidebar-session-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.code-sidebar-session-row.is-selected { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-/* Archived: last in the list and greyed, back to full strength under the pointer. */
-.code-sidebar-session-row.is-archived:not(:hover, :focus-within, .is-selected) { opacity: 0.55; }
+.code-sidebar-sessions .recent-row + .recent-row { margin-top: 1px; }
 .code-sidebar-sessions__divider { height: 1px; margin: 6px 8px; background: var(--line); }
-.code-sidebar-session {
-  width: 100%;
-  /* Matches Cowork's .app-sidebar .recent-item: 30px rows, 10px inset. */
-  min-height: 30px;
-  padding: 0 var(--space-2-5);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  border: 0;
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  transition: color var(--dur-hover) ease;
-}
-.code-sidebar-session:focus-visible { outline: 0; box-shadow: inset var(--ring); }
-.code-sidebar-session__menu { position: absolute; top: 50%; right: 4px; opacity: 0; transform: translateY(-50%); }
-/* The row menu takes the right slot on hover/focus, and stays while open; the time or status fades out under it. */
-.code-sidebar-session-row:hover .code-sidebar-session__menu,
-.code-sidebar-session-row:focus-within .code-sidebar-session__menu,
-.code-sidebar-session__menu[data-popup-open] { opacity: 1; }
-.code-sidebar-session-row:hover .code-sidebar-session__aside,
-.code-sidebar-session-row:focus-within .code-sidebar-session__aside,
-.code-sidebar-session-row:has(.code-sidebar-session__menu[data-popup-open]) .code-sidebar-session__aside { opacity: 0; }
-.code-sidebar-session__title { min-width: 0; flex: 1; font-size: var(--text-13); font-weight: 500; }
-/* The title fades out at its end like Cowork's rows (.recent-row__title).
-   Without an aside holding the row's end, the menu button floats over the
-   title, so while it shows the fade finishes clear of it. */
-.code-sidebar-session-row:not(.has-aside):is(:hover, :focus-within) .code-sidebar-session__title,
-.code-sidebar-session-row:not(.has-aside):has(.code-sidebar-session__menu[data-popup-open]) .code-sidebar-session__title { --title-clip: 20px; }
-.code-sidebar-session__aside { flex: none; max-width: 45%; display: inline-flex; align-items: center; gap: var(--space-1-5); overflow: hidden; white-space: nowrap; color: var(--ink-4); font-size: var(--text-xs); font-variant-numeric: tabular-nums; transition: opacity var(--dur-hover) ease; }
-.code-sidebar-session__aside.is-warning { color: var(--warning); }
-.code-sidebar-session__aside.is-danger { color: var(--danger); }
-.code-sidebar-session__aside-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* A rotating ring rather than the braille glyph: at sidebar size the glyph's frames barely read as motion. */
-.code-sidebar-session__spinner { flex: none; width: 11px; height: 11px; border: 1.5px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
-.code-status-dot.is-unread { background: var(--accent); }
-.code-sidebar-session-row.is-resting .code-sidebar-session__title { color: var(--ink-2); font-weight: 400; }
 
 /* Compact task context, shared by new and existing tasks. Lives in the app
    titlebar row (<AppHeader>), which supplies the height and padding. */
@@ -747,6 +701,5 @@ button:hover > * > .code-activity-group__copy,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .code-sidebar-session__spinner { animation: none; }
   .code-timeline { scroll-behavior: auto; }
 }

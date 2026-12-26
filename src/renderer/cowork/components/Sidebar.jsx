@@ -2,12 +2,12 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
-import { TaskMenu } from './TaskMenu';
-import { useRevealOnHover } from '../hooks/useRevealOnHover';
+import { Spinner, Badge, Tooltip, Menu, Collapsible } from './ui';
+import { SidebarTaskRow } from './SidebarTaskRow';
+import { taskMenuItems } from './TaskMenu';
 import { host } from '../../platform/host';
 import { debInstallStep } from '../../../shared/update-banner';
-import { relativeAge } from '../lib/formatTime';
+import { compactAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
 import UserMenu, { SidebarPlanStatus } from './UserMenu';
 import { ProviderIcon } from './ProviderIcon';
@@ -197,160 +197,39 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   );
 }
 
-function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, finished = null, selected = false, agentLabel }) {
+// An answer that finished while its task wasn't on screen keeps a mark until
+// the task is opened.
+const FINISHED_MARK = {
+  finished: ['new', 'sidebar.finishedUnseen'],
+  failed: ['danger', 'sidebar.failedUnseen'],
+  unseen: ['quiet', 'sidebar.updatedUnseen'],
+};
+
+function RecentItem({ task, onClick, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, finished = null, selected = false }) {
   const { t } = useTranslation('shell');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [anchorRect, setAnchorRect] = useState(null);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const triggerRef = useRef(null);
-  // One-shot latch: Enter commits once (the trailing unmount-blur is a
-  // no-op), and Escape arms it so the same blur can't commit the cancel.
-  const renameDone = useRef(false);
-  const { revealed: showKebab, hoverProps } = useRevealOnHover(menuOpen);
-
-  const startRename = () => {
-    setDraft(task.title || '');
-    renameDone.current = false;
-    setEditing(true);
-  };
-  const submitRename = () => {
-    if (renameDone.current) return;
-    renameDone.current = true;
-    setEditing(false);
-    const next = draft.trim();
-    if (!next || next === (task.title || '').trim()) return;
-    onRename?.(task.id, next);
-  };
-
-  const openMenu = (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-    // Toggle: a second click on the kebab closes the menu (the menu's
-    // own outside-press dismiss ignores clicks on the trigger, so the
-    // close has to come from here).
-    if (menuOpen) { setMenuOpen(false); return; }
-    if (!triggerRef.current) return;
-    setAnchorRect(triggerRef.current.getBoundingClientRect());
-    setMenuOpen(true);
-  };
-
-  // The right slot holds the timestamp or active dot, with the kebab
-  // cross-fading over it on hover. It takes room in the row only while it
-  // shows something at rest; otherwise it floats over the row's end, so the
-  // title runs to the edge and fades out early only while the kebab shows.
-  const age = showTimestamp ? (relativeAge(task.updatedAt || task.subtitle) || task.subtitle || '') : '';
-  // An answer that finished while the task wasn't on screen shows a dot in
-  // place of the timestamp until the task is opened, as Code's sidebar does.
-  const mark = isActive ? null : finished;
-  const markLabel = mark === 'unseen' ? 'sidebar.updatedUnseen'
-    : mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen';
-  const slotAtRest = isActive || !!mark || !!age;
+  const runs = task._scheduleGroup?.runs;
+  const [tone, label] = isActive ? ['working', 'sidebar.active'] : FINISHED_MARK[finished] || [];
   return (
-    <div
-      className="relative flex"
-      {...hoverProps}
-    >
-      {editing ? (
-        <Input
-          size="sm"
-          value={draft}
-          onChange={setDraft}
-          aria-label={t('sidebar.renameTask')}
-          autoFocus
-          onFocus={(e) => { try { e.target.select(); } catch {} }}
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') { e.preventDefault(); submitRename(); }
-            else if (e.key === 'Escape') {
-              e.preventDefault();
-              renameDone.current = true;
-              setEditing(false);
-            }
-          }}
-          onBlur={submitRename}
-          spellCheck={false}
-          autoCapitalize="none"
-          autoCorrect="off"
-          className="flex-1 min-w-0"
-        />
-      ) : (
-      <button className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
-        <span className={`recent-row__title flex-1 min-w-0${showKebab && !slotAtRest ? ' is-clipped' : ''}`}>
-          {task.title || t('recents.untitled')}
-          {/* Schedule-group entries — append a muted "· N runs"
-              suffix so the title still reads clean while the count
-              is visually separated from the schedule name. Painted
-              in --ink-4 (one tone below the title) and the bullet
-              uses --ink-5 so the separator recedes further still. */}
-          {task._scheduleGroup && (() => {
-            const n = task._scheduleGroup.runs;
-            return (
-              <span className="text-ink-4 font-normal ml-1.5 whitespace-nowrap">
-                <span className="text-ink-5 mr-1">·</span>
-                {t('sidebar.runs', { count: n })}
-              </span>
-            );
-          })()}
-        </span>
-
-        {/* Right slot: as wide as the timestamp, and never narrower than the
-            kebab that cross-fades over it. In the row it pulls 6px into the
-            row's 10px right padding (-mr-1.5); floating, it sits at the same
-            spot (right-1), so the kebab never moves between the two. */}
-        <span className={slotAtRest
-          ? 'relative min-w-[22px] h-[18px] -mr-1.5 shrink-0 inline-flex items-center justify-end'
-          : 'absolute right-1 top-1/2 -translate-y-1/2 w-[22px] h-[18px] inline-flex items-center justify-end'}
-        >
-          <span
-            className="inline-flex items-center justify-end font-[family-name:var(--font-sans)] text-xs text-ink-4 gap-1.5 whitespace-nowrap [transition:opacity_var(--dur-hover)_ease]"
-            style={{ opacity: (showKebab || !slotAtRest) ? 0 : 1 }}
-          >
-            {isActive ? (
-              <span
-                className="pulse-dot inline-block w-[7px] h-[7px] mr-[7.5px] rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
-                title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
-                aria-label={t('sidebar.active')}
-              />
-            ) : mark ? (
-              <span
-                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'unseen' ? 'bg-[var(--ink-3)]' : mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
-                title={t(markLabel)}
-                aria-label={t(markLabel)}
-              />
-            ) : age}
-          </span>
-          <span
-            ref={triggerRef}
-            role="button"
-            aria-label={t('sidebar.taskMenu')}
-            onClick={openMenu}
-            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex w-[22px] h-[22px] items-center justify-center text-ink-3 rounded-[5px] cursor-pointer hover:bg-surface-2 hover:text-ink [transition:opacity_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
-            style={{ opacity: showKebab ? 1 : 0, pointerEvents: showKebab ? 'auto' : 'none' }}
-          >
-            {Ico.moreVert(14)}
-          </span>
-        </span>
-      </button>
-      )}
-
-      <TaskMenu
-        task={task}
-        projects={projects}
-        agentLabel={agentLabel}
-        open={menuOpen}
-        anchorRect={anchorRect}
-        onClose={() => setMenuOpen(false)}
-        onPin={() => onPin?.(task)}
-        onUnpin={() => onUnpin?.(task.id)}
-        hideRename={!onRename}
-        onRename={startRename}
-        onDelete={() => onDelete?.(task.id)}
-        hideMoveToProject={!onMoveToProject}
-        onMoveToProject={() => onMoveToProject?.(task)}
-      />
-    </div>
+    <SidebarTaskRow
+      title={task.title || t('recents.untitled')}
+      suffix={runs != null && <span className="text-ink-4"> · {t('sidebar.runs', { count: runs })}</span>}
+      mark={tone && { tone, label: t(label) }}
+      aside={showTimestamp ? compactAge(task.updatedAt || task.subtitle) || task.subtitle : null}
+      selected={selected}
+      onOpen={onClick}
+      menuLabel={t('sidebar.taskMenu')}
+      menuItems={onDelete && ((rename) => taskMenuItems(t, {
+        task,
+        onPin: () => onPin?.(task),
+        onUnpin: () => onUnpin?.(task.id),
+        hideRename: !onRename,
+        onRename: rename,
+        onDelete: () => onDelete(task.id),
+        hideMoveToProject: !onMoveToProject,
+        onMoveToProject: () => onMoveToProject?.(task),
+      }))}
+      onRename={(title) => onRename?.(task.id, title)}
+    />
   );
 }
 
@@ -433,7 +312,6 @@ export default function Sidebar({
   onRenameTask,
   onDeleteTask,
   onMoveTaskToProject,
-  projects = [],
   // Every run of one schedule collapses into a single synthesized
   // entry ("Daily digest · 3 runs") so the recents list isn't drowned
   // out by repeat scheduled-run conversations. A run is known by its
@@ -446,7 +324,6 @@ export default function Sidebar({
   updateBanner = null,
   onUpdateAction, // (action: 'reload' | 'relaunch' | 'retry' | 'download' | 'open-download-page') => void
   onDismissUpdate, // dismisses the (dismissible) manual installer notice
-  agentLabel,
   settingsActive = false,
   // Signed-in state, pushed from App — the user-menu hook re-reads the
   // access token when this flips (ENG-761 pattern), so the footer swaps
@@ -720,7 +597,6 @@ export default function Sidebar({
             tasks={railRecents(pinnedTasks, recentsAll)}
             selectedId={activeTaskId}
             activeIds={activeTaskIds}
-            agentLabel={agentLabel}
             onPeek={onPeekTasks}
             onViewAll={() => onNavigate('tasks')}
             onOpenTask={(task) => (task._scheduleGroup
@@ -988,7 +864,6 @@ export default function Sidebar({
                 <RecentItem
                   key={task.id}
                   task={task}
-                  projects={projects}
                   onClick={() => onSelectTask(task.id)}
                   onPin={onPinTask}
                   onUnpin={onUnpinTask}
@@ -999,7 +874,6 @@ export default function Sidebar({
                   isActive={activeTaskIds.has(task.id)}
                   finished={finishedMarks?.get(task.id) ?? null}
                   selected={activeTaskId === task.id}
-                  agentLabel={agentLabel}
                 />
               ))}
             </div>
@@ -1088,7 +962,6 @@ export default function Sidebar({
               <RecentItem
                 key={t.id}
                 task={t}
-                projects={projects}
                 onClick={() => isGroup
                   ? onOpenSchedule?.(t._scheduleGroup.scheduleId)
                   : onSelectTask(t.id)}
@@ -1101,7 +974,6 @@ export default function Sidebar({
                 isActive={!isGroup && activeTaskIds.has(t.id)}
                 finished={isGroup ? null : finishedMarks?.get(t.id) ?? null}
                 selected={!isGroup && activeTaskId === t.id}
-                agentLabel={agentLabel}
               />
             );
           })}

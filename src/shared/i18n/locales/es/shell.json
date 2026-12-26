@@ -362,7 +362,6 @@
     "soon": "Pronto",
     "renameTask": "Renombrar tarea",
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
-    "agentWorking": "{agent} está trabajando en esta tarea",
     "active": "Activa",
     "updatedUnseen": "Actualizada desde la última vez que la abriste",
     "finishedUnseen": "Terminó desde la última vez que la abriste",

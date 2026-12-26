@@ -979,26 +979,6 @@ describe('Sidebar — running dot survives a reload (ENG-3939)', () => {
   });
 });
 
-describe('Sidebar — task row titles', () => {
-  const task = { id: 't1', title: 'A task title long enough to reach the end of the row', updatedAt: new Date().toISOString(), messages: [] };
-  const titleOf = () => screen.getByRole('button', { name: task.title }).querySelector('.recent-row__title');
-
-  it('fades the title out early only while the menu button floats over its end', () => {
-    hostMock.isWeb = false;
-    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" />);
-    expect(titleOf()).not.toHaveClass('is-clipped');
-    fireEvent.mouseEnter(screen.getByRole('button', { name: task.title }).parentElement);
-    expect(titleOf()).toHaveClass('is-clipped');
-  });
-
-  it('leaves the title alone when a timestamp already holds the row end', () => {
-    hostMock.isWeb = false;
-    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" showCounters />);
-    fireEvent.mouseEnter(screen.getByRole('button', { name: task.title }).parentElement);
-    expect(titleOf()).not.toHaveClass('is-clipped');
-  });
-});
-
 /* ENG-5106: the Memory & Skills group (Memories, Skills) starts
    closed, so the person's tasks get the room, and opens by itself when one
    of its pages is the one showing. Compare Models is not in it: it is an
@@ -1042,7 +1022,7 @@ describe('Sidebar — a schedule’s runs fold into one Recents row', () => {
       />
     );
     expect(screen.getAllByText('Daily digest')).toHaveLength(1);
-    expect(screen.getByText('3 runs')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Daily digest · 3 runs' })).toBeInTheDocument();
     expect(screen.getByText('Chat')).toBeInTheDocument();
   });
 });
@@ -1139,6 +1119,29 @@ describe('the sidebar on a first visit', () => {
   });
 });
 
+describe('Sidebar — task row menu', () => {
+  const task = { id: 't1', title: 'Quarterly review', messages: [] };
+  const startRename = async (props) => {
+    const user = userEvent.setup();
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" {...props} />);
+    await user.click(screen.getByRole('button', { name: 'Task menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    return { user, box: screen.getByRole('textbox', { name: 'Rename task' }) };
+  };
+
+  it('renames in place once with Enter, and not at all with Escape', async () => {
+    const props = { onRenameTask: vi.fn(), onDeleteTask: vi.fn() };
+    const { user, box } = await startRename(props);
+    await user.clear(box);
+    await user.type(box, 'Annual review{Enter}');
+    expect(props.onRenameTask).toHaveBeenCalledExactlyOnceWith('t1', 'Annual review');
+    await user.click(screen.getByRole('button', { name: 'Task menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    await user.type(screen.getByRole('textbox', { name: 'Rename task' }), 'x{Escape}');
+    expect(props.onRenameTask).toHaveBeenCalledOnce();
+  });
+});
+
 describe('Sidebar — a finished task is marked until opened', () => {
   const at = new Date().toISOString();
   const tasks = [
@@ -1148,7 +1151,7 @@ describe('Sidebar — a finished task is marked until opened', () => {
     { id: 'seen', title: 'Vendor sheet', messages: [], updatedAt: at },
   ];
   const marks = new Map([['done', 'finished'], ['bad', 'failed'], ['run', 'finished']]);
-  const rowOf = (title) => screen.getByRole('button', { name: title }).parentElement;
+  const rowOf = (title) => screen.getByRole('button', { name: new RegExp(`^${title}`) }).parentElement;
 
   it('marks finished and failed rows, and leaves running and seen rows alone', () => {
     render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" inFlightIds={new Set(['run'])} finishedMarks={marks} />);
@@ -1168,11 +1171,10 @@ describe('Sidebar — a finished task is marked until opened', () => {
     const props = { ...baseProps, tasks, tasksStatus: 'ready' };
     const { rerender } = render(<Sidebar {...props} finishedMarks={new Map([['bad', 'unseen']])} />);
     const unknown = within(rowOf('Supplier emails')).getByLabelText('Updated since you last opened it');
-    expect(unknown).toHaveClass('bg-[var(--ink-3)]');
-    expect(unknown).not.toHaveClass('bg-accent');
+    expect(unknown.firstChild).toHaveClass('bg-[var(--ink-3)]');
     expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
     rerender(<Sidebar {...props} finishedMarks={new Map([['bad', 'failed']])} />);
-    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toHaveClass('bg-[var(--danger)]');
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it').firstChild).toHaveClass('bg-[var(--danger)]');
     expect(screen.queryByLabelText('Updated since you last opened it')).toBeNull();
   });
 });
