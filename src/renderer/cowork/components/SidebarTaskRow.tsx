@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useTranslation } from '../../lib/i18n';
 import { cn } from '../lib/cn';
@@ -43,6 +43,8 @@ function RenameBox({ title, onDone }: { title: string; onDone: (next: string | n
   const [draft, setDraft] = useState(title);
   // Enter and Escape both unmount the box, whose blur must not finish it again.
   const done = useRef(false);
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
   const finish = (next: string | null) => {
     if (done.current) return;
     done.current = true;
@@ -50,12 +52,11 @@ function RenameBox({ title, onDone }: { title: string; onDone: (next: string | n
   };
   return (
     <Input
+      ref={box}
       size="sm"
       value={draft}
       onChange={setDraft}
       aria-label={t('sidebar.renameTask')}
-      autoFocus
-      onFocus={(event) => event.target.select()}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); finish(draft.trim()); }

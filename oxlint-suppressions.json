@@ -154,11 +154,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/SidebarTaskRow.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/SkillDetail.jsx": {
     "jsx-a11y/no-noninteractive-tabindex": {
       "count": 1
