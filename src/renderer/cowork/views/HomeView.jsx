@@ -1362,13 +1362,14 @@ export default function HomeView({
             />
             </>
           )}
-          {/* Everything below the composer lives in a fixed-height wrapper: the
-              resting pills' height, so greeting, composer and pills centre as
-              one group, yet nothing shifts when the pills swap for the
-              (taller) sample list or active tasks appear. Taller content
-              overflows downward; the scroll container still reaches it
+          {/* Everything below the composer lives in a fixed-height wrapper, so
+              nothing shifts when the pills swap for the (taller) sample list
+              or active tasks appear. It counts for a third of the pills'
+              height: with none the page sits low, and with all of it the
+              heavier greeting and composer look too high. The rest overflows
+              downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
-          <div className="home-suggestions w-full h-[153px] max-sm:h-auto overflow-visible flex flex-col items-center">
+          <div className="home-suggestions w-full h-[50px] max-sm:h-auto overflow-visible flex flex-col items-center">
             {/* What to do with an example placed in the box: a help card, as
                 the app gives other guidance, not loose text under the box. */}
             {/* Compare: what it does, in a word, and anything about either
@@ -1471,9 +1472,9 @@ export default function HomeView({
           </div>
         </div>
       )}
-      {/* While the orb plays, the space the composer and pills will take, so
+      {/* While the orb plays, the space the composer and pills will hold, so
           the greeting doesn't jump up when they arrive. */}
-      {!showInteractiveSurface && <div aria-hidden="true" className="w-full h-[304px] shrink-0 max-sm:hidden" />}
+      {!showInteractiveSurface && <div aria-hidden="true" className="w-full h-[201px] shrink-0 max-sm:hidden" />}
     </div>
   );
 }
