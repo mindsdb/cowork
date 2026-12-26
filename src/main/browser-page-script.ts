@@ -453,25 +453,38 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const hiddenPart = (el: Element): boolean =>
     el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
 
-  /* A label's words, with pictures by alt and no style sheets, hidden parts or its control below it;
-     the label itself is read even hidden, as aria-labelledby targets often are. */
+  /* Labels' words, with pictures by alt and no style sheets or the control below them. Hidden
+     parts stay, since the hold reads this name for a "Delete". They go past the shown words'
+     120 characters instead of taking room from them, so neither cuts the other's "Delete" off.
+     A label itself counts as shown, as aria-labelledby targets are often hidden. */
   const LABEL_TEXT_CHARS = 500;
-  const labelText = (label: Element, control: Element): string => {
-    let text = '';
-    const walk = (node: Node, top: boolean) => {
-      if ((node === control && !top) || text.length > LABEL_TEXT_CHARS) return;
+  const HIDDEN_NAME_CHARS = 40;
+  const labelsText = (labels: Element[], control: Element): string => {
+    let shown = '';
+    let hidden = '';
+    const add = (words: string, inHidden: boolean) => {
+      if (inHidden && hidden.length <= LABEL_TEXT_CHARS) hidden += words;
+      if (!inHidden && shown.length <= LABEL_TEXT_CHARS) shown += words;
+    };
+    const walk = (node: Node, top: boolean, inHidden: boolean) => {
+      if ((node === control && !top) || (shown.length > LABEL_TEXT_CHARS && hidden.length > LABEL_TEXT_CHARS)) return;
       if (node.nodeType === 3) {
-        text += node.textContent || '';
+        add(node.textContent || '', inHidden);
         return;
       }
       if (node.nodeType !== 1) return;
       const el = node as Element;
-      if (NO_TEXT_TAGS.has(tagOf(el)) || (!top && hiddenPart(el))) return;
-      if (tagOf(el) === 'img') text += ` ${el.getAttribute('alt') || ''} `;
-      el.childNodes.forEach((child) => walk(child, false));
+      if (NO_TEXT_TAGS.has(tagOf(el))) return;
+      const below = inHidden || (!top && hiddenPart(el));
+      if (tagOf(el) === 'img') add(` ${el.getAttribute('alt') || ''} `, below);
+      el.childNodes.forEach((child) => walk(child, false, below));
     };
-    walk(label, true);
-    return text;
+    for (const label of labels) {
+      walk(label, true, false);
+      add(' ', false);
+      add(' ', true);
+    }
+    return `${clean(shown, 120)} ${clean(hidden, HIDDEN_NAME_CHARS)}`.trim();
   };
 
   const nameOf = (el: Element, role: string): string => {
@@ -479,15 +492,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const text = clean(labelledBy.split(/\s+/).map((id) => {
-        const target = doc.getElementById(id);
-        return target ? labelText(target, el) : '';
-      }).join(' '), 120);
+      const targets = labelledBy.split(/\s+/).map((id) => doc.getElementById(id)).filter((target) => target !== null);
+      const text = labelsText(targets, el);
       if (text) return text;
     }
     const labels = (el as HTMLInputElement).labels;
     if (labels && labels.length) {
-      const text = clean(Array.from(labels).map((label) => labelText(label, el)).join(' '), 120);
+      const text = labelsText(Array.from(labels), el);
       if (text) return text;
     }
     const tag = tagOf(el);
@@ -668,6 +679,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* How big the spot a click aims at is, around the point where the hit test
      found the element. */
   const HIT_SPOT_PX = 8;
+  const TRAILING_ARROWS = /[\s▾▼▿▽⌄˅⌵↓⏷⯆]+$/u;
   /* A spot around the point where the hit test finds `el` in the viewport, at
      the centre of a part or at two more points along it; null when another
      element covers every part. A hit in one of its labels is a hit, since
@@ -680,9 +692,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
     const enclosing = el.parentElement?.closest('label') ?? null;
-    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 120) : '';
+    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 500) : '';
+    // A face ends with the chosen option as a word of its own, an arrow after it aside: "Qty: 1 ▾", not "Only 1 left".
+    const showsChosen = (text: string): boolean => {
+      const want = chosen.replace(TRAILING_ARROWS, '');
+      const shown = text.replace(TRAILING_ARROWS, '');
+      return want !== '' && shown.endsWith(want) && !/[\p{L}\p{N}]$/u.test(shown.slice(0, -want.length));
+    };
     const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
-      && clean(at.textContent, 500).includes(chosen);
+      && showsChosen(clean(at.textContent, 500));
     const isOwn = (at: Node): boolean => at === el || at === enclosing
       || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el)
       || (chosen !== '' && at.nodeType === 1 && isFace(at as Element));

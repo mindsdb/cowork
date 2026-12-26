@@ -187,7 +187,7 @@ describe('the isolated-world page read', () => {
     expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
   });
 
-  it('names a control from its label by picture alt text, without style sheets or parts hidden inside it', () => {
+  it('names a control from its label by picture alt text, without style sheets', () => {
     // Amazon's colour swatch: the label holds the picture, then a style sheet and a hidden price.
     document.body.innerHTML = `
       <span><input data-box name="19" role="radio" aria-checked="true" type="submit" aria-labelledby="swatch-19">
@@ -200,7 +200,27 @@ describe('the isolated-world page read', () => {
       <button data-box id="add" aria-labelledby="add shirt">Add to cart</button><h2 id="shirt">Blue Shirt</h2>`;
     layout();
     const names = snapshot(freshWorld()).elements.map((e) => e.name);
-    expect(names).toEqual(['Dark Blue/Navy $24.30', 'Prime', 'Free shipping', 'Quantity', 'Add to cart Blue Shirt']);
+    expect(names).toEqual(['Dark Blue/Navy $24.30 $24.30 with 10 percent savings', 'Prime', 'Free shipping (filter)', 'Quantity', 'Add to cart Blue Shirt']);
+  });
+
+  it('keeps a hidden commit word of a label in the name, since the hold reads it', () => {
+    const LONG_TITLE = "Amazon Essentials Men's Slim-Fit Short-Sleeve Pocket Oxford Shirt, Blue, Large, machine washable cotton blend with button down collar";
+    document.body.innerHTML = `
+      <button data-box aria-labelledby="rm"></button><span id="rm"><span aria-hidden="true">Delete</span> Blue Shirt</span>
+      <button data-box aria-labelledby="bin"></button><span id="bin"><span style="display:none">Delete</span> Red Shirt</span>
+      <label><input data-box type="checkbox"><span hidden>Delete</span> Green Shirt</label>
+      <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(4)}</span>Delete</label>
+      <label><input data-box type="checkbox"><span hidden>${'Removes the item from your cart for good. '.repeat(14)}</span>Delete</label>
+      <button data-box aria-labelledby="long"></button><span id="long"><span aria-hidden="true">Delete</span> ${LONG_TITLE}</span>
+      <button data-box aria-labelledby="tab"></button><span id="tab">${LONG_TITLE.slice(0, 93)} Delete<span hidden>Opens in a new tab..</span></span>`;
+    layout();
+    const names = snapshot(freshWorld()).elements.map((e) => e.name);
+    expect(names.slice(0, 3)).toEqual(['Blue Shirt Delete', 'Red Shirt Delete', 'Green Shirt Delete']);
+    expect(names[3]).toMatch(/^Delete Removes the item/);
+    expect(names[4]).toMatch(/^Delete Removes the item/);
+    expect(names[5]).toMatch(/^Amazon Essentials .* Delete$/);
+    expect(names[6]).toMatch(/^Amazon Essentials .* Delete Opens in a new tab\.\.$/);
+    expect(names.every((name) => name.length <= 161)).toBe(true);
   });
 
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
@@ -1655,13 +1675,19 @@ describe('covered elements', () => {
   });
 
   it('keeps a list box visible under the face a site draws over it, and not under someone else\'s cover', () => {
+    const LONG_OPTION = 'Slim fit, stretch cotton, machine washable, '.repeat(3).trim();
     // Amazon's sort: the select sits under an aria-hidden button showing the chosen option.
     document.body.innerHTML = `
       <span id="sort"><label for="sort-select" aria-hidden="true">Sort by:</label><select id="sort-select" role="combobox" aria-label="Sort by:">
           <option value="relevanceblender" selected>Featured</option><option value="price-asc-rank">Price: Low to High</option></select><span
         id="face" aria-hidden="true"><span><span id="face-text" aria-hidden="true">Sort by: Featured</span></span></span></span>
       <span><select id="size" aria-label="Size"><option>M</option></select></span><div id="banner"><span id="banner-text" aria-hidden="true">Sale</span></div>
-      <div><select id="qty" aria-label="Qty"><option>1</option></select><div id="loading" aria-hidden="true"></div></div>`;
+      <div><select id="qty" aria-label="Qty"><option>1</option></select><div id="loading" aria-hidden="true"></div></div>
+      <div><select id="stock" aria-label="Stock"><option>1</option></select><span id="badge" aria-hidden="true">Only 1 left</span></div>
+      <div><select id="last" aria-label="Last"><option>1</option></select><span id="shout" aria-hidden="true">Only 1!</span></div>
+      <div><select id="pick" aria-label="Pick"><option>1</option></select><span id="arrow" aria-hidden="true">Qty: 1 ▾</span></div>
+      <div><select id="order" aria-label="Order"><option>Price ↓</option></select><span id="order-face" aria-hidden="true">Sort: Price ↓</span></div>
+      <div><select id="style" aria-label="Style"><option>${LONG_OPTION}</option></select><span id="style-face" aria-hidden="true">Style: ${LONG_OPTION}</span></div>`;
     place(byId('sort-select'), 600, 10, 150, 24);
     place(byId('face'), 600, 10, 150, 24);
     place(byId('face-text'), 600, 10, 150, 24);
@@ -1670,12 +1696,28 @@ describe('covered elements', () => {
     place(byId('banner-text'), 0, 90, 800, 50);
     place(byId('qty'), 10, 200, 80, 24);
     place(byId('loading'), 0, 190, 300, 50);
-    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'));
+    place(byId('stock'), 10, 300, 80, 24);
+    place(byId('badge'), 10, 300, 80, 24);
+    place(byId('last'), 10, 350, 80, 24);
+    place(byId('shout'), 10, 350, 80, 24);
+    place(byId('pick'), 10, 400, 80, 24);
+    place(byId('arrow'), 10, 400, 80, 24);
+    place(byId('order'), 10, 450, 80, 24);
+    place(byId('order-face'), 10, 450, 80, 24);
+    place(byId('style'), 10, 500, 80, 24);
+    place(byId('style-face'), 10, 500, 80, 24);
+    stackOf(byId('sort-select'), byId('face'), byId('face-text'), byId('size'), byId('banner'), byId('banner-text'), byId('qty'), byId('loading'),
+      byId('stock'), byId('badge'), byId('last'), byId('shout'), byId('pick'), byId('arrow'), byId('order'), byId('order-face'), byId('style'), byId('style-face'));
     const page = snapshot(freshWorld());
     expect(entry(page, 'Sort by:')).toMatchObject({ role: 'combobox', value: 'Featured' });
     expect(entry(page, 'Sort by:').offscreen).toBeUndefined();
     expect(entry(page, 'Size').offscreen).toBe(true);
     expect(entry(page, 'Qty').offscreen).toBe(true);
+    expect(entry(page, 'Stock').offscreen).toBe(true);
+    expect(entry(page, 'Last').offscreen).toBe(true);
+    expect(entry(page, 'Pick').offscreen).toBeUndefined();
+    expect(entry(page, 'Order').offscreen).toBeUndefined();
+    expect(entry(page, 'Style').offscreen).toBeUndefined();
   });
 
   it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {
