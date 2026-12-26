@@ -410,9 +410,9 @@ PR #401); update polling and server updates run in every packaged build.
 
 | Build kind | Built by | Update polling + server updates | UI OTA | Shell auto-update (ENG-850) |
 |---|---|---|---|---|
-| `prod` | `prod-build-installer.yml` (release) | ✅ | **✅ enabled** | **✅ default on** (`=false` kill switch) + ENG-849 manual notice always on |
-| `stable` | `staging-build-installer.yml` (staging) | ✅ | ❌ bundled UI | **✅ default on** (first rollout ring; `=false` kill switch) |
-| `preview` | `dev-build-installer.yml` (per-PR) | ✅ | ❌ bundled UI | ❌ fail closed |
+| `prod` | `prod-build-deploy.yml` (release) | ✅ | **✅ enabled** | **✅ default on** (`=false` kill switch) + ENG-849 manual notice always on |
+| `stable` | `staging-build-deploy.yml` (staging) | ✅ | ❌ bundled UI | **✅ default on** (first rollout ring; `=false` kill switch) |
+| `preview` | `dev-build-deploy.yml` (per-PR) | ✅ | ❌ bundled UI | ❌ fail closed |
 | `dev` | unpackaged local run | ❌ no polling | ❌ bundled UI | ❌ not packaged |
 
 - Non-prod kinds keep the renderer bundled in the build so testers always run
@@ -438,8 +438,12 @@ PR #401); update polling and server updates run in every packaged build.
   with the shell. While the window runs, a `file://` handler serves each file
   of the bundle only when its SHA-256 still matches the list verified at that
   load. A changed file gets a 404, and the next load serves the bundled
-  renderer. The next update check downloads a clean copy. See [OTA security](ota.md#security)
-  for details.
+  renderer. The next update check downloads a clean copy. See [release signing](desktop-releases.md#signing-and-distribution) for key rotation.
+- The updater verifies the signed manifest, the archive digest and the extracted
+  file list before activation. A failed post-swap load triggers rollback and
+  quarantine. A cached renderer must be newer than the bundled one.
+- Chromium loads dedicated worker scripts outside the file handler. If adding
+  one, account for the gap between verification at load and later worker startup.
 
 ## Stream repair: a prod install holding a pre-release
 

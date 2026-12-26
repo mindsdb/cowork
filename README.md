@@ -55,9 +55,9 @@ Run these from the frontend directory.
 
 ### Development
 
-- [Local development](docs/development.md) covers debugging, accessibility checks, packaged app testing and environment variables.
-- [Architecture](docs/architecture.md) describes the source tree, tech stack and local API authentication.
-- [IPC reference](docs/ipc.md) lists the messages exchanged by the Electron renderer and main process.
+- [Local development](docs/development.md) covers parallel checkouts, debugging and onboarding resets.
+- [Architecture](docs/architecture.md) explains the desktop and web boundaries and local API authentication.
+- [IPC channel definitions](src/shared/ipc-channels.ts) list the messages between Electron main and the renderer.
 - [Web build](docs/web.md) covers the development proxy, deployment branding and platform differences.
 - [Internationalization](docs/i18n/README.md) explains how to work with translations.
 
@@ -66,12 +66,12 @@ Run these from the frontend directory.
 - [Minds integration and credentials](docs/mindshub.md)
 - [Workspaces, organizations, permissions and sharing](docs/workspaces.md)
 - [Model availability, usage limits and provider settings](docs/models.md)
-- [Code mode tasks, figure sources, the shared browser and live apps](docs/features.md)
+- [Task recovery and the shared browser](docs/features.md)
 
 ### Deployment and support
 
 - [Environments, build channels and server dependencies](docs/environments.md)
 - [Desktop builds and releases](docs/desktop-releases.md) · [Linux packages](docs/linux-deb-package.md) · [macOS signing](docs/macos-dmg-sign-notarize.md)
-- [CI/CD, test runners and installer distribution](docs/ci.md)
-- [Over-the-air updates](docs/ota.md) · [Update behavior](docs/update-behavior.md)
+- [CI and test selection](docs/ci.md)
+- [Desktop updates and rollback](docs/update-behavior.md)
 - [Troubleshooting](docs/troubleshooting.md) · [Structured logging](docs/structured-logging.md) · [Diagnostics payload](docs/diagnostics-payload.md)

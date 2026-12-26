@@ -5,8 +5,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Documentation
 
-Keep the root README focused on the project overview, prerequisites, local setup, common commands and links to guides.
-Put feature details, architecture notes and operational procedures in `docs/`. Update an existing guide when possible and link new guides from the README.
+Keep the README focused on setup, common commands and links to guides.
+
+- Update a guide when a change affects what someone must do, a security boundary or a decision that is hard to infer from the code. Routine implementation changes need no documentation entry.
+- Give each topic one home in `docs/`. Edit the existing section, remove superseded advice and link to it from elsewhere. Add a guide to the README only when it serves a distinct task.
+- Link to source, tests or workflows for version numbers, retry timings, UI details and inventories. Explain the reason for a constraint or how to recover from failure.
+- Check changed commands, relative links and heading anchors before submitting.
 
 ## Stack
 
@@ -207,21 +211,11 @@ The installer ([src/main/installer.ts](src/main/installer.ts)) handles first-run
 
 Note: the server updater is source-aware and never converts an existing git install to pypi (or vice versa) — a machine that installed from git keeps updating from git even under a pypi-channel build (`getInstallSpec` returns a git spec whenever the updater passes explicit refs). One exception, by design: a git install whose version has fallen below the release floor fails `checkCoworkServerInstalled` and gets re-installed from PyPI through the setup flow — a one-time migration for badly stale installs. Bulk migration of healthy git installs is a deliberate, separate step.
 
-### OTA updates
+### Desktop updates and user configuration
 
-Three independently-versioned pieces update through three mechanisms, orchestrated by [src/main/updater.ts](src/main/updater.ts). **UI + server are coupled** and auto-apply together at boot (server first, then UI, then window reload); the **shell is independent** and always needs a relaunch. See [docs/update-behavior.md](docs/update-behavior.md) for *when* each applies and *what the user sees* per scenario.
+A new renderer can run on an older shell. Check capabilities before using new IPC. Keep update decisions in the [coordinator](src/shared/update-coordinator.ts). See [update behavior and rollback](docs/update-behavior.md) before changing startup or migrations.
 
-- **UI** (hot-swap, `prod` builds only): CI publishes `dist/renderer/` as `ui-bundle.tar.gz` to `mindsdb/antontron-releases`, signed with Ed25519 in a job of its own ([scripts/sign-ui-bundle.mjs](scripts/sign-ui-bundle.mjs)). Main process fetches + caches in `~/Library/Application Support/anton/ui-cache/` (see [src/main/ui-updater.ts](src/main/ui-updater.ts)), and checks the signature at download and every cached file against the signed list before each load ([src/main/ui-signature.ts](src/main/ui-signature.ts)). Nothing may write into a cache slot: an extra file fails the check.
-- **Server** (sidecar reinstall + restart, all packaged builds): source-aware (see [src/main/server-updater.ts](src/main/server-updater.ts)). A **git** install updates by re-pulling the configured branch/tag HEAD (trigger = changed remote commit SHA via `git ls-remote`) for cowork-server **and** anton; a **PyPI** install updates by version comparison + `uv tool install --upgrade`. It detects which from the tool venv's `direct_url.json`.
-- **Shell** (the Electron app binary — can't hot-update): an `electron-updater` background download installs the new build on relaunch (see [src/main/shell-auto-update-runtime.ts](src/main/shell-auto-update-runtime.ts)) — **on by default for `stable` and `prod`**, fail-closed for other kinds. A `prod`-only manual "download the installer" notice (`checkForShellUpdate` in updater.ts) is the fallback when auto-update is disabled or fails.
-- **One state over all three**: main holds a pure coordinator ([src/shared/update-coordinator.ts](src/shared/update-coordinator.ts)) fed by the three status channels and pushes its state on `UPDATE_STATE`; the boot overlay, sidebar banner and Settings → Updates all render from it, and one `UPDATE_APPLY` picks reload or relaunch. The legacy channels keep emitting for older renderers, and `host.ts` composes the same state on older shells.
-- All three have rollback/health checks on failure. A server rollback also puts back the store's database from the pre-migration backup the failed start took ([src/main/migration-backup.ts](src/main/migration-backup.ts)), and a failed start outside the updater does the same. Disable server auto-update with `COWORK_SERVER_DISABLE_AUTOUPDATE=1`. Bypass UI updates with `DEV_MODE=full` in the Cowork home's `.env` (`coworkEnvPath()`; `~/.cowork/.env` on prod). `SHELL_AUTO_UPDATE_ENABLED=false` is the shell-update kill switch (stable + prod).
-
-### User config
-
-Settings live in `~/.cowork/.env` (provider API keys, consent flags, provider choice); `~/.anton/.env` is the legacy home, still read as a fallback and migrated once into `~/.cowork`. Server state: `~/.cowork/state.json`.
-
-**The MindsHub credential is not among them.** The app writes none to disk: the sidecar is handed the user's access token (or a key they supplied, which lives in the OS keychain) over loopback at runtime, and re-handed it on every sidecar start. See [MindsHub credentials](docs/mindshub.md#mindshub-credentials) and `src/main/minds-credential.ts`.
+Resolve the [channel's data home](docs/environments.md#where-each-channel-saves-its-data) before touching settings or databases. Keep [MindsHub credentials](docs/mindshub.md) out of settings files. Every sidecar start needs a fresh handoff.
 
 ### Theming
 
@@ -245,15 +239,8 @@ Dark/light via `body[data-theme="dark"]` selector. Colors defined as CSS variabl
 ## Misc
 
 - DevTools: `ANTON_DEVTOOLS=1` (unpackaged runs; a packaged build deletes it at start) or Cmd+Option+I (auto-open removed).
-- Debug Electron with DevTools open from start: `npm run dev:debug`.
 - Renderer build-time globals: `__APP_VERSION__`, `__GIT_HASH__`, `__BUILD_TIME__` (baked by Vite).
 - Build target toggle: `BUILD_TARGET=web vite build src/renderer` for web SPA.
-- The sidebar's workspace selector sits at the bottom, with the account row, and draws
-  nothing until the organization has two workspaces: one workspace means nowhere to move
-  to, so a first-time reader is not asked what a workspace is. It is gated server-side on
-  top of that, not by a build flag: auth's `authorization_ui` Statsig gate, read by
-  cowork-server and passed to the renderer in `/api/v1/hub/workspaces/`. To develop against
-  it, set `COWORK_HUB_WORKSPACES_FORCE_ON=true` on the sidecar (ON only; it cannot switch the
-  surface off), and use an org with two workspaces. See [The MindsHub workspace selector](docs/workspaces.md#the-mindshub-workspace-selector).
+- For workspace visibility and access checks, see [workspaces and sharing](docs/workspaces.md).
 - Code mode is on unless `COWORK_CODE_MODE_AVAILABLE=false` (`main/preload.ts` reads it into `codeModeAvailable` on the bridge; `platform/host.ts` mirrors it and is false on web).
 - Voice computer control in a call has no switches: on the desktop with Computer control on and usable, every computer request is a goal run one step at a time by `lib/voice/stepLoop.js`. Each turn sends the goal, `map` (computer-map.1, main's `map` op) and the steps so far to the server's `/voice/next` with the simple decider, and runs its answer, one computer-api.1 tool call, through main's `api_call` op, checked by the map read after it. A server without `/voice/next` (404) gets a plain "needs a Cowork server update" line, never silence. Web and cloud voice never run the loop.
