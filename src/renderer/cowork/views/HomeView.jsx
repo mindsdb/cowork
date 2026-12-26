@@ -1112,7 +1112,7 @@ export default function HomeView({
       data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
       data-mobile-grid={showMobileGrid || undefined}
       data-home-page
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter [container:home/inline-size]"
+      className="relative flex-1 overflow-auto flex flex-col items-center [justify-content:safe_center] pt-0 px-10 pb-[60px] bg-transparent mode-enter [container:home/inline-size]"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -1362,13 +1362,13 @@ export default function HomeView({
             />
             </>
           )}
-          {/* Everything below the composer lives in a zero-height wrapper:
-              the centered column lays out as if nothing is here, so the
-              greeting + composer never shift when pills swap for the
-              (taller) sample list or when active tasks appear. The content
+          {/* Everything below the composer lives in a fixed-height wrapper: the
+              resting pills' height, so greeting, composer and pills centre as
+              one group, yet nothing shifts when the pills swap for the
+              (taller) sample list or active tasks appear. Taller content
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
-          <div className="home-suggestions w-full h-0 max-sm:h-auto overflow-visible flex flex-col items-center">
+          <div className="home-suggestions w-full h-[153px] max-sm:h-auto overflow-visible flex flex-col items-center">
             {/* What to do with an example placed in the box: a help card, as
                 the app gives other guidance, not loose text under the box. */}
             {/* Compare: what it does, in a word, and anything about either
@@ -1471,6 +1471,9 @@ export default function HomeView({
           </div>
         </div>
       )}
+      {/* While the orb plays, the space the composer and pills will take, so
+          the greeting doesn't jump up when they arrive. */}
+      {!showInteractiveSurface && <div aria-hidden="true" className="w-full h-[304px] shrink-0 max-sm:hidden" />}
     </div>
   );
 }
