@@ -438,8 +438,8 @@ PR #401); update polling and server updates run in every packaged build.
   with the shell. While the window runs, a `file://` handler serves each file
   of the bundle only when its SHA-256 still matches the list verified at that
   load. A changed file gets a 404, and the next load serves the bundled
-  renderer. The next update check downloads a clean copy. The README's
-  "Over-the-Air Updates → Security" section has the details.
+  renderer. The next update check downloads a clean copy. See [OTA security](ota.md#security)
+  for details.
 
 ## Stream repair: a prod install holding a pre-release
 

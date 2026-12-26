@@ -3,6 +3,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Documentation
+
+Keep the root README focused on the project overview, prerequisites, local setup, common commands and links to guides.
+Put feature details, architecture notes and operational procedures in `docs/`. Update an existing guide when possible and link new guides from the README.
+
 ## Stack
 
 Electron 45 + Vite + React 19 + Tailwind desktop app with a FastAPI Python sidecar (`cowork-server`) managed via `uv`.
@@ -216,7 +221,7 @@ Three independently-versioned pieces update through three mechanisms, orchestrat
 
 Settings live in `~/.cowork/.env` (provider API keys, consent flags, provider choice); `~/.anton/.env` is the legacy home, still read as a fallback and migrated once into `~/.cowork`. Server state: `~/.cowork/state.json`.
 
-**The MindsHub credential is not among them.** The app writes none to disk: the sidecar is handed the user's access token (or a key they supplied, which lives in the OS keychain) over loopback at runtime, and re-handed it on every sidecar start. See [MindsHub credentials](README.md#mindshub-credentials) and `src/main/minds-credential.ts`.
+**The MindsHub credential is not among them.** The app writes none to disk: the sidecar is handed the user's access token (or a key they supplied, which lives in the OS keychain) over loopback at runtime, and re-handed it on every sidecar start. See [MindsHub credentials](docs/mindshub.md#mindshub-credentials) and `src/main/minds-credential.ts`.
 
 ### Theming
 
@@ -249,7 +254,6 @@ Dark/light via `body[data-theme="dark"]` selector. Colors defined as CSS variabl
   top of that, not by a build flag: auth's `authorization_ui` Statsig gate, read by
   cowork-server and passed to the renderer in `/api/v1/hub/workspaces/`. To develop against
   it, set `COWORK_HUB_WORKSPACES_FORCE_ON=true` on the sidecar (ON only; it cannot switch the
-  surface off), and use an org with two workspaces. Details in the README under "The MindsHub
-  workspace selector".
+  surface off), and use an org with two workspaces. See [The MindsHub workspace selector](docs/workspaces.md#the-mindshub-workspace-selector).
 - Code mode is on unless `COWORK_CODE_MODE_AVAILABLE=false` (`main/preload.ts` reads it into `codeModeAvailable` on the bridge; `platform/host.ts` mirrors it and is false on web).
 - Voice computer control in a call has no switches: on the desktop with Computer control on and usable, every computer request is a goal run one step at a time by `lib/voice/stepLoop.js`. Each turn sends the goal, `map` (computer-map.1, main's `map` op) and the steps so far to the server's `/voice/next` with the simple decider, and runs its answer, one computer-api.1 tool call, through main's `api_call` op, checked by the map read after it. A server without `/voice/next` (404) gets a plain "needs a Cowork server update" line, never silence. Web and cloud voice never run the loop.
