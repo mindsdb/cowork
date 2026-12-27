@@ -72,10 +72,6 @@
      A person can drag it wider or narrower (SidebarResizer). */
   --titlebar-h:   52px;
   --sidebar-w:    256px;
-  /* The side gutter of a page's centred 1080px column, shared by the page and
-     its breadcrumb in the titlebar. The % is of the parent's width, so a
-     scrollbar in the page doesn't move its left edge. */
-  --page-gutter:  max(var(--space-8), (100% - 1080px) / 2);
 
   /* Stone */
   --stone-50:  #FAFAF9;
@@ -594,7 +590,7 @@ main .titlebar-fade { -webkit-app-region: initial; }
    the end clears the button floating over it. */
 .page {
   flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
-  padding-inline: var(--page-gutter);
+  padding-inline: max(var(--space-8), (100% - 1080px) / 2);
   padding-bottom: 60px;
 }
 @media (max-width: 639.98px) {
@@ -645,13 +641,11 @@ main .titlebar-fade { -webkit-app-region: initial; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  /* Less the crumb's own 6px, so its text starts on the content's edge: the
-     page title's 32px, or a centred column's (useHeaderEdge). */
-  padding: 0 12px 0 calc(var(--header-edge, 32px) - 6px);
+  /* With a crumb's own 6px, its text starts 32px in, a page's narrowest
+     gutter. It stays there while the content below centres or makes room. */
+  padding: 0 12px 0 26px;
   overflow: hidden;
 }
-/* A page's breadcrumb starts on the page's own left edge, less the crumb's 6px. */
-.app-titlebar__view.is-page { padding-left: calc(var(--page-gutter) - 6px); }
 .app-titlebar.has-drawer .app-titlebar__view { padding-left: 8px; }
 
 /* A hairline between neighbouring right-rail sections; the rail's gap sits

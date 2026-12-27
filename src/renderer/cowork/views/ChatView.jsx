@@ -4109,7 +4109,6 @@ export default function ChatView({
         <ChatScroller
           stick={stick}
           minimap={!pane}
-          alignHeader={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
           className={`scroll-clean ${pane ? '[--chat-start-gap:16px]' : 'max-sm:[--chat-start-gap:16px]'} bg-transparent select-text`}
         >

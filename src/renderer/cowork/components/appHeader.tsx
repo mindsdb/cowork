@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../lib/cn';
 
@@ -25,8 +25,6 @@ interface Slots {
 
 const SlotContext = createContext<Slots>({ header: null, attention: null, setHeader: () => {}, setAttention: () => {} });
 const ScopeContext = createContext(true);
-// Set by Page: a header rendered inside one lines up with the page's column.
-export const InPageContext = createContext(false);
 
 export function AppHeaderProvider({ children }: { children: ReactNode }) {
   const [header, setHeader] = useState<HTMLElement | null>(null);
@@ -53,7 +51,6 @@ export function AppHeaderScope({ active, children }: { active: boolean; children
 export function AppHeader({ children, className, as: Tag = 'header' }: { children: ReactNode; className?: string; as?: 'header' | 'div' }) {
   const { header } = useContext(SlotContext);
   const active = useContext(ScopeContext);
-  const inPage = useContext(InPageContext);
   if (!header) {
     return (
       <Tag
@@ -70,27 +67,9 @@ export function AppHeader({ children, className, as: Tag = 'header' }: { childre
   }
   if (!active) return null;
   return createPortal(
-    <div className={cn('app-titlebar__view', inPage && 'is-page', className)}>{children}</div>,
+    <div className={cn('app-titlebar__view', className)}>{children}</div>,
     header,
   );
-}
-
-// Starts the titlebar's header on the left edge of a centred column: `ref`
-// itself, or the chat column inside it. Measured, because panels docked beside
-// the view move the column but not the titlebar.
-export function useHeaderEdge(ref: RefObject<HTMLElement | null>, enabled = true) {
-  const { header } = useContext(SlotContext);
-  const active = useContext(ScopeContext);
-  useLayoutEffect(() => {
-    const column = ref.current?.querySelector('.chat-column') ?? ref.current;
-    if (!header || !active || !enabled || !column?.parentElement || typeof ResizeObserver === 'undefined') return undefined;
-    const place = () => header.style.setProperty('--header-edge', `${column.getBoundingClientRect().left - header.getBoundingClientRect().left}px`);
-    place();
-    // The parent: a column at its full width moves without resizing.
-    const resize = new ResizeObserver(place);
-    resize.observe(column.parentElement);
-    return () => { resize.disconnect(); header.style.removeProperty('--header-edge'); };
-  }, [ref, header, active, enabled]);
 }
 
 // Portals into the app-wide attention slot. `fallback` renders in place when

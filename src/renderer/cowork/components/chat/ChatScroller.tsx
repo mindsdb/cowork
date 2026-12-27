@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 
-import { useHeaderEdge } from '../appHeader';
 import Ico from '../Icons';
 import { TurnMinimap } from './TurnMinimap';
 
@@ -31,7 +30,6 @@ export function ChatScroller({
   scrollProps,
   overlay,
   minimap = true,
-  alignHeader = true,
   children,
 }: {
   stick: StickToBottom;
@@ -41,13 +39,10 @@ export function ChatScroller({
   overlay?: ReactNode;
   /** Off where the transcript is too narrow to spare the edge (a comparison pane). */
   minimap?: boolean;
-  /** Off where the titlebar's header belongs to the page around the transcript. */
-  alignHeader?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation('chat');
   const contentRef = useRef<HTMLDivElement>(null);
-  useHeaderEdge(contentRef, alignHeader);
   const { scrollRef, reserveRef, onScroll, onWheel, isStuck, scrollToBottom, isAtBottom, isFar, updateReserve, releaseAnchor, pause, setSelecting } = stick;
   // Bumped when the content changes size or its nodes change, so the minimap
   // re-reads turns. Switching between two equally tall conversations swaps
