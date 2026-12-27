@@ -75,7 +75,7 @@
      round() is supported (below), it is rounded to a whole pixel, so
      controls aligned to the sidebar's right edge land on the pixel grid and
      their 1px icon strokes stay crisp. */
-  --titlebar-h:   64px;
+  --titlebar-h:   52px;
   --sidebar-w:    clamp(268px, 24vw, 344px);
 
   /* Stone */
@@ -546,7 +546,7 @@ input, textarea { font-family: inherit; }
           mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
 }
 /* Pages whose title scrolls with them sit it right under the titlebar
-   (PageHeader), level with the sidebar's brand row. The scroller reaches 8px
+   (PageHeader). The scroller reaches 8px
    up under the titlebar's empty band, so its fade and its clip edge stay
    clear of the header's buttons and their shadows. */
 .titlebar-fade--page { --fade-top: 4px; margin-top: -8px; padding-top: 8px; }
@@ -2289,8 +2289,8 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   .sidebar-rail__group--reveal > * { animation: none; }
 }
 /* Room for the macOS traffic lights over the rail's top: the logo button
-   starts 14px under them (lights centred at 32px, src/main/app.ts). */
-.sidebar-rail__lights { align-self: stretch; height: 40px; flex-shrink: 0; }
+   starts 14px under them (centred in the titlebar, src/main/app.ts). */
+.sidebar-rail__lights { align-self: stretch; height: calc(var(--titlebar-h) / 2 + 8px); flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {
   width: 36px;
   height: 36px;

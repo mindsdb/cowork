@@ -518,6 +518,16 @@ describe('electron mode (bridge present)', () => {
     expect(host.host.supportsDocumentPreview).toBe(true);
   });
 
+  it.each([
+    ['darwin', undefined, false],
+    ['darwin', true, true],
+    ['win32', undefined, true],
+  ])('hasSlimTitlebar on %s with the flag %j is %j', async (platform, flag, expected) => {
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => platform, hasSlimTitlebar: flag };
+    const host = await importHost();
+    expect(host.host.hasSlimTitlebar).toBe(expected);
+  });
+
   it('supportsDocumentPreview is false on a shell whose bridge omits the flag', async () => {
     (window as unknown as Record<string, unknown>).antontron = {};
     const host = await importHost();

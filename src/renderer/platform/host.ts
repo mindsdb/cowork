@@ -105,6 +105,11 @@ export const codeModeAvailable: boolean =
 export const supportsDocumentPreview: boolean =
   isWeb || bridge.supportsDocumentPreview === true;
 
+/* Whether the titlebar can be 52px high. Only an older macOS shell says no: it
+   centres its window controls for a 64px one. */
+export const hasSlimTitlebar: boolean =
+  !isElectron || bridge.hasSlimTitlebar === true || !isMac();
+
 /* Whether this shell gives an artifact frame only its own artifact's server
    routes, by the name it registers for the frame. An older shell, and the
    web, have no registration: their frames mount without a name. */
@@ -2771,6 +2776,7 @@ export const host = {
   keepScreenAwake,
   codeModeAvailable,
   supportsDocumentPreview,
+  hasSlimTitlebar,
   registersArtifactFrames,
   registerArtifactFrame,
   supportsPreviewListener,
