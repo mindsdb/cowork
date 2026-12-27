@@ -40,7 +40,7 @@ export function GroupHeader({ title, description, meta, actions }: Pick<ListGrou
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
         {/* The kit sets the title's size and weight; a caller's heading
             element keeps its semantics and inherits the look. */}
-        <span className="min-w-0 truncate font-body text-base font-semibold text-ink [&>*]:m-0 [&>*]:text-[length:inherit] [&>*]:font-[inherit]">{title}</span>
+        <span className="min-w-0 truncate font-body text-base font-semibold text-ink [&>*]:m-0 [&>*]:text-[length:inherit] [&>*]:[font-weight:inherit]">{title}</span>
         {description && <span className="truncate text-13 text-ink-4">{description}</span>}
       </div>
       {meta && <span className="shrink-0 text-13 text-ink-4">{meta}</span>}
