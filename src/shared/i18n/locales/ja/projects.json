@@ -631,9 +631,6 @@
       "couldNotComplete": "このタスクを完了できませんでした。",
       "noProviderMobile": "設定で自分のプロバイダーを接続してください。"
     },
-    "displayToggle": {
-      "switchStyle": "{style}スタイルに切り替え"
-    },
     "conversationHistory": {
       "thinking": "考え中…",
       "runningTask": "タスクを実行中…",

@@ -1,9 +1,7 @@
-// The sidebar names the plan of the personal organization its owner is in,
-// with a small button for the next plan, above the usage bar (it sat under the
-// account row before); the collapsed rail's menu shows the same in its header.
-// Members and Pro owners get no button.
+// The account menu heads with the plan and its usage, the next plan, and an
+// update; the account row's one slot names whichever matters most.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 const hostMock = vi.hoisted(() => ({
   host: {
@@ -23,6 +21,7 @@ const analyticsMock = vi.hoisted(() => ({
   trackMenuApiDocsClicked: vi.fn(),
   trackOrganizationChanged: vi.fn(),
   trackUpgradeClicked: vi.fn(),
+  trackUsagePanelAction: vi.fn(),
 }));
 vi.mock('../lib/analytics', () => analyticsMock);
 vi.mock('../hooks/useMindsOrgs', () => ({
@@ -31,7 +30,7 @@ vi.mock('../hooks/useMindsOrgs', () => ({
 const account = vi.hoisted(() => ({ user: null }));
 vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => account.user }));
 
-import UserMenu, { SidebarPlanStatus } from './UserMenu';
+import UserMenu from './UserMenu';
 import ToastProvider from './ui/Toast';
 import { HubUsageContext } from '../lib/hubUsageContext';
 
@@ -55,15 +54,6 @@ function renderMenu(usage, props = {}) {
     </ToastProvider>,
   );
 }
-function renderPlan(usage) {
-  return render(
-    <ToastProvider>
-      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
-        <SidebarPlanStatus />
-      </HubUsageContext.Provider>
-    </ToastProvider>,
-  );
-}
 const lastOpened = () => new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]);
 
 beforeEach(() => {
@@ -72,79 +62,102 @@ beforeEach(() => {
   account.user = OWNER;
 });
 
-describe('the sidebar plan line, above the usage bar', () => {
-  it('shows a Free owner their plan and a Get Plus button, still tagged as the account row', async () => {
-    renderPlan(usageOn('free'));
+const SOON = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+const withLimit = (tier, percentUsed, over = {}) => usageOn(tier, {
+  plan: { tier, status: 'active', windows: [{ window: '5h', percentUsed, resetsAt: SOON }] },
+  balance: { usd: 0, canConsume: false, alert: 'depleted' },
+  ...over,
+});
+const READY = { kind: 'ota-ready', tone: 'ready', title: 'Update ready', actionLabel: 'Restart now', action: 'reload', disabled: false, dismissible: false };
+const row = () => screen.getByRole('button', { name: /Hazem Ahmed/ });
+const openMenu = async () => {
+  fireEvent.click(row());
+  return within(await screen.findByRole('menu'));
+};
 
-    expect(await screen.findByText('Free plan')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Get Plus' }));
-
-    expect(analyticsMock.trackUpgradeClicked).toHaveBeenCalledWith('account_row', 'plus', 'free');
-    expect(lastOpened().searchParams.get('start_surface')).toBe('cowork_account_row');
+describe('the account menu’s plan', () => {
+  it('names the plan and offers a Free owner Plus, tagged as the user menu', async () => {
+    renderMenu(withLimit('free', 36));
+    const menu = await openMenu();
+    expect(menu.getByText('Free plan')).toBeInTheDocument();
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Get Plus' }));
+    expect(analyticsMock.trackUpgradeClicked).toHaveBeenCalledWith('user_menu', 'plus', 'free');
+    expect(lastOpened().searchParams.get('start_surface')).toBe('cowork_user_menu');
     expect(lastOpened().searchParams.get('upgrade')).toBe('plus');
   });
 
-  it('offers a Plus owner Pro', async () => {
-    renderPlan(usageOn('plus'));
-    expect(await screen.findByText('Plus plan')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upgrade to Pro' })).toBeTruthy();
-  });
-
-  it('names a Pro owner’s plan with no button', async () => {
-    renderPlan(usageOn('pro'));
-    expect(await screen.findByText('Pro plan')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Get Plus|Upgrade/ })).toBeNull();
+  it('offers a Plus owner Pro, and a Pro owner nothing', async () => {
+    const { unmount } = renderMenu(withLimit('plus', 36));
+    expect((await openMenu()).getByRole('menuitem', { name: 'Upgrade to Pro' })).toBeInTheDocument();
+    unmount();
+    renderMenu(withLimit('pro', 36));
+    expect((await openMenu()).queryByRole('menuitem', { name: /Get Plus|Upgrade/ })).toBeNull();
   });
 
   it.each([
-    ['a member of a team organization', () => usageOn('free'), { orgIsPersonal: false, orgId: 'org-team', sub: 'user-1' }],
-    ['someone who is not the billing owner', () => usageOn('free', { isBillingOwner: false }), OWNER],
-  ])('shows nothing for %s', async (_label, usage, who) => {
+    ['a member of a team organization', withLimit('free', 36), { orgIsPersonal: false, orgId: 'org-team', sub: 'user-1' }],
+    ['someone who is not the billing owner', withLimit('free', 36, { isBillingOwner: false }), OWNER],
+  ])('sells nothing to %s', async (_label, usage, who) => {
     account.user = who;
-    renderPlan(usage());
-
-    await waitFor(() => expect(screen.queryByText(/plan$/)).toBeNull());
-    expect(screen.queryByRole('button', { name: /Get Plus|Upgrade/ })).toBeNull();
+    renderMenu(usage);
+    expect((await openMenu()).queryByRole('menuitem', { name: /Get Plus|Upgrade/ })).toBeNull();
   });
 
-  it('leaves the account row to the account: no plan under it, and none in its menu header', async () => {
-    renderMenu(usageOn('free'));
-    const row = await screen.findByRole('button', { name: /Hazem Ahmed/ });
-    expect(screen.queryByText('Free plan')).toBeNull();
+  it('opens Usage in Settings from the usage row', async () => {
+    const onOpenUsage = vi.fn();
+    renderMenu(withLimit('free', 36), { onOpenUsage });
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: /Session limit · 64% left/ }));
+    expect(onOpenUsage).toHaveBeenCalledOnce();
+    expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('manage_usage', 'free');
+  });
 
-    fireEvent.click(row);
-
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).queryByText('Free plan')).toBeNull();
-    expect(within(menu).queryByRole('menuitem', { name: 'Get Plus' })).toBeNull();
+  it('reads the usage again when it could not be read, without closing', async () => {
+    const refresh = vi.fn();
+    render(
+      <ToastProvider>
+        <HubUsageContext.Provider value={{ usage: { reachable: false }, providerType: 'minds-cloud', refresh }}>
+          <UserMenu user={user} />
+        </HubUsageContext.Provider>
+      </ToastProvider>,
+    );
+    const menu = await openMenu();
+    fireEvent.click(menu.getByRole('menuitem', { name: /Couldn't load usage/ }));
+    expect(refresh.mock.calls).toEqual([[{ fresh: true }]]);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 });
 
-describe('UserMenu — plan in the collapsed rail’s menu header', () => {
-  it('shows the plan and the next one in the header, tagged as the user menu', async () => {
-    renderMenu(usageOn('plus'), { compact: true });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByText('Plus plan')).toBeTruthy();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Upgrade to Pro' }));
-
-    expect(analyticsMock.trackUpgradeClicked).toHaveBeenCalledWith('user_menu', 'pro', 'plus');
-    expect(lastOpened().searchParams.get('start_surface')).toBe('cowork_user_menu');
+describe('the account row’s slot', () => {
+  it('shows what is left, then an update, then usage again once it runs low', () => {
+    const { unmount } = renderMenu(withLimit('free', 36));
+    expect(row()).toHaveTextContent(/64% left$/);
+    unmount();
+    const second = renderMenu(withLimit('free', 36), { updateBanner: READY });
+    expect(row()).toHaveTextContent(/Update$/);
+    second.unmount();
+    renderMenu(withLimit('free', 92), { updateBanner: READY });
+    expect(row()).toHaveTextContent(/8% left$/);
   });
 
-  it('names a Pro owner’s plan in the header with nothing to buy', async () => {
-    renderMenu(usageOn('pro'), { compact: true });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByText('Pro plan')).toBeTruthy();
-    expect(within(menu).queryByRole('menuitem', { name: /Get Plus|Upgrade/ })).toBeNull();
+  it('shows the balance while it pays', () => {
+    renderMenu(withLimit('plus', 100, { balance: { usd: 18.6, canConsume: true, alert: '' } }));
+    expect(row()).toHaveTextContent(/\$18\.60$/);
   });
 
-  it('adds nothing under the avatar in the rail', async () => {
-    renderMenu(usageOn('free'), { compact: true });
-    await screen.findByRole('button', { name: 'Account' });
-    expect(screen.queryByText('Free plan')).toBeNull();
+  it('keeps the update in the menu while low usage has the slot', async () => {
+    const onUpdateAction = vi.fn();
+    renderMenu(withLimit('free', 92), { updateBanner: READY, onUpdateAction });
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: /Update ready/ }));
+    expect(onUpdateAction).toHaveBeenCalledWith('reload');
+  });
+
+  it('is a dot and a spoken word on the rail, and nothing while all is well', () => {
+    const { container, unmount } = renderMenu(withLimit('free', 36), { compact: true });
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    expect(container.querySelector('.sidebar-rail__update-dot')).toBeNull();
+    unmount();
+    const low = renderMenu(withLimit('free', 92), { compact: true });
+    expect(screen.getByRole('button', { name: 'Account, 8% left' })).toBeInTheDocument();
+    expect(low.container.querySelector('.sidebar-rail__update-dot')).not.toBeNull();
   });
 });

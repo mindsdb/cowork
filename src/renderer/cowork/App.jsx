@@ -21,7 +21,6 @@ import {
   waitToRetry, reconnectDelayMs, retryAt,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
-import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
 // OnboardingShell removed — the desktop shell's renderer handles terms/install/
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
 // those gates pass, so AppCore renders unconditionally here.
@@ -8440,35 +8439,6 @@ function AppCore() {
     changeWorkspace(next);
   };
 
-  // Desktop sidebar-footer button. Each Appearance switch gates only its own
-  // control: both on opens Display settings, one on flips just that one.
-  const displayToggle = (() => {
-    switch (displayToggleMode(appearanceSettings, look.lockedByOrg)) {
-      case 'menu':
-        return {
-          label: tApp('display.settings'),
-          // Not sun/moon: this opens both controls, so it must not read as
-          // the direct theme flip.
-          icon: Ico.palette(14),
-          onClick: () => setThemeModalOpen(true),
-        };
-      case 'theme':
-        return {
-          label: tApp('display.toggleTheme'),
-          icon: theme === 'dark' ? Ico.sun(14) : Ico.moon(14),
-          onClick: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-        };
-      case 'style':
-        return {
-          label: styleToggleLabel(skin),
-          icon: Ico.gamepad(14),
-          onClick: () => setSkin(nextToggledSkin(skin)),
-        };
-      default:
-        return null;
-    }
-  })();
-
   // The app chrome — sidebar, content column, modals. Still holds the
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
@@ -8576,7 +8546,6 @@ function AppCore() {
           popout={sidebarPopout}
           lightsInset={titlebarLightsInset}
           brand={sidebarBrand}
-          displayToggle={displayToggle}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
             : (sidebarCanCollapse ? toggleSidebarCollapsed : undefined)}

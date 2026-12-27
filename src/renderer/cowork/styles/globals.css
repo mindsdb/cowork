@@ -578,12 +578,12 @@ input, textarea { font-family: inherit; }
 /* The sidebar's share of the window's top band: window controls, its toggle,
    then the workspace switch at its end. It is the switch's container, so the
    labels hide when the sidebar is too narrow. */
-/* The row shares the titlebar's height, so its centre stays on the
-   titlebar's; pulled up 5px underneath, the brand row sits level with page
-   titles (PageHeader). */
+/* Centred where the titlebar is, on the macOS window controls, but 12px
+   shorter below, so the line under it sits close. */
 .app-sidebar__head {
-  height: var(--titlebar-h);
-  margin-bottom: -5px;
+  height: calc(var(--titlebar-h) - 12px);
+  padding-top: 12px;
+  border-bottom: 1px solid var(--line);
   flex: none;
   display: flex;
   align-items: center;
@@ -599,7 +599,7 @@ input, textarea { font-family: inherit; }
    its fill. */
 .app-sidebar__head .workspace-mode-switch > span[aria-hidden]:not([data-toggle-pill]) { visibility: hidden; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
-.app-sidebar > .app-brand { margin-bottom: var(--space-2); }
+.app-sidebar > .app-brand { margin-block: var(--space-3-5) var(--space-2); }
 .app-sidebar__body .scroll-clean { padding-right: 10px; }
 .app-titlebar__slot {
   flex: 1;
@@ -2324,46 +2324,21 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   box-shadow: var(--sh-1);
 }
-/* The usage gauge: a ring for the tighter limit, a "$" badge while
-   the balance pays, and the coin alone for an account with no limits. Colour
-   follows "the next task is likely to stop", never the share alone. */
-.usage-gauge__icon { position: relative; display: inline-flex; }
-.usage-gauge__ring.is-loading { animation: usage-gauge-pulse 1.4s ease-in-out infinite; }
-@keyframes usage-gauge-pulse { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .usage-gauge__ring.is-loading { animation: none; } }
+/* The usage gauge's "$" badge, while the balance pays. Colour follows "the
+   next task is likely to stop", never the share alone. */
 .usage-gauge__badge {
-  position: absolute;
-  right: -6px;
-  top: -6px;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
+  flex: none;
   border-radius: 50%;
-  border: 2px solid var(--sidebar-bg, var(--surface));
-  box-sizing: content-box;
-  font: 700 9.5px/15px var(--font-sans);
+  font: 700 9.5px/16px var(--font-sans);
   text-align: center;
   color: var(--surface);
   background: var(--ink-2);
 }
-.usage-gauge__badge.is-inline { position: static; border: 0; width: 16px; height: 16px; line-height: 16px; flex: none; }
-.usage-gauge__coin {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  box-sizing: border-box;
-  border: 1.8px solid var(--ink-2);
-  font: 700 11px/16.4px var(--font-sans);
-  text-align: center;
-  color: var(--ink-2);
-  background: var(--surface-3);
-}
 .usage-gauge__badge.is-quiet { background: var(--ink-3); }
 .usage-gauge__badge.is-warn { background: var(--warning); }
 .usage-gauge__badge.is-danger { background: var(--danger); }
-.usage-gauge__coin.is-quiet { border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
-.usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
-.usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
-.usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
 .usage-gauge__bar {
   display: flex;
   flex-direction: column;
@@ -2380,15 +2355,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   cursor: pointer;
 }
 .usage-gauge__bar:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.usage-gauge__bar:focus-visible, .usage-gauge__rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* The expanded sidebar's break between the scrolling task list and the docked
-   footer (ENG-5766). Space rather than a rule: the task titles sit a step
-   below the footer's ink, so the balance no longer reads as one more task. */
-.sidebar-dock-divider {
-  height: 0;
-  margin-top: var(--space-3);
-  flex-shrink: 0;
-}
+.usage-gauge__bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sidebar-rail__update { position: relative; display: inline-flex; }
 /* The rail's top (ENG-4923): the logo, which turns into the expand control
    on hover or keyboard focus. The two cross-fade in place, the logo easing
@@ -2504,9 +2471,9 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   /* The sidebar body is inset 6px (px-1.5); the footer runs edge to edge,
      and its contents keep the same inset as the rows above. */
   margin-inline: -6px;
-  /* More room below than above, so the account row sits clear of the
-     window's bottom edge. */
-  padding: 10px 16px 14px;
+  padding: 9px 16px 11px;
+  border-top: 1px solid var(--line);
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2611,53 +2578,6 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
 @keyframes status-text-blink {
   0%, 100% { opacity: 1;    }
   50%      { opacity: 0.45; }
-}
-
-.anton-sidebar__footer-settings {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-1-5) var(--space-2);
-  border-radius: var(--r-8);
-  border: none;
-  background: transparent;
-  color: var(--ink-3);
-  font-family: var(--font-body);
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-  text-align: left;
-}
-.anton-sidebar__footer-settings:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-.anton-sidebar__footer-settings.is-on {
-  color: var(--ink);
-  background: var(--surface-2);
-}
-
-/* Footer controls stand as tall as the account row beside them (a 22px
-   avatar inside 6px of padding), with its 8px corners and the same quiet
-   hover: an ink tint, no accent colour or glow. */
-.anton-sidebar__footer-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px; height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-8);
-  background: transparent;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-}
-.anton-sidebar__footer-btn:hover,
-.anton-sidebar__footer-btn.is-on {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
 }
 
 /* Switching mode fades the new view in rather than cutting to it. Opacity

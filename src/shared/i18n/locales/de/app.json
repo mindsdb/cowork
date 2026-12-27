@@ -92,10 +92,6 @@
     "confirm": "Projekt löschen",
     "failed": "Dieses Projekt konnte nicht gelöscht werden. Es wurde nichts entfernt; versuchen Sie es erneut."
   },
-  "display": {
-    "settings": "Anzeigeeinstellungen",
-    "toggleTheme": "Zwischen hellem und dunklem Modus wechseln"
-  },
   "compare": {
     "unavailableTitle": "Modelle vergleichen ist hier nicht verfügbar",
     "unavailableDescription": "In dieser Bereitstellung stehen keine Modelle zur Auswahl, daher gibt es nichts zu vergleichen. Welche Modelle Sie auswählen können, legt Ihr Betreiber fest."

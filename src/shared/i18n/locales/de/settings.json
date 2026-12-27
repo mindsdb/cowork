@@ -170,14 +170,6 @@
       "subtitle": "Anzahl-Badges bei Projekte / Geplant / Artefakte / Verbundene Apps sowie die verstrichene Zeit in jeder Zeile unter „Zuletzt verwendet“.",
       "ariaLabel": "Zähler im Navigationsbereich"
     },
-    "themeToggle": {
-      "title": "Schaltfläche für Design-Wechsel",
-      "subtitle": "Hell/Dunkel-Umschalter auf der Anzeige-Schaltfläche in der Fensterecke."
-    },
-    "styleToggle": {
-      "title": "Schaltfläche für 8-Bit-Stil",
-      "subtitle": "Normal/8-Bit-Umschalter auf derselben Schaltfläche. Sind beide aktiv, öffnet die Schaltfläche die Anzeigeeinstellungen."
-    },
     "setByOrg": "Von Ihrer Organisation festgelegt.",
     "yourStyle": {
       "title": "Ihr Stil",

@@ -621,6 +621,11 @@ mechanism and its own on-screen surface:
 UI and server are **coupled** and auto-apply together at boot (server first).
 The shell is **independent** and always needs a restart to take effect.
 
+The sidebar carries it in its footer: a word beside the account's name ("Update",
+"Updating…", "Update failed") and a row in the account menu with the title and
+action below. Low usage can take the word's place (`footerSlot`), never the row's.
+Signed out, the word opens a menu of its own.
+
 The sidebar shows **exactly one update banner** (or none), chosen by the pure
 `deriveUpdateBanner()` in [src/shared/update-banner.ts](../src/shared/update-banner.ts)
 over the coordinator state above, and Settings → Updates shows the same one.

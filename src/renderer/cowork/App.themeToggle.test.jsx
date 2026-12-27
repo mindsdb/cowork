@@ -33,9 +33,9 @@ async function renderPhoneApp(settings) {
 }
 
 describe('Phone appearance settings without a deployment brand', () => {
-  it.each([true, false])('changes theme in Settings with show8bitToggle=%s', async (show8bitToggle) => {
+  it('changes theme in Settings', async () => {
     const user = userEvent.setup();
-    await renderPhoneApp({ show8bitToggle });
+    await renderPhoneApp({});
     await user.click(await screen.findByRole('button', { name: 'Open menu' }));
     await user.click(await screen.findByRole('button', { name: 'Settings' }));
     await user.click(await screen.findByRole('button', { name: 'Appearance' }));

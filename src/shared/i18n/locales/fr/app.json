@@ -92,10 +92,6 @@
     "confirm": "Supprimer le projet",
     "failed": "Impossible de supprimer ce projet. Rien n’a été supprimé ; réessayez."
   },
-  "display": {
-    "settings": "Paramètres d’affichage",
-    "toggleTheme": "Basculer entre mode clair et sombre"
-  },
   "compare": {
     "unavailableTitle": "La comparaison de modèles n’est pas disponible ici",
     "unavailableDescription": "Aucun modèle n’est proposé sur ce déploiement, il n’y a donc rien à comparer. C’est votre opérateur qui choisit les modèles disponibles."

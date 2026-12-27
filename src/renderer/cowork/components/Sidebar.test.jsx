@@ -433,25 +433,6 @@ describe('Sidebar — head and brand rows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close sidebar' }));
     expect(onToggleCollapsed).toHaveBeenCalledOnce();
   });
-
-  it('keeps display settings on the rail too', () => {
-    hostMock.isWeb = true;
-    const onClick = vi.fn();
-    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
-    const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    fireEvent.click(within(rail).getByRole('button', { name: 'Display settings' }));
-    expect(onClick).toHaveBeenCalledOnce();
-  });
-
-  it('docks display settings in the footer when enabled', () => {
-    hostMock.isWeb = true;
-    const onClick = vi.fn();
-    const { rerender } = render(<Sidebar {...baseProps} />);
-    expect(screen.queryByRole('button', { name: 'Display settings' })).toBeNull();
-    rerender(<Sidebar {...baseProps} displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
-    expect(onClick).toHaveBeenCalledOnce();
-  });
 });
 
 describe('Sidebar — Channels has no standalone entry on either platform (ENG-932)', () => {
@@ -532,6 +513,13 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
     { debInstaller: !!shellManual?.debInstaller },
   );
 
+  // Signed out, the update is its own small menu beside Settings; signed in, the
+  // account menu holds the same rows (UserMenu.plan.test.jsx).
+  const openUpdate = (item) => {
+    fireEvent.click(screen.getByRole('button', { name: /^(Update|Updating…|Update failed)$/ }));
+    return screen.getByRole('menuitem', { name: item });
+  };
+
   it('renders the OTA "Update ready" (restart) banner and fires reload', () => {
     const onUpdateAction = vi.fn();
     render(
@@ -542,8 +530,8 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
         onUpdateAction={onUpdateAction}
       />
     );
-    const btn = screen.getByRole('button', { name: /Update ready/ });
-    expect(screen.queryByRole('button', { name: /New version available/ })).toBeNull();
+    const btn = openUpdate(/Update ready/);
+    expect(screen.queryByRole('menuitem', { name: /New version available/ })).toBeNull();
     fireEvent.click(btn);
     expect(onUpdateAction).toHaveBeenCalledWith('reload');
   });
@@ -560,13 +548,13 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
         onDismissUpdate={onDismissUpdate}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /New version available/ }));
+    fireEvent.click(openUpdate(/New version available/));
     expect(onUpdateAction).toHaveBeenCalledWith('open-download-page');
-    fireEvent.click(screen.getByRole('button', { name: /Dismiss update notice/ }));
+    fireEvent.click(openUpdate(/Dismiss update notice/));
     expect(onDismissUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it('names apt in the manual notice hint on linux, narrowed to the offered version', async () => {
+  it('names apt in the manual notice hint on linux, narrowed to the offered version', () => {
     render(
       <Sidebar
         {...baseProps}
@@ -576,11 +564,10 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
         onDismissUpdate={vi.fn()}
       />
     );
-    await userEvent.hover(screen.getByRole('button', { name: /New version available/ }));
-    expect(await screen.findByText(/run sudo apt install \.\/mindshub-cowork-2\.0\.0\*\.deb from the directory you downloaded it to/)).toBeInTheDocument();
+    expect(openUpdate(/New version available/)).toHaveAttribute('title', expect.stringMatching(/run sudo apt install \.\/mindshub-cowork-2\.0\.0\*\.deb from the directory you downloaded it to/));
   });
 
-  it('keeps the "open it" hint off linux', async () => {
+  it('keeps the "open it" hint off linux', () => {
     render(
       <Sidebar
         {...baseProps}
@@ -590,8 +577,7 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
         onDismissUpdate={vi.fn()}
       />
     );
-    await userEvent.hover(screen.getByRole('button', { name: /New version available/ }));
-    expect(await screen.findByText(/open it to update/)).toBeInTheDocument();
+    expect(openUpdate(/New version available/)).toHaveAttribute('title', expect.stringMatching(/open it to update/));
   });
 
   it('shows exactly one banner (shell-first) when OTA and a shell update both pend', () => {
@@ -607,7 +593,8 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
       />
     );
     // Both ready banners read "Update ready"; the shell's says "Restart now".
-    const pills = screen.getAllByRole('button', { name: /Update ready/ });
+    openUpdate(/Update ready/);
+    const pills = screen.getAllByRole('menuitem');
     expect(pills).toHaveLength(1);
     expect(pills[0]).toHaveTextContent(/Restart now/);
     expect(pills[0]).not.toHaveTextContent('1.2.3');
@@ -623,7 +610,7 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
         onUpdateAction={onUpdateAction}
       />
     );
-    const retry = screen.getByRole('button', { name: /Update failed/ });
+    const retry = openUpdate(/Update failed/);
     expect(retry).toHaveTextContent(/Try again/);
     fireEvent.click(retry);
     expect(onUpdateAction).toHaveBeenCalledWith('reload');
@@ -639,11 +626,11 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
         onUpdateAction={onUpdateAction}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Update ready.*Restart now/ }));
+    fireEvent.click(openUpdate(/Update ready.*Restart now/));
     expect(onUpdateAction).toHaveBeenCalledWith('relaunch');
   });
 
-  it('renders an in-flight download as a disabled banner with no action', () => {
+  it('renders an in-flight download as a disabled row with no action', () => {
     const onUpdateAction = vi.fn();
     render(
       <Sidebar
@@ -653,23 +640,30 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
         onUpdateAction={onUpdateAction}
       />
     );
-    const btn = screen.getByRole('button', { name: /Downloading update/ });
-    expect(btn).toBeDisabled();
+    const btn = openUpdate(/Downloading update/);
+    expect(btn).toHaveAttribute('data-disabled');
     fireEvent.click(btn);
     expect(onUpdateAction).not.toHaveBeenCalled();
   });
 
   it('renders no banner when nothing is pending', () => {
     render(<Sidebar {...baseProps} serverOnline updateBanner={bannerFor({})} />);
-    expect(screen.queryByRole('button', { name: /Update ready|New version available|App update/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Updat/ })).toBeNull();
+  });
+
+  it('keeps the update on the rail when signed out', () => {
+    const onUpdateAction = vi.fn();
+    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} updateBanner={bannerFor({ ota: { phase: 'available', version: '1.2.3' } })} onUpdateAction={onUpdateAction} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update ready' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Update ready/ }));
+    expect(onUpdateAction).toHaveBeenCalledWith('reload');
   });
 });
 
 describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
   // Parity with the web console: a signed-in user gets the account row
   // (avatar + name · org + menu) instead of the bare Settings row. Settings
-  // moves inside the menu, but the quick theme + 8-bit toggles stay in the
-  // footer (ENG-1545) — restored from the menu-only placement ENG-1408 used.
+  // moves inside the menu.
   beforeEach(() => {
     getAccessTokenMock.mockResolvedValue(
       jwt({ name: 'Hazem Ahmed', email: 'hazem@example.com', active_organization: { displayName: 'MindsDB' } })
@@ -700,15 +694,6 @@ describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
     render(<Sidebar {...baseProps} serverOnline />);
     await screen.findByRole('button', { name: /Hazem Ahmed/ });
     expect(screen.queryByRole('button', { name: /Settings/ })).toBeNull();
-  });
-
-  it('keeps display settings in the footer beside the account row', async () => {
-    hostMock.isWeb = false;
-    const onClick = vi.fn();
-    render(<Sidebar {...baseProps} serverOnline displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
-    await screen.findByRole('button', { name: /Hazem Ahmed/ });
-    fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
-    expect(onClick).toHaveBeenCalledOnce();
   });
 
   it('keeps the account row under the backend status pill when the server is down', async () => {
@@ -1174,19 +1159,5 @@ describe('Sidebar — a finished task is marked until opened', () => {
     rerender(<Sidebar {...props} finishedMarks={new Map([['bad', 'failed']])} />);
     expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toHaveClass('bg-[var(--danger)]');
     expect(screen.queryByLabelText('Updated since you last opened it')).toBeNull();
-  });
-});
-
-describe('Sidebar — docked footer divider (ENG-5766)', () => {
-  it('draws one line between the task list and the docked footer when expanded', () => {
-    const { container } = render(<Sidebar {...baseProps} />);
-    const dividers = container.querySelectorAll('.sidebar-dock-divider');
-    expect(dividers).toHaveLength(1);
-    expect(dividers[0]).toHaveAttribute('aria-hidden', 'true');
-  });
-
-  it('leaves it out of the collapsed rail', () => {
-    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={() => {}} />);
-    expect(container.querySelector('.sidebar-dock-divider')).toBeNull();
   });
 });

@@ -352,6 +352,7 @@
     "apiKeys": "Clés API",
     "apiDocs": "Documentation de l’API",
     "help": "Aide et commentaires",
+    "helpAndApi": "Aide et API",
     "manageOrg": "Gérer l’organisation",
     "logout": "Se déconnecter",
     "signingOut": "Déconnexion…",
@@ -397,7 +398,8 @@
       "manualTooltip": "Une nouvelle version de {product} est disponible : téléchargez le programme d’installation, quittez l’app, puis {step}",
       "manualTooltipVersion": "Une nouvelle version de {product} est disponible ({version}) : téléchargez le programme d’installation, quittez l’app, puis {step}",
       "openToUpdate": "ouvrez-le pour effectuer la mise à jour.",
-      "dismiss": "Ignorer l’avis de mise à jour"
+      "dismiss": "Ignorer l’avis de mise à jour",
+      "slot": "{tone, select, progress {Mise à jour…} error {Échec de la mise à jour} other {Mettre à jour}}"
     },
     "status": {
       "details": "État du backend : cliquez pour plus de détails",

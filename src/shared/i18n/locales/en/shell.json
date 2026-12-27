@@ -352,6 +352,7 @@
     "apiKeys": "API keys",
     "apiDocs": "API docs",
     "help": "Help & Feedback",
+    "helpAndApi": "Help and API",
     "manageOrg": "Manage organization",
     "logout": "Logout",
     "signingOut": "Signing out…",
@@ -397,7 +398,8 @@
       "manualTooltip": "A new version of {product} is available — download the installer, then quit the app and {step}",
       "manualTooltipVersion": "A new version of {product} is available ({version}) — download the installer, then quit the app and {step}",
       "openToUpdate": "open it to update",
-      "dismiss": "Dismiss update notice"
+      "dismiss": "Dismiss update notice",
+      "slot": "{tone, select, progress {Updating…} error {Update failed} other {Update}}"
     },
     "status": {
       "details": "Backend status — click for details",

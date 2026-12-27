@@ -631,9 +631,6 @@
       "couldNotComplete": "No se pudo completar esta tarea.",
       "noProviderMobile": "Conecta tu propio proveedor en Configuración."
     },
-    "displayToggle": {
-      "switchStyle": "Cambiar al estilo {style}"
-    },
     "conversationHistory": {
       "thinking": "Pensando…",
       "runningTask": "Ejecutando tarea…",

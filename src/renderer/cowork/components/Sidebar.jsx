@@ -6,10 +6,10 @@ import { Spinner, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
-import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
-import UserMenu, { SidebarPlanStatus } from './UserMenu';
+import UserMenu from './UserMenu';
+import { updateMenuItems } from '../lib/updateMenuItems';
 import { ProviderIcon } from './ProviderIcon';
 import NoticeBell, { badgeText, useNoticeMenuItems } from './NoticeBell';
 import { Bell } from 'lucide-react';
@@ -20,35 +20,14 @@ import OnboardingChecklist from './onboarding/OnboardingChecklist';
 import FirstArtifactTip from './onboarding/FirstArtifactTip';
 import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
-import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
 import RailRecentTasks, { railRecents } from './RailRecentTasks';
 import { surfaceCopy } from '../lib/surface';
-import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { shortcutLabel as shortcut } from '../lib/shortcut';
 import { SidebarBrand } from './WorkspaceBrand';
 import { useAppHeaderSlots } from './appHeader';
-import { sharedTranslator, useTranslation } from '../../lib/i18n';
+import { useTranslation } from '../../lib/i18n';
 import { scheduleRunResolver } from '../lib/scheduleRuns';
 
-// Tone → banner palette (the only place tone becomes pixels). `ready`/`progress`
-// share the accent (progress is the same banner mid-download); `error` goes amber.
-const UPDATE_TONE_CLASS = {
-  ready: {
-    box: 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] border-[color-mix(in_srgb,var(--accent)_30%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]',
-    dot: 'bg-[var(--accent)]',
-    action: 'text-[var(--accent)]',
-  },
-  progress: {
-    box: 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] border-[color-mix(in_srgb,var(--accent)_30%,transparent)]',
-    dot: 'bg-[var(--accent)]',
-    action: 'text-[var(--accent)]',
-  },
-  error: {
-    box: 'bg-[rgba(196,127,0,0.12)] border-[rgba(196,127,0,0.30)] hover:bg-[rgba(196,127,0,0.22)]',
-    dot: 'bg-[var(--warning,#c47f00)]',
-    action: 'text-[var(--warning,#c47f00)]',
-  },
-};
 
 function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
@@ -425,9 +404,6 @@ export default function Sidebar({
   lightsInset = 18,
   // The brand row: { wordmark, logo, stockMark, logoWide, titleHidden }.
   brand = null,
-  // Display settings, docked in the footer: { label, icon, onClick }, or
-  // null when both Appearance switches are off.
-  displayToggle = null,
   onPinTask,
   onUnpinTask,
   onRenameTask,
@@ -502,18 +478,18 @@ export default function Sidebar({
   const hasTrafficLights = !host.isWeb && host.isMac();
   const showsStatusPill = !host.isWeb && (!serverOnline || serverBusy);
   const showsUserMenu = !showsStatusPill && !!accountUser;
-  const displayButton = displayToggle && (
-    <Tooltip content={displayToggle.label}>
-      <button
-        type="button"
-        className="anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]"
-        onClick={displayToggle.onClick}
-        aria-label={displayToggle.label}
-      >
-        {displayToggle.icon}
-      </button>
-    </Tooltip>
-  );
+  // Signed in, the account menu carries the update; without one, the update is
+  // a small menu of its own.
+  const updateItems = updateMenuItems(t, updateBanner, { onAction: onUpdateAction, onDismiss: onDismissUpdate });
+  const userMenuProps = {
+    user: accountUser,
+    onOpenSettings: () => onNavigate('settings'),
+    onOpenUsage: () => onNavigate('settings:usage'),
+    onOpenAppearance: onOpenDisplaySettings,
+    updateBanner,
+    onUpdateAction,
+    onDismissUpdate,
+  };
   // Which app this is (ENG-2172), and the note that explains an empty list
   // to someone whose work lives in the other one (ENG-2169).
   const surface = surfaceCopy(host.isWeb);
@@ -732,12 +708,15 @@ export default function Sidebar({
         </>
       )}
       <div className="flex-1" />
-      {updateBanner && (
-        <RailButton
-          icon={<span className="sidebar-rail__update">{Ico.download(16)}<span className="sidebar-rail__update-dot" /></span>}
-          label={updateBanner.title}
-          onClick={updateBanner.action ? () => onUpdateAction?.(updateBanner.action) : undefined}
-          disabled={updateBanner.disabled}
+      {updateBanner && !showsUserMenu && (
+        <Menu
+          side="right"
+          items={updateItems}
+          trigger={(
+            <button type="button" className="icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]" aria-label={updateBanner.title}>
+              <span className="sidebar-rail__update">{Ico.download(16)}<span className="sidebar-rail__update-dot" /></span>
+            </button>
+          )}
         />
       )}
       {showsStatusPill && (
@@ -747,19 +726,10 @@ export default function Sidebar({
           onClick={onShowServerHelp}
         />
       )}
-      {/* Display settings, as at the end of the full sidebar's footer. */}
-      {displayToggle && (
-        <RailButton icon={displayToggle.icon} label={displayToggle.label} onClick={displayToggle.onClick} />
-      )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
-      {showsUserMenu && !firstRun && (
-        <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 5 }}>
-          <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />
-        </div>
-      )}
       {showsUserMenu ? (
-        <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
+        <UserMenu compact {...userMenuProps} />
       ) : (
         <RailButton
           icon={Ico.settings(16)}
@@ -1110,11 +1080,6 @@ export default function Sidebar({
         </>
         )}
 
-        {/* Where the scrolling task list ends and the docked footer (plan,
-            balance, settings) begins (ENG-5766): without it the balance read
-            as one more task. */}
-        <div className="sidebar-dock-divider" aria-hidden="true" />
-
         {/* Onboarding tracker — docked above the footer on every screen.
             Hides itself once dismissed (post-completion). */}
         {/* A running voice call, docked where the onboarding steps sit. */}
@@ -1122,97 +1087,23 @@ export default function Sidebar({
 
         {!codeRoute && onStartChat && <OnboardingChecklist onStartChat={onStartChat} onOpenExamples={onOpenExamples} onOpenOwnWork={onOpenOwnWork} />}
 
-        {/* One banner for all three update mechanisms, chosen by
-            deriveUpdateBanner (shell-first). Exactly one banner or none. */}
-        {updateBanner && (() => {
-          const tone = UPDATE_TONE_CLASS[updateBanner.tone] || UPDATE_TONE_CLASS.ready;
-          const box = `mt-0 mx-2.5 mb-1.5 py-2 px-3 border border-solid rounded-lg flex items-center gap-2 w-[calc(100%-20px)] [-webkit-app-region:no-drag] ${tone.box}`;
-          const dot = <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dot}`} />;
-          const label = (
-            <span className="flex-1 text-sm text-left text-ink font-[family-name:var(--font-sans)]">
-              {updateBanner.title}
-            </span>
-          );
-          const action = updateBanner.actionLabel ? (
-            <span className={`text-2xs tracking-[0.03em] uppercase font-semibold ${tone.action}`}>
-              {updateBanner.actionLabel}
-            </span>
-          ) : null;
-
-          // The manual installer notice is the only dismissible banner.
-          if (updateBanner.dismissible) {
-            return (
-              <div className={box}>
-                <Tooltip content={t(updateBanner.version ? 'sidebar.update.manualTooltipVersion' : 'sidebar.update.manualTooltip', {
-                  product: STOCK_PRODUCT_NAME,
-                  version: updateBanner.version,
-                  step: updateBanner.debInstaller ? debInstallStep(updateBanner.version, sharedTranslator('app')) : t('sidebar.update.openToUpdate'),
-                })}>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateAction?.(updateBanner.action)}
-                    className="flex-1 flex items-center gap-2 bg-transparent border-0 p-0 m-0 cursor-pointer text-left font-[inherit]"
-                  >
-                    {dot}{label}{action}
-                  </button>
-                </Tooltip>
-                <Tooltip content={t('ui.toast.dismiss')}>
-                  <button
-                    type="button"
-                    onClick={onDismissUpdate}
-                    aria-label={t('sidebar.update.dismiss')}
-                    className="bg-transparent border-0 py-0 px-0.5 m-0 cursor-pointer text-ink-3 text-base leading-none shrink-0"
-                  >
-                    ×
-                  </button>
-                </Tooltip>
-              </div>
-            );
-          }
-
-          // One clickable pill; an in-flight download/install renders it disabled.
-          const pill = (
-            <button
-              type="button"
-              onClick={updateBanner.action ? () => onUpdateAction?.(updateBanner.action) : undefined}
-              disabled={updateBanner.disabled}
-              className={`${box} font-[inherit] cursor-pointer disabled:cursor-default [transition:background_var(--dur-hover)_ease]`}
-            >
-              {dot}{label}{action}
-            </button>
-          );
-          // A `hint` says how the update lands without a click (ENG-2764).
-          return updateBanner.hint
-            ? <Tooltip content={updateBanner.hint}>{pill}</Tooltip>
-            : pill;
-        })()}
-
         {/* The MindsHub workspace this session is scoped to, docked with the
             account row rather than at the top of the rail. A workspace is a
             container inside the organization, not the thing a reader starts a
             task from, and the top of the rail is where the first task begins.
             Renders nothing until the org has a second workspace to move to.
             Hidden for now behind WORKSPACE_SELECTOR_ENABLED. */}
-        {/* What is left of the allowance, or that the balance is paying, one
-            click from the detail. Signed in only: there is no usage otherwise.
-            Above the workspace control, which stays docked with the account row. */}
-        {/* The plan and its upgrade sit right above the usage they explain. */}
-        {showsUserMenu && <SidebarPlanStatus />}
-        {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
-
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 
-        {/* Footer. Signed in, the account row is always here, and Settings
-            lives in its menu. Signed out there is no menu, so the footer
-            shows Settings directly. Display settings (light/dark, skin) end
-            the footer's last row in every state. Settings is reachable on web
-            too: it holds the reasoning-effort control, the user's workaround
-            for a turn that spends its whole output budget and returns nothing.
+        {/* Footer: one row. Signed in, the account, whose menu holds Settings,
+            usage and any update. Signed out there is no menu, so Settings, with
+            an update beside it. Settings is reachable on web too: it holds the
+            reasoning-effort control, the user's workaround for a turn that
+            spends its whole output budget and returns nothing.
 
-            The backend status pill is Electron-only: on web the FastAPI
-            process is the host, so there is no local server to report on.
-            When the server is down or busy, the pill sits in its own row
-            above the account row; signed out, it replaces the Settings row. */}
+            The backend status pill, in a row above, is Electron-only: on web
+            the FastAPI process is the host, so there is no local server to
+            report on. */}
         <div className="anton-sidebar__footer">
           {showsStatusPill && (
             <div className="anton-sidebar__footer-row">
@@ -1242,45 +1133,36 @@ export default function Sidebar({
                   </span>
                 </button>
               </Tooltip>
-              {!accountUser && (
-                <Tooltip content={t('sidebar.settings')}>
-                  <button
-                    ref={workspaceReturnFocusRef}
-                    type="button"
-                    className={'anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
-                    onClick={() => onNavigate('settings:backend')}
-                    aria-label={t('sidebar.settings')}
-                  >
-                    {Ico.settings(14)}
-                  </button>
-                </Tooltip>
-              )}
-              {!accountUser && displayButton}
             </div>
           )}
-          {(accountUser || !showsStatusPill) && (
-            <div className="anton-sidebar__footer-row">
-              {accountUser ? (
-                <UserMenu
-                  user={accountUser}
-                  onOpenSettings={() => onNavigate('settings')}
-                  onOpenAppearance={onOpenDisplaySettings}
-                  buttonRef={workspaceReturnFocusRef}
-                />
-              ) : (
+          <div className="anton-sidebar__footer-row">
+            {accountUser ? (
+              <UserMenu {...userMenuProps} buttonRef={workspaceReturnFocusRef} />
+            ) : (
+              <>
                 <button
                   ref={workspaceReturnFocusRef}
-                  className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
-                  onClick={() => onNavigate('settings')}
-                  aria-label={t('sidebar.settings')}
+                  type="button"
+                  className={cn('nav-item [-webkit-app-region:no-drag]', settingsActive && 'active')}
+                  onClick={() => onNavigate(showsStatusPill ? 'settings:backend' : 'settings')}
                 >
-                  <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
+                  <span className="inline-flex shrink-0">{Ico.settings(16)}</span>
                   <span>{t('sidebar.settings')}</span>
                 </button>
-              )}
-              {displayButton}
-            </div>
-          )}
+                {updateBanner && (
+                  <Menu
+                    side="top"
+                    items={updateItems}
+                    trigger={(
+                      <button type="button" className="nav-item !w-auto shrink-0 !text-accent" title={updateBanner.title}>
+                        {t('sidebar.update.slot', { tone: updateBanner.tone })}
+                      </button>
+                    )}
+                  />
+                )}
+              </>
+            )}
+          </div>
         </div>
 
         {/* Version is shown on the Settings page — no need to repeat here. */}

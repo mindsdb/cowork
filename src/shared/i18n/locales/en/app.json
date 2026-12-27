@@ -92,10 +92,6 @@
     "confirm": "Delete project",
     "failed": "Couldn't delete this project. Nothing was removed; try again."
   },
-  "display": {
-    "settings": "Display settings",
-    "toggleTheme": "Toggle dark/light mode"
-  },
   "compare": {
     "unavailableTitle": "Compare Models isn't available here",
     "unavailableDescription": "There are no models to choose from on this deployment, so there's nothing to compare. Your operator decides which models you can pick."

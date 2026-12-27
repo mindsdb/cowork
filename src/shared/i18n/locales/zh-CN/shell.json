@@ -352,6 +352,7 @@
     "apiKeys": "API 密钥",
     "apiDocs": "API 文档",
     "help": "帮助与反馈",
+    "helpAndApi": "帮助与 API",
     "manageOrg": "管理组织",
     "logout": "退出登录",
     "signingOut": "正在退出登录…",
@@ -397,7 +398,8 @@
       "manualTooltip": "{product} 有新版本可用。请下载安装程序，退出应用后{step}",
       "manualTooltipVersion": "{product} 有新版本可用（{version}）。请下载安装程序，退出应用后{step}",
       "openToUpdate": "打开安装程序进行更新",
-      "dismiss": "关闭更新通知"
+      "dismiss": "关闭更新通知",
+      "slot": "{tone, select, progress {正在更新…} error {更新失败} other {更新}}"
     },
     "status": {
       "details": "后端状态：点击查看详情",

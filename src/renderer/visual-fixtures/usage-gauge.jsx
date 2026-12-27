@@ -5,12 +5,12 @@ import '../cowork/styles/globals.css';
 import '../cowork/styles/skin-8bit.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
-import { UsageGaugeBar, UsageGaugeRail, UsagePanel } from '../cowork/components/usage/UsageGauge';
+import { UsageGaugeBar, UsagePanel } from '../cowork/components/usage/UsageGauge';
 import { HubUsageContext } from '../cowork/lib/hubUsageContext';
 import { deriveUsageGauge } from '../cowork/lib/usageGauge';
 
-/* Every state the rail's usage gauge can reach, on one page: the ring in the
-   collapsed rail, the bar in the wide sidebar, and the panel either one opens.
+/* Every state the usage gauge can reach, on one page: the bar in the mobile
+   drawer and the panel it opens.
    Each comes from the real `deriveUsageGauge`, so the copy and colours are the
    ones a user sees. Open with `npm run dev:renderer` at
    /usage-gauge-fixture.html, and add ?theme=dark for the dark pass. */
@@ -59,11 +59,7 @@ function Case({ label, usage, model = null, coveredByTier = null, models = null 
       <section id={slug(label)} style={{ marginBottom: 32 }}>
         <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-3)', margin: '0 0 8px' }}>{label}</p>
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
-          {/* The collapsed rail's foot. */}
-          <div className="app-sidebar" style={{ width: 60, padding: '10px 0', display: 'flex', justifyContent: 'center', background: 'var(--sidebar-bg, var(--surface))', border: '1px solid var(--line)', borderRadius: 14 }}>
-            <UsageGaugeRail onManage={() => {}} />
-          </div>
-          {/* The wide sidebar's foot. */}
+          {/* The mobile drawer's foot. */}
           <div className="app-sidebar" style={{ width: 268, padding: '8px 0', background: 'var(--sidebar-bg, var(--surface))', border: '1px solid var(--line)', borderRadius: 14 }}>
             <UsageGaugeBar onManage={() => {}} />
           </div>

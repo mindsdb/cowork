@@ -631,9 +631,6 @@
       "couldNotComplete": "Could not complete this task.",
       "noProviderMobile": "Connect your own provider in Settings."
     },
-    "displayToggle": {
-      "switchStyle": "Switch to {style} style"
-    },
     "conversationHistory": {
       "thinking": "Thinking…",
       "runningTask": "Running task…",

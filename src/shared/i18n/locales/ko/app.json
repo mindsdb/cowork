@@ -92,10 +92,6 @@
     "confirm": "프로젝트 삭제",
     "failed": "이 프로젝트를 삭제하지 못했습니다. 아무것도 제거되지 않았으니 다시 시도하세요."
   },
-  "display": {
-    "settings": "디스플레이 설정",
-    "toggleTheme": "다크/라이트 모드 전환"
-  },
   "compare": {
     "unavailableTitle": "여기서는 모델 비교를 사용할 수 없습니다",
     "unavailableDescription": "이 배포에는 선택할 수 있는 모델이 없어 비교할 대상이 없습니다. 선택 가능한 모델은 운영자가 결정합니다."

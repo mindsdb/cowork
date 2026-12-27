@@ -156,8 +156,9 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
   );
 
   return (
-    <div className="shrink-0 mt-1 mx-2.5 mb-2 [animation:fadein-up_var(--dur-layout)_ease-out_both]">
-      <div className="onboarding-card p-3">{body}</div>
+    // Gives way in a short window, scrolling, so the footer below stays in view.
+    <div className="flex min-h-0 flex-col mt-1 mx-2.5 mb-2 [animation:fadein-up_var(--dur-layout)_ease-out_both]">
+      <div className="onboarding-card min-h-0 overflow-y-auto p-3">{body}</div>
     </div>
   );
 }

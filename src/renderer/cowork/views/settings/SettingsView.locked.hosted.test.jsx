@@ -38,5 +38,4 @@ it('shows the locked style without a picker with the platform UI on', () => {
   expect(screen.getByText('Normal')).toBeInTheDocument();
   expect(screen.queryByRole('group', { name: 'Style' })).toBeNull();
   expect(screen.queryByRole('button', { name: '8-Bit style' })).toBeNull();
-  expect(screen.queryByLabelText('8-bit style toggle button')).toBeNull();
 });

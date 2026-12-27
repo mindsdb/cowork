@@ -352,6 +352,7 @@
     "apiKeys": "Chiavi API",
     "apiDocs": "Documentazione API",
     "help": "Guida e feedback",
+    "helpAndApi": "Aiuto e API",
     "manageOrg": "Gestisci organizzazione",
     "logout": "Esci",
     "signingOut": "Disconnessione…",
@@ -397,7 +398,8 @@
       "manualTooltip": "È disponibile una nuova versione di {product}: scarica il programma di installazione, chiudi l’app e {step}",
       "manualTooltipVersion": "È disponibile una nuova versione di {product} ({version}): scarica il programma di installazione, chiudi l’app e {step}",
       "openToUpdate": "aprilo per aggiornare",
-      "dismiss": "Ignora avviso di aggiornamento"
+      "dismiss": "Ignora avviso di aggiornamento",
+      "slot": "{tone, select, progress {Aggiornamento…} error {Aggiornamento non riuscito} other {Aggiorna}}"
     },
     "status": {
       "details": "Stato del backend: fai clic per i dettagli",

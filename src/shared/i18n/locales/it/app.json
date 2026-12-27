@@ -92,10 +92,6 @@
     "confirm": "Elimina progetto",
     "failed": "Impossibile eliminare questo progetto. Non è stato rimosso nulla; riprova."
   },
-  "display": {
-    "settings": "Impostazioni di visualizzazione",
-    "toggleTheme": "Passa da tema scuro a chiaro"
-  },
   "compare": {
     "unavailableTitle": "Confronta modelli non è disponibile qui",
     "unavailableDescription": "In questa installazione non ci sono modelli tra cui scegliere, quindi non c’è nulla da confrontare. È l’operatore a decidere quali modelli puoi usare."

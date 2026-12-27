@@ -631,9 +631,6 @@
       "couldNotComplete": "Impossible de terminer cette tâche.",
       "noProviderMobile": "Connectez votre propre fournisseur dans les paramètres."
     },
-    "displayToggle": {
-      "switchStyle": "Passer au style {style}"
-    },
     "conversationHistory": {
       "thinking": "Réflexion…",
       "runningTask": "Exécution de la tâche…",

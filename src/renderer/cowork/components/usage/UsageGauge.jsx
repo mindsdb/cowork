@@ -1,6 +1,6 @@
-// The usage gauge: a ring in the collapsed rail, a bar in the wide sidebar, and
-// the panel either one opens. What they show comes from `deriveUsageGauge`;
-// this file only paints it.
+// The usage gauge: a row in the account menu, and a bar in the mobile drawer with
+// the panel it opens. What they show comes from `deriveUsageGauge`; this file
+// only paints it.
 
 import { useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
@@ -19,10 +19,6 @@ import { displayModelLabel } from '../../lib/settingsTransform';
 import { PLATFORM_UI } from '../../../lib/deployment';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 
-const RING_R = 7;
-const RING_C = 2 * Math.PI * RING_R;
-
-const RING_STROKE = { ok: 'var(--accent)', warn: 'var(--warning)', danger: 'var(--danger)', quiet: 'var(--ink-3)' };
 const METER_TONE = { ok: 'accent', warn: 'warning', danger: 'danger', quiet: 'accent', paused: 'muted' };
 
 /** The gauge for the current read and pick, or null for none. A read that
@@ -117,55 +113,14 @@ function useGaugeCopy() {
     }
     return t(gauge.tier === 'free' ? 'usageGauge.reason.mixedFree' : 'usageGauge.reason.mixedPlan', { model });
   }
-  return { t, left, windowName, summary, cantPayTitle, reasonLine, mixedLine, names, amount, showsMoney };
-}
-
-/* The icon: the tighter limit as a ring, with a "$" badge while the balance
-   pays for some of the run; the coin alone when no limit applies to it (no
-   allowance, or a model outside the plan). */
-function GaugeIcon({ gauge }) {
-  if (gauge.state === 'error') {
-    return <span className="usage-gauge__coin is-error" aria-hidden="true">!</span>;
-  }
-  if (gauge.state === 'loading') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" className="usage-gauge__ring is-loading">
-        <circle cx="10" cy="10" r={RING_R} fill="none" stroke="var(--line-2)" strokeWidth="2.4" />
-      </svg>
-    );
-  }
-  if (gauge.mode === 'balance' || gauge.reason === 'outside_plan') {
-    return <span className={`usage-gauge__coin is-${gauge.tone}`} aria-hidden="true">$</span>;
-  }
-  const fraction = gauge.tightest ? gauge.tightest.fractionLeft : 1;
-  const dash = `${Math.max(0.01, fraction * RING_C).toFixed(2)} ${RING_C.toFixed(2)}`;
-  const stroke = RING_STROKE[gauge.balancePays ? gauge.limitTone : gauge.tone] || RING_STROKE.ok;
-  return (
-    <span className="usage-gauge__icon" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 20 20" className="usage-gauge__ring">
-        <circle
-          cx="10"
-          cy="10"
-          r={RING_R}
-          fill="none"
-          stroke={fraction <= 0 && gauge.willStop ? 'var(--danger)' : 'var(--line-2)'}
-          strokeWidth="2.4"
-        />
-        <circle
-          cx="10"
-          cy="10"
-          r={RING_R}
-          fill="none"
-          stroke={stroke}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeDasharray={dash}
-          transform="rotate(-90 10 10)"
-        />
-      </svg>
-      {(gauge.balancePays || gauge.mixed) && <span className={`usage-gauge__badge is-${gauge.badgeTone}`}>$</span>}
-    </span>
-  );
+  /* The figure alone, for the account row: what is left of the limit, or of the
+     balance while that pays. */
+  const short = (gauge) => {
+    if (gauge.willStop && gauge.reason !== 'limit_spent') return cantPayTitle(gauge);
+    if (gauge.balancePays) return amount(gauge) ?? t('usageGauge.balanceShortPaying');
+    return gauge.tightest ? left(gauge.tightest.fractionLeft) : null;
+  };
+  return { t, left, windowName, summary, short, cantPayTitle, reasonLine, mixedLine, names, amount, showsMoney };
 }
 
 /* One limit in the panel: name, share left, a thin meter, and when more is
@@ -335,8 +290,8 @@ function GaugeError({ Title = 'div' }) {
   );
 }
 
-/* The popover around a trigger, shared by the ring and the bar. */
-function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
+/* The popover around the bar. */
+function GaugePopover({ gauge, onManage, renderTrigger }) {
   const [open, setOpen] = useState(false);
   const copy = useGaugeCopy();
   const { title, sub } = copy.summary(gauge);
@@ -349,9 +304,9 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
     if (next && !opens) return;
     setOpen(next);
     if (next && ready) {
-      trackUsagePanelOpened({ mode: gauge.mode, tier: gauge.tier, tone: gauge.tone, balancePays: gauge.balancePays, reason: gauge.reason, from });
+      trackUsagePanelOpened({ mode: gauge.mode, tier: gauge.tier, tone: gauge.tone, balancePays: gauge.balancePays, reason: gauge.reason, from: 'sidebar' });
     } else if (next) {
-      trackUsagePanelOpened({ mode: 'error', from });
+      trackUsagePanelOpened({ mode: 'error', from: 'sidebar' });
     }
   };
   const tooltip = (
@@ -362,11 +317,11 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
   );
   return (
     <Popover.Root open={open && opens} onOpenChange={onOpenChange}>
-      <Tooltip content={tooltip} side={side === 'right' ? 'right' : 'top'}>
+      <Tooltip content={tooltip} side="top">
         <Popover.Trigger render={renderTrigger({ label, open: open && opens })} />
       </Tooltip>
       <Popover.Portal>
-        <Popover.Positioner side={side} align={align} sideOffset={10} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="top" align="start" sideOffset={10} style={{ zIndex: 90 }}>
           <Popover.Popup
             className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
             style={{ width: 'min(300px, 92vw)' }}
@@ -389,31 +344,7 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
   );
 }
 
-/** The ring in the collapsed rail. Renders nothing when there is no gauge. */
-export function UsageGaugeRail({ onManage }) {
-  const gauge = useUsageGauge();
-  if (!gauge) return null;
-  return (
-    <GaugePopover
-      gauge={gauge}
-      from="rail"
-      onManage={onManage}
-      side="right"
-      align="end"
-      renderTrigger={({ label, open }) => (
-        <button
-          type="button"
-          className={`icon-btn sidebar-rail__btn usage-gauge__rail-btn [-webkit-app-region:no-drag]${open ? ' !bg-surface-2' : ''}`}
-          aria-label={label}
-        >
-          <GaugeIcon gauge={gauge} />
-        </button>
-      )}
-    />
-  );
-}
-
-/** The bar above the account row in the wide sidebar. Renders nothing when there is no gauge. */
+/** The bar above the account in the mobile drawer. Renders nothing when there is no gauge. */
 export function UsageGaugeBar({ onManage }) {
   const gauge = useUsageGauge();
   const copy = useGaugeCopy();
@@ -430,10 +361,7 @@ export function UsageGaugeBar({ onManage }) {
     <div className="px-2 pb-1">
       <GaugePopover
         gauge={gauge}
-        from="sidebar"
         onManage={onManage}
-        side="top"
-        align="start"
         renderTrigger={({ label, open }) => (
           <button
             type="button"
@@ -442,7 +370,7 @@ export function UsageGaugeBar({ onManage }) {
           >
             <span className="flex justify-between items-center gap-2 w-full text-sm">
               <span className="text-ink-2 font-medium truncate">{title}</span>
-              {(gauge.balancePays || gauge.mixed) && <span className={`usage-gauge__badge is-inline is-${gauge.badgeTone}`} aria-hidden="true">$</span>}
+              {(gauge.balancePays || gauge.mixed) && <span className={`usage-gauge__badge is-${gauge.badgeTone}`} aria-hidden="true">$</span>}
             </span>
             {showMeter && (
               <Meter
@@ -458,4 +386,56 @@ export function UsageGaugeBar({ onManage }) {
       />
     </div>
   );
+}
+
+/** The usage for the account menu: `gauge`, its figure for the account row, and
+ *  a menu row with the plan, the meter and the details, which opens Settings →
+ *  Usage (or reads the usage again when it could not be read). */
+export function useUsageMenuRow(onManage) {
+  const gauge = useUsageGauge();
+  const copy = useGaugeCopy();
+  const refresh = useHubUsageContext()?.refresh;
+  const { t } = copy;
+  if (gauge?.state === 'error') {
+    return {
+      gauge,
+      item: {
+        id: 'usage',
+        label: t('usageGauge.error.title'),
+        hint: refresh && t('usageGauge.error.tryAgain'),
+        keepOpen: true,
+        onClick: () => {
+          trackUsagePanelAction('retry', null);
+          refresh?.({ fresh: true });
+        },
+      },
+    };
+  }
+  if (gauge?.state !== 'ready') return { gauge, item: null };
+  const { title, sub } = copy.summary(gauge);
+  const showMeter = !!gauge.tightest && gauge.reason !== 'outside_plan';
+  const text = { warn: 'text-warning-text', danger: 'text-danger-text' }[gauge.tone] ?? 'text-ink-3';
+  return {
+    gauge,
+    short: copy.short(gauge),
+    item: {
+      id: 'usage',
+      label: (
+        <span className="flex flex-col gap-1.5 whitespace-normal">
+          <span className="font-medium text-ink">{t('userMenu.plan', { tier: gauge.tier })}</span>
+          {showMeter && (
+            <span aria-hidden="true">
+              <Meter value={gauge.tightest.fractionLeft} tone={METER_TONE[gauge.balancePays ? gauge.limitTone : gauge.tone]} label={title} className="h-1" />
+            </span>
+          )}
+          <span className={`text-sm ${text}`}>{title}</span>
+          {sub && <span className="text-sm text-ink-3">{sub}</span>}
+        </span>
+      ),
+      onClick: () => {
+        trackUsagePanelAction('manage_usage', gauge.tier);
+        onManage?.();
+      },
+    },
+  };
 }

@@ -170,14 +170,6 @@
       "subtitle": "Badge con il conteggio su Progetti / Pianificate / Artefatti / App connesse, più il tempo trascorso su ogni riga di Recenti.",
       "ariaLabel": "Contatori del pannello di navigazione"
     },
-    "themeToggle": {
-      "title": "Pulsante per cambiare tema",
-      "subtitle": "Passa da chiaro a scuro con il pulsante di visualizzazione nell’angolo della finestra."
-    },
-    "styleToggle": {
-      "title": "Pulsante per lo stile 8-Bit",
-      "subtitle": "Passa dallo stile Normale a 8-Bit con lo stesso pulsante. Se sono attivi entrambi, il pulsante apre le impostazioni di visualizzazione."
-    },
     "setByOrg": "Impostato dalla tua organizzazione.",
     "yourStyle": {
       "title": "Il tuo stile",

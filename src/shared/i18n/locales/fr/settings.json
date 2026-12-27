@@ -170,14 +170,6 @@
       "subtitle": "Badges de comptage sur Projets / Planifiées / Artefacts / Applications connectées, ainsi que le temps écoulé sur chaque ligne de Récents.",
       "ariaLabel": "Compteurs du panneau de navigation"
     },
-    "themeToggle": {
-      "title": "Bouton de changement de thème",
-      "subtitle": "Commande clair/sombre sur le bouton d’affichage, dans le coin de la fenêtre."
-    },
-    "styleToggle": {
-      "title": "Bouton de style 8-Bit",
-      "subtitle": "Commande de style Normal/8-Bit sur le même bouton. Si les deux sont activées, le bouton ouvre les paramètres d’affichage."
-    },
     "setByOrg": "Défini par votre organisation.",
     "yourStyle": {
       "title": "Votre style",

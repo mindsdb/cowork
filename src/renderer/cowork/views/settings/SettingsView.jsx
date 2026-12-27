@@ -2923,28 +2923,6 @@ export default function SettingsView({
               <AutoSaveTag settingKey="showCounters" />
             </div>
           </Section>
-          <Section title={t('appearance.themeToggle.title')} subtitle={t('appearance.themeToggle.subtitle')}>
-            <div className="flex items-center">
-              <Switch
-                checked={settings.showThemeToggle !== false}
-                onCheckedChange={(v) => autoSaveSetting('showThemeToggle', v)}
-                aria-label={t('appearance.themeToggle.title')}
-              />
-              <AutoSaveTag settingKey="showThemeToggle" />
-            </div>
-          </Section>
-          {!SKIN_LOCKED && (
-            <Section title={t('appearance.styleToggle.title')} subtitle={t('appearance.styleToggle.subtitle')}>
-              <div className="flex items-center">
-                <Switch
-                  checked={settings.show8bitToggle !== false}
-                  onCheckedChange={(v) => autoSaveSetting('show8bitToggle', v)}
-                  aria-label={t('appearance.styleToggle.title')}
-                />
-                <AutoSaveTag settingKey="show8bitToggle" />
-              </div>
-            </Section>
-          )}
         </div>
         </SettingsGroup>
       </div>
