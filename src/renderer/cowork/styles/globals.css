@@ -2461,9 +2461,9 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   height: 30px;
   font-family: var(--font-sans);
   font-size: var(--text-13);
-  /* A step below the nav rows' ink, so the places to go and the task list
-     read as two kinds of row. */
-  color: var(--ink-3);
+  /* The nav rows' ink. The section headings stay a step quieter, so the eye
+     lands on the tasks. */
+  color: var(--ink-2);
   cursor: pointer;
   transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
 }
