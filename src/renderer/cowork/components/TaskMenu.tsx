@@ -1,5 +1,5 @@
 // Task action menu — used in two places:
-//   1. Sidebar RecentItem / pinned items (kebab click)
+//   1. Sidebar task rows, which put `taskMenuItems` in their own menu
 //   2. Chat header (with extra Schedule + Turn into skill items)
 //
 // This is a thin wrapper over the shared <Menu> primitive (ui/Menu.tsx,
@@ -10,23 +10,21 @@
 // and is now a declarative `submenu`. Base UI owns positioning, Escape,
 // click-outside, keyboard navigation, and submenu hover-intent.
 
-import type { MenuProps } from './ui/Menu';
+import type { TFunction } from 'i18next';
+import type { MenuItems, MenuProps } from './ui/Menu';
 import { Menu } from './ui';
 import Ico from './Icons';
 import { useTranslation } from '../../lib/i18n';
 
-type TaskMenuProps = {
+type TaskMenuActions = {
   task?: { pinned?: boolean } | null;
-  open: boolean;
-  anchorRect: MenuProps['anchor'];
-  navigationItems?: MenuProps['items'];
-  align?: 'left' | 'right';
-  onClose: () => void;
+  navigationItems?: MenuItems;
   onPin?: () => void;
   onUnpin?: () => void;
   onRename?: () => void;
   onDelete: () => void;
   onMoveToProject?: () => void;
+  // Header-only extras:
   onSchedule?: () => void;
   onTurnIntoSkill?: () => void;
   showHeaderActions?: boolean;
@@ -34,32 +32,33 @@ type TaskMenuProps = {
   hideRename?: boolean;
 };
 
-export function TaskMenu({
+type TaskMenuProps = TaskMenuActions & {
+  open: boolean;
+  anchorRect: MenuProps['anchor'];   // {top, left, bottom, right} from trigger.getBoundingClientRect()
+  align?: 'left' | 'right';
+  onClose: () => void;
+};
+
+export function taskMenuItems(t: TFunction<'shell'>, {
   task,
-  open,
-  anchorRect,                 // {top, left, bottom, right} from trigger.getBoundingClientRect()
   navigationItems = [],
-  align = 'right',
-  onClose,
   onPin,
   onUnpin,
   onRename,
   onDelete,
   onMoveToProject,
-  // Header-only extras:
   onSchedule,
   onTurnIntoSkill,
   showHeaderActions = false,
   hideMoveToProject = true,
   hideRename = true,
-}: TaskMenuProps) {
-  const { t } = useTranslation('shell');
+}: TaskMenuActions): MenuItems {
   const hasPinItem = !!(onPin || onUnpin);
 
-  // Declarative item list — each row is conditional, falsy entries are
-  // dropped by `.filter(Boolean)`. Dividers are sectioned the same way
+  // Declarative item list — each row is conditional, and Menu drops
+  // falsy entries. Dividers are sectioned the same way
   // so they only render when the section they separate is present.
-  const items = [
+  return [
     ...navigationItems,
     navigationItems.length > 0 && { divider: true },
     // Header-only extras (chat header), then a divider off the rest.
@@ -90,8 +89,11 @@ export function TaskMenu({
     (!hideMoveToProject || !hideRename || hasPinItem) && { divider: true },
 
     { id: 'delete', icon: Ico.trash(14), label: t('common.delete'), danger: true, onClick: onDelete },
-  ].filter(Boolean);
+  ];
+}
 
+export function TaskMenu({ open, anchorRect, align = 'right', onClose, ...actions }: TaskMenuProps) {
+  const { t } = useTranslation('shell');
   return (
     <Menu
       open={open}
@@ -101,7 +103,7 @@ export function TaskMenu({
       width={220}
       zIndex={60}
       ariaLabel={t('taskMenu.ariaLabel')}
-      items={items}
+      items={taskMenuItems(t, actions)}
     />
   );
 }

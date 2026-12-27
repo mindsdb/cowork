@@ -31,7 +31,7 @@ export interface CodeTaskMenuActions {
  * delete. The sidebar and All tasks rows share them, with one set of dialogs.
  */
 export function useCodeTaskMenu({ onTogglePinned, onRename, onSetArchived, onDelete, onError }: CodeTaskMenuActions): {
-  items: (session: CodingSession, options?: { pinBusy?: boolean }) => MenuItem[];
+  items: (session: CodingSession, options?: { pinBusy?: boolean; onRename?: () => void }) => MenuItem[];
   dialogs: ReactNode;
 } {
   const { t } = useTranslation('code');
@@ -49,7 +49,7 @@ export function useCodeTaskMenu({ onTogglePinned, onRename, onSetArchived, onDel
     }
   };
 
-  const items = (session: CodingSession, { pinBusy = false } = {}): MenuItem[] => {
+  const items = (session: CodingSession, { pinBusy = false, onRename: startRename = () => setRenaming(session) }: { pinBusy?: boolean; onRename?: () => void } = {}): MenuItem[] => {
     // A turn in flight owns the task's files and history.
     const idle = session.status !== 'running' && session.status !== 'awaiting_approval';
     const busyReason = idle ? undefined : t('taskMenu.stopFirst');
@@ -60,7 +60,7 @@ export function useCodeTaskMenu({ onTogglePinned, onRename, onSetArchived, onDel
         disabled: pinBusy,
         onClick: () => onTogglePinned(session),
       },
-      { label: t('taskMenu.rename'), icon: Ico.edit(14), onClick: () => setRenaming(session) },
+      { label: t('taskMenu.rename'), icon: Ico.edit(14), onClick: startRename },
       { divider: true },
       {
         label: session.archived ? t('taskMenu.restore') : t('taskMenu.archive'),

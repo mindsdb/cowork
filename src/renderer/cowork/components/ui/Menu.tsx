@@ -134,7 +134,7 @@ interface OpenChangeDetails {
   reason?: string;
 }
 
-type MenuItems = readonly (MenuItem | null | undefined | false)[];
+export type MenuItems = readonly (MenuItem | null | undefined | false)[];
 
 function SubmenuRoot({ anchored, children }: { anchored: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
