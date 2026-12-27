@@ -69,14 +69,9 @@
   /* App chrome. The sidebar runs the window's full height at --sidebar-w
      (its head row holds the window controls, its toggle and the Cowork/Code
      switch); beside it, one fixed titlebar row heads the content column.
-     The floor keeps the head row wide enough for its core controls on macOS,
-     about 30% of the narrowest docked window; the ceiling is where the
-     switch has room for its labels. Where CSS
-     round() is supported (below), it is rounded to a whole pixel, so
-     controls aligned to the sidebar's right edge land on the pixel grid and
-     their 1px icon strokes stay crisp. */
+     A person can drag it wider or narrower (SidebarResizer). */
   --titlebar-h:   64px;
-  --sidebar-w:    clamp(268px, 24vw, 344px);
+  --sidebar-w:    256px;
 
   /* Stone */
   --stone-50:  #FAFAF9;
@@ -133,9 +128,6 @@
   --leading-snug:    1.4;  /* dense UI text: rows, menus, captions */
   --leading-normal:  1.5;  /* body text */
   --leading-relaxed: 1.6;  /* long-form reading: markdown, docs */
-}
-@supports (width: round(down, 1.5px, 1px)) {
-  :root { --sidebar-w: round(down, clamp(268px, 24vw, 344px), 1px); }
 }
 
 /* ─── Light mode (default) ────────────────────────────────────────────────
@@ -685,6 +677,9 @@ input, textarea { font-family: inherit; }
 .side-panel__resize:hover::after { background: var(--line-2); }
 .side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
 .side-panel.is-floating .side-panel__resize { display: none; }
+/* The sidebar's divider takes no room, and starts below the titlebar, which
+   drags the window. */
+.sidebar-resizer { position: relative; z-index: 3; flex: none; width: 0; margin-top: var(--titlebar-h); }
 
 /* Right-panel sections read like the sidebar's groups: no rule between them,
    space does the grouping, and a section's chevron shows only while its

@@ -217905,6 +217905,40 @@
       "text": "de73c1c68ed2"
     }
   },
+  "shell:sidebar.resize": {
+    "de": {
+      "from": "243854b4d0c7",
+      "text": "28bd6cc34290"
+    },
+    "es": {
+      "from": "243854b4d0c7",
+      "text": "ccf1d2c59400"
+    },
+    "fr": {
+      "from": "243854b4d0c7",
+      "text": "894b5ce4589f"
+    },
+    "it": {
+      "from": "243854b4d0c7",
+      "text": "24f3cbca9bcd"
+    },
+    "ja": {
+      "from": "243854b4d0c7",
+      "text": "fe692763c76d"
+    },
+    "ko": {
+      "from": "243854b4d0c7",
+      "text": "3ceceb8219c0"
+    },
+    "pt-BR": {
+      "from": "243854b4d0c7",
+      "text": "3e46be4472f9"
+    },
+    "zh-CN": {
+      "from": "243854b4d0c7",
+      "text": "e8484d06154d"
+    }
+  },
   "shell:sidebar.runs": {
     "de": {
       "from": "e1c5a73ba72f",

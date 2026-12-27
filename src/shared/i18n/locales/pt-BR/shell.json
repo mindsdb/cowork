@@ -371,6 +371,7 @@
     "scheduledTask": "Tarefa agendada",
     "expand": "Expandir barra lateral",
     "collapse": "Recolher barra lateral",
+    "resize": "Redimensionar barra lateral",
     "rail": "Navegação",
     "newTask": "Nova tarefa",
     "newCodeTask": "Nova tarefa de código",

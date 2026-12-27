@@ -772,8 +772,8 @@ export default function Sidebar({
   );
 
   // Width animates only while collapsing or expanding. The open width is
-  // --sidebar-w (a vw clamp), so a standing width transition also eased every
-  // window resize and the sidebar lagged the titlebar row beside it. The flag
+  // --sidebar-w, so a standing width transition would also ease a drag of the
+  // divider (SidebarResizer), which would lag the pointer. The flag
   // flips in the same render as `collapsed`, so the toggle still animates.
   const [prevCollapsed, setPrevCollapsed] = useState(collapsed);
   const [widthAnimating, setWidthAnimating] = useState(false);
@@ -1015,13 +1015,14 @@ export default function Sidebar({
           defaultOpen
           title={t('search.recentTasks')}
           // The task list, beside its heading: shown while the heading is
-          // hovered or the link has focus, as before ENG-5106.
+          // hovered or the link has focus, as before ENG-5106. Until then it
+          // takes no room, or a long heading would be cut short beside it.
           aside={(
             <Tooltip content={t('sidebar.viewAllTasks')}>
               <button
                 type="button"
                 onClick={() => onNavigate?.('tasks')}
-                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent whitespace-nowrap overflow-hidden w-0 opacity-0 group-hover/header:w-auto group-hover/header:opacity-100 focus-visible:w-auto focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
               >
                 {t('sidebar.viewAll')}
               </button>
