@@ -597,7 +597,7 @@ input, textarea { font-family: inherit; }
    its fill. */
 .app-sidebar__head .workspace-mode-switch > span[aria-hidden]:not([data-toggle-pill]) { visibility: hidden; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
-.app-sidebar > .app-brand { margin-block: var(--space-1) var(--space-2); }
+.app-sidebar > .app-brand { margin-top: var(--space-1); }
 .app-sidebar__body .scroll-clean { padding-right: 10px; }
 .app-titlebar__slot {
   flex: 1;
