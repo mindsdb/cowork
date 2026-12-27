@@ -17,6 +17,9 @@ export function farFromEnd(el: { scrollHeight: number; scrollTop: number; client
 // A sent message comes to rest this far below the top of the transcript.
 export const ANCHOR_OFFSET_PX = 24;
 
+/** How far the scroll box reaches up under the titlebar (`.titlebar-fade`). */
+export const titlebarInset = (el: Element) => parseFloat(getComputedStyle(el).getPropertyValue('--titlebar-inset')) || 0;
+
 /**
  * Where to scroll to bring a just-sent turn to the top, and how much empty
  * space must follow the content for that position to be reachable. The space
@@ -161,7 +164,7 @@ export function useStickToBottom(existingRef?: RefObject<HTMLDivElement | null>)
     const turns = el?.querySelectorAll<HTMLElement>('[data-turn-id]');
     const turn = turns?.[turns.length - 1];
     if (!el || !turn) { scrollToBottom(); return; }
-    const turnTop = turn.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const turnTop = turn.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - titlebarInset(el);
     const { target, reserve } = anchorPlan({
       turnTop,
       baseHeight: el.scrollHeight - reserveHeight(),

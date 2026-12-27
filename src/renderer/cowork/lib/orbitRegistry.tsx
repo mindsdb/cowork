@@ -114,7 +114,9 @@ export function OrbitProvider({
     const cy = slotRect.top + slotRect.height / 2 - canvasRect.top;
     const top = Math.round(cy - size / 2);
     const left = Math.round(cx - size / 2);
-    setPos((p) => (p.visible && p.top === top && p.left === left ? p : { top, left, visible: true }));
+    // The transcript scrolls on up under the titlebar; the orb stops at its edge.
+    const visible = top >= 0;
+    setPos((p) => (p.visible === visible && p.top === top && p.left === left ? p : { top, left, visible }));
   }, [activeSlot, canvasRef, size]);
 
   // Recompute when the active slot id, the size, or any registered

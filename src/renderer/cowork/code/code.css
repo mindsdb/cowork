@@ -15,6 +15,8 @@
   user-select: text;
 }
 
+/* The notice sits between the titlebar and the view, so the view stays below. */
+.code-cleanup-notice ~ * { --titlebar-inset: 0px; }
 
 .code-status-dot {
   width: 6px;
@@ -140,7 +142,7 @@
 
 /* New Code task shares Cowork Home's centered hero + composer composition.
    The code glyph and operational metadata provide the mode distinction. */
-.code-new-task { container: code-new-task / inline-size; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 32px 40px 68px; display: flex; align-items: safe center; justify-content: center; }
+.code-new-task { container: code-new-task / inline-size; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: calc(var(--titlebar-inset, 0px) + 32px) 40px 68px; display: flex; align-items: safe center; justify-content: center; }
 .code-new-task__content { width: 100%; max-width: var(--code-measure); }
 .code-new-task__intro { max-width: var(--code-measure); margin: 0 auto 17px; padding: 0 13px; }
 .code-new-task__heading { display: flex; align-items: center; gap: var(--space-3); }
@@ -232,7 +234,7 @@
 
 /* Conversation is the stable primary object. The review surface only enters
    the flex row when explicitly opened. */
-.code-workspace { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.code-workspace { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow-x: clip; }
 .code-conversation { container: code-conversation / inline-size; display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; background: transparent; }
 /* Positions the floating composer dock over the timeline, above any open
    terminal rather than over it. */
@@ -240,7 +242,7 @@
 /* The fade under the floating dock is the shared ChatScroller's (components/chat). */
 /* Each timeline row brings its own ~14px bottom margin, so the gap above the
    composer needs less padding to come out as chat mode's 44px. */
-.code-timeline__inner { --chat-end-gap: 30px; min-height: 100%; padding-top: var(--space-6); }
+.code-timeline__inner { --chat-end-gap: 30px; min-height: 100%; }
 .code-timeline__earlier { display: flex; margin: 0 auto var(--space-5); }
 /* The bubble itself is the shared UserTurn (components/chat); only its rhythm
    in the timeline is Code Mode's. The action row under the bubble supplies the space below it. */
@@ -711,7 +713,7 @@ button:hover > * > .code-activity-group__copy,
 
 @media (max-width: 760px) {
   .code-task-status__label { display: none; }
-  .code-new-task { padding: 26px 18px 30px; }
+  .code-new-task { padding: calc(var(--titlebar-inset, 0px) + 26px) 18px 30px; }
   .code-start-composer__spacer { display: none; }
   .code-agent-picker { flex: 0 1 126px; }
   .code-model-picker { margin-left: auto; }
@@ -721,7 +723,7 @@ button:hover > * > .code-activity-group__copy,
 @media (max-width: 700px) {
   .code-taskbar__diff i,
   .code-taskbar__diff b { display: none; }
-  .code-timeline__inner { padding-top: var(--space-5); }
+  .code-timeline__inner { --chat-start-gap: var(--space-5); }
   .code-composer-dock { padding-right: var(--space-2-5); padding-left: var(--space-2-5); }
 }
 

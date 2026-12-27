@@ -518,7 +518,8 @@ input, textarea { font-family: inherit; }
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  overflow: hidden;
+  /* Sideways only: scrollers reach up under the titlebar. */
+  overflow-x: clip;
 }
 .workspace-mode-panel[hidden] { display: none; }
 
@@ -536,20 +537,62 @@ input, textarea { font-family: inherit; }
   position: relative;
   z-index: 2;
 }
-/* The titlebar has no hairline, so a view's scroller fades its content out
-   under the row instead of clipping it at a hard edge. The fade sits in the
-   scroller's top padding, so it only shows once content scrolls into it. A
-   second opaque layer over the right 16px keeps the scrollbar unfaded.
-   Chat transcripts get the same fade from ChatScroller (components/chat). */
+/* A view's scroller slides up under the titlebar, which has no background, and
+   content fades out beneath it: gone level with the title, half there at the
+   bar's edge, whole half a bar below. The scroller pads its content back down
+   by --titlebar-inset, which is 0 where no titlebar sits above it (phones,
+   comparison panes).
+
+   The fade comes in over the first 32px of scrolling, so a page at rest is
+   never dimmed. Browsers without scroll timelines get one that ends at the
+   bar's edge instead.
+
+   The right 16px is a layer of its own that keeps the scrollbar unfaded. A
+   scroller can add a fade at its end with --fade-end (chat.css). */
+.app-titlebar + main { --titlebar-inset: var(--titlebar-h); }
+@property --fade-on { syntax: '<number>'; inherits: false; initial-value: 1; }
+@keyframes titlebar-fade { from { --fade-on: 0; } to { --fade-on: 1; } }
 .titlebar-fade {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
-          mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
+  --fade-on: 1;
+  --fade-from: calc(var(--titlebar-inset, 0px) / 2);
+  --fade-len: max(var(--titlebar-inset, 0px) / 2, 4px);
+  margin-top: calc(-1 * var(--titlebar-inset, 0px));
+  scroll-padding-top: calc(var(--titlebar-inset, 0px) + 24px);
+  mask-image:
+    linear-gradient(#000, #000),
+    linear-gradient(to bottom,
+      rgb(0 0 0 / calc(1 - var(--fade-on))) var(--fade-from),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.95)) calc(var(--fade-from) + var(--fade-len) * 0.12),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.81)) calc(var(--fade-from) + var(--fade-len) * 0.25),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.48)) calc(var(--fade-from) + var(--fade-len) * 0.5),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.14)) calc(var(--fade-from) + var(--fade-len) * 0.75),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.05)) calc(var(--fade-from) + var(--fade-len) * 0.88),
+      #000 calc(var(--fade-from) + var(--fade-len))),
+    var(--fade-end, linear-gradient(#000, #000));
+  mask-composite: add, intersect, add;
+  mask-size: 16px calc(100% - var(--titlebar-inset, 0px)), calc(100% - 16px) 100%, calc(100% - 16px) 100%;
+  mask-position: 100% 100%, 0 0, 0 0;
+  mask-repeat: no-repeat;
+}
+/* Not no-drag, as other scrollers are: that would stop the titlebar over it
+   from dragging the window. */
+main .titlebar-fade { -webkit-app-region: initial; }
+@supports (animation-timeline: scroll()) {
+  .titlebar-fade {
+    --fade-on: 0;
+    --fade-len: max(var(--titlebar-inset, 0px), 24px);
+    animation: titlebar-fade linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 32px;
+  }
 }
 /* Pages whose title scrolls with them sit it right under the titlebar
-   (PageHeader). The scroller reaches 8px
-   up under the titlebar's empty band, so its fade and its clip edge stay
-   clear of the header's buttons and their shadows. */
-.titlebar-fade--page { --fade-top: 4px; margin-top: -8px; padding-top: 8px; }
+   (PageHeader). At least 8px of room keeps the clip edge clear of the header's
+   buttons and their shadows. */
+.titlebar-fade--page {
+  margin-top: calc(-1 * max(var(--titlebar-inset, 0px), 8px));
+  padding-top: max(var(--titlebar-inset, 0px), 8px);
+}
 /* A collection or detail page (components/collection/Page.tsx). Past a 1080px
    column the gutter takes the spare width, so the content centres. On a phone
    the end clears the button floating over it. */
@@ -564,14 +607,6 @@ input, textarea { font-family: inherit; }
 /* A breadcrumb with no titlebar to sit in takes the page's gutter, less the
    crumb's own 6px. */
 .page > .app-header-inline { padding-inline: 0; margin-left: -6px; }
-.titlebar-fade {
-  -webkit-mask-size: 100% 100%, 16px 100%;
-          mask-size: 100% 100%, 16px 100%;
-  -webkit-mask-position: 0 0, 100% 0;
-          mask-position: 0 0, 100% 0;
-  -webkit-mask-repeat: no-repeat;
-          mask-repeat: no-repeat;
-}
 /* The drawer's open button, in the band's quieter ink and 32px target. */
 .app-titlebar__lead { flex: none; display: flex; align-items: center; padding-left: 12px; }
 .app-titlebar__lead > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
@@ -2586,6 +2621,15 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
 .workspace-mode-panel:not([hidden]),
 .mode-enter { animation: mode-enter 240ms var(--ease-out, ease) backwards; }
 @media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
+/* Home is both: keep the titlebar's scroll fade beside the entrance. */
+@supports (animation-timeline: scroll()) {
+  .titlebar-fade.mode-enter {
+    animation: mode-enter 240ms var(--ease-out, ease) backwards, titlebar-fade linear both;
+    animation-timeline: auto, scroll(self);
+    animation-range: normal, 0 32px;
+  }
+  @media (prefers-reduced-motion: reduce) { .titlebar-fade.mode-enter { animation-name: none, titlebar-fade; } }
+}
 
 /* Hide focus ring on mouse-clicked buttons so a stray Space/Enter
    later in the session doesn't re-trigger the last-clicked nav item.

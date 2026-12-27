@@ -416,8 +416,8 @@ function ProjectDetail({
   ) : null;
 
   return (
-    <div className={`project-detail-root flex-1 min-h-0 grid grid-rows-[1fr] bg-transparent font-body text-ink-2 relative overflow-hidden [transition:grid-template-columns_var(--dur-layout)_var(--ease-out)] ${railOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}>
-      <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0">
+    <div className={`project-detail-root flex-1 min-h-0 grid grid-rows-[1fr] bg-transparent font-body text-ink-2 relative overflow-x-clip [transition:grid-template-columns_var(--dur-layout)_var(--ease-out)] ${railOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}>
+      <div className="relative overflow-x-clip grid grid-rows-[auto_1fr] min-w-0 min-h-0">
         {/* Header — Projects › [project] crumb, rendered into the app
             titlebar row, with the panel toggle on the right (same spot as
             in a chat task). */}
@@ -518,7 +518,7 @@ function ProjectDetail({
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">

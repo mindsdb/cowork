@@ -1355,7 +1355,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
   return (
     <section
       aria-label={t('compare.side', { side: label.toUpperCase() })}
-      className="min-h-0 flex flex-col rounded-[14px] border border-solid border-line bg-surface overflow-hidden"
+      className="min-h-0 flex flex-col rounded-[14px] border border-solid border-line bg-surface overflow-hidden [--titlebar-inset:0px]"
     >
       <header className="flex flex-col gap-1 px-4 py-2.5 border-b border-x-0 border-t-0 border-solid border-line">
         <div className="flex items-center gap-2 min-w-0">

@@ -59,7 +59,7 @@ export function WorkspaceCleanupNotice({ active, taskCount }: { active: boolean;
   }
 
   if (!status?.failed) return null;
-  return <Alert variant="warning" className="m-3 shrink-0" actions={
+  return <Alert variant="warning" className="code-cleanup-notice m-3 shrink-0" actions={
     <Button size="sm" disabled={retrying || status.running} onClick={() => void retry()}>
       {t(retrying || status.running ? 'workspaceCleanup.retrying' : 'workspaceCleanup.retry')}
     </Button>
