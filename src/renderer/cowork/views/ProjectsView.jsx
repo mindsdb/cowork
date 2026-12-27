@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { projectEditableName, projectLabel, projectMatches } from '../lib/projectLabel';
 import Ico from '../components/Icons';
-import { AppHeader } from '../components/appHeader';
+import { AppHeader, useHeaderEdge } from '../components/appHeader';
 import Composer from '../components/Composer';
 import { useDockedPanelOpen } from '../lib/dockedPanels';
 import { WorkingFolderBox, ContextBox, ScheduledBox, RailPanel, RailToggle } from '../components/rail';
@@ -340,6 +340,8 @@ function ProjectDetail({
   const projectSchedules = (scheduled || []).filter((s) => project.id && s.projectId === project.id);
 
   const [railOpen, toggleRail] = useDockedPanelOpen();
+  const columnRef = useRef(null);
+  useHeaderEdge(columnRef);
   const [shareOpen, setShareOpen] = useState(false);
   // The Share dialog belongs to the project it was opened on.
   const [shareProjectId, setShareProjectId] = useState(project.id);
@@ -521,7 +523,7 @@ function ProjectDetail({
         <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
-          <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
+          <div ref={columnRef} className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
             {access && (
               <ProjectSharedNotice
                 project={project}

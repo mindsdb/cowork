@@ -85,5 +85,5 @@ with a Connect button per provider.
 ## Layout
 
 Put everything on the page directly in `Page`. It centres a 1080px column and
-sets the gutter and end space, so its children never set their own; they only
+sets the gutter and end space, for its breadcrumb in the titlebar too, so its children never set their own; they only
 space themselves from each other, such as `flex flex-col gap-6` around groups.

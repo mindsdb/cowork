@@ -77,6 +77,10 @@
      their 1px icon strokes stay crisp. */
   --titlebar-h:   52px;
   --sidebar-w:    clamp(268px, 24vw, 344px);
+  /* The side gutter of a page's centred 1080px column, shared by the page and
+     its breadcrumb in the titlebar. The % is of the parent's width, so a
+     scrollbar in the page doesn't move its left edge. */
+  --page-gutter:  max(var(--space-8), (100% - 1080px) / 2);
 
   /* Stone */
   --stone-50:  #FAFAF9;
@@ -598,7 +602,7 @@ main .titlebar-fade { -webkit-app-region: initial; }
    the end clears the button floating over it. */
 .page {
   flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
-  padding-inline: max(var(--space-8), (100% - 1080px) / 2);
+  padding-inline: var(--page-gutter);
   padding-bottom: 60px;
 }
 @media (max-width: 639.98px) {
@@ -649,10 +653,13 @@ main .titlebar-fade { -webkit-app-region: initial; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  /* With a crumb's own 6px, its text starts on the page title's 32px edge. */
-  padding: 0 12px 0 26px;
+  /* Less the crumb's own 6px, so its text starts on the content's edge: the
+     page title's 32px, or a centred column's (useHeaderEdge). */
+  padding: 0 12px 0 calc(var(--header-edge, 32px) - 6px);
   overflow: hidden;
 }
+/* A page's breadcrumb starts on the page's own left edge, less the crumb's 6px. */
+.app-titlebar__view.is-page { padding-left: calc(var(--page-gutter) - 6px); }
 .app-titlebar.has-drawer .app-titlebar__view { padding-left: 8px; }
 
 /* A hairline between neighbouring right-rail sections; the rail's gap sits
@@ -3738,6 +3745,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     flex-wrap: wrap;
     gap: 0;
     margin-top: 0;
+    margin-inline: -11px;
     opacity: 1;
   }
   .mshell .chat-transcript-col .turn-actions .btn.icon {
@@ -4099,6 +4107,8 @@ body[data-theme="dark"] .mshell__drawer-title {
      close: one small cluster under the turn. */
   gap: var(--space-0-5);
   margin-top: var(--space-1);
+  /* The buttons' inset, so the first icon starts on the text's edge. */
+  margin-inline: -5px;
   color: var(--ink-4);
   opacity: 0;
   transition: opacity var(--dur-hover) ease;
