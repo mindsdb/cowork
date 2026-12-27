@@ -25,6 +25,7 @@ import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
 // those gates pass, so AppCore renders unconditionally here.
 import Sidebar from './components/Sidebar';
+import { SidebarResizer } from './components/SidebarResizer';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import AppTitlebar from './components/AppTitlebar';
@@ -117,7 +118,7 @@ import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfter
 import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint, useWindowWidth } from './hooks/useBreakpoint';
-import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanels } from './lib/dockedPanels';
+import { DockedPanelsProvider, panelCrowdsSidebar, sidebarMaxWidth, useDockedPanels } from './lib/dockedPanels';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
 import { useGoogleDrivePicker } from './hooks/useGoogleDrivePicker';
 import { useNotionPagePicker } from './hooks/useNotionPagePicker';
@@ -8625,6 +8626,9 @@ function AppCore() {
           }}
         />
       </div>
+      )}
+      {!isMobile && !sidebarPopout && !sidebarCollapsedEffective && (
+        <SidebarResizer max={sidebarMaxWidth(windowWidth, dockedPanels.widest)} />
       )}
 
       {/* The content column: its titlebar row (the view's header) over the

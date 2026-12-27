@@ -10,12 +10,19 @@ type Register = (id: string, width: number) => () => void;
 const RegisterContext = createContext<Register | null>(null);
 
 // The narrowest the page beside a docked panel gets before the sidebar gives
-// way. The sidebar's width follows --sidebar-w: clamp(268px, 24vw, 344px).
+// way, and the width the sidebar starts at (--sidebar-w).
 const MIN_PAGE_PX = 560;
-const sidebarWidth = (windowWidth: number) => Math.min(344, Math.max(268, windowWidth * 0.24));
+export const SIDEBAR_DEFAULT_PX = 256;
+
+// How wide the sidebar can be dragged: up to 400px while the page keeps its
+// minimum. It gives its extra width up before it steps down to the rail, so
+// both checks below count it at its default.
+export function sidebarMaxWidth(windowWidth: number, panelWidth: number): number {
+  return Math.min(400, Math.max(SIDEBAR_DEFAULT_PX, windowWidth - panelWidth - MIN_PAGE_PX));
+}
 
 export function panelCrowdsSidebar(windowWidth: number, panelWidth: number): boolean {
-  return panelWidth > 0 && windowWidth - sidebarWidth(windowWidth) - panelWidth < MIN_PAGE_PX;
+  return panelWidth > 0 && windowWidth - SIDEBAR_DEFAULT_PX - panelWidth < MIN_PAGE_PX;
 }
 
 // The panel chat and projects show by default takes room nobody asked it to,
@@ -25,7 +32,7 @@ const DEFAULT_PANEL_PX = 320;
 const ROOMY_PAGE_PX = 720;
 
 export function panelOpensByDefault(windowWidth: number): boolean {
-  return windowWidth - sidebarWidth(windowWidth) - DEFAULT_PANEL_PX >= ROOMY_PAGE_PX;
+  return windowWidth - SIDEBAR_DEFAULT_PX - DEFAULT_PANEL_PX >= ROOMY_PAGE_PX;
 }
 
 // Whether that panel is open, and its toggle. With room it stays as the person

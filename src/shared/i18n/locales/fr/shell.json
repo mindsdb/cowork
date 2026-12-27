@@ -371,6 +371,7 @@
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
     "collapse": "Réduire la barre latérale",
+    "resize": "Redimensionner la barre latérale",
     "rail": "Navigation",
     "newTask": "Nouvelle tâche",
     "newCodeTask": "Nouvelle tâche de code",
