@@ -620,8 +620,9 @@ input, textarea { font-family: inherit; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  /* With a crumb's own 6px, its text starts on the page title's 32px edge. */
-  padding: 0 12px 0 26px;
+  /* Less the crumb's own 6px, so its text starts on the content's edge: the
+     page title's 32px, or a centred column's (useHeaderEdge). */
+  padding: 0 12px 0 calc(var(--header-edge, 32px) - 6px);
   overflow: hidden;
 }
 /* A page's breadcrumb starts on the page's own left edge, less the crumb's 6px. */
@@ -3782,6 +3783,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     flex-wrap: wrap;
     gap: 0;
     margin-top: 0;
+    margin-inline: -11px;
     opacity: 1;
   }
   .mshell .chat-transcript-col .turn-actions .btn.icon {
@@ -4143,6 +4145,8 @@ body[data-theme="dark"] .mshell__drawer-title {
      close: one small cluster under the turn. */
   gap: var(--space-0-5);
   margin-top: var(--space-1);
+  /* The buttons' inset, so the first icon starts on the text's edge. */
+  margin-inline: -5px;
   color: var(--ink-4);
   opacity: 0;
   transition: opacity var(--dur-hover) ease;

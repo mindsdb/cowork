@@ -95,3 +95,23 @@ for (const width of [900, 1144, 1440, 1920]) {
     expect(Math.abs(text - title.x)).toBeLessThanOrEqual(0.5);
   });
 }
+
+// A chat's column centres beside whatever panel is open, which the titlebar
+// over both knows nothing about.
+for (const width of [900, 1920]) {
+  test(`a chat's breadcrumb, text and actions share a left edge at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/?view=chat');
+    const edges = async () => {
+      const text = (await page.getByTestId('answer').boundingBox())!.x;
+      const crumb = (await page.getByRole('button', { name: 'Projects' }).boundingBox())!.x + 6;
+      const icon = (await page.locator('.turn-actions svg').first().boundingBox())!.x;
+      return { text, off: Math.max(Math.abs(crumb - text), Math.abs(icon - text)) };
+    };
+    const before = await edges();
+    expect(before.off).toBeLessThanOrEqual(0.5);
+    await page.getByRole('button', { name: 'Panel' }).click();
+    await expect.poll(async () => (await edges()).off).toBeLessThanOrEqual(0.5);
+    expect((await edges()).text).toBeLessThan(before.text);
+  });
+}

@@ -4109,6 +4109,7 @@ export default function ChatView({
         <ChatScroller
           stick={stick}
           minimap={!pane}
+          alignHeader={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
           className={`scroll-clean ${pane ? 'pt-4' : 'pt-6 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
