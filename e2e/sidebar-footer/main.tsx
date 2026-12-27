@@ -50,7 +50,7 @@ createRoot(document.getElementById('root')!).render(
           <Sidebar
             tasks={tasks} onNavigate={() => {}} onSelectTask={() => {}} onNewTask={() => {}} onStartChat={() => true}
             onOpenDisplaySettings={() => {}} brand={navBrand(null, null)} showWorkspaceSwitch serverOnline isSsoConnected
-            activeRoute="home" collapsed={query.has('rail')} onToggleCollapsed={() => {}} lightsInset={92}
+            activeRoute="home" collapsed={query.has('rail')} onToggleCollapsed={() => {}} lightsInset={18}
             updateBanner={state === 'update' || state === 'low' ? update : null}
           />
         </div>

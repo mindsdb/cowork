@@ -578,11 +578,10 @@ input, textarea { font-family: inherit; }
 /* The sidebar's share of the window's top band: window controls, its toggle,
    then the workspace switch at its end. It is the switch's container, so the
    labels hide when the sidebar is too narrow. */
-/* The line sits outside the titlebar's height, so the controls have equal
-   space above and below and stay level with the macOS window controls. */
+/* The titlebar's height, so the controls stay level with the page header's
+   and with the macOS window controls. */
 .app-sidebar__head {
-  height: calc(var(--titlebar-h) + 1px);
-  border-bottom: 1px solid var(--line);
+  height: var(--titlebar-h);
   flex: none;
   display: flex;
   align-items: center;
@@ -598,7 +597,7 @@ input, textarea { font-family: inherit; }
    its fill. */
 .app-sidebar__head .workspace-mode-switch > span[aria-hidden]:not([data-toggle-pill]) { visibility: hidden; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
-.app-sidebar > .app-brand { margin-block: var(--space-5) var(--space-2); }
+.app-sidebar > .app-brand { margin-block: var(--space-1) var(--space-2); }
 .app-sidebar__body .scroll-clean { padding-right: 10px; }
 .app-titlebar__slot {
   flex: 1;
