@@ -779,7 +779,32 @@ async function sliderToTime(
     return Math.min(...inside.map((m) => Math.abs(m.to - m.from)));
   };
   const done = () => (grain() > 0 && above.t !== null && above.n - below.n <= grain()) || above.n <= below.n;
-  for (let round = 0; moves < SLIDER_TIME_MOVES - 1 && Date.now() < lookUntil && !past(base) && !done(); round += 1) {
+  // Takes a reading into the span searched. False when the search is over.
+  const take = (at: Extract<SliderReading, { ok: true }>): boolean => {
+    const shown = shownTime(at);
+    if (shown === null) return false;
+    const point = { n: at.now, t: later(shown), text: at.text };
+    if (past(point.t)) {
+      if (point.n <= above.n || above.t === null) above = point;
+    } else if (point.n >= below.n) {
+      below = point;
+    }
+    // The far end is short of the time. A time before the start was read as the next day's: on a scale within one day
+    // it is before the start, and past midnight the nearer end decides.
+    if (above.t === null && point.n === highest) {
+      const pastMidnight = point.t >= 24 * 60;
+      nearStart = wanted < base && (!pastMidnight || base - wanted < target - point.t);
+      return false;
+    }
+    return true;
+  };
+  // A handle that started at its far end has read the time there: a move back would cost one from the budget.
+  let searching = true;
+  if (start.now === highest && start.now !== lowest) {
+    read.add(start.now);
+    searching = take(start);
+  }
+  for (let round = 0; searching && moves < SLIDER_TIME_MOVES - 1 && Date.now() < lookUntil && !past(base) && !done(); round += 1) {
     let guess: number;
     if (above.t === null) {
       // Nothing past the time read yet: the far end first, so the next guesses can be in proportion.
@@ -798,21 +823,7 @@ async function sliderToTime(
     read.add(guess);
     if (!(await moveTo(guess))) break;
     read.add(reading.now);
-    const shown = shownTime(reading);
-    if (shown === null) break;
-    const point = { n: reading.now, t: later(shown), text: reading.text };
-    if (past(point.t)) {
-      if (point.n <= above.n || above.t === null) above = point;
-    } else if (point.n >= below.n) {
-      below = point;
-    }
-    // The far end is short of the time. A time before the start was read as the next day's: on a scale within one day
-    // it is before the start, and past midnight the nearer end decides.
-    if (above.t === null && point.n === highest) {
-      const pastMidnight = point.t >= 24 * 60;
-      nearStart = wanted < base && (!pastMidnight || base - wanted < target - point.t);
-      break;
-    }
+    if (!take(reading)) break;
   }
   const best = nearStart ? lowest : past(base) || atMost ? below.n : above.n;
   if (reading.now !== best && moves < SLIDER_TIME_MOVES && !(await moveTo(best, deadline))) return undefined;

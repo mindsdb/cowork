@@ -890,6 +890,18 @@ describe('runStep', () => {
         expect(pressed()).not.toContain('Home');
       });
 
+      it('takes a range\'s maximum handle from its far end to the time asked on an uneven scale, in the move budget', async () => {
+        // The far end's time is in the first reading: a move back there would leave the search one move short.
+        const times = [330, 340, 377, 465, 683, 1109, 1134, 1139, 1207, 1223, 1244, 1275];
+        const { stepHost, page } = sliding({
+          now: 11, min: 0, max: 11, step: 1, page: 3, paired: true, end: 'max', partner: 0,
+          shows: (n) => `${clock12(times[0])} – ${clock12(times[n])}`,
+        });
+        await select(stepHost, '7:49');
+        expect(await page.slider(599)).toMatchObject({ now: 4, text: '5:30 AM – 11:23 AM' });
+        expect(vi.mocked(page.focus).mock.calls.length).toBeLessThanOrEqual(6);
+      });
+
       it('waits for a slider greyed while the results reload after its first move, then goes on', async () => {
         const { stepHost, page } = kayak(5);
         const read = page.slider;
