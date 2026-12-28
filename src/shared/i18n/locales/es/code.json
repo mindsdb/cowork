@@ -9,7 +9,6 @@
     "ariaLabel": "Revisar cambios",
     "closeAriaLabel": "Cerrar panel de revisión",
     "resizeAriaLabel": "Cambiar tamaño del panel de revisión",
-    "eyebrow": "Resultado de la tarea",
     "title": "Revisar cambios",
     "tabsAriaLabel": "Secciones de revisión",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "Los cambios en archivos se reunirán aquí mientras el agente trabaja."
     },
     "deliver": {
-      "heading": "Entregar esta tarea",
       "project": "Proyecto",
       "branch": "Rama",
       "openOriginalFolder": "Abrir carpeta original",
@@ -61,7 +59,6 @@
       "title": "Aplicar localmente",
       "tooltip": "Copiar los cambios revisados a las carpetas originales",
       "applied": "Aplicado",
-      "appliedNotice": "Estos cambios revisados se aplicaron a las carpetas de origen.",
       "nothingToApply": "Esta tarea ya trabaja en la carpeta seleccionada, así que no hay nada que aplicar."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "Archivos de la tarea",
     "closeAriaLabel": "Cerrar panel de archivos",
     "resizeAriaLabel": "Cambiar tamaño del panel de archivos",
-    "eyebrow": "Contexto de la tarea",
     "title": "Archivos",
     "folderMenuAriaLabel": "Carpeta del proyecto",
     "resourceAriaLabel": "Recurso: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Vista previa en vivo",
     "closeAriaLabel": "Cerrar vista previa",
-    "eyebrow": "Acción del proyecto",
     "title": "Vista previa",
     "reloadAriaLabel": "Recargar vista previa",
     "openInBrowserAriaLabel": "Abrir vista previa en el navegador",
@@ -521,15 +516,13 @@
     "network": {
       "title": "Acceso a la red",
       "includedWithFullAccess": "Incluido con acceso total.",
-      "description": "Permite que los comandos lleguen a servicios externos."
+      "description": "Permitir que los comandos accedan a cualquier sitio web sin preguntar."
     },
     "webSearch": {
-      "title": "Búsqueda web",
-      "description": "Deja que el agente de código busque en la web cuando sea útil."
+      "title": "Búsqueda web"
     },
     "folders": {
       "title": "Carpetas adicionales",
-      "description": "Deja que esta tarea trabaje en carpetas locales relacionadas.",
       "add": "Agregar carpeta",
       "removeAriaLabel": "Quitar la carpeta adicional {path}"
     },
@@ -672,7 +665,6 @@
       "edit": "Editar",
       "delete": "Eliminar",
       "projectCount": "{count, plural, one {# proyecto} other {# proyectos}}",
-      "available": "Disponible",
       "disabled": "Desactivada",
       "sourceFilter": "Fuente",
       "itemCount": "{count, plural, one {# elemento} other {# elementos}}",
@@ -680,9 +672,7 @@
       "sourceDetails": "Detalles de la fuente",
       "sourceUnavailable": "Fuente no disponible: ábrela para ver los detalles.",
       "noItemsMatch": "Ningún elemento coincide con esta búsqueda.",
-      "noSharedItems": "No se encontraron elementos compartidos.",
-      "personalDescription": "Habilidades personales disponibles en el modo Code",
-      "builtInDescription": "Habilidades de ingeniería mantenidas por MindsHub"
+      "noSharedItems": "No se encontraron elementos compartidos."
     },
     "errors": {
       "updateProjects": "No se pudieron actualizar las habilidades del proyecto.",
@@ -772,11 +762,6 @@
       "included": "{count} incluidas",
       "none": "No hay habilidades de Code disponibles"
     },
-    "footer": {
-      "selected": "{count} seleccionadas para este proyecto",
-      "maintained": "{count, plural, one {# habilidad mantenida incluida automáticamente} other {# habilidades mantenidas incluidas automáticamente}}",
-      "default": "Elige la guía que debe recibir cada tarea"
-    },
     "loadingEngineering": "Cargando habilidades de ingeniería…",
     "search": "Buscar habilidades de Code",
     "loading": "Cargando habilidades…",
@@ -789,10 +774,6 @@
     "title": "Conectores",
     "subtitle": "Conecta tus herramientas de desarrollo una vez y agrégalas a cualquier proyecto de Code.",
     "ariaLabel": "Conectores de Code",
-    "providers": {
-      "github": "Empieza desde issues, crea pull requests en borrador y sigue revisiones y checks.",
-      "linear": "Empieza desde issues de Linear y publica allí el progreso."
-    },
     "usage": {
       "none": "No lo usa ningún proyecto",
       "used": "Usado en {count, plural, one {# proyecto} other {# proyectos}}"
@@ -815,8 +796,7 @@
       "reconnect": "{count, plural, one {# cuenta · reconectar} other {# cuentas · reconectar}}",
       "connectedCount": "{count} conectadas",
       "notConnected": "Sin conectar",
-      "reconnectNeeded": "Requiere reconexión",
-      "connected": "Conectado"
+      "reconnectNeeded": "Requiere reconexión"
     },
     "connecting": "Conectando…",
     "addAccount": "Agregar cuenta",
@@ -867,9 +847,6 @@
     "sort": "Ordenar",
     "priority": "Prioridad",
     "lastUpdated": "Última actualización",
-    "searchPlaceholder": "Buscar una tarea",
-    "searchAriaLabel": "Buscar una tarea de código",
-    "noMatch": "Ninguna tarea de código coincide con tu búsqueda.",
     "empty": "Inicia una tarea de código para conservar aquí su conversación y sus cambios.",
     "pinned": "Fijadas",
     "archived": "Archivadas"
@@ -895,7 +872,6 @@
       "status": "Estado"
     },
     "allTasks": "Todas las tareas",
-    "projectSubtitle": "Tareas de código de este proyecto.",
     "projectActions": "Acciones de {name}",
     "newTask": "Nueva tarea",
     "search": "Buscar tareas",
@@ -967,6 +943,15 @@
       "needsYou": "{count, plural, one {# tarea te necesita →} other {# tareas te necesitan →}}",
       "on": "Notificaciones activadas",
       "off": "Avisarme cuando no esté"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# tarea te necesita} other {# tareas te necesitan}}",
+      "triggerNeedsYou": "Código: {count, plural, one {# tarea te necesita} other {# tareas te necesitan}}",
+      "menuLabel": "Atención de Código",
+      "trigger": "Notificaciones de Código",
+      "none": "Ninguna tarea de Código te necesita",
+      "untitled": "Tarea sin título",
+      "onHint": "Activado"
     }
   },
   "catalog": {
@@ -1118,7 +1103,6 @@
     "branchExists": "Esa rama ya existe. Elige un nombre nuevo para la rama de la tarea.",
     "remoteCheckFailed": "No se pudieron revisar las ramas remotas.",
     "retryApply": "{message} Aplica de nuevo para reintentar.",
-    "newTask": "Nueva tarea",
     "title": "Repositorios y carpetas",
     "remoteNotice": "Elige esta computadora para definir ramas de tarea e incluir cambios locales. La selección de recursos funciona en cualquier computadora.",
     "branchLabel": "Nueva rama para esta tarea",
@@ -1142,7 +1126,6 @@
     "refresh": "Actualizar",
     "localChanges": "Cambios locales",
     "committedTitle": "Iniciar desde el código confirmado",
-    "committedHint": "Deja los cambios locales en esta computadora.",
     "includeTitle": "Incluir mis cambios locales",
     "includeHint": "Cópialos en esta tarea. Conserva los originales.",
     "count": "{repositories, plural, one {# repositorio} other {# repositorios}} · {folders, plural, one {# carpeta} other {# carpetas}}",
@@ -1150,9 +1133,6 @@
     "apply": "Aplicar a la tarea"
   },
   "workItemPicker": {
-    "justNow": "Justo ahora",
-    "hours": "{count} h",
-    "days": "{count} d",
     "ariaLabel": "Iniciar desde trabajo existente",
     "title": "Iniciar desde trabajo",
     "searchSubtitle": "Busca issues y pull requests",
@@ -1194,7 +1174,10 @@
       "tool": "usó {count, plural, one {# herramienta} other {# herramientas}}",
       "plan": "actualizó el plan",
       "compact": "compactó el contexto",
-      "retry": "{count, plural, one {reintentó una vez} other {reintentó # veces}}"
+      "retry": "{count, plural, one {reintentó una vez} other {reintentó # veces}}",
+      "error": "{count, plural, one {encontró un error} other {encontró # errores}}",
+      "web": "{count, plural, one {buscó en la web} other {buscó en la web # veces}}",
+      "denied": "{count, plural, one {# acción denegada} other {# acciones denegadas}}"
     },
     "askedForApproval": "Pidió aprobación",
     "thoughtItThrough": "Lo pensó a fondo",
@@ -1215,7 +1198,9 @@
       "listing": "Listando archivos",
       "running": "Ejecutando {command}",
       "reconnecting": "Reconectando…",
-      "thinking": "Pensando…"
+      "thinking": "Pensando…",
+      "searchingWebFor": "Buscando {query} en la web",
+      "searchingWeb": "Buscando en la web"
     },
     "step": {
       "edited": "Editó",
@@ -1239,7 +1224,17 @@
       "filesWord": "archivos",
       "ran": "Ejecutó",
       "created": "Creó",
-      "deleted": "Eliminó"
+      "deleted": "Eliminó",
+      "somethingWentWrong": "Algo salió mal",
+      "searchedWebFor": "Buscó en la web",
+      "searchedWeb": "Buscó en la web",
+      "searchedPageFor": "Buscó en {page}",
+      "searchedThePageFor": "Buscó en la página",
+      "opened": "Abrió",
+      "aPage": "una página",
+      "denied": "Denegado:",
+      "deniedChange": "Cambio denegado:",
+      "failedChange": "No se pudo cambiar"
     }
   },
   "presentation": {
@@ -1260,12 +1255,6 @@
       "reviewPlan": "Revisar plan",
       "planning": "Planificando"
     },
-    "relative": {
-      "now": "ahora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} d"
-    },
     "replaces": "reemplaza {skills}"
   },
   "reasoning": {
@@ -1285,7 +1274,6 @@
     "defaultEffort": "Esfuerzo predeterminado"
   },
   "timeline": {
-    "failed": "Falló",
     "exitCode": "Código de salida {code}",
     "failedCount": "{count, plural, one {# falló} other {# fallaron}}",
     "workedFor": "Trabajó durante {duration}",
@@ -1303,7 +1291,6 @@
       "preparing": "El agente está preparando un plan…"
     },
     "childWork": {
-      "ariaLabel": "Trabajo paralelo de Codex",
       "label": "Trabajo paralelo",
       "worker": "Proceso de Codex",
       "working": "Trabajando",
@@ -1390,16 +1377,16 @@
     "queued": "{count, plural, =0 {En cola} one {En cola · # archivo} other {En cola · # archivos}}",
     "steerAriaLabel": "Redirigir con la instrucción en cola {position}",
     "steer": "Redirigir",
+    "sendAriaLabel": "Enviar la primera instrucción en cola",
+    "send": "Enviar",
     "removeAriaLabel": "Quitar la instrucción en cola {position}"
   },
   "mentionMenu": {
-    "ariaLabel": "Archivos de la tarea",
-    "label": "Archivos y carpetas de esta tarea"
+    "ariaLabel": "Archivos de la tarea"
   },
   "composerAddMenu": {
     "ariaLabel": "Agregar",
     "triggerAriaLabel": "Agregar al prompt",
-    "heading": "Agregar",
     "planMode": "Modo plan",
     "planUnavailable": "Disponible cuando termine el turno actual",
     "files": "Archivos y carpetas",
@@ -1529,10 +1516,7 @@
     "openIsolatedCopy": "Abrir copia aislada",
     "forkTask": "Bifurcar tarea",
     "taskSettings": "Configuración de la tarea",
-    "detailsMenuAriaLabel": "Copia de trabajo y detalles de la tarea",
-    "showDetailsAriaLabel": "Mostrar detalles de la tarea para {label}",
     "details": {
-      "title": "Configuración de la tarea",
       "files": "Archivos",
       "branch": "Rama",
       "computer": "Computadora",
@@ -1554,8 +1538,11 @@
     "files": "Archivos",
     "terminal": "Terminal",
     "reviewChanges": "Revisar cambios",
-    "review": "Revisar",
     "taskActionsAriaLabel": "Acciones de la tarea de código",
+    "allTasksIn": "Todas las tareas de {name}",
+    "allTasks": "Todas las tareas",
+    "detailsMenuShortAriaLabel": "Detalles de la tarea",
+    "showDetailsShortAriaLabel": "Mostrar detalles de la tarea",
     "localFolder": "{count, plural, one {Local · tu carpeta} other {Local · tus # carpetas}}",
     "openYourFolder": "Abrir tu carpeta"
   },
@@ -1637,11 +1624,20 @@
       "elevated": {
         "label": "Acceso elevado",
         "question": "¿Aprobar la acción elevada?"
+      },
+      "site": {
+        "label": "Sitio web",
+        "question": "¿Conectar con este sitio?"
       }
     },
     "deny": "Denegar",
     "alwaysAllow": "Permitir siempre",
     "alwaysAllowTooltip": "Permitir esto ahora y los comandos indicados abajo durante el resto de esta tarea",
+    "site": {
+      "allowForTask": "Permitir en esta tarea",
+      "allowForTaskTooltip": "Permitir este sitio durante el resto de esta tarea",
+      "note": "Los comandos pueden enviar datos a este sitio, incluidos los archivos que pueden leer. Permitir una vez dura hasta que termine este turno."
+    },
     "label": "Se requiere aprobación",
     "kind": "Aprobación",
     "allowOnce": "Permitir una vez",
@@ -1660,6 +1656,7 @@
         "delete": "Eliminar"
       },
       "writeRoot": "Codex también pide escribir en cualquier lugar de esta carpeta durante el resto de la tarea:",
+      "command": "Este comando solicita los siguientes permisos:",
       "paths": "Permitir da al agente este acceso durante este turno:",
       "access": {
         "read": "Lectura",
@@ -1703,10 +1700,19 @@
       "inPlaceUnsupportedPlatform": "Trabajar en la carpeta original aún no está disponible en esta plataforma. Elige Worktree.",
       "inPlaceOtherComputer": "Las tareas en otra computadora se ejecutan en un worktree aislado. Elige Worktree.",
       "sharedRepository": "Dos carpetas del proyecto están en el mismo repositorio, así que no pueden trabajar ambas directamente en la carpeta. Elige Worktree.",
-      "gitUnavailable": "Las tareas de código en Windows requieren Git. Instala Git para Windows y vuelve a comprobar. Si elegiste una ubicación de instalación personalizada, añade Git a PATH y reinicia la app."
+      "gitUnavailable": "Las tareas de código en Windows requieren Git. Instala Git para Windows y vuelve a comprobar. Si elegiste una ubicación de instalación personalizada, añade Git a PATH y reinicia la app.",
+      "windowsSandboxSetup": "Code necesita la aprobación de un administrador, una sola vez, para configurar su sandbox en Windows."
     },
+    "setupLocal": "Configurar Local",
+    "setupNotice": "Trabaja en esta carpeta sin Git. Windows puede pedir autorización de administrador.",
+    "setupDetail": "En cada turno, el entorno aislado sin conexión accede temporalmente a los atributos de las carpetas superiores.",
+    "setupRequired": "Configura Local para trabajar en esta carpeta.",
+    "setupFailed": "Error al configurar el entorno aislado de Windows. Revisa el aviso de Windows e inténtalo de nuevo.",
+    "gitOptional": "Para usar Worktrees, instala Git.",
+    "sandboxOnly": "Elige un nivel de permisos con aislamiento para Local.",
     "installGitWindows": "Instalar Git para Windows",
     "checkAgain": "Volver a comprobar",
-    "checkFailed": "No se pudo comprobar si Git está disponible. Inténtalo de nuevo."
+    "checkFailed": "No se pudo comprobar si Git está disponible. Inténtalo de nuevo.",
+    "setupSandbox": "Configurar sandbox"
   }
 }

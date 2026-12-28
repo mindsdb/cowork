@@ -14,6 +14,7 @@ const env = vi.hoisted(() => ({
   // times the runtime started it again after an install did not proceed.
   serverRunning: false,
   serverStarts: 0,
+  runningTasks: 0,
 }));
 
 vi.mock('electron', () => ({
@@ -62,7 +63,7 @@ vi.mock('./server-process', () => ({
   forceReapServer: async () => undefined,
   startServer: async () => { env.serverRunning = true; env.serverStarts += 1; return { ok: true }; },
 }));
-vi.mock('./running-tasks', () => ({ countRunningTasks: async () => 0 }));
+vi.mock('./running-tasks', () => ({ countRunningTasks: async () => env.runningTasks }));
 vi.mock('./shell-auto-updater', async (importActual) => {
   const actual = await importActual<typeof import('./shell-auto-updater')>();
   return { ...actual, createDefaultElectronUpdaterAdapter: () => env.adapter };
@@ -137,6 +138,7 @@ describe('boot install of a stranded shell update (ENG-2764)', () => {
     env.failWrites = false;
     env.serverRunning = false;
     env.serverStarts = 0;
+    env.runningTasks = 0;
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -312,5 +314,107 @@ describe('boot install of a stranded shell update (ENG-2764)', () => {
     }));
     const { quitAndInstall } = await launch({ cached: true, hangCheck: true });
     expect(quitAndInstall).not.toHaveBeenCalled();
+  });
+});
+
+describe('a download found at launch', () => {
+  beforeEach(() => {
+    env.files.clear();
+    env.failWrites = false;
+    env.serverRunning = false;
+    env.serverStarts = 0;
+    env.runningTasks = 0;
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  /** A launch whose update downloads until `finish()`. */
+  async function downloading({ waiting = true, atLaunch = true, hangCheck = false, launchStallMs = 5_000 } = {}) {
+    const updater = fakeUpdater({ cached: false, hangCheck });
+    let finish!: () => void;
+    updater.adapter.onUpdateDownloaded = l => { finish = () => l(TARGET); };
+    env.adapter = updater.adapter;
+    vi.resetModules();
+    const runtime = await import('./shell-auto-update-runtime');
+    runtime.configureShellAutoUpdate({
+      enabled: true, getWindow: () => null, getMode: () => 'auto', timings: { launchCheckWindowMs: 50, launchStallMs },
+    });
+    const holds: boolean[] = [];
+    let released = false;
+    const gate = runtime.startShellAutoUpdatePolling(Promise.resolve(), undefined, {
+      atLaunch, screen: { isWaiting: () => waiting, onHold: holding => holds.push(holding) },
+    }).then(() => { released = true; });
+    await tick(10);
+    return { ...updater, runtime, gate, holds, finish, isReleased: () => released };
+  }
+
+  it('holds the gate through the download, then installs without a click', async () => {
+    const run = await downloading();
+    expect(run.holds).toEqual([true]);
+    expect(run.isReleased()).toBe(false);
+    run.finish();
+    await run.gate;
+    expect(run.quitAndInstall).toHaveBeenCalledTimes(1);
+    expect(run.holds).toEqual([true, false]);
+  });
+
+  it('opens the app on skip, and leaves the finished download to the banner', async () => {
+    const run = await downloading();
+    run.runtime.skipLaunchUpdate();
+    await run.gate;
+    run.finish();
+    await tick(10);
+    expect(run.runtime.getShellAutoUpdateSnapshot().phase).toBe('ready-to-install');
+    expect(run.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('opens the app when the download stops making progress', async () => {
+    const run = await downloading({ launchStallMs: 40 });
+    await run.gate;
+    expect(run.holds).toEqual([true, false]);
+    expect(run.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('opens the app when the check does not answer', async () => {
+    const run = await downloading({ hangCheck: true });
+    await run.gate;
+    expect(run.holds).toEqual([]);
+  });
+
+  it('does not restart under someone who is signing in', async () => {
+    const run = await downloading({ waiting: false });
+    run.finish();
+    await run.gate;
+    expect(run.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('does not restart over a running task, and may still install at the next launch', async () => {
+    env.runningTasks = 1;
+    const run = await downloading();
+    run.finish();
+    await run.gate;
+    expect(run.quitAndInstall).not.toHaveBeenCalled();
+    expect(evidenceOnDisk().bootInstallAttemptedTarget).toBeUndefined();
+  });
+
+  it('does not hold again for a target whose install already failed', async () => {
+    const first = await downloading();
+    first.finish();
+    await first.gate;
+    const second = await downloading();
+    await second.gate;
+    expect(second.holds).toEqual([]);
+    expect(second.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('only polls after setup, even with an update an earlier launch left', async () => {
+    strandTarget();
+    const run = await downloading({ atLaunch: false });
+    await run.gate;
+    run.finish();
+    await tick(10);
+    expect(run.holds).toEqual([]);
+    expect(run.quitAndInstall).not.toHaveBeenCalled();
   });
 });

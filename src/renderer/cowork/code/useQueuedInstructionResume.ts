@@ -2,7 +2,11 @@ import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../lib/i18n';
 
 import { codingApi, type CodingSession } from './api';
-import { isActiveStatus } from './presentation';
+
+// The server starts queued work itself only after a completed turn. A
+// stopped or failed turn keeps its queue until the person sends it; an
+// interrupted one was cut off by the app closing, which this hook recovers.
+const RESUMABLE_STATUSES = new Set<CodingSession['status']>(['completed', 'ready', 'interrupted']);
 
 
 /** Resume a persisted queue after a desktop restart without racing live turns.
@@ -29,7 +33,7 @@ export function useQueuedInstructionResume(
     for (const [known, entry] of attempts.current) {
       if (entry.settled && (!sessionId || !known.startsWith(`${sessionId}:`))) attempts.current.delete(known);
     }
-    if (!sessionId || sessionStatus === undefined || !key || isActiveStatus(sessionStatus)) return;
+    if (!sessionId || !queuedInstructionId || sessionStatus === undefined || !key || !RESUMABLE_STATUSES.has(sessionStatus)) return;
     const attempt = attempts.current.get(key);
     if (attempt && !attempt.retryDue) return;
     const entry = { failures: attempt?.failures || 0, retryDue: false, settled: false };

@@ -2,7 +2,8 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
-import type { CallAction, CallState, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
+import type { DockOp } from '../shared/widget-dock';
+import type { CallAction, CallState, MainCallAction, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -80,12 +81,13 @@ const computerControl: ComputerControlBridge = {
   turnActivity: () => ipcRenderer.send(IPC.COMPUTER_TURN_ACTIVITY),
   setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
   orbMenu: (x: number, y: number) => ipcRenderer.send(IPC.COMPUTER_ORB_MENU, { x, y }),
+  dock: (id: number, op: DockOp) => ipcRenderer.invoke(IPC.COMPUTER_WIDGET_DOCK, { id, op }),
   cancelTurn: () => ipcRenderer.send(IPC.COMPUTER_TURN_CANCEL),
   callControl: (action: CallAction) => ipcRenderer.send(IPC.COMPUTER_CALL_REQUEST, action),
   setVoiceAvailable: (available: boolean) => ipcRenderer.send(IPC.COMPUTER_VOICE_AVAILABLE, available === true),
   // `at`: when main handed it on (epoch ms), for timing the call's start.
-  onCallControl: (cb: (action: CallAction, at?: number) => void) => {
-    const listener = (_: IpcRendererEvent, action: CallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
+  onCallControl: (cb: (action: MainCallAction, at?: number) => void) => {
+    const listener = (_: IpcRendererEvent, action: MainCallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
     ipcRenderer.on(IPC.COMPUTER_CALL_CONTROL, listener);
     return () => { ipcRenderer.removeListener(IPC.COMPUTER_CALL_CONTROL, listener); };
   },
@@ -125,6 +127,12 @@ contextBridge.exposeInMainWorld('antontron', {
   // and .pdf files only when this is true, so an older shell keeps opening
   // them in the default app.
   supportsDocumentPreview: true,
+  // The name an artifact frame mounts with: the frame then reaches only its
+  // own artifact's server routes (server-frame-access.ts). The renderer
+  // registers frames only where this is a function.
+  registerArtifactFrame: (url: string): Promise<string | null> => ipcRenderer.invoke(IPC.ARTIFACT_FRAME_REGISTER, url),
+  // This shell keeps preview listener requests off proxies and out of the OS browser.
+  supportsPreviewListener: true,
   // This shell's main process hosts the in-app browser (browser-host.ts), on
   // Electron 44 or later only. The renderer shows the desktop browser pane
   // only when this is true, so a UI that updates ahead of an older shell, or
@@ -192,6 +200,8 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.invoke(IPC.NOTION_SEARCH_PAGES, opts),
   notionFetchPage: (opts: { name: string; page: string }) =>
     ipcRenderer.invoke(IPC.NOTION_FETCH_PAGE, opts),
+  connectionToolContext: (opts: { disabledConnections: { engine: string; name: string; datasource_id?: number }[] }) =>
+    ipcRenderer.invoke(IPC.CONNECTIONS_TOOL_CONTEXT, opts),
   publishWithApproval: (opts: {
     kind: 'publish' | 'update';
     path: string;
@@ -264,6 +274,24 @@ contextBridge.exposeInMainWorld('antontron', {
     const listener = (_: IpcRendererEvent, ask: unknown) => cb(ask);
     ipcRenderer.on(IPC.VOICE_WIDGET_ASK, listener);
     return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_ASK, listener);
+  },
+  // A widget's page: a change said by voice, to type into its ask row and send (W3).
+  onWidgetFill: (cb: (fill: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, fill: unknown) => cb(fill);
+    ipcRenderer.on(IPC.VOICE_WIDGET_FILL, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_FILL, listener);
+  },
+  // A widget's page: "minimize the widget" by voice; it folds itself as its − does.
+  onWidgetFold: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on(IPC.VOICE_WIDGET_FOLD, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_FOLD, listener);
+  },
+  // A generating widget's page: the task's progress lines and its end (W4).
+  onWidgetProgress: (cb: (update: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, update: unknown) => cb(update);
+    ipcRenderer.on(IPC.VOICE_WIDGET_PROGRESS, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_PROGRESS, listener);
   },
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
@@ -393,6 +421,7 @@ contextBridge.exposeInMainWorld('antontron', {
   // Resolves once the boot sequence settles; the renderer awaits this before
   // leaving the loading screen so a boot update can't flash the UI (ENG-749).
   awaitBootReady: () => ipcRenderer.invoke(IPC.BOOT_AWAIT_READY),
+  skipLaunchUpdate: () => ipcRenderer.invoke(IPC.BOOT_SKIP_UPDATE),
 
   // App
   getPlatform: () => process.platform,

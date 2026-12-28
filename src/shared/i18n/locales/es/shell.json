@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancelar",
     "delete": "Eliminar",
-    "keep": "Conservar",
     "remove": "Quitar",
     "time": {
       "justNow": "justo ahora",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "Quitar {name} de los archivos del proyecto",
       "loadAttachmentsFailed": "No se pudieron cargar los adjuntos",
       "uploadFailed": "No se pudo subir.",
-      "emptyMemories": "El agente aprende mientras trabajas: los recuerdos aparecerán aquí.",
+      "emptyMemories": "Nada todavía",
       "dropToAdd": "Suelta archivos para agregarlos al proyecto",
       "projectFiles": "Archivos del proyecto",
       "addToProject": "Agregar archivos a este proyecto",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Adjuntar archivos de Google Drive",
       "addDriveFilesFailed": "No se pudieron agregar los archivos de Google Drive.",
       "addFromSharePoint": "Agregar archivos de SharePoint",
-      "emptyProjectFiles": "Agrega archivos para darle contexto al agente.",
+      "emptyProjectFiles": "Agregar archivos",
       "truncated": "Esta carpeta tiene más archivos de los que la lista puede mostrar, así que faltan algunos.",
       "taskUploads": "Archivos de la tarea",
       "attachToTask": "Adjuntar archivos a esta tarea",
       "loadingAttachments": "Cargando adjuntos…",
-      "emptyTaskUploads": "Aún no hay archivos adjuntos: haz clic para agregar.",
+      "emptyTaskUploads": "Adjuntar archivos",
       "open": "Abrir",
       "moveToProjectFiles": "Mover a los archivos del proyecto",
       "moveFailed": "No se pudo mover el archivo.",
@@ -100,14 +99,23 @@
       "removeDriveFileMessage": "Cowork ya no tendrá acceso a este archivo. El archivo en Google Drive no se modifica.",
       "removeFileFailed": "No se pudo quitar el archivo.",
       "deleteAttachmentMessage": "El archivo se quitará de los archivos de esta tarea. Los próximos turnos no lo verán. Esto no se puede deshacer.",
-      "deleteAttachmentFailed": "No se pudo eliminar el adjunto."
+      "deleteAttachmentFailed": "No se pudo eliminar el adjunto.",
+      "activeConnections": "Conexiones activas",
+      "connectionsHint": "Desactivar una se aplica desde tu próximo mensaje en este chat.",
+      "disableConnection": "Desactivar {name} para este chat",
+      "enableConnection": "Activar {name} para este chat",
+      "toolsSummary": "{count, plural, one {# herramienta activa} other {# herramientas activas}} · unos {tokens, number} tokens por mensaje",
+      "toolsLoading": "Listando herramientas…",
+      "toolsUnavailable": "No se pudieron listar las herramientas",
+      "reconnectNeeded": "Requiere reconexión",
+      "showTools": "Mostrar las herramientas que envía {name}",
+      "manageTools": "Gestionar herramientas",
+      "removeNotionPageMessage": "El agente ya no usará esta página como referencia en este proyecto. La página en Notion no se modifica.",
+      "pageFallbackName": "página",
+      "removePageFailed": "No se pudo quitar la página."
     },
     "progress": {
       "title": "Progreso"
-    },
-    "card": {
-      "collapse": "Contraer",
-      "expand": "Expandir"
     },
     "showMore": {
       "less": "Mostrar menos",
@@ -115,7 +123,7 @@
     },
     "scheduled": {
       "title": "Tareas programadas",
-      "empty": "Aún no hay nada programado aquí."
+      "empty": "Nada programado"
     },
     "artifacts": {
       "title": "Artefactos",
@@ -126,7 +134,7 @@
       "openInNewTab": "Abrir en una pestaña nueva",
       "download": "Descargar",
       "deleteFailed": "No se pudo eliminar.",
-      "empty": "Aún no hay artefactos: el agente guardará aquí tableros, informes y conjuntos de datos a medida que los produzca.",
+      "empty": "Nada todavía",
       "otherInProject": "Otros artefactos de este proyecto",
       "published": "publicado",
       "actionsAriaLabel": "Acciones del artefacto",
@@ -145,11 +153,15 @@
       "duplicateAriaLabel": "Duplicar {name}",
       "duplicatedToast": "Duplicada en este proyecto."
     },
+    "toggle": {
+      "collapse": "Contraer panel",
+      "expand": "Expandir panel"
+    },
     "workingFolders": {
       "title": "Carpetas de trabajo",
       "add": "Añadir una carpeta a este chat",
       "adding": "Añadiendo…",
-      "emptyHint": "Añade una carpeta para que el agente trabaje en ella.",
+      "emptyHint": "Añadir una carpeta",
       "loadingFiles": "Cargando archivos…",
       "emptyFolder": "No hay archivos en esta carpeta.",
       "showFiles": "Mostrar archivos de {name}",
@@ -182,8 +194,6 @@
   },
   "themeModal": {
     "title": "Configuración de pantalla",
-    "subtitle": "Tema y estilo: se aplican al instante",
-    "subtitleThemeOnly": "Tema: se aplica al instante",
     "theme": "Tema",
     "light": "Claro",
     "dark": "Oscuro",
@@ -279,7 +289,8 @@
       "artifact": "Artefactos",
       "attachment": "Adjuntos",
       "schedule": "Programaciones",
-      "pin": "Fijados"
+      "pin": "Fijados",
+      "codeTask": "Tareas de código"
     },
     "recentTasks": "Tareas recientes",
     "failed": "La búsqueda falló.",
@@ -331,7 +342,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "No pudimos cambiar de organización. Vuelve a intentarlo.",
-    "changingOrg": "Cambiando de organización",
     "organization": "Organización",
     "account": "Cuenta",
     "plan": "{tier, select, free {Plan gratuito} plus {Plan Plus} pro {Plan Pro} other {Tu plan}}",
@@ -354,6 +364,9 @@
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
     "agentWorking": "{agent} está trabajando en esta tarea",
     "active": "Activa",
+    "updatedUnseen": "Actualizada desde la última vez que la abriste",
+    "finishedUnseen": "Terminó desde la última vez que la abriste",
+    "failedUnseen": "Falló desde la última vez que la abriste",
     "taskMenu": "Menú de la tarea",
     "scheduledTask": "Tarea programada",
     "expand": "Expandir barra lateral",
@@ -395,6 +408,7 @@
     },
     "settings": "Configuración",
     "openSettings": "Abrir configuración",
+    "close": "Cerrar barra lateral",
     "more": "Más",
     "viewAll": "Ver todo →"
   },
@@ -416,7 +430,6 @@
     "closeCreateMenu": "Cerrar menú de creación",
     "createNew": "Crear nuevo",
     "chat": "Nuevo chat",
-    "chatSubtitle": "Inicia una nueva conversación",
     "noProjects": "Aún no hay proyectos.",
     "tapToStart": "Toca para empezar a chatear",
     "taskCount": "{count, plural, one {# tarea} other {# tareas}}",
@@ -441,7 +454,6 @@
       "project": "Proyecto"
     },
     "allProjects": "Todos los proyectos",
-    "subtitle": "Todas las conversaciones de todos los proyectos. Ordena, filtra y entra directo.",
     "searchPlaceholder": "Buscar tareas",
     "countFiltered": "{shown} de {total} tareas",
     "noMatch": "Ninguna tarea coincide con estos filtros.",
@@ -460,7 +472,6 @@
       "startFree": "Empezar gratis",
       "bodyMobile": "Conecta tu propio proveedor en Configuración."
     },
-    "handoffHint": "Edita este prompt y envíalo cuando estés listo.",
     "siteExampleHint": "Este ejemplo está listo para ejecutarse. Presiona Enviar: no hace falta ningún archivo ni conectar una cuenta.",
     "signupWelcome": {
       "fromDesktop": "Tu cuenta está lista. Empieza aquí en el navegador, o abre la app de escritorio de {product} e inicia sesión allí.",
@@ -495,7 +506,26 @@
     "markAllRead": "Marcar todo como leído",
     "emptyTitle": "No hay notificaciones",
     "emptyDescription": "Aquí aparecen las ejecuciones programadas que requieren tu atención.",
-    "loadFailed": "No se pudieron cargar las notificaciones."
+    "loadFailed": "No se pudieron cargar las notificaciones.",
+    "sections": {
+      "needs": "Te necesita",
+      "problems": "Problemas",
+      "finished": "Terminadas"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {necesita tu respuesta} other {necesita tu respuesta (# ejecuciones)}}",
+      "failed": "{count, plural, one {falló} other {falló # veces}}",
+      "stopped": "{count, plural, one {se detuvo en su límite} other {se detuvo en su límite # veces}}",
+      "refused": "{count, plural, one {rechazó la tarea} other {rechazó la tarea # veces}}",
+      "partial": "{count, plural, one {se completó en parte} other {se completó en parte # veces}}",
+      "succeeded": "{count, plural, one {terminó una ejecución} other {terminó # ejecuciones}}"
+    },
+    "recovered": "Se ejecutó bien después",
+    "action": {
+      "answer": "Responder",
+      "viewRuns": "Ver ejecuciones",
+      "open": "Abrir"
+    }
   },
   "shortcuts": {
     "showBrowser": "Mostrar navegador"

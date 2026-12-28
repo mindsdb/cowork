@@ -41,10 +41,10 @@ interface CommandInputProps extends ComponentProps<typeof Autocomplete.Input> {
 // restore on close.
 export function CommandInput({ leading, trailing, className, ...rest }: CommandInputProps) {
   return (
-    <div className="flex items-center gap-[10px] px-[16px] py-[12px] text-ink-3 border-solid border-line border-b border-t-0 border-x-0 focus-within:shadow-[inset_0_-1px_0_0_var(--accent)]">
+    <div className="flex items-center gap-2.5 px-4 py-3 text-ink-3 border-solid border-line border-b border-t-0 border-x-0 focus-within:shadow-[inset_0_-1px_0_0_var(--accent)]">
       {leading}
       <Autocomplete.Input
-        className={cn('flex-1 min-w-0 border-0 bg-transparent p-0 outline-none font-body text-[15px] text-ink placeholder:text-ink-4', className)}
+        className={cn('flex-1 min-w-0 border-0 bg-transparent p-0 outline-none font-body text-md text-ink placeholder:text-ink-4', className)}
         {...rest}
       />
       {trailing}
@@ -55,7 +55,7 @@ export function CommandInput({ leading, trailing, className, ...rest }: CommandI
 export function CommandList({ className, ...rest }: ComponentProps<typeof Autocomplete.List>) {
   return (
     <Autocomplete.List
-      className={cn('flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-py-[8px] p-[6px] outline-none empty:hidden', className)}
+      className={cn('flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-py-[8px] p-1.5 outline-none empty:hidden', className)}
       {...rest}
     />
   );
@@ -70,7 +70,7 @@ export function CommandGroup({ label, children, ...rest }: CommandGroupProps) {
   return (
     <Autocomplete.Group {...rest}>
       {label && (
-        <Autocomplete.GroupLabel className="pt-[8px] px-[10px] pb-[4px] text-[11.5px] text-ink-4 select-none">
+        <Autocomplete.GroupLabel className="pt-2 px-2.5 pb-1 text-sm text-ink-4 select-none">
           {label}
         </Autocomplete.GroupLabel>
       )}
@@ -83,7 +83,7 @@ export function CommandItem({ className, ...rest }: ComponentProps<typeof Autoco
   return (
     <Autocomplete.Item
       className={cn(
-        'flex items-center gap-[10px] px-[10px] py-[8px] rounded-[8px] cursor-pointer select-none outline-none text-ink-2',
+        'flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer select-none outline-none text-ink-2',
         'data-[highlighted]:bg-surface-2 data-[highlighted]:text-ink',
         className,
       )}
@@ -94,14 +94,14 @@ export function CommandItem({ className, ...rest }: ComponentProps<typeof Autoco
 
 // Plain status line (searching / no results) inside the palette body.
 export function CommandStatus({ className, ...rest }: ComponentProps<'div'>) {
-  return <div className={cn('px-[16px] py-[16px] text-[13px] text-ink-4', className)} {...rest} />;
+  return <div className={cn('px-4 py-4 text-13 text-ink-4', className)} {...rest} />;
 }
 
 // Keyboard-hint footer. Not part of the listbox, so never highlightable.
 export function CommandFooter({ className, ...rest }: ComponentProps<'div'>) {
   return (
     <div
-      className={cn('flex items-center gap-[14px] px-[16px] py-[9px] text-[11.5px] text-ink-4 bg-surface-2 select-none', className)}
+      className={cn('flex items-center gap-3.5 px-4 py-2 text-sm text-ink-4 bg-surface-2 select-none', className)}
       {...rest}
     />
   );

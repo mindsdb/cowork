@@ -4,6 +4,7 @@
  * Each goes through computer-nav's tools as the call uses them, with their checks and confirms.
  * The executor (voice-executor.ts) sends here the kinds the helper doesn't run as commands.
  */
+import { createHash } from 'node:crypto';
 import type { RuntimeAction } from './voice-runtime';
 
 type Answer = Record<string, unknown>;
@@ -12,6 +13,8 @@ export interface MainKindNav {
   bringToFront: (name: string, opts?: { words?: string }) => Promise<Answer>;
   goToWindow: (name: string, words: string, opts?: { raise?: boolean }) => Promise<Answer>;
   windowStep: (name: string, words: string, step: { op: string; x?: number; y?: number; width?: number; height?: number; side?: string }) => Promise<Answer>;
+  /** A window carried to desktop N by its title bar (Mac). */
+  carryWindow: (name: string, words: string, to: number) => Promise<Answer>;
   menuPath: (name: string, path: string[]) => Promise<Answer>;
   tabTo: (app: string, title: string) => Promise<Answer>;
   tabs: (app: string, op: string, window?: number, tab?: number) => Promise<Answer>;
@@ -22,6 +25,11 @@ export interface MainKindNav {
   observe: (app?: string, window?: boolean, quiet?: boolean, fresh?: boolean, text?: boolean) => Promise<Answer>;
   screen: () => Promise<Answer>;
   look: (input: { app?: string }) => Promise<Answer>;
+  /** The system's own steps (voice-system.ts): the volume, a screenshot; absent where main can't run them. */
+  system?: {
+    volume: (ask: { step?: 'up' | 'down'; level?: number; mute?: boolean }) => Promise<{ ok: true; system: { volume: number; muted: boolean } } | { ok: false; error: string }>;
+    screenshot: () => Promise<{ ok: true; system: { saved: string; folder: string } } | { ok: false; error: string }>;
+  };
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -74,9 +82,9 @@ function readOf(a: Answer, pick: { n?: number; label?: string } | null, list = f
 
 /** The kinds main runs (mainKind below), for the executor's capabilities. Kept in step by a test. */
 export const MAIN_KINDS = [
-  'window.move', 'window.resize', 'window.tile', 'window.maximize', 'window.minimize', 'window.restore', 'window.close', 'app.front', 'window.focus',
+  'window.move', 'window.resize', 'window.tile', 'window.maximize', 'window.minimize', 'window.restore', 'window.close', 'window.to_desktop', 'app.front', 'window.focus',
   'menu.click', 'tab.switch', 'tab.list', 'element.select', 'desktop.switch', 'desktop.list', 'desktop.scan', 'desktop.back', 'clip.read', 'clip.copy',
-  'clip.paste', 'read.window', 'read.element', 'read.elements', 'see.screenshot',
+  'clip.paste', 'read.window', 'read.element', 'read.elements', 'see.screenshot', 'system.volume', 'system.screenshot',
 ] as const;
 
 const WINDOW_OPS: Record<string, string> = {
@@ -84,11 +92,17 @@ const WINDOW_OPS: Record<string, string> = {
   'window.restore': 'restore', 'window.close': 'close',
 };
 
+/** A clipboard text's length and a short digest: enough to tell a copy changed it, nothing of what it says. */
+export function clipSig(text: string): { chars: number; sig: string } {
+  return { chars: text.length, sig: createHash('sha256').update(text).digest('hex').slice(0, 16) };
+}
+
 /** The nav call for a kind main runs; null when main doesn't run it either. */
-export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string }> | null {
+export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string; clip?: { chars: number; sig: string }; system?: Record<string, unknown> }> | null {
   const a = action.args ?? {};
   const t = action.target ?? {};
-  const app = str(t.app) || str(a.app);
+  // An app brought up may come named in args.name (step mode's place: the owner's 17:18 call brought up "").
+  const app = str(t.app) || str(a.app) || (action.kind === 'app.front' ? str(a.name) : '');
   const words = str(t.window_title) || str(a.words);
   const n = num(t.element_id);
   if (WINDOW_OPS[action.kind]) {
@@ -98,6 +112,7 @@ export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?
   switch (action.kind) {
     case 'app.front': return nav.bringToFront(app, { words }).then(ok);
     case 'window.focus': return nav.goToWindow(app, words || app, { raise: true }).then(ok);
+    case 'window.to_desktop': return num(a.n) !== undefined ? nav.carryWindow(app, words, num(a.n) as number).then(ok) : null;
     case 'menu.click': return nav.menuPath(app, Array.isArray(a.path) ? a.path.map(String) : []).then(ok);
     case 'tab.switch': return nav.tabTo(app, str(a.title)).then(ok);
     case 'tab.list': return nav.tabs(app, 'list').then(ok);
@@ -106,7 +121,9 @@ export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?
     case 'desktop.list': return nav.screen().then(ok);
     case 'desktop.scan': return nav.desktop({ scan: true }).then(ok);
     case 'desktop.back': return nav.focusBack({ take: true }).then(ok);
-    case 'clip.read': return nav.clipboard({ op: 'read' }).then(ok);
+    // What a step needs from a clipboard read is whether it changed and how long it is: its length and a digest, never
+    // its text (the step path never says, logs or keeps what the clipboard holds).
+    case 'clip.read': return nav.clipboard({ op: 'read' }).then((r) => (typeof (r as { text?: unknown }).text === 'string' ? { ok: true, clip: clipSig((r as { text: string }).text) } : ok(r)));
     case 'clip.copy': return nav.clipboard({ op: 'copy', ...(n !== undefined ? { n } : {}) }).then(ok);
     case 'clip.paste': return nav.clipboard({ op: 'paste', ...(n !== undefined ? { n } : {}) }).then(ok);
     // Reads read now (fresh, with the windows' text) and give back what they found, so the planner and the
@@ -120,6 +137,11 @@ export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?
       const image = (r as { image?: unknown })?.image;
       return done.ok && typeof image === 'string' && image.length <= MAX_IMAGE_CHARS ? { ...done, image } : done;
     });
+    // The volume and a screenshot, each said from what was read back after it (the level, the file saved).
+    case 'system.volume': return nav.system ? nav.system.volume({
+      ...(a.step === 'up' || a.step === 'down' ? { step: a.step } : {}), ...(num(a.level) !== undefined ? { level: num(a.level) } : {}), ...(typeof a.mute === 'boolean' ? { mute: a.mute } : {}),
+    }) : null;
+    case 'system.screenshot': return nav.system ? nav.system.screenshot() : null;
     default: return null;
   }
 }

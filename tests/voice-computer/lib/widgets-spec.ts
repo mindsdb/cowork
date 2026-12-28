@@ -24,18 +24,32 @@ export class FakeWindow {
   focusable: boolean;
   destroyed = false;
   loaded: unknown = null;
+  loads = 0;
   level: string | null = null;
   static contents = 100;
-  webContents = { id: FakeWindow.contents++ };
+  sent: { channel: string; payload: unknown }[] = [];
+  webContents = { id: FakeWindow.contents++, send: (channel: string, payload: unknown) => { this.sent.push({ channel, payload }); } };
+  /** On screen (shown, and not hidden by the OS); `neverShows`: a window the OS never puts up. */
+  visible = false;
+  neverShows: boolean;
+  /** The next window made is one the OS never puts up. */
+  static nextNeverShows = false;
+  allSpaces: boolean | null = null;
   handlers: Record<string, (() => void)[]> = {};
   constructor(readonly options: Record<string, unknown>) {
+    this.neverShows = FakeWindow.nextNeverShows;
+    FakeWindow.nextNeverShows = false;
     this.focusable = options.focusable !== false;
     this.bounds = { x: Number(options.x), y: Number(options.y), width: Number(options.width), height: Number(options.height) };
   }
   getMediaSourceId() { return ''; }
   getBounds() { return { ...this.bounds }; }
   setBounds(b: { x: number; y: number; width: number; height: number }) { this.bounds = { ...b }; }
-  showInactive() { this.shownInactive = true; }
+  showInactive() { this.shownInactive = true; if (!this.neverShows) { this.visible = true; (this.handlers.show ?? []).forEach((f) => f()); } }
+  isVisible() { return this.visible && !this.destroyed; }
+  hide() { this.visible = false; this.hidden += 1; }
+  hidden = 0;
+  removeListener(e: string, f: () => void) { this.handlers[e] = (this.handlers[e] ?? []).filter((x) => x !== f); return this; }
   show() { this.shownActive = true; }
   setFocusable(v: boolean) { this.focusable = v; }
   focus() { if (this.focusable) this.focused = true; }
@@ -45,7 +59,9 @@ export class FakeWindow {
   on(e: string, f: () => void) { (this.handlers[e] ??= []).push(f); return this; }
   once(e: string, f: () => void) { return this.on(e, f); }
   setOpacity() {}
-  setVisibleOnAllWorkspaces() {}
+  title = '';
+  setTitle(t: string) { this.title = t; }
+  setVisibleOnAllWorkspaces(on: boolean) { this.allSpaces = on; }
   setAlwaysOnTop(on: boolean, level?: string) { this.level = on ? level ?? 'normal' : null; }
   ready() { (this.handlers['ready-to-show'] ?? []).forEach((f) => f()); }
 }
@@ -53,12 +69,13 @@ export class FakeWindow {
 export const DISPLAY = { x: 0, y: 25, width: 1512, height: 932 };
 
 /** A widget canvas over FakeWindows, with the windows it made. */
-export function fakeCanvas(typing: () => boolean = () => false): { canvas: VoiceWidgetCanvas; made: FakeWindow[] } {
+export function fakeCanvas(typing: () => boolean = () => false, timers: { setTimer?: (fn: () => void, ms: number) => unknown; clearTimer?: (h: unknown) => void; runInPage?: (win: BrowserWindow, script: string) => Promise<unknown[]> } = {}): { canvas: VoiceWidgetCanvas; made: FakeWindow[] } {
   const made: FakeWindow[] = [];
   const canvas = createWidgetCanvas({
+    ...timers,
     create: (o) => { const w = new FakeWindow(o as Record<string, unknown>); made.push(w); return w as unknown as BrowserWindow; },
     webPreferences: () => ({}),
-    load: (win, card) => { (win as unknown as FakeWindow).loaded = card; (win as unknown as FakeWindow).ready(); },
+    load: (win, card) => { const w = win as unknown as FakeWindow; w.loaded = card; w.loads += 1; w.ready(); },
     workArea: () => DISPLAY,
     now: () => 1797778800000,
     typing,

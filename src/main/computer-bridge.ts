@@ -211,13 +211,15 @@ export interface ComputerOps {
   /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
   windows(): Promise<Record<string, unknown>>;
   /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. v1.12: a desktop made ({op: "create"}) or one Cowork made removed ({op: "remove", space}). Voice only. */
-  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string } | { op: 'create' } | { op: 'remove'; space?: number; current?: boolean }): Promise<Record<string, unknown>>;
+  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string } | { op: 'carry'; id: number; title: string; to?: number; space?: number } | { op: 'create' } | { op: 'remove'; space?: number; current?: boolean }): Promise<Record<string, unknown>>;
   /** Where the person's attention is (contract v1.9): front window, focused element and selection, the element under the pointer, the clipboard's change count. A Mac's helper only. Voice only. */
   attention(): Promise<Record<string, unknown>>;
   /** A window moved, sized, tiled, minimized, restored, closed or raised by its number (contract v1.10). A Mac's helper only. Voice only. */
   windowStep(input: { op: string; id: number; title?: string; x?: number; y?: number; width?: number; height?: number; side?: string }): Promise<Record<string, unknown>>;
   /** The front app's menu item by its path, pressed (contract v1.10). A Mac's helper only. Voice only. */
   menu(input: { path: string[] }): Promise<Record<string, unknown>>;
+  /** computer-map.1's window read (contract v1.13): one app's window as Accessibility nodes, and its menu bar. Read-only; a Mac's helper only. Absent on an older helper. */
+  mapWindow?(input: { pid: number; level: 1 | 2; window_title?: string; root?: string[]; menu_depth?: number; menu_path?: string[]; max_nodes?: number; deadline_ms?: number; structure_only?: boolean; text_max?: number; terminal_tail?: boolean }): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }
@@ -228,6 +230,8 @@ const WINDOWS_TIMEOUT_MS = 3000;
 const DESKTOP_TIMEOUT_MS = 12_000;
 // An attention read is a few Accessibility reads, each timed out at 0.1 s.
 const ATTENTION_TIMEOUT_MS = 1500;
+// A window's map read: the helper's own budget (at most 4 s, 1.2 s by default) and a first read's settle for web content.
+const MAP_WINDOW_TIMEOUT_MS = 8000;
 // A window step or a menu press: a few Accessibility calls.
 const WINDOW_STEP_TIMEOUT_MS = 3000;
 
@@ -240,6 +244,7 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
     attention: () => deps.helperRequest('attention', {}, ATTENTION_TIMEOUT_MS),
     windowStep: (input) => deps.helperRequest('window', { ...input }, WINDOW_STEP_TIMEOUT_MS),
     menu: (input) => deps.helperRequest('menu', { path: input.path }, WINDOW_STEP_TIMEOUT_MS),
+    mapWindow: (input) => deps.helperRequest('map_window', { ...input }, MAP_WINDOW_TIMEOUT_MS),
     geometry: ring,
     async healthz() {
       const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);

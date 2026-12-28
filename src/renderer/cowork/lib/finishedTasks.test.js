@@ -7,6 +7,7 @@ import {
   finishedSummary,
   forgetContinueCard,
   pickFinishedTasks,
+  sidebarFinishedMarks,
   touchedAtTurnEnd,
 } from './finishedTasks';
 
@@ -53,6 +54,13 @@ describe('pickFinishedTasks', () => {
   it(`lists a task up to ${FINISHED_MAX_AGE_DAYS} days old, and nothing older`, () => {
     const tasks = [task('recent', daysAgo(FINISHED_MAX_AGE_DAYS - 1)), task('stale', daysAgo(FINISHED_MAX_AGE_DAYS + 1))];
     expect(ids(pickFinishedTasks(tasks, { now: NOW }))).toEqual(['recent']);
+  });
+
+  it('keeps old unseen sidebar tasks while Home still applies its age limit', () => {
+    const tasks = [task('old', daysAgo(30)), task('seen', daysAgo(31))];
+    const options = { now: NOW, isUnseen: (t) => t.id !== 'seen' };
+    expect(pickFinishedTasks(tasks, options)).toEqual([]);
+    expect(ids(pickFinishedTasks(tasks, { ...options, maxAgeDays: Infinity }))).toEqual(['old']);
   });
 
   /* ENG-5106: the Continue card hid a task only while it ran, for an hour
@@ -195,6 +203,22 @@ describe('finishedSummary', () => {
     expect(finishedSummary(loaded([user('Build')])).state).toBe(FINISHED_STATE.FAILED);
     // A later message with no answer is a turn that did not finish, not the earlier result.
     expect(finishedSummary(loaded([user('a'), answer('done'), user('now more')])).state).toBe(FINISHED_STATE.FAILED);
+  });
+});
+
+describe('sidebarFinishedMarks', () => {
+  it('marks failed turns as failed, others as finished, and skips stopped ones', () => {
+    const marks = sidebarFinishedMarks([
+      task('ok', daysAgo(1), { messages: [user('hi'), answer('hello')] }),
+      task('bad', daysAgo(1), { messages: [user('Build'), answer('Working'), { role: 'error', content: 'dropped' }] }),
+      task('stop', daysAgo(1), { messages: [user('Build'), answer('Halfway', { incompleteReason: 'user_stopped' })] }),
+      task('cold', daysAgo(1), { messagesStatus: 'idle' }),
+    ]);
+    expect([...marks]).toEqual([['ok', 'finished'], ['bad', 'failed'], ['cold', 'unseen']]);
+  });
+
+  it('is empty without tasks', () => {
+    expect(sidebarFinishedMarks(undefined).size).toBe(0);
   });
 });
 

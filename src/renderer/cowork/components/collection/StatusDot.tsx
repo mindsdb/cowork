@@ -10,7 +10,7 @@ import { cn } from '../../lib/cn';
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';
 
-const label = cva('inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs', {
+const label = cva('inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-13', {
   variants: {
     tone: { success: 'text-ink-3', warning: 'text-warning', danger: 'text-danger', accent: 'text-ink-3', muted: 'text-ink-3' },
   },

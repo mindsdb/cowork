@@ -20,7 +20,7 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
   const { t } = useTranslation('docs');
   const { layout, toggle, modalProps } = useViewerModal(true);
   const { isNarrow, isMobile } = useBreakpoint();
-  const shownTab = useRef(null);
+  const shownTab = useRef(/** @type {string | null} */ (null));
   const onViewChange = useCallback((view) => { shownTab.current = view.tab; }, []);
   const openChat = useOriginChatAction({
     artifact,
@@ -30,7 +30,7 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
       onClose?.();
       then();
     },
-    dockTab: isNarrow ? undefined : () => shownTab.current,
+    dock: isNarrow ? undefined : () => ({ tabId: shownTab.current }),
   });
   const chats = useContext(OriginChatContext);
   const openAskChat = chats ? (id) => {

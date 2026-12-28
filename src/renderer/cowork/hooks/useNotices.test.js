@@ -161,7 +161,7 @@ describe('useNotices', () => {
     expect(shown[0].options.body).toContain('Weekly digest');
     expect(result.current.unreadCount).toBe(1);
     act(() => shown[0].onclick());
-    expect(onOpen).toHaveBeenCalledWith(fresh);
+    expect(onOpen).toHaveBeenCalledWith(fresh, undefined);
     // Opened from its notification, it is read: the bell stops counting it.
     expect(api.markNoticeRead).toHaveBeenCalledWith('n1');
     expect(result.current.unreadCount).toBe(0);
@@ -223,7 +223,7 @@ describe('useNotices', () => {
       id: 'notice-n1', type: 'success', title: 'Scheduled task “Weekly digest” finished a run.',
     });
     act(() => shownToast.actionProps.onClick());
-    expect(onOpen).toHaveBeenCalledWith(fresh);
+    expect(onOpen).toHaveBeenCalledWith(fresh, undefined);
     expect(api.markNoticeRead).toHaveBeenCalledWith('n1');
     expect(closeToast).toHaveBeenCalledWith('notice-n1');
     expect(shown).toHaveLength(0);
@@ -259,12 +259,29 @@ describe('useNotices', () => {
     expect(result.current.unreadCount).toBe(2);
     act(() => result.current.openNotice(result.current.notices[0]));
     expect(api.markNoticeRead).toHaveBeenCalledWith('a');
-    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), undefined);
     expect(result.current.unreadCount).toBe(1);
     expect(result.current.notices[0].readAt).toBeTruthy();
     act(() => result.current.markAllRead());
     expect(api.markAllNoticesRead).toHaveBeenCalledTimes(1);
     expect(result.current.unreadCount).toBe(0);
     expect(result.current.notices.every((n) => n.readAt)).toBe(true);
+  });
+
+  it('marks a folded row’s repeats read with the notice it opens, and passes the view on', async () => {
+    const api = fakeApi([
+      notice({ id: 'a', createdAt: ago(60 * 60_000) }),
+      notice({ id: 'b', createdAt: ago(61 * 60_000) }),
+      notice({ id: 'c', createdAt: ago(62 * 60_000) }),
+    ]);
+    const onOpen = vi.fn();
+    const { result } = renderHook(() => useNotices({ api, onOpen }));
+    await act(async () => { await result.current.showList(); });
+    const [a, b] = result.current.notices;
+    act(() => result.current.openNotice(a, [a, b], { view: 'schedule' }));
+    expect(api.markNoticeRead.mock.calls.map(([id]) => id)).toEqual(['a', 'b']);
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), { view: 'schedule' });
+    expect(result.current.unreadCount).toBe(1);
+    expect(result.current.notices.map((n) => !!n.readAt)).toEqual([true, true, false]);
   });
 });

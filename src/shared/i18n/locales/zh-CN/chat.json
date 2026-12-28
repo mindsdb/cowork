@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "通知",
-    "question": "问题"
+    "question": "问题",
+    "answered": "已回答",
+    "declined": "已拒绝",
+    "noLongerActive": "已失效",
+    "connection": "连接"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "点击重新打开表单",
-      "fillOutForm": "请在侧边面板中填写表单",
+      "fillOutForm": "请填写表单以完成连接",
       "cancel": "取消",
       "disconnect": "断开连接"
     },
@@ -85,7 +89,9 @@
       "openLinkTooltip": "在新标签页中打开产物的链接",
       "updatedSeeBelow": "已更新。最新版本见下方。",
       "previewThisVersion": "预览此版本",
-      "hideVersionPreview": "隐藏此版本"
+      "hideVersionPreview": "隐藏此版本",
+      "showing": "正在显示",
+      "kindOpen": "{kind} · 已在对话旁打开"
     },
     "kinds": {
       "provider": "提供商",
@@ -97,7 +103,8 @@
       "attachment": "附件",
       "conversation": "对话",
       "agent": "智能体",
-      "server": "服务器"
+      "server": "服务器",
+      "error": "错误"
     },
     "cards": {
       "taskStopped": "任务已停止",
@@ -210,8 +217,6 @@
       "title": "{who} 出现临时问题"
     },
     "header": {
-      "expandPanel": "展开面板",
-      "collapsePanel": "收起面板",
       "apps": "应用",
       "connectAppsAndData": "连接应用和数据",
       "projects": "项目",
@@ -259,7 +264,8 @@
       "stalledTitle": "响应已停滞",
       "stalledBody": "{product} 已收不到智能体的消息。回答可能仍在进行中，请等待其完成后再发送。",
       "serverBusyTitle": "服务器繁忙",
-      "coworkUnavailableTitle": "服务器没有响应"
+      "coworkUnavailableTitle": "服务器没有响应",
+      "genericTitle": "出了点问题"
     },
     "addon": {
       "sending": "正在发送…",
@@ -358,7 +364,6 @@
       "browserOff": "为此任务关闭浏览器",
       "browserOn": "为此任务开启浏览器",
       "connectors": "连接器",
-      "connectorsHint": "关闭某个连接器后，从你在此对话中的下一条消息起生效。",
       "noConnectors": "尚无连接器。请在 {link} 中添加。",
       "connectAppsAndData": "连接应用和数据",
       "enableConnector": "在此对话中启用 {name}",
@@ -461,7 +466,10 @@
     "cellTimedOutTitle": "此单元格已停止：超时或无响应。下一个单元格应更小，或将工作拆分到多个单元格中。",
     "cellTimedOut": "已超时",
     "cellErrorTitle": "此单元格以错误结束。",
-    "artifactBadge": "产物"
+    "artifactBadge": "产物",
+    "skillBadge": "技能",
+    "stepFailed": "失败",
+    "stepRecovered": "以错误结束"
   },
   "phaseProgress": {
     "thinking": {
@@ -499,14 +507,17 @@
     "duration": "时长：",
     "arguments": "参数",
     "code": "代码",
-    "args": "参数",
     "packages": "包：",
     "output": "输出",
     "stderr": "Stderr",
-    "hideArgs": "隐藏参数",
-    "showArgs": "显示参数",
-    "hideCode": "隐藏代码",
-    "showCode": "显示代码"
+    "showMore": "显示更多",
+    "showLess": "收起",
+    "copyCode": "复制代码",
+    "copyArguments": "复制参数",
+    "copyOutput": "复制输出",
+    "copyStderr": "复制 Stderr",
+    "copied": "已复制",
+    "copyFailed": "无法复制"
   },
   "figure": {
     "kinds": {
@@ -552,11 +563,9 @@
       "askRetry": "让智能体重试",
       "dismiss": "关闭",
       "preparing": "正在准备表单…",
-      "specDidNotParse": "表单规范无法解析。",
-      "useSidePanel": "请在侧边面板中让智能体重试。",
-      "openInSidePanel": "在侧边面板中打开",
-      "form": "表单",
-      "fillItOut": " — 请在侧边面板中填写 →"
+      "askToResend": "请让智能体重新发送表单。",
+      "open": "打开表单",
+      "enterDetails": "请在表单中输入连接信息。"
     },
     "chart": {
       "invalidSpec": "图表规范无效",
@@ -808,7 +817,6 @@
     "webPaneNote": "此窗格显示的内容以及你在此输入的内容（包括密码），在往返网站时都会经过 Cloudflare 和 MindsDB 的浏览器服务。{agent} 读取的页面内容和截图会发送给为你这一轮提供服务的模型提供商。",
     "unexpectedAddress": "浏览器返回了意外的地址。",
     "couldNotOpen": "无法打开浏览器。",
-    "hint": "你和 {agent} 共用此浏览器。在其中点击即可接管。",
     "reload": "重新加载浏览器视图",
     "tryAgain": "重试",
     "slowTitle": "浏览器启动时间比平常长",
@@ -1034,7 +1042,8 @@
     "sent": "举报已收到。",
     "failed": "无法提交举报，请重试。",
     "rateLimited": "已达到每日举报上限。请稍后重试。",
-    "retryAt": "已达到每日举报上限。请在 {when, date, short} {when, time, short} 后重试。"
+    "retryAt": "已达到每日举报上限。请在 {when, date, short} {when, time, short} 后重试。",
+    "confirmTitle": "要举报此内容吗？"
   },
   "voiceFeed": {
     "title": "语音活动",

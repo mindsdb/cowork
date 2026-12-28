@@ -107,7 +107,7 @@ describe.each(SURFACES.map(({ name, file }) => [name, file]))('%s', (_name, rel)
 const DELETE_SURFACES = [
   ['artifacts panel', 'cowork/views/ArtifactsView.jsx'],
   ['rail working-folder list', 'cowork/components/rail/WorkingFolderLive.jsx'],
-  ['artifact viewer', 'cowork/components/artifact/ArtifactViewer.jsx'],
+  ['artifact pane', 'cowork/components/artifact/ArtifactPane.jsx'],
   ['doc pane', 'cowork/components/doc/DocPane.jsx'],
 ];
 
@@ -142,7 +142,7 @@ describe.each(DELETE_SURFACES)('%s deletion', (_name, rel) => {
 const AUTHORSHIP_SURFACES = [
   ['artifacts panel (grid + list)', 'cowork/views/ArtifactsView.jsx'],
   ['rail working-folder list', 'cowork/components/rail/WorkingFolderLive.jsx'],
-  ['artifact viewer', 'cowork/components/artifact/ArtifactViewer.jsx'],
+  ['artifact pane', 'cowork/components/artifact/ArtifactPane.jsx'],
 ];
 
 describe.each(AUTHORSHIP_SURFACES)('%s authorship marker', (_name, rel) => {

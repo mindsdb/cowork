@@ -127,14 +127,14 @@ export default function DataStoreFailurePanel({
     <section
       aria-labelledby={`${id}-heading`}
       data-testid="data-store-failure-panel"
-      className="flex min-w-0 flex-col gap-3 text-left text-[13px] leading-[1.5] text-ink-2"
+      className="flex min-w-0 flex-col gap-3 text-left text-13 leading-normal text-ink-2"
     >
       <div id={`${id}-heading`} className="section-label">{t('dataStore.heading')}</div>
 
       <div className="min-w-0">
         <div className="text-ink-3">{t('dataStore.file')}</div>
         {storePath ? (
-          <code className="block select-text break-all font-[family-name:var(--font-mono)] text-[12px] text-ink">{storePath}</code>
+          <code className="block select-text break-all font-[family-name:var(--font-mono)] text-sm text-ink">{storePath}</code>
         ) : (
           <div className="break-words text-ink">{t('dataStore.fileUnknown')}</div>
         )}
@@ -169,7 +169,7 @@ export default function DataStoreFailurePanel({
         <Alert variant="danger" className="break-words">
           <div>{error.message}</div>
           {error.detail && (
-            <div className="mt-1 break-words font-[family-name:var(--font-mono)] text-[12px] text-ink-3">{error.detail}</div>
+            <div className="mt-1 break-words font-[family-name:var(--font-mono)] text-sm text-ink-3">{error.detail}</div>
           )}
         </Alert>
       )}

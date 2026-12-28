@@ -9,7 +9,6 @@
     "ariaLabel": "変更を確認",
     "closeAriaLabel": "レビューパネルを閉じる",
     "resizeAriaLabel": "レビューパネルのサイズを変更",
-    "eyebrow": "タスクの出力",
     "title": "変更を確認",
     "tabsAriaLabel": "レビューのセクション",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "エージェントの作業中、ファイルの変更がここに表示されます。"
     },
     "deliver": {
-      "heading": "このタスクを反映",
       "project": "プロジェクト",
       "branch": "ブランチ",
       "openOriginalFolder": "元のフォルダを開く",
@@ -61,7 +59,6 @@
       "title": "ローカルに適用",
       "tooltip": "確認済みの変更を元のフォルダにコピーします",
       "applied": "適用済み",
-      "appliedNotice": "確認済みの変更をソースフォルダに適用しました。",
       "nothingToApply": "このタスクは選択したフォルダで直接作業しているため、適用する変更はありません。"
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "タスクのファイル",
     "closeAriaLabel": "ファイルパネルを閉じる",
     "resizeAriaLabel": "ファイルパネルのサイズを変更",
-    "eyebrow": "タスクのコンテキスト",
     "title": "ファイル",
     "folderMenuAriaLabel": "プロジェクトフォルダ",
     "resourceAriaLabel": "リソース：{name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "ライブプレビュー",
     "closeAriaLabel": "プレビューを閉じる",
-    "eyebrow": "プロジェクトのアクション",
     "title": "プレビュー",
     "reloadAriaLabel": "プレビューを再読み込み",
     "openInBrowserAriaLabel": "ブラウザでプレビューを開く",
@@ -521,15 +516,13 @@
     "network": {
       "title": "ネットワークアクセス",
       "includedWithFullAccess": "フルアクセスに含まれます。",
-      "description": "コマンドから外部サービスへのアクセスを許可します。"
+      "description": "確認なしで、コマンドがあらゆるウェブサイトにアクセスすることを許可します。"
     },
     "webSearch": {
-      "title": "ウェブ検索",
-      "description": "必要に応じて、コーディングエージェントがウェブを検索できるようにします。"
+      "title": "ウェブ検索"
     },
     "folders": {
       "title": "追加のフォルダ",
-      "description": "このタスクで、関連するローカルフォルダもまとめて扱えるようにします。",
       "add": "フォルダを追加",
       "removeAriaLabel": "追加のフォルダ {path} を削除"
     },
@@ -672,7 +665,6 @@
       "edit": "編集",
       "delete": "削除",
       "projectCount": "{count, plural, other {#個のプロジェクト}}",
-      "available": "利用可能",
       "disabled": "無効",
       "sourceFilter": "ソース",
       "itemCount": "{count, plural, other {#個の項目}}",
@@ -680,9 +672,7 @@
       "sourceDetails": "ソースの詳細",
       "sourceUnavailable": "ソースを利用できません。開いて詳細を確認してください。",
       "noItemsMatch": "この検索に一致する項目はありません。",
-      "noSharedItems": "共有されている項目はありません。",
-      "personalDescription": "コードモードで使える個人スキル",
-      "builtInDescription": "MindsHubが管理するエンジニアリングスキル"
+      "noSharedItems": "共有されている項目はありません。"
     },
     "errors": {
       "updateProjects": "プロジェクトのスキルを更新できませんでした。",
@@ -772,11 +762,6 @@
       "included": "{count}個を含む",
       "none": "利用できるコードスキルがありません"
     },
-    "footer": {
-      "selected": "このプロジェクトで{count}個を選択中",
-      "maintained": "{count, plural, other {管理対象のスキル#個が自動的に含まれます}}",
-      "default": "すべてのタスクに渡すガイダンスを選択してください"
-    },
     "loadingEngineering": "エンジニアリングスキルを読み込み中…",
     "search": "コードスキルを検索",
     "loading": "スキルを読み込み中…",
@@ -789,10 +774,6 @@
     "title": "コネクタ",
     "subtitle": "開発ツールを一度接続すれば、どのコードプロジェクトにも追加できます。",
     "ariaLabel": "コードのコネクタ",
-    "providers": {
-      "github": "Issueから作業を開始し、ドラフトのプルリクエストを作成して、レビューやチェックを追跡します。",
-      "linear": "LinearのIssueから作業を開始し、進捗をIssueに投稿します。"
-    },
     "usage": {
       "none": "どのプロジェクトでも使用されていません",
       "used": "{count, plural, other {#個のプロジェクトで使用中}}"
@@ -815,8 +796,7 @@
       "reconnect": "{count, plural, other {#個のアカウント · 再接続が必要}}",
       "connectedCount": "{count}個を接続済み",
       "notConnected": "未接続",
-      "reconnectNeeded": "再接続が必要",
-      "connected": "接続済み"
+      "reconnectNeeded": "再接続が必要"
     },
     "connecting": "接続中…",
     "addAccount": "アカウントを追加",
@@ -867,9 +847,6 @@
     "sort": "並べ替え",
     "priority": "優先度",
     "lastUpdated": "最終更新",
-    "searchPlaceholder": "タスクを検索",
-    "searchAriaLabel": "コーディングタスクを検索",
-    "noMatch": "検索に一致するコーディングタスクはありません。",
     "empty": "コーディングタスクを開始すると、その会話と変更内容がここに保存されます。",
     "pinned": "ピン留め",
     "archived": "アーカイブ済み"
@@ -895,7 +872,6 @@
       "status": "ステータス"
     },
     "allTasks": "すべてのタスク",
-    "projectSubtitle": "このプロジェクトのコーディングタスクです。",
     "projectActions": "{name}の操作",
     "newTask": "新しいタスク",
     "search": "タスクを検索",
@@ -967,6 +943,15 @@
       "needsYou": "{count, plural, other {#件のタスクが対応を待っています →}}",
       "on": "通知オン",
       "off": "不在時に通知"
+    },
+    "bell": {
+      "needsYou": "{count, plural, other {#件のタスクが対応を待っています}}",
+      "triggerNeedsYou": "コード: {count, plural, other {#件のタスクが対応を待っています}}",
+      "menuLabel": "コードの対応待ち",
+      "trigger": "コードの通知",
+      "none": "対応待ちのコードのタスクはありません",
+      "untitled": "無題のタスク",
+      "onHint": "オン"
     }
   },
   "catalog": {
@@ -1118,7 +1103,6 @@
     "branchExists": "そのブランチはすでに存在します。新しいタスクブランチ名を指定してください。",
     "remoteCheckFailed": "リモートブランチを確認できませんでした。",
     "retryApply": "{message}もう一度適用して再試行してください。",
-    "newTask": "新しいタスク",
     "title": "リポジトリとフォルダ",
     "remoteNotice": "タスクブランチの設定やローカルの変更を含めるには、このコンピュータを選択してください。リソースの選択はどのコンピュータでも行えます。",
     "branchLabel": "このタスク用の新しいブランチ",
@@ -1142,7 +1126,6 @@
     "refresh": "更新",
     "localChanges": "ローカルの変更",
     "committedTitle": "コミット済みのコードから開始",
-    "committedHint": "ローカルの変更はこのコンピュータに残します。",
     "includeTitle": "ローカルの変更を含める",
     "includeHint": "変更をこのタスクにコピーします。元の変更はそのまま残ります。",
     "count": "{repositories, plural, other {#個のリポジトリ}} · {folders, plural, other {#個のフォルダ}}",
@@ -1150,9 +1133,6 @@
     "apply": "タスクに適用"
   },
   "workItemPicker": {
-    "justNow": "たった今",
-    "hours": "{count}時間",
-    "days": "{count}日",
     "ariaLabel": "既存の作業から開始",
     "title": "作業から開始",
     "searchSubtitle": "Issueとプルリクエストを検索",
@@ -1194,7 +1174,10 @@
       "tool": "{count, plural, other {#個のツールを使用}}",
       "plan": "プランを更新",
       "compact": "コンテキストを圧縮",
-      "retry": "{count, plural, other {#回再試行}}"
+      "retry": "{count, plural, other {#回再試行}}",
+      "error": "{count, plural, other {エラーが#件発生}}",
+      "web": "{count, plural, other {ウェブを#回検索}}",
+      "denied": "{count, plural, other {#件の操作を拒否}}"
     },
     "askedForApproval": "承認をリクエスト",
     "thoughtItThrough": "検討しました",
@@ -1215,7 +1198,9 @@
       "listing": "ファイルを一覧表示中",
       "running": "{command}を実行中",
       "reconnecting": "再接続中…",
-      "thinking": "考え中…"
+      "thinking": "考え中…",
+      "searchingWebFor": "ウェブで「{query}」を検索中",
+      "searchingWeb": "ウェブを検索中"
     },
     "step": {
       "edited": "編集",
@@ -1239,7 +1224,17 @@
       "filesWord": "ファイル",
       "ran": "実行",
       "created": "作成",
-      "deleted": "削除"
+      "deleted": "削除",
+      "somethingWentWrong": "問題が発生しました",
+      "searchedWebFor": "ウェブを検索",
+      "searchedWeb": "ウェブを検索",
+      "searchedPageFor": "{page}内を検索",
+      "searchedThePageFor": "ページ内を検索",
+      "opened": "開いたページ",
+      "aPage": "ページ",
+      "denied": "拒否",
+      "deniedChange": "変更を拒否",
+      "failedChange": "変更に失敗"
     }
   },
   "presentation": {
@@ -1260,12 +1255,6 @@
       "reviewPlan": "プランを確認",
       "planning": "計画中"
     },
-    "relative": {
-      "now": "たった今",
-      "minutes": "{count}分",
-      "hours": "{count}時間",
-      "days": "{count}日"
-    },
     "replaces": "{skills}を置き換え"
   },
   "reasoning": {
@@ -1285,7 +1274,6 @@
     "defaultEffort": "デフォルトの推論レベル"
   },
   "timeline": {
-    "failed": "失敗",
     "exitCode": "終了コード {code}",
     "failedCount": "{count, plural, other {#件失敗}}",
     "workedFor": "{duration}作業しました",
@@ -1303,7 +1291,6 @@
       "preparing": "エージェントがプランを準備しています…"
     },
     "childWork": {
-      "ariaLabel": "Codexの並列作業",
       "label": "並列作業",
       "worker": "Codexワーカー",
       "working": "作業中",
@@ -1390,16 +1377,16 @@
     "queued": "{count, plural, =0 {キュー済み} other {キュー済み · #個のファイル}}",
     "steerAriaLabel": "キューの指示{position}で方向を修正",
     "steer": "方向修正",
+    "sendAriaLabel": "キューの最初の指示を送信",
+    "send": "送信",
     "removeAriaLabel": "キューの指示{position}を削除"
   },
   "mentionMenu": {
-    "ariaLabel": "タスクのファイル",
-    "label": "このタスクのファイルとフォルダ"
+    "ariaLabel": "タスクのファイル"
   },
   "composerAddMenu": {
     "ariaLabel": "追加",
     "triggerAriaLabel": "プロンプトに追加",
-    "heading": "追加",
     "planMode": "プランモード",
     "planUnavailable": "現在のターンが終わると利用できます",
     "files": "ファイルとフォルダ",
@@ -1529,10 +1516,7 @@
     "openIsolatedCopy": "分離コピーを開く",
     "forkTask": "タスクをフォーク",
     "taskSettings": "タスクの設定",
-    "detailsMenuAriaLabel": "作業コピーとタスクの詳細",
-    "showDetailsAriaLabel": "{label}のタスクの詳細を表示",
     "details": {
-      "title": "タスクの構成",
       "files": "ファイル",
       "branch": "ブランチ",
       "computer": "コンピュータ",
@@ -1554,8 +1538,11 @@
     "files": "ファイル",
     "terminal": "ターミナル",
     "reviewChanges": "変更をレビュー",
-    "review": "レビュー",
     "taskActionsAriaLabel": "コーディングタスクの操作",
+    "allTasksIn": "{name} のすべてのタスク",
+    "allTasks": "すべてのタスク",
+    "detailsMenuShortAriaLabel": "タスクの詳細",
+    "showDetailsShortAriaLabel": "タスクの詳細を表示",
     "localFolder": "{count, plural, =1 {ローカル · あなたのフォルダ} other {ローカル · あなたのフォルダ（#個）}}",
     "openYourFolder": "フォルダを開く"
   },
@@ -1637,11 +1624,20 @@
       "elevated": {
         "label": "管理者権限",
         "question": "管理者権限での操作を承認しますか？"
+      },
+      "site": {
+        "label": "ウェブサイト",
+        "question": "このサイトに接続しますか？"
       }
     },
     "deny": "拒否",
     "alwaysAllow": "常に許可",
     "alwaysAllowTooltip": "今回を許可し、このタスクの間は下に示すコマンドも許可します",
+    "site": {
+      "allowForTask": "このタスクで許可",
+      "allowForTaskTooltip": "このタスクの残りの間、このサイトを許可します",
+      "note": "コマンドは、読み取れるファイルを含むデータをこのサイトに送信できます。「1回だけ許可」はこのターンが終わるまで有効です。"
+    },
     "label": "承認が必要です",
     "kind": "承認",
     "allowOnce": "1回だけ許可",
@@ -1660,6 +1656,7 @@
         "delete": "削除"
       },
       "writeRoot": "Codex は、タスクの残りの間、このフォルダー内のどこにでも書き込むことも求めています:",
+      "command": "このコマンドは次のアクセス権を要求しています:",
       "paths": "許可すると、このターンの間、エージェントに次のアクセスを与えます:",
       "access": {
         "read": "読み取り",
@@ -1703,10 +1700,19 @@
       "inPlaceUnsupportedPlatform": "元のフォルダでの作業は、このプラットフォームではまだ利用できません。ワークツリーを選択してください。",
       "inPlaceOtherComputer": "別のコンピュータ上のタスクは、分離されたワークツリーで実行されます。ワークツリーを選択してください。",
       "sharedRepository": "2つのプロジェクトフォルダが同じリポジトリにあるため、両方をフォルダ内で直接作業させることはできません。ワークツリーを選択してください。",
-      "gitUnavailable": "Windowsでコードタスクを実行するにはGitが必要です。Git for Windowsをインストールしてから再確認してください。インストール先を変更した場合は、GitをPATHに追加してアプリを再起動してください。"
+      "gitUnavailable": "Windowsでコードタスクを実行するにはGitが必要です。Git for Windowsをインストールしてから再確認してください。インストール先を変更した場合は、GitをPATHに追加してアプリを再起動してください。",
+      "windowsSandboxSetup": "Windows でサンドボックスを設定するには、管理者の承認が 1 回必要です。"
     },
+    "setupLocal": "ローカルを設定",
+    "setupNotice": "Git なしでこのフォルダーで作業します。Windows が管理者の承認を求める場合があります。",
+    "setupDetail": "各ターンでオフラインのサンドボックスが親フォルダーの属性に一時的にアクセスします。",
+    "setupRequired": "このフォルダーで作業するには、ローカルを設定してください。",
+    "setupFailed": "Windows サンドボックスの設定に失敗しました。Windows の確認画面を確認して再試行してください。",
+    "gitOptional": "Worktree には Git をインストールしてください。",
+    "sandboxOnly": "ローカルではサンドボックスを使用する権限レベルを選択してください。",
     "installGitWindows": "Git for Windowsをインストール",
     "checkAgain": "再確認",
-    "checkFailed": "Gitの確認ができませんでした。もう一度お試しください。"
+    "checkFailed": "Gitの確認ができませんでした。もう一度お試しください。",
+    "setupSandbox": "サンドボックスを設定"
   }
 }

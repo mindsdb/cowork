@@ -12,6 +12,14 @@ if (base && execFileSync('git', ['ls-tree', '--name-only', base, '--', filename]
   previous = JSON.parse(execFileSync('git', ['show', `${base}:${filename}`], { encoding: 'utf8' }));
 }
 
+// A JavaScript file converted to TypeScript keeps its allowance: the old path
+// must be gone, so the two can't both use it.
+function allowance(file) {
+  if (previous?.[file] || !/\.tsx?$/.test(file)) return previous?.[file];
+  const stem = file.replace(/\.tsx?$/, '');
+  return [`${stem}.jsx`, `${stem}.js`].filter((source) => !existsSync(source)).map((source) => previous?.[source]).find(Boolean);
+}
+
 const totals = new Map();
 let total = 0;
 for (const [file, rules] of Object.entries(current)) {
@@ -19,8 +27,9 @@ for (const [file, rules] of Object.entries(current)) {
     console.error(`${file} was deleted. Run npm run lint:prune.`);
     process.exitCode = 1;
   }
+  const allowed = allowance(file);
   for (const [rule, { count }] of Object.entries(rules)) {
-    const limit = previous?.[file]?.[rule]?.count ?? 0;
+    const limit = allowed?.[rule]?.count ?? 0;
     if (previous && count > limit) {
       console.error(`${file}: ${rule} suppressions increased from ${limit} to ${count}.`);
       process.exitCode = 1;

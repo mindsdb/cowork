@@ -8,8 +8,9 @@ import { formatShortcut } from './canvasOps';
 import { placeCaret } from './caret';
 import { editingHost, elementOf, leafOf, selectionSpan } from './crossEdit';
 
-/** What a leaf registers with: `register(el, handlersRef)` and `hasCaret(el)`; null outside a root. */
-export const EditRootContext = createContext(null);
+/** What a leaf registers with: `register(el, handlersRef)` and `hasCaret(el)`; null outside a root.
+ * @typedef {{ register: (el: HTMLElement, handlersRef: import('react').RefObject<object>) => () => void, hasCaret: (el: HTMLElement) => boolean }} EditRoot */
+export const EditRootContext = createContext(/** @type {EditRoot | null} */ (null));
 export const useEditRoot = () => useContext(EditRootContext);
 
 const EMPTY = {};
@@ -27,7 +28,7 @@ const CONTROLS = 'button, a[href], input, textarea, select, label, [role="button
  */
 export function useEditableRoot(rootRef, { enabled, onCross }) {
   const leaves = useRef(new Map());
-  const current = useRef(null);
+  const current = useRef(/** @type {HTMLElement | null} */ (null));
   const cross = useRef(onCross);
   useLayoutEffect(() => { cross.current = onCross; });
   const emit = (kind, range, text = '', files = []) => cross.current({ kind, text, range, files });

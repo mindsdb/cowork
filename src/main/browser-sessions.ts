@@ -54,6 +54,8 @@ const MAX_DOWNLOADS = 5;
 
 /* The agent's input steps: a popup may open while one of these runs. */
 const INPUT_STEPS: ReadonlySet<StepAction> = new Set<StepAction>(['click', 'press', 'type', 'drag', 'hover', 'scroll']);
+/* The steps after which the tab waits for the page to react (settleAfterStep). */
+const SETTLE_STEPS: ReadonlySet<StepAction> = new Set<StepAction>(['click', 'type', 'press', 'select']);
 
 /** A rectangle in the window's own coordinates (DIP). */
 export interface ViewBounds {
@@ -84,7 +86,11 @@ export interface TabView {
   canGoForward(): boolean;
   read(maxText: number): Promise<PageSnapshot>;
   act(request: StepRequest): Promise<void>;
-  screenshot(annotate: boolean, quality: number): Promise<Screenshot>;
+  /** Waits for the page to react to the step `act` just ran. Never throws;
+      abortInput ends it. */
+  settleAfterStep(): Promise<void>;
+  /** With `element`, a close-up of that element. */
+  screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
@@ -118,6 +124,8 @@ export interface TabHooks {
       agent or a page's sign-in prompt handed them: only then do downloads
       save without asking. */
   personHolds(): boolean;
+  /** Whether a person holds the browser, handed over or taken. */
+  humanHolds(): boolean;
   /** The task this tab belongs to. */
   sessionId(): string;
 }
@@ -320,6 +328,7 @@ export class BrowserSessions {
         this.emitState(session);
       },
       personHolds: () => personTookOver(session.control),
+      humanHolds: () => session.control.holder === 'human',
       sessionId: () => session.id,
     };
   }
@@ -439,6 +448,9 @@ export class BrowserSessions {
         session.stepRunning = false;
         session.lastAgentStepAt = this.now();
       }
+      /* After stepRunning is false: a popup the page opens during the wait
+         gets only the input window that follows the step. */
+      if (SETTLE_STEPS.has(request.step.action) && session.control.holder !== 'human') await tab.view.settleAfterStep();
       this.emitState(session);
       const current = this.active(session);
       const answer: ActionAnswer = { ok: true, url: current.view.url() };
@@ -454,9 +466,9 @@ export class BrowserSessions {
     });
   }
 
-  screenshot(id: string, annotate: boolean, quality: number): Promise<Screenshot> {
+  screenshot(id: string, annotate: boolean, quality: number, element?: number): Promise<Screenshot> {
     const session = this.ensure(id);
-    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality)));
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality, element)));
   }
 
   /** POST /sessions/{id}/control: the agent hands the browser to the person,

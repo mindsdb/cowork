@@ -47,7 +47,7 @@ function load(capabilities = { canEdit: true }, card = CARD) {
 async function confirmDelete(user, answer = 'Delete') {
   await user.click(await screen.findByRole('button', { name: 'More actions' }));
   await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Delete artifact?' });
+  const dialog = await screen.findByRole('dialog', { name: 'Delete "Plan"?' });
   await user.click(within(dialog).getByRole('button', { name: answer }));
 }
 
@@ -80,7 +80,7 @@ describe('DocPane delete', () => {
     const user = userEvent.setup();
     render(<DocPane projectRef="p1" artifactId="a1" onClose={vi.fn()} />);
     await confirmDelete(user, 'Cancel');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete artifact?' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Plan"?' })).toBeNull());
     expect(deleteArtifactWithPage).not.toHaveBeenCalled();
   });
 
@@ -128,7 +128,7 @@ describe('DocPane delete', () => {
     expect(del).toHaveAttribute('aria-disabled', 'true');
     expect(del).toHaveTextContent('Owner only');
     await user.click(del);
-    expect(screen.queryByRole('dialog', { name: 'Delete artifact?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Delete "Plan"?' })).toBeNull();
     expect(deleteArtifactWithPage).not.toHaveBeenCalled();
   });
 

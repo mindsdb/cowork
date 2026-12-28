@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, voiceExtract, voiceAntonEpoch, extractBody, EXTRACT_LIMITS, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceAntonEpoch, voiceNext, operatorRound, readBrowserApproveSteps, voiceV2, VOICE_V2_JOBS } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -1515,6 +1515,18 @@ describe('fetchHealth hands the anton install id to analytics (ENG-1689)', () =>
   });
 });
 
+/* The server routes health at `/api/v1/health/`. Without the slash every
+   check, startup's included, costs a redirect round trip first. */
+describe('fetchHealth asks the path the server serves', () => {
+  it('requests /api/v1/health/ with its trailing slash', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ status: 'ok' }));
+
+    await fetchHealth();
+
+    expect(new URL(globalThis.fetch.mock.calls[0][0], 'http://x').pathname).toBe('/api/v1/health/');
+  });
+});
+
 /* Every send waits on this check first. With no bound, a server that holds
    the request open leaves Send busy with no message, for every tester at once. */
 describe('fetchHealth gives up on a server that does not answer', () => {
@@ -2512,7 +2524,7 @@ describe('voiceOperate', () => {
     expect(JSON.parse(init.body)).toEqual({
       messages: [{ role: 'user', content: 'Flights the weekend after Thanksgiving.' }],
       snapshot: 'Projects: general',
-      // A computer task's narrator speaks for itself: the operator answers its results with no words (cowork-server #1449).
+      // The computer run speaks for itself: the operator answers its results with no words (cowork-server #1449).
       client_caps: ['silent_after_task'],
       timezone: zone,
     });
@@ -2538,6 +2550,19 @@ describe('voiceOperate', () => {
       delete hostMock.computerCapabilities;
     }
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).capabilities).toEqual(['open_app', 'call_contact']);
+  });
+
+  it('says the step loop takes the words (voice_loop) only where the computer can be used now; the web and Computer control off never', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    for (const [ready, caps] of [[true, ['silent_after_task', 'voice_loop']], [false, ['silent_after_task']], [undefined, ['silent_after_task']]]) {
+      hostMock.computerScreenReady = () => ready;
+      try {
+        await voiceOperate([{ role: 'user', content: 'Open Zoom.' }], 'Home');
+      } finally {
+        delete hostMock.computerScreenReady;
+      }
+      expect(JSON.parse(globalThis.fetch.mock.calls.at(-1)[1].body).client_caps).toEqual(caps);
+    }
   });
 
   it("carries the screen and Anton's work when given, and leaves them out when not", async () => {
@@ -2568,38 +2593,7 @@ describe('voiceOperate', () => {
 
 });
 
-describe('decide (ENG-5770)', () => {
-  it('posts the tools and the state, and reads either call form', async () => {
-    globalThis.fetch = vi.fn(async () => jsonRes({
-      tool_calls: [
-        { id: 'a', type: 'function', function: { name: 'click', arguments: '{"target":"c2"}' }, p: 0.91 },
-        { id: 'b', name: 'done', arguments: {}, p: 0.5 },
-        { id: 'c', function: { name: '', arguments: '{}' } },
-      ],
-      ms: 310, model: 'jev-latest', fast_path: false,
-    }));
-    const answer = await decide({ state: { objective: 'x' }, purpose: 'voice_step' });
-    const [url, init] = globalThis.fetch.mock.calls[0];
-    expect(String(url)).toMatch(/\/api\/v1\/decide$/);
-    // A named purpose: the server builds its tools, so none are sent.
-    expect(JSON.parse(init.body)).toEqual({ state: { objective: 'x' }, purpose: 'voice_step' });
-    // Other callers send their own tools (the objective rewrite).
-    const tools = [{ type: 'function', function: { name: 'set_objective', parameters: { type: 'object', properties: {} } } }];
-    await decide({ tools, state: { objective: 'x' }, purpose: 'objective_rewrite', threshold: 0 });
-    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body)).toEqual({ tools, state: { objective: 'x' }, purpose: 'objective_rewrite', threshold: 0 });
-    expect(answer.tool_calls).toEqual([
-      { id: 'a', name: 'click', arguments: { target: 'c2' }, p: 0.91 },
-      { id: 'b', name: 'done', arguments: {}, p: 0.5 },
-    ]);
-    expect(answer).toMatchObject({ ms: 310, model: 'jev-latest', fast_path: false });
-  });
-
-  it('reads no call as none', () => {
-    expect(toolCallsOf({ tool_calls: [], fast_path: true })).toEqual([]);
-    expect(toolCallsOf(null)).toEqual([]);
-    expect(toolCallsOf({ tool_calls: [{ name: 'x', arguments: 'not json' }] })).toEqual([{ id: '', name: 'x', arguments: {}, p: 0 }]);
-  });
-
+describe('voiceOperate (ENG-5770)', () => {
   it('voiceOperate sends the running computer task as task_state', async () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
     await voiceOperate([{ role: 'user', content: 'how is it going' }], 's', undefined, { objective: 'x', status: 'running' });
@@ -2623,17 +2617,7 @@ describe('operatorRound (ENG-5766)', () => {
   });
 });
 
-describe('voiceConsult (ENG-5770)', () => {
-  it('posts the stuck step and answers the plan; a server without it (404) is unavailable', async () => {
-    globalThis.fetch = vi.fn(async () => jsonRes({ id: 'k1', plan: ['Click New Meeting'], next: null, confident: true, where: '' }));
-    const body = { mode: 'plan', objective: 'start a meeting', app: 'zoom.us', last_steps: [], inputs: [], observe: { elements: { items: [] } } };
-    expect(await voiceConsult(body)).toMatchObject({ id: 'k1', confident: true });
-    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/consult$/);
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
-    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
-    expect(await voiceConsult(body)).toEqual({ unavailable: true });
-  });
-
+describe('voice computer routes (ENG-5836)', () => {
   it("posts a stop to Anton's desktop tool (POST /voice/anton/epoch); a 404 (the tool off) is no error", async () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ ok: true }));
     expect(await voiceAntonEpoch({ stop: true })).toBe(true);
@@ -2643,45 +2627,33 @@ describe('voiceConsult (ENG-5770)', () => {
     expect(await voiceAntonEpoch({ stop: true })).toBe(false);
   });
 
-  it('extracts a read\'s values for the act (POST /voice/extract); a server without it is unavailable', async () => {
-    globalThis.fetch = vi.fn(async () => jsonRes({ found: { name: 'Ada Lovelace', email: 'ada@example.com' }, missing: ['phone'], note: '' }));
-    const body = { goal: 'fill the form with the info from the terminal', read: { app: 'Terminal', lines: ['name: Ada Lovelace'] }, recent: ['fill the form'] };
-    expect(await voiceExtract(body)).toEqual({ found: { name: 'Ada Lovelace', email: 'ada@example.com' }, missing: ['phone'], note: '' });
-    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/extract$/);
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
+  it('takes the loop\'s tool call (computer-api.1) from POST /voice/next; anything else is unavailable', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ contract: 'computer-api.1', call: { tool: 'section.open', args: { section: 'E1' } }, by: 'decisions' }));
+    expect((await voiceNext({ goal: 'open launch q1', map: {} })).call.tool).toBe('section.open');
+    // The legacy step-loop.1 step is no answer the app runs.
+    globalThis.fetch = vi.fn(async () => jsonRes({ contract: 'step-loop.1', step: { action: 'click' } }));
+    expect(await voiceNext({ goal: 'x', state: {} })).toEqual({ unavailable: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ call: {} }));
+    expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: { code: 'map_resend', message: 'Send the whole map.' } }, false, 409));
+    expect(await voiceNext({ goal: 'x', map: { digest: 'd1' } })).toEqual({ unavailable: true, resend: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Conflict' }, false, 409));
+    expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true });
+    // A server older than the step loop on by default has no route: marked, so the call says it needs an update.
     globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
-    expect(await voiceExtract(body)).toEqual({ found: {}, missing: [], note: 'unavailable' });
-    globalThis.fetch = vi.fn(async () => jsonRes({ found: null, note: 'unavailable' }));
-    expect(await voiceExtract(body)).toEqual({ found: {}, missing: [], note: 'unavailable' });
+    expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true, missing: true });
+    // Computer control off or ZDR (403): unavailable, never "needs an update".
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Forbidden' }, false, 403));
+    expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true });
   });
 
-  it.each([[403, 'ZDR, or Computer control off'], [422, 'a body too big'], [500, 'a server error']])('a %i (%s) is unavailable: the task asks the person, never fails', async (status) => {
-    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'no' }, false, status));
-    await expect(voiceExtract({ goal: 'g', read: { app: 'Terminal', lines: [] } })).resolves.toEqual({ found: {}, missing: [], note: 'unavailable' });
-    globalThis.fetch = vi.fn(async () => { throw new TypeError('network down'); });
-    await expect(voiceExtract({ goal: 'g', read: { app: 'Terminal', lines: [] } })).resolves.toMatchObject({ note: 'unavailable' });
+  it('sends only the v2 jobs the app still runs (plan, confirm); any other job is unavailable without a request', async () => {
+    expect(VOICE_V2_JOBS).toEqual(['plan', 'confirm']);
+    globalThis.fetch = vi.fn(async () => jsonRes({ actions: [] }));
+    for (const job of ['route', 'resolve', 'turn', 'think', 'next']) expect(await voiceV2(job, {})).toEqual({ unavailable: true });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(await voiceV2('confirm', { said: 'x' })).toEqual({ actions: [] });
+    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/v2\/confirm$/);
   });
 
-  it('clips what it sends to what the server takes, keeping the last lines and the latest words', async () => {
-    globalThis.fetch = vi.fn(async () => jsonRes({ found: { n: 'x', bad: { a: 1 } }, missing: [], note: '' }));
-    const lines = Array.from({ length: 450 }, (_, i) => `${i}:${'x'.repeat(i === 449 ? 1500 : 3)}`);
-    const recent = Array.from({ length: 15 }, (_, i) => `said ${i}${i === 14 ? 'y'.repeat(1200) : ''}`);
-    expect(await voiceExtract({ goal: 'g'.repeat(2500), read: { app: 'a'.repeat(300), lines }, recent })).toEqual({ found: { n: 'x' }, missing: [], note: '' });
-    const sent = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
-    expect(sent.goal).toHaveLength(EXTRACT_LIMITS.goal);
-    expect(sent.read.app).toHaveLength(EXTRACT_LIMITS.app);
-    expect(sent.read.lines).toHaveLength(400);
-    expect(sent.read.lines[0]).toBe('50:xxx');
-    expect(sent.read.lines.at(-1)).toHaveLength(1000);
-    expect(sent.recent).toHaveLength(12);
-    expect(sent.recent[0]).toBe('said 3');
-    expect(sent.recent.at(-1)).toHaveLength(1000);
-    expect(extractBody({ goal: 'g', read: null })).toEqual({ goal: 'g', read: { app: '', lines: [] }, recent: [] });
-  });
-
-  it('reports whether a plan worked, and never throws', async () => {
-    globalThis.fetch = vi.fn(async () => jsonRes({}, false, 500));
-    await expect(voiceConsultOutcome('k1', true)).resolves.toBeUndefined();
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({ id: 'k1', worked: true });
-  });
 });

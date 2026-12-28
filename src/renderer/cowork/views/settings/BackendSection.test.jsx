@@ -1,5 +1,5 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 /* The Backend settings section for a backend that would not open its local
    data store: the reason, and the actions a person can take from here. */
@@ -87,5 +87,63 @@ describe('BackendSection with a data store the backend would not open', () => {
     await waitFor(() => expect(host.serverDiagnostics).toHaveBeenCalled());
     await screen.findByText('26866');
     expect(screen.queryByTestId('data-store-failure-panel')).toBeNull();
+  });
+});
+
+describe('BackendSection live log', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  it('shows new log lines without a manual refresh and stops polling on close', async () => {
+    host.serverDiagnostics.mockReset()
+      .mockResolvedValueOnce(failedStart({ recentLog: 'line one' }))
+      .mockResolvedValue(failedStart({ recentLog: 'line one\nline two' }));
+    const { unmount } = render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
+
+    expect(await screen.findByText('line one')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(await screen.findByText(/line two/)).toBeInTheDocument();
+
+    unmount();
+    const calls = host.serverDiagnostics.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+    expect(host.serverDiagnostics).toHaveBeenCalledTimes(calls);
+  });
+
+  it('keeps the last log when a poll fails', async () => {
+    host.serverDiagnostics.mockReset()
+      .mockResolvedValueOnce(failedStart({ recentLog: 'still here' }))
+      .mockRejectedValue(new Error('ipc down'));
+    render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
+
+    expect(await screen.findByText('still here')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(host.serverDiagnostics.mock.calls.length).toBeGreaterThan(1);
+    expect(screen.getByText('still here')).toBeInTheDocument();
+  });
+
+  it('follows the tail at the bottom and stays put once the reader scrolls up', async () => {
+    const geometry = (el, scrollTop) => {
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 200 });
+      el.scrollTop = scrollTop;
+    };
+    host.serverDiagnostics.mockReset()
+      .mockResolvedValueOnce(failedStart({ recentLog: 'first' }))
+      .mockResolvedValue(failedStart({ recentLog: 'first\nsecond' }));
+    render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
+    const pre = (await screen.findByText('first')).closest('pre');
+
+    geometry(pre, 800);
+    fireEvent.scroll(pre);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(pre.scrollTop).toBe(1000);
+
+    geometry(pre, 100);
+    fireEvent.scroll(pre);
+    host.serverDiagnostics.mockResolvedValue(failedStart({ recentLog: 'first\nsecond\nthird' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(await screen.findByText(/third/)).toBeInTheDocument();
+    expect(pre.scrollTop).toBe(100);
   });
 });

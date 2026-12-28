@@ -238,7 +238,7 @@ describe('FigureMark popover', () => {
     const popup = await openPopover(sourced('340', [STOCK]));
     const title = within(popup).getByRole('heading', { name: 'Where 340 came from' });
     expect(title).not.toHaveClass('s-h3');
-    expect(title).toHaveClass('text-[13px]', 'font-semibold');
+    expect(title).toHaveClass('text-13', 'font-semibold');
   });
 
   it('ends a long label in an ellipsis, with the whole label on hover', async () => {

@@ -193,7 +193,7 @@ export function LiveAppShareDialog({ artifact, onClose }) {
             {sharesError && <p className="m-0 text-xs text-ink-3">{sharesError}</p>}
             {shares.length > 0 && (
               <section aria-label={t('liveAppShare.whoCanDuplicate')} className="grid gap-1">
-                <h3 className="m-0 text-[11px] font-semibold text-ink-4">{t('liveAppShare.whoCanDuplicate')}</h3>
+                <h3 className="m-0 text-xs font-semibold text-ink-4">{t('liveAppShare.whoCanDuplicate')}</h3>
                 <ul className="m-0 p-0 list-none grid gap-1">
                   {shares.map((share) => {
                     const who = shareAudienceLabel(share);
@@ -217,7 +217,7 @@ export function LiveAppShareDialog({ artifact, onClose }) {
                 </ul>
               </section>
             )}
-            <div className="s-body" style={{ color: 'var(--ink-3)' }}>
+            <div className="s-body text-ink-3">
               {`${t(AUDIENCE_NOTE_KEY[audience])} ${t('liveAppShare.copyNote')}`}
             </div>
           </form>

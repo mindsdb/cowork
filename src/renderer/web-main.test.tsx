@@ -332,13 +332,13 @@ describe('web-main loading view while Keycloak initializes', () => {
     keycloakState.initialized = false;
     await renderOnHost('cowork.mindshub.ai');
     expect(rendered.app).toBe(false);
-    expect(document.getElementById('root')?.textContent).toContain('Welcome to MindsHub Cowork');
+    expect(document.getElementById('root')?.textContent).toContain('Signing in…');
   });
 
   it('renders App instead of the welcome view once init resolves', async () => {
     await renderOnHost('cowork.mindshub.ai');
     expect(rendered.app).toBe(true);
-    expect(document.getElementById('root')?.textContent).not.toContain('Welcome to MindsHub Cowork');
+    expect(document.getElementById('root')?.textContent).not.toContain('Signing in…');
   });
 
   it.each([

@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { Bold, ClipboardCopy, Code, Italic, Link, MessageSquarePlus, Sparkles, Strikethrough } from 'lucide-react';
 import { Icon } from '../ui/Icon';
+import { Tooltip } from '../ui';
 import FloatPanel from './FloatPanel';
 import { applyInlineFormat, focusField, wrapSelection } from './caret';
 import { useTranslation } from '../../../lib/i18n';
@@ -50,19 +51,25 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
           {FORMATS.map((f) => {
             const name = t(`format.${f.kind}`);
             return (
-              <button key={f.kind} type="button" className="doc-float__btn" aria-label={name} title={`${name} ${f.keys}`} onClick={() => applyInlineFormat(f.kind, el)}>
-                <Icon of={f.icon} size={14} />
-              </button>
+              <Tooltip key={f.kind} content={`${name} ${f.keys}`} side="top">
+                <button type="button" className="doc-float__btn" aria-label={name} onClick={() => applyInlineFormat(f.kind, el)}>
+                  <Icon of={f.icon} size={14} />
+                </button>
+              </Tooltip>
             );
           })}
-          <button type="button" className="doc-float__btn" aria-label={t('format.link')} title={`${t('format.link')} ⌘K`} onClick={onLinkMode}><Icon of={Link} size={14} /></button>
+          <Tooltip content={`${t('format.link')} ⌘K`} side="top">
+            <button type="button" className="doc-float__btn" aria-label={t('format.link')} onClick={onLinkMode}><Icon of={Link} size={14} /></button>
+          </Tooltip>
         </>
       )}
       {canFormat && (onCopy || onComment || canAsk) && <span className="doc-float__sep" />}
       {onCopy && (
-        <button type="button" className="doc-float__btn" aria-label={t('export.copyMarkdown')} title={t('export.copyMarkdown')} onClick={onCopy}>
-          <Icon of={ClipboardCopy} size={14} />
-        </button>
+        <Tooltip content={t('export.copyMarkdown')} side="top">
+          <button type="button" className="doc-float__btn" aria-label={t('export.copyMarkdown')} onClick={onCopy}>
+            <Icon of={ClipboardCopy} size={14} />
+          </button>
+        </Tooltip>
       )}
       {onComment && (
         <button type="button" className="doc-float__btn" onClick={onComment}>

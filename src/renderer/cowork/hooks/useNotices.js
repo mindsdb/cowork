@@ -54,7 +54,7 @@ const DEFAULT_API = { fetchNotices, markNoticeRead, markAllNoticesRead };
 //   `resolveSchedules()` returns the current schedules for that check; the
 //   server records the pause before it posts the notice.
 //
-// `onOpen(notice)` opens a notice's target. `toast(notice)` and
+// `onOpen(notice, options)` opens a notice's target. `toast(notice)` and
 // `closeToast(id)` show and remove an in-app toast.
 export function useNotices({
   routeKey, onOpen, toast, closeToast, resolveSchedules, api = DEFAULT_API,
@@ -74,8 +74,8 @@ export function useNotices({
     return () => { mountedRef.current = false; };
   }, []);
 
-  const open = useCallback((notice) => {
-    refs.current.onOpen?.(notice);
+  const open = useCallback((notice, options) => {
+    refs.current.onOpen?.(notice, options);
   }, []);
 
   const announce = useCallback(async (list) => {
@@ -186,17 +186,23 @@ export function useNotices({
   }, [poll]);
 
   // Opens a notice, from the list or from its notification or toast, and
-  // marks it read. The list and count change at once; a failed write is
-  // corrected by the next read.
-  const openNotice = useCallback((notice) => {
+  // marks it read, with `related`: the repeats folded into its row. The list
+  // and count change at once; a failed write is corrected by the next read.
+  // `options` passes through to onOpen (`{ view: 'schedule' }` asks for the
+  // schedule's page rather than the run).
+  const openNotice = useCallback((notice, related = [], options) => {
     if (!notice) return;
-    if (!notice.readAt) {
+    const unread = [notice, ...related].filter((n, i, all) => (
+      !n.readAt && all.findIndex((m) => m.id === n.id) === i
+    ));
+    if (unread.length > 0) {
       const readAt = new Date().toISOString();
-      setNotices((list) => list.map((n) => (n.id === notice.id ? { ...n, readAt } : n)));
-      setUnreadCount((c) => Math.max(0, c - 1));
-      Promise.resolve(refs.current.api.markNoticeRead(notice.id)).catch(() => {});
+      const ids = new Set(unread.map((n) => n.id));
+      setNotices((list) => list.map((n) => (ids.has(n.id) ? { ...n, readAt } : n)));
+      setUnreadCount((c) => Math.max(0, c - unread.length));
+      for (const n of unread) Promise.resolve(refs.current.api.markNoticeRead(n.id)).catch(() => {});
     }
-    open(notice);
+    open(notice, options);
   }, [open]);
   useInsertionEffect(() => {
     Object.assign(refs.current, { onOpen, toast, closeToast, resolveSchedules, api, openNotice });

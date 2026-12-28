@@ -27,10 +27,10 @@ describe('the menu\'s rows', () => {
     expect(keys(rows({ list: { current: LIST.current, versions: [] } }))).toEqual(['heading', 'current', 'none']);
   });
 
-  it('are the doc now, then each version under its day, then a word on what picking one does', () => {
+  it('are the doc now, then each version under its day', () => {
     const onPick = vi.fn();
     const items = rows({ list: LIST, onPick });
-    expect(keys(items)).toEqual(['heading', 'current', 'Today', 'v9', 'Yesterday', 'v2', 'heading']);
+    expect(keys(items)).toEqual(['heading', 'current', 'Today', 'v9', 'Yesterday', 'v2']);
     items.find((i) => i.key === 'v2').onClick();
     expect(onPick).toHaveBeenCalledWith(LIST.versions[1]);
   });

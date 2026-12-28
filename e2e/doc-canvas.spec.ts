@@ -17,7 +17,7 @@ async function drag(page: Page, from: Locator, at: number, into: Locator, to: nu
     r.setStart(text, n);
     r.setEnd(text, n);
     const box = r.getBoundingClientRect();
-    return { x: box.left + 1, y: box.top + box.height / 2 };
+    return { x: Math.round(box.left), y: box.top + box.height / 2 };
   }, offset);
   const a = await point(from, at);
   const b = await point(into, to);
@@ -30,6 +30,9 @@ async function drag(page: Page, from: Locator, at: number, into: Locator, to: nu
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+  // Let the canvas finish layout with its web fonts before measuring any
+  // caret positions. A font swap mid-drag can shift the end by a character.
+  await page.evaluate(async () => { await document.fonts.ready; });
 });
 
 test('a drag from the middle of one block into the middle of another selects across them', async ({ page }) => {
@@ -83,17 +86,18 @@ test('Enter over a selection across blocks keeps the last block with what follow
 });
 
 test('typing in one block, and Backspace at its start, work as before', async ({ page }) => {
+  const lineStart = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home';
   await leaf(page, 'b_4').click();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   await expect(leaf(page, 'b_4')).toHaveText('Last paragraph here!');
-  await page.keyboard.press('Home');
+  await page.keyboard.press(lineStart);
   await page.keyboard.press('Backspace');
   // The block above is a table: Backspace at the start joins nothing and leaves the markup alone.
   await expect(leaf(page, 'b_4')).toHaveText('Last paragraph here!');
   await expect(page.locator('[data-block-id="t_1b"]')).toHaveCount(1);
   await leaf(page, 'b_3').click();
-  await page.keyboard.press('Home');
+  await page.keyboard.press(lineStart);
   await page.keyboard.press('Backspace');
   await expect(page.locator('[data-block-id="b_3"] .doc-li')).toHaveCount(0);
 });

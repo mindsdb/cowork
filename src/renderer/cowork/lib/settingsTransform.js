@@ -449,6 +449,10 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     // Which gate decides turns now. Sent by servers with Jev routing; an older
     // server sends nothing, and the Settings page keeps its older layout.
     routing: (rec.routing && typeof rec.routing === 'object') ? rec.routing : (base.routing ?? null),
+    // The model each role runs on now; differs from the saved pick while that model is unavailable.
+    resolvedModels: (rec.resolvedModels && typeof rec.resolvedModels === 'object') ? rec.resolvedModels : (base.resolvedModels ?? null),
+    // Whether the caller may change organization settings; an older server sends nothing, so they stay editable.
+    canManageOrg: typeof rec.canManageOrg === 'boolean' ? rec.canManageOrg : (base.canManageOrg ?? null),
     // Router model ids (MindsHub's `auto`). Moves with the MindsHub list; an older server sends none.
     routerModels: mindsHubRead && Array.isArray(rec.routerModels)
       ? rec.routerModels.filter((id) => typeof id === 'string' && id)

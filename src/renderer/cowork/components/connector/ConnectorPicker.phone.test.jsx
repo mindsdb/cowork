@@ -27,7 +27,7 @@ describe('ConnectorPicker search box', () => {
     const box = screen.getByRole('textbox', { name: /search/i });
     expect(box).not.toHaveFocus();
     // Big enough that iOS doesn't zoom the page into it.
-    expect(box.className).toContain('max-sm:text-[16px]');
+    expect(box.className).toMatch(/max-sm:!?text-\[16px\]/);
   });
 
   it('takes the caret on a wide screen', async () => {

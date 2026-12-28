@@ -29,7 +29,7 @@ import { GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
    matters. No per-model breakdown. Every action opens the MindsHub console,
    where funds and auto top up are actually managed. */
 
-const CARD = 'border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] px-[18px] py-4';
+const CARD = 'border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3.5 px-5 py-4';
 
 function openConsole(action, isBillingOwner, consoleLink) {
   trackBillingOpened(action.key === 'turnOnBalanceUse' ? 'balance_use_off' : 'usage_settings');
@@ -85,8 +85,8 @@ function WindowMeter({ w, waitingOn = null }) {
   return (
     <div className="mt-3">
       <div className="flex items-baseline justify-between mb-1.5 gap-3">
-        <div className={`text-[13px] ${waitingOn ? 'text-ink-3' : 'text-ink-2'}`}>{t('usage.plan.windowName', { window: w.window })}</div>
-        <div className="text-[12px] text-ink-3 tabular-nums">
+        <div className={`text-13 ${waitingOn ? 'text-ink-3' : 'text-ink-2'}`}>{t('usage.plan.windowName', { window: w.window })}</div>
+        <div className="text-sm text-ink-3 tabular-nums">
           {waitingOn
             ? t('usage.plan.windowPaused', { window: waitingOn })
             : full
@@ -138,12 +138,12 @@ function PlanCard({ plan, upgrade, isBillingOwner = false, asksOwner = false }) 
         {pastDue && <Badge variant="warning" size="xs" dot>{t('usage.plan.pastDue')}</Badge>}
         {plan.status !== 'past_due' && ending && <Badge variant="muted" size="xs">{t('usage.plan.ending')}</Badge>}
       </div>
-      {periodLine && <div className="text-[12px] text-ink-3">{periodLine}</div>}
-      {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
+      {periodLine && <div className="text-sm text-ink-3">{periodLine}</div>}
+      {pastDue && <div className="text-sm text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} waitingOn={waitingOnOf(plan.windows, w)} />)}
-      {windows && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
+      {windows && <div className="text-sm text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
       {windows && billing && (
-        <div className="text-[12px] text-ink-3 mt-1">
+        <div className="text-sm text-ink-3 mt-1">
           {/* Only the plan's owner can turn balance use on; anyone else is asked to get them to. */}
           {t(balanceOff && asksOwner ? 'usage.plan.afterCapBalanceOffMember' : AFTER_CAP_KEY[String(plan.useBalanceBeyondPlan)])}
         </div>
@@ -192,10 +192,10 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
           <div className="text-base font-semibold text-ink">{t('usage.free.title')}</div>
           <Badge variant="muted" size="xs">{t('usage.free.badge')}</Badge>
         </div>
-        {reset && (exhausted || low) && <div className="text-[12px] text-ink-3">{t('usage.free.resetsAt', { time: reset })}</div>}
+        {reset && (exhausted || low) && <div className="text-sm text-ink-3">{t('usage.free.resetsAt', { time: reset })}</div>}
       </div>
       {unlimited ? (
-        <div className="text-[13px] text-ink-2">{t('usage.free.unlimited')}</div>
+        <div className="text-13 text-ink-2">{t('usage.free.unlimited')}</div>
       ) : (
         <>
           {windows.length > 0 ? (
@@ -203,7 +203,7 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
           ) : (
             <>
               <div className="flex items-baseline justify-between mb-2">
-                <div className="text-[13px] text-ink-2 tabular-nums">
+                <div className="text-13 text-ink-2 tabular-nums">
                   {leftBefore}
                   <span className="text-[20px] font-semibold text-ink">{formatPercentShort(fractionLeft)}</span>
                   {leftAfter}
@@ -212,8 +212,8 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
               <Meter value={fractionLeft} tone={exhausted ? 'danger' : low ? 'warning' : 'accent'} label={t('usage.free.meterLabel')} />
             </>
           )}
-          {shownWindows(windows) && <div className="text-[12px] text-ink-3 mt-2">{t('usage.plan.refresh', { windows: shownWindows(windows) })}</div>}
-          {offersBilling() && <div className="text-[12px] text-ink-3 mt-1">
+          {shownWindows(windows) && <div className="text-sm text-ink-3 mt-2">{t('usage.plan.refresh', { windows: shownWindows(windows) })}</div>}
+          {offersBilling() && <div className="text-sm text-ink-3 mt-1">
             {/* A time only once it matters, as everywhere else: when the
                 allowance is low or used up. */}
             {exhausted
@@ -289,7 +289,7 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgra
         {auto?.enabled && (auto.status === 'cap_reached' || auto.status === 'pending_action') && <Badge variant="warning" size="xs" dot>{t('usage.autoTopUp.badgePaused')}</Badge>}
       </div>
       <div className={`text-[26px] font-semibold tabular-nums leading-tight ${amountTone}`}>{formatUsd(balance.usd)}</div>
-      <div className="text-[12px] text-ink-3 mt-1">
+      <div className="text-sm text-ink-3 mt-1">
         {empty
           ? t(asksAdmin ? 'usage.balance.emptyMobile' : billingCopyKey('usage.balance.empty'))
           : low
@@ -297,21 +297,21 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgra
             : t('usage.balance.usedBy')}
       </div>
       {spend && (
-        <div className="flex items-baseline gap-2 mt-3 text-[13px] text-ink-2 tabular-nums">
+        <div className="flex items-baseline gap-2 mt-3 text-13 text-ink-2 tabular-nums">
           <span className="font-semibold text-ink">{formatUsd(spend.usd)}</span>
           <span>{spentLabel(t, spend)}</span>
         </div>
       )}
-      <div className={`text-[12px] mt-3 ${autoLine.tone}`}>{autoLine.text}</div>
+      <div className={`text-sm mt-3 ${autoLine.tone}`}>{autoLine.text}</div>
       {/* A member can't add funds or change auto top up: they're asked to get an admin to, with no buttons for it. */}
       {asksAdmin && offersBilling() && (
-        <div className="text-[12px] text-ink-3 mt-2">
+        <div className="text-sm text-ink-3 mt-2">
           {may('setUpAutoTopUp') && !auto?.enabled && auto?.status !== 'payment_failed' ? `${t('usage.balance.askAdmin')} ${t('usage.balance.autoTopUpYouCan')}` : t('usage.balance.askAdmin')}
         </div>
       )}
       {/* Only when the read can't say what this viewer may do. */}
       {!billingAccessOf(usage) && !isBillingOwner && offersBilling() && (
-        <div className="text-[12px] text-ink-3 mt-2">{t('usage.balance.notOwner')}</div>
+        <div className="text-sm text-ink-3 mt-2">{t('usage.balance.notOwner')}</div>
       )}
       <div className="flex flex-wrap gap-2 mt-3">
         {upgrade && <UpgradeButton upgrade={upgrade} tier="plus" />}
@@ -344,20 +344,20 @@ export default function UsageSection({ isSsoConnected = false, onOpenAccount }) 
     body = (
       <div className={`${CARD} flex flex-col items-start gap-3`}>
         <div className="text-base font-semibold text-ink">{t('usage.signIn.title')}</div>
-        {offersBilling() && <div className="text-[13px] text-ink-3">{t('usage.signIn.body')}</div>}
+        {offersBilling() && <div className="text-13 text-ink-3">{t('usage.signIn.body')}</div>}
         {onOpenAccount && <Button variant="primary" size="sm" onClick={onOpenAccount}>{t('usage.signIn.goToAccount')}</Button>}
       </div>
     );
   } else if (usage === null || usage === undefined) {
     // First read still in flight. Not an error, and not a place for numbers.
     body = (
-      <div className={`${CARD} text-[13px] text-ink-3`} role="status">{t('usage.loading')}</div>
+      <div className={`${CARD} text-13 text-ink-3`} role="status">{t('usage.loading')}</div>
     );
   } else if (!usage.reachable) {
     body = (
       <div className={`${CARD} flex flex-col items-start gap-3`}>
         <div className="text-base font-semibold text-ink">{t('usage.error.title')}</div>
-        <div className="text-[13px] text-ink-3">{t(billingCopyKey('usage.error.body'))}</div>
+        <div className="text-13 text-ink-3">{t(billingCopyKey('usage.error.body'))}</div>
         <div className="flex gap-2">
           {ctx?.refresh && (
             <Button variant="default" size="sm" onClick={() => ctx.refresh()}>
@@ -392,7 +392,7 @@ export default function UsageSection({ isSsoConnected = false, onOpenAccount }) 
           />
         )}
         {!paidPlan && !describableGrant(usage.freeTokens) && (!offersBilling() || !usage.balance) && (
-          <div className={`${CARD} text-[13px] text-ink-3`}>{t('usage.empty')}</div>
+          <div className={`${CARD} text-13 text-ink-3`}>{t('usage.empty')}</div>
         )}
       </>
     );

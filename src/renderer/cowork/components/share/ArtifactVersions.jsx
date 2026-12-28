@@ -4,13 +4,7 @@
 import { useState } from 'react';
 import { Button, Spinner } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
-
-function formatWhen(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
+import { localDate } from '../../lib/formatTime';
 
 // Newest first, so the highest version number is at index 0.
 function versionLabel(v, i, total) {
@@ -28,22 +22,22 @@ export function ArtifactVersions({ pub }) {
   };
   const versions = pub.versions;
   return (
-    <div className="flex flex-col gap-[6px]" data-testid="share-versions">
+    <div className="flex flex-col gap-1.5" data-testid="share-versions">
       {versions.map((v, i) => {
         const live = v.isCurrent;
         const acting = activatingMd5 === v.md5;
         return (
           <div
             key={v.md5 || i}
-            className="flex items-center gap-[10px] py-2 px-[10px] rounded-card-row border border-solid"
+            className="flex items-center gap-2.5 py-2 px-2.5 rounded-card-row border border-solid"
             style={{ background: live ? 'var(--accent-bg)' : 'var(--surface-2)', borderColor: live ? 'var(--accent)' : 'var(--line)' }}
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate font-body font-semibold text-sm text-ink">{versionLabel(v, i, versions.length)}</span>
-              <span className="block font-body text-xs text-ink-3 mt-px">{formatWhen(v.publishedAt) || '—'}</span>
+              <span className="block font-body text-xs text-ink-3 mt-px">{localDate(v.publishedAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) || '—'}</span>
             </span>
             {live ? (
-              <span className="shrink-0 inline-flex items-center gap-[5px] font-body font-semibold text-[11.5px] text-accent">
+              <span className="shrink-0 inline-flex items-center gap-1 font-body font-semibold text-sm text-accent">
                 <span className="w-[6px] h-[6px] rounded-full bg-accent" /> {t('publish.live')}
               </span>
             ) : (
@@ -55,7 +49,7 @@ export function ArtifactVersions({ pub }) {
           </div>
         );
       })}
-      <p className="m-0 mt-1 font-body text-xs leading-[1.4] text-ink-3">{t('publish.versionsNote')}</p>
+      <p className="m-0 mt-1 font-body text-xs leading-snug text-ink-3">{t('publish.versionsNote')}</p>
     </div>
   );
 }

@@ -3,20 +3,24 @@
  * the settings save found no server and main says the last start failed, in
  * place of a "could not save" error that names no cause.
  *
- * It prints what the Backend settings section prints for the same failure:
- * backendFailureCopy's headline and hints, main's error (which ends with the
- * server's own reason line when it printed one) and the log. A data store the
- * backend would not open gets its actions (DataStoreFailurePanel); every other
- * failure gets a Start button. `onStarted` runs once a server is up.
+ * One panel, in the setup screen's family: a head row (what happened, the exit
+ * code), backendFailureCopy's headline and hints with main's error (which ends
+ * with the server's own reason line when it printed one), the log, and a foot
+ * row to copy it. A data store the backend would not open gets its actions
+ * (DataStoreFailurePanel); every other failure gets a Start button.
+ * `onStarted` runs once a server is up.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { CircleAlert } from 'lucide-react';
 import { host, type ServerDiagnostics } from '../../platform/host';
 import { backendFailureCopy } from '../../../shared/server-status';
 import DataStoreFailurePanel from '../../cowork/components/DataStoreFailurePanel';
 import { scrubLog } from '../../cowork/lib/diagnostics';
+import { copyText } from '../../cowork/lib/clipboard';
 import { sharedTranslator, useTranslation } from '../../lib/i18n';
-import { ArcadeShell } from './components';
+import { Icon } from '../../cowork/components/ui/Icon';
+import Takeover, { TakeoverLog } from '../../cowork/components/ui/Takeover';
 
 export interface StartFailureScreenProps {
   /** Main's diagnostics, read when the save failed. */
@@ -31,6 +35,12 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
   const { t } = useTranslation('setup');
   const [diag, setDiag] = useState(diagnostics);
   const [starting, setStarting] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   // Scrubbed: this is raw server output and it is about to be on screen.
   const log = useMemo(() => scrubLog(diag.recentLog).trim(), [diag.recentLog]);
   const copy = backendFailureCopy({
@@ -40,6 +50,12 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
     portHolderPid: diag.portHolderPid,
     dataStoreRefusal: diag.dataStoreRefusal,
   }, sharedTranslator('app'));
+  // The last hint is about the log; the foot row and the empty log say it here.
+  const hints = copy.hints.slice(0, -1);
+  const noLogNote = copy.hints.at(-1);
+  // How long it ran, when this exit belongs to the last start.
+  const ranMs = diag.lastExitAt != null && diag.lastStartAt != null && diag.lastExitAt >= diag.lastStartAt
+    ? diag.lastExitAt - diag.lastStartAt : null;
 
   /* A start that failed again has a new error to show. A failed read keeps
      the one on screen. */
@@ -60,27 +76,44 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
   };
 
   return (
-    <ArcadeShell title={t('startFailure.title')} subtitle={t('startFailure.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 16, width: 'min(560px, 100%)', textAlign: 'left' }} data-testid="start-failure-screen">
-        <div style={{ fontSize: 12.5, lineHeight: 1.6, color: 'var(--arc-muted)', width: '100%' }}>
-          {t('startFailure.intro')}
+    <Takeover
+      width="diagnostics"
+      mark={(
+        <span className="grid size-12 place-items-center rounded-full bg-danger-bg text-danger" aria-hidden="true">
+          <Icon of={CircleAlert} size={20} />
+        </span>
+      )}
+      title={t('startFailure.title')}
+      status={t('startFailure.intro')}
+      actions={{
+        primary: diag.dataStoreRefusal ? undefined : {
+          label: starting ? t('startFailure.starting') : t('startFailure.start'),
+          onClick: start,
+          disabled: starting,
+        },
+        tertiary: { label: t('startFailure.back'), onClick: onBack, disabled: starting },
+      }}
+    >
+      <div className="takeover__panel" data-testid="start-failure-screen">
+        <div className="takeover__panel-head">
+          <span>{t(diag.lastExitCode === null ? 'startFailure.notStarted' : 'startFailure.exited')}</span>
+          {diag.lastExitCode !== null && (
+            <span>
+              {t('startFailure.code', { code: diag.lastExitCode })}
+              {ranMs !== null && ` · ${t('startFailure.after', { seconds: (ranMs / 1000).toFixed(1) })}`}
+            </span>
+          )}
         </div>
-
-        <div className="arc-error" role="alert" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-          <div style={{ fontWeight: 700 }}>{copy.headline}</div>
-          {diag.lastError && <div style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{diag.lastError}</div>}
+        <div className="takeover__panel-body" role="alert">
+          <Icon of={CircleAlert} size={14} className="mt-[3px] flex-none text-danger" />
+          <div className="grid min-w-0 gap-1">
+            <span>{copy.headline}</span>
+            {diag.lastError && <span className="select-text text-ink-3">{diag.lastError}</span>}
+            {hints.map((hint) => <span key={hint} className="text-ink-3">{hint}</span>)}
+          </div>
         </div>
-
-        {copy.hints.length > 0 && (
-          <ul style={{ margin: 0, paddingLeft: 18, width: '100%', boxSizing: 'border-box', fontSize: 12, lineHeight: 1.6, color: 'var(--arc-muted)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {copy.hints.map((hint) => <li key={hint} style={{ overflowWrap: 'anywhere' }}>{hint}</li>)}
-          </ul>
-        )}
-
-        {diag.dataStoreRefusal ? (
-          /* The panel is drawn with the app's tokens, so it sits on one of
-             the app's surfaces and not on the arcade backdrop. */
-          <div className="w-full box-border rounded-card border border-solid border-line bg-surface p-4">
+        {diag.dataStoreRefusal && (
+          <div className="px-4 py-3" style={{ borderTop: '1px solid var(--card-border)' }}>
             <DataStoreFailurePanel
               refusal={diag.dataStoreRefusal}
               storePath={diag.dataStorePath}
@@ -89,27 +122,21 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
               onSettled={readAgain}
             />
           </div>
-        ) : (
-          <button type="button" className="arc-btn" style={{ width: '100%' }} disabled={starting} onClick={start}>
-            {starting ? t('startFailure.starting') : t('startFailure.start')}
-          </button>
         )}
-
+        <TakeoverLog text={log} empty={noLogNote} />
         {log && (
-          <div style={{ width: '100%' }}>
-            <div className="arc-label">{t('startFailure.log')}</div>
-            <pre
-              style={{ margin: 0, padding: '10px 12px', maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text', fontSize: 11, lineHeight: 1.55, color: 'var(--arc-muted)', background: 'var(--arc-bg-2)', border: '1px solid var(--arc-edge-2)', borderRadius: 4 }}
+          <div className="takeover__panel-foot">
+            <span>{t('startFailure.sendLog')}</span>
+            <button
+              type="button"
+              className="takeover__link"
+              onClick={() => { void copyText(log).then((ok) => setCopied(ok)); }}
             >
-              {log}
-            </pre>
+              {copied ? t('startFailure.copied') : t('startFailure.copyLog')}
+            </button>
           </div>
         )}
-
-        <button type="button" className="arc-link" style={{ alignSelf: 'center' }} disabled={starting} onClick={onBack}>
-          {t('startFailure.back')}
-        </button>
       </div>
-    </ArcadeShell>
+    </Takeover>
   );
 }

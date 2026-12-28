@@ -1,7 +1,7 @@
 // Shared artifact-liveness store — one source of truth for "does the artifact
 // behind this card still exist", consumed by the conversation's inline cards.
 //
-// Modeled on lib/skillsStore.js: a module-level cache plus a subscriber set
+// Modeled on lib/skillsStore.ts: a module-level cache plus a subscriber set
 // surfaced through useSyncExternalStore, because the app has no React Query or
 // global store. The artifact list App.jsx already holds cannot answer this: it
 // is a system-wide snapshot refreshed on boot, at turn end and on the artifacts
@@ -62,6 +62,7 @@ let _loadGen = 0;
 const _subscribers = new Set();
 const _deleteListeners = new Set();
 const _renameListeners = new Set();
+const _changeListeners = new Set();
 // The load generation current at each rename made here: a load that started
 // before it can't know the new name and must not take it back.
 const _renamedAtGen = new Map();
@@ -247,6 +248,33 @@ export function onArtifactRenamed(listener) {
   return () => _renameListeners.delete(listener);
 }
 
+/** The fields a publish or access change writes onto a card. Lists that hold
+ *  their own rows merge these only: a chat card can name another file than the
+ *  listed card (a fullstack entry under static/) or carry a legacy short id. */
+export const ARTIFACT_PUBLISH_FIELDS = [
+  'publishedUrl', 'accessMode', 'accessProtected', 'accessEmails', 'orgAllowed', 'ownerOnly',
+  'allowedTeamIds', 'allowedUserIds', 'roles', 'artifactKey', 'reportId', 'modified', 'mtime',
+];
+const CHANGE_MATCH_FIELDS = ['id', 'stableId', 'path'];
+
+/** A surface changed an artifact's publish state. No refetch. */
+export function noteArtifactChanged(card) {
+  if (!card) return;
+  const change = {};
+  for (const key of [...CHANGE_MATCH_FIELDS, ...ARTIFACT_PUBLISH_FIELDS]) {
+    if (card[key] !== undefined) change[key] = card[key];
+  }
+  for (const listener of _changeListeners) {
+    try { listener(change); } catch { /* a listener's error is its own */ }
+  }
+}
+
+/** Called with every noteArtifactChanged's change. Returns the unsubscribe function. */
+export function onArtifactChanged(listener) {
+  _changeListeners.add(listener);
+  return () => _changeListeners.delete(listener);
+}
+
 /** The decision, outside React. */
 export function artifactDeletedNow(card, { live = false } = {}) {
   return isArtifactDeleted(card, {
@@ -333,5 +361,6 @@ export function __resetForTests() {
   _subscribers.clear();
   _deleteListeners.clear();
   _renameListeners.clear();
+  _changeListeners.clear();
   _renamedAtGen.clear();
 }

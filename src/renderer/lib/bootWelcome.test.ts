@@ -1,41 +1,27 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { hasBootedBefore, rememberBooted, welcomeFloorMs } from './bootWelcome';
+import { describe, it, expect } from 'vitest';
+import { SHOW_AFTER_MS, launchHold, launchShowDelay } from './bootWelcome';
 
-describe('welcomeFloorMs', () => {
-  const minMs = 1600;
-
-  // ENG-1232: the whole point — a web session that has booted before pays no
-  // artificial floor on refresh, however fast the checks were.
-  it('returns 0 on web once the browser has booted before', () => {
-    expect(welcomeFloorMs({ isWeb: true, bootedBefore: true, elapsedMs: 0, minMs })).toBe(0);
-    expect(welcomeFloorMs({ isWeb: true, bootedBefore: true, elapsedMs: 5000, minMs })).toBe(0);
-  });
-
-  it('holds the floor on a first web visit (booted flag not yet set)', () => {
-    expect(welcomeFloorMs({ isWeb: true, bootedBefore: false, elapsedMs: 200, minMs })).toBe(1400);
-  });
-
-  it('always holds the floor on Electron, even after booting before', () => {
-    // Electron stays resident so it rarely re-mounts; keep the polished cold-start
-    // floor unchanged there regardless of the booted flag.
-    expect(welcomeFloorMs({ isWeb: false, bootedBefore: true, elapsedMs: 100, minMs })).toBe(1500);
-    expect(welcomeFloorMs({ isWeb: false, bootedBefore: false, elapsedMs: 100, minMs })).toBe(1500);
-  });
-
-  it('never returns negative when the checks already outran the minimum', () => {
-    expect(welcomeFloorMs({ isWeb: true, bootedBefore: false, elapsedMs: 2000, minMs })).toBe(0);
-    expect(welcomeFloorMs({ isWeb: false, bootedBefore: false, elapsedMs: 2000, minMs })).toBe(0);
+describe('launchShowDelay', () => {
+  it('waits out the rest of the show delay, then shows at once', () => {
+    expect(launchShowDelay(0)).toBe(SHOW_AFTER_MS);
+    expect(launchShowDelay(150)).toBe(SHOW_AFTER_MS - 150);
+    expect(launchShowDelay(SHOW_AFTER_MS)).toBe(0);
+    expect(launchShowDelay(5000)).toBe(0);
   });
 });
 
-describe('hasBootedBefore / rememberBooted', () => {
-  beforeEach(() => {
-    try { window.localStorage.clear(); } catch { /* ignore */ }
+describe('launchHold', () => {
+  it('routes on at once when the screen never showed', () => {
+    expect(launchHold(0)).toEqual({ holdMs: 0, fade: false });
+    expect(launchHold(SHOW_AFTER_MS - 1)).toEqual({ holdMs: 0, fade: false });
   });
 
-  it('is false before the first boot and true after rememberBooted', () => {
-    expect(hasBootedBefore()).toBe(false);
-    rememberBooted();
-    expect(hasBootedBefore()).toBe(true);
+  it('keeps a screen that just appeared up long enough not to blink', () => {
+    expect(launchHold(SHOW_AFTER_MS)).toEqual({ holdMs: 500, fade: true });
+    expect(launchHold(SHOW_AFTER_MS + 200)).toEqual({ holdMs: 300, fade: true });
+  });
+
+  it('adds no hold to a slow launch, only the fade', () => {
+    expect(launchHold(3000)).toEqual({ holdMs: 0, fade: true });
   });
 });

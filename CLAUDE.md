@@ -252,3 +252,4 @@ Dark/light via `body[data-theme="dark"]` selector. Colors defined as CSS variabl
   surface off), and use an org with two workspaces. Details in the README under "The MindsHub
   workspace selector".
 - Code mode is on unless `COWORK_CODE_MODE_AVAILABLE=false` (`main/preload.ts` reads it into `codeModeAvailable` on the bridge; `platform/host.ts` mirrors it and is false on web).
+- Voice computer control in a call has no switches: on the desktop with Computer control on and usable, every computer request is a goal run one step at a time by `lib/voice/stepLoop.js`. Each turn sends the goal, `map` (computer-map.1, main's `map` op) and the steps so far to the server's `/voice/next` with the simple decider, and runs its answer, one computer-api.1 tool call, through main's `api_call` op, checked by the map read after it. A server without `/voice/next` (404) gets a plain "needs a Cowork server update" line, never silence. Web and cloud voice never run the loop.

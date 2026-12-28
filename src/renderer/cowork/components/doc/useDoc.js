@@ -25,6 +25,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './docModel';
 
+/** @typedef {import('./docModel').Doc} Doc */
+/** @typedef {import('./docModel').DocOp} DocOp */
+/** @typedef {{ canEdit?: boolean, canAddressWithAgent?: boolean, exportFormats?: string[] }} DocCapabilities */
+/** @typedef {import('../artifact').ArtifactViewerArtifact & { htmlPath?: string }} DocCard */
+/** What docApi throws: the answer's status and the server's code beside the message.
+ * @typedef {Error & { status?: number, code?: string }} DocError */
+/** An edit waiting for its answer; `resolve` takes the server's, or null when it was dropped.
+ * @typedef {{
+ *   ops: DocOp[], tab?: string, kind?: string, unsure?: boolean,
+ *   resolve?: (res: { doc: Doc, undo?: DocOp[] } | null) => void,
+ * }} QueuedEdit */
+/** @typedef {{ ops: DocOp[], after: Doc }} UndoStep */
+/**
+ * @typedef {{
+ *   projectRef: string, artifactId: string, base: Doc | null, queue: QueuedEdit[], sending: boolean,
+ *   retry: { n: number, timer: ReturnType<typeof setTimeout> | null },
+ *   undo: UndoStep[], redo: UndoStep[], idle: ((value?: unknown) => void)[], hasCard?: boolean,
+ * }} DocRun
+ */
+
 const FLASH_MS = 1800;
 export const AGENT_ACTIVE_MS = 4000;
 // Retry waits while the doc's server can't be reached (it restarting, say).
@@ -45,16 +65,16 @@ const withQueue = (r) => r.queue.reduce((d, item) => applyLocal(d, item.ops, { t
 
 export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   const { fetchDoc, followDoc, postDocOps } = transport;
-  const [doc, setDoc] = useState(null);
+  const [doc, setDoc] = useState(/** @type {Doc | null} */ (null));
   const [status, setStatus] = useState('loading');
-  const [error, setError] = useState(null);
-  const [capabilities, setCapabilities] = useState(null);
+  const [error, setError] = useState(/** @type {DocError | null} */ (null));
+  const [capabilities, setCapabilities] = useState(/** @type {DocCapabilities | null} */ (null));
   // The doc's artifact card: its rendered page (htmlPath) and publish state.
-  const [card, setCard] = useState(null);
+  const [card, setCard] = useState(/** @type {DocCard | null} */ (null));
   const [saving, setSaving] = useState(false);
   const [agentActive, setAgentActive] = useState(false);
   const [flash, setFlash] = useState({});
-  const [writeError, setWriteError] = useState(null);
+  const [writeError, setWriteError] = useState(/** @type {DocError | null} */ (null));
 
   const clientId = useMemo(() => newId('client_'), []);
   // One run per open doc (per run of the effect below): its server copy
@@ -62,8 +82,8 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   // that doc. Only the open run reaches the screen: every await checks it
   // still is, so an answer for the doc open before never lands on the next
   // one. An ended run still sends what it queued, to its own doc.
-  const run = useRef(null);
-  const agentTimer = useRef(null);
+  const run = useRef(/** @type {DocRun | null} */ (null));
+  const agentTimer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
   const refuse = useRef(refuseStep);
   useEffect(() => { refuse.current = refuseStep; });
 
@@ -260,10 +280,10 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
 
   useEffect(() => {
     const r = artifactId
-      ? {
+      ? /** @type {DocRun} */ ({
         projectRef, artifactId, base: null, queue: [], sending: false, retry: { n: 0, timer: null },
         undo: [], redo: [], idle: [],
-      }
+      })
       : null;
     run.current = r;
     setDoc(null);

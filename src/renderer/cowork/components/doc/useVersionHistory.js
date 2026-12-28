@@ -16,12 +16,15 @@ const tr = sharedTranslator('docs');
 // How long "Restored", with its Undo, stays in view: long enough to look the doc over first.
 export const RESTORED_SHOWN_MS = 20_000;
 
+/** @typedef {import('./versionHistory').DocVersion} DocVersion */
+/** @typedef {import('./docModel').Doc} Doc */
+
 export function useVersionHistory({ projectRef, artifactId, onError }) {
-  const [list, setList] = useState(null); // { current, versions } | { failed: true }
-  const [preview, setPreview] = useState(null); // { entry, doc }
+  const [list, setList] = useState(/** @type {{ current?: DocVersion, versions?: DocVersion[], failed?: boolean } | null} */ (null));
+  const [preview, setPreview] = useState(/** @type {{ entry: DocVersion, doc: Doc } | null} */ (null));
   const [confirming, setConfirming] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const [restored, setRestored] = useState(null); // { entry, replacedRev }
+  const [restored, setRestored] = useState(/** @type {{ entry: DocVersion, replacedRev: number } | null} */ (null));
   const docRun = useRef(0);
   const picked = useRef(0);
   // The newest list asked for: one that answers after a later ask is let go.

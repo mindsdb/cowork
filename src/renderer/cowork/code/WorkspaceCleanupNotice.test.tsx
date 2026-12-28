@@ -1,10 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceCleanupNotice } from './WorkspaceCleanupNotice';
 import { codingApi } from './api';
 
 vi.mock('./api', () => ({ codingApi: { workspaceCleanup: vi.fn(), retryWorkspaceCleanup: vi.fn() } }));
-afterEach(() => { vi.resetAllMocks(); vi.useRealTimers(); });
+// Unmount first: unmounting runs a pending poll, which would count against the
+// next test if the mocks were already reset.
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.useRealTimers(); });
 
 describe('WorkspaceCleanupNotice', () => {
   it('keeps the failure visible and disables the button during retry', async () => {

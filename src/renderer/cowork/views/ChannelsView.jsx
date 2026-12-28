@@ -13,7 +13,7 @@
 import { useEffect, useState } from 'react';
 import Ico from '../components/Icons';
 import { iconSize } from '../components/ui/Icon';
-import { Badge, Button, Field, Tooltip } from '../components/ui';
+import { Badge, Button, Field, Input, Tooltip } from '../components/ui';
 import ChannelBindings from './ChannelBindings';
 import { useTranslation } from '../../lib/i18n';
 import { publicAsset } from '../../lib/publicAsset';
@@ -286,12 +286,11 @@ function ChannelCard({ plugin, status, onChanged }) {
               // wider) and vanished on the first keystroke.
               help={f.description || undefined}
             >
-              <input
+              <Input
                 type={f.secret ? 'password' : 'text'}
-                className="channels-input"
                 value={draft[f.name] ?? (f.secret ? '' : (stored ?? ''))}
                 placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : undefined}
-                onChange={(e) => setField(f.name, e.target.value)}
+                onChange={(v) => setField(f.name, v)}
                 autoComplete="off"
                 spellCheck={false}
               />

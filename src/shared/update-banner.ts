@@ -40,6 +40,9 @@ export interface UpdateBanner {
 }
 
 export interface UpdateBannerOptions {
+  /** Say nothing of a download the app started itself: there is nothing to do
+   *  until it is ready. A download someone asked for still shows progress. */
+  quietDownloads?: boolean;
   /** Settings passes nothing: it always reflects the true state. */
   dismissedManualVersion?: string | null;
   debInstaller?: boolean;
@@ -83,6 +86,8 @@ export function deriveUpdateBanner(
 
   // The boot overlay owns an OTA apply, so only shell progress shows here.
   if (shell.status === 'downloading' && !shell.manual) {
+    const automatic = shell.mode === 'auto' && ['boot', 'periodic'].includes(shell.snapshot?.trigger ?? '');
+    if (options.quietDownloads && automatic) return null;
     const pct = shell.progress?.percent;
     const title = pct != null ? t('updateBanner.downloadingPercent', { percent: Math.round(pct) }) : t('updateBanner.downloading');
     return { kind: 'shell-auto', tone: 'progress', title, actionLabel: null, action: null, disabled: true, dismissible: false, version: shell.version };

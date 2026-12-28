@@ -79,6 +79,11 @@ describe('previewThemeVars', () => {
       bg: '#fafafa', surface: '#fff', text: '#111', muted: '#777', border: '#ddd', accent: '#d43f1e', radius: '12px', font: 'Inter, sans-serif',
     });
     expect(previewThemeVars({ getPropertyValue: (name) => (name === '--accent' ? '#123456' : '') })).toEqual({ accent: '#123456' });
+    // The controls' tokens (a widget's buttons and toggles drawn as the app's).
+    const controls = { '--accent-solid': '#0aa', '--accent-solid-ink': '#000', '--surface-2': '#131D31', '--line-2': '#334', '--ring': '0 0 0 1px cyan', '--ghost-hover': 'rgba(255,255,255,.08)', '--toggle-track-bg': 'rgba(255,255,255,.05)', '--toggle-selected-bg': 'rgba(255,255,255,.09)' };
+    expect(previewThemeVars({ getPropertyValue: (name) => controls[name] ?? '' })).toEqual({
+      accentSolid: '#0aa', accentInk: '#000', control: '#131D31', borderStrong: '#334', ring: '0 0 0 1px cyan', hover: 'rgba(255,255,255,.08)', track: 'rgba(255,255,255,.05)', selected: 'rgba(255,255,255,.09)',
+    });
     expect(previewThemeVars(null)).toEqual({});
   });
 });
@@ -114,6 +119,14 @@ describe('ArtifactInlinePreview', () => {
       hasActionPath: true,
       cacheVersion: '42',
     });
+  });
+
+  it('mounts the frame with the name the loader registered for it', async () => {
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url: '', doc: '<p>chart</p>', frameName: 'cowork-artifact-frame-1', port: null, expiresAt: null });
+    render(<ArtifactInlinePreview artifact={artifact} title="Revenue by month" />);
+    setInView(true);
+    await frameShown();
+    expect(frame().getAttribute('name')).toBe('cowork-artifact-frame-1');
   });
 
   it('frames the page with scripts only: no same-origin, popups, forms or modals', async () => {
@@ -212,6 +225,30 @@ describe('ArtifactInlinePreview', () => {
     setInView(true);
     await frameShown();
     expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a preview listener link again on return, once it is a minute old', async () => {
+    const url = 'http://a1b2.localhost:41000/_t/v1.x.y/index.html';
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url, doc: '', port: null, expiresAt: null });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+      setInView(true);
+      await frameShown();
+
+      setInView(false);
+      now.mockReturnValue(1_059_000);
+      setInView(true);
+      await frameShown();
+      expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
+
+      setInView(false);
+      now.mockReturnValue(1_060_000);
+      setInView(true);
+      await waitFor(() => expect(loadHtmlPreview).toHaveBeenCalledTimes(2));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('hands up where the user is in its own page, for Preview to open on', async () => {

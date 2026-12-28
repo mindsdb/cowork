@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Ico from '../../Icons';
-import { Button } from '../../ui';
+import { Button, Textarea } from '../../ui';
 import { AttachmentStrip } from '../../AttachmentChip';
 import { useImageAttachments } from '../../../lib/imageAttachments';
 import { FileDropOverlay } from '../../../lib/useFileDrop';
@@ -42,13 +42,13 @@ export function TextSelectionComment({ selection, onCancel, onCreate }) {
   return (
     <aside className="artifact-selection-comment" aria-label={t('selectionComment.ariaLabel')} {...attachments.dropHandlers}>
       <div className="artifact-selection-quote">“{selection.quote}”</div>
-      <textarea
+      <Textarea
         autoFocus
         rows={2}
         value={text}
         placeholder={t('selectionComment.placeholder')}
         aria-label={t('selectionComment.ariaLabel')}
-        onChange={(event) => setText(event.target.value)}
+        onChange={setText}
         onPaste={attachments.onPaste}
         onKeyDown={(event) => {
           if (event.key === 'Escape') onCancel?.();

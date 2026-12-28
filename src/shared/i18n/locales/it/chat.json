@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Avviso",
-    "question": "Domanda"
+    "question": "Domanda",
+    "answered": "Risposta inviata",
+    "declined": "Rifiutata",
+    "noLongerActive": "Non più attiva",
+    "connection": "Connessione"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Fai clic per riaprire il modulo",
-      "fillOutForm": "Compila il modulo nel pannello laterale",
+      "fillOutForm": "Compila il modulo per connetterti",
       "cancel": "Annulla",
       "disconnect": "Disconnetti"
     },
@@ -85,7 +89,9 @@
       "openLinkTooltip": "Apri il link dell'artefatto in una nuova scheda",
       "updatedSeeBelow": "È stato aggiornato. Vedi l'ultima versione qui sotto.",
       "previewThisVersion": "Anteprima di questa versione",
-      "hideVersionPreview": "Nascondi questa versione"
+      "hideVersionPreview": "Nascondi questa versione",
+      "showing": "Aperto",
+      "kindOpen": "{kind} · aperto accanto alla chat"
     },
     "kinds": {
       "provider": "Provider",
@@ -97,7 +103,8 @@
       "attachment": "Allegato",
       "conversation": "Conversazione",
       "agent": "Agente",
-      "server": "Server"
+      "server": "Server",
+      "error": "Errore"
     },
     "cards": {
       "taskStopped": "Attività interrotta",
@@ -210,8 +217,6 @@
       "title": "{who} ha un problema temporaneo"
     },
     "header": {
-      "expandPanel": "Espandi pannello",
-      "collapsePanel": "Comprimi pannello",
       "apps": "App",
       "connectAppsAndData": "Connetti app e dati",
       "projects": "Progetti",
@@ -259,7 +264,8 @@
       "stalledTitle": "La risposta si è bloccata",
       "stalledBody": "{product} non riceve più notizie dall’agente. La risposta potrebbe essere ancora in corso. Attendi che finisca prima di inviare di nuovo.",
       "serverBusyTitle": "Il server è occupato",
-      "coworkUnavailableTitle": "Il server non risponde"
+      "coworkUnavailableTitle": "Il server non risponde",
+      "genericTitle": "Qualcosa è andato storto"
     },
     "addon": {
       "sending": "Invio in corso…",
@@ -358,7 +364,6 @@
       "browserOff": "Disattiva il browser per questa attività",
       "browserOn": "Attiva il browser per questa attività",
       "connectors": "Connettori",
-      "connectorsHint": "Se ne disattivi uno, la modifica vale dal tuo prossimo messaggio in questa chat.",
       "noConnectors": "Ancora nessun connettore. Aggiungine uno in {link}.",
       "connectAppsAndData": "Connetti app e dati",
       "enableConnector": "Attiva {name} per questa chat",
@@ -459,9 +464,12 @@
     "timedOutTitle": "{count, plural, one {Tempo scaduto per # cella: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quale.} other {Tempo scaduto per # celle: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quali.}}",
     "timedOutBadge": "{count} con tempo scaduto",
     "cellTimedOutTitle": "Questa cella è stata interrotta perché è scaduto il tempo o ha smesso di rispondere. La cella successiva dovrebbe essere più piccola, oppure suddividi il lavoro in più celle.",
-    "cellTimedOut": "tempo scaduto",
+    "cellTimedOut": "Tempo scaduto",
     "cellErrorTitle": "Questa cella è terminata con un errore.",
-    "artifactBadge": "artefatto"
+    "artifactBadge": "artefatto",
+    "skillBadge": "competenza",
+    "stepFailed": "Non riuscito",
+    "stepRecovered": "Terminato con un errore"
   },
   "phaseProgress": {
     "thinking": {
@@ -499,14 +507,17 @@
     "duration": "durata:",
     "arguments": "Argomenti",
     "code": "Codice",
-    "args": "Argomenti",
     "packages": "pacchetti:",
     "output": "Output",
     "stderr": "Stderr",
-    "hideArgs": "Nascondi argomenti",
-    "showArgs": "Mostra argomenti",
-    "hideCode": "Nascondi codice",
-    "showCode": "Mostra codice"
+    "showMore": "Mostra altro",
+    "showLess": "Mostra meno",
+    "copyCode": "Copia codice",
+    "copyArguments": "Copia argomenti",
+    "copyOutput": "Copia output",
+    "copyStderr": "Copia stderr",
+    "copied": "Copiato",
+    "copyFailed": "Impossibile copiare"
   },
   "figure": {
     "kinds": {
@@ -552,11 +563,9 @@
       "askRetry": "Chiedi all’agente di riprovare",
       "dismiss": "Ignora",
       "preparing": "Preparazione del modulo…",
-      "specDidNotParse": "Impossibile interpretare la specifica del modulo.",
-      "useSidePanel": "Usa il pannello laterale per chiedere all’agente di riprovare.",
-      "openInSidePanel": "Apri nel pannello laterale",
-      "form": "Modulo",
-      "fillItOut": " — compilalo nel pannello laterale →"
+      "askToResend": "Chiedi all’agente di inviare di nuovo il modulo.",
+      "open": "Apri modulo",
+      "enterDetails": "Inserisci i dati di connessione nel modulo."
     },
     "chart": {
       "invalidSpec": "Specifica del grafico non valida",
@@ -808,7 +817,6 @@
     "webPaneNote": "Ciò che questo riquadro mostra e ciò che digiti qui, password comprese, passa attraverso Cloudflare e il servizio browser di MindsDB nel tragitto da e verso il sito. Le letture di pagina e gli screenshot di {agent} vengono inviati al provider del modello che gestisce il tuo turno.",
     "unexpectedAddress": "Il browser ha restituito un indirizzo imprevisto.",
     "couldNotOpen": "Impossibile aprire il browser.",
-    "hint": "Tu e {agent} condividete questo browser. Fai clic all’interno per prendere il controllo.",
     "reload": "Ricarica la vista del browser",
     "tryAgain": "Riprova",
     "slowTitle": "Il browser ci sta mettendo più del solito",
@@ -1034,7 +1042,8 @@
     "sent": "Segnalazione ricevuta.",
     "failed": "Impossibile inviare la segnalazione. Riprova.",
     "rateLimited": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova più tardi.",
-    "retryAt": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova il {when, date, short} alle {when, time, short}."
+    "retryAt": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova il {when, date, short} alle {when, time, short}.",
+    "confirmTitle": "Segnalare questo contenuto?"
   },
   "voiceFeed": {
     "title": "Attività vocale",

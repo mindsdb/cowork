@@ -3,7 +3,7 @@
 // edit / delete mutations.
 //
 // Lifted out of CommentsPanel so a single instance can back BOTH the sidebar
-// list and the on-artifact marker layer bridge (ArtifactCommentLayer) — one
+// list and the pins the comment layer draws (useArtifactCommentLayer) — one
 // stream, one source of truth. Talks only to cowork-server, which attaches the
 // user's MindsHub creds and proxies to the inference backend.
 

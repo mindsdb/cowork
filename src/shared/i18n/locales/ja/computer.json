@@ -76,10 +76,14 @@
     "disclosureScreen": "画面とアクセシビリティのテキストは、お使いのモデルプロバイダー ({provider}) に送られます。",
     "disclosureMasked": "リクエストの実行中のみ：パスワード欄を黒く塗りつぶした画面の画像と、前面のアプリのテキスト。",
     "disclosureVoice": "音声は通話中のみ、テキストに変換するために MindsHub に送られます。",
-    "disclosureSafety": "安全チェックに使うもの：{decider, select, own {組織の判定モデル} mindshub {MindsHub の Jev} other {モデルなし}}。既定では削除の前だけ確認します。ほかの操作は「実行前に確認」で選べます。",
+    "disclosureSafety": "安全チェックに使うもの：{decider, select, own {組織の判定モデル} mindshub {MindsHub の Jev} other {モデルなし}}。既定では、削除と、送信・投稿・通話の前に確認します。「実行前に確認」で変更できます。",
     "yourProvider": "お使いのプロバイダー",
     "askBeforeTitle": "実行前に確認",
     "askBeforeHelp": "{agent} は確認せずにクリックや入力を行います。ここでオンにした操作だけは、画面と音声で一度確認します。",
+    "showOrbTitle": "操作中にオーブを表示",
+    "showOrbHelp": "{agent} が音声でコンピュータを操作している間、小さなオーブがこれからクリックまたは入力する場所へ飛んで、そこで何をするかを示します。",
+    "askAntonScreenTitle": "{agent} が画面を使う前に確認する",
+    "askAntonScreenHelp": "{agent} が自分の作業で画面を必要とするとき、入力が止まるのを待ってから進めます。オンにすると、先に確認するようになります。",
     "askDelete": "何かを削除する",
     "askBuy": "購入・支払い",
     "askSend": "送信・投稿・通話",
@@ -139,6 +143,26 @@
     "ask": "これについて質問",
     "askSend": "質問",
     "open": "Cowork で開く",
-    "close": "閉じる"
+    "close": "閉じる",
+    "askPlaceholder": "何でも質問…",
+    "generating": "ウィジェットを作成中",
+    "waiting": "最初の更新を待っています…",
+    "failed": "ウィジェットを作成できませんでした。",
+    "dismiss": "閉じる",
+    "updateFailed": "ウィジェットを変更できませんでした。元のままです。",
+    "minimize": "最小化"
+  },
+  "dock": {
+    "label": "{count, plural, other {最小化したウィジェット #件}}",
+    "title": "最小化 · {count}",
+    "untitled": "無題のウィジェット",
+    "restore": "{title}を元に戻す（{status}）",
+    "close": "{title}を閉じる",
+    "status": {
+      "compiling": "作成中",
+      "updating": "更新中",
+      "ready": "完了",
+      "failed": "失敗"
+    }
   }
 }

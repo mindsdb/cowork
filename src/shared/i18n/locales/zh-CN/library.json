@@ -104,12 +104,14 @@
     "verifyFailed": "无法验证你是否有权替换此共享技能。请重试。",
     "sharingKept": "已覆盖保存现有技能。使用者未发生变化：请在技能页面上设置。",
     "saveFailed": "无法保存技能。",
-    "saved": "已保存",
-    "draft": "草稿 · 未保存",
-    "download": "下载技能",
+    "saved": "技能 · 已保存",
+    "draft": "技能草稿 · 未保存",
+    "download": "下载",
     "saving": "正在保存…",
     "readOnly": "只读",
-    "save": "保存技能"
+    "save": "保存技能",
+    "downloadFile": "下载 {filename}",
+    "preview": "预览技能：{name}"
   },
   "skillDetail": {
     "you": "你",
@@ -136,7 +138,6 @@
     "shareCreateFailed": "技能已创建，但无法分享：{reason}。你可以从技能菜单中分享它。",
     "editTitle": "编辑技能",
     "addTitle": "添加技能",
-    "subtitle": "为技能填写名称、描述和说明。",
     "ownSharedChangeNote": "此技能已分享，你的更改会在分享对象下次获得回答时生效。",
     "label": "名称",
     "description": "描述",
@@ -173,13 +174,11 @@
       "noPermission": "你无权启用或停用此技能。",
       "ownSharedHint": "{label}。开启或关闭会对所有分享对象生效。"
     },
-    "updatedAge": "更新于 {age}",
     "sharedBy": "由 {email} 分享",
     "sharedByPrefix": "由 {email} 分享。",
     "upload": {
       "failed": "无法上传技能。",
       "title": "上传技能文件",
-      "subtitle": "上传 .md 或 .skill 文件以导入技能。",
       "sizeKb": "{size} KB",
       "dropHint": "拖放文件或点击上传",
       "requirements": "文件要求",
@@ -219,8 +218,8 @@
       "tryInChat": "在聊天中试用",
       "edit": "编辑",
       "noEditPermission": "你无权编辑此技能。",
-      "uninstall": "卸载",
-      "noUninstallPermission": "你无权卸载此技能。"
+      "remove": "移除",
+      "noRemovePermission": "你无权移除此技能。"
     },
     "sharedAriaLabel": "已分享：{name}",
     "moreActionsFor": "{name} 的更多操作",
@@ -239,10 +238,11 @@
     },
     "remove": {
       "title": "移除技能“{name}”？",
-      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。"
+      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。",
+      "message": "此操作无法撤销。"
     },
     "disableEveryone": {
-      "title": "为所有分享对象关闭 {name}？",
+      "title": "为所有分享对象停用 {name}？",
       "message": "在编辑者重新开启之前，Anton 不会在任何人的任务中使用它。"
     }
   },
@@ -276,7 +276,6 @@
     "secretSaved": "•••••••• 已保存",
     "sharepoint": {
       "title": "密钥和站点",
-      "intro": "更改此连接可读取的应用密钥或站点。{product} 会在保存前向 Microsoft 验证密钥。",
       "edit": "编辑密钥和站点"
     },
     "toolAccess": {
@@ -305,30 +304,19 @@
     "disconnectFailed": "无法断开连接",
     "ok": "好"
   },
-  "utilities": {
-    "title": "实用工具"
-  },
   "memory": {
     "title": "记忆",
-    "subtitle": "智能体可在各个任务中重复使用的个人资料、规则和经验。",
     "scope": {
       "global": "全局",
       "deployment": "部署",
-      "projectMemory": "项目记忆",
-      "project": "项目 · {name}"
+      "projectMemory": "项目记忆"
     },
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",
       "ownAuto": "仅你可见。{product} 会在你工作时自动保存此内容，因此无法编辑。你可以删除它。",
-      "ownAutoEditTitle": "{product} 会自动保存此记忆，因此无法编辑。",
       "shared": "只读。只有记忆的作者或组织管理员可以更改。"
     },
-    "noEditPermission": "你无权编辑此共享记忆。",
-    "noDeletePermission": "你无权删除此共享记忆。",
-    "noCategory": "未选择记忆类别。",
-    "pickProject": "请为此记忆选择一个项目。",
     "saved": "已保存“{name}”记忆。",
-    "saveFailed": "无法保存记忆。",
     "delete": {
       "title": "删除“{name}”记忆？",
       "message": "这将清除已保存的内容。",
@@ -344,9 +332,6 @@
       "confirm": "重置我的记忆",
       "busy": "正在重置…"
     },
-    "empty": "未找到记忆条目。",
-    "selectHint": "在左侧选择一项即可查看。",
-    "active": "· 生效中",
     "emptyHelp": {
       "title": "还没有记住任何内容",
       "body": "在你工作时，{product} 会记下一些笔记，帮助它下次做得更好：",
@@ -354,7 +339,10 @@
       "rules": "规则：一定要做或绝不能做的事。",
       "lessons": "经验：以前什么有效，什么无效。",
       "howTo": "你不需要做任何设置。想现在教它点什么，只需在任意任务中说出来，例如：“记住我们的一周从周一开始。”它会显示在这里。"
-    }
+    },
+    "searchPlaceholder": "搜索记忆",
+    "content": "记忆",
+    "nothingSaved": "尚未保存任何内容。"
   },
   "publish": {
     "title": "分享",
@@ -372,7 +360,7 @@
     "history": "分享历史"
   },
   "connectionCard": {
-    "disconnectTitle": "断开 {engine}/{name}？",
+    "disconnectTitle": "断开 {name}？",
     "disconnectShared": "此连接已分享，所有分享对象也将失去它。在你的运营方停止分享之前，新连接无法使用它的名称。",
     "customTitle": "{title}（自定义连接器）",
     "repairHint": "。由旧版本保存。请断开后重新连接。",
@@ -384,7 +372,8 @@
     "legacy": "由旧版本保存。请断开后重新连接。",
     "activateLabel": "{action, select, view {查看} reconnect {重新连接} other {管理}} {title}：{subtitle}{hint}",
     "removing": "正在移除…",
-    "settingsLabel": "{title} 的设置：{subtitle}"
+    "reconnect": "重新连接",
+    "actionsLabel": "{title}：{subtitle} 的更多操作"
   },
   "datasource": {
     "failed": "操作未成功。",
@@ -423,7 +412,7 @@
     "passwordNote": "密码由服务器加密保存，之后不会再显示。查询以只读方式运行。",
     "working": "正在处理…",
     "tryAgain": "重试",
-    "removeTitle": "移除 {name}？",
+    "removeTitle": "移除“{name}”？",
     "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。",
     "description": "描述",
     "type": "类型",
@@ -565,8 +554,7 @@
     "formCrashed": "表单面板出错：",
     "theProvider": "提供商",
     "hero": {
-      "authorize": "使用 {provider} 授权",
-      "helper": "在浏览器中打开 {provider} 授权 — 一键即可完成连接。"
+      "authorize": "使用 {provider} 授权"
     },
     "howToLink": "如何操作？",
     "pending": {
@@ -700,9 +688,7 @@
     "title": "添加 MCP 服务器",
     "subtitle": "当服务器要求登录时，你会在它自己的登录页面上登录。",
     "name": "名称",
-    "nameHelp": "此连接在 Anton 中显示的名称。",
     "url": "服务器 URL",
-    "urlHelp": "服务器的 https 地址。",
     "advanced": "高级",
     "clientId": "客户端 ID",
     "clientIdHelp": "仅适用于不会自行注册应用的服务器。",

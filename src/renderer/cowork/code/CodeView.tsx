@@ -65,7 +65,6 @@ export default function CodeView({
   sessions,
   selectedId,
   newTask,
-  modeSwitch = null,
   projectsOpen = false,
   tasksOpen = false,
   tasksProjectId = null,
@@ -73,6 +72,7 @@ export default function CodeView({
   skillsOpen = false,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelLabels,
   modelMeta,
@@ -96,8 +96,6 @@ export default function CodeView({
   sessions: CodingSession[];
   selectedId: string | null;
   newTask: boolean;
-  /** Handed to the new-task panel (ENG-4923). */
-  modeSwitch?: React.ReactNode;
   projectsOpen?: boolean;
   tasksOpen?: boolean;
   tasksProjectId?: string | null;
@@ -105,6 +103,7 @@ export default function CodeView({
   skillsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   /** The catalog's display labels by model id, from settings. */
   modelLabels?: Record<string, string>;
@@ -170,6 +169,10 @@ export default function CodeView({
   const catalog = useCodingCatalog();
   const managementOpen = projectsOpen || tasksOpen || connectorsOpen || skillsOpen;
   const detail = useCodingSession(newTask || managementOpen ? null : selectedId, active);
+  const { refreshReview } = detail;
+  useEffect(() => {
+    if (active && reviewOpen && selectedId) void refreshReview(selectedId);
+  }, [active, reviewOpen, selectedId, refreshReview]);
   const cachedSession = sessions.find((item) => item.id === selectedId) || null;
   // The session list already contains enough information to render the task
   // shell. Keep it interactive while detailed history and review data load in
@@ -187,6 +190,7 @@ export default function CodeView({
   });
   const actions = useCodeTaskActions({
     selectedId,
+    newTask: newTask || draftSuspended,
     session,
     sessions,
     refresh: detail.refresh,
@@ -448,6 +452,7 @@ export default function CodeView({
             onRunProjectAction={(action) => void startProjectAction(action)}
             diskUsage={taskDiskUsage(workspaceUsage, taskBarSession.id)}
             onOpenControls={() => setControlsOpen(true)}
+            onOpenProjectTasks={() => onOpenTasks(taskBarSession.project_id || null)}
             onFork={() => void forkTask()}
           />
         )}
@@ -522,11 +527,11 @@ export default function CodeView({
           <div className="code-loading"><Spinner className="text-lg" /> {t('codeView.loadingTasks')}</div>
         ) : newTask || !selectedId || draftSuspended ? (
           <NewTaskPanel
-            modeSwitch={modeSwitch}
             suspended={draftSuspended}
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
+            onDraftModelChange={onDraftModelChange}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}
@@ -572,6 +577,10 @@ export default function CodeView({
                       busy={busy}
                       onSteer={(instructionId) => runAction(
                         () => withControlTimeout(codingApi.steerQueued(session.id, instructionId), t('codeView.steerTimeout')),
+                        true,
+                      )}
+                      onSend={isActiveStatus(session.status) ? undefined : (instructionId) => runAction(
+                        () => codingApi.runQueued(session.id, instructionId, { userRequested: true }),
                         true,
                       )}
                       onRemove={(instructionId) => runAction(
@@ -716,7 +725,7 @@ export default function CodeView({
               git={detail.git}
               files={detail.diff}
               busy={busy}
-              error={actionError || automationError}
+              error={actionError || automationError || detail.reviewError}
               onClose={() => setReviewOpen(false)}
               onBranch={(name) => runAction(() => codingApi.branch(session.id, name), false, true)}
               onCommit={(message) => commitTask(session.id, message)}
@@ -728,7 +737,14 @@ export default function CodeView({
                   await commitTask(gitIdentitySetup.sessionId, gitIdentitySetup.message);
                 },
               } : null}
-              onApply={() => runAction(() => codingApi.apply(session.id), false, true)}
+              onApply={async versions => {
+                try {
+                  await runAction(() => codingApi.apply(session.id, versions), false, true);
+                } catch (reason) {
+                  await refreshReview(session.id);
+                  throw reason;
+                }
+              }}
               onValidate={async () => (await runResult(
                 () => codingApi.validate(session.id),
                 false,
@@ -780,11 +796,19 @@ export default function CodeView({
               }), true, true)}
               onDeliveryPolicyChange={(policy) => runAction(() => codingApi.updateDeliveryPolicy(session.id, policy), true, true)}
               onArchive={toggleArchive}
-              onFileAction={(file, action) => runAction(() => codingApi.reviewFile(session.id, {
-                folder_id: file.folder_id,
-                path: file.path,
-                action,
-              }), false, true)}
+              onFileAction={async (file, action) => {
+                try {
+                  await runAction(() => codingApi.reviewFile(session.id, {
+                    folder_id: file.folder_id,
+                    path: file.path,
+                    action,
+                    review_version: file.review_version,
+                  }), false, true);
+                } catch {
+                  // runAction already surfaced the error. Require a fresh decision.
+                  await refreshReview(session.id);
+                }
+              }}
               suggestedUpdate={suggestedUpdate}
               onResolveConflicts={() => runAction(() => codingApi.turn(
                 session.id,
@@ -810,6 +834,7 @@ export default function CodeView({
           <RuntimeControlsModal
             open={controlsOpen}
             sessionId={session.id}
+            windowsLocal={session.windows_local_identity != null}
             value={{
               model: session.model,
               permission_mode: session.next_permission_mode || session.permission_mode,

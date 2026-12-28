@@ -104,12 +104,14 @@
     "verifyFailed": "Não foi possível verificar a permissão para substituir esta habilidade compartilhada. Tente novamente.",
     "sharingKept": "Salva sobre a habilidade existente. Quem pode usá-la não mudou: defina isso na página da habilidade.",
     "saveFailed": "Não foi possível salvar a habilidade.",
-    "saved": "Salva",
-    "draft": "Rascunho · não salvo",
-    "download": "Baixar habilidade",
+    "saved": "Habilidade · salva",
+    "draft": "Rascunho de habilidade · não salvo",
+    "download": "Baixar",
     "saving": "Salvando…",
     "readOnly": "Somente leitura",
-    "save": "Salvar habilidade"
+    "save": "Salvar habilidade",
+    "downloadFile": "Baixar {filename}",
+    "preview": "Pré-visualizar habilidade: {name}"
   },
   "skillDetail": {
     "you": "Você",
@@ -136,7 +138,6 @@
     "shareCreateFailed": "A habilidade foi criada, mas não foi possível compartilhá-la: {reason}. Você pode compartilhá-la pelo menu da habilidade.",
     "editTitle": "Editar habilidade",
     "addTitle": "Adicionar uma habilidade",
-    "subtitle": "Escreva um nome, uma descrição e instruções para a habilidade.",
     "ownSharedChangeNote": "Ela está compartilhada, então suas alterações chegam a todos com quem ela é compartilhada na próxima resposta.",
     "label": "Rótulo",
     "description": "Descrição",
@@ -173,13 +174,11 @@
       "noPermission": "Você não tem permissão para ativar ou desativar esta habilidade.",
       "ownSharedHint": "{label}. Ativá-la ou desativá-la altera isso para todos com quem ela é compartilhada."
     },
-    "updatedAge": "Atualizada {age}",
     "sharedBy": "Compartilhada por {email}",
     "sharedByPrefix": "Compartilhada por {email}. ",
     "upload": {
       "failed": "Não foi possível enviar a habilidade.",
       "title": "Enviar arquivos de habilidade",
-      "subtitle": "Envie um arquivo .md ou .skill para importar uma habilidade.",
       "sizeKb": "{size} KB",
       "dropHint": "Arraste e solte ou clique para enviar",
       "requirements": "Requisitos do arquivo",
@@ -219,8 +218,8 @@
       "tryInChat": "Testar no chat",
       "edit": "Editar",
       "noEditPermission": "Você não tem permissão para editar esta habilidade.",
-      "uninstall": "Desinstalar",
-      "noUninstallPermission": "Você não tem permissão para desinstalar esta habilidade."
+      "remove": "Remover",
+      "noRemovePermission": "Você não tem permissão para remover esta habilidade."
     },
     "sharedAriaLabel": "Compartilhada: {name}",
     "moreActionsFor": "Mais ações para {name}",
@@ -239,7 +238,8 @@
     },
     "remove": {
       "title": "Remover a habilidade \"{name}\"?",
-      "ownSharedNote": "Ela está compartilhada, então todos com quem ela é compartilhada também a perdem."
+      "ownSharedNote": "Ela está compartilhada, então todos com quem ela é compartilhada também a perdem.",
+      "message": "Esta ação não pode ser desfeita."
     },
     "disableEveryone": {
       "title": "Desativar {name} para todos com quem ela é compartilhada?",
@@ -276,7 +276,6 @@
     "secretSaved": "•••••••• salvo",
     "sharepoint": {
       "title": "Chave e sites",
-      "intro": "Altere a chave do app ou os sites que esta conexão pode ler. O {product} verifica a chave com a Microsoft antes de salvar.",
       "edit": "Editar chave e sites"
     },
     "toolAccess": {
@@ -305,30 +304,19 @@
     "disconnectFailed": "Não foi possível desconectar",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilitário"
-  },
   "memory": {
     "title": "Memórias",
-    "subtitle": "Perfil, regras e lições que o agente pode reutilizar entre tarefas.",
     "scope": {
       "global": "Global",
       "deployment": "Implantação",
-      "projectMemory": "Memória do projeto",
-      "project": "Projeto · {name}"
+      "projectMemory": "Memória do projeto"
     },
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",
       "ownAuto": "Só sua. O {product} salva isso por conta própria enquanto você trabalha, então não pode ser editada. Você pode excluí-la.",
-      "ownAutoEditTitle": "O {product} salva esta memória por conta própria, então ela não pode ser editada.",
       "shared": "Somente leitura. Somente o autor da memória ou um administrador da organização pode alterá-la."
     },
-    "noEditPermission": "Você não tem permissão para editar esta memória compartilhada.",
-    "noDeletePermission": "Você não tem permissão para excluir esta memória compartilhada.",
-    "noCategory": "Nenhuma categoria de memória selecionada.",
-    "pickProject": "Escolha um projeto para esta memória.",
     "saved": "Memória {name} salva.",
-    "saveFailed": "Não foi possível salvar a memória.",
     "delete": {
       "title": "Excluir a memória \"{name}\"?",
       "message": "Isso apaga o conteúdo salvo.",
@@ -344,9 +332,6 @@
       "confirm": "Redefinir minha memória",
       "busy": "Redefinindo…"
     },
-    "empty": "Nenhuma entrada de memória encontrada.",
-    "selectHint": "Escolha um item à esquerda para lê-lo.",
-    "active": "· ativo",
     "emptyHelp": {
       "title": "Nada guardado ainda",
       "body": "Enquanto você trabalha, o {product} faz anotações que o ajudam a ir melhor da próxima vez:",
@@ -354,7 +339,10 @@
       "rules": "Regras: coisas para fazer sempre, ou nunca.",
       "lessons": "Lições: o que funcionou antes e o que não funcionou.",
       "howTo": "Você não precisa configurar nada. Para ensinar algo agora, é só dizer em qualquer tarefa, por exemplo: “Lembre que nossas semanas começam na segunda-feira.” Vai aparecer aqui."
-    }
+    },
+    "searchPlaceholder": "Pesquisar memórias",
+    "content": "Memória",
+    "nothingSaved": "Nada salvo ainda."
   },
   "publish": {
     "title": "Compartilhar",
@@ -372,7 +360,7 @@
     "history": "Histórico de compartilhamento"
   },
   "connectionCard": {
-    "disconnectTitle": "Desconectar {engine}/{name}?",
+    "disconnectTitle": "Desconectar {name}?",
     "disconnectShared": "Ela está compartilhada, então todos com quem é compartilhada também a perdem. Uma nova conexão não pode usar o nome dela até que seu operador pare de compartilhá-la.",
     "customTitle": "{title} (conector personalizado)",
     "repairHint": ". Salva por uma versão anterior. Desconecte e conecte novamente.",
@@ -384,7 +372,8 @@
     "legacy": "Salva por uma versão anterior. Desconecte e conecte novamente.",
     "activateLabel": "{action, select, view {Ver} reconnect {Reconectar} other {Gerenciar}} {title}: {subtitle}{hint}",
     "removing": "Removendo…",
-    "settingsLabel": "Configurações de {title}: {subtitle}"
+    "reconnect": "Reconectar",
+    "actionsLabel": "Mais opções para {title}: {subtitle}"
   },
   "datasource": {
     "failed": "Isso não funcionou.",
@@ -423,7 +412,7 @@
     "passwordNote": "O servidor guarda a senha criptografada e ela nunca é mostrada novamente. As consultas são executadas somente para leitura.",
     "working": "Processando…",
     "tryAgain": "Tentar novamente",
-    "removeTitle": "Remover {name}?",
+    "removeTitle": "Remover \"{name}\"?",
     "removeMessage": "As credenciais armazenadas são excluídas e as conversas que usam esta conexão perdem o acesso. Você pode adicioná-la novamente mais tarde.",
     "description": "Descrição",
     "type": "Tipo",
@@ -565,8 +554,7 @@
     "formCrashed": "O painel do formulário falhou:",
     "theProvider": "o provedor",
     "hero": {
-      "authorize": "Autorizar com {provider}",
-      "helper": "Abre a autorização de {provider} no seu navegador — um clique para conectar."
+      "authorize": "Autorizar com {provider}"
     },
     "howToLink": "Como fazer?",
     "pending": {
@@ -700,9 +688,7 @@
     "title": "Adicionar um servidor MCP",
     "subtitle": "Quando o servidor pede login, você entra pela página de login dele.",
     "name": "Nome",
-    "nameHelp": "Como esta conexão aparece no Anton.",
     "url": "URL do servidor",
-    "urlHelp": "O endereço https do servidor.",
     "advanced": "Avançado",
     "clientId": "ID do cliente",
     "clientIdHelp": "Só para um servidor que não registra apps por conta própria.",

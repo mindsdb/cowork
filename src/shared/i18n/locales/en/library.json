@@ -104,12 +104,14 @@
     "verifyFailed": "Could not verify permission to replace this shared skill. Try again.",
     "sharingKept": "Saved over the existing skill. Who can use it didn't change: set it on the skill's page.",
     "saveFailed": "Could not save skill.",
-    "saved": "Saved",
-    "draft": "Draft · not saved",
-    "download": "Download skill",
+    "saved": "Skill · saved",
+    "draft": "Skill draft · not saved",
+    "download": "Download",
     "saving": "Saving…",
     "readOnly": "Read only",
-    "save": "Save skill"
+    "save": "Save skill",
+    "downloadFile": "Download {filename}",
+    "preview": "Preview skill: {name}"
   },
   "skillDetail": {
     "you": "You",
@@ -136,7 +138,6 @@
     "shareCreateFailed": "Skill created, but it couldn't be shared: {reason}. You can share it from the skill's menu.",
     "editTitle": "Edit Skill",
     "addTitle": "Add a Skill",
-    "subtitle": "Write a name, description, and instructions for the skill.",
     "ownSharedChangeNote": "It's shared, so your changes reach everyone it's shared with at their next answer.",
     "label": "Label",
     "description": "Description",
@@ -173,13 +174,11 @@
       "noPermission": "You do not have permission to enable or disable this skill.",
       "ownSharedHint": "{label}. Turning it on or off changes it for everyone it's shared with."
     },
-    "updatedAge": "Updated {age}",
     "sharedBy": "Shared by {email}",
     "sharedByPrefix": "Shared by {email}. ",
     "upload": {
       "failed": "Could not upload skill.",
       "title": "Upload Skill Files",
-      "subtitle": "Upload a .md or .skill file to import a skill.",
       "sizeKb": "{size} KB",
       "dropHint": "Drag and drop or click to upload",
       "requirements": "File requirements",
@@ -219,8 +218,8 @@
       "tryInChat": "Try in chat",
       "edit": "Edit",
       "noEditPermission": "You do not have permission to edit this skill.",
-      "uninstall": "Uninstall",
-      "noUninstallPermission": "You do not have permission to uninstall this skill."
+      "remove": "Remove",
+      "noRemovePermission": "You do not have permission to remove this skill."
     },
     "sharedAriaLabel": "Shared: {name}",
     "moreActionsFor": "More actions for {name}",
@@ -239,10 +238,11 @@
     },
     "remove": {
       "title": "Remove skill \"{name}\"?",
-      "ownSharedNote": "It's shared, so everyone it's shared with loses it too."
+      "ownSharedNote": "It's shared, so everyone it's shared with loses it too.",
+      "message": "This can't be undone."
     },
     "disableEveryone": {
-      "title": "Turn off {name} for everyone it's shared with?",
+      "title": "Disable {name} for everyone it's shared with?",
       "message": "Anton won't use it in anyone's tasks until an editor turns it back on."
     }
   },
@@ -276,7 +276,6 @@
     "secretSaved": "•••••••• saved",
     "sharepoint": {
       "title": "Key and sites",
-      "intro": "Change the app key or the sites this connection may read. {product} checks the key with Microsoft before saving.",
       "edit": "Edit key and sites"
     },
     "toolAccess": {
@@ -305,30 +304,19 @@
     "disconnectFailed": "Could not disconnect",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utility"
-  },
   "memory": {
     "title": "Memories",
-    "subtitle": "Profile, rules, and lessons the agent can reuse across tasks.",
     "scope": {
       "global": "Global",
       "deployment": "Deployment",
-      "projectMemory": "Project memory",
-      "project": "Project · {name}"
+      "projectMemory": "Project memory"
     },
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",
       "ownAuto": "Yours alone. {product} saves this on its own as you work, so it can't be edited. You can delete it.",
-      "ownAutoEditTitle": "{product} saves this memory on its own, so it can't be edited.",
       "shared": "Read only. Only the memory author or an organization admin can change it."
     },
-    "noEditPermission": "You do not have permission to edit this shared memory.",
-    "noDeletePermission": "You do not have permission to delete this shared memory.",
-    "noCategory": "No memory category selected.",
-    "pickProject": "Pick a project for this memory.",
     "saved": "Saved {name} memory.",
-    "saveFailed": "Could not save memory.",
     "delete": {
       "title": "Delete \"{name}\" memory?",
       "message": "This clears the saved content.",
@@ -344,9 +332,6 @@
       "confirm": "Reset my memory",
       "busy": "Resetting…"
     },
-    "empty": "No memory entries found.",
-    "selectHint": "Pick an item on the left to read it.",
-    "active": "· active",
     "emptyHelp": {
       "title": "Nothing remembered yet",
       "body": "As you work, {product} keeps notes that help it do better next time:",
@@ -354,7 +339,10 @@
       "rules": "Rules: things to always do, or never do.",
       "lessons": "Lessons: what worked before, and what didn't.",
       "howTo": "You don't need to set anything up. To teach it something now, just say it in any task, for example: “Remember that our weeks start on Monday.” It will show up here."
-    }
+    },
+    "searchPlaceholder": "Search memories",
+    "content": "Memory",
+    "nothingSaved": "Nothing saved yet."
   },
   "publish": {
     "title": "Share",
@@ -372,7 +360,7 @@
     "history": "Share history"
   },
   "connectionCard": {
-    "disconnectTitle": "Disconnect {engine}/{name}?",
+    "disconnectTitle": "Disconnect {name}?",
     "disconnectShared": "It's shared, so everyone it's shared with loses it too. A new connection can't use its name until your operator stops sharing it.",
     "customTitle": "{title} (custom connector)",
     "repairHint": ". Saved by an older version. Disconnect it and connect again.",
@@ -384,7 +372,8 @@
     "legacy": "Saved by an older version. Disconnect it and connect again.",
     "activateLabel": "{action, select, view {View} reconnect {Reconnect} other {Manage}} {title}: {subtitle}{hint}",
     "removing": "Removing…",
-    "settingsLabel": "Settings for {title}: {subtitle}"
+    "reconnect": "Reconnect",
+    "actionsLabel": "More for {title}: {subtitle}"
   },
   "datasource": {
     "failed": "That did not work.",
@@ -423,7 +412,7 @@
     "passwordNote": "The password is held encrypted by the server and is never shown again. Queries run read only.",
     "working": "Working…",
     "tryAgain": "Try again",
-    "removeTitle": "Remove {name}?",
+    "removeTitle": "Remove \"{name}\"?",
     "removeMessage": "The stored credentials are deleted and conversations that use this connection lose access. You can add it again later.",
     "description": "Description",
     "type": "Type",
@@ -565,8 +554,7 @@
     "formCrashed": "Form panel crashed:",
     "theProvider": "the provider",
     "hero": {
-      "authorize": "Authorize with {provider}",
-      "helper": "Opens {provider} authorization in your browser — one click to wire."
+      "authorize": "Authorize with {provider}"
     },
     "howToLink": "How to?",
     "pending": {
@@ -700,9 +688,7 @@
     "title": "Add an MCP server",
     "subtitle": "When the server asks for a login, you sign in on its own login page.",
     "name": "Name",
-    "nameHelp": "How this connection shows in Anton.",
     "url": "Server URL",
-    "urlHelp": "The server's https address.",
     "advanced": "Advanced",
     "clientId": "Client ID",
     "clientIdHelp": "Only for a server that does not register apps on its own.",

@@ -9,7 +9,6 @@
     "ariaLabel": "변경 사항 검토",
     "closeAriaLabel": "검토 패널 닫기",
     "resizeAriaLabel": "검토 패널 크기 조정",
-    "eyebrow": "작업 결과",
     "title": "변경 사항 검토",
     "tabsAriaLabel": "검토 섹션",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "에이전트가 작업하는 동안 파일 변경 사항이 여기에 모입니다."
     },
     "deliver": {
-      "heading": "이 작업 전달",
       "project": "프로젝트",
       "branch": "브랜치",
       "openOriginalFolder": "원본 폴더 열기",
@@ -61,7 +59,6 @@
       "title": "로컬에 적용",
       "tooltip": "검토한 변경 사항을 원본 폴더에 다시 복사합니다",
       "applied": "적용됨",
-      "appliedNotice": "검토한 변경 사항을 원본 폴더에 적용했습니다.",
       "nothingToApply": "이 작업은 이미 선택한 폴더에서 진행되므로 적용할 내용이 없습니다."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "작업 파일",
     "closeAriaLabel": "파일 패널 닫기",
     "resizeAriaLabel": "파일 패널 크기 조정",
-    "eyebrow": "작업 컨텍스트",
     "title": "파일",
     "folderMenuAriaLabel": "프로젝트 폴더",
     "resourceAriaLabel": "리소스: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "실시간 미리 보기",
     "closeAriaLabel": "미리 보기 닫기",
-    "eyebrow": "프로젝트 작업",
     "title": "미리 보기",
     "reloadAriaLabel": "미리 보기 새로 고침",
     "openInBrowserAriaLabel": "브라우저에서 미리 보기 열기",
@@ -521,15 +516,13 @@
     "network": {
       "title": "네트워크 액세스",
       "includedWithFullAccess": "전체 액세스에 포함됩니다.",
-      "description": "명령이 외부 서비스에 접근하도록 허용합니다."
+      "description": "명령이 묻지 않고 모든 웹사이트에 접근하도록 허용합니다."
     },
     "webSearch": {
-      "title": "웹 검색",
-      "description": "필요할 때 코딩 에이전트가 웹을 검색하도록 허용합니다."
+      "title": "웹 검색"
     },
     "folders": {
       "title": "추가 폴더",
-      "description": "이 작업이 관련된 로컬 폴더에서도 작업하도록 허용합니다.",
       "add": "폴더 추가",
       "removeAriaLabel": "추가 폴더 {path} 제거"
     },
@@ -672,7 +665,6 @@
       "edit": "편집",
       "delete": "삭제",
       "projectCount": "{count, plural, other {프로젝트 #개}}",
-      "available": "사용 가능",
       "disabled": "사용 안 함",
       "sourceFilter": "소스",
       "itemCount": "{count, plural, other {항목 #개}}",
@@ -680,9 +672,7 @@
       "sourceDetails": "소스 세부 정보",
       "sourceUnavailable": "소스를 사용할 수 없음 — 자세한 내용을 보려면 여세요.",
       "noItemsMatch": "이 검색과 일치하는 항목이 없습니다.",
-      "noSharedItems": "공유된 항목이 없습니다.",
-      "personalDescription": "코드 모드에서 사용할 수 있는 개인 스킬",
-      "builtInDescription": "MindsHub에서 관리하는 엔지니어링 스킬"
+      "noSharedItems": "공유된 항목이 없습니다."
     },
     "errors": {
       "updateProjects": "프로젝트 스킬을 업데이트하지 못했습니다.",
@@ -772,11 +762,6 @@
       "included": "{count}개 포함됨",
       "none": "사용할 수 있는 코드 스킬 없음"
     },
-    "footer": {
-      "selected": "이 프로젝트에 {count}개 선택됨",
-      "maintained": "{count, plural, other {관리형 스킬 #개가 자동으로 포함됨}}",
-      "default": "모든 작업에 제공할 지침을 선택하세요"
-    },
     "loadingEngineering": "엔지니어링 스킬을 불러오는 중…",
     "search": "코드 스킬 검색",
     "loading": "스킬을 불러오는 중…",
@@ -789,10 +774,6 @@
     "title": "커넥터",
     "subtitle": "개발자 도구를 한 번 연결하면 모든 코드 프로젝트에 추가할 수 있습니다.",
     "ariaLabel": "코드 커넥터",
-    "providers": {
-      "github": "이슈에서 작업을 시작하고, 초안 풀 리퀘스트를 만들고, 리뷰와 검사를 확인합니다.",
-      "linear": "Linear 이슈에서 작업을 시작하고 진행 상황을 해당 이슈에 게시합니다."
-    },
     "usage": {
       "none": "프로젝트에서 사용하지 않음",
       "used": "{count, plural, other {프로젝트 #개에서 사용 중}}"
@@ -815,8 +796,7 @@
       "reconnect": "{count, plural, other {계정 #개 · 다시 연결 필요}}",
       "connectedCount": "{count}개 연결됨",
       "notConnected": "연결되지 않음",
-      "reconnectNeeded": "다시 연결 필요",
-      "connected": "연결됨"
+      "reconnectNeeded": "다시 연결 필요"
     },
     "connecting": "연결하는 중…",
     "addAccount": "계정 추가",
@@ -867,9 +847,6 @@
     "sort": "정렬",
     "priority": "우선순위",
     "lastUpdated": "마지막 업데이트",
-    "searchPlaceholder": "작업 찾기",
-    "searchAriaLabel": "코딩 작업 찾기",
-    "noMatch": "검색과 일치하는 코딩 작업이 없습니다.",
     "empty": "코딩 작업을 시작하면 대화와 변경 사항이 여기에 보관됩니다.",
     "pinned": "고정됨",
     "archived": "보관됨"
@@ -895,7 +872,6 @@
       "status": "상태"
     },
     "allTasks": "모든 작업",
-    "projectSubtitle": "이 프로젝트의 코딩 작업입니다.",
     "projectActions": "{name} 작업 메뉴",
     "newTask": "새 작업",
     "search": "작업 검색",
@@ -967,6 +943,15 @@
       "needsYou": "{count, plural, other {작업 #개에서 확인 필요 →}}",
       "on": "알림 켜짐",
       "off": "자리 비움 시 알림"
+    },
+    "bell": {
+      "needsYou": "{count, plural, other {작업 #개에서 확인 필요}}",
+      "triggerNeedsYou": "코드: {count, plural, other {작업 #개에서 확인 필요}}",
+      "menuLabel": "코드 확인 필요",
+      "trigger": "코드 알림",
+      "none": "확인이 필요한 코드 작업이 없습니다",
+      "untitled": "제목 없는 작업",
+      "onHint": "켜짐"
     }
   },
   "catalog": {
@@ -1118,7 +1103,6 @@
     "branchExists": "이미 있는 브랜치입니다. 새 작업 브랜치 이름을 선택하세요.",
     "remoteCheckFailed": "원격 브랜치를 확인하지 못했습니다.",
     "retryApply": "{message} 다시 시도하려면 다시 적용하세요.",
-    "newTask": "새 작업",
     "title": "저장소 및 폴더",
     "remoteNotice": "작업 브랜치를 설정하고 로컬 변경 사항을 포함하려면 이 컴퓨터를 선택하세요. 리소스 선택은 어느 컴퓨터에서나 가능합니다.",
     "branchLabel": "이 작업의 새 브랜치",
@@ -1142,7 +1126,6 @@
     "refresh": "새로 고침",
     "localChanges": "로컬 변경 사항",
     "committedTitle": "커밋된 코드에서 시작",
-    "committedHint": "로컬 변경 사항은 이 컴퓨터에 그대로 둡니다.",
     "includeTitle": "내 로컬 변경 사항 포함",
     "includeHint": "이 작업에 복사하고 원본은 유지합니다.",
     "count": "{repositories, plural, other {저장소 #개}} · {folders, plural, other {폴더 #개}}",
@@ -1150,9 +1133,6 @@
     "apply": "작업에 적용"
   },
   "workItemPicker": {
-    "justNow": "방금",
-    "hours": "{count}시간",
-    "days": "{count}일",
     "ariaLabel": "기존 작업 항목에서 시작",
     "title": "작업 항목에서 시작",
     "searchSubtitle": "이슈 및 풀 리퀘스트 검색",
@@ -1194,7 +1174,10 @@
       "tool": "{count, plural, other {도구 #개 사용}}",
       "plan": "계획 업데이트",
       "compact": "컨텍스트 압축",
-      "retry": "{count, plural, other {#회 재시도}}"
+      "retry": "{count, plural, other {#회 재시도}}",
+      "error": "{count, plural, other {오류 #개 발생}}",
+      "web": "{count, plural, other {웹 #회 검색}}",
+      "denied": "{count, plural, other {작업 #개 거부}}"
     },
     "askedForApproval": "승인 요청함",
     "thoughtItThrough": "충분히 생각함",
@@ -1215,7 +1198,9 @@
       "listing": "파일 목록 조회 중",
       "running": "{command} 실행 중",
       "reconnecting": "다시 연결하는 중…",
-      "thinking": "생각하는 중…"
+      "thinking": "생각하는 중…",
+      "searchingWebFor": "웹에서 ‘{query}’ 검색 중",
+      "searchingWeb": "웹 검색 중"
     },
     "step": {
       "edited": "편집",
@@ -1239,7 +1224,17 @@
       "filesWord": "파일",
       "ran": "실행",
       "created": "생성",
-      "deleted": "삭제"
+      "deleted": "삭제",
+      "somethingWentWrong": "문제가 발생했습니다",
+      "searchedWebFor": "웹 검색",
+      "searchedWeb": "웹 검색",
+      "searchedPageFor": "{page}에서 검색",
+      "searchedThePageFor": "페이지에서 검색",
+      "opened": "열기",
+      "aPage": "페이지",
+      "denied": "거부",
+      "deniedChange": "변경 거부",
+      "failedChange": "변경 실패"
     }
   },
   "presentation": {
@@ -1260,12 +1255,6 @@
       "reviewPlan": "계획 검토",
       "planning": "계획 중"
     },
-    "relative": {
-      "now": "지금",
-      "minutes": "{count}분",
-      "hours": "{count}시간",
-      "days": "{count}일"
-    },
     "replaces": "{skills} 대체"
   },
   "reasoning": {
@@ -1285,7 +1274,6 @@
     "defaultEffort": "기본 추론 수준"
   },
   "timeline": {
-    "failed": "실패",
     "exitCode": "종료 코드 {code}",
     "failedCount": "{count, plural, other {#개 실패}}",
     "workedFor": "{duration} 동안 작업함",
@@ -1303,7 +1291,6 @@
       "preparing": "에이전트가 계획을 준비하는 중…"
     },
     "childWork": {
-      "ariaLabel": "Codex 병렬 작업",
       "label": "병렬 작업",
       "worker": "Codex 워커",
       "working": "작업 중",
@@ -1390,16 +1377,16 @@
     "queued": "{count, plural, =0 {대기 중} other {대기 중 · 파일 #개}}",
     "steerAriaLabel": "대기 중인 지시 {position}(으)로 방향 수정",
     "steer": "방향 수정",
+    "sendAriaLabel": "대기 중인 첫 번째 지시 보내기",
+    "send": "보내기",
     "removeAriaLabel": "대기 중인 지시 {position} 제거"
   },
   "mentionMenu": {
-    "ariaLabel": "작업 파일",
-    "label": "이 작업의 파일 및 폴더"
+    "ariaLabel": "작업 파일"
   },
   "composerAddMenu": {
     "ariaLabel": "추가",
     "triggerAriaLabel": "프롬프트에 추가",
-    "heading": "추가",
     "planMode": "계획 모드",
     "planUnavailable": "현재 턴이 끝난 후 사용 가능",
     "files": "파일 및 폴더",
@@ -1529,10 +1516,7 @@
     "openIsolatedCopy": "격리된 사본 열기",
     "forkTask": "작업 포크",
     "taskSettings": "작업 설정",
-    "detailsMenuAriaLabel": "작업 사본 및 작업 세부 정보",
-    "showDetailsAriaLabel": "{label} 작업 세부 정보 보기",
     "details": {
-      "title": "작업 구성",
       "files": "파일",
       "branch": "브랜치",
       "computer": "컴퓨터",
@@ -1554,8 +1538,11 @@
     "files": "파일",
     "terminal": "터미널",
     "reviewChanges": "변경 사항 검토",
-    "review": "검토",
     "taskActionsAriaLabel": "코딩 작업 메뉴",
+    "allTasksIn": "{name}의 모든 작업",
+    "allTasks": "모든 작업",
+    "detailsMenuShortAriaLabel": "작업 세부 정보",
+    "showDetailsShortAriaLabel": "작업 세부 정보 보기",
     "localFolder": "{count, plural, =1 {로컬 · 내 폴더} other {로컬 · 내 폴더 #개}}",
     "openYourFolder": "내 폴더 열기"
   },
@@ -1637,11 +1624,20 @@
       "elevated": {
         "label": "상승된 권한",
         "question": "상승된 권한으로 작업을 승인할까요?"
+      },
+      "site": {
+        "label": "웹사이트",
+        "question": "이 사이트에 연결할까요?"
       }
     },
     "deny": "거부",
     "alwaysAllow": "항상 허용",
     "alwaysAllowTooltip": "지금 허용하고, 이 작업이 끝날 때까지 아래에 표시된 명령도 허용합니다",
+    "site": {
+      "allowForTask": "이 작업에서 허용",
+      "allowForTaskTooltip": "이 작업이 끝날 때까지 이 사이트를 허용합니다",
+      "note": "명령이 읽을 수 있는 파일을 포함한 데이터를 이 사이트로 보낼 수 있습니다. 한 번 허용은 이 턴이 끝날 때까지 유지됩니다."
+    },
     "label": "승인 필요",
     "kind": "승인",
     "allowOnce": "한 번 허용",
@@ -1660,6 +1656,7 @@
         "delete": "삭제"
       },
       "writeRoot": "Codex는 작업이 끝날 때까지 이 폴더 안 어디에나 쓸 수 있도록 요청합니다:",
+      "command": "이 명령은 다음 접근 권한을 요청합니다:",
       "paths": "허용하면 이번 턴 동안 에이전트에 다음 접근 권한을 줍니다:",
       "access": {
         "read": "읽기",
@@ -1703,10 +1700,19 @@
       "inPlaceUnsupportedPlatform": "원래 폴더에서 작업하는 기능은 이 플랫폼에서 아직 사용할 수 없습니다. 워크트리를 선택하세요.",
       "inPlaceOtherComputer": "다른 컴퓨터의 작업은 격리된 워크트리에서 실행됩니다. 워크트리를 선택하세요.",
       "sharedRepository": "두 프로젝트 폴더가 같은 저장소에 있어 둘 다 폴더에서 직접 작업할 수 없습니다. 워크트리를 선택하세요.",
-      "gitUnavailable": "Windows에서 코드 작업을 실행하려면 Git이 필요합니다. Git for Windows를 설치한 다음 다시 확인하세요. 설치 위치를 변경했다면 Git을 PATH에 추가하고 앱을 다시 시작하세요."
+      "gitUnavailable": "Windows에서 코드 작업을 실행하려면 Git이 필요합니다. Git for Windows를 설치한 다음 다시 확인하세요. 설치 위치를 변경했다면 Git을 PATH에 추가하고 앱을 다시 시작하세요.",
+      "windowsSandboxSetup": "Windows에서 샌드박스를 설정하려면 관리자 승인이 한 번 필요합니다."
     },
+    "setupLocal": "로컬 설정",
+    "setupNotice": "Git 없이 이 폴더에서 작업합니다. Windows에서 관리자 승인을 요청할 수 있습니다.",
+    "setupDetail": "각 턴마다 오프라인 샌드박스가 일시적으로 상위 폴더 속성에 접근합니다.",
+    "setupRequired": "이 폴더에서 작업하려면 로컬을 설정하세요.",
+    "setupFailed": "Windows 샌드박스 설정에 실패했습니다. Windows 메시지를 확인하고 다시 시도하세요.",
+    "gitOptional": "Worktree를 사용하려면 Git을 설치하세요.",
+    "sandboxOnly": "로컬에서는 샌드박스 권한 수준을 선택하세요.",
     "installGitWindows": "Git for Windows 설치",
     "checkAgain": "다시 확인",
-    "checkFailed": "Git 사용 가능 여부를 확인하지 못했습니다. 다시 시도하세요."
+    "checkFailed": "Git 사용 가능 여부를 확인하지 못했습니다. 다시 시도하세요.",
+    "setupSandbox": "샌드박스 설정"
   }
 }

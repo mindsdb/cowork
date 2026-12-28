@@ -51,12 +51,12 @@ const focusOnMount = (el) => { el?.focus(); };
 /* One setting in the dialog's settings view. */
 function SettingRow({ label, hint, checked, disabled, onChange, children }) {
   return (
-    <div className="flex flex-col gap-[2px]">
+    <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between gap-3">
         <span className="font-body text-sm text-ink">{label}</span>
         <Switch size="sm" aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
       </div>
-      {hint && <span className="font-body text-xs leading-[1.4] text-ink-3">{hint}</span>}
+      {hint && <span className="font-body text-xs leading-snug text-ink-3">{hint}</span>}
       {children}
     </div>
   );
@@ -65,7 +65,7 @@ function SettingRow({ label, hint, checked, disabled, onChange, children }) {
 function SettingsSection({ title, children }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2 border-b border-t-0 border-x-0 border-solid border-line pb-3 last:border-b-0 last:pb-0">
-      <h3 className="m-0 font-body text-[12px] font-semibold text-ink-3">{title}</h3>
+      <h3 className="m-0 font-body text-sm font-semibold text-ink-3">{title}</h3>
       {children}
     </section>
   );

@@ -212,7 +212,7 @@ export function validateMermaidSource(text, { maxNodes = MERMAID_LIMITS.maxNodes
 // (Mermaid), so neither follows CSS tokens on its own. These read the app's
 // tokens, resolved to concrete colours (a token can be a color-mix()).
 
-const SERIES_TOKENS = ['--accent', '--sage-500', '--warn', '--frost-500', '--danger'];
+const SERIES_TOKENS = ['--accent', '--sage-500', '--warn', '--ink-4', '--danger'];
 
 const SRGB = /^color\(srgb ([\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)(?: \/ ([\d.e+-]+))?\)$/;
 
@@ -241,8 +241,8 @@ function resolveToken(probe, name, fallback) {
 export function readChartTheme(root = typeof document === 'undefined' ? null : document.body) {
   const fallback = {
     ink: '#0E0F10', ink2: '#3A3D40', ink3: '#6B6F73', line: '#E4E4E1', surface: '#FFFFFF',
-    surface2: '#F4F4F4', accent: '#1F9CB0', fontBody: 'sans-serif', fontMono: 'monospace',
-    series: ['#1F9CB0', '#5D9287', '#B45309', '#7D95A1', '#B91C1C'],
+    surface2: '#F4F4F4', accent: '#187988', fontBody: 'sans-serif', fontMono: 'monospace',
+    series: ['#187988', '#5D9287', '#B45309', '#7D95A1', '#B91C1C'],
     dark: false,
   };
   if (!root) return fallback;

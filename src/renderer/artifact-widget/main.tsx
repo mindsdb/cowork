@@ -8,6 +8,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../cowork/styles/globals.css';
+import './artifact-widget.css';
 import { whenI18nReady } from '../lib/i18n';
 import { loadSkin } from '../lib/skins';
 import { applyLook } from '../computer/look';

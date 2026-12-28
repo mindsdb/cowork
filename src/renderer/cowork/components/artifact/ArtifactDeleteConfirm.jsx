@@ -38,11 +38,12 @@ export function useArtifactDeleteConfirm() {
 
 export function ArtifactDeleteConfirm({ title, dialog }) {
   const { t } = useTranslation('artifacts');
+  const { t: ts } = useTranslation('shell');
   return (
     <ConfirmModal
       {...dialog}
-      title={t('viewer.deleteTitle')}
-      message={t('viewer.deleteMessage', { title })}
+      title={ts('rail.artifacts.deleteTitle', { name: title || ts('rail.artifacts.deleteFallbackName') })}
+      message={ts('rail.artifacts.deleteMessage')}
       confirmLabel={t('common.delete')}
       destructive
       busyLabel={t('status.deleting')}

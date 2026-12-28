@@ -110,10 +110,10 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
             onMouseLeave={hoverOut}
           >
             <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
-              <Popover.Title className="m-0 text-[12px] font-medium text-ink-3">{t('search.recentTasks')}</Popover.Title>
+              <Popover.Title className="m-0 text-sm font-medium text-ink-3">{t('search.recentTasks')}</Popover.Title>
               <button
                 type="button"
-                className="bg-transparent border-0 p-0 cursor-pointer font-body text-[12px] text-ink-3 hover:text-accent"
+                className="bg-transparent border-0 p-0 cursor-pointer font-body text-sm text-ink-3 hover:text-accent"
                 onClick={() => go(onViewAll)}
               >
                 {t('sidebar.viewAll')}
@@ -132,7 +132,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
                     <span className="recent-row__title flex-1 min-w-0 text-left">{task.title || t('recents.untitled')}</span>
                     {activeIds?.has?.(task.id) && (
                       <span
-                        className="pulse-dot inline-block w-[7px] h-[7px] mx-[7.5px] shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                        className="pulse-dot inline-block w-[7px] h-[7px] mx-[7.5px] shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
                         title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                         aria-label={t('sidebar.active')}
                       />

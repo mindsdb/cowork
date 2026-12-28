@@ -1,5 +1,6 @@
-// The doc open beside a conversation: which one, how wide, and what the chat
-// sends about it.
+// The doc open beside a conversation: which one, and what the chat sends about
+// it. How wide the column is lives in useSideColumnLayout; an artifact holding
+// the column blocks the agent's opens (canAutoOpen).
 //
 // A doc opens from its card in the chat, or by itself when the agent creates
 // one in this conversation (or edits one, unless the person has a doc open or
@@ -10,16 +11,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConversationDocs } from './useConversationDocs';
 import { askAgentAbout, clearDocView, setDocView } from '../../lib/docViewContext';
 
-export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled = true }) {
+/** @typedef {{ taskId: string, projectRef: string, artifactId: string, title: string, tabId: string | null }} OpenDoc */
+
+export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled = true, canAutoOpen = () => true }) {
   // {taskId, projectRef, artifactId, title, tabId}: tagged with its conversation, so
   // the render that switches conversations neither shows nor reports this
   // doc under the next one.
-  const [openDoc, setDoc] = useState(null);
+  const [openDoc, setDoc] = useState(/** @type {OpenDoc | null} */ (null));
   const doc = openDoc?.taskId === taskId ? openDoc : null;
-  const [expanded, setExpanded] = useState(false);
-  // null until the person drags the divider (docLayout holds the default).
-  const [share, setShare] = useState(null);
-  const [resizing, setResizing] = useState(false);
   // Docs the person closed here: the agent editing one again does not reopen it.
   const dismissed = useRef(new Set());
   // Docs whose creation already opened here. The stream replays recent events
@@ -41,17 +40,17 @@ export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled
     if (doc && doc.artifactId !== artifact.id) clearDocView(taskId);
     setDoc(docFor(artifact, tabId));
   };
-  const close = () => {
-    if (doc?.artifactId) dismissed.current.add(doc.artifactId);
+  // `dismiss: false` when an artifact takes the column: the agent editing
+  // this doc later may still bring it back.
+  const close = ({ dismiss = true } = {}) => {
+    if (dismiss && doc?.artifactId) dismissed.current.add(doc.artifactId);
     setDoc(null);
-    setExpanded(false);
     clearDocView(taskId);
   };
   useEffect(() => {
     // Another conversation: its own doc, not this one's. The pane going away
     // reports nothing, so the doc stops riding on this one's messages here.
     setDoc(null);
-    setExpanded(false);
     dismissed.current = new Set();
     announced.current = new Set();
     return () => clearDocView(taskId);
@@ -65,12 +64,14 @@ export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled
       if (!ev.artifactId || dismissed.current.has(ev.artifactId)) return;
       if (ev.replayed && announced.current.has(ev.artifactId)) return;
       announced.current.add(ev.artifactId);
+      if (!canAutoOpen()) return;
       open({ ...(ev.card || {}), id: ev.artifactId, title: ev.title });
     },
     // The agent changing a doc (say, asked to from the library) brings it up
     // beside the chat, unless the person already has a doc open or closed this one.
     onUpdated: (ev) => {
       if (!ev.artifactId || dismissed.current.has(ev.artifactId)) return;
+      if (!canAutoOpen()) return;
       const next = docFor({ ...(ev.card || {}), id: ev.artifactId, title: ev.title });
       // Read at update time: two events can land before the render that shows the first.
       setDoc((cur) => (cur?.taskId === taskId ? cur : next));
@@ -97,12 +98,6 @@ export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled
     doc,
     open,
     close,
-    expanded,
-    toggleExpand: () => setExpanded((v) => !v),
-    share,
-    setShare,
-    resizing,
-    setResizing,
     onViewChange,
     askAgent: taskId && onSend ? askAgent : undefined,
   };

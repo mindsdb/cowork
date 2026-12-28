@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Agrega un comentario…",
       "ariaLabel": "Agregar un comentario",
-      "send": "Enviar"
+      "send": "Enviar",
+      "anchoredTo": "En: {label}",
+      "clearAnchor": "Comentar todo el artefacto",
+      "pickIgnored": "Primero envía o borra tu comentario y luego elige un elemento."
     },
     "panel": {
       "title": "Comentarios",
@@ -124,6 +127,8 @@
       "reportIssue": "Reporta un problema…",
       "deleteTitle": "¿Eliminar este hilo de comentarios?",
       "deleteMessage": "Todo el hilo de comentarios se eliminará de forma permanente.",
+      "deleteReplyTitle": "¿Eliminar esta respuesta?",
+      "deleteReplyMessage": "La respuesta se eliminará de forma permanente.",
       "viewOnly": "Puedes leer estos comentarios, pero no agregar ninguno."
     },
     "card": {
@@ -412,6 +417,8 @@
     "csvShownOfTotal": "Se muestran las primeras {count, number} de {total, number} filas."
   },
   "header": {
+    "expandColumn": "Expandir",
+    "showChat": "Mostrar el chat",
     "showInFinder": "Mostrar en Finder",
     "downloadPageOnly": "Descargar solo la página",
     "showInFolder": "Mostrar en la carpeta",
@@ -508,8 +515,6 @@
     "discardTitle": "¿Descartar esta sugerencia?",
     "discardMessage": "El cambio del agente queda en el historial del artefacto, pero la sugerencia se cierra y no se aplicará.",
     "discardFailed": "No se pudo descartar esa sugerencia.",
-    "deleteTitle": "¿Eliminar artefacto?",
-    "deleteMessage": "\"{title}\" se eliminará de forma permanente. No se puede deshacer.",
     "changedElsewhere": "Este artefacto cambió. Volver a cargar",
     "changePublished": "Publicado",
     "frontendBeforePublish": "Se muestra la página con los datos con los que se creó. Los datos en vivo empiezan cuando la app se publique, en unos minutos.",
@@ -610,7 +615,6 @@
     "allModels": "Todos los modelos",
     "newComparison": "Nueva comparación",
     "historyTitle": "Comparaciones",
-    "historySubtitle": "Consulta tus comparaciones de modelos anteriores.",
     "search": "Buscar instrucciones y modelos",
     "modelFilter": "Modelo",
     "openComparison": "Abrir comparación: {title}",
@@ -982,5 +986,8 @@
     "linkSettingsHint": "Contraseña y otros ajustes del enlace",
     "moreSettings": "Más ajustes",
     "advancedSettings": "Ajustes avanzados"
+  },
+  "column": {
+    "resize": "Cambiar el tamaño del artefacto"
   }
 }

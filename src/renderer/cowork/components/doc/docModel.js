@@ -12,6 +12,15 @@ import { validateTheme } from './docTheme';
 
 const tr = sharedTranslator('docs');
 
+/**
+ * The doc as the server sends it, by the fields the editor reads. A block's
+ * other fields depend on its type (see makeBlock), as an op's do on its `op`.
+ * @typedef {{ id: string, type: string, by?: string, [field: string]: any }} DocBlock
+ * @typedef {{ id: string, title: string, blocks: DocBlock[] }} DocTab
+ * @typedef {{ title: string, rev: number, updated_at?: string, tabs: DocTab[] }} Doc
+ * @typedef {{ op: string, [field: string]: any }} DocOp
+ */
+
 export const TEXT_TYPES = ['paragraph', 'heading', 'bullet', 'numbered', 'task', 'quote', 'callout'];
 export const LIST_TYPES = ['bullet', 'numbered', 'task'];
 
@@ -180,12 +189,18 @@ function trimSpace(s) {
 
 /** A run of *, _ or ~~ that may open or close emphasis (CommonMark's delimiter run). Live
  * runs form a list through `prev`/`next`. Pairing spends marks from the run's inner side:
- * an opener's from its end, a closer's from its start. */
+ * an opener's from its end, a closer's from its start.
+ * @typedef {{
+ *   kind: string, start: number, end: number, mark: string, length: number, left: number,
+ *   canOpen: boolean, canClose: boolean, prev: DelimiterRun | null, next: DelimiterRun | null,
+ *   opens: string[] | null, closes: string[] | null,
+ * }} DelimiterRun
+ */
 function delimiterRun(start, end, mark, canOpen, canClose, prev) {
   const length = end - start;
   // `opens` and `closes`: the tags it opens after its marks and closes before them,
   // innermost first; most runs pair with nothing.
-  return { kind: 'run', start, end, mark, length, left: length, canOpen, canClose, prev, next: null, opens: null, closes: null };
+  return { kind: 'run', start, end, mark, length, left: length, canOpen, canClose, prev, next: /** @type {DelimiterRun | null} */ (null), opens: /** @type {string[] | null} */ (null), closes: /** @type {string[] | null} */ (null) };
 }
 
 // CommonMark's rule of 3: "*a**b*" is one emphasis, not two.
