@@ -574,7 +574,7 @@ async function moveSlider(
   host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>,
 ): Promise<SliderStop | undefined> {
   const wanted = values.length === 1 ? values[0].trim() : '';
-  const time = timeOfDay(wanted);
+  const time = timeOfDay(wanted, start.text);
   if (time !== null) {
     if (shownTime(start) === null) {
       throw new BridgeError(
@@ -690,9 +690,12 @@ async function keysToNumber(
 }
 
 /* A time of day as a step gives it, "9:00", "09:30" or "9:00 PM": minutes into the day.
-   A word before it, as in a handle's own "Fri 9:00 AM", is left out. */
-function timeOfDay(value: string): number | null {
-  const match = /^(?:[a-z]+\.?,?\s+)?(\d{1,2}):([0-5]\d)(?:\s*([ap])\.?\s?m\.?)?$/i.exec(value);
+   A word before it counts only when the handle shows the same word before its time
+   ("Fri 9:00 AM" on a handle at "Fri 6:00 AM"): "after 9:00" or another day is no time here. */
+function timeOfDay(value: string, shown: string): number | null {
+  const word = /^([a-z]+)\.?,?\s+/i.exec(value);
+  if (word && !new RegExp(`(?:^|\\s)${word[1]}\\.?,?\\s+\\d{1,2}:`, 'i').test(shown)) return null;
+  const match = /^(\d{1,2}):([0-5]\d)(?:\s*([ap])\.?\s?m\.?)?$/i.exec(word ? value.slice(word[0].length) : value);
   return match ? minutesOf(match) : null;
 }
 

@@ -940,6 +940,15 @@ describe('runStep', () => {
         expect(await page.slider(599)).toMatchObject({ now: 9, text: '05:03' });
       });
 
+      it.each([['another day', 'Sat 9:00 AM'], ['a word that is no day', 'after 9:00']])(
+        'refuses a time with %s before it, without a key',
+        async (_what, value) => {
+          const { stepHost, page } = kayak(5);
+          await expect(select(stepHost, value)).rejects.toMatchObject({ code: 'bad_request' });
+          expect(vi.mocked(page.focus)).not.toHaveBeenCalled();
+        },
+      );
+
       it('refuses a time on a slider whose text shows none, without a key', async () => {
         const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 1440, step: 10 });
         await expect(select(stepHost, '9:00')).rejects.toMatchObject({
