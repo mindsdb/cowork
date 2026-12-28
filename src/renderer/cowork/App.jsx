@@ -963,8 +963,9 @@ function AppCore() {
     busy: () => callWorkRef.current.busy(),
     // The computer run waits on its question: nothing it asks about was done, so a claim of it is unbacked.
     waitingOnYes: () => computerTasksRef.current?.waitingOnYes?.() === true,
-    // A desktop with a computer host: the call works on the screen (its claim rule, hand-overs and quiet rules).
-    screenWork: () => host.computerHostHere(),
+    // The call works on the screen (its claim rule, hand-overs and quiet rules) only where it can: a desktop with
+    // Computer control on. With it off, as in the browser (ENG-6038).
+    screenWork: () => host.computerScreenReady(),
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
@@ -6375,8 +6376,6 @@ function AppCore() {
         .filter((w) => w.needs.length),
     }),
     widgets: widgetsOnScreen,
-    // The running computer task, for the operator's context (ENG-5770).
-    taskState: () => computerTasksRef.current.state(),
     // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
     // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
     context: host.computerCapabilities().includes('open_app') ? async () => {
