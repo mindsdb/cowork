@@ -10,6 +10,7 @@
  *   refused: (seq: number, code: string) => void,
  *   reload: () => void,
  *   published: () => void,
+ *   people: (people: import('./presence').Person[]) => void,
  *   closed: (reason: string) => void,
  * }} DocListener
  */
@@ -37,6 +38,7 @@ export function createLiveTransport({ artifactId, clientId, connection, on }) {
       case 'doc.refused': on.refused(message.seq, message.code); break;
       case 'doc.reload': on.reload(); break;
       case 'doc.published': on.published(); break;
+      case 'doc.presence': on.people(message.people); break;
       case 'doc.closed': on.closed(message.reason); break;
       default:
     }
@@ -47,6 +49,8 @@ export function createLiveTransport({ artifactId, clientId, connection, on }) {
     /** Open the doc with a one-time `token`, or, without one, go on from `state` after reading the doc again. */
     open: (state, token) => send('doc.open', { clientId, ...state, ...(token ? { token } : {}) }),
     send: (edit) => send('doc.ops', edit),
+    /** `doc.cursor` or `doc.lock`: neither has an answer. */
+    show: send,
     close() {
       send('doc.close', {});
       stop();
