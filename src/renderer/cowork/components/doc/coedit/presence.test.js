@@ -95,6 +95,16 @@ describe('another person\'s caret', () => {
     expect(sent.at(-1).head).toBe(2);
   });
 
+  it('goes when nobody can be heard of any more', () => {
+    const { hear, presence } = alone(para('a', 'one'));
+    const told = vi.fn();
+    hear(cursor(1, 2));
+    presence.subscribe(told);
+    presence.left();
+    expect(presence.people()).toEqual([]);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
   it('stays in a block that is gone, or not text', () => {
     const { hear, theirs, save } = alone(para('a', 'one'), para('b', 'two'));
     hear(cursor(1, 2));
