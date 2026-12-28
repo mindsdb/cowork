@@ -746,7 +746,7 @@ describe('the send queue IPC', () => {
     const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), takeRecord: vi.fn(), resolveRecord: vi.fn(), queuedSends: vi.fn(), recordWords: vi.fn() };
     const typing = { screen: vi.fn(), typeTray: vi.fn(), typeText: vi.fn() };
     const queue = createSendQueue({
-      sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, comesBack: () => false, trustStep: () => false,
+      sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, typesFixedLine: () => {}, comesBack: () => false, trustStep: () => false,
       readAgent: async () => null, clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope',
       newRecordId: () => RECORD, newAttemptId: () => `ra_${'0'.repeat(32)}`, push: () => {},
     });

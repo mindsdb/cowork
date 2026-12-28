@@ -29,6 +29,7 @@ const CASES: [string, Partial<Row>, AgentWork, AgentChipState, AgentButton | nul
   ['has the request typed, not sent', { state: 'stopping', line_code: 'stop_wrap_up_typed_not_sent', action_code: 'stop_now' }, 'working', 'pausing', STOP],
   ['did not finish its pause', { state: 'stopping', line_code: 'stop_wrap_up_unfinished', action_code: 'stop_now' }, 'working', 'pausing', STOP],
   ['is being stopped', { line_code: 'stopping_now' }, 'working', 'working', null],
+  ['is a stopped coordinator whose process still ends', { state: 'stopping', line_code: 'stopping_now' }, 'working', 'working', null],
   ['stops after its tool', { line_code: 'stop_pending_ask', action_code: 'stop_now' }, 'working', 'working', STOP],
   ['stops after its limit', { state: 'limit_reached', line_code: 'stop_pending_limit' }, 'working', 'working', null],
   ['ignored Esc', { line_code: 'stop_force_offered', action_code: 'force_stop' }, 'working', 'working', FORCE],

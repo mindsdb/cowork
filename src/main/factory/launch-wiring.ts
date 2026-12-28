@@ -1714,6 +1714,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     storeSidecar: (scope) => createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: () => storeSidecarTarget(scope) }),
     typing,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    typesFixedLine: (sessionId, text) => currentLauncher.typesFixedLine(sessionId, text),
     comesBack: (sessionId) => currentLauncher.comesBack(sessionId),
     trustStep: (sessionId) => currentLauncher.runsTrustStep(sessionId),
     readAgent: (sessionId) => wired.list.read(sessionId, false),
@@ -1754,6 +1755,13 @@ export function factorySendRecordChanged(recordId: string, state: SendRecordStat
 /* A work item closed, in this window or in the sidecar alone after its PR
    merged: the Stop poll learns which of its agents' ends fall due, and when. */
 export function factoryWorkItemClosed(): void {
+  void agentStops?.ready();
+}
+
+/* A coordinator stopped. A pause whose text was typed leaves the Stop poll
+   nothing to wait for, so the poll starts again here and learns whose process
+   to end. */
+export function factoryCoordinatorStopped(): void {
   void agentStops?.ready();
 }
 

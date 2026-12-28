@@ -414,6 +414,9 @@ export interface SendQueueDeps {
   readonly typing: Pick<TrayTyping, 'screen' | 'typeTray' | 'typeText'>;
   /* The session's terminal, or null when none runs (launcher.typingTerminal). */
   readonly terminal: (sessionId: string) => TypingTerminal | null;
+  /* Tells the launcher that the queue types `text`, a fixed line with no
+     word of the user's, into the session's tab next (launcher.typesFixedLine). */
+  readonly typesFixedLine: (sessionId: string, text: string) => void;
   /* Whether the session's agent comes back to its tab, so a message waits
      in the queue while `terminal` gives none: the tab exited and offers
      Resume, or it is at Codex's trust step, whose Start or Resume runs the
@@ -664,6 +667,13 @@ type TextEntry = EntryBase & SendBoxFields & {
   text: string;
 };
 type Entry = TrayEntry | TextEntry;
+
+/* Whether the entry's text holds no word of the user's. A kept card's Answer
+   line carries the user's answer. */
+function isCoworksLine(entry: TextEntry): boolean {
+  return entry.box === 'kept_ask' ? entry.kept.decision === 'ask_again' : isOneOf(FIXED_LINE_BOXES, entry.box);
+}
+
 /* What a record write that closes a text send, and its returned words, need. */
 type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope'>;
 /* What a tray report needs: the send and the store it belongs to. */
@@ -1509,6 +1519,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     },
     postedAt: number,
   ) {
+    if (isCoworksLine(entry)) deps.typesFixedLine(entry.sessionId, entry.text);
     return deps.typing.typeText({
       recordId: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, text: entry.text, harness: answer.harness,
       writerState: answer.writerState, askedSincePrompt: answer.askedSincePrompt, recentPrompts: answer.recentPrompts,

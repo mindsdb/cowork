@@ -62,11 +62,18 @@ function lineIn(agent: Pick<InboxAgent, 'line_code'>, lines: ReadonlySet<LineCod
   return agent.line_code !== null && lines.has(agent.line_code);
 }
 
+/* Whether the agent's row shows a pause or a Stop that hasn't finished. The
+   state can read `working` meanwhile, as while a Stop cuts the turn. */
+export function stopUnfinished(agent: Pick<InboxAgent, 'line_code'>): boolean {
+  return lineIn(agent, STOP_LINES);
+}
+
 /* Whether the agent's wrap-up runs or waits. The sidecar sets the state
-   `stopping` for a wrap-up alone. */
+   `stopping` for a wrap-up, and with the line `stopping_now` for a stopped
+   coordinator whose process Cowork still ends, which takes no other stop. */
 function pausing(agent: StopFields): boolean {
   if (agent.state !== null && INACTIVE_SESSION_STATES.has(agent.state)) return false;
-  return agent.state === 'stopping' || lineIn(agent, PAUSE_LINES);
+  return (agent.state === 'stopping' && agent.line_code !== 'stopping_now') || lineIn(agent, PAUSE_LINES);
 }
 
 /* The word an agent's chip reads, where `work` is what it reads otherwise

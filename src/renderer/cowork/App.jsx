@@ -8836,6 +8836,7 @@ function AppCore() {
     ready: effectiveWorkspaceMode === 'factory' && factoryRestore.ready && factoryInbox.load.snapshot !== null,
     projectId: coordinatorProjectId ?? null,
     catalog: { models: factoryModels, modelMeta: factoryModelMeta },
+    agents: factoryInbox.load.snapshot?.sessions,
   });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]

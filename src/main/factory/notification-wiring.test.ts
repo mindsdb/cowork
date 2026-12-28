@@ -16,6 +16,7 @@ const test = vi.hoisted(() => ({
   factoryRun: true,
   dropDone: vi.fn(),
   workItemClosed: vi.fn(),
+  coordinatorStopped: vi.fn(),
   snapshotRead: vi.fn(),
   stream: undefined as {
     onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void;
@@ -42,6 +43,7 @@ vi.mock('./launch-wiring', () => ({
   launchSidecarTarget: () => ({ origin: 'http://127.0.0.1:8000', generation: 'one' }),
   dropDoneFactoryChatDrafts: test.dropDone,
   factoryWorkItemClosed: test.workItemClosed,
+  factoryCoordinatorStopped: test.coordinatorStopped,
   factorySnapshotRead: test.snapshotRead,
 }));
 vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
@@ -65,6 +67,7 @@ beforeEach(() => {
   test.factoryRun = true;
   test.dropDone.mockClear();
   test.workItemClosed.mockClear();
+  test.coordinatorStopped.mockClear();
   test.snapshotRead.mockClear();
 });
 
@@ -251,4 +254,18 @@ it("asks the Stop poll for the closed item's agents when a work item closes, and
   await send({ state: 'done' });
   await send({ state: { old: 'in_progress', new: 'done' } }, 'work_item.created');
   expect(test.workItemClosed).not.toHaveBeenCalled();
+});
+
+/* A pause whose text was typed leaves the Stop poll nothing to wait for, so
+   without this ask nobody ends the process once the note's turn ends. */
+it('asks the Stop poll when a coordinator stops, and for no other agent or event', async () => {
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  const send = (kind: string, work_item_id: string | null) => test.stream!.onEvent({
+    kind, seq: 9, project_id: 'project', work_item_id, session_id: 'coord', at: '2026-12-24T00:00:00Z', data: { how: 'wrap_up' },
+  }, vi.fn(), async () => null);
+  await send('stopped', 'wi_1');
+  await send('stop.requested', null);
+  expect(test.coordinatorStopped).not.toHaveBeenCalled();
+  await send('stopped', null);
+  expect(test.coordinatorStopped).toHaveBeenCalledOnce();
 });

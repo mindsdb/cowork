@@ -1,5 +1,6 @@
 import type { GitRoots, TrustWrite } from './claude-trust';
 import type { ResumeSignal } from '../../shared/factory-resume';
+import { inputScreen } from '../../../tests/helpers/claudeScreens';
 import type { ClaudeTrust } from '../../shared/factory-contract';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -946,6 +947,119 @@ describe('Claude Code on MindsHub', () => {
     expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
     expect(flagValue(h.hosts[0].started[0].args, '--permission-mode')).toBe('plan');
     expect(heldPlanGo).not.toHaveBeenCalled();
+  });
+
+  describe("ends a stopped coordinator's process", () => {
+    const STOPPED = { session_id: SESSION, attempt_id: 'attempt-1', launch_seq: 41 };
+    const signal = (fields: Partial<ResumeSignal> = {}): ResumeSignal => ({
+      launch_seq: 41, turn_seq: 50, state: 'stopped', harness_session_id: 'conversation', hook_ready: true, ...fields,
+    });
+    async function stoppedTab(options: HarnessOptions = {}, screen = inputScreen('')) {
+      const agentEnded = vi.fn();
+      const h = harness({ signal: () => signal(), ...options, overrides: { agentEnded, ...options.overrides } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect((await launcher.launch('ask_1')).ok).toBe(true);
+      h.hosts[0].screen = screen;
+      return { h, launcher, host: h.hosts[0], agentEnded };
+    }
+
+    it('answers once the process is gone, keeps its launch and folders for a Resume, and resumes its conversation', async () => {
+      const { h, launcher, host, agentEnded } = await stoppedTab({
+        relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1 }) }),
+      });
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+      expect(host.hangUps).toBe(1);
+      expect(launcher.agents()[0]).toMatchObject({ launchSeq: 41, running: false, resumable: true });
+      expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ quitting: true, relaunching: true }), 41);
+      expect(h.client.endSession).not.toHaveBeenCalled();
+      expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+      expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+      expect(await launcher.endStopped(STOPPED)).toBe('gone');
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+      expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true });
+      expect(await launcher.endStopped(STOPPED)).toBe('gone');
+      expect(h.hosts[1].hangUps).toBe(0);
+    });
+
+    it('keeps the process while the terminal holds text the user has not sent', async () => {
+      const { launcher, host } = await stoppedTab({}, inputScreen('ask the build agent'));
+      expect(await launcher.endStopped(STOPPED)).toBe('kept');
+      expect(host.hangUps).toBe(0);
+      expect(launcher.agents()[0].running).toBe(true);
+    });
+
+    it('ends it when the box holds only the start line of its launch or of its relaunch, which the stop put back', async () => {
+      let launchSeq = 41;
+      const { h, launcher } = await stoppedTab({
+        signal: () => signal({ launch_seq: launchSeq }),
+        relaunch: () => ({ ok: true, answer: relaunched({ launch_seq: 42, start_line: 'Start over.' }) }),
+      }, inputScreen('Start work item 00000012.'));
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+      launchSeq = 42;
+      h.hosts[1].screen = inputScreen('Start over.');
+      expect(await launcher.endStopped({ ...STOPPED, launch_seq: 42 })).toBe('ended');
+    });
+
+    it("ends it when the box holds only the send queue's last fixed line, and keeps the user's words after it", async () => {
+      const line = 'Prepare work item 3f9a1c2e for Plan';
+      const { launcher, host } = await stoppedTab({}, inputScreen(line + ' today'));
+      launcher.typesFixedLine(SESSION, line);
+      expect(await launcher.endStopped(STOPPED)).toBe('kept');
+      host.screen = inputScreen(line);
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+    });
+
+    it('answers for a process already on its way out only once it is gone', async () => {
+      const { launcher, host } = await stoppedTab({ host: () => new FakeHost(undefined, () => {}), overrides: { claudeExitWaitMs: 60_000 } });
+      const ending = launcher.endStopped(STOPPED);
+      await vi.waitFor(() => expect(host.hangUps).toBe(1));
+      const answered = vi.fn();
+      const second = launcher.endStopped(STOPPED).then(answered);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(answered).not.toHaveBeenCalled();
+      host.post({ type: 'exit', exitCode: 129 });
+      await second;
+      expect(answered).toHaveBeenCalledExactlyOnceWith('gone');
+      expect(await ending).toBe('ended');
+    });
+
+    it.each(['the window comes to hold an Enter', 'Cowork quits'])('waits when %s while it reads the screen', async (change) => {
+      let quitting = false;
+      const { h, launcher, host } = await stoppedTab({ overrides: { quitting: () => quitting } });
+      const read = host.readScreen.bind(host);
+      const reads = vi.spyOn(host, 'readScreen').mockImplementation(() => {
+        if (change === 'Cowork quits') quitting = true;
+        else vi.mocked(h.deps.redirects.submitHeld).mockReturnValue(true);
+        return read();
+      });
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      expect(reads).toHaveBeenCalledOnce();
+      expect(host.hangUps).toBe(0);
+    });
+
+    it.each<[string, HarnessOptions]>([
+      ['the sidecar no longer reads it stopped', { signal: () => signal({ state: 'working' }) }],
+      ['the sidecar names a newer launch', { signal: () => signal({ launch_seq: 42 }) }],
+      ['the sidecar does not answer', { signal: () => null }],
+    ])('waits when %s', async (_name, options) => {
+      const { launcher, host } = await stoppedTab(options);
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      expect(host.hangUps).toBe(0);
+    });
+
+    it("waits after the user's Enter until its turn would have shown, and during one the window holds", async () => {
+      let at = 1_000_000;
+      const { h, launcher, host } = await stoppedTab({ overrides: { now: () => at } });
+      launcher.write(SESSION, 'go on\r', 41);
+      await vi.waitFor(() => expect(host.written).toContain('go on\r'));
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      at += 10_000;
+      vi.mocked(h.deps.redirects.submitHeld).mockReturnValueOnce(true);
+      expect(await launcher.endStopped(STOPPED)).toBe('later');
+      expect(host.hangUps).toBe(0);
+      expect(await launcher.endStopped(STOPPED)).toBe('ended');
+    });
   });
 
   it("restarts a running agent on the window's saved picks: its page reads Restarting from before the end, and the new launch takes them with no line", async () => {
@@ -5749,6 +5863,7 @@ describe('the send queue over the launcher', () => {
         typeText: async () => ({ kind: 'not_typed' }),
       },
       terminal: (sessionId) => launcher.typingTerminal(sessionId),
+      typesFixedLine: (sessionId, text) => launcher.typesFixedLine(sessionId, text),
       comesBack: (sessionId) => launcher.comesBack(sessionId),
       trustStep: (sessionId) => launcher.runsTrustStep(sessionId),
       readAgent: async () => null,

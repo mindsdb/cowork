@@ -10,7 +10,7 @@ import {
   type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
-  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StopKeyReceipt, type StopPromptContext,
+  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StoppedCoordinator, type StoppedProcessEnd, type StopKeyReceipt, type StopPromptContext,
   type StopPromptResult, type StopPromptTerminal, type StopTerminal,
 } from './agent-stop';
 import type { EndAgentResult } from '../../shared/factory-launch';
@@ -61,6 +61,7 @@ function harness(commands = [cmd]) {
   const typingTurns = createTypingTurns();
   const releaseStoppedWriter = vi.fn(async (_holder: CleanupHolder, release: () => Promise<boolean>) => release());
   const endClosedAgent = vi.fn<(agent: ClosingAgent) => Promise<unknown>>(async () => ({ ok: true }));
+  const endStopped = vi.fn<(coordinator: StoppedCoordinator) => Promise<StoppedProcessEnd>>(async () => 'ended');
   const endCoordinator = vi.fn<(sessionId: string) => Promise<EndAgentResult>>(async () => ({ ok: true }));
   const stops = createAgentStops({
     connect: () => {
@@ -69,11 +70,11 @@ function harness(commands = [cmd]) {
       return { origin: 'http://localhost:1033', headers: { Authorization: 'test' }, generation: '1', storeKey,
         current: () => current && bound === document };
     },
-    fetch, claudeRow, terminal: () => (hasTerminal ? terminal : null), typingTurns, releaseStoppedWriter, endClosedAgent,
+    fetch, claudeRow, terminal: () => (hasTerminal ? terminal : null), typingTurns, releaseStoppedWriter, endClosedAgent, endStopped,
     endCoordinator,
   });
   return {
-    stops, releaseStoppedWriter, endClosedAgent, endCoordinator, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
+    stops, releaseStoppedWriter, endClosedAgent, endStopped, endCoordinator, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -1549,5 +1550,72 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
     await h.stops.stopNow(SESSION, false);
     expect(h.writeKey.mock.calls).toEqual([['escape']]);
     await vi.waitFor(() => expect(deliveries).toEqual([WRITTEN, { ...TAKEN_BACK, evidence: null }]));
+  });
+});
+
+describe("a stopped coordinator's process", () => {
+  const listed: StoppedCoordinator = { session_id: id, attempt_id: 'attempt-9', launch_seq: 41 };
+  const reply = (pending = true) => Response.json({ commands: [], pending, stopped_coordinators: [listed] });
+
+  it.each(['ended', 'gone', 'kept'] as const)('is reported settled only once the launcher answers %s', async (end) => {
+    const h = harness([]);
+    let finish!: (end: StoppedProcessEnd) => void;
+    h.endStopped.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    h.fetch.mockResolvedValueOnce(reply());
+    await h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.endStopped).toHaveBeenCalledExactlyOnceWith(listed);
+    expect(h.outcomes()).toEqual([]);
+    finish(end);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.calls.at(-1)?.body).toMatchObject({ session_id: id, attempt_id: 'attempt-9', outcome: 'process_settled' });
+    expect(h.outcomes()).toEqual(['process_settled']);
+  });
+
+  it('ends once while two polls list it', async () => {
+    const h = harness([]);
+    let finish!: (end: StoppedProcessEnd) => void;
+    h.endStopped.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    h.fetch.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply());
+    await Promise.all([h.stops.ready(), h.stops.ready()]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.endStopped).toHaveBeenCalledOnce();
+    finish('ended');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.outcomes()).toEqual(['process_settled']);
+  });
+
+  it('is tried again at the next poll when it cannot end yet, with nothing reported', async () => {
+    const h = harness([]);
+    h.endStopped.mockResolvedValueOnce('later');
+    h.fetch.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply(false));
+    await h.stops.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.outcomes()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.endStopped).toHaveBeenCalledTimes(2);
+    expect(h.outcomes()).toEqual(['process_settled']);
+  });
+
+  it('waits for the typing into its terminal, and keeps running when that typing pressed Enter', async () => {
+    const h = harness([]);
+    let typed!: () => void;
+    const slot: TurnSlot = { afterEnter: false, entered: true };
+    void h.typingTurns.take(id, slot, () => new Promise<void>((resolve) => { typed = resolve; }));
+    await vi.advanceTimersByTimeAsync(0);
+    h.fetch.mockResolvedValueOnce(reply(false));
+    await h.stops.ready();
+    expect(h.endStopped).not.toHaveBeenCalled();
+    typed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.endStopped).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual([]);
+  });
+
+  it('refuses an answer whose coordinator it cannot read', async () => {
+    const h = harness([]);
+    h.fetch.mockResolvedValueOnce(Response.json({ commands: [], pending: false, stopped_coordinators: [{ ...listed, launch_seq: 0 }] }));
+    expect(await h.stops.ready()).toBe(false);
+    expect(h.endStopped).not.toHaveBeenCalled();
   });
 });
