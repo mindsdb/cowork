@@ -74,7 +74,7 @@ describe('SkillsView shared-resource permissions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(screen.getByRole('menuitem', { name: /Edit/ })).toHaveAttribute('data-disabled');
-    expect(screen.getByRole('menuitem', { name: /Uninstall/ })).toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: /Remove/ })).toHaveAttribute('data-disabled');
   });
 
   it('shows a built-in skill with every capability false as read-only built-in, with its own switch', () => {
@@ -92,9 +92,7 @@ describe('SkillsView shared-resource permissions', () => {
     skillState.skills = [builtinSkill];
     render(<SkillsView />);
 
-    // Folded away under Built-in until opened.
-    expect(screen.queryByRole('article', { name: 'operator-skill' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Built-in/ }));
+    // The only skills are built-ins, so their section starts open (ENG-5106).
     const row = screen.getByRole('article', { name: 'operator-skill' });
     expect(within(row).getByText('Built-in')).toBeInTheDocument();
     expect(within(row).queryByText('Shared')).not.toBeInTheDocument();
@@ -115,7 +113,7 @@ describe('SkillsView shared-resource permissions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(screen.getByRole('menuitem', { name: /Try in chat/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Edit/ })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: /Uninstall/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Remove/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /for everyone/ })).toBeNull();
   });
 
@@ -231,7 +229,7 @@ describe('SkillsView shared-resource permissions', () => {
     render(<SkillsView />);
     await user.click(screen.getByText('locked-skill'));
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: /Uninstall/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /Remove/ }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
@@ -261,7 +259,7 @@ describe('SkillsView shared-resource permissions', () => {
     render(<SkillsView />);
     await user.click(screen.getByText(first.label));
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: /Uninstall/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /Remove/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Remove skill "first-skill"?')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
@@ -330,13 +328,13 @@ describe('SkillsView shared skills', () => {
   const SHARED_NOTE = "This skill is shared with you and can't be changed here.";
   const OWNER_CAPABILITIES = { canEdit: true, canDelete: true, canDisable: true };
   /* What the creator of a shared skill is told: others read the creator's copy
-     live, so the switch and Uninstall reach them too. */
+     live, so the switch and Remove reach them too. */
   const SWITCH_HINT = "Turning it on or off changes it for everyone it's shared with.";
   const REMOVE_NOTE = "It's shared, so everyone it's shared with loses it too.";
   const CHANGE_NOTE = "It's shared, so your changes reach everyone it's shared with at their next answer.";
 
   /* Reads which badges the skill's row shows, then opens its detail view and
-     actions menu and returns the Edit and Uninstall menu items. The row leaves
+     actions menu and returns the Edit and Remove menu items. The row leaves
      the page with the list, so its badges come back as booleans. */
   async function openActions(skill) {
     const user = userEvent.setup();
@@ -352,13 +350,13 @@ describe('SkillsView shared skills', () => {
     return {
       rowBadges,
       edit: await screen.findByRole('menuitem', { name: /Edit/ }),
-      uninstall: await screen.findByRole('menuitem', { name: /Uninstall/ }),
+      remove: await screen.findByRole('menuitem', { name: /Remove/ }),
     };
   }
 
   it('shows a skill someone else shares read-only with a Shared badge', async () => {
     // How cowork-server sends a skill another person shares with the caller.
-    const { rowBadges, edit, uninstall } = await openActions({ ...lockedSkill, shared: true });
+    const { rowBadges, edit, remove } = await openActions({ ...lockedSkill, shared: true });
 
     expect(rowBadges.shared).toBe(true);
     expect(rowBadges.builtin).toBe(false);
@@ -367,14 +365,14 @@ describe('SkillsView shared skills', () => {
       .toHaveAttribute('aria-disabled', 'true');
     expect(edit).toHaveAttribute('data-disabled');
     expect(edit).toHaveTextContent('Shared with you');
-    expect(uninstall).toHaveAttribute('data-disabled');
-    expect(uninstall).toHaveTextContent('Shared with you');
+    expect(remove).toHaveAttribute('data-disabled');
+    expect(remove).toHaveTextContent('Shared with you');
   });
 
   it('leaves the switch to the server on a skill someone else shares', async () => {
     /* Turning a shared skill off for oneself is the server's call through
        canDisable; Shared alone never locks the switch. */
-    const { rowBadges, edit, uninstall } = await openActions({
+    const { rowBadges, edit, remove } = await openActions({
       ...lockedSkill,
       shared: true,
       capabilities: { canEdit: false, canDelete: false, canDisable: true },
@@ -389,13 +387,13 @@ describe('SkillsView shared skills', () => {
     expect(toggle).toHaveAttribute('title', "Turn off: Anton won't use this skill");
     expect(edit).toHaveAttribute('data-disabled');
     expect(edit).toHaveTextContent('Shared with you');
-    expect(uninstall).toHaveAttribute('data-disabled');
-    expect(uninstall).toHaveTextContent('Shared with you');
+    expect(remove).toHaveAttribute('data-disabled');
+    expect(remove).toHaveTextContent('Shared with you');
   });
 
   it("keeps every action on the creator's own shared skill and badges it Shared", async () => {
     const own = { ...lockedSkill, shared: true, capabilities: OWNER_CAPABILITIES };
-    const { rowBadges, edit, uninstall } = await openActions(own);
+    const { rowBadges, edit, remove } = await openActions(own);
 
     expect(rowBadges.shared).toBe(true);
     // A visible line, not only the switch's hover hint, says changes reach everyone.
@@ -405,10 +403,10 @@ describe('SkillsView shared skills', () => {
     expect(toggle).toHaveAttribute('title', `Turn off: Anton won't use this skill. ${SWITCH_HINT}`);
     expect(edit).not.toHaveAttribute('data-disabled');
     expect(edit).not.toHaveTextContent('Shared with you');
-    expect(uninstall).not.toHaveAttribute('data-disabled');
-    expect(uninstall).not.toHaveTextContent('Shared with you');
+    expect(remove).not.toHaveAttribute('data-disabled');
+    expect(remove).not.toHaveTextContent('Shared with you');
 
-    await userEvent.click(uninstall);
+    await userEvent.click(remove);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(`Remove skill "${own.label}"?`);
     expect(dialog).toHaveTextContent(REMOVE_NOTE);
@@ -419,7 +417,7 @@ describe('SkillsView shared skills', () => {
     ['with shared false', { ...lockedSkill, shared: false }],
     ['with a non-boolean shared value', { ...lockedSkill, shared: 'true' }],
   ])('keeps the plain read-only note and hint and no Shared badge for a skill %s', async (_, skill) => {
-    const { rowBadges, edit, uninstall } = await openActions(skill);
+    const { rowBadges, edit, remove } = await openActions(skill);
 
     expect(rowBadges.shared).toBe(false);
     expect(screen.getByRole('note')).toHaveTextContent(
@@ -427,26 +425,27 @@ describe('SkillsView shared skills', () => {
     );
     expect(edit).toHaveAttribute('data-disabled');
     expect(edit).toHaveTextContent('Admin or creator');
-    expect(uninstall).toHaveAttribute('data-disabled');
-    expect(uninstall).toHaveTextContent('Admin or creator');
+    expect(remove).toHaveAttribute('data-disabled');
+    expect(remove).toHaveTextContent('Admin or creator');
   });
 
   it.each([
     ['without the field', { ...lockedSkill, capabilities: OWNER_CAPABILITIES }],
     ['with a non-boolean shared value', { ...lockedSkill, shared: 'true', capabilities: OWNER_CAPABILITIES }],
   ])('keeps every action and no badge or sharing hint for a plain skill the caller owns %s', async (_, skill) => {
-    const { rowBadges, edit, uninstall } = await openActions(skill);
+    const { rowBadges, edit, remove } = await openActions(skill);
 
     expect(rowBadges.shared).toBe(false);
     expect(rowBadges.builtin).toBe(false);
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /^Turn (on|off):/ })).toHaveAttribute('title', "Turn off: Anton won't use this skill");
     expect(edit).not.toHaveAttribute('data-disabled');
-    expect(uninstall).not.toHaveAttribute('data-disabled');
+    expect(remove).not.toHaveAttribute('data-disabled');
 
-    await userEvent.click(uninstall);
+    await userEvent.click(remove);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(`Remove skill "${skill.label}"?`);
+    expect(dialog).toHaveTextContent("This can't be undone.");
     expect(dialog).not.toHaveTextContent(REMOVE_NOTE);
   });
 
@@ -471,3 +470,34 @@ describe('SkillsView shared skills', () => {
     expect(within(dialog).queryByRole('note')).not.toBeInTheDocument();
   });
 });
+
+/* ENG-5106: the Built-in section is folded so the person's own skills lead,
+   but opens when built-ins are all there is; a choice the person made wins. */
+describe('SkillsView Built-in section', () => {
+  const builtin = { ...lockedSkill, label: 'builtin-skill', isBuiltin: true };
+
+  it('starts folded beside skills of the person\'s own', () => {
+    skillState.skills = [lockedSkill, builtin];
+    render(<SkillsView />);
+    expect(screen.getByRole('button', { name: /^Built-in/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('article', { name: 'builtin-skill' })).toBeNull();
+  });
+
+  it('starts open when built-ins are the only skills', () => {
+    skillState.skills = [builtin];
+    render(<SkillsView />);
+    expect(screen.getByRole('button', { name: /^Built-in/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('article', { name: 'builtin-skill' })).toBeInTheDocument();
+  });
+
+  it('keeps the person\'s choice to fold it, even with only built-ins', () => {
+    skillState.skills = [builtin];
+    const { unmount } = render(<SkillsView />);
+    fireEvent.click(screen.getByRole('button', { name: /^Built-in/ }));
+    expect(screen.queryByRole('article', { name: 'builtin-skill' })).toBeNull();
+    unmount();
+    render(<SkillsView />);
+    expect(screen.getByRole('button', { name: /^Built-in/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+

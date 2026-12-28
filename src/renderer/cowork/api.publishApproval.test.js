@@ -15,6 +15,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId: vi.fn() }));
 
 import { fetchPendingDatasources, publishArtifact, updateArtifact } from './api';
 import { PUBLISH_SHELL_TOO_OLD_CODE } from './lib/sharingContract';
+import { publishFailure } from './components/artifact/publish/publishErrors';
 
 const res = (body, { status = 200 } = {}) => new Response(JSON.stringify(body), { status });
 const APPROVED = [{ engine: 'postgres', name: 'scm', label: 'postgres/scm' }];
@@ -79,5 +80,25 @@ describe('publishing with connection approval', () => {
     vi.mocked(fetch).mockResolvedValue(res({ pending: APPROVED }));
     await expect(fetchPendingDatasources('/p/app')).resolves.toEqual(APPROVED);
     expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/publish/datasources?path=%2Fp%2Fapp');
+  });
+});
+
+describe('a publish relayed by main that never reached the local server', () => {
+  beforeEach(() => { hostMock.isElectron = true; });
+
+  it.each([
+    'The backend is not running.',
+    'The backend could not be verified. Restart Cowork and try again.',
+  ])('is recorded as no_response: %s', async (reason) => {
+    hostMock.publishWithApproval.mockResolvedValueOnce({ ok: false, reason });
+    const err = await publishArtifact('/p/a.html', { mode: 'public' }, { approvedDatasources: APPROVED }).catch((e) => e);
+    expect(err.message).toBe(reason);
+    expect(publishFailure(err)).toEqual({ reason: 'no_response', status: null });
+  });
+
+  it('still records the server refusal main passes through with its status', async () => {
+    hostMock.publishWithApproval.mockResolvedValueOnce({ ok: false, status: 503, text: '{"detail":"down"}', retryAfter: null });
+    const err = await publishArtifact('/p/a.html', { mode: 'public' }, { approvedDatasources: APPROVED }).catch((e) => e);
+    expect(publishFailure(err)).toEqual({ reason: 'server_error', status: 503 });
   });
 });

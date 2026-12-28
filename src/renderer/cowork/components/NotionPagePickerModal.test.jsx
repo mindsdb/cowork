@@ -54,7 +54,9 @@ describe('NotionPagePickerModal', () => {
     const { onConfirm } = renderModal();
 
     search('ml');
-    fireEvent.click(await screen.findByRole('option', { name: /ML Research/ }));
+    // The whole row is the checkbox's label, so a click on the title picks it.
+    await screen.findByRole('checkbox', { name: /ML Research/ });
+    fireEvent.click(screen.getByText('ML Research'));
     fireEvent.click(screen.getByRole('button', { name: 'Add page' }));
 
     expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({
@@ -105,5 +107,24 @@ describe('NotionPagePickerModal while closed', () => {
 
     expect(onRender.mock.calls.length).toBeLessThanOrEqual(3);
     expect(apiMock.searchNotionPages).not.toHaveBeenCalled();
+  });
+});
+
+describe('NotionPagePickerModal reopened', () => {
+  it('starts clean, without searching the last query again', async () => {
+    apiMock.searchNotionPages.mockResolvedValue([{ id: 'p1', title: 'ML Research', url: 'https://www.notion.so/p1', type: 'page' }]);
+    const modal = (open) => <NotionPagePickerModal open={open} connections={TWO_WORKSPACES} onClose={vi.fn()} onConfirm={vi.fn()} />;
+    const { rerender } = render(modal(true));
+    search('re');
+    expect((await screen.findAllByText('ML Research')).length).toBeGreaterThan(0);
+    const searches = apiMock.searchNotionPages.mock.calls.length;
+
+    rerender(modal(false));
+    rerender(modal(true));
+
+    expect(screen.getByLabelText('Search Notion pages')).toHaveValue('');
+    expect(screen.queryByText('ML Research')).toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
+    expect(apiMock.searchNotionPages.mock.calls.length).toBe(searches);
   });
 });

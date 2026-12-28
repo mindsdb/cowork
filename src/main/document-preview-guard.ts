@@ -1,4 +1,4 @@
-import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
+import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 
 /*
  * The main process's half of the document preview frame's isolation.
@@ -11,11 +11,9 @@ import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
  *   the frame already has the name attribute the renderer gives it
  *   (PREVIEW_FRAME_NAME) and has run no script. The mark is the frame's
  *   frameTreeNodeId, which Electron fixes when it creates the frame and keeps
- *   when the frame renames itself, changes process or navigates.
- *   mayCarryServerToken answers false for a marked frame, for any frame inside
- *   it, and for a request with no frame, and the server-token listener
- *   (server-token-listener.ts, which app.ts registers) then adds no token to
- *   those requests.
+ *   when the frame renames itself, changes process or navigates. The frame
+ *   gets no server token either way: only frames server-frame-access.ts
+ *   grants it do.
  * - It cancels every navigation that a marked frame, or a frame inside one,
  *   starts, whichever frame it targets, the main frame included. It also
  *   cancels a subframe's navigation when the frame is missing, sits at
@@ -39,9 +37,18 @@ import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
  * trusts the initiator the renderer reports, so a renderer that leaves it out
  * isn't caught here.
  *
+ * The project HTML preview frame (PROJECT_HTML_PREVIEW_FRAME_NAME) is marked
+ * the same way, in a set of its own, but only directly under the main frame,
+ * where the shell mounts it: a page in a deeper frame can give a child that
+ * name too. It loads a project's .html file by URL
+ * and keeps navigating as before, so the navigation rules above leave it
+ * alone. mayReadPreviewAssets answers true for it and every frame inside it,
+ * so the server-token listener gives those frames the token only to read the
+ * preview-asset route the file and its relative assets load from.
+ *
  * Electron throws when a property of a frame whose render frame is gone is
- * read. Each such read here fails closed: an unreadable frame is marked, gets
- * no token, and may not navigate to a URL that loads.
+ * read. Each such read here fails closed: an unreadable frame is marked, may
+ * not read preview assets, and may not navigate to a URL that loads.
  */
 
 /* The parts of Electron's WebFrameMain the guard reads. */
@@ -73,8 +80,10 @@ export interface GuardedContents {
 }
 
 export interface DocumentPreviewGuard {
-  /* Whether a loopback request from this frame may carry the server's token. */
-  mayCarryServerToken(frame: GuardedFrame | null | undefined): boolean;
+  /* Whether the frame is inside the project HTML preview frame, and so may
+     carry the token to read the preview-asset route only. False for a frame
+     it can't read. */
+  mayReadPreviewAssets(frame: GuardedFrame | null | undefined): boolean;
 }
 
 /* about:srcdoc, with or without the fragment an in-page link adds to it. */
@@ -85,6 +94,21 @@ function isPreviewFrame(frame: GuardedFrame): boolean {
     return frame.name === PREVIEW_FRAME_NAME;
   } catch {
     return true;
+  }
+}
+
+/* Whether the frame sits directly under its window's top-level frame. Throws
+   for a frame it can't read. */
+export function isTopChild(frame: GuardedFrame): boolean {
+  const { parent } = frame;
+  return !!parent && parent.parent === null;
+}
+
+function isProjectHtmlPreviewFrame(frame: GuardedFrame): boolean {
+  try {
+    return frame.name === PROJECT_HTML_PREVIEW_FRAME_NAME && isTopChild(frame);
+  } catch {
+    return false;
   }
 }
 
@@ -100,22 +124,26 @@ function isTopSrcdocFrame(frame: GuardedFrame): boolean {
 
 export function guardDocumentPreviewFrames(contents: GuardedContents): DocumentPreviewGuard {
   const previewFrameIds = new Set<number>();
+  const projectHtmlPreviewFrameIds = new Set<number>();
 
-  /* Whether this frame or one of its ancestors is a marked preview frame.
-     A parent chain it can't read counts as inside one. */
-  const isInPreview = (frame: GuardedFrame): boolean => {
+  /* Whether this frame or one of its ancestors is in `marked`. A parent chain
+     it can't read answers `unreadable`. */
+  const isInMarked = (frame: GuardedFrame, marked: Set<number>, unreadable: boolean): boolean => {
     try {
       for (let current: GuardedFrame | null = frame; current; current = current.parent) {
-        if (previewFrameIds.has(current.frameTreeNodeId)) return true;
+        if (marked.has(current.frameTreeNodeId)) return true;
       }
       return false;
     } catch {
-      return true;
+      return unreadable;
     }
   };
+  const isInPreview = (frame: GuardedFrame): boolean => isInMarked(frame, previewFrameIds, true);
 
   contents.on('frame-created', (_event, { frame }) => {
-    if (frame && isPreviewFrame(frame)) previewFrameIds.add(frame.frameTreeNodeId);
+    if (!frame) return;
+    if (isPreviewFrame(frame)) previewFrameIds.add(frame.frameTreeNodeId);
+    else if (isProjectHtmlPreviewFrame(frame)) projectHtmlPreviewFrameIds.add(frame.frameTreeNodeId);
   });
 
   /* Whether a marked frame, or a frame inside one, started this navigation.
@@ -144,6 +172,6 @@ export function guardDocumentPreviewFrames(contents: GuardedContents): DocumentP
   });
 
   return {
-    mayCarryServerToken: (frame) => !!frame && !isInPreview(frame),
+    mayReadPreviewAssets: (frame) => !!frame && !isInPreview(frame) && isInMarked(frame, projectHtmlPreviewFrameIds, false),
   };
 }

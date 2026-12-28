@@ -19,7 +19,7 @@ import { dataUriIcons, parseOrgIcons, setOrgIcons } from '../lib/orgIcons';
  * where an admin goes to change it and where a member would look for a change
  * an admin just made.
  *
- * The first paint uses the last answer for this org (orgBrandingCache.js), so
+ * The first paint uses the last answer for this org (orgBrandingCache.ts), so
  * a branded org never flashes the stock look. A failed read, or an answer
  * that says the server couldn't reach auth (`reachable: false`), keeps what is
  * showing and isn't cached: a branded page going stock because one request

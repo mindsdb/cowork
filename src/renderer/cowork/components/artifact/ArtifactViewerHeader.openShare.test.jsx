@@ -1,4 +1,4 @@
-// The header opens its Share panel with the viewer when the viewer was opened
+// The header opens its Share dialog with the viewer when the viewer was opened
 // by a Share clicked outside it.
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -12,8 +12,9 @@ vi.mock('../../../platform/host', () => ({
     getApiOrigin: () => 'https://cowork.example',
   },
 }));
-vi.mock('./publish/PublishMenu', () => ({
-  PublishMenu: ({ openRequest, onRequestClosed }) => (
+vi.mock('../share/ArtifactShareButton', () => ({
+  SharedArtifactButton: () => null,
+  ArtifactShareButton: ({ openRequest, onRequestClosed }) => (
     <button type="button" data-open-request={String(!!openRequest)} onClick={onRequestClosed}>Share</button>
   ),
 }));
@@ -69,7 +70,7 @@ function renderHeader({ isPublished = true, canManage = true, shareRequest, onSh
   );
 }
 
-describe('Share panel on open', () => {
+describe('Share dialog on open', () => {
   it('hands the menu the request, and its close back to the viewer', () => {
     const closed = vi.fn();
     renderHeader({ shareRequest: {}, onShareRequestClosed: closed });

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelBudgetReached, unavailableModelFields,
+  modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, unavailableModelFields,
   knownModelDisabledReasons, knownModelCoveredByTier, isModelNotInTier, orderByFamily, latestAliasIds, OTHER_MAKER,
+  isClaudeCodeModel, isRouterModel, withoutRouterModels, withoutRouterModelEntries, routerModelsFirst, routerModelFields, MODEL_ROUTER_ID,
 } from './modelCatalog';
 
 // The live minds-cloud catalog as of ENG-1096 (alias → MindsHub label).
@@ -250,8 +251,13 @@ describe('isModelLocked', () => {
    lift. The reason map says which rows those are; the enabled map stays the
    authority on whether a row runs at all. */
 describe('isModelRestricted / unavailableModelFields', () => {
-  const ENABLED = { mindshub_air: true, opus: false, fable: false, haiku: false };
-  const REASONS = { opus: 'model_restricted', fable: 'wallet_empty', haiku: 'included_allowance_exhausted' };
+  const ENABLED = { mindshub_air: true, opus: false, fable: false, haiku: false, sonnet: false };
+  const REASONS = {
+    opus: 'model_restricted',
+    fable: 'wallet_empty',
+    haiku: 'included_allowance_exhausted',
+    sonnet: 'zdr_restricted',
+  };
 
   it('names a disabled row with the model_restricted reason as restricted', () => {
     expect(isModelRestricted(ENABLED, REASONS, 'opus')).toBe(true);
@@ -263,12 +269,30 @@ describe('isModelRestricted / unavailableModelFields', () => {
     });
   });
 
+  it('names a disabled row with the zdr_restricted reason as ZDR-restricted, not Needs credits', () => {
+    expect(isModelRestricted(ENABLED, REASONS, 'sonnet')).toBe(true);
+    expect(isModelZdrRestricted(ENABLED, REASONS, 'sonnet')).toBe(true);
+    expect(isModelZdrRestricted(ENABLED, REASONS, 'opus')).toBe(false);
+    expect(unavailableModelFields(ENABLED, REASONS, 'sonnet')).toEqual({
+      disabled: true,
+      restricted: true,
+      zdr: true,
+      tag: 'Zero data retention',
+      title: 'Zero data retention is on, so only models from ZDR-compliant providers can be used.',
+    });
+  });
+
   it.each([
     ['the wallet', 'fable'],
     ['the spent allowance', 'haiku'],
   ])('keeps a row closed by %s on Needs credits, with the credits route', (_label, id) => {
     expect(isModelRestricted(ENABLED, REASONS, id)).toBe(false);
     expect(unavailableModelFields(ENABLED, REASONS, id)).toEqual({ disabled: true, locked: true, tag: 'Needs credits' });
+  });
+
+  it('marks a row a spent plan window closes, still on Needs credits (ENG-4707)', () => {
+    expect(unavailableModelFields({ opus: false }, { opus: 'window_allowance_exhausted' }, 'opus'))
+      .toEqual({ disabled: true, locked: true, windowLocked: true, tag: 'Needs credits' });
   });
 
   it('reads a disabled row with no reason, as an older server sends it, as Needs credits', () => {
@@ -285,6 +309,7 @@ describe('isModelRestricted / unavailableModelFields', () => {
 
   it('never marks a restricted row locked, which is what would attach Add credits', () => {
     expect(unavailableModelFields(ENABLED, REASONS, 'opus').locked).toBeUndefined();
+    expect(unavailableModelFields(ENABLED, REASONS, 'sonnet').locked).toBeUndefined();
   });
 });
 
@@ -317,8 +342,13 @@ describe('isModelBudgetReached / unavailableModelFields', () => {
 /* cowork-server relays any non-empty `disabled_reason` string, so the renderer
    narrows the relay to the reasons it knows before anything reads it. */
 describe('knownModelDisabledReasons', () => {
-  it('keeps each of the three known reasons', () => {
-    const relayed = { opus: 'model_restricted', fable: 'wallet_empty', haiku: 'included_allowance_exhausted' };
+  it('keeps each of the known reasons', () => {
+    const relayed = {
+      opus: 'model_restricted',
+      sonnet: 'zdr_restricted',
+      fable: 'wallet_empty',
+      haiku: 'included_allowance_exhausted',
+    };
     expect(knownModelDisabledReasons(relayed)).toEqual(relayed);
   });
 
@@ -413,5 +443,59 @@ describe('model_not_in_tier rows', () => {
     expect(knownModelCoveredByTier({ a: 'plus', b: 'ultra', c: null, d: 'free' })).toEqual({ a: 'plus', d: 'free' });
     expect(knownModelCoveredByTier(['plus'])).toEqual({});
     expect(knownModelCoveredByTier(null)).toEqual({});
+  });
+});
+
+describe('router models (MindsHub auto)', () => {
+  it('reads router ids from routerModels, else auto served by mindshub', () => {
+    expect(isRouterModel('auto', { routerModels: ['auto'] })).toBe(true);
+    expect(isRouterModel('smart', { routerModels: ['smart'] })).toBe(true);
+    // Older server: no routerModels.
+    expect(isRouterModel('auto', { modelProviders: { auto: 'mindshub' } })).toBe(true);
+    expect(isRouterModel('auto', { modelProviders: { auto: 'openai' } })).toBe(false);
+    expect(isRouterModel('auto', {})).toBe(false);
+    expect(isRouterModel('sonnet', { routerModels: ['auto'] })).toBe(false);
+  });
+
+  it('lets Claude Code run only one fixed model', () => {
+    const meta = { routerModels: ['auto'] };
+    expect(isClaudeCodeModel('sonnet', meta)).toBe(true);
+    expect(isClaudeCodeModel('auto', meta)).toBe(false);
+    expect(isClaudeCodeModel(MODEL_ROUTER_ID, meta)).toBe(false);
+    expect(isClaudeCodeModel('', meta)).toBe(false);
+    expect(isClaudeCodeModel(undefined)).toBe(false);
+  });
+
+  it('filters router ids out, or moves them to the front', () => {
+    const meta = { routerModels: ['auto'] };
+    expect(withoutRouterModels(['sonnet', 'auto', 'mindshub_air'], meta)).toEqual(['sonnet', 'mindshub_air']);
+    expect(routerModelsFirst(['sonnet', 'mindshub_air', 'auto'], meta)).toEqual(['auto', 'sonnet', 'mindshub_air']);
+    expect(routerModelsFirst(['sonnet', 'mindshub_air'], meta)).toEqual(['sonnet', 'mindshub_air']);
+  });
+
+  it("filters router entries out of Code's model list", () => {
+    const models = [{ id: 'sonnet' }, { id: 'auto' }, { id: 'smart' }];
+    expect(withoutRouterModelEntries(models, { routerModels: ['auto', 'smart'] })).toEqual([{ id: 'sonnet' }]);
+    expect(withoutRouterModelEntries(models, { modelProviders: { auto: 'mindshub' } }))
+      .toEqual([{ id: 'sonnet' }, { id: 'smart' }]);
+    expect(withoutRouterModelEntries(null)).toEqual([]);
+  });
+
+  it('sections auto under MindsHub, ahead of the other makers', () => {
+    const groups = groupModelOptions([
+      { value: 'sonnet', label: 'Claude Sonnet 5', provider: 'anthropic' },
+      { value: 'auto', label: 'Auto', provider: 'mindshub' },
+      { value: 'mindshub_air', label: 'MindsHub Air' },
+    ]);
+    expect(groups[0].key).toBe('mindshub');
+    expect(groups[0].items.map((o) => o.value)).toEqual(['auto', 'mindshub_air']);
+  });
+
+  it('gives a router row the MindsHub mark and an info tooltip', () => {
+    expect(routerModelFields()).toEqual({
+      maker: 'mindshub',
+      info: 'Picks the best model for each task',
+      description: 'Picks the best model for each task',
+    });
   });
 });

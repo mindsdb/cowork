@@ -67,5 +67,3 @@ export function ComparisonChangeNav({ index, count, onStep }) {
     </div>
   );
 }
-
-export default ComparisonChangeNav;

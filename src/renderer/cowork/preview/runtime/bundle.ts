@@ -19,9 +19,6 @@ export interface LoadedPreviewBundle {
   assets: PreviewAssetProvider | null;
 }
 
-/* Resolves to null when the build has no bundle for the type. */
-export type PreviewBundleLoader = (type: DocumentPreviewType) => Promise<LoadedPreviewBundle | null>;
-
 export async function loadPreviewBundle(
   bundles: readonly PreviewBundle[],
   type: DocumentPreviewType,

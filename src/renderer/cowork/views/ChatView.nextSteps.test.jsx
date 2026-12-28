@@ -1,11 +1,12 @@
 // Next steps under the latest finished answer.
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../../platform/host', () => ({
   host: {
     isElectron: false,
     isMac: () => false,
+    getPlatform: () => 'web',
     getApiOrigin: () => 'http://localhost:1',
     openPath: vi.fn(),
     openExternal: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('../../platform/host', () => ({
 }));
 
 import ChatView from './ChatView';
+import { TASK_MODES } from '../components/taskmodes/taskModes';
 
 const TABLE = 'Here are the grants.\n\n| Funder | Deadline |\n| --- | --- |\n| A | Dec 31 |';
 const taskWith = (messages, extra = {}) => ({ id: 'conv-a', title: 'Alpha', status: 'active', projectId: 'p1', messages, ...extra });
@@ -103,5 +105,133 @@ describe('next steps under an answer', () => {
   it('shows nothing where no message can be sent', () => {
     render(<ChatView task={taskWith(tableTurn)} />);
     expect(row()).toBeNull();
+  });
+
+  it('opens the schedule form on a refresh of the report, once for all the answers that change it', () => {
+    const prompt = TASK_MODES.find((m) => m.id === 'reports').arrivals.automate.sample.prompt;
+    const onScheduleFromChat = vi.fn();
+    render(<ChatView
+      task={taskWith([
+        { id: 'u1', role: 'user', content: prompt },
+        { id: 'a1', role: 'assistant', content: 'Done.', steps: [{ id: 's1', badge: 'Artifact', label: 'Euro', data: { id: 'x', title: 'Euro', slug: 'euro', type: 'html-app' } }] },
+      ])}
+      onSend={vi.fn()}
+      onScheduleFromChat={onScheduleFromChat}
+    />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated every Monday' }));
+    expect(onScheduleFromChat).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Euro', cadence: 'weekly', time: '08:00', days: [1], projectId: 'p1', answerKey: 'conv-a:report:euro',
+    }));
+    for (let i = 0; i < 2; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Make one about something else' }));
+    expect(screen.getByRole('textbox')).toHaveValue('Make a report like this one, from public data, about ');
+  });
+
+  it('refreshes a second report in the chat from its own request, not the first one', () => {
+    const prompt = TASK_MODES.find((m) => m.id === 'reports').arrivals.automate.sample.prompt;
+    const report = (id, slug) => ({ id, role: 'assistant', content: 'Done.', steps: [{ id: `s-${id}`, badge: 'Artifact', label: slug, data: { id: slug, title: slug, slug, type: 'html-app' } }] });
+    const onScheduleFromChat = vi.fn();
+    render(<ChatView
+      task={taskWith([
+        { id: 'u1', role: 'user', content: prompt }, report('a1', 'euro'),
+        { id: 'u2', role: 'user', content: 'Make a report like this one, from public data, about bitcoin' }, report('a2', 'bitcoin'),
+      ])}
+      onSend={vi.fn()}
+      onScheduleFromChat={onScheduleFromChat}
+    />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated every Monday' }));
+    const form = onScheduleFromChat.mock.calls[0][0];
+    expect(form.answerKey).toBe('conv-a:report:bitcoin');
+    expect(form.prompt).toContain('Make a report like this one, from public data, about bitcoin');
+    expect(form.prompt).not.toContain(prompt);
+  });
+
+  it('reads as scheduled on a later visit while an active schedule updates the report, and offers no second one while it is paused', () => {
+    const prompt = TASK_MODES.find((m) => m.id === 'reports').arrivals.automate.sample.prompt;
+    const task = taskWith([
+      { id: 'u1', role: 'user', content: prompt },
+      { id: 'a1', role: 'assistant', content: 'Done.', steps: [{ id: 's1', badge: 'Artifact', label: 'Euro', data: { id: 'x', title: 'Euro', slug: 'euro', type: 'html-app' } }] },
+    ]);
+    const onScheduleFromChat = vi.fn();
+    const view = (schedules) => <ChatView task={task} onSend={vi.fn()} onScheduleFromChat={onScheduleFromChat} schedules={schedules} />;
+    const offer = () => screen.queryByRole('button', { name: 'Keep it updated every Monday' });
+    const { rerender } = render(view([]));
+    fireEvent.click(offer());
+    const saved = { id: 's', state: 'active', prompt: onScheduleFromChat.mock.calls[0][0].prompt };
+
+    rerender(view([saved]));
+    expect(offer()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
+    // Paused: resumed on its own page, so a second one is not offered.
+    rerender(view([{ ...saved, state: 'paused' }]));
+    expect(offer()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Scheduled ✓' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Make one about something else' })).toBeEnabled();
+    rerender(view([{ ...saved, prompt: saved.prompt.replace('(slug: euro)', '(slug: euro-2)') }]));
+    expect(offer()).not.toBeNull();
+  });
+
+  it("asks to connect an email before saving drafts, until one is connected, and schedules new leads on weekdays", async () => {
+    const leads = 'Do the same for what I sell, from public news. I sell a booking tool for dental clinics';
+    const turn = [
+      { id: 'u1', role: 'user', content: TASK_MODES.find((m) => m.id === 'email').samples[0].prompt },
+      { id: 'a1', role: 'assistant', content: 'Here they are.', steps: [] },
+      { id: 'u2', role: 'user', content: leads },
+      { id: 'a2', role: 'assistant', content: 'Done.', steps: [{ badge: 'Artifact', label: 'Leads', data: { title: 'Dental leads', slug: 'dental-leads' } }] },
+    ];
+    const onSend = vi.fn();
+    const onConnectEmail = vi.fn();
+    const onScheduleFromChat = vi.fn();
+    const props = { task: taskWith(turn), onSend, onConnectEmail, onScheduleFromChat };
+    const { rerender } = render(<ChatView {...props} connectors={[{ engine: 'slack', name: 's' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add new ones every weekday' }));
+    expect(onScheduleFromChat).toHaveBeenCalledWith(expect.objectContaining({
+      cadence: 'weekdays', projectId: 'p1', answerKey: 'conv-a:report:dental-leads',
+    }));
+    expect(onScheduleFromChat.mock.calls[0][0].prompt).toContain(leads);
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save these as drafts in my email' })).toBeEnabled());
+    expect(onSend).not.toHaveBeenCalled();
+
+    rerender(<ChatView {...props} connectors={[{ engine: 'gmail', name: 'gmail' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0][0]).toMatch(/draft/);
+
+  });
+
+  it('offers to check for follow-ups every weekday morning after doing it on their email, once', () => {
+    const followUps = TASK_MODES.find((m) => m.id === 'email').samples[2].prompt;
+    const own = "Now do the same with my own email instead of the sample: look at my email threads from the last three weeks, find the ones where I wrote last and have heard nothing for five days or more, and write a follow-up for each the same way. Save each follow-up as a draft reply in its own thread. Don't send, delete or change anything else.";
+    const task = taskWith([
+      { id: 'u1', role: 'user', content: followUps },
+      { id: 'a1', role: 'assistant', content: 'Here they are.', steps: [] },
+      { id: 'u2', role: 'user', content: own },
+      { id: 'a2', role: 'assistant', content: 'Saved 3 drafts.', steps: [] },
+    ]);
+    const onScheduleFromChat = vi.fn();
+    const view = (schedules) => (
+      <ChatView task={task} onSend={vi.fn()} onScheduleFromChat={onScheduleFromChat} connectors={[{ engine: 'gmail', name: 'gmail' }]} schedules={schedules} />
+    );
+    const offer = () => screen.queryByRole('button', { name: 'Check for these every weekday morning' });
+    const { rerender } = render(view([]));
+    fireEvent.click(offer());
+    const form = onScheduleFromChat.mock.calls[0][0];
+    expect(form).toMatchObject({ cadence: 'weekdays', time: '08:00', projectId: 'p1', answerKey: 'conv-a:m:a2' });
+    expect(form.prompt).toMatch(/draft reply in that thread/);
+
+    // One already there, even made from another chat: not offered again.
+    rerender(view([{ id: 's', state: 'active', prompt: form.prompt }]));
+    expect(offer()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
+  });
+
+  it('offers no email step where nothing can connect an email, as in a Compare pane', () => {
+    const turn = [
+      { id: 'u1', role: 'user', content: TASK_MODES.find((m) => m.id === 'email').samples[2].prompt },
+      { id: 'a1', role: 'assistant', content: 'Here they are.', steps: [] },
+    ];
+    render(<ChatView task={taskWith(turn)} onSend={vi.fn()} connectors={[]} />);
+    expect(screen.queryByRole('button', { name: 'Do this with my email' })).toBeNull();
   });
 });

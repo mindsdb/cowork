@@ -20,7 +20,6 @@ vi.mock('../../../platform/host', () => ({
   host: {
     isElectron: false,
     isMac: () => false,
-    getKeychainPref: vi.fn(async () => false),
     openExternal: vi.fn(),
     serverDiagnostics: vi.fn(async () => ({})),
   },
@@ -29,6 +28,7 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: spies.getAccessToken,
 }));
 vi.mock('../../lib/analytics', () => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
 }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
@@ -70,11 +70,12 @@ function renderMobile({ initialSection = null, ...props } = {}) {
 describe('SettingsView mobile master-detail (ENG-990/ENG-991)', () => {
   beforeEach(() => { spies.getAccessToken.mockClear(); });
 
-  // ENG-4149: the narrow layout has no Appearance language row, so its top
-  // bar carries the same picker as the desktop Settings header.
-  it('shows the language picker in the top bar', () => {
+  it('opens Language from the settings list and returns with Back', () => {
     renderMobile();
-    expect(screen.getByRole('combobox', { name: 'Language' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+    expect(screen.getByRole('radio', { name: /Match system/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to settings' }));
+    expect(screen.getByRole('button', { name: 'Language' })).toBeInTheDocument();
   });
 
   it('opens on the section list with all six sections', () => {

@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /** The OS keychain as keytar sees it: service -> account -> password. */
-const os = vi.hoisted(() => ({ entries: new Map<string, Map<string, string>>(), fail: null as null | 'get' | 'set' | 'delete' | 'find' }));
+const os = vi.hoisted(() => ({ entries: new Map<string, Map<string, string>>(), fail: null as null | 'get' | 'set' | 'delete' | 'find', importFailuresLeft: 0 }));
 function service(name: string): Map<string, string> {
   if (!os.entries.has(name)) os.entries.set(name, new Map());
   return os.entries.get(name)!;
 }
-vi.mock('keytar', () => ({
-  default: {
+vi.mock('keytar', () => {
+  const calls = {
     getPassword: async (svc: string, account: string) => {
       if (os.fail === 'get') throw new Error('locked');
       return service(svc).get(account) ?? null;
@@ -24,8 +24,18 @@ vi.mock('keytar', () => ({
       if (os.fail === 'find') throw new Error('no secret service');
       return [...service(svc).entries()].map(([account, password]) => ({ account, password }));
     },
-  },
-}));
+  };
+  return {
+    // An import fails while importFailuresLeft lasts, as when keytar's native binding cannot load.
+    get default() {
+      if (os.importFailuresLeft > 0) {
+        os.importFailuresLeft -= 1;
+        throw new Error('native binding failed to load');
+      }
+      return calls;
+    },
+  };
+});
 vi.mock('./cowork-home', () => ({ buildKind: () => 'dev' }));
 const fallback = vi.hoisted(() => ({ getFallbackPassword: vi.fn(), setFallbackPassword: vi.fn(), deleteFallbackPassword: vi.fn() }));
 vi.mock('./keychain-fallback', () => fallback);
@@ -47,6 +57,7 @@ function accounts(): string[] {
 beforeEach(() => {
   os.entries.clear();
   os.fail = null;
+  os.importFailuresLeft = 0;
   vi.clearAllMocks();
 });
 
@@ -182,5 +193,29 @@ describe('custom MCP keychain entries', () => {
   it('uses a service of its own per build kind', async () => {
     await writePart(ROOT, ID, 'settings', 's');
     expect([...os.entries.keys()]).toEqual([SERVICE]);
+  });
+});
+
+describe('keychain calls that start together', () => {
+  it('all reach the same keychain', async () => {
+    // An id no real keychain holds, so a call that misses this mock finds nothing anywhere.
+    const fresh = `cm-${'d'.repeat(32)}`;
+    await writePart(ROOT, fresh, 'tools', '["search"]');
+    await writePart(ROOT, fresh, 'settings', '{"label":"Tracker"}');
+
+    const [tools, settings] = await Promise.all([readPart(ROOT, fresh, 'tools'), readPart(ROOT, fresh, 'settings')]);
+
+    expect([tools, settings]).toEqual(['["search"]', '{"label":"Tracker"}']);
+  });
+
+  it('tries keytar again after it failed to load once', async () => {
+    vi.resetModules();
+    const fresh = await import('./custom-mcp-keychain');
+    os.importFailuresLeft = 1;
+
+    await expect(fresh.writePart(ROOT, ID, 'settings', 'first')).rejects.toThrow('native binding failed to load');
+    await fresh.writePart(ROOT, ID, 'settings', 'second');
+
+    expect(await fresh.readPart(ROOT, ID, 'settings')).toBe('second');
   });
 });

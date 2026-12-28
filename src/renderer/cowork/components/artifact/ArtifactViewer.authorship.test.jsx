@@ -38,6 +38,8 @@ vi.mock('../../api', () => ({
 }));
 vi.mock('../../lib/artifactsStore', () => ({
   deleteArtifactAndSync: vi.fn(async () => undefined),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
 }));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
@@ -106,19 +108,19 @@ describe('viewer authorship tag', () => {
   });
 
   it('uses the card\'s capabilities while the workspace has none', () => {
-    render(<ArtifactViewer open artifact={artifact({ role: 'reviewer' })} onClose={vi.fn()} />);
+    render(<ArtifactViewer open artifact={artifact({ role: 'commenter' })} onClose={vi.fn()} />);
     expect(shown()).toBe('Another member');
   });
 
   it('follows the workspace once it answers', () => {
     workspaceMock.capabilities = { role: 'owner', canEdit: true };
     workspaceMock.capabilitiesFromServer = true;
-    render(<ArtifactViewer open artifact={artifact({ role: 'reviewer' })} onClose={vi.fn()} />);
+    render(<ArtifactViewer open artifact={artifact({ role: 'commenter' })} onClose={vi.fn()} />);
     expect(shown()).toBe('none');
   });
 
   it('shows the ownerless tag from the workspace', () => {
-    workspaceMock.capabilities = { role: 'reviewer', canEdit: false, ownerUnknown: true };
+    workspaceMock.capabilities = { role: 'commenter', canEdit: false, ownerUnknown: true };
     workspaceMock.capabilitiesFromServer = true;
     render(<ArtifactViewer open artifact={artifact({ role: 'owner' })} onClose={vi.fn()} />);
     expect(shown()).toBe('Unknown owner');
@@ -134,7 +136,7 @@ describe('viewer authorship tag', () => {
   // a guessed reviewer would hide the tag on the viewer's own artifact, and a
   // guessed owner would hide it on a colleague's.
   it('ignores a guessed reviewer fallback and keeps the card\'s own-artifact read', () => {
-    workspaceMock.capabilities = { role: 'reviewer', canPreview: true, canComment: true };
+    workspaceMock.capabilities = { role: 'commenter', canPreview: true, canComment: true };
     workspaceMock.capabilitiesFromServer = false;
     render(<ArtifactViewer open artifact={artifact({ role: 'owner' })} onClose={vi.fn()} />);
     expect(shown()).toBe('none');
@@ -143,16 +145,16 @@ describe('viewer authorship tag', () => {
   it('ignores a guessed owner fallback and keeps the card\'s colleague read', () => {
     workspaceMock.capabilities = { role: 'owner', canEdit: true };
     workspaceMock.capabilitiesFromServer = false;
-    render(<ArtifactViewer open artifact={artifact({ role: 'reviewer' })} onClose={vi.fn()} />);
+    render(<ArtifactViewer open artifact={artifact({ role: 'commenter' })} onClose={vi.fn()} />);
     expect(shown()).toBe('Another member');
   });
 
   // ENG-4455: the owner's id, named through MindsHub.
   it('names the owner from the workspace\'s ownerUserId once MindsHub answers', async () => {
     peopleByIds.mockResolvedValue({ reachable: true, people: [{ id: 'u-ana', name: 'Ana Ruiz', email: 'ana@acme.com' }] });
-    workspaceMock.capabilities = { role: 'reviewer', canEdit: false, ownerUserId: 'u-ana' };
+    workspaceMock.capabilities = { role: 'commenter', canEdit: false, ownerUserId: 'u-ana' };
     workspaceMock.capabilitiesFromServer = true;
-    render(<ArtifactViewer open artifact={artifact({ role: 'reviewer' })} onClose={vi.fn()} />);
+    render(<ArtifactViewer open artifact={artifact({ role: 'commenter' })} onClose={vi.fn()} />);
     expect(shown()).toBe('Another member');
     await waitFor(() => expect(shown()).toBe('Ana Ruiz'));
     expect(peopleByIds).toHaveBeenCalledWith(['u-ana']);

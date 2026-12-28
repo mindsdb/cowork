@@ -2,20 +2,48 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { inlineHtmlFromApi } from '../../../lib/inlineHtmlAssets';
+import { clearArtifactFrameNames } from '../useArtifactFrameName';
 import { ArtifactComparison } from './ArtifactComparison';
 import { changeStepFromKey } from './ComparisonChangeNav';
 import { HTML_COMPARISON_PARENT_SOURCE, HTML_COMPARISON_SOURCE } from './htmlComparisonRuntime';
 
-vi.mock('../../../../platform/host', () => ({
-  host: { getApiOrigin: () => 'http://127.0.0.1:4000' },
+const host = vi.hoisted(() => ({
+  getApiOrigin: () => 'http://127.0.0.1:4000',
+  registersArtifactFrames: true,
+  registerArtifactFrame: null,
 }));
+vi.mock('../../../../platform/host', () => ({ host }));
 vi.mock('../../../lib/inlineHtmlAssets', () => ({ inlineHtmlFromApi: vi.fn() }));
+// The listener's answer per draft URL, driven by each test.
+const store = vi.hoisted(() => {
+  let value = {};
+  const subs = new Set();
+  return {
+    get: () => value,
+    set: (next) => { value = next; subs.forEach((f) => f()); },
+    sub: (f) => { subs.add(f); return () => subs.delete(f); },
+  };
+});
+vi.mock('../listenerBase', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useListenerBase: (url, { enabled = true } = {}) => {
+      const all = useSyncExternalStore(store.sub, store.get);
+      if (!enabled || !url) return { ready: true, usable: false, baseUrl: '' };
+      return all[url] ?? { ready: false, usable: false, baseUrl: '' };
+    },
+  };
+});
 
 const DRAFT_URL = '/api/v1/artifacts/drafts/p/a/deck.html';
 const INLINED = '<!--inlined-->';
+const NO_LISTENER = { ready: true, usable: false, baseUrl: '' };
 
 beforeEach(() => {
   inlineHtmlFromApi.mockReset();
+  host.registerArtifactFrame = vi.fn(async (url) => `name-for:${url}`);
+  clearArtifactFrameNames();
+  store.set({ [DRAFT_URL]: NO_LISTENER });
 });
 
 const HTML_COMPARISON = {
@@ -29,6 +57,34 @@ const HTML_COMPARISON = {
     content: '<html><body><h1>After title</h1></body></html>',
   },
 };
+
+// ENG-5509: each side shows its own images, styles and data.
+describe('ArtifactComparison: each side\'s files', () => {
+  it("reads a saved revision's files from that revision, and the draft's for the draft", async () => {
+    inlineHtmlFromApi.mockImplementation(async (html) => `${html}${INLINED}`);
+    render(
+      <ArtifactComparison
+        comparison={{ ...HTML_COMPARISON, kind: 'revision', afterContent: HTML_COMPARISON.after.content }}
+        contentType="html"
+        baseUrl={DRAFT_URL}
+        busy={false}
+        onClose={vi.fn()}
+        onRestore={vi.fn()}
+      />,
+    );
+    await screen.findByTitle('Artifact before Revision 4');
+
+    const roots = inlineHtmlFromApi.mock.calls.map(([, options]) => options.rootUrl).sort();
+    expect(roots).toEqual([
+      'http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/',
+      'http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/before/files/',
+    ]);
+    // Both panes stay opaque, sandboxed without allow-same-origin.
+    for (const frame of document.querySelectorAll('iframe')) {
+      expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    }
+  });
+});
 
 describe('ArtifactComparison', () => {
   function renderHtmlComparison() {
@@ -368,5 +424,114 @@ describe('ArtifactComparison publish review', () => {
     expect(screen.getByRole('button', { name: 'Publishing…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Keep as draft' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Update failed: offline');
+  });
+});
+
+// ENG-4687: a document's two versions show whole, side by side, each in the
+// viewer's own document preview fed that revision's bytes.
+vi.mock('../../../preview/DocumentPreview', () => ({
+  DocumentPreview: ({ source }) => <div data-testid="document-side">{source.url}</div>,
+}));
+
+describe('ArtifactComparison of a document', () => {
+  const documentFor = (revision) => (revision?.contentUrl
+    ? { source: { url: revision.contentUrl, previewType: 'docx', filename: 'report' } }
+    : null);
+  const comparison = {
+    kind: 'revision',
+    before: { id: 'rev-1', number: 1, path: 'report.docx', binary: true, contentUrl: '/content/rev-1' },
+    after: { id: 'rev-2', number: 2, path: 'report.docx', binary: true, contentUrl: '/content/rev-2' },
+  };
+
+  it('shows both versions in the document preview, with no text diff and no change count', () => {
+    render(<ArtifactComparison comparison={comparison} documentFor={documentFor} onClose={vi.fn()} onRestore={vi.fn()} />);
+
+    const sides = screen.getAllByTestId('document-side');
+    expect(sides.map((side) => side.textContent)).toEqual(['/content/rev-1', '/content/rev-2']);
+    expect(document.querySelector('.artifact-compare-grid pre')).toBeNull();
+    expect(screen.queryByText(/changed line/)).toBeNull();
+    // The same footer as any revision comparison.
+    expect(screen.getByRole('button', { name: 'Restore as new revision' })).toBeInTheDocument();
+  });
+
+  it('keeps the text comparison where a side has no document to show', () => {
+    render(<ArtifactComparison
+      comparison={{ kind: 'revision', before: { id: 'r1', number: 1, content: 'a' }, after: { id: 'r2', number: 2, content: 'b' } }}
+      documentFor={documentFor}
+      onClose={vi.fn()}
+    />);
+    expect(screen.queryByTestId('document-side')).toBeNull();
+    expect(document.querySelector('.artifact-compare-grid pre')).not.toBeNull();
+  });
+});
+
+describe('ArtifactComparison on the preview listener', () => {
+  const L = 'http://a1.localhost:41000/_t/c/';
+  const BEFORE = 'Artifact before Revision 4';
+  const AFTER = 'Artifact after Revision 5';
+
+  function renderHtmlComparison(comparison = HTML_COMPARISON) {
+    inlineHtmlFromApi.mockImplementation(async (html) => `${html}${INLINED}`);
+    return render(
+      <ArtifactComparison
+        comparison={comparison}
+        contentType="html"
+        baseUrl={DRAFT_URL}
+        busy={false}
+        onClose={vi.fn()}
+        onAccept={vi.fn()}
+        onReject={vi.fn()}
+        onRestore={vi.fn()}
+      />,
+    );
+  }
+
+  it('shows the visual comparison loading, not the text diff, until the listener answers', async () => {
+    store.set({});
+    renderHtmlComparison();
+    await act(async () => {});
+
+    expect(document.querySelector('.artifact-compare-grid pre')).toBeNull();
+    expect(screen.getAllByText('Loading page…')).toHaveLength(2);
+    expect(screen.queryByText(/changed line/)).toBeNull();
+    expect(document.querySelector('.artifact-compare-change-count')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Step through changes' })).toBeNull();
+    expect(document.querySelectorAll('iframe')).toHaveLength(0);
+    expect(inlineHtmlFromApi).not.toHaveBeenCalled();
+    expect(host.registerArtifactFrame).not.toHaveBeenCalled();
+
+    act(() => store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: L } }));
+    expect(await screen.findByTitle(BEFORE)).toBeInTheDocument();
+    expect(document.querySelector('.artifact-compare-change-count')).not.toBeNull();
+  });
+
+  it('bases both sides on the listener folder, with no frame name', async () => {
+    store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: L } });
+    renderHtmlComparison({ ...HTML_COMPARISON, kind: 'revision', afterContent: HTML_COMPARISON.after.content });
+    await screen.findByTitle(BEFORE);
+
+    for (const title of [BEFORE, AFTER]) {
+      const frame = screen.getByTitle(title);
+      expect(frame.getAttribute('srcdoc')).toContain(`<base href="${L}">`);
+      expect(frame.getAttribute('srcdoc')).not.toContain('127.0.0.1:4000/api/v1/artifacts/drafts');
+      expect(frame.hasAttribute('name')).toBe(false);
+    }
+    expect(host.registerArtifactFrame).not.toHaveBeenCalled();
+    expect(inlineHtmlFromApi).toHaveBeenCalledTimes(2);
+    for (const [, options] of inlineHtmlFromApi.mock.calls) expect(options.baseUrl).toBe(L);
+  });
+
+  it('without the listener, names both frames and bases them on the API', async () => {
+    renderHtmlComparison();
+    await screen.findByTitle(BEFORE);
+
+    for (const title of [BEFORE, AFTER]) {
+      const frame = screen.getByTitle(title);
+      expect(frame.getAttribute('name')).toBe('name-for:http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/deck.html');
+      expect(frame.getAttribute('srcdoc')).toContain(
+        '<base href="http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/deck.html">',
+      );
+    }
+    for (const [, options] of inlineHtmlFromApi.mock.calls) expect(options).not.toHaveProperty('baseUrl');
   });
 });

@@ -7,7 +7,7 @@
 //
 //   <Icon of={GitBranch} size={14} className="text-ink-3" />
 //
-// The product set in ../Icons.jsx renders through this; ui primitives that
+// The product set in ../Icons.tsx renders through this; ui primitives that
 // want a glyph outside that set use it directly.
 import type { ComponentType } from 'react';
 import type { LucideProps } from 'lucide-react';

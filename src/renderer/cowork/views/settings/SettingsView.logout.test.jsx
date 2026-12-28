@@ -34,7 +34,6 @@ vi.mock('../../../platform/host', () => ({
     isElectron: true,
     isWeb: false,
     isMac: () => false,
-    getKeychainPref: vi.fn(async () => false),
     openExternal: vi.fn(),
     serverDiagnostics: vi.fn(async () => ({})),
     logout: spies.logout,
@@ -44,6 +43,7 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: spies.getAccessToken,
 }));
 vi.mock('../../lib/analytics', () => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: spies.resetDeviceIdentity,
 }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));

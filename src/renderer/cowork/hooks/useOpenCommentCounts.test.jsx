@@ -26,7 +26,7 @@ describe('useOpenCommentCounts', () => {
   it('counts only the caller\'s own artifacts that can hold comments', () => {
     expect(countsOpenComments(card(1))).toBe(true);
     expect(countsOpenComments(card(2, { capabilities: { role: 'owner' } }))).toBe(true);
-    expect(countsOpenComments(card(3, { capabilities: { role: 'reviewer' } }))).toBe(false);
+    expect(countsOpenComments(card(3, { capabilities: { role: 'commenter' } }))).toBe(false);
     expect(countsOpenComments({ path: '/p/x/index.html', id: 'short' })).toBe(false);
     expect(countsOpenComments(card(4, { artifactKey: 'artifact/abc', id: '' }))).toBe(true);
   });
@@ -38,7 +38,7 @@ describe('useOpenCommentCounts', () => {
 
   it('reads each eligible card\'s open threads once, by its comment key', async () => {
     api.listCommentThreads.mockResolvedValue(threads('open', 'open', 'resolved'));
-    const list = [card(1), card(2, { capabilities: { role: 'reviewer' } })];
+    const list = [card(1), card(2, { capabilities: { role: 'commenter' } })];
     const { result, rerender } = renderHook(({ items }) => useOpenCommentCounts(items), { initialProps: { items: list } });
 
     await waitFor(() => expect(result.current(list[0])).toBe(2));

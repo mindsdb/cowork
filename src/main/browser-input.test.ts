@@ -12,7 +12,7 @@ import {
   type StepHost,
   withAgentInput,
 } from './browser-input';
-import type { LocateResult, TypingFocus } from './browser-page-script';
+import type { FieldMark, LocateResult, SliderReading, SliderTrack, Suggestions, TypingFocus, TypingTarget } from './browser-page-script';
 
 const pacing: Pacing = { sleep: async () => {}, random: () => 0.5 };
 
@@ -49,6 +49,7 @@ function located(over: Partial<Extract<LocateResult, { found: true }>> = {}): Lo
     box: { x: 100, y: 100, width: 200, height: 40 },
     shown: true,
     inViewport: true,
+    covered: false,
     secret: false,
     disabled: false,
     tag: 'input',
@@ -57,15 +58,21 @@ function located(over: Partial<Extract<LocateResult, { found: true }>> = {}): Lo
   };
 }
 
-function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
+function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing, platform: NodeJS.Platform = process.platform) {
   const dbg = fakeDebugger();
   const page: PageReader = {
     locate: vi.fn(async () => located()),
+    quiet: vi.fn(async () => {}),
     focusedSecret: vi.fn(async () => false),
     typingFocus: vi.fn(async (): Promise<TypingFocus> => ({ secret: false, inField: true })),
+    suggestions: vi.fn(async (): Promise<Suggestions> => ({ offered: false, names: [] })),
     focusField: vi.fn(async () => ({ ok: true as const, selected: true })),
+    markFields: vi.fn(async (): Promise<FieldMark> => ({ ok: true, click: true })),
+    typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => ({ ok: true, id, selected: true })),
     focus: vi.fn(async () => ({ ok: true as const })),
     select: vi.fn(async () => ({ ok: true as const, chosen: ['x'] })),
+    slider: vi.fn(async (): Promise<SliderReading> => ({ ok: false, reason: 'not_slider' })),
+    sliderTrack: vi.fn(async (): Promise<SliderTrack> => ({ ok: false, reason: 'no_track' })),
     viewport: vi.fn(async () => VIEWPORT),
     atPoint: vi.fn(async () => null),
     ...over,
@@ -75,7 +82,7 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
     page,
     nav,
     pacing: stepPacing,
-    withInput: async (run) => (await withAgentInput(dbg, { x: 0, y: 0 }, stepPacing, run)).result,
+    withInput: async (run) => (await withAgentInput(dbg, { x: 0, y: 0 }, stepPacing, run, platform)).result,
   };
   return { dbg, page, nav, stepHost };
 }
@@ -154,6 +161,18 @@ describe('runStep', () => {
     expect(mouse.at(-1)).toMatchObject({ type: 'mouseReleased', clickCount: 1 });
   });
 
+  it('clicks inside the part the page found the element in, a line of a link that wraps', async () => {
+    const box = { x: 100, y: 100, width: 250, height: 40 };
+    const part = { x: 280, y: 100, width: 70, height: 20 };
+    const { dbg, stepHost } = host({ locate: vi.fn(async () => located({ box, part })) });
+    await runStep(stepHost, step({ action: 'click', element: 7 }));
+    const pressed = events(dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')!;
+    expect(pressed.x).toBeGreaterThan(280);
+    expect(pressed.x).toBeLessThan(350);
+    expect(pressed.y).toBeGreaterThan(100);
+    expect(pressed.y).toBeLessThan(120);
+  });
+
   it("refuses a middle click on Linux before it attaches, since it pastes the person's selection there", async () => {
     const linux = host();
     await expect(runStep(linux.stepHost, step({ action: 'click', element: 7, button: 'middle' }), 'linux')).rejects.toMatchObject({ code: 'bad_request', status: 400 });
@@ -205,7 +224,7 @@ describe('runStep', () => {
   it('types key by key, shift for capitals, and inserts what has no key', async () => {
     const { dbg, page, stepHost } = host();
     await runStep(stepHost, step({ action: 'type', element: 2, text: 'Hi é', submit: true }));
-    expect(page.focusField).toHaveBeenCalledWith(2, true);
+    expect(page.typingTarget).toHaveBeenCalledWith(2, true);
     const keys = events(dbg.sent, 'Input.dispatchKeyEvent');
     const typed = keys.filter((e) => e.type === 'keyDown').map((e) => e.text);
     expect(typed).toEqual(['H', 'i', ' ', '\r']);
@@ -217,9 +236,48 @@ describe('runStep', () => {
     expect(keys.find((e) => e.key === 'Backspace')).toBeDefined();
   });
 
+  describe('clearing the field', () => {
+    const MODIFIERS = new Set(['Control', 'Meta', 'Shift', 'Alt']);
+    /* Each key pressed, in order, with the modifier bits held and the editing commands sent. */
+    const pressed = (sent: Array<[string, Record<string, unknown>]>) =>
+      events(sent, 'Input.dispatchKeyEvent')
+        .filter((e) => (e.type === 'keyDown' || e.type === 'rawKeyDown') && !MODIFIERS.has(String(e.key)))
+        .map((e) => [e.key, e.modifiers, e.commands ?? []]);
+    const withText = (selected: boolean) => ({ typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => ({ ok: true, id, selected })) });
+
+    it.each([
+      ['linux', 2, []],
+      ['darwin', 4, ['selectAll']],
+    ] as const)('selects all with the keystroke, then Backspace, then types, in a filled field on %s', async (platform, bits, commands) => {
+      const { dbg, stepHost } = host(withText(true), pacing, platform);
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12' }), platform);
+      expect(pressed(dbg.sent)).toEqual([['a', bits, commands], ['Backspace', 0, []], ['1', 0, []], ['2', 0, []]]);
+    });
+
+    it('selects all with the keystroke and types, with no Backspace, in an empty field', async () => {
+      const { dbg, stepHost } = host(withText(false), pacing, 'linux');
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12' }), 'linux');
+      expect(pressed(dbg.sent)).toEqual([['a', 2, []], ['1', 0, []], ['2', 0, []]]);
+    });
+
+    it('sends no select-all keystroke in a field inside a larger editor, whose own text is already selected', async () => {
+      const nested = { typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => ({ ok: true, id, selected: true, inEditor: true })) };
+      const { dbg, stepHost } = host(nested, pacing, 'linux');
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12' }), 'linux');
+      expect(pressed(dbg.sent)).toEqual([['Backspace', 0, []], ['1', 0, []], ['2', 0, []]]);
+    });
+
+    it('sends no select-all keystroke when the step keeps the text', async () => {
+      const { dbg, stepHost } = host(withText(true), pacing, 'linux');
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12', clear: false }), 'linux');
+      expect(pressed(dbg.sent)).toEqual([['1', 0, []], ['2', 0, []]]);
+    });
+  });
+
   it('refuses to type into a secret field and sends no keys', async () => {
-    const { dbg, stepHost } = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
+    const { dbg, stepHost } = host({ markFields: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
     await expect(runStep(stepHost, step({ action: 'type', element: 3, text: 'hunter2' }))).rejects.toMatchObject({ code: 'password_field', status: 403 });
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent')).toEqual([]);
     expect(events(dbg.sent, 'Input.dispatchKeyEvent')).toEqual([]);
     expect(events(dbg.sent, 'Input.insertText')).toEqual([]);
     expect(dbg.isAttached()).toBe(false);
@@ -238,19 +296,131 @@ describe('runStep', () => {
     expect(events(dbg.sent, 'Input.dispatchKeyEvent')).toEqual([]);
   });
 
-  it('focuses the field instead of clicking it, so typing never clicks a control', async () => {
-    const { dbg, page, stepHost } = host();
+  it('clicks the field after checking it, then types where the focus is', async () => {
+    const order: string[] = [];
+    let pressed = () => false;
+    const note = (name: string) => order.push(pressed() ? `${name} after the click` : name);
+    const { dbg, page, stepHost } = host({
+      markFields: vi.fn(async (): Promise<FieldMark> => { note('markFields'); return { ok: true, click: true }; }),
+      typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => { note('typingTarget'); return { ok: true, id, selected: false }; }),
+    });
+    pressed = () => events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed');
+    await runStep(stepHost, step({ action: 'type', element: 7, text: 'x', clear: false }));
+    expect(order[0]).toBe('markFields');
+    expect(new Set(order.slice(1))).toEqual(new Set(['typingTarget after the click']));
+    expect(page.typingTarget).toHaveBeenCalledWith(7, false);
+    expect(page.quiet).toHaveBeenCalledWith(800);
+    expect(page.focusField).not.toHaveBeenCalled();
+    expect(typedText(dbg.sent)).toBe('x');
+  });
+
+  it('types into the field the click opened over the named one, checking the focus there', async () => {
+    const { dbg, page, stepHost } = host({
+      typingTarget: vi.fn(async (): Promise<TypingTarget> => ({ ok: true, id: 92, selected: false })),
+      suggestions: vi.fn(async (): Promise<Suggestions> => ({ offered: false, names: [] })),
+    });
+    await runStep(stepHost, step({ action: 'type', element: 15, text: 'New York' }));
+    expect(typedText(dbg.sent)).toBe('New York');
+    expect(new Set(vi.mocked(page.typingFocus).mock.calls.map(([id]) => id))).toEqual(new Set([92]));
+    expect(page.suggestions).toHaveBeenCalledWith(92);
+  });
+
+  it('sends no Enter or line break to a field the click opened, which the agent\'s gate never judged', async () => {
+    const opened = () => host({ typingTarget: vi.fn(async (): Promise<TypingTarget> => ({ ok: true, id: 92, selected: false })) });
+    const enters = (sent: Array<[string, Record<string, unknown>]>) =>
+      events(sent, 'Input.dispatchKeyEvent').filter((e) => e.key === 'Enter' && (e.type === 'keyDown' || e.type === 'rawKeyDown')).length;
+    const submit = opened();
+    await expect(runStep(submit.stepHost, step({ action: 'type', element: 15, text: 'x', submit: true }))).rejects.toMatchObject({
+      code: 'bad_request',
+      message: 'the text went into element 92, a field that opened over element 15, and no Enter or line break was sent there. Press Enter on element 92 if you mean to',
+    });
+    expect(typedText(submit.dbg.sent)).toBe('x');
+    expect(enters(submit.dbg.sent)).toBe(0);
+    const lines = opened();
+    await expect(runStep(lines.stepHost, step({ action: 'type', element: 15, text: 'one\ntwo' }))).rejects.toMatchObject({
+      code: 'bad_request', message: expect.stringContaining('Only the first line went in.'),
+    });
+    expect(typedText(lines.dbg.sent)).toBe('one');
+    expect(enters(lines.dbg.sent)).toBe(0);
+  });
+
+  it('reads the focus again while it is still in the field, for a page that moves it late', async () => {
+    const typingTarget = vi.fn()
+      .mockResolvedValueOnce({ ok: true, id: 15, selected: false })
+      .mockResolvedValue({ ok: true, id: 92, selected: false });
+    const stepPacing = { sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}), random: () => 0.5 };
+    const { dbg, page, stepHost } = host({ typingTarget }, stepPacing);
+    await runStep(stepHost, step({ action: 'type', element: 15, text: 'NY' }));
+    expect(typingTarget).toHaveBeenCalledTimes(2);
+    expect(stepPacing.sleep).toHaveBeenCalledWith(100);
+    expect(page.typingFocus).toHaveBeenCalledWith(92);
+    expect(typedText(dbg.sent)).toBe('NY');
+  });
+
+  it('types nothing when the click moved the focus to another field', async () => {
+    const { dbg, stepHost } = host({ typingTarget: vi.fn(async (): Promise<TypingTarget> => ({ ok: false, reason: 'focus_elsewhere', id: 40 })) });
+    await expect(runStep(stepHost, step({ action: 'type', element: 15, text: 'New York' }))).rejects.toMatchObject({
+      code: 'stale_element',
+      message: 'clicking element 15 moved the focus to element 40, another field, so nothing was typed; read the page again',
+    });
+    expect(events(dbg.sent, 'Input.dispatchKeyEvent')).toEqual([]);
+  });
+
+  it.each([
+    ['a date field, whose click picks a part', { markFields: vi.fn(async (): Promise<FieldMark> => ({ ok: true, click: false })) }],
+    ['a covered field', { locate: vi.fn(async () => located({ covered: true })) }],
+  ])('focuses %s instead of clicking it', async (_what, over) => {
+    const { dbg, page, stepHost } = host(over);
     await runStep(stepHost, step({ action: 'type', element: 7, text: 'x', clear: false }));
     expect(page.focusField).toHaveBeenCalledWith(7, false);
-    expect(page.locate).not.toHaveBeenCalled();
+    expect(page.typingTarget).not.toHaveBeenCalled();
     expect(events(dbg.sent, 'Input.dispatchMouseEvent')).toEqual([]);
     expect(typedText(dbg.sent)).toBe('x');
   });
 
-  it('refuses to type into an element that is not a text field, or that takes no focus', async () => {
-    const notText = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'not_text' as const })) });
+  describe('a field that offers suggestions', () => {
+    /* A field whose list shows `lists[n]` at its n-th read, the last one from then on. */
+    const listing = (...lists: string[][]) => {
+      let read = 0;
+      return vi.fn(async (): Promise<Suggestions> => ({ offered: true, names: lists[Math.min(read++, lists.length - 1)] }));
+    };
+    const counted = () => ({ sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}), random: () => 0.5 });
+
+    it('waits after typing until the list stops showing what it showed before', async () => {
+      const suggestions = listing(['Yerevan, Armenia'], ['Yerevan, Armenia'], ['Yerevan, Armenia'], ['Yerevan, Armenia'], ['Naples Campania, Italy']);
+      const stepPacing = counted();
+      const { page, stepHost } = host({ suggestions }, stepPacing);
+      await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      // Whether it offers them, what it shows once open, then three reads after typing.
+      expect(suggestions).toHaveBeenCalledTimes(5);
+      expect(page.quiet).toHaveBeenCalledWith(300);
+      expect(stepPacing.sleep.mock.calls.filter(([ms]) => ms === 150)).toHaveLength(2);
+    });
+
+    it('stops waiting after 3 s of reads when the list never changes', async () => {
+      const suggestions = listing(['Yerevan, Armenia']);
+      const stepPacing = counted();
+      const { stepHost } = host({ suggestions }, stepPacing);
+      await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      expect(suggestions).toHaveBeenCalledTimes(22);
+      expect(stepPacing.sleep.mock.calls.filter(([ms]) => ms === 150)).toHaveLength(20);
+    });
+
+    it('waits for nothing in a field without suggestions, or when the step submits', async () => {
+      const plain = host();
+      await runStep(plain.stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      expect(plain.page.suggestions).toHaveBeenCalledTimes(1);
+      expect(plain.page.quiet).not.toHaveBeenCalledWith(300);
+      const submitting = host({ suggestions: listing(['Yerevan, Armenia']) });
+      await runStep(submitting.stepHost, step({ action: 'type', element: 13, text: 'Naples', submit: true }));
+      expect(submitting.page.suggestions).not.toHaveBeenCalled();
+    });
+  });
+
+  it('refuses to type into an element that is not a text field, or that takes no focus, before clicking it', async () => {
+    const notText = host({ markFields: vi.fn(async () => ({ ok: false as const, reason: 'not_text' as const })) });
     await expect(runStep(notText.stepHost, step({ action: 'type', element: 7, text: ' ' }))).rejects.toMatchObject({ code: 'bad_request', message: 'element 7 is not a text field' });
-    const hidden = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'unfocusable' as const })) });
+    const hidden = host({ markFields: vi.fn(async () => ({ ok: false as const, reason: 'unfocusable' as const })) });
     await expect(runStep(hidden.stepHost, step({ action: 'type', element: 7, text: 'x' }))).rejects.toMatchObject({ code: 'stale_element' });
     expect([...notText.dbg.sent, ...hidden.dbg.sent].filter(([m]) => m !== 'Emulation.setFocusEmulationEnabled')).toEqual([]);
   });
@@ -297,7 +467,7 @@ describe('runStep', () => {
     // The longest pauses every time.
     const slowest: Pacing = { sleep: async (ms) => { elapsed += ms; }, random: () => 1 };
     const text = 'abcdefghij'.repeat(200);
-    const { dbg, page, stepHost } = host({ focusField: vi.fn(async () => ({ ok: true as const, selected: false })) }, slowest);
+    const { dbg, page, stepHost } = host({ typingTarget: vi.fn(async (id: number) => ({ ok: true as const, id, selected: false })) }, slowest);
     await runStep(stepHost, step({ action: 'type', element: 2, text }));
     /* The pauses take at most two thirds of a step's time, which leaves the
        rest for the page to answer the focus check before each key. */
@@ -306,8 +476,8 @@ describe('runStep', () => {
     expect(typedText(dbg.sent)).toBe(text.slice(0, KEYED_CHARS));
     expect(inserted.every((chunk) => String(chunk).length <= 40)).toBe(true);
     expect(typedText(dbg.sent) + inserted.join('')).toBe(text);
-    // The focus is checked before every key and every chunk.
-    expect(page.typingFocus).toHaveBeenCalledTimes(KEYED_CHARS + inserted.length);
+    // The focus is checked before the clear, every key and every chunk.
+    expect(page.typingFocus).toHaveBeenCalledTimes(1 + KEYED_CHARS + inserted.length);
   });
 
   it.each([
@@ -384,6 +554,350 @@ describe('runStep', () => {
     expect(wheel.length).toBeGreaterThan(1);
     expect(wheel.reduce((sum, e) => sum + Number(e.deltaY), 0)).toBeCloseTo(2015 - 450);
     expect(locate).not.toHaveBeenCalledWith(4, true);
+  });
+
+  it('lets the page settle after scrolling to an element, then clicks it', async () => {
+    const locate = vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located());
+    const { dbg, page, stepHost } = host({ locate });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(page.quiet).toHaveBeenCalledWith(1_000);
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(true);
+  });
+
+  it('refuses to click an element a sticky header covers once scrolled to', async () => {
+    const locate = vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located({ covered: true }));
+    const { dbg, stepHost } = host({ locate });
+    await expect(runStep(stepHost, step({ action: 'click', element: 4 }))).rejects.toMatchObject({
+      code: 'stale_element', message: 'element 4 is covered by another element; close what covers it or scroll it clear, then read the page again',
+    });
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
+  });
+
+  it('refuses to click an element already in view that something covers, as a panel over Kayak\'s filters', async () => {
+    const { dbg, page, stepHost } = host({
+      locate: vi.fn(async () => located({ covered: true })),
+      atPoint: vi.fn(async () => ({ id: 140, role: 'button', name: 'Close' })),
+    });
+    await expect(runStep(stepHost, step({ action: 'click', element: 92 }))).rejects.toMatchObject({
+      code: 'stale_element',
+      message: 'element 92 is covered by button "Close", element 140; close what covers it or scroll it clear, then read the page again',
+    });
+    // It first tried the centre of the view, where a fixed bar no longer covers it.
+    expect(page.locate).toHaveBeenCalledWith(92, true);
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
+  });
+
+  it('clicks an element in view that a fixed bar covers once it is scrolled to the centre', async () => {
+    let revealed = false;
+    const { dbg, stepHost } = host({
+      locate: vi.fn(async (_id: number, reveal: boolean) => {
+        revealed ||= reveal;
+        return located({ covered: !revealed });
+      }),
+    });
+    await runStep(stepHost, step({ action: 'click', element: 7 }));
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(true);
+  });
+
+  it('neither waits nor checks covering for an element already in view', async () => {
+    const { page, stepHost } = host({ locate: vi.fn(async () => located({ covered: true })) });
+    await runStep(stepHost, step({ action: 'hover', element: 4 }));
+    expect(page.quiet).not.toHaveBeenCalled();
+  });
+
+  describe('a slider', () => {
+    type Slider = { now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean; paired?: boolean };
+    /* A slider that moves with the keys the step sends, as Kayak's layover filter does. */
+    const sliding = (start: Slider) => {
+      const { dbg, page, stepHost } = host();
+      const pressed = () => events(dbg.sent, 'Input.dispatchKeyEvent').filter((e) => e.type === 'rawKeyDown' || e.type === 'keyDown').map((e) => String(e.key));
+      page.slider = vi.fn(async (): Promise<SliderReading> => {
+        let now = start.now;
+        let other = false;
+        for (const key of start.stuck ? [] : pressed()) {
+          // A range slider's Home or End takes its first or last handle, and the later keys with it.
+          if (start.paired && (key === 'Home' || key === 'End')) other = true;
+          if (other) continue;
+          const step = start.reversed ? -start.step : start.step;
+          const moves: Record<string, number> = {
+            ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step,
+            PageUp: start.page ?? 0, PageDown: -(start.page ?? 0),
+          };
+          if (key === 'Home') now = start.min;
+          else if (key === 'End') now = start.max;
+          else now = Math.min(Math.max(now + (moves[key] ?? 0), start.min), start.max);
+        }
+        return { ok: true, now, min: start.min, max: start.max, text: `${now} min`, ...(start.paired ? { paired: true as const } : {}) };
+      });
+      return { dbg, page, stepHost, pressed };
+    };
+
+    it('moves the handle it was given on a slider with a second handle, without Home or End', async () => {
+      // Skyscanner's layover range: the maximum handle at 2100 of 0–2100, asked for 180.
+      const { stepHost, page, pressed } = sliding({ now: 2100, min: 0, max: 2100, step: 30, page: 300, paired: true });
+      await runStep(stepHost, step({ action: 'select', element: 205, value: '180' }));
+      expect(pressed()).not.toContain('Home');
+      expect(await page.slider(205)).toMatchObject({ now: 180 });
+      const high = sliding({ now: 0, min: 0, max: 100, step: 1, page: 10, paired: true });
+      await runStep(high.stepHost, step({ action: 'select', element: 204, value: '95' }));
+      expect(high.pressed()).not.toContain('End');
+      expect(await high.page.slider(204)).toMatchObject({ now: 95 });
+    });
+
+    it('moves to a number on its scale: to the nearer edge, by pages while far, then by arrows', async () => {
+      const { page, stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1420, step: 10, page: 140 });
+      await runStep(stepHost, step({ action: 'select', element: 1139, value: '180' }));
+      expect(pressed()).toEqual(['Home', 'PageUp', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
+      expect(page.focus).toHaveBeenCalledWith(1139, false);
+      expect(page.select).not.toHaveBeenCalled();
+    });
+
+    it('swaps arrows that run the other way, and goes on without pages the slider ignores', async () => {
+      const { stepHost, pressed, page } = sliding({ now: 50, min: 0, max: 100, step: 1, reversed: true });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '70' }));
+      // The page key does nothing, the first arrow goes the wrong way (to 49), then 21 swapped arrows reach 70.
+      expect(pressed().slice(0, 2)).toEqual(['PageUp', 'ArrowRight']);
+      expect(pressed().filter((key) => key === 'ArrowLeft')).toHaveLength(21);
+      expect(await page.slider(3)).toMatchObject({ now: 70 });
+    });
+
+    it('stops where the value stops changing, and between two steps keeps the nearer one', async () => {
+      const stuck = sliding({ now: 50, min: 0, max: 100, step: 1, stuck: true });
+      await runStep(stuck.stepHost, step({ action: 'select', element: 3, value: '55' }));
+      expect(stuck.pressed()).toEqual(['ArrowRight']);
+      const coarse = sliding({ now: 0, min: 0, max: 100, step: 4 });
+      await runStep(coarse.stepHost, step({ action: 'select', element: 3, value: '9' }));
+      expect(await coarse.page.slider(3)).toMatchObject({ now: 8 });
+    });
+
+    it('stops moving at two thirds of the step\'s time limit, where it got to', async () => {
+      const { stepHost, page, pressed } = sliding({ now: 1420, min: 0, max: 1440, step: 1 });
+      // Each look at the clock is 10 s later: the budget lasts two turns of the loop.
+      let clock = 0;
+      const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 10_000));
+      try {
+        await runStep(stepHost, step({ action: 'select', element: 3, value: '700' }));
+      } finally {
+        now.mockRestore();
+      }
+      expect(pressed().length).toBeLessThan(60);
+      expect(await page.slider(3)).not.toMatchObject({ now: 700 });
+    });
+
+    it('presses arrows in batches between reads once one arrow showed the step', async () => {
+      const { stepHost, page, pressed } = sliding({ now: 0, min: 0, max: 1440, step: 1 });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '120' }));
+      expect(await page.slider(3)).toMatchObject({ now: 120 });
+      expect(pressed()).toHaveLength(120);
+      expect(vi.mocked(page.slider).mock.calls.length).toBeLessThan(20);
+    });
+
+    it('passes the target by fewer arrows with half batches when a later arrow moves further', async () => {
+      const { stepHost, page } = sliding({ now: 90, min: 0, max: 1000, step: 1 });
+      // 1 per arrow below 100, 10 above; the slider greys out at its second read, after the first batch.
+      const slider = page.slider;
+      const moves = { at: 90, reads: 0 };
+      page.slider = vi.fn(async (id: number): Promise<SliderReading> => {
+        const read = await slider(id);
+        if (!read.ok) return read;
+        const arrows = read.now - 90;
+        moves.at = 90 + Math.min(arrows, 10) + Math.max(arrows - 10, 0) * 10;
+        moves.reads += 1;
+        return moves.reads >= 3 ? { ok: false, reason: 'disabled' } : { ...read, now: moves.at };
+      });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '120' }));
+      // One arrow (91), then 14 of the 29 left: 150, where a batch of 28 would have left 290.
+      expect(moves.at).toBe(150);
+    });
+
+    it('walks back to the target after a batch that passed it', async () => {
+      const { stepHost, page, pressed } = sliding({ now: 90, min: 0, max: 1000, step: 1 });
+      const slider = page.slider;
+      page.slider = vi.fn(async (id: number): Promise<SliderReading> => {
+        const read = await slider(id);
+        if (!read.ok) return read;
+        const arrows = read.now - 90;
+        return { ...read, now: 90 + Math.min(arrows, 10) + Math.max(arrows - 10, 0) * 10 };
+      });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '120' }));
+      expect(await page.slider(3)).toMatchObject({ now: 120 });
+      // 1 arrow, a batch of 14 to 150, then arrows back to 120.
+      expect(pressed()).toHaveLength(18);
+    });
+
+    it('refuses a number off the scale, which is likely in other units', async () => {
+      const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 30, step: 1 });
+      await expect(runStep(stepHost, step({ action: 'select', element: 491, value: '540' }))).rejects.toMatchObject({
+        code: 'bad_request',
+        message: 'element 491 is a slider: 540 is outside its scale, 0 to 30; it is at 0 ("0 min")',
+      });
+      expect(pressed()).toEqual([]);
+    });
+
+    /* A slider moved by both keys and the mouse, in the order the step sent
+       them: an arrow moves `arrow`, a drag puts it where `at` says for the
+       point released (NaN: the drag moves nothing), and `snap` rounds it as
+       the site does afterwards. */
+    const dragged = (
+      start: number, min: number, max: number, arrow: number, at: (x: number) => number, snap = (v: number) => v, partner?: number,
+      reversed = false,
+    ) => {
+      const { dbg, page, stepHost } = host();
+      const value = () => {
+        let now = start;
+        for (const [method, e] of dbg.sent) {
+          const down = method === 'Input.dispatchKeyEvent' && (e.type === 'rawKeyDown' || e.type === 'keyDown');
+          if (down && e.key === 'ArrowRight') now = Math.min(now + arrow, max);
+          if (down && e.key === 'ArrowLeft') now = Math.max(now - arrow, min);
+          const put = method === 'Input.dispatchMouseEvent' && e.type === 'mouseReleased' ? at(Number(e.x)) : NaN;
+          if (!Number.isNaN(put)) now = Math.min(Math.max(put, min), max);
+        }
+        return snap(now);
+      };
+      const track = { x: 100, y: 500, width: 400, height: 8 };
+      const share = () => (reversed ? 1 - (value() - min) / (max - min) : (value() - min) / (max - min));
+      const handle = () => ({ x: track.x + share() * track.width - 6, y: 496, width: 12, height: 16 });
+      page.slider = vi.fn(async (): Promise<SliderReading> => ({
+        ok: true, now: value(), min, max, text: String(value()), paired: true, ...(partner === undefined ? {} : { partner }),
+      }));
+      page.sliderTrack = vi.fn(async (): Promise<SliderTrack> => ({ ok: true, handle: handle(), track }));
+      page.locate = vi.fn(async () => located({ box: handle() }));
+      const drags = () => events(dbg.sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseReleased').length;
+      const keys = () => events(dbg.sent, 'Input.dispatchKeyEvent').filter((e) => e.type === 'rawKeyDown' || e.type === 'keyDown').length;
+      return { stepHost, page, drags, keys, dbg };
+    };
+
+    it('drags the handle where an arrow moves 1 ms on a scale of hours, as Kayak\'s take-off filter does', async () => {
+      // 20 h in ms from 1:30, half-hour stops; asked for 10:00, 8.5 h in. An arrow moves 1 ms.
+      const min = 1804815000000;
+      const span = 72_000_000;
+      const half = 1_800_000;
+      const { stepHost, page, drags, keys } = dragged(min, min, min + span, 1, (x) => min + ((x - 100) / 400) * span, (v) => min + Math.round((v - min) / half) * half);
+      await runStep(stepHost, step({ action: 'select', element: 186, value: String(min + 17 * half) }));
+      expect(await page.slider(186)).toMatchObject({ now: min + 17 * half });
+      expect(drags()).toBeLessThanOrEqual(3);
+      expect(keys()).toBeLessThan(10);
+    });
+
+    it('drags toward the target on an uneven scale and ends at the nearest value read', async () => {
+      // Kayak's layover: whole minutes on a scale that grows faster to the right.
+      const at = (x: number) => 1420 * ((x - 100) / 400) ** 2;
+      const { stepHost, page, drags } = dragged(1420, 0, 1420, 1, at, Math.round);
+      await runStep(stepHost, step({ action: 'select', element: 241, value: '180' }));
+      // The drag lands near 180; the arrows, which move a minute each here, finish it.
+      expect(await page.slider(241)).toMatchObject({ now: 180 });
+      expect(drags()).toBeLessThanOrEqual(7);
+    });
+
+    it('scrolls a handle back into view before a drag presses it', async () => {
+      const { stepHost, page, drags, dbg } = dragged(1420, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400));
+      // As on Kayak: PageDown scrolls the page instead, taking the handle out of view until a wheel brings it back.
+      const inView = page.locate;
+      const sent = (test: (e: Record<string, unknown>) => boolean) => dbg.sent.some(([, e]) => test(e));
+      page.locate = vi.fn(async (id: number, reveal: boolean) => (
+        sent((e) => e.key === 'PageDown') && !sent((e) => e.type === 'mouseWheel') ? located({ inViewport: false }) : inView(id, reveal)
+      ));
+      await runStep(stepHost, step({ action: 'select', element: 241, value: '710' }));
+      expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mouseWheel')).toBe(true);
+      expect(drags()).toBeGreaterThan(0);
+      expect(await page.slider(241)).toMatchObject({ now: 710 });
+    });
+
+    it('drags on a scale that runs right to left', async () => {
+      const at = (x: number) => 1420 * (1 - (x - 100) / 400);
+      const { stepHost, page } = dragged(0, 0, 1420, 1, at, (v) => Math.round(v / 5) * 5, undefined, true);
+      await runStep(stepHost, step({ action: 'select', element: 241, value: '1000' }));
+      expect(await page.slider(241)).toMatchObject({ now: 1000 });
+    });
+
+    it('refuses when a drag moved the other handle of the range', async () => {
+      const { stepHost, page, drags } = dragged(1420, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400), (v) => v, 0);
+      const read = page.slider;
+      page.slider = vi.fn(async (id: number) => {
+        const reading = await read(id);
+        return reading.ok && drags() > 0 ? { ...reading, partner: 300 } : reading;
+      });
+      await expect(runStep(stepHost, step({ action: 'select', element: 241, value: '180' }))).rejects.toMatchObject({
+        code: 'stale_element',
+        message: 'dragging element 241 moved the other handle of its range to 300; read the page and set each handle again',
+      });
+    });
+
+    it('drags nothing when the handle is covered or the target is past the other handle', async () => {
+      const covered = dragged(1420, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400));
+      covered.page.locate = vi.fn(async () => located({ covered: true }));
+      await runStep(covered.stepHost, step({ action: 'select', element: 241, value: '180' }));
+      expect(covered.drags()).toBe(0);
+      // The minimum handle at 0 with the maximum at 300: 600 is past it.
+      const crossing = dragged(0, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400), (v) => v, 300);
+      await runStep(crossing.stepHost, step({ action: 'select', element: 240, value: '600' }));
+      expect(crossing.drags()).toBe(0);
+    });
+
+    it('goes on with keys when the first drag moves nothing', async () => {
+      const { stepHost, page, drags, keys } = dragged(1420, 0, 1420, 1, () => NaN);
+      await runStep(stepHost, step({ action: 'select', element: 241, value: '1100' }));
+      expect(drags()).toBe(1);
+      // The keys still bring it as far as the presses allow.
+      expect(keys()).toBeGreaterThan(200);
+      expect(((await page.slider(241)) as Extract<SliderReading, { ok: true }>).now).toBeLessThan(1200);
+    });
+
+    it('ends the move at the next read once a slider greys out while results reload', async () => {
+      const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 100, step: 1 });
+      const slider = stepHost.page.slider;
+      stepHost.page.slider = vi.fn(async (id: number) => (pressed().length >= 3 ? { ok: false as const, reason: 'disabled' as const } : slider(id)));
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '9' }));
+      // One arrow, then a batch of half the 8 left; the read after it finds the slider greyed out.
+      expect(pressed()).toHaveLength(5);
+    });
+
+    it('names a slider that says nothing of its scale, instead of calling it a list box', async () => {
+      const { stepHost } = host({ slider: vi.fn(async (): Promise<SliderReading> => ({ ok: false, reason: 'no_scale' })) });
+      await expect(runStep(stepHost, step({ action: 'select', element: 3, value: '9' }))).rejects.toMatchObject({
+        code: 'bad_request',
+        message: 'element 3 is a slider that says nothing of its scale; drag its handle instead',
+      });
+    });
+
+    it('refuses a value that is not one number, and names the scale', async () => {
+      const { stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1420, step: 10 });
+      await expect(runStep(stepHost, step({ action: 'select', element: 1139, value: '3h' }))).rejects.toMatchObject({
+        code: 'bad_request',
+        message: 'element 1139 is a slider: give one number on its scale, 0 to 1420; it is at 1420 ("1420 min")',
+      });
+      expect(pressed()).toEqual([]);
+    });
+  });
+
+  it('scrolls a field below the screen into view before typing into it or selecting in it', async () => {
+    const below = () => vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located());
+    const typing = host({ locate: below() });
+    await runStep(typing.stepHost, step({ action: 'type', element: 4, text: 'Naples' }));
+    expect(typing.page.locate).toHaveBeenCalledWith(4, true);
+    expect(typing.page.quiet).toHaveBeenCalledWith(1_000);
+    const selecting = host({ locate: below() });
+    await runStep(selecting.stepHost, step({ action: 'select', element: 9, value: 'Blue' }));
+    expect(selecting.page.locate).toHaveBeenCalledWith(9, true);
+    expect(selecting.page.select).toHaveBeenCalled();
+  });
+
+  it('types into and selects in a field that a sticky header covers once scrolled to, since neither lands a pointer event', async () => {
+    const coveredBelow = () => vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located({ covered: true }));
+    const typing = host({ locate: coveredBelow() });
+    await runStep(typing.stepHost, step({ action: 'type', element: 4, text: 'Naples' }));
+    expect(typing.page.focusField).toHaveBeenCalled();
+    const selecting = host({ locate: coveredBelow() });
+    await runStep(selecting.stepHost, step({ action: 'select', element: 9, value: 'Blue' }));
+    expect(selecting.page.select).toHaveBeenCalled();
   });
 
   it('drags from an element to a point with the button held on the way', async () => {

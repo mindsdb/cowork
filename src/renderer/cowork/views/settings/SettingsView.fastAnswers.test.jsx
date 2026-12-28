@@ -19,7 +19,7 @@ vi.mock('../../../platform/host', () => ({
   isElectron: true,
   getAccessToken: vi.fn(async () => ''),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
 import SettingsView from './SettingsView';
@@ -144,6 +144,21 @@ describe('the Fast answers with Jev switch', () => {
     render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'off' }, jevDecisionsEnabled: false })} />);
     await expandAdvanced();
     expect(screen.getByLabelText(SWITCH)).not.toBeChecked();
+  });
+
+  it('shows off and disabled while zero data retention is on', async () => {
+    render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev', zdr: true } })} />);
+    await expandAdvanced();
+    expect(screen.getByLabelText(SWITCH)).not.toBeChecked();
+    expect(screen.getByLabelText(SWITCH)).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Off while zero data retention is on. Every message runs Anton.')).toBeInTheDocument();
+  });
+
+  it('stays usable when the server says zero data retention is off', async () => {
+    render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev', zdr: false } })} />);
+    await expandAdvanced();
+    expect(screen.getByLabelText(SWITCH)).toBeChecked();
+    expect(screen.getByLabelText(SWITCH)).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('saves turning Jev off', async () => {

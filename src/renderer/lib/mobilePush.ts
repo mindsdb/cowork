@@ -34,8 +34,6 @@ import { isMobileShell, mobileShell, type MobileShellPlatform } from './mobileSh
 
 export type PushPermission = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
 
-interface ListenerHandle { remove(): Promise<void> | void }
-
 export interface PushNotificationsPlugin {
   checkPermissions(): Promise<{ receive: PushPermission }>;
   requestPermissions(): Promise<{ receive: PushPermission }>;
@@ -149,7 +147,7 @@ type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** True while a "Not now" from the last 14 days stands. Unreadable storage: not snoozed. */
 export function isSoftPromptSnoozed(storage: KeyValueStorage | null | undefined, now: number): boolean {
-  let raw: string | null = null;
+  let raw: string | null;
   try {
     raw = storage?.getItem(SOFT_PROMPT_SNOOZE_KEY) ?? null;
   } catch {

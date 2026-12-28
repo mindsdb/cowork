@@ -41,8 +41,8 @@ const card = (capabilities, overrides = {}) => ({
   ...overrides,
 });
 
-const REVIEWER = { role: 'reviewer', canEdit: false };
-const OWNERLESS = { role: 'reviewer', canEdit: false, ownerUnknown: true };
+const REVIEWER = { role: 'commenter', canEdit: false };
+const OWNERLESS = { role: 'commenter', canEdit: false, ownerUnknown: true };
 const OWNER = { role: 'owner', canEdit: true };
 const PUBLISHED_MODIFIED = {
   publishedUrl: 'https://view.test/weather',

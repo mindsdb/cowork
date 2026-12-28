@@ -57,6 +57,21 @@ import { answeredBrowserStep } from './browserStepPrompt';
 import { answeredHandOverStep } from './browserHandOverPrompt';
 
 const isQuestion = (step) => step?.badge === 'AskUser';
+
+/**
+ * The question the person can still answer: the turn's last question, an
+ * `ask:` one, unanswered or timed out, since an `ask:` question keeps taking
+ * a reply after the turn ends. Other question cards (a browser step, a limit)
+ * close with the turn. Null when there is none. Shared by the chat (below)
+ * and Home's finished tasks (lib/finishedTasks).
+ */
+export function openQuestionOf(steps) {
+  const list = Array.isArray(steps) ? steps : [];
+  let last = null;
+  for (const step of list) if (isQuestion(step)) last = step;
+  if (!last || !String(last.data?.question_id || '').startsWith('ask:')) return null;
+  return !last.data.answer || last.data.answer.status === 'timeout' ? last : null;
+}
 const isMessage = (step) => step?.badge === 'Message';
 const isImage = (step) => step?.badge === 'Image';
 const isAddon = (step) => step?.badge === 'Addon';
@@ -81,12 +96,10 @@ export function splitTurnSegments(steps, { startedAt = null, endedAt = null, con
     lastQuestion = step;
     if (!step.data?.answer) lastUnansweredId = step.id;
   }
-  const openId = String(lastQuestion?.data?.question_id || '').startsWith('ask:')
-    && (!lastQuestion.data.answer || lastQuestion.data.answer.status === 'timeout')
-    ? lastQuestion.id
-    : null;
+  const openQuestion = openQuestionOf(list);
+  const openId = openQuestion ? openQuestion.id : null;
   const reopenedId = reopenable ? openId : null;
-  const lateAnswer = openId && reply ? replyAsAnswer(lastQuestion.data, reply) : null;
+  const lateAnswer = openId && reply ? replyAsAnswer(openQuestion.data, reply) : null;
 
   const segments = [];
   // Work after a question starts when the user answered it; without an

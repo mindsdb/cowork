@@ -20,7 +20,11 @@ vi.mock('../../api', () => ({
   previewArtifact: vi.fn(),
   unpublishArtifact: vi.fn(),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn() }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactStats: vi.fn(),
@@ -123,7 +127,7 @@ describe('ArtifactViewer comment layer', () => {
     await settle();
 
     expect(bodyMock.urls).toHaveLength(2);
-    expect(bodyMock.urls[1]).toContain('__antonComments=1');
+    expect(bodyMock.urls[1]).toContain('__antonComments=2');
 
     fireEvent.click(screen.getByRole('button', { name: 'Comments' }));
     fireEvent.click(screen.getByRole('button', { name: 'Comments' }));

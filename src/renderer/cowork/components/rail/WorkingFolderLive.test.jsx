@@ -60,7 +60,25 @@ vi.mock('../artifact', () => ({
     )
     : null),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+// The store's delete event, captured so a test can raise it.
+const storeEvents = vi.hoisted(() => ({ deleted: null }));
+vi.mock('../../lib/artifactsStore', async (importOriginal) => ({
+  ...(await importOriginal()),
+  deleteArtifactAndSync: vi.fn(),
+  onArtifactDeleted: (fn) => { storeEvents.deleted = fn; return () => { storeEvents.deleted = null; }; },
+}));
+// The doc editor is tested on its own; here it only has to be what opens.
+// It draws the real rail's actions (Open chat).
+vi.mock('../doc/DocPane', async () => {
+  const { ViewerModeRail } = await import('../artifact/ViewerModeRail');
+  return {
+    default: ({ title, railActions = [] }) => (
+      <div role="region" aria-label={`Doc editor: ${title}`}>
+        <ViewerModeRail label="Viewer panels" tabs={[]} actions={railActions} />
+      </div>
+    ),
+  };
+});
 vi.mock('../../lib/artifactDownload', () => ({
   downloadArtifactFile: (...a) => downloadArtifactFile(...a),
 }));
@@ -81,8 +99,9 @@ vi.mock('../../preview/kinds', () => ({
 import { WorkingFolderLive } from './WorkingFolderLive';
 import { fetchArtifacts, unpublishArtifact } from '../../api';
 import { setOrgMode } from '../../../lib/orgMode';
+import { OriginChatContext } from '../../lib/originChat';
 import { NO_PREVIEW_DOWNLOADED_NOTE } from '../../lib/artifactActions';
-import { deleteArtifactAndSync } from '../../lib/artifactsStore';
+import { deleteArtifactAndSync, noteArtifactChanged, noteArtifactRenamed } from '../../lib/artifactsStore';
 
 const PROJECT = { id: 'proj-1', name: 'general', path: '/proj' };
 const SHARED_URL = 'https://view.mindshub.ai/r/abc';
@@ -108,10 +127,10 @@ const draft = (overrides = {}) => ({
   ...overrides,
 });
 
-const renderRail = async (artifact) => {
+const renderRail = async (artifact, props = {}) => {
   fetchArtifacts.mockResolvedValue([artifact]);
-  render(<WorkingFolderLive project={PROJECT} isStreaming={false} />);
-  return screen.findByText(/Weekly Report|Ops Console/);
+  render(<WorkingFolderLive project={PROJECT} isStreaming={false} {...props} />);
+  return screen.findByText(/Weekly Report|Ops Console|Q4 Hiring Plan/);
 };
 
 beforeEach(() => {
@@ -124,6 +143,13 @@ beforeEach(() => {
   canPreviewDocument.mockReturnValue(false);
 });
 afterEach(() => setOrgMode(false));
+
+describe('artifacts rail rows', () => {
+  it('names an artifact without when it was updated', async () => {
+    await renderRail(draft({ updated: 'updated 3h ago' }));
+    expect(screen.queryByText(/3h ago/)).toBeNull();
+  });
+});
 
 describe('artifacts rail click in org mode', () => {
   beforeEach(() => setOrgMode(true));
@@ -164,6 +190,21 @@ describe('artifacts rail click in org mode', () => {
 
   it('falls back to the shared page for a draft it cannot render', async () => {
     const row = await renderRail(draft({
+      title: 'Weekly Report',
+      type: 'file',
+      path: '/proj/.anton/artifacts/bundle/data.zip',
+      ext: '.zip',
+      publishedUrl: SHARED_URL,
+    }));
+
+    fireEvent.click(row);
+
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+    expect(openExternal).toHaveBeenCalledWith(SHARED_URL);
+  });
+
+  it('previews a published full-stack app, which the viewer frames at its address (ENG-4687)', async () => {
+    const row = await renderRail(draft({
       title: 'Ops Console',
       type: 'fullstack-stateless-app',
       path: '/proj/.anton/artifacts/ops/static/index.html',
@@ -173,8 +214,8 @@ describe('artifacts rail click in org mode', () => {
 
     fireEvent.click(row);
 
-    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
-    expect(openExternal).toHaveBeenCalledWith(SHARED_URL);
+    expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
+    expect(openExternal).not.toHaveBeenCalled();
   });
 
   it('does not fall back to window.open when the bridge rejects', async () => {
@@ -187,10 +228,10 @@ describe('artifacts rail click in org mode', () => {
     const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
       const row = await renderRail(draft({
-        title: 'Ops Console',
-        type: 'fullstack-stateless-app',
-        path: '/proj/.anton/artifacts/ops/static/index.html',
-        ext: '.html',
+        title: 'Weekly Report',
+        type: 'file',
+        path: '/proj/.anton/artifacts/bundle/data.zip',
+        ext: '.zip',
         publishedUrl: SHARED_URL,
       }));
 
@@ -443,7 +484,7 @@ describe('artifacts rail authorship marker', () => {
     id: '22222222222222222222222222222222',
     title: 'Ops Console',
     path: '/proj/.anton/artifacts/ops/console.md',
-    capabilities: { role: 'reviewer', canEdit: false },
+    capabilities: { role: 'commenter', canEdit: false },
     ...overrides,
   });
   const renderRows = async (list) => {
@@ -461,7 +502,7 @@ describe('artifacts rail authorship marker', () => {
   });
 
   it('marks an ownerless row', async () => {
-    await renderRows([other({ capabilities: { role: 'reviewer', canEdit: false, ownerUnknown: true } })]);
+    await renderRows([other({ capabilities: { role: 'commenter', canEdit: false, ownerUnknown: true } })]);
     expect(screen.getByRole('img', { name: 'Unknown owner' })).toBeInTheDocument();
     expect(rowOf('Ops Console').getAttribute('title')).toContain(' · Unknown owner');
   });
@@ -652,7 +693,7 @@ describe('artifacts rail grouping by conversation', () => {
     const THREE = 'grid-cols-[14px_minmax(0,1fr)_auto]';
     const OTHER_PROJECT = { id: 'proj-2', name: 'other', path: '/proj2' };
     const colleague = art('Colleague', 'conv-9', 1);
-    colleague.capabilities = { role: 'reviewer', canEdit: false };
+    colleague.capabilities = { role: 'commenter', canEdit: false };
     const { rerender } = await renderList([colleague]);
     expect(screen.getByText('Colleague').closest('[role="button"]').className).toContain(FOUR);
 
@@ -1053,5 +1094,125 @@ describe('deleting from the rail on Web', () => {
 
     expect(await screen.findByText(/publisher unavailable/)).toBeInTheDocument();
     expect(trackArtifactAccessChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('a doc in the artifacts rail (desktop)', () => {
+  const doc = (overrides = {}) => draft({
+    title: 'Q4 Hiring Plan', format: 'doc', ext: '.json', primary: 'doc.cdoc.json',
+    path: '/proj/.anton/artifacts/q4-hiring-plan-36623b3b/doc.cdoc.json',
+    htmlPath: '/proj/.anton/artifacts/q4-hiring-plan-36623b3b/doc.html',
+    ...overrides,
+  });
+  beforeEach(() => { hostState.isWeb = false; hostState.isElectron = true; hostState.localApi = true; });
+
+  it('opens in the doc editor, not as its JSON in another app', async () => {
+    // Found on the packaged app: the click handed doc.cdoc.json to the OS,
+    // which opened Xcode (the Mac's .json app), and Xcode crashed.
+    const row = await renderRail(doc());
+    fireEvent.click(row);
+    expect(await screen.findByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeInTheDocument();
+    expect(openPath).not.toHaveBeenCalled();
+  });
+
+  it('retitles its row when the doc is renamed in its editor, wherever that was opened', async () => {
+    await renderRail(doc());
+    act(() => noteArtifactRenamed(doc().id, 'Hiring plan 2027'));
+    expect(await screen.findByText('Hiring plan 2027')).toBeInTheDocument();
+    expect(screen.queryByText('Q4 Hiring Plan')).toBeNull();
+  });
+
+  it('opens beside the chat when the rail is in one, as from its card', async () => {
+    // Found in review: inside a chat the rail opened a doc as a modal, without
+    // "Edit with agent" or the doc riding on the chat's messages.
+    const onOpenDoc = vi.fn();
+    fetchArtifacts.mockResolvedValue([doc()]);
+    render(<WorkingFolderLive project={PROJECT} isStreaming={false} conversationId="conv-a" onOpenDoc={onOpenDoc} />);
+    fireEvent.click(await screen.findByText('Q4 Hiring Plan'));
+    expect(onOpenDoc).toHaveBeenCalledWith(expect.objectContaining({ title: 'Q4 Hiring Plan', format: 'doc' }));
+    expect(screen.queryByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeNull();
+    expect(openPath).not.toHaveBeenCalled();
+  });
+
+  it('closes the doc and opens the chat it was made in from Open chat, the doc docked beside it', async () => {
+    const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
+    fetchArtifacts.mockResolvedValue([doc({ originConversationId: 'conv-origin' })]);
+    render(
+      <OriginChatContext.Provider value={chats}>
+        <WorkingFolderLive project={PROJECT} isStreaming={false} />
+      </OriginChatContext.Provider>,
+    );
+    fireEvent.click(await screen.findByText('Q4 Hiring Plan'));
+    const editor = await screen.findByRole('region', { name: 'Doc editor: Q4 Hiring Plan' });
+    const button = within(editor).getByRole('button', { name: 'Open chat' });
+    await vi.waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+
+    fireEvent.click(button);
+
+    expect(chats.open).toHaveBeenCalledWith('conv-origin', {
+      // The stub pane reports no view, so no tab.
+      dock: { artifact: expect.objectContaining({ title: 'Q4 Hiring Plan', originConversationId: 'conv-origin' }), tabId: null },
+    });
+    expect(screen.queryByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeNull();
+  });
+
+  it('opens outside the app as its rendered page', async () => {
+    await renderRail(doc());
+    const menu = await openKebab();
+    await act(async () => { fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open in OS' })); });
+    expect(openPath).toHaveBeenCalledWith('/proj/.anton/artifacts/q4-hiring-plan-36623b3b/doc.html');
+  });
+});
+
+describe('artifacts rail in a chat with a column', () => {
+  const FULL = '11111111111111111111111111111111';
+
+  it('sends a previewable artifact to onShowArtifact from the row, not to its own viewer', async () => {
+    const onShowArtifact = vi.fn();
+    const row = await renderRail(draft(), { onShowArtifact });
+    fireEvent.click(row);
+    expect(onShowArtifact).toHaveBeenCalledWith(expect.objectContaining({ path: draft().path }));
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+  });
+
+  it('sends a document to onShowArtifact from the menu Preview', async () => {
+    canPreviewDocument.mockReturnValue(true);
+    const onShowArtifact = vi.fn();
+    const pdf = fileRow('.pdf');
+    await renderRail(pdf, { onShowArtifact });
+    fireEvent.click(within(await openKebab()).getByText('Preview'));
+    expect(onShowArtifact).toHaveBeenCalledWith(expect.objectContaining({ path: pdf.path }));
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+  });
+
+  it('merges only publish fields from a column change into the matching row', async () => {
+    const path = '/proj/.anton/artifacts/weekly/index.html';
+    const row = await renderRail(draft({ path, ext: '.html' }));
+    act(() => noteArtifactChanged({
+      id: '11111111', stableId: FULL, path: '/proj/.anton/artifacts/weekly/static/index.html',
+      publishedUrl: SHARED_URL,
+    }));
+    const changed = row.closest('[role="button"]');
+    expect(changed).toHaveAttribute('data-artifact-path', path);
+    expect(changed.title).toBe(`${path} \u00b7 published`);
+    expect(screen.getByText('Weekly Report')).toBeInTheDocument();
+  });
+
+  it('leaves its rows alone when another artifact changes or is deleted', async () => {
+    const other = { id: '2'.repeat(32), path: '/proj/.anton/artifacts/budget/report.md' };
+    const row = await renderRail(draft());
+    const shown = row.closest('[role="button"]');
+    const before = shown.outerHTML;
+    act(() => noteArtifactChanged({ ...other, publishedUrl: SHARED_URL }));
+    act(() => storeEvents.deleted(other));
+    expect(shown).toBeInTheDocument();
+    expect(shown.outerHTML).toBe(before);
+    expect(document.querySelectorAll('[data-artifact-path]')).toHaveLength(1);
+  });
+
+  it('drops a row deleted from another surface', async () => {
+    await renderRail(draft());
+    act(() => storeEvents.deleted({ id: FULL, path: draft().path }));
+    expect(screen.queryByText('Weekly Report')).toBeNull();
   });
 });

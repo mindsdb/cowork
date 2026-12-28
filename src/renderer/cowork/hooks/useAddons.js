@@ -3,7 +3,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 import { sendAddon, withdrawAddon } from '../api';
 import { trackAddonAdded, trackAddonQueued, trackAddonOverridden } from '../lib/analytics';
 import {
-  addonOutcome, newlyReturnedAddons, newAddonLocalKey, rememberOwnAddon, isOwnAddon, forgetOwnAddons,
+  addonOutcome, needsOwnTurn, newlyReturnedAddons, newAddonLocalKey, rememberOwnAddon, isOwnAddon, forgetOwnAddons,
 } from '../lib/addons';
 
 const LOGGER = 'renderer.cowork.hooks.useAddons';
@@ -70,12 +70,12 @@ export function useAddons({
   // unread at turn end, or moved there by the person — so a replayed
   // `returned` event cannot queue the same words twice. Per conversation.
   const handledRef = useRef(null);
-  if (!handledRef.current) handledRef.current = keyBook();
+  if (handledRef.current === null) handledRef.current = keyBook();
   // Add-ons this client asked to take back out ("Move to queue"), so the
   // server's `withdrawn` for one of them queues it even if the request's own
   // answer was lost — and another client's withdraw never does.
   const withdrawRequestedRef = useRef(null);
-  if (!withdrawRequestedRef.current) withdrawRequestedRef.current = keyBook();
+  if (withdrawRequestedRef.current === null) withdrawRequestedRef.current = keyBook();
 
   const addonHandled = (...keys) => keys.some((k) => k && handledRef.current.has(k));
   const markAddonHandled = (cid, ...keys) => keys.forEach((k) => { if (k) handledRef.current.add(cid, k); });
@@ -278,7 +278,7 @@ export function useAddons({
     const ctrl = taskId ? liveAddonCtrl(taskId) : null;
     if (!ctrl) return;
     const item = (messageQueueRef.current[taskId] || []).find((q) => q.id === itemId);
-    if (!item || item.addonPending || item.paused || (item.attachments || []).length > 0) return;
+    if (!item || item.addonPending || item.paused || (item.attachments || []).length > 0 || needsOwnTurn(item)) return;
     const localKey = newAddonLocalKey();
     rememberOwnAddon(localKey, taskId);
     updateQueueItem(taskId, itemId, { addonPending: true, addonLocalKey: localKey });

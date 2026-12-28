@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const reviewState = vi.hoisted(() => ({ setComparison: null }));
+const barProps = vi.hoisted(() => ({ current: null }));
 const workspaceMock = vi.hoisted(() => ({
   supported: true,
   mode: 'preview',
@@ -69,7 +70,11 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
   ...(await importOriginal()),
   answerArtifactCheck: vi.fn(async () => true),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => workspaceApi);
 vi.mock('../../../platform/host', () => ({
@@ -97,7 +102,7 @@ vi.mock('./publish/usePublish', () => ({
     refresh: publishMock.refresh,
   }),
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 vi.mock('./comments', () => ({
   useArtifactComments: () => ({
     threads: [], viewer: null, unreadCount: 0,
@@ -136,7 +141,9 @@ vi.mock('./workspace/ArtifactComparison', () => ({
   ) : null),
 }));
 vi.mock('./workspace/TextSelectionComment', () => ({ TextSelectionComment: () => null }));
-vi.mock('./workspace/ArtifactRevisionBar', () => ({ ArtifactRevisionBar: () => null }));
+vi.mock('./workspace/ArtifactRevisionBar', () => ({
+  ArtifactRevisionBar: (props) => { barProps.current = props; return null; },
+}));
 vi.mock('../ui/Modal', () => ({ Modal: ({ children }) => <div data-testid="modal">{children}</div> }));
 vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
 
@@ -223,7 +230,7 @@ describe('ArtifactViewer: a quick edit to a published artifact', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Publish this change' }));
 
-    expect(await screen.findByText('Published')).toBeInTheDocument();
+    expect(await screen.findByText(/^Published\. The live page/)).toBeInTheDocument();
     expect(publishMock.update).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog', { name: 'Review' })).toBeNull();
   });
@@ -325,7 +332,7 @@ describe('ArtifactViewer: a quick edit to a published artifact', () => {
       const view = renderInChat([]);
       await screen.findByTitle('Launch brief');
       ask('Add Q3 sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([user, { role: '_streaming', content: 'Working', steps: [] }]);
       view.update([user, { role: 'assistant', content: 'Added a Q3 column.' }]);
@@ -388,7 +395,7 @@ describe('ArtifactViewer: opening an artifact with unshared changes', () => {
 
     fireEvent.click(within(review).getByRole('button', { name: 'Publish this change' }));
 
-    expect(await screen.findByText('Published')).toBeInTheDocument();
+    expect(await screen.findByText(/^Published\. The live page/)).toBeInTheDocument();
     expect(publishMock.update).toHaveBeenCalledTimes(1);
   });
 
@@ -426,5 +433,58 @@ describe('ArtifactViewer: opening an artifact with unshared changes', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Review' })).toBeInTheDocument();
     expect(workspaceMock.reviewPublish).toHaveBeenCalledWith('r0', 'r1', { unshared: true });
+  });
+});
+
+// The revision bar's Publish changes: how many saved revisions the published
+// page is behind, read from the revision the server names as live. It holds
+// in MindsHub mode too, where `modified` is never set because autopublish is
+// meant to follow every change, so a slow or failed publish still shows.
+describe('ArtifactViewer: the revision bar says when the published page is behind', () => {
+  beforeEach(() => {
+    publishMock.url = 'https://pages.example/launch-brief';
+    publishMock.orgMode = true;
+    publishMock.phase = 'idle';
+    publishMock.modified = false;
+    publishMock.update.mockReset().mockResolvedValue(true);
+    workspaceMock.currentRevision = { id: 'r3', number: 3 };
+    workspaceMock.revisions = [{ id: 'r3', number: 3 }, { id: 'r2', number: 2 }, { id: 'r1', number: 1 }];
+    workspaceMock.publishedRevision = { id: 'r1', number: 1 };
+    workspaceMock.load.mockClear();
+    workspaceMock.reviewPublish.mockReset();
+    barProps.current = null;
+    workspaceApi.loadArtifactDraftDocument.mockResolvedValue({
+      content: '<html><body>Hi</body></html>', contentType: 'text/html', isHtml: true,
+    });
+  });
+  afterEach(() => {
+    publishMock.orgMode = false;
+    publishMock.url = '';
+    workspaceMock.currentRevision = { id: 'r1' };
+    workspaceMock.revisions = [];
+    workspaceMock.publishedRevision = null;
+  });
+
+  it('counts the changes, and publishes them, then reads the live revision again', async () => {
+    renderViewer();
+    await waitFor(() => expect(barProps.current?.unpublished).toEqual({ count: 2, liveNumber: 1 }));
+
+    await barProps.current.onPublishChanges();
+
+    expect(publishMock.update).toHaveBeenCalledTimes(1);
+    expect(workspaceMock.load).toHaveBeenCalled();
+    // In the bar's thread, with the revision the page now shows; not above the preview.
+    expect(await screen.findByText('Published. The live page now shows revision 3.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the published page shows the head', () => { workspaceMock.publishedRevision = { id: 'r3', number: 3 }; }],
+    ['nothing is published', () => { publishMock.url = ''; }],
+    ['the live revision is unknown', () => { workspaceMock.publishedRevision = null; }],
+  ])('offers nothing when %s', async (_why, arrange) => {
+    arrange();
+    renderViewer();
+    await waitFor(() => expect(barProps.current).not.toBeNull());
+    expect(barProps.current.unpublished).toBeNull();
   });
 });

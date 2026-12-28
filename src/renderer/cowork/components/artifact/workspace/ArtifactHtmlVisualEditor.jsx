@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   applyHtmlVisualEditAtRanges,
   createHtmlVisualEditorDocument,
@@ -11,7 +11,11 @@ import {
   HTML_VISUAL_EDITOR_SOURCE,
 } from './htmlVisualEditorRuntime';
 import { absoluteDraftUrl, useInlinedFrameDocument } from './inlineArtifactFrame';
+import { restoreOnlineImageUrls } from '../onlineImageProxy';
+import { restoreInlinedRefs } from '../../../lib/inlineHtmlAssets';
 import { normalizePreviewView } from '../usePreviewView';
+import { useArtifactFrameName } from '../useArtifactFrameName';
+import { useListenerBase } from '../listenerBase';
 import { EditModeSwitch } from './EditModeSwitch';
 import { LiveEditControls } from './LiveEditPanel';
 import { useTranslation } from '../../../../lib/i18n';
@@ -51,7 +55,7 @@ function syncChanges(changes, content, elements) {
 function buildFrame(content, baseUrl) {
   const token = createFrameToken();
   const document = createHtmlVisualEditorDocument(content, { baseUrl, token });
-  return { key: token, token, ...document };
+  return { key: token, token, source: content, ...document };
 }
 
 export function ArtifactHtmlVisualEditor({
@@ -84,26 +88,62 @@ export function ArtifactHtmlVisualEditor({
   const sourceKey = `${source?.path || ''}\n${draftUrl || ''}`;
   const sourceKeyRef = useRef(sourceKey);
   const [showSource, setShowSource] = useState(false);
-  const [frame, setFrame] = useState(() => buildFrame(value, documentUrl));
+  // The canvas's `<base>`: the page's folder on the preview listener where it
+  // applies, else the draft on the API. null until the listener answers for
+  // this draft: nothing is built, inlined or mounted before then.
+  const listener = useListenerBase(draftUrl);
+  const frameBase = !listener.ready ? null : (listener.usable ? listener.baseUrl : documentUrl);
+  const [frame, setFrame] = useState(() => (frameBase === null ? null : buildFrame(value, frameBase)));
+  // The base the current canvas was built on.
+  const builtBaseRef = useRef(frameBase);
+  // A rebuild always takes the current base, also from a timer armed for an
+  // earlier draft.
+  const frameBaseRef = useRef(frameBase);
+  useInsertionEffect(() => {
+    frameBaseRef.current = frameBase;
+  });
   // The source the canvas reflects: the one it was built from plus every edit
   // made in it. Equal to the draft means the canvas is current and can stay
   // on whatever slide or page the user moved it to.
   const frameValueRef = useRef(value);
   // Built from the source first, then inlined: element ranges are offsets
   // into the source, and parse5 never parses the inlined document.
-  const inlined = useInlinedFrameDocument(frame.content, documentUrl);
-  const elementRangesRef = useRef(frame.elements);
+  const inlined = useInlinedFrameDocument(frame?.content ?? '', documentUrl, {
+    base: listener.usable ? listener.baseUrl : undefined,
+    enabled: frame !== null && frameBase !== null,
+  });
+  // What wasn't inlined loads from the draft's folder. A canvas on the
+  // listener needs no API route, so its frame has no name.
+  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(
+    listener.usable || frameBase === null ? '' : documentUrl,
+  );
+  // The data: copies the canvas shows of the page's own files, and the refs
+  // they stand for: an edit saves `assets/logo.png`, never the copy (ENG-5509).
+  const inlinedOriginalsRef = useRef(inlined.originals);
+  useInsertionEffect(() => {
+    inlinedOriginalsRef.current = inlined.originals;
+  });
+  const elementRangesRef = useRef(frame?.elements ?? []);
+  const loadedFrameRef = useRef(/** @type {HTMLIFrameElement | null} */ (null));
+  // An edit to text a script writes is waiting for the canvas to run it.
+  const scriptEditedRef = useRef(false);
+  const scriptRebuildTimerRef = useRef(0);
+  useEffect(() => () => clearTimeout(scriptRebuildTimerRef.current), []);
   const cancelSnapshotRef = useRef(null);
   const [ready, setReady] = useState(false);
-  const [editableCount, setEditableCount] = useState(frame.editableCount);
+  const [editableCount, setEditableCount] = useState(frame?.editableCount ?? 0);
   // Navigate / Edit (EditModeSwitch); kept across canvas rebuilds, which
   // hear it again on their 'ready'.
   const [editMode, setEditMode] = useState('edit');
   const editModeRef = useRef(editMode);
-  editModeRef.current = editMode;
+  useInsertionEffect(() => {
+    editModeRef.current = editMode;
+  });
   const [selection, setSelection] = useState(null);
   const selectionRef = useRef(selection);
-  selectionRef.current = selection;
+  useInsertionEffect(() => {
+    selectionRef.current = selection;
+  });
   const [error, setError] = useState('');
   // The unsaved changes, one per element edited since the last save:
   // `{ id, label, before, after }`, `before` the element's HTML in the source
@@ -136,7 +176,9 @@ export function ArtifactHtmlVisualEditor({
   // inside the artifact: it is checked like the Preview's.
   const ownViewRef = useRef(null);
   const onViewChangeRef = useRef(onViewChange);
-  onViewChangeRef.current = onViewChange;
+  useInsertionEffect(() => {
+    onViewChangeRef.current = onViewChange;
+  });
 
   const postMode = useCallback((mode) => {
     iframeRef.current?.contentWindow?.postMessage({
@@ -164,26 +206,34 @@ export function ArtifactHtmlVisualEditor({
     frameMovedRef.current = false;
     visualValueRef.current = content;
     frameValueRef.current = content;
-    const nextFrame = buildFrame(content, documentUrl);
-    // The same text gives the same elements, so the changes carry over to
-    // the new canvas; ones the new source took back drop out.
-    if (nextFrame.editableCount !== elementRangesRef.current.length) setChanges([]);
-    else setChanges((list) => syncChanges(list, content, nextFrame.elements));
-    elementRangesRef.current = nextFrame.elements;
+    const base = frameBaseRef.current;
+    // No base yet: the canvas is built once the listener answers.
+    const nextFrame = base === null ? null : buildFrame(content, base);
+    if (nextFrame) {
+      // The same text gives the same elements, so the changes carry over to
+      // the new canvas; ones the new source took back drop out.
+      if (nextFrame.editableCount !== elementRangesRef.current.length) setChanges([]);
+      else setChanges((list) => syncChanges(list, content, nextFrame.elements));
+      elementRangesRef.current = nextFrame.elements;
+    }
     cancelSnapshotRef.current = null;
+    builtBaseRef.current = base;
     setFrame(nextFrame);
-    setEditableCount(nextFrame.editableCount);
+    if (nextFrame) setEditableCount(nextFrame.editableCount);
     setReady(false);
     setSyncingView(false);
     setSelection(null);
     setError('');
-  }, [documentUrl, setChanges]);
+  }, [setChanges]);
 
   useEffect(() => {
     const sourceChanged = sourceKeyRef.current !== sourceKey;
     if (sourceChanged) {
       sourceKeyRef.current = sourceKey;
       setChanges([]);
+      // A script edit waiting to run belongs to the previous source.
+      clearTimeout(scriptRebuildTimerRef.current);
+      scriptEditedRef.current = false;
     }
     if (sourceChanged || (!showSource && value !== visualValueRef.current)) {
       rebuildFrame(value, { keepPlace: !sourceChanged });
@@ -193,6 +243,14 @@ export function ArtifactHtmlVisualEditor({
       visualValueRef.current = value;
     }
   }, [rebuildFrame, setChanges, showSource, sourceKey, value]);
+
+  // A new base (the listener answered) rebuilds the canvas as an edit does,
+  // keeping the text and the place. After the effect above, which may have
+  // just built on it.
+  useEffect(() => {
+    if (frameBase === null || builtBaseRef.current === frameBase) return;
+    rebuildFrame(visualValueRef.current, { keepPlace: true });
+  }, [frameBase, rebuildFrame]);
 
   // Saved or discarded: nothing is unsaved any more.
   const dirty = editActions ? !!(editActions.dirty || editActions.saving) : null;
@@ -253,7 +311,7 @@ export function ArtifactHtmlVisualEditor({
       if (
         !iframeRef.current
         || message?.source !== HTML_VISUAL_EDITOR_SOURCE
-        || message?.token !== frame.token
+        || message?.token !== frame?.token
       ) return;
 
       if (message.type === 'ready') {
@@ -262,6 +320,19 @@ export function ArtifactHtmlVisualEditor({
         postMode(editModeRef.current);
       } else if (message.type === 'selection') {
         setSelection(message.elementId ? { id: message.elementId, label: message.label } : null);
+        // Text a script wrote was edited in its literal, but the running
+        // script still holds the old text and draws it again when the page
+        // moves: once editing is done, the canvas runs the new source, in the
+        // same place. Moving to other text clears the selection for a moment
+        // on the way, so only a selection that stays clear counts.
+        clearTimeout(scriptRebuildTimerRef.current);
+        if (!message.elementId && scriptEditedRef.current) {
+          scriptRebuildTimerRef.current = setTimeout(() => {
+            if (!scriptEditedRef.current || selectionRef.current) return;
+            scriptEditedRef.current = false;
+            rebuildFrame(visualValueRef.current, { keepPlace: true });
+          }, 200);
+        }
         if (message.elementId) {
           // Escape returns the source to this point. The DOM can't serve as the
           // original: artifact scripts may have rewritten the element's text.
@@ -290,9 +361,12 @@ export function ArtifactHtmlVisualEditor({
             previous.content,
             previous.elements,
             message.elementId,
-            message.html,
+            // The canvas shows online images and the page's own files as
+            // data: copies; save the URLs and refs the page wrote.
+            restoreInlinedRefs(restoreOnlineImageUrls(message.html), inlinedOriginalsRef.current),
           );
           recordChange(message.elementId, next.content, next.elements, previous);
+          if (previous.elements.find((element) => element.id === message.elementId)?.kind) scriptEditedRef.current = true;
           visualValueRef.current = next.content;
           frameValueRef.current = next.content;
           elementRangesRef.current = next.elements;
@@ -318,7 +392,7 @@ export function ArtifactHtmlVisualEditor({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [frame.token, onChange, onSave, postMode, rebuildFrame, recordChange]);
+  }, [frame?.token, onChange, onSave, postMode, rebuildFrame, recordChange, t]);
 
   useEffect(() => {
     if (!active || showSource || !previewView || previewView.seq === seenViewSeqRef.current) return;
@@ -348,7 +422,7 @@ export function ArtifactHtmlVisualEditor({
     // line on "opening" for a frame that stopped answering.
     window.clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(() => setSyncingView(false), 12000);
-  }, [frame.token, ready, viewRequest]);
+  }, [frame?.token, ready, viewRequest]);
 
   useEffect(() => () => window.clearTimeout(syncTimerRef.current), []);
 
@@ -448,15 +522,24 @@ export function ArtifactHtmlVisualEditor({
       <div className="artifact-html-edit-canvas" hidden={showSource}>
         {/* Over the page, where Comments has its Navigate / Comment. */}
         {ready && editableCount > 0 && <EditModeSwitch mode={editMode} onChange={changeEditMode} />}
-        {!inlined.pending && (
+        {frame && !inlined.pending && frameNameReady && (
           <iframe
-            key={frame.key}
+            key={`${frame.key}:${frameName || ''}`}
             ref={iframeRef}
+            name={frameName}
             title={t('htmlEditor.canvasTitle')}
             srcDoc={inlined.content}
             sandbox="allow-scripts"
             className="artifact-html-edit-iframe"
             onLoad={(event) => {
+              // A frame moved in the page loads its srcdoc again, which has
+              // none of the edits made since it was built.
+              const reloaded = loadedFrameRef.current === event.currentTarget;
+              loadedFrameRef.current = event.currentTarget;
+              if (reloaded && visualValueRef.current !== frame.source) {
+                rebuildFrame(visualValueRef.current, { keepPlace: true });
+                return;
+              }
               setReady(true);
               event.currentTarget.contentWindow?.postMessage({
                 source: HTML_VISUAL_EDITOR_PARENT_SOURCE,
@@ -469,5 +552,3 @@ export function ArtifactHtmlVisualEditor({
     </div>
   );
 }
-
-export default ArtifactHtmlVisualEditor;

@@ -33,7 +33,7 @@ describe('canShareLiveApp', () => {
 
   it.each([
     ['a static page', { type: 'html-app' }],
-    ["someone else's app", { capabilities: { role: 'reviewer', canEdit: false } }],
+    ["someone else's app", { capabilities: { role: 'commenter', canEdit: false } }],
     ['an app with no slug', { slug: '' }],
     ['an app with no project', { projectId: null }],
   ])('offers nothing for %s', (_label, overrides) => {

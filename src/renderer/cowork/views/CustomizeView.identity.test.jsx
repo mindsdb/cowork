@@ -44,6 +44,12 @@ vi.mock('../../platform/host', () => ({
 import CustomizeView from './CustomizeView';
 import { deleteDatasource, fetchDatasources } from '../api';
 
+// Opens a connection item's ⋮ menu and picks an entry; the menu is portaled, so the entry is found page-wide.
+async function pickFromMenu(card, item) {
+  await userEvent.click(within(card).getByRole('button', { name: /^More for / }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('CustomizeView connection cards — ENG-1705 wiring', () => {
@@ -141,19 +147,19 @@ describe('CustomizeView connection cards — ENG-1705 wiring', () => {
     const onConnectionsSynced = vi.fn();
     render(<CustomizeView connectors={CONNECTIONS} onConnectionsSynced={onConnectionsSynced} />);
     const card = screen.getAllByRole('article')[0];
-    await userEvent.click(within(card).getByRole('button', {name:'Disconnect'}));
+    await pickFromMenu(card, 'Disconnect');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name:'Disconnect'}));
     const error = await screen.findByRole('dialog', {name:'Could not disconnect'});
     expect(error).toHaveTextContent('Connection is unavailable');
     expect(window.alert).not.toHaveBeenCalled();
     await userEvent.click(within(error).getByRole('button', {name:'OK'}));
     expect(screen.getAllByRole('article')).toHaveLength(6);
-    expect(within(card).getByRole('button', {name:'Disconnect'})).toBeEnabled();
+    expect(within(card).getByRole('button', {name:/^More for /})).not.toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     vi.mocked(deleteDatasource).mockResolvedValueOnce({ok:true});
     vi.mocked(fetchDatasources).mockResolvedValueOnce({connections:CONNECTIONS.slice(1)});
-    await userEvent.click(within(card).getByRole('button', {name:'Disconnect'}));
+    await pickFromMenu(card, 'Disconnect');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name:'Disconnect'}));
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(5));
     expect(onConnectionsSynced).toHaveBeenLastCalledWith(CONNECTIONS.slice(1));

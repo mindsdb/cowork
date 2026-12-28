@@ -37,6 +37,13 @@ export const IPC = {
   // Server
   SERVER_RESTART: 'server:restart',
   SERVER_UPDATE_STATUS: 'server:update-status',
+  /* What a person can do after the server would not open its local data
+     store (shared/data-store-recovery.ts). Main allows each only when its own
+     record of the last start says so; neither takes an argument. START_FRESH
+     renames the store's files aside and starts a server; UPGRADE starts one
+     that upgrades the store in place. */
+  SERVER_DATA_STORE_START_FRESH: 'server:data-store-start-fresh',
+  SERVER_DATA_STORE_UPGRADE: 'server:data-store-upgrade',
 
   // UI and server update outcomes main journals on disk, because the window
   // reloads mid-apply and a renderer-side capture would be lost with it. The
@@ -45,6 +52,11 @@ export const IPC = {
   // launch.
   UPDATE_JOURNAL_DRAIN: 'update:journal-drain',
   UPDATE_JOURNAL_ACK: 'update:journal-ack',
+  // The coordinator's state and apply. The channels above keep emitting for
+  // older renderers.
+  UPDATE_STATE: 'update:state',
+  UPDATE_STATE_GET: 'update:state-get',
+  UPDATE_APPLY: 'update:apply',
 
   // Renderer reports whether a scheduled run is in flight or about to fire;
   // main holds off system sleep while it is (the display may still sleep).
@@ -53,6 +65,8 @@ export const IPC = {
   // Renderer awaits this before leaving the loading screen, so a boot-time
   // update (which restarts the sidecar) can't flash the chat UI first (ENG-749).
   BOOT_AWAIT_READY: 'boot:await-ready',
+  // The launch screen's way into the app while an app update downloads.
+  BOOT_SKIP_UPDATE: 'boot:skip-update',
 
   // Auth
   AUTH_GET_ACCESS_TOKEN: 'auth:get-access-token',
@@ -66,9 +80,6 @@ export const IPC = {
   // account's browser caches are gone before React can seed state from them.
   ACCOUNT_SIGNED_IN_SYNC: 'account:signed-in-sync',
 
-  // Keychain — where the refresh token is stored (file vs macOS keychain)
-  KEYCHAIN_PREF_GET: 'keychain:get',
-  KEYCHAIN_PREF_SET: 'keychain:set',
   USAGE_EVENTS_GET: 'usage-events:get',
   USAGE_EVENTS_SET: 'usage-events:set',
 
@@ -93,6 +104,8 @@ export const IPC = {
   // The chat's Notion page picker: main calls the server with the app secret.
   NOTION_SEARCH_PAGES: 'notion:search-pages',
   NOTION_FETCH_PAGE: 'notion:fetch-page',
+  // The side panel's MCP tool sizes: main calls the server with the app secret.
+  CONNECTIONS_TOOL_CONTEXT: 'connections:tool-context',
   PUBLISH_WITH_APPROVAL: 'publish:with-approval',
   // Fired by the background token-refresh loop when consecutive failures hit
   // threshold (transient) or a 401 makes the refresh token permanently invalid.
@@ -129,6 +142,7 @@ export const IPC = {
   // which is what the gateway reads to decide whose credits a turn spends.
   MINDSHUB_LIST_ORGS: 'mindshub:list-orgs',
   MINDSHUB_SWITCH_ORG: 'mindshub:switch-org',
+  MINDSHUB_ARTIFACT_SHARE_PERMISSION: 'mindshub:artifact-share-permission',
   // The org's logo and icon: the renderer sends the URLs it got
   // from org-branding, main returns them as data: URIs and sets the app icon.
   MINDSHUB_BRAND_IMAGES: 'mindshub:brand-images',
@@ -150,6 +164,25 @@ export const IPC = {
   APP_UI_VERSION: 'app:ui-version',
   OPEN_EXTERNAL: 'app:open-external',
   SHOW_ITEM_IN_FOLDER: 'shell:show-item-in-folder',
+  // The voice call's actions on the computer (ENG-5766, computer-actions.ts):
+  // open an installed app, start a Zoom call with a contact. macOS only.
+  COMPUTER_ACTION: 'voice:computer-action',
+  // The voice call's computer navigation (ENG-5770, computer-nav.ts): read the
+  // front app's accessibility tree, act on one control, capture its window.
+  COMPUTER_NAV: 'voice:computer-nav',
+  // A floating widget's own window (ENG-5836, the owner's feedback): its page asks main to fit its
+  // height, close it, open its task in Cowork, or pass "Ask about this" on (voice-widgets.ts).
+  VOICE_WIDGET_WINDOW: 'voice:widget-window',
+  // Pushed main → the main window: a widget's "Ask about this" (to the call, else its task) or "Open in Cowork".
+  VOICE_WIDGET_ASK: 'voice:widget-ask',
+  // Pushed main → a widget's page: a change said by voice, typed into its ask row and sent (W3).
+  VOICE_WIDGET_FILL: 'voice:widget-fill',
+  // Pushed main → a widget's page: "minimize the widget" by voice; the page folds itself as its − does.
+  VOICE_WIDGET_FOLD: 'voice:widget-fold',
+  // Pushed main → a generating widget's page: the task's next progress line, or its end (W4).
+  VOICE_WIDGET_PROGRESS: 'voice:widget-progress',
+  // Quit the app as the menu's Quit does, through the before-quit server drain.
+  APP_QUIT: 'app:quit',
   // Pushed main → renderer when the main window hides/minimizes (false) or
   // shows/restores/focuses (true). Electron 39 starts the renderer with
   // MacWebContentsOcclusion disabled, so on macOS `document.visibilityState`
@@ -193,4 +226,51 @@ export const IPC = {
   BROWSER_CLEAR_DATA: 'browser:clear-data',
   BROWSER_STATE: 'browser:state',
   BROWSER_REGISTERED: 'browser:registered',
+
+  /* The name an artifact frame is mounted with, which gives it the server
+     routes of that artifact only (server-frame-access.ts). */
+  ARTIFACT_FRAME_REGISTER: 'artifact-frame:register',
+
+  /* "Talk to your Mac" (computer-host.ts, ENG-5748). Settings reads the
+     feature's status (permissions, helper, shortcut) and hears it change on
+     COMPUTER_STATUS; COMPUTER_REFRESH asks main to read the server's switch
+     again after a settings save. The floating widget's renderer hears its
+     state on COMPUTER_WIDGET_STATE and the talk key on COMPUTER_TALK, and
+     sends its confirm answers, its pill's rect, the request it submitted and
+     the end of its turn. COMPUTER_OPEN_SETTINGS is pushed to the main window
+     when the tray asks for Settings. */
+  COMPUTER_STATUS_GET: 'computer:status-get',
+  COMPUTER_STATUS: 'computer:status',
+  COMPUTER_REFRESH: 'computer:refresh',
+  COMPUTER_SET_SHORTCUT: 'computer:set-shortcut',
+  COMPUTER_OPEN_PRIVACY: 'computer:open-privacy',
+  COMPUTER_REQUEST_PERMISSION: 'computer:request-permission',
+  COMPUTER_WIDGET_STATE: 'computer:widget-state',
+  COMPUTER_TALK: 'computer:talk',
+  COMPUTER_CONFIRM_ANSWER: 'computer:confirm-answer',
+  COMPUTER_PILL_RECT: 'computer:pill-rect',
+  COMPUTER_SUBMIT_TEXT: 'computer:submit-text',
+  COMPUTER_TURN_ENDED: 'computer:turn-ended',
+  // The widget's turn streamed something (text, progress, a tool result): its idle clock starts over.
+  COMPUTER_TURN_ACTIVITY: 'computer:turn-activity',
+  // Right-click on the widget's orb: main pops up its native menu there.
+  COMPUTER_ORB_MENU: 'computer:orb-menu',
+  // The orb's dock of minimized widgets: restore (where to fly), show, close.
+  COMPUTER_WIDGET_DOCK: 'computer:widget-dock',
+  /* The widget's voice is the app's voice call, run by the app's window: the
+     widget asks for call actions (CALL_REQUEST), main hands them to the app's
+     window (CALL_CONTROL), which reports the call back (CALL_STATE). Typed
+     requests run in main; TURN_CANCEL stops one. */
+  COMPUTER_CALL_REQUEST: 'computer:call-request',
+  COMPUTER_CALL_CONTROL: 'computer:call-control',
+  // ENG-5836: Anton's desktop tool, main to the voice call in the main window and its answer back.
+  COMPUTER_ANTON_REQUEST: 'computer:anton-request',
+  COMPUTER_ANTON_REPLY: 'computer:anton-reply',
+  COMPUTER_CALL_STATE: 'computer:call-state',
+  COMPUTER_TURN_CANCEL: 'computer:turn-cancel',
+  COMPUTER_TRAY_LABELS: 'computer:tray-labels',
+  COMPUTER_OPEN_SETTINGS: 'computer:open-settings',
+  /* Whether the widget's voice is available (the server's voice_available):
+     the talk key starts a call on its down edge only then. */
+  COMPUTER_VOICE_AVAILABLE: 'computer:voice-available',
 } as const;

@@ -8,7 +8,8 @@ const { computerRegistrationToken, copyText, controlPlane } = vi.hoisted(() => (
   controlPlane: { origin: 'https://code.example.test' },
 }));
 
-vi.mock('../../../platform/host', () => ({
+vi.mock('../../../platform/host', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/host')>()),
   getCodeControlPlaneOrigin: () => controlPlane.origin,
 }));
 vi.mock('../../code/api', () => ({ codingApi: { computerRegistrationToken } }));

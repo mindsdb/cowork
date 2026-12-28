@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useBreakpoint } from './useBreakpoint';
-import { BROWSER_PANE_INLINE_MIN, BROWSER_PANE_INLINE_MIN_CSS } from '../lib/breakpoints';
+import { BROWSER_PANE_INLINE_MIN } from '../lib/breakpoints';
 
 // Thresholds in the hook: mobile < 640, narrow < 900, browser pane floats < 1160.
 function setWidth(px) {
@@ -37,9 +35,6 @@ describe('useBreakpoint', () => {
     expect(result.current.paneFloats).toBe(true);
     setWidth(BROWSER_PANE_INLINE_MIN);
     expect(result.current.paneFloats).toBe(false);
-
-    const css = readFileSync(join(__dirname, '../components/browser/browser-panel.css'), 'utf8');
-    expect(css).toContain(`@media (max-width: ${BROWSER_PANE_INLINE_MIN_CSS}px)`);
   });
 
   it('treats the exact thresholds as NOT below the breakpoint', () => {

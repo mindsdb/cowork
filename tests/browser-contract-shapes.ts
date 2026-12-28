@@ -17,6 +17,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const str: Check = (v, p) => (typeof v === 'string' ? [] : [`${p} is not a string`]);
 const int: Check = (v, p) => (typeof v === 'number' && Number.isInteger(v) ? [] : [`${p} is not an integer`]);
 const bool: Check = (v, p) => (typeof v === 'boolean' ? [] : [`${p} is not a boolean`]);
+const num: Check = (v, p) => (typeof v === 'number' && Number.isFinite(v) ? [] : [`${p} is not a number`]);
 const literal = (...allowed: unknown[]): Check => (v, p) => (allowed.includes(v) ? [] : [`${p} is not one of ${allowed.join(', ')}`]);
 const nullable = (inner: Check): Check => (v, p) => (v === null ? [] : inner(v, p));
 const list = (inner: Check): Check => (v, p) =>
@@ -65,6 +66,8 @@ export const sessionInfoShape = shape(
 
 export const openSessionShape = shape({ session_id: str, resumed: bool, url: nullable(str) });
 
+const boxShape = shape({ x: num, y: num, width: num, height: num });
+
 const elementShape = shape(
   { id: int, role: str, name: str },
   {
@@ -74,10 +77,22 @@ const elementShape = shape(
     checked: nullable(bool),
     disabled: bool,
     offscreen: bool,
-    // The router's: the containers around it, and whether it is in the open dialog.
+    focused: bool,
+    range: shape({ now: num, min: num, max: num }),
+    // The containers around it (the router's), and whether it is in an open dialog.
     context: str,
     in_dialog: bool,
+    in_window: bool,
     options: list(str),
+    // A grid cell's: what it shows, and where it sits.
+    text: str,
+    cell: shape({ grid: int, row: int, col: int }),
+    // Off the screen: where it is, its section and its card.
+    y: int,
+    section: int,
+    card: shape({ group: int, item: int }),
+    // On the screen: its box relative to the viewport.
+    box: nullable(boxShape),
   },
 );
 
@@ -88,6 +103,11 @@ export const pageShape = shape(
     truncated: bool,
     scroll: nullable(shape({ y: int, height: int, viewport: int })),
     challenges: list(shape({ host: str, kind: str })),
+    grids: list(shape({ id: int }, { label: str, columns: list(str) })),
+    sections: list(shape({ id: int }, { title: str, y: int })),
+    cards: list(shape({ group: int }, { titles: list(str), section: int })),
+    stopped: bool,
+    dialog: nullable(shape({}, { title: str, box: nullable(boxShape), modal: bool })),
   },
 );
 

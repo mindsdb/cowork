@@ -1,5 +1,5 @@
-// Side-panel host that mounts the latest `data-vault-form` for the
-// active conversation. Subscribes to the form store; the markdown
+// Form host that mounts the latest `data-vault-form` for the active
+// conversation. ChatView shows it in the app's Modal. Subscribes to the form store; the markdown
 // extension publishes specs into that store as it parses
 // `data-vault-form` code blocks during streaming.
 //
@@ -14,7 +14,7 @@
 // The cancel action skips the staging step; we just send a
 // continuation that says "user cancelled".
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Ico from '../Icons';
 import { Alert, Button, Tooltip } from '../ui';
 import { ConnectorTestPrompt } from './ConnectorTestPrompt';
@@ -58,11 +58,12 @@ function getOAuthMethod(spec, methodId) {
   return (Array.isArray(spec?.methods) ? spec.methods.find((m) => m.id === methodId) : null) || null;
 }
 
-const FONT_BODY = 'var(--font-body)';
-
-export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, highlighted = false, onUseBrowser }) {
+export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, onUseBrowser }) {
   const { t } = useTranslation('library');
-  const [spec, setSpec] = useState(() => getForm(conversationId));
+  const spec = useSyncExternalStore(
+    useCallback((onChange) => subscribe(conversationId, onChange), [conversationId]),
+    () => getForm(conversationId),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useRef(null);
@@ -83,7 +84,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // same chat) should re-trigger the appearance, but a patch into
   // the same form_id should NOT — it'd be jarring to re-fade on
   // every status update.
-  const animatedFormIdRef = useRef(null);
+  const [animatedFormId, setAnimatedFormId] = useState(null);
   const oauthPollRef = useRef(null);
   const [appearKey, setAppearKey] = useState(0);
   // Status toast: shown when spec.status_text is set; user can
@@ -92,14 +93,15 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // re-shows the toast with the new content. Tracked here rather
   // than on the spec so server-side updates don't have to know
   // anything about UI dismissal state.
-  const [dismissedStatus, setDismissedStatus] = useState(null);
+  const [, setDismissedStatus] = useState(null);
   // Active method for the panel chrome — when set (and not on the
   // success screen), the header bar becomes the "← Back to options ·
   // <method>" breadcrumb. Source of truth lives in formStore so
   // DataVaultForm can write it (on pick) and the panel can clear it
   // (on "back").
-  const [activeMethodId, setActiveMethodId] = useState(
-    () => (conversationId ? getSelectedMethod(conversationId) : null)
+  const activeMethodId = useSyncExternalStore(
+    useCallback((onChange) => subscribeSelectedMethod(conversationId, onChange), [conversationId]),
+    () => (conversationId ? getSelectedMethod(conversationId) : null),
   );
   // Generic "name this connection" label — submitted as `user_label`
   // alongside whatever per-connector fields the form collects.
@@ -114,59 +116,44 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // connection's value was. Reset explicitly whenever the underlying
   // connection identity changes (mirrors how `spec._existing_name` already
   // identifies "which connection is this panel for").
-  useEffect(() => {
+  const existingName = spec?._existing_name;
+  const [labelledFor, setLabelledFor] = useState(existingName);
+  if (labelledFor !== existingName) {
+    setLabelledFor(existingName);
     setUserLabel(spec?.user_label || '');
-  }, [spec?._existing_name]);
+  }
 
   // After a successful save, prefer the authoritative label the server
   // resolved (may differ from what was typed — e.g. de-duplicated with a
   // " 2" suffix, or a computed default when none was typed) over the
   // locally-typed value. Only overwrites when the store actually carries
   // one; no-op until whatever patched the form in also threads it through.
-  useEffect(() => {
-    if (spec?._is_success && spec?.user_label) {
-      setUserLabel(spec.user_label);
-    }
-  }, [spec?._is_success, spec?.user_label]);
-
-  useEffect(() => {
-    setSpec(getForm(conversationId));
-    return subscribe(conversationId, (next) => setSpec(next));
-  }, [conversationId]);
+  const savedLabel = spec?._is_success && spec?.user_label ? spec.user_label : '';
+  const [adoptedLabel, setAdoptedLabel] = useState(savedLabel);
+  if (adoptedLabel !== savedLabel) {
+    setAdoptedLabel(savedLabel);
+    if (savedLabel) setUserLabel(savedLabel);
+  }
 
   // A custom connector's test waiting on the user. Read from its own store,
   // never from the spec, so no key the model writes can show these buttons.
-  const [pendingTest, setPendingTestState] = useState(() => getPendingTest(conversationId));
+  const pendingTest = useSyncExternalStore(
+    useCallback((onChange) => subscribePendingTest(conversationId, onChange), [conversationId]),
+    () => getPendingTest(conversationId),
+  );
   const [testBusy, setTestBusy] = useState(false);
   const [testError, setTestError] = useState('');
-  useEffect(() => {
-    setPendingTestState(getPendingTest(conversationId));
-    return subscribePendingTest(conversationId, (next) => { setPendingTestState(next); setTestError(''); });
-  }, [conversationId]);
+  useEffect(() => subscribePendingTest(conversationId, () => setTestError('')), [conversationId]);
 
-  useEffect(() => {
-    if (!conversationId) return undefined;
-    setActiveMethodId(getSelectedMethod(conversationId));
-    return subscribeSelectedMethod(conversationId, (mid) => {
-      setActiveMethodId(mid || null);
-    });
-  }, [conversationId]);
-
-  useEffect(() => {
-    const fid = spec?.form_id || null;
-    if (fid && fid !== animatedFormIdRef.current) {
-      animatedFormIdRef.current = fid;
-      // Bump key to remount the wrapper so the CSS animation re-fires.
-      setAppearKey((k) => k + 1);
-      // Reset dismissal state when a NEW form arrives — old
-      // dismissal isn't relevant to a fresh connection attempt.
-      setDismissedStatus(null);
-    }
-    if (!fid) {
-      animatedFormIdRef.current = null;
-      setDismissedStatus(null);
-    }
-  }, [spec?.form_id]);
+  const fid = spec?.form_id || null;
+  if (fid !== animatedFormId) {
+    setAnimatedFormId(fid);
+    // Bump key to remount the wrapper so the CSS animation re-fires.
+    if (fid) setAppearKey((k) => k + 1);
+    // Reset dismissal state when a NEW form arrives, or the form goes: old
+    // dismissal isn't relevant to a fresh connection attempt.
+    setDismissedStatus(null);
+  }
 
   // Status toast disabled — LLM feedback should land in the chat
   // only, not duplicated inside the form panel. The chat already
@@ -176,11 +163,16 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // in-form indicator in the future.
   const showStatusToast = false;
 
-  const startBrowserOAuthPoll = (state, successTitle, formId) => {
+  const startBrowserOAuthPoll = (state, successTitle, formId, engine) => {
     const deadline = Date.now() + BROWSER_OAUTH_TIMEOUT_MS;
+    // A check can outlast the interval, so a later tick may already be in
+    // flight when one settles; only the first settled outcome counts.
+    let settled = false;
     oauthPollRef.current = setInterval(async () => {
       try {
+        if (settled) return;
         if (Date.now() > deadline) {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           patchForm(conversationId, {
@@ -192,7 +184,9 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           return;
         }
         const outcome = await pollConnectorOAuth(state);
+        if (settled) return;
         if (outcome?.status === 'success') {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           // Bring this tab back to the foreground now that sign-in
@@ -200,8 +194,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           // own browser-tab OAuth flow completes (ENG-2190). Doesn't
           // depend on a popup reference (window.open()'s return value is
           // discarded above — noopener-adjacent by not being captured at
-          // all) — the tab that opened it closes itself independently via
-          // a script in auth's callback page.
+          // all) — the sign-in tab closes itself from the web app's
+          // /oauth/finish page once the finish saved the connection.
           try { window.focus(); } catch { /* best effort */ }
           try { await fetchDatasources(); } catch { /* best effort */ }
           patchForm(conversationId, {
@@ -211,7 +205,10 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             title: successTitle,
             subtitle: t('dataVault.saved.now', { product: productName('Cowork') }),
           });
+          // Same source_type as the desktop branches that start this flow.
+          trackDataSourceConnected(engine);
         } else if (outcome?.status === 'error') {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           patchForm(conversationId, {
@@ -296,7 +293,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           payload: { kind: 'retry_form', form_id: spec.form_id },
         });
       }
-      // Any action on the error form clears it from the side panel
+      // Any action on the error form clears it from the form modal
       // so a successful retry can replace it cleanly.
       return;
     }
@@ -417,7 +414,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         if (!result?.authUrl || !result?.state) throw new Error(t('dataVault.oauth.startFailedServer', { provider: providerLabel }));
         window.open(result.authUrl, '_blank');
         patchForm(conversationId, { form_id: spec.form_id, _is_probing: true, status_text: t('dataVault.oauth.waiting', { provider: providerLabel }), form_error: null });
-        startBrowserOAuthPoll(result.state, successTitle, spec.form_id);
+        startBrowserOAuthPoll(result.state, successTitle, spec.form_id, engine);
       } catch (e) {
         patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, form_error: e?.message || t('dataVault.oauth.startFailed', { provider: providerLabel }) });
         setBusy(false);
@@ -482,7 +479,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         // blockers. We point it at about:blank now and redirect it to
         // the real auth URL once the server returns it. Falls back to
         // host.openExternal if the browser still blocked the popup.
-        let popup = null;
+        let popup;
         try { popup = window.open('', '_blank'); } catch { popup = null; }
         try {
           const started = await startConnectorOAuth(connectorId, {
@@ -498,8 +495,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             return;
           }
           // Send the (already-open) tab to the consent screen. The
-          // callback renders its own "you can close this tab" page
-          // server-side. If the popup was blocked, fall back to the
+          // callback sends it on to the web app's /oauth/finish page,
+          // which finishes the sign-in. If the popup was blocked, fall back to the
           // host's opener (new tab or, in Electron, the OS browser).
           if (popup) {
             try { popup.location.href = started.authUrl; }
@@ -543,19 +540,19 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           }
           // Bring the app tab back to the foreground now that sign-in
           // finished — mirrors desktop regaining window focus once its
-          // own browser-tab OAuth flow completes (ENG-2190). The popup
-          // also closes itself independently via a script in the
-          // callback page (see auth's render_callback_page) — this is
-          // just the faster path for the case where `popup` is a live
-          // reference. It isn't always: the popup-blocked fallback above
-          // routes through host.openExternal() instead, which opens a new
-          // tab without keeping a reference to it at all — that case (and
-          // the browser_oauth_builtin path above, which never captures a
-          // reference either) relies solely on the callback page's own
-          // self-close script to close the tab.
+          // own browser-tab OAuth flow completes. The popup
+          // also closes itself from the web app's /oauth/finish page once
+          // the finish saved the connection — this is just the faster path
+          // for the case where `popup` is a live reference. It isn't
+          // always: the popup-blocked fallback above routes through
+          // host.openExternal() instead, which opens a new tab without
+          // keeping a reference to it at all — that case (and the
+          // browser_oauth_builtin path above, which never captures a
+          // reference either) relies solely on the finish page to close
+          // the tab.
           if (popup) { try { popup.close(); } catch {} }
           try { window.focus(); } catch {}
-          // The server callback already persisted the connection — just
+          // The finish page already persisted the connection — just
           // flip the form into its success branch + recap in chat.
           patchForm(conversationId, {
             form_id: spec.form_id,
@@ -796,7 +793,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         // Legacy fallback — used by any host that hasn't wired
         // onSubmit (older tests, embeds). Stages the values without
         // streaming and posts a recap message into chat.
-        const result = await submitDataVaultForm({
+        await submitDataVaultForm({
           formId: spec.form_id,
           conversationId,
           formSpec: spec,
@@ -807,7 +804,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         });
         onContinue?.(buildContinuation({
           spec, action: id, kind,
-          submissionId: result?.submission_id,
+          // The submissions endpoint streams and names no submission.
+          submissionId: undefined,
           skipped: skipped || [],
           fieldNames: Object.keys(values || {}),
         }));
@@ -909,16 +907,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
       key={appearKey}
       // The <Modal> around it draws the card (border, radius, shadow).
       className="relative bg-surface"
-      style={{
-        // Highlight ring driven from outside (e.g. the chat's
-        // connect-intro bubble on hover). Inset, so the modal's clipping
-        // can't hide it.
-        boxShadow: highlighted
-          ? 'inset 0 0 0 2px var(--accent)'
-          : 'none',
-        transition: 'box-shadow var(--dur-hover) ease',
-        animation: 'dvf-appear var(--dur-layout) var(--ease-out) both',
-      }}
+      style={{ animation: 'dvf-appear var(--dur-layout) var(--ease-out) both' }}
     >
       {/* Header bar — during the connect flow it's the
           "← Back to options · <method>" navigation (when a method is
@@ -935,7 +924,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             type="button"
             onClick={onBackToOptions}
             disabled={busy}
-            className="flex-1 min-w-0 flex items-center gap-2 px-[14px] py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
+            className="flex-1 min-w-0 flex items-center gap-2 px-3.5 py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
             style={{
               cursor: busy ? 'not-allowed' : 'pointer',
               opacity: busy ? 0.6 : 1,
@@ -944,7 +933,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             onMouseOver={(e) => { if (!busy) e.currentTarget.style.background = 'var(--surface-2)'; }}
             onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; }}
           >
-            <span className="text-accent text-[13px] font-semibold inline-flex items-center gap-1 shrink-0">
+            <span className="text-accent text-13 font-semibold inline-flex items-center gap-1 shrink-0">
               <span aria-hidden>{'←'}</span>
               {t('dataVault.backToOptions')}
             </span>
@@ -953,7 +942,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             </span>
           </button>
         ) : (
-          <div className="flex-1 min-w-0 flex items-center px-[14px] py-0 font-[family-name:var(--font-body)] text-[13px] font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
+          <div className="flex-1 min-w-0 flex items-center px-3.5 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
             {t('connections.connect')}
           </div>
         )}
@@ -972,7 +961,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         </Tooltip>
       </div>
 
-      <div className="pt-[10px] px-[14px] pb-[14px]">
+      <div className="pt-2.5 px-3.5 pb-3.5">
         {pendingTest ? (
           <ConnectorTestPrompt
             pending={pendingTest}
@@ -998,19 +987,19 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                 animation: 'spin 720ms linear infinite',
               }}
             />
-            <span className="text-ink-2 text-[13px] text-center">
+            <span className="text-ink-2 text-13 text-center">
               {spec.status_text || t('dataVault.testing')}
             </span>
           </div>
         ) : spec.form_error && !spec._is_error ? (
           /* Probe returned failure — show error card + Try again. */
-          <div className="flex flex-col gap-3 pt-1 px-0 pb-[2px]">
+          <div className="flex flex-col gap-3 pt-1 px-0 pb-0.5">
             <Alert variant="danger" title={t('dataVault.connectionFailed')}>
               <div className="text-sm text-ink-2 leading-[1.55]">
                 {spec.form_error}
               </div>
               {spec.subtitle && (
-                <div className="text-sm text-ink-3 leading-[1.4] mt-[6px]">
+                <div className="text-sm text-ink-3 leading-snug mt-1.5">
                   {spec.subtitle}
                 </div>
               )}
@@ -1057,7 +1046,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             {showStatusToast && (
               <div
                 key={spec.status_text}
-                className="flex items-center gap-[10px] mb-3 pt-2 pr-[10px] pb-2 pl-3 rounded-card-row text-ink-2 text-sm"
+                className="flex items-center gap-2.5 mb-3 pt-2 pr-2.5 pb-2 pl-3 rounded-card-row text-ink-2 text-sm"
                 style={{
                   background: 'color-mix(in srgb, var(--accent) 10%, var(--surface))',
                   border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
@@ -1149,7 +1138,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                   if (!result?.authUrl || !result?.state) throw new Error(t('dataVault.oauth.startFailedServer', { provider: providerLabel }));
                   window.open(result.authUrl, '_blank');
                   patchForm(conversationId, { form_id: spec.form_id, _is_probing: true, status_text: t('dataVault.oauth.waiting', { provider: providerLabel }), form_error: null });
-                  startBrowserOAuthPoll(result.state, successTitle, spec.form_id);
+                  startBrowserOAuthPoll(result.state, successTitle, spec.form_id, engine);
                 } catch (e) {
                   patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, form_error: e?.message || t('dataVault.oauth.startFailed', { provider: providerLabel }) });
                   setBusy(false);

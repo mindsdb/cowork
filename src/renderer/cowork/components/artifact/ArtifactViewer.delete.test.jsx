@@ -33,6 +33,8 @@ vi.mock('../../api', () => ({
 }));
 vi.mock('../../lib/artifactsStore', () => ({
   deleteArtifactAndSync: vi.fn(async () => undefined),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
 }));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
@@ -72,7 +74,9 @@ vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => workspaceMock,
 }));
 vi.mock('./ArtifactViewerHeader', () => ({
-  ArtifactViewerHeader: ({ actions }) => <button onClick={actions.onTrash}>Open delete</button>,
+  ArtifactViewerHeader: ({ actions, publication }) => (
+    <button onClick={actions.onTrash} data-can-manage={String(publication.canManage)}>Open delete</button>
+  ),
 }));
 vi.mock('./ArtifactViewerBody', () => ({
   ArtifactViewerBody: ({ preview }) => (preview?.error ? <p>{preview.error}</p> : null),
@@ -85,7 +89,10 @@ vi.mock('../ConfirmModal', () => ({
   ConfirmModal: ({ open, onConfirm }) => (open ? <button onClick={onConfirm}>Confirm delete</button> : null),
 }));
 
+import { ArtifactPane } from './ArtifactPane';
 import { ArtifactViewer } from './ArtifactViewer';
+import { useDeckCopies } from './export/useDeckCopies';
+import { viewerSession } from './viewerSession';
 import { mountArtifactPreview, unpublishArtifact } from '../../api';
 import { deleteArtifactAndSync } from '../../lib/artifactsStore';
 import { setOrgMode } from '../../../lib/orgMode';
@@ -100,6 +107,11 @@ const artifact = {
   capabilities: { role: 'owner', canEdit: true },
 };
 
+function SidePane(props) {
+  const deckCopies = useDeckCopies({ chatTranscript: null });
+  return <ArtifactPane variant="side" deckCopies={deckCopies} {...props} />;
+}
+
 async function deleteFromViewer() {
   render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
   fireEvent.click(screen.getByText('Open delete'));
@@ -110,12 +122,33 @@ async function deleteFromViewer() {
 describe('published artifact deletion from the viewer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    viewerSession.reset();
     workspaceMock.commentsReady = true;
     workspaceMock.currentRevision = null;
+    workspaceMock.capabilities = { role: 'owner', canEdit: true };
   });
 
   afterEach(() => {
     setOrgMode(false);
+  });
+
+  // The header's ⋯ menu disables Delete for someone who may not manage the
+  // artifact; in org mode that is whoever the server says is not its owner.
+  it.each([
+    ['the owner', { role: 'owner', canEdit: true }, 'true'],
+    ['a reviewer', { role: 'commenter', canEdit: false }, 'false'],
+  ])('lets %s manage the artifact in Cowork SaaS', (_who, capabilities, canManage) => {
+    setOrgMode(true);
+    workspaceMock.capabilities = capabilities;
+    render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    expect(screen.getByText('Open delete')).toHaveAttribute('data-can-manage', canManage);
+  });
+
+  it('takes ownership from the card until the workspace answers in Cowork SaaS', () => {
+    setOrgMode(true);
+    workspaceMock.capabilities = null;
+    render(<ArtifactViewer open artifact={{ ...artifact, capabilities: { role: 'commenter', canEdit: false } }} onClose={vi.fn()} />);
+    expect(screen.getByText('Open delete')).toHaveAttribute('data-can-manage', 'false');
   });
 
   it('leaves unpublish to the scoped server operation in Cowork SaaS', async () => {
@@ -216,5 +249,23 @@ describe('published artifact deletion from the viewer', () => {
     )).not.toThrow();
 
     await waitFor(() => expect(mountArtifactPreview).toHaveBeenCalledTimes(1));
+  });
+
+  describe('in the chat column', () => {
+    it('stays open and says so when the deleted artifact\'s page is still live', async () => {
+      setOrgMode(false);
+      unpublishArtifact.mockResolvedValueOnce({
+        status: 'ok', takenDown: false, liveLink: 'https://view.example/artifact', reason: 'no_owner_record',
+      });
+      const onClose = vi.fn();
+      const onDelete = vi.fn();
+      render(<SidePane artifact={artifact} onClose={onClose} onDelete={onDelete} />);
+      fireEvent.click(screen.getByText('Open delete'));
+      fireEvent.click(screen.getByText('Confirm delete'));
+
+      expect(await screen.findByText(/couldn’t take this page down/)).toBeInTheDocument();
+      expect(onDelete).toHaveBeenCalledWith(artifact.path, { notice: expect.stringContaining('https://view.example/artifact') });
+      expect(onClose).not.toHaveBeenCalled();
+    });
   });
 });

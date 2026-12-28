@@ -7,6 +7,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("safe diagnostic events", () => {
+  it("keeps an HTTP status, and nothing outside its range", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    diagnostic("test", "WARNING", "status_seen", { http_status: 503 });
+    diagnostic("test", "WARNING", "status_seen", { http_status: 7 });
+    diagnostic("test", "WARNING", "status_seen", { http_status: "503" });
+    const fields = output.mock.calls.map((call) => JSON.parse(String(call[0])).http_status);
+    expect(fields).toEqual([503, undefined, undefined]);
+  });
   it("defaults to warnings and accepts a temporary detail override", () => {
     vi.stubEnv("LOG_LEVEL", "");
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -55,5 +63,17 @@ describe("safe diagnostic events", () => {
       { file: "app.js", line: 12, column: 4 },
     ]);
     expect(raw).not.toContain("private-");
+  });
+  it("keeps a non-negative integer duration and drops any other", () => {
+    vi.stubEnv("LOG_LEVEL", "INFO");
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    diagnostic("test", "INFO", "timed", { duration_ms: 42 });
+    diagnostic("test", "INFO", "timed", { duration_ms: -1 });
+    diagnostic("test", "INFO", "timed", { duration_ms: 1.5 });
+    diagnostic("test", "INFO", "timed", { duration_ms: "42" });
+    const durations = output.mock.calls.map(
+      (call) => JSON.parse(String(call[0])).duration_ms,
+    );
+    expect(durations).toEqual([42, undefined, undefined, undefined]);
   });
 });

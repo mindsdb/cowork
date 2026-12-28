@@ -2,58 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const updates = vi.hoisted(() => ({ ota: null, shell: null }));
-const install = vi.hoisted(() => vi.fn());
+const updates = vi.hoisted(() => ({ push: null }));
+const apply = vi.hoisted(() => vi.fn());
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-// Exercise App and useAppUpdates with the real update subscription boundary.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: (cb) => { updates.ota = cb; return () => { updates.ota = null; }; },
-      onShellAutoUpdate: (cb) => { updates.shell = cb; return () => { updates.shell = null; }; },
-      getShellAutoUpdate: vi.fn(async () => null),
-      installShellAutoUpdate: install,
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 // Keep the bridge-dependent coding workspace inactive in this App wiring test.
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
@@ -65,21 +19,34 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 
 // Keep the Settings content small while retaining App's real modal and handler.
 vi.mock('./views/settings/SettingsView', () => ({
-  default: ({ onInstallShellAutoUpdate }) => (
-    <button onClick={onInstallShellAutoUpdate}>Restart now</button>
+  default: ({ onUpdateAction }) => (
+    <button onClick={() => onUpdateAction('relaunch')}>Restart now</button>
   ),
 }));
 
 import App from './App';
+import { host } from '../platform/host';
+import { EMPTY_UPDATE_INPUT, coordinateUpdates } from '../../shared/update-coordinator';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { guardRestart, resetRestartConfirmationForTests } from '../platform/restart-guard';
 import RestartConfirmHost from '../RestartConfirmHost';
 
+// Exercise App and useAppUpdates with the real update subscription boundary.
+host.isWeb = false;
+host.watchUpdateState = (cb) => {
+  updates.push = cb;
+  return () => { updates.push = null; };
+};
+host.applyUpdates = apply;
+
 beforeEach(() => {
   __resetDraftsForTests();
   resetRestartConfirmationForTests();
-  install.mockReset();
+  apply.mockReset();
 });
+
+const shellSnapshot = (phase, extra = {}) => ({ phase, mode: 'auto', channel: 'prod', currentVersion: '1', ...extra });
+const pushState = (input) => act(() => updates.push(coordinateUpdates({ ...EMPTY_UPDATE_INPUT, ...input })));
 
 async function openSettings() {
   const user = userEvent.setup();
@@ -92,26 +59,26 @@ async function openSettings() {
 
 describe('App closes Settings when a restart proceeds', () => {
   it.each([
-    ['ota', 'downloading'],
-    ['ota', 'reloading'],
-    ['shell', 'installing'],
-  ])('closes the modal on a pushed %s %s state', async (channel, phase) => {
+    ['ota downloading', { otaApply: { phase: 'downloading' } }],
+    ['ota reloading', { otaApply: { phase: 'reloading' } }],
+    ['shell installing', { shell: shellSnapshot('installing') }],
+  ])('closes the modal on a pushed %s state', async (_name, input) => {
     await openSettings();
-    act(() => updates[channel]({ phase }));
+    pushState(input);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument());
   });
 
   it('keeps Settings open during a background shell download', async () => {
     await openSettings();
-    act(() => updates.shell({ phase: 'downloading', progress: { percent: 42 } }));
+    pushState({ shell: shellSnapshot('downloading', { progress: { percent: 42 } }) });
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('keeps Settings open when the running-tasks restart is cancelled', async () => {
     const main = vi.fn(async () => ({ confirm: true, runningTasks: 2 }));
-    install.mockImplementation(() => guardRestart(main));
+    apply.mockImplementation(() => guardRestart(main));
     const user = await openSettings();
-    act(() => updates.shell({ phase: 'ready-to-install' }));
+    pushState({ shell: shellSnapshot('ready-to-install', { targetVersion: '2' }) });
     await user.click(screen.getByRole('button', { name: 'Restart now' }));
     expect(await screen.findByText('Stop 2 running tasks and restart?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Cancel$/ }));

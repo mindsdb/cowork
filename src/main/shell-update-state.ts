@@ -64,6 +64,7 @@ export type ShellUpdateEvent =
   | { type: 'DOWNLOAD_PROGRESS'; progress: ShellUpdateProgress }
   | { type: 'DOWNLOAD_COMPLETE'; targetVersion: string }
   | { type: 'INSTALL_REQUESTED'; source?: ShellInstallSource }
+  | { type: 'STAGING_FAILED'; code: string; message?: string }
   | { type: 'INSTALL_ABORTED'; code: string; message?: string }
   | { type: 'RECONCILED'; currentVersion: string; installed: boolean }
   | { type: 'FAILED'; code: string; message?: string; recoverable: boolean }
@@ -213,6 +214,10 @@ export function transitionShellUpdate(
         refreshTrigger: undefined,
       };
     }
+
+    case 'STAGING_FAILED':
+      if (snapshot.phase !== 'ready-to-install') return snapshot;
+      return { ...snapshot, recoverable: true, errorCode: event.code, errorMessage: event.message };
 
     case 'INSTALL_ABORTED':
       // The install never left this process: the sidecar stop or the installer

@@ -267,7 +267,15 @@ export function createMobileShellAdapter(deps: MobileAdapterDeps): KeycloakAdapt
  */
 export function keycloakInitOptions(redirectUri: string, mobileAdapter: KeycloakAdapter | null | undefined) {
   if (!mobileAdapter) {
-    return { onLoad: 'login-required' as const, pkceMethod: 'S256' as const, checkLoginIframe: false, redirectUri };
+    return {
+      onLoad: 'login-required' as const,
+      pkceMethod: 'S256' as const,
+      checkLoginIframe: false,
+      redirectUri,
+      // Sign-out by form POST keeps the ID token out of the end-session URL,
+      // which access logs record. The app's adapter signs out its own way.
+      logoutMethod: 'POST' as const,
+    };
   }
   // ReactKeycloakProvider merges in onLoad: 'check-sso'. Explicit undefined
   // overrides that default; merely omitting it opens the native sheet on mount.

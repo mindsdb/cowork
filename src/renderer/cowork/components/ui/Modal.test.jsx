@@ -76,6 +76,7 @@ describe('Modal dismissible', () => {
 
 function ClosedByOpeningCommit() {
   const [open, setOpen] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Reproduce a dialog closed by the effect of its opening commit.
   useEffect(() => { if (open) setOpen(false); }, [open]);
   return <>
     <button type="button" onClick={() => setOpen(true)}>Open</button>
@@ -104,5 +105,46 @@ describe('Modal stranded-close guard', () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(dialog.isConnected).toBe(true);
     expect(dialog).toHaveAttribute('data-open');
+  });
+
+  it('dims the dialog under a nested one only when asked', () => {
+    const backdrops = () => [...document.querySelectorAll('div')].filter((d) => d.style.background === 'rgba(0, 0, 0, 0.45)').length;
+    const nested = (dim) => render(
+      <Modal open ariaLabel="Outer"><Modal open ariaLabel="Inner" backdropWhenNested={dim}><p>Inner</p></Modal></Modal>,
+    );
+    const { unmount } = nested(false);
+    expect(backdrops()).toBe(1);
+    unmount();
+    nested(true);
+    expect(backdrops()).toBe(2);
+  });
+});
+
+// On a phone a centered md/lg modal is a full-screen sheet that follows the
+// keyboard (.modal-sheet in globals.css); confirmations stay cards.
+describe('Modal on a phone', () => {
+  let wide;
+  const setWidth = (width) => { window.innerWidth = width; window.dispatchEvent(new Event('resize')); };
+  beforeEach(() => { wide = window.innerWidth; });
+  afterEach(() => setWidth(wide));
+
+  const popup = async () => (await screen.findByRole('dialog'));
+
+  it('makes an md modal a sheet', async () => {
+    setWidth(390);
+    render(<Modal open onClose={vi.fn()} ariaLabel="Directory" size="md"><ModalBody>Body</ModalBody></Modal>);
+    expect(await popup()).toHaveClass('modal-sheet');
+  });
+
+  it('keeps a small modal a card', async () => {
+    setWidth(390);
+    render(<Modal open onClose={vi.fn()} ariaLabel="Sure?" size="sm"><ModalBody>Body</ModalBody></Modal>);
+    expect(await popup()).not.toHaveClass('modal-sheet');
+  });
+
+  it('keeps an md modal a card on a wide screen', async () => {
+    setWidth(1280);
+    render(<Modal open onClose={vi.fn()} ariaLabel="Directory" size="md"><ModalBody>Body</ModalBody></Modal>);
+    expect(await popup()).not.toHaveClass('modal-sheet');
   });
 });

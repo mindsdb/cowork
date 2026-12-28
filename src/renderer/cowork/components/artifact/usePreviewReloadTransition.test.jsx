@@ -1,14 +1,15 @@
 // The quick-edit reload cover (ENG-4227): in, reload behind it, out on the
 // new document's load or after the cap; nothing with reduced motion.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { act, render } from '@testing-library/react';
 import { COVER_MS, MAX_WAIT_MS, REVEAL_MS, SETTLE_MS, usePreviewReloadTransition } from './usePreviewReloadTransition';
 
 let api;
 function Probe({ enabled = true, iframeReady }) {
-  api = usePreviewReloadTransition({ enabled, iframeReady });
-  return <div data-testid="phase">{api.phase}</div>;
+  const transition = usePreviewReloadTransition({ enabled, iframeReady });
+  useEffect(() => { api = transition; });
+  return <div data-testid="phase">{transition.phase}</div>;
 }
 const phase = (view) => view.getByTestId('phase').textContent;
 const advance = async (ms) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };

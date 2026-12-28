@@ -1,15 +1,15 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { KEEP_PLACE_MS, normalizePreviewView, usePreviewView } from './usePreviewView';
+import { KEEP_PLACE_MS, PREVIEW_PARENT_SOURCE, normalizePreviewView, postPreviewSnapshot, postPreviewState, postPreviewTheme, usePreviewTheme, usePreviewView } from './usePreviewView';
 
 let hook = null;
 
 function Harness({ resetKey = 'a', scopeKey = 'x' }) {
   const iframeRef = useRef(null);
   const state = usePreviewView(iframeRef, { enabled: true, resetKey, scopeKey });
-  hook = state;
+  useEffect(() => { hook = state; });
   return (
     <>
       <iframe ref={iframeRef} title="Draft preview" srcDoc="<html></html>" />
@@ -254,5 +254,76 @@ describe('usePreviewView keepPlace', () => {
     send(frame.contentWindow, { type: 'view-restored', status: 'ok' });
     await Promise.resolve();
     expect(done).toBe(true);
+  });
+});
+
+// ENG-4684: the app's theme goes down the same channel as `restore`.
+describe('postPreviewTheme', () => {
+  it('posts the theme with the parent tag', () => {
+    const win = { postMessage: vi.fn() };
+    postPreviewTheme(win, 'dark');
+    expect(win.postMessage).toHaveBeenCalledWith({ source: PREVIEW_PARENT_SOURCE, type: 'theme', mode: 'dark' }, '*');
+    postPreviewTheme(win, 'anything-else');
+    expect(win.postMessage).toHaveBeenLastCalledWith({ source: 'anton-preview-parent', type: 'theme', mode: 'light' }, '*');
+  });
+
+  it('skips a frame with no window yet', () => {
+    expect(() => postPreviewTheme(null, 'dark')).not.toThrow();
+    expect(() => postPreviewTheme({}, 'dark')).not.toThrow();
+  });
+});
+
+// ENG-4684: an inline page's saved state goes down the same channel.
+describe('postPreviewState', () => {
+  it('posts the state with the parent tag', () => {
+    const win = { postMessage: vi.fn() };
+    postPreviewState(win, { budget: 1200 });
+    expect(win.postMessage).toHaveBeenCalledWith({ source: PREVIEW_PARENT_SOURCE, type: 'state', state: { budget: 1200 } }, '*');
+  });
+
+  it('skips a frame with no window yet', () => {
+    expect(() => postPreviewState(null, {})).not.toThrow();
+    expect(() => postPreviewState({}, {})).not.toThrow();
+  });
+});
+
+// ENG-4684: the controls an inline page last reported go back the same way.
+describe('postPreviewSnapshot', () => {
+  it('posts the snapshot with the parent tag', () => {
+    const win = { postMessage: vi.fn() };
+    const snapshot = { controls: [{ label: 'p', name: 'p', type: 'range', value: '0.5' }], text: 'p = 0.5' };
+    postPreviewSnapshot(win, snapshot);
+    expect(win.postMessage).toHaveBeenCalledWith({ source: PREVIEW_PARENT_SOURCE, type: 'snapshot', snapshot }, '*');
+  });
+
+  it('skips a frame with no window yet', () => {
+    expect(() => postPreviewSnapshot(null, {})).not.toThrow();
+    expect(() => postPreviewSnapshot({}, {})).not.toThrow();
+  });
+});
+
+// The viewer tells its page the theme too (the owner's 22 Dec frame): at once, on each load, on a switch, on a skin.
+describe('usePreviewTheme', () => {
+  function ThemeHarness({ enabled, theme, win }) {
+    const iframeRef = useRef(null);
+    usePreviewTheme(iframeRef, { enabled, theme, resetKey: 'a' });
+    return <iframe title="page" ref={(el) => { if (el) { Object.defineProperty(el, 'contentWindow', { configurable: true, get: () => win }); } iframeRef.current = el; }} />;
+  }
+  it('posts the theme and the look, again on load, on a switch and on a skin; nothing when off', async () => {
+    const win = { postMessage: vi.fn() };
+    const { rerender } = render(<ThemeHarness enabled theme="dark" win={win} />);
+    expect(win.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ source: PREVIEW_PARENT_SOURCE, type: 'theme', mode: 'dark' }), '*');
+    const calls = win.postMessage.mock.calls.length;
+    fireEvent.load(screen.getByTitle('page'));
+    expect(win.postMessage.mock.calls.length).toBe(calls + 1);
+    rerender(<ThemeHarness enabled theme="light" win={win} />);
+    expect(win.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'light' }), '*');
+    const before = win.postMessage.mock.calls.length;
+    await act(async () => { document.body.dataset.skin = '8bit'; await Promise.resolve(); });
+    expect(win.postMessage.mock.calls.length).toBeGreaterThan(before);
+    delete document.body.dataset.skin;
+    const off = { postMessage: vi.fn() };
+    render(<ThemeHarness enabled={false} theme="dark" win={off} />);
+    expect(off.postMessage).not.toHaveBeenCalled();
   });
 });

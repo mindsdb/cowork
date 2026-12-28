@@ -401,6 +401,7 @@
       <a href="#test-8">8. Rollback / cache clear</a>
       <a href="#test-9">9. About panel version</a>
       <a href="#test-10">10. Standard dev mode</a>
+      <a href="#test-11">11. Changed cache file</a>
 
       <span class="toc-section">Reference</span>
       <a href="#env-vars">Env vars</a>
@@ -425,6 +426,7 @@
         <a href="#test-8">8. Rollback</a>
         <a href="#test-9">9. About panel</a>
         <a href="#test-10">10. Standard dev</a>
+        <a href="#test-11">11. Changed cache</a>
         <a href="#env-vars">Env vars</a>
         <a href="#troubleshooting">Troubleshooting</a>
       </nav>
@@ -481,8 +483,15 @@
     <pre class="code-out"><code>{
   "version": "2.0.4-e94e713",
   "url": "https://github.com/mindsdb/antontron-releases/releases/download/ui-v2.0.4-e94e713/ui-bundle.tar.gz",
-  "sha256": "5b15b66a5a7bcf9a319418e22f601e2ce3f610ac0edc45d6cc45fc3ad53af1d3"
+  "sha256": "5b15b66a5a7bcf9a319418e22f601e2ce3f610ac0edc45d6cc45fc3ad53af1d3",
+  "signed": "eyJraW5kIjoiY293b3JrLXVpLWxhdGVzdCIsLi4ufQ==",
+  "signature": "…base64 Ed25519 signature…"
 }</code></pre>
+    <p>
+      The app uses only the signed fields: <code>signed</code> decodes to the version, the tarball's
+      SHA-256 and the server floor, and <code>signature</code> must verify with the release key. A
+      manifest without them offers no update to a current shell.
+    </p>
     <p>
       If this fails or 404s, the OTA system has nothing to serve — the update check will report
       "up to date" and the app will load its bundled renderer.
@@ -526,8 +535,8 @@
         <span class="path">.../ui-cache/previous/</span>
       </div>
       <div class="row">
-        <span class="what">Version metadata</span>
-        <span class="path">.../ui-cache/version.json</span>
+        <span class="what">Signed file list of the active bundle</span>
+        <span class="path">.../ui-cache/current/ota-manifest.json</span>
       </div>
       <div class="row">
         <span class="what">Electron logs</span>
@@ -581,8 +590,9 @@ grep -v 'DEV_MODE' ~/.anton/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.anton/.e
 ls ~/Library/Application\ Support/Anton/ui-cache/current/
 # Should contain index.html and assets
 
-cat ~/Library/Application\ Support/Anton/ui-cache/version.json
-# Should show {"version":"2.0.4-e94e713"}</code></pre>
+python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' \
+  ~/Library/Application\ Support/Anton/ui-cache/current/ota-manifest.json
+# Should show 2.0.4-e94e713</code></pre>
     </section>
 
     <!-- ───────────── Test 2 ───────────── -->
@@ -640,7 +650,7 @@ echo 'UI_UPDATE_MODE=auto' >> ~/.anton/.env</code></pre>
         <li>A full-screen overlay appears with a spinner and "Updating to …" message</li>
         <li>After a few seconds (download time), the overlay says "Almost there…"</li>
         <li>The app reloads automatically — no user interaction needed</li>
-        <li>After reload, the app is running the OTA bundle (check <code>version.json</code>)</li>
+        <li>After reload, the app is running the OTA bundle (check the version in <code>current/ota-manifest.json</code>)</li>
         <li>No update banner appears (auto mode doesn't use the banner)</li>
       </ul>
 
@@ -690,14 +700,18 @@ rm -rf ~/Library/Application\ Support/Anton/ui-cache</code></pre>
       <div class="test-head">
         <span class="test-num">Test 05</span>
         <h2 class="test-title" style="margin: 0; scroll-margin-top: 0;">DEV_MODE=live</h2>
-        <span class="test-pill pill-pass"><span class="dot"></span> Passed</span>
+        <span class="test-pill pill-todo"><span class="dot"></span> Re-run</span>
       </div>
-      <p>For developers who want renderer changes in real time without rebuilding the full app.</p>
+      <p>For developers who want renderer changes in real time without rebuilding the full app.
+        <code>DEV_MODE=live</code> works only in an unpackaged run. A packaged build ignores it, as it
+        ignores <code>VITE_DEV</code>, and never loads its window from the Vite dev server.
+        <code>DEV_MODE=full</code> still works in a packaged build (<a href="#test-6">Test 6</a>).</p>
 
       <p class="step-label">Setup</p>
-      <pre><code>echo 'DEV_MODE=live' >> ~/.anton/.env</code></pre>
+      <pre><code># An unpackaged run is the dev build kind and reads ~/.cowork-dev/.env
+mkdir -p ~/.cowork-dev && echo 'DEV_MODE=live' >> ~/.cowork-dev/.env</code></pre>
 
-      <p class="step-label">Steps — with dev server running</p>
+      <p class="step-label">Steps in an unpackaged run, with the dev server running</p>
       <ol>
         <li>
           In one terminal, start the Vite dev server:
@@ -705,24 +719,25 @@ rm -rf ~/Library/Application\ Support/Anton/ui-cache</code></pre>
           Wait until it says the server is ready on <code>localhost:5173</code>.
         </li>
         <li>
-          In another terminal, launch the packaged app:
-          <pre><code>./release/mac-arm64/MindsHub Cowork.app/Contents/MacOS/MindsHub Cowork</code></pre>
+          In another terminal, build the main process and start Electron unpackaged, without
+          <code>VITE_DEV</code>:
+          <pre><code>export PATH="/opt/homebrew/opt/node@20/bin:$PATH"
+npm run build:main && LOG_LEVEL=INFO npm start</code></pre>
         </li>
       </ol>
 
       <p class="step-label">What to verify</p>
       <ul class="verify">
-        <li>Terminal shows <code>[main] DEV_MODE=live — loading from http://localhost:5173</code></li>
-        <li>The app loads the renderer from the Vite dev server, not from the bundled/cached files</li>
+        <li>Terminal shows the <code>main_dev_mode_live_loading_from_http_localhost</code> event</li>
+        <li>The app loads the renderer from the Vite dev server, not from the bundled files</li>
         <li>If you edit a file under <code>src/renderer/</code>, Vite hot-reloads it in the running app window</li>
-        <li>No OTA update check runs — no <code>[ui-updater]</code> log lines appear</li>
         <li>The Python server still starts and works normally</li>
       </ul>
 
-      <p class="step-label">Steps — without dev server running</p>
+      <p class="step-label">Steps in an unpackaged run, without the dev server</p>
       <ol>
         <li>Stop the Vite dev server (<code>Ctrl+C</code>)</li>
-        <li>Launch the packaged app again</li>
+        <li>Start the unpackaged app again with <code>npm start</code></li>
       </ol>
 
       <ul class="verify">
@@ -730,8 +745,28 @@ rm -rf ~/Library/Application\ Support/Anton/ui-cache</code></pre>
         <li>The app does NOT crash — it just can't reach <code>localhost:5173</code></li>
       </ul>
 
+      <p class="step-label">Steps in a packaged build, which ignores it</p>
+      <ol>
+        <li>Start the Vite dev server again with <code>npm run dev:renderer</code>.</li>
+        <li>
+          Add the same line to the packaged build's config. A local <code>npm run pack</code> build
+          is prod-kind and reads <code>~/.cowork/.env</code>:
+          <pre><code>echo 'DEV_MODE=live' >> ~/.cowork/.env</code></pre>
+        </li>
+        <li>
+          Launch the packaged app from Terminal:
+          <pre><code>LOG_LEVEL=INFO "./release/mac-arm64/MindsHub Cowork.app/Contents/MacOS/MindsHub Cowork"</code></pre>
+        </li>
+      </ol>
+
+      <ul class="verify">
+        <li>Terminal shows no <code>main_dev_mode_live_loading_from_http_localhost</code> event</li>
+        <li>The window does not load from <code>localhost:5173</code>: an edit under <code>src/renderer/</code> never reaches it</li>
+      </ul>
+
       <p class="step-label">Cleanup</p>
-      <pre><code>grep -v 'DEV_MODE' ~/.anton/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.anton/.env</code></pre>
+      <pre><code>grep -v 'DEV_MODE' ~/.cowork-dev/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.cowork-dev/.env
+grep -v 'DEV_MODE' ~/.cowork/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.cowork/.env</code></pre>
     </section>
 
     <!-- ───────────── Test 6 ───────────── -->
@@ -878,6 +913,36 @@ grep -v 'DEV_MODE' ~/.anton/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.anton/.e
       </ul>
     </section>
 
+    <!-- ───────────── Test 11 ───────────── -->
+    <section class="test" id="test-11">
+      <div class="test-head">
+        <span class="test-num">Test 11</span>
+        <h2 class="test-title" style="margin: 0; scroll-margin-top: 0;">A changed cache file is refused</h2>
+        <span class="test-pill pill-todo"><span class="dot"></span> Re-run</span>
+      </div>
+      <p>The app checks every cached file against the bundle's signed file list right before each load of the main window, reloads included, not only at download. While the window runs, a <code>file://</code> handler serves each file of the bundle only when it still matches the list verified at that load; a changed file gets a 404.</p>
+
+      <p class="step-label">Steps</p>
+      <ol>
+        <li>Run <a href="#test-3">Test 3</a> so the app takes a page update, then quit it.</li>
+        <li>
+          Change one byte of one cached file:
+          <pre><code>cd ~/Library/Application\ Support/Anton/ui-cache/current
+f=$(ls assets/*.js | head -1); printf 'x' | dd of="$f" bs=1 seek=0 conv=notrunc</code></pre>
+        </li>
+        <li>Relaunch the app from Terminal.</li>
+        <li>Once the app has taken the update again, change one byte of a cached file the same way while the app runs, then choose View → Reload.</li>
+      </ol>
+
+      <p class="step-label">What to verify</p>
+      <ul class="verify">
+        <li>Terminal shows <code>ui_updater_cached_ui_refused_hash_mismatch</code></li>
+        <li><code>ui-cache/current/</code> is gone, and the app runs the bundled renderer</li>
+        <li>The next update check downloads the bundle again</li>
+        <li>After the reload in step 4, Terminal shows <code>ui_updater_cached_ui_refused_hash_mismatch</code> again, and the window shows the bundled renderer</li>
+      </ul>
+    </section>
+
     <hr/>
 
     <!-- ───────────── Env vars ───────────── -->
@@ -901,7 +966,7 @@ grep -v 'DEV_MODE' ~/.anton/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.anton/.e
         <span class="var">DEV_MODE</span>
         <span class="vals">live, full, false/empty</span>
         <span class="def">not set</span>
-        <span class="effect">Developer renderer override</span>
+        <span class="effect">Developer renderer override. A packaged build ignores <code>live</code></span>
       </div>
     </div>
     <p style="margin-top: 12px;">
@@ -926,7 +991,7 @@ grep -v 'DEV_MODE' ~/.anton/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.anton/.e
         <summary>The app shows a blank white screen</summary>
         <div class="body">
           <ul>
-            <li>If <code>DEV_MODE=live</code> and no Vite server is running, this is expected. Remove <code>DEV_MODE</code> from <code>~/.anton/.env</code>.</li>
+            <li>If an unpackaged run has <code>DEV_MODE=live</code> and no Vite server is running, this is expected. Remove <code>DEV_MODE</code> from <code>~/.cowork-dev/.env</code>. A packaged build ignores <code>DEV_MODE=live</code>.</li>
             <li>If the OTA cache is corrupted: <code>rm -rf ~/Library/Application\ Support/Anton/ui-cache</code> and relaunch.</li>
           </ul>
         </div>
@@ -935,7 +1000,7 @@ grep -v 'DEV_MODE' ~/.anton/.env > /tmp/.env.tmp && mv /tmp/.env.tmp ~/.anton/.e
         <summary>The update overlay is stuck</summary>
         <div class="body">
           <ul>
-            <li>Could mean the download is slow or failed. Check Terminal for <code>[ui-updater] download failed</code> or SHA-256 mismatch errors.</li>
+            <li>Could mean the download is slow or failed. Check Terminal for <code>[ui-updater] download failed</code>, SHA-256 mismatch errors, or a <code>ui_updater_downloaded_ui_refused_…</code> line naming why a bundle failed its signature check.</li>
             <li>Kill the app, clear the cache, and relaunch.</li>
           </ul>
         </div>

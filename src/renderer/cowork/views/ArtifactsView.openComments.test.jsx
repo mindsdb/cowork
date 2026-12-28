@@ -57,7 +57,7 @@ const art = (n, title, extra = {}) => ({
 });
 const ARTIFACTS = [
   art(1, 'Sales deck'),
-  art(2, 'Their report', { capabilities: { role: 'reviewer', ownerUserId: 'u-bo' } }),
+  art(2, 'Their report', { capabilities: { role: 'commenter', ownerUserId: 'u-bo' } }),
   art(3, 'Quiet page'),
 ];
 const OPEN_BY_ID = {

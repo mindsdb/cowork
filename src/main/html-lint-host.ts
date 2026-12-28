@@ -1,17 +1,49 @@
-// Headless host for anton's HTML artifact checker.
-//
-// Deliberately a dumb host: it only isolates the profile and hands control to
-// the runner script anton ships, so the checker's logic stays in anton (which
-// updates far more often than this shell) instead of being frozen here.
+/* Headless host for anton's HTML artifact checker.
+ *
+ * It isolates the profile and hands control to this app's own runner
+ * (html-lint-runner.ts). It takes only the target and its settings from the
+ * environment: a script the environment named would run as this signed
+ * binary's main process. */
 import { app } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { startCrashReporter } from './crash-reporter';
+import { isHttpUrl, startHtmlLintRunner } from './html-lint-runner';
 
-const RUNNER_ENV = 'ANTON_HTML_LINT_RUNNER';
+const TARGET_ENV = 'ANTON_HTML_LINT_TARGET';
+const HTTP_ONLY_ENV = 'ANTON_HTML_LINT_HTTP_ONLY';
+const SCOPE_ENV = 'ANTON_HTML_LINT_SCOPE';
+const STATIC_ENV = 'ANTON_HTML_LINT_STATIC';
+const HOSTS_ENV = 'ANTON_HTML_LINT_HOSTS';
+/* A lower-case DNS name of two or more labels, as anton's preview policy parser accepts. */
+const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 const PROFILE_PREFIX = 'cowork-html-lint-';
 const STALE_PROFILE_MS = 60 * 60 * 1000;
+
+/* The runner's own target shapes, as anton/core/artifacts/html_lint.py passes
+ * them: an http(s) URL (`lint_url`) or an absolute path to a regular file
+ * (`lint_html`). */
+function isLintTarget(target: string | undefined): target is string {
+  if (!target) return false;
+  if (isHttpUrl(target)) return URL.canParse(target);
+  return path.isAbsolute(target) && isRegularFile(target);
+}
+
+/* Follows a link, as the runner's realpath of the target does. A path the
+ * host cannot stat is no file to lint. */
+function isRegularFile(file: string): boolean {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function refuse(message: string): void {
+  process.stderr.write(`html-lint: ${message}\n`);
+  app.exit(2);
+}
 
 /* The runner ends the process with `app.exit()`, which skips every exit hook,
  * so profiles are collected on the next run instead of after their own. The
@@ -32,17 +64,35 @@ function sweepStaleProfiles(): void {
 }
 
 export function runHtmlLint(): void {
-  const runner = process.env[RUNNER_ENV];
-  if (!runner || !path.isAbsolute(runner) || !fs.existsSync(runner)) {
-    process.stderr.write(`html-lint: ${RUNNER_ENV} must be an absolute path to an existing script\n`);
-    app.exit(2);
+  const target = process.env[TARGET_ENV];
+  if (!isLintTarget(target)) {
+    refuse(`${TARGET_ENV} must be an http(s) URL or an absolute path to an existing file`);
+    return;
+  }
+  /* html_lint.py sends a sandboxed session's page over HTTP only, so a file target there is a caller bug. */
+  const httpOnly = process.env[HTTP_ONLY_ENV] === '1';
+  if (httpOnly && !isHttpUrl(target)) {
+    refuse(`${HTTP_ONLY_ENV}=1 needs an http(s) URL in ${TARGET_ENV}`);
+    return;
+  }
+  const scope = process.env[SCOPE_ENV] || undefined;
+  if (scope !== undefined && !(isHttpUrl(scope) && URL.canParse(scope))) {
+    refuse(`${SCOPE_ENV} must be an http(s) URL`);
+    return;
+  }
+  const staticPage = process.env[STATIC_ENV] === '1';
+  /* Unset: an older anton, which names no hosts and keeps jsDelivr alone. Empty: no host. */
+  const hostList = process.env[HOSTS_ENV];
+  const allowedHosts = hostList === undefined ? undefined : hostList.split(',').filter(Boolean);
+  if (allowedHosts?.some((host) => !HOST_NAME.test(host))) {
+    refuse(`${HOSTS_ENV} must be comma-separated lower-case host names`);
     return;
   }
 
-  // Own profile dir: this is a second process of the same binary while the
-  // user's app is running, and it would otherwise contend with it on the
-  // cookie/cache locks. Must be set before app is ready, i.e. before the
-  // runner opens a window.
+  /* Own profile dir: this is a second process of the same binary while the
+   * user's app is running, and it would otherwise contend with it on the
+   * cookie/cache locks. Must be set before app is ready, i.e. before the
+   * runner opens a window. */
   sweepStaleProfiles();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX));
   app.setPath('userData', profile);
@@ -50,5 +100,8 @@ export function runHtmlLint(): void {
   // After setPath: dumps go to the throwaway profile and are swept with it.
   startCrashReporter();
 
-  require(runner);
+  startHtmlLintRunner(target, { httpOnly, scope, staticPage, allowedHosts }).catch((error: unknown) => {
+    process.stderr.write(`html-lint: runner failed: ${String(error)}\n`);
+    app.exit(1);
+  });
 }

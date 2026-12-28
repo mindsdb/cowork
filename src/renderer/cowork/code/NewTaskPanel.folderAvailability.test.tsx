@@ -10,7 +10,7 @@ const { projectFolders } = vi.hoisted(() => ({ projectFolders: vi.fn() }));
 const computer = {
   schema_version: 1, id: 'local', name: 'This computer', is_local: true, status: 'online', active_run_count: 0,
   last_seen_at: '2026-08-23T09:00:00Z',
-  capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['zsh'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+  capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['zsh'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
 };
 
 vi.mock('../../platform/host', () => ({
@@ -139,6 +139,15 @@ describe('NewTaskPanel project folder availability', () => {
     expect(await screen.findByText(WARNING)).toBeInTheDocument();
     expect(startButton()).toBeDisabled();
     expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it('explains a project folder the Windows sandbox never reads', async () => {
+    const warning = "Windows keeps the sandbox out of .config, so Code tasks can't work in a project there.";
+    projectFolders.mockResolvedValue({ items: [{
+      ...present.items[0], inspection: { ...present.items[0].inspection, warning },
+    }] });
+    renderComposer();
+    expect(await screen.findByText(warning)).toBeInTheDocument();
   });
 
   it('does not create a task when the folder has gone missing by the time Start is pressed', async () => {

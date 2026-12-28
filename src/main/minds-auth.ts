@@ -1,25 +1,26 @@
 import { diagnostic } from '../shared/diagnostics';
-import { saveTokens, getRefreshToken, clearTokens, getTokenStoreVersion, getAccessToken, isAccessTokenExpired } from './token-store';
+import { saveTokens, getRefreshToken, clearTokens, getTokenStoreVersion, getAccessToken, isAccessTokenExpired, flushTokenStore } from './token-store';
 import { stopServer, startServer, isServerRunning, isServerStarting, getServerPort, sidecarIsOnCurrentStores, ensureSidecarOnCurrentAccountRoot } from './server-process';
-import { resetServerAuthTokenCache } from './server-auth';
 import { checkInstallStatus } from './installer';
-import { claimDefaultRoot, writeActiveOrgSync } from './account-data';
+import { writeActiveOrgSync } from './account-data';
 import { accountIdFromToken, activeOrgClaim, decodeJwtPayload, orgIdFromClaim } from './jwt';
-import { accountDataRoot, coworkHome, coworkEnvPath, coworkStatePath, ensureAccountDataRoot } from './cowork-home';
+import { accountDataRoot, coworkEnvPath, coworkStatePath, ensureAccountDataRoot } from './cowork-home';
 import { getInstallationId } from './installation-id';
 import { authHeader } from './server-auth';
 import { hasUserSuppliedMindsCredential, isMindsCredentialSidecarReachable, syncMindsCredential, syncMindsCredentialSelection, syncUsableMindsCredential } from './minds-credential';
 import { beginMindsResumeCredentialGate, settleMindsResumeCredentialGate } from './minds-resume-gate';
 import { retryOnTransientLock } from './fs-retry';
+import { registerQuitFlush, registerQuitHold } from './quit-flush';
 import { isMindsBaseUrl } from '../shared/minds-endpoint';
 import { describeFetchError } from './fetch-error';
+import { addPendingLogout, listPendingLogouts, removePendingLogout } from './keychain-service';
+import { endSessionOrHold, holdPendingLogout, startPendingLogoutRetries, type LogoutRequest, type PendingLogoutStore } from './pending-logout';
 import {
   type MindsOrg,
   type MindsOrgList,
   brandIconFromAttributes,
   chooseMindsOrg,
   organizationLabel,
-  personalOrgName,
   rankMindsOrgs,
   readOrgPreference,
   type StoredOrgPick,
@@ -33,7 +34,6 @@ import {
   MINDS_CONSOLE_HOST,
 } from './minds-urls';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
 
@@ -378,7 +378,7 @@ async function doRefreshTokens(): Promise<TokenRefreshResult> {
     cancelCredentialHandoffRetry();
     settleMindsResumeCredentialGate(true);
     return { status: 'ok', token: data.access_token };
-  } catch (e: any) {
+  } catch (e) {
     if (
       credentialHandoffCancellationEpoch
       !== _credentialHandoffCancellationEpoch
@@ -399,35 +399,63 @@ async function doRefreshTokens(): Promise<TokenRefreshResult> {
 // RP-initiated Keycloak logout. Local clearTokens() is not enough on
 // its own — Keycloak keeps an SSO session cookie in the IdP, so the
 // next "Sign in" silently re-authenticates with the same account.
-// Calling the end-session endpoint revokes the refresh token and
-// kills the IdP-side session so the next login forces a fresh
-// account picker. Must be called BEFORE clearTokens().
+// Calling the logout endpoint revokes the refresh token (and the offline
+// session it belongs to) and kills the IdP-side session so the next login
+// forces a fresh account picker.
 //
-// Hard 3-second timeout: if the IdP is slow or unreachable (the dev
-// gateway has had intermittent outages), the local logout must not
-// hang on the network. Local state cleanup is the user-visible part;
-// the SSO revocation is best-effort.
+// Bounded at 3 seconds so a slow or unreachable IdP never holds sign-out.
+// The token is already held in the keychain (holdKeycloakLogout, before the
+// local clear) and stays there until Keycloak confirms (pending-logout.ts),
+// so the revocation is not lost.
 // ENG-498: logout passes the token explicitly — the detached revoke chain
 // runs after clearTokens() has wiped the store.
+const LOGOUT_TIMEOUT_MS = 3_000;
+
+function keycloakLogoutRequest(): LogoutRequest {
+  return {
+    logoutUrl: `${KEYCLOAK_BASE}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/logout`,
+    clientId: KEYCLOAK_CLIENT_ID,
+    fetch: timedFetch as typeof fetch,
+    timeoutMs: LOGOUT_TIMEOUT_MS,
+  };
+}
+
+const pendingLogoutStore: PendingLogoutStore = {
+  list: listPendingLogouts,
+  add: addPendingLogout,
+  remove: removePendingLogout,
+};
+
+/** Hold the refresh token for its sign-out before the local tokens are cleared. */
+export async function holdKeycloakLogout(refreshToken: string | null): Promise<void> {
+  if (!refreshToken) return;
+  if (!(await holdPendingLogout(refreshToken, pendingLogoutStore))) {
+    diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_could_not_be_held");
+  }
+}
+
 export async function endKeycloakSession(refreshToken: string | null = getRefreshToken()): Promise<void> {
   if (!refreshToken) return;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    await timedFetch(`${KEYCLOAK_BASE}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/logout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: KEYCLOAK_CLIENT_ID,
-        refresh_token: refreshToken,
-      }).toString(),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_failed_or_timed_out", '[logout] Keycloak end-session failed or timed out', error);
-  } finally {
-    clearTimeout(timer);
+  const result = await endSessionOrHold(refreshToken, keycloakLogoutRequest(), pendingLogoutStore);
+  if (result.outcome === 'retry') {
+    if (result.held) {
+      diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_unconfirmed_held_for_retry", { http_status: result.status });
+    } else {
+      diagnostic("main.minds-auth", "ERROR", "logout_keycloak_end_session_unconfirmed_not_held", { http_status: result.status });
+    }
   }
+}
+
+/** Resend held sign-outs at launch and every few minutes after. */
+export function startPendingKeycloakLogoutRetries(): () => void {
+  return startPendingLogoutRetries(keycloakLogoutRequest, pendingLogoutStore, undefined, {
+    currentRefreshToken: getRefreshToken,
+    onResult: ({ outcome, status, kept }) => {
+      if (outcome === 'ended') diagnostic("main.minds-auth", "INFO", "logout_held_sign_out_confirmed", { http_status: status });
+      else if (kept) diagnostic("main.minds-auth", "WARNING", "logout_held_sign_out_unconfirmed_kept_for_retry", { http_status: status });
+      else diagnostic("main.minds-auth", "WARNING", "logout_held_sign_out_unconfirmed_dropped_after_expiry", { http_status: status });
+    },
+  });
 }
 
 // ── Active-organization bootstrap ────────────────────────────────
@@ -452,17 +480,25 @@ export function signedInAccountId(): string | null {
   return accountIdFromToken(getAccessToken());
 }
 
-function normalizeOrgRef(value: any, source: string): OrgRef | null {
-  const raw = value?.organization ?? value;
+/** An organization as the auth service and the token claim describe it. */
+interface RawOrg {
+  displayName?: string;
+  display_name?: string;
+  name?: string;
+  attributes?: unknown;
+}
+
+function normalizeOrgRef(value: unknown, source: string): OrgRef | null {
+  const raw = (value as { organization?: unknown } | null | undefined)?.organization ?? value;
   if (!raw || typeof raw !== 'object') return null;
   const id = orgIdFromClaim(raw);
   if (!id) return null;
   return {
     id,
-    name: raw.displayName ?? raw.display_name ?? raw.name ?? undefined,
-    slug: raw.name ? String(raw.name) : undefined,
+    name: (raw as RawOrg).displayName ?? (raw as RawOrg).display_name ?? (raw as RawOrg).name ?? undefined,
+    slug: (raw as RawOrg).name ? String((raw as RawOrg).name) : undefined,
     source,
-    iconUrl: brandIconFromAttributes(raw.attributes),
+    iconUrl: brandIconFromAttributes((raw as RawOrg).attributes),
   };
 }
 
@@ -515,10 +551,11 @@ async function getCurrentActiveOrg(accessToken: string): Promise<OrgRef | null> 
     );
     if (!res.ok) return null;
     const body = await res.json() as unknown;
-    const raw = Array.isArray((body as any)?.results)
-      ? (body as any).results?.[0]
+    const results = (body as { results?: unknown } | null)?.results;
+    const raw = Array.isArray(results)
+      ? results[0]
       : Array.isArray(body)
-        ? (body as any[])[0]
+        ? body[0]
         : body;
     return normalizeOrgRef(raw, 'active-organization-endpoint');
   } catch {
@@ -534,10 +571,11 @@ async function listUserOrgs(accessToken: string, userId: string): Promise<OrgRef
     );
     if (!res.ok) return [];
     const body = await res.json() as unknown;
-    const raw = Array.isArray(body) ? body : Array.isArray((body as any)?.results) ? (body as any).results : [];
+    const results = (body as { results?: unknown } | null)?.results;
+    const raw: unknown[] = Array.isArray(body) ? body : Array.isArray(results) ? results : [];
     // Some endpoints wrap each entry as { organization: {...} }; flatten.
     return raw
-      .map((e: any) => normalizeOrgRef(e, 'user-orgs-endpoint'))
+      .map((e) => normalizeOrgRef(e, 'user-orgs-endpoint'))
       .filter((e: OrgRef | null): e is OrgRef => Boolean(e));
   } catch {
     return [];
@@ -950,11 +988,19 @@ export async function getRevokeToken(timeoutMs = 5_000): Promise<string | null> 
 // "token isn't accepted at all" from "token is valid but the user
 // can't create LLM keys" — those two failure modes need different
 // recovery UX, and the create endpoint alone can't tell them apart.
+/** The HUB-scoped entitlements `/authenticate/` returns. */
+interface HubEntitlements {
+  permissions?: { agents?: { use?: unknown }; api_keys?: { create?: unknown } };
+  allocations?: { deploy_agents?: unknown };
+}
+
+type AuthContextBody = { entitlements?: HubEntitlements; error?: string } | null;
+
 async function fetchAuthContext(accessToken: string): Promise<{
   ok: boolean;
   status: number;
-  body: any;
-  entitlements?: any;
+  body: AuthContextBody;
+  entitlements?: HubEntitlements;
 }> {
   try {
     const res = await timedFetch(`${AUTH_SERVICE_URL}/authenticate/`, {
@@ -967,7 +1013,7 @@ async function fetchAuthContext(accessToken: string): Promise<{
         'X-MindsDB-Product': 'hub',
       },
     });
-    let body: any = null;
+    let body: AuthContextBody = null;
     try { body = await res.json(); } catch { /* non-JSON */ }
     const ent = body?.entitlements;
     // Diagnostic: the exact HUB-scoped entitlement set the auth-service
@@ -982,14 +1028,14 @@ async function fetchAuthContext(accessToken: string): Promise<{
       ent?.allocations?.deploy_agents,
     );
     return { ok: res.ok, status: res.status, body, entitlements: body?.entitlements };
-  } catch (e: any) {
-    return { ok: false, status: 0, body: { error: e?.message || String(e) } };
+  } catch (e) {
+    return { ok: false, status: 0, body: { error: (e as Error | null)?.message || String(e) } };
   }
 }
 
-function normalizeHubEntitlements(entitlements: any) {
-  const permissions = entitlements?.permissions || {};
-  const allocations = entitlements?.allocations || {};
+function normalizeHubEntitlements(entitlements: HubEntitlements | undefined) {
+  const permissions: NonNullable<HubEntitlements['permissions']> = entitlements?.permissions || {};
+  const allocations: NonNullable<HubEntitlements['allocations']> = entitlements?.allocations || {};
   return {
     permissions: {
       agents: {
@@ -1006,7 +1052,7 @@ function normalizeHubEntitlements(entitlements: any) {
 // also required `api_keys.create`, because the app had to mint a key here; it
 // presents the user's own credential now, so the ability to create a key says
 // nothing about whether the account can use the product.
-function entitledToUseAnton(entitlements: any): boolean {
+function entitledToUseAnton(entitlements: HubEntitlements | undefined): boolean {
   const normalized = normalizeHubEntitlements(entitlements);
   return (
     normalized.allocations.deploy_agents > 0 &&
@@ -1465,14 +1511,14 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
   // after a flush).
   const statePath = coworkStatePath();
   try {
-    let state: any = { preferences: {} };
+    let state: { preferences?: { providers?: unknown; [key: string]: unknown }; [key: string]: unknown } = { preferences: {} };
     if (fs.existsSync(statePath)) {
       try { state = JSON.parse(fs.readFileSync(statePath, 'utf-8')); } catch { state = { preferences: {} }; }
     }
     if (!state.preferences) state.preferences = {};
     // Keep only minds-cloud; remove any other provider entries.
-    const existingProviders: any[] = Array.isArray(state.preferences.providers) ? state.preferences.providers : [];
-    const mindsEntry = existingProviders.find((p: any) => p?.type === 'minds-cloud') ?? { type: 'minds-cloud' };
+    const existingProviders: Array<{ type?: unknown; isDefault?: boolean } | null> = Array.isArray(state.preferences.providers) ? state.preferences.providers : [];
+    const mindsEntry = existingProviders.find((p) => p?.type === 'minds-cloud') ?? { type: 'minds-cloud' };
     mindsEntry.isDefault = true;
     state.preferences.providers = [mindsEntry];
     ensureAccountDataRoot();
@@ -1517,10 +1563,6 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
     diagnostic("main.minds-auth", "INFO", "minds_auth_account_data_root_changed_restarting_the_sidecar", '[minds-auth] account data root changed — restarting the sidecar');
     dataRootChanged = true;
     await stopServer();
-    // The bearer token lives in the account's own dotenv, so a cached one from
-    // the previous root would be refused by the new sidecar. Dropped AFTER the
-    // stop: its shutdown checkpoint authenticates, which re-latches the cache.
-    resetServerAuthTokenCache();
     await startServer();
   } else if (!isServerRunning() && !isServerStarting()) {
     await startServer();
@@ -1551,7 +1593,7 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
     try {
       // authHeader(): main-process fetch — the webRequest injection hook only
       // covers renderer requests, so this must carry the server bearer token
-      // itself when COWORK_REQUIRE_AUTH=true.
+      // and the window proof itself.
       const res = await timedFetch(`http://127.0.0.1:${port}/api/v1/settings/${key}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...authHeader() },
@@ -1585,6 +1627,11 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
 }
 
 let _refreshTimer: NodeJS.Timeout | null = null;
+// A refresh that lands after the quit flush rotates the refresh token in
+// memory only. An update install holds the timer across its flush and the
+// installer launch, and releases it when the install does not quit the app.
+let _refreshDueAt: number | null = null;
+let _refreshHolds = 0;
 
 // The normal refresh runs with a 60-second expiry buffer, and the wake barrier
 // gives a held turn only MINDS_RESUME_READY_TIMEOUT_MS. Retry fast enough to
@@ -1638,6 +1685,7 @@ export function scheduleRefreshRetry(): void {
 export function cancelScheduledRefresh(): void {
   if (_refreshTimer) clearTimeout(_refreshTimer);
   _refreshTimer = null;
+  _refreshDueAt = null;
   _refreshRetryAttempt = 0;
   _credentialHandoffCancellationEpoch += 1;
   cancelCredentialHandoffRetry();
@@ -1645,12 +1693,45 @@ export function cancelScheduledRefresh(): void {
 
 function scheduleRefreshIn(delayMs: number): void {
   if (_refreshTimer) clearTimeout(_refreshTimer);
+  _refreshTimer = null;
+  _refreshDueAt = Date.now() + delayMs;
+  // While held, only the due time is kept; releasing the hold arms it.
+  if (_refreshHolds > 0) return;
   // refreshTokensOnly re-arms the timer itself on every outcome that
   // warrants one (ok → next expiry window, transient → retry delay), so
   // the chain never dies after a single failure — the pre-ENG-761 timer
   // ran silentRefresh once and never retried.
-  _refreshTimer = setTimeout(() => { void refreshTokensOnly(); }, delayMs);
+  _refreshTimer = setTimeout(() => {
+    _refreshTimer = null;
+    _refreshDueAt = null;
+    void refreshTokensOnly();
+  }, delayMs);
 }
+
+function holdScheduledRefresh(): () => void {
+  _refreshHolds += 1;
+  if (_refreshTimer) clearTimeout(_refreshTimer);
+  _refreshTimer = null;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    _refreshHolds -= 1;
+    if (_refreshHolds === 0 && _refreshDueAt !== null) {
+      scheduleRefreshIn(Math.max(_refreshDueAt - Date.now(), 0));
+    }
+  };
+}
+registerQuitHold(holdScheduledRefresh);
+
+// The hold stops new exchanges only. One already in flight queues its rotated
+// token after the token store's own flush may have returned, so wait for it
+// and flush again, within the same quit ceiling.
+registerQuitFlush(async () => {
+  if (!_inflightRefresh) return;
+  await _inflightRefresh.catch(() => undefined);
+  await flushTokenStore();
+});
 
 function scheduleRefreshAt(expiresAt: number): void {
   // Only reached after a successful exchange, so the outage is over.

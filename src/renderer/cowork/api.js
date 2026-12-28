@@ -15,11 +15,13 @@ import { reduceServerEvents, replayedAnswer } from './lib/conversationHistory';
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
-import { readRefusalBody, readRefusalObject, readRetryAfter } from './lib/httpRefusal';
+import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
+import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
+import { isZdrRefusal, noteZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { cacheSettings } from './lib/settingsCache';
 import { approvalsOffAtOf } from './lib/browserPrefs';
@@ -30,6 +32,7 @@ import { liveAppSharesFrom, sharedLiveAppsFrom } from './lib/liveAppSharing';
 import { liveAppStatesFrom } from './lib/liveAppState';
 import { liveAppAvailabilityFrom } from './lib/liveAppAvailability';
 import { getOrgMode } from '../lib/orgMode';
+import { getDocsEnabled } from '../lib/docsEnabled';
 import { isTaskBrowserOff } from './lib/taskBrowser';
 import { SHARING_OFF } from './lib/orgSharing';
 import { markWorkStarted } from './lib/documentWork';
@@ -146,7 +149,7 @@ function _timeoutSignal(existingSignal, timeoutMs) {
   return { signal: ctrl.signal, cancel: () => clearTimeout(timer) };
 }
 
-async function req(path, { timeoutMs, ...options } = {}) {
+async function req(path, { timeoutMs, onHeaders, ...options } = {}) {
   const { signal, cancel } = _timeoutSignal(options.signal, timeoutMs);
   try {
     const res = await authFetch(BASE + path, {
@@ -157,6 +160,7 @@ async function req(path, { timeoutMs, ...options } = {}) {
     /* responseError carries err.status, so callers can branch on the HTTP
        code (e.g. 404 fallbacks). */
     if (!res.ok) throw await responseError(res, `API ${path} returned ${res.status}`);
+    onHeaders?.(res.headers);
     if (res.status === 204) return { ok: true };
     return await res.json();
   } finally {
@@ -240,6 +244,7 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  *   server_busy, or api.js's own stalled, interrupted, stream_error or
  *   reconnect_error.
  * @property {string} [type] `response.failed` when the server ended the turn.
+ * @property {number} [at_ms] Server timestamp on a failed turn frame.
  * @property {string} [user_message_id] The question's id, from this stream's
  *   response.created.
  * @property {number} [http_status] The status of a question refused before
@@ -248,6 +253,7 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  * @property {string|null} [retry_at] When that wait ends, as an offset-bearing
  *   ISO 8601 instant.
  * @property {string} [reset_at] When a spent allowance refills.
+ * @property {string} [balance_use] 'off' on a plan stop whose subscriber has not turned on balance use.
  * @property {string} [budget_scope] Whose budget a budget_exceeded stop spent.
  * @property {string} [budget_period] That budget's period: day, month or year.
  * @property {string} [budget_model] The model a per-model budget caps (its alias).
@@ -260,7 +266,8 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
 
 /**
  * Builds the Error a refused request throws. The message is the body's
- * sentence, else the caller's fallback. status, code, retry_after and retry_at
+ * sentence, else the size sentence for a 413, else the caller's fallback
+ * (refusalMessage in lib/httpRefusal.js). status, code, retry_after and retry_at
  * let a caller tell a busy server from a turn already running, and wait as
  * long as the server asked. The body is read once, as text, and parsed from
  * there: reading it as JSON first would consume it, and a body that isn't JSON
@@ -268,9 +275,10 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  *
  * @param {Response} res
  * @param {string} fallback
+ * @param {{fileUpload?: boolean}} [options]
  * @returns {Promise<RefusalError>}
  */
-async function responseError(res, fallback) {
+async function responseError(res, fallback, { fileUpload = false } = {}) {
   let text = '';
   try {
     text = await res.text();
@@ -279,7 +287,7 @@ async function responseError(res, fallback) {
   }
   const { message, code } = readRefusalBody(text);
   const { retry_after, retry_at } = readRetryAfter(res.headers?.get?.('Retry-After'));
-  const err = /** @type {RefusalError} */ (new Error(message || fallback));
+  const err = /** @type {RefusalError} */ (new Error(refusalMessage({ status: res.status, message, fallback, fileUpload })));
   err.status = res.status;
   err.code = code;
   err.retry_after = retry_after;
@@ -301,7 +309,7 @@ export async function fetchHealth({ timeoutMs } = {}) {
        holds the request open would otherwise leave Send busy with no message.
        A timeout reads as offline, the same answer as any other failure. The
        Updates panel passes its own, longer bound (ENG-3291). */
-    const health = await rootReq('/api/v1/health', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
+    const health = await rootReq('/api/v1/health/', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
     // Isolated: analytics must never decide whether the server looks healthy.
     // This sits inside fetchHealth's try, so an exception here would fall to the
     // catch below and report `status: 'offline'` — making an analytics failure
@@ -389,7 +397,7 @@ function _hydrateAssistantEvents(messages) {
       out.push(group);
       continue;
     }
-    const state = reduceServerEvents(m.events, null);
+    const state = reduceServerEvents(m.events, null, m.created_at);
     const { events: _drop, ...rest } = m;
     // The turn's response id, so an add-on saved against it can find it.
     if (state.responseId) rest._responseId = state.responseId;
@@ -401,6 +409,7 @@ function _hydrateAssistantEvents(messages) {
         ? { steps: state.steps, startedAt: rest.startedAt || state.startedAt || null, endedAt: rest.endedAt || state.endedAt || null }
         : {}),
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
+      ...(state.servedModels ? { servedModels: state.servedModels } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every
@@ -427,6 +436,10 @@ function _hydrateAssistantEvents(messages) {
           providerLabel: failed?.providerLabel ?? null,
           retryAfter: failed?.retryAfter ?? null,
           resetAt: failed?.resetAt ?? null,
+          // Plan stop fields, so a reloaded stop renders the live card.
+          allowanceWindow: failed?.allowanceWindow ?? null,
+          requiredTier: failed?.requiredTier ?? null,
+          balanceUse: failed?.balanceUse ?? null,
           budgetScope: failed?.budgetScope ?? null,
           budgetPeriod: failed?.budgetPeriod ?? null,
           budgetModel: failed?.budgetModel ?? null,
@@ -537,7 +550,7 @@ export async function createConversation({ project, projectId, topic, harness, m
 /** How many recent conversations get their transcript warmed in the
  * background. Unchanged from the original eager fan-out — see ENG-2246's
  * "deliberately not in scope" for why the depth is left alone. */
-const EAGER = 50;
+export const EAGER = 50;
 
 /** How many of those warm-up reads run at once. Every page load warms, so
  * firing all 50 together turned each reload into a 50-request burst; one
@@ -653,7 +666,6 @@ export async function fetchSessions({ onItems } = {}) {
       } catch (err) {
         // Dropping it beats stranding the whole list, but a conversation that
         // silently vanishes from the sidebar is un-diagnosable without this.
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.api", "WARNING", "fetchsessions_skipped_a_malformed_conversation_row", '[fetchSessions] skipped a malformed conversation row', c?.id, err);
         return null;
       }
@@ -695,6 +707,26 @@ export async function fetchOlderMessages(id, cursor, { timeoutMs } = {}) {
     return { messages: withoutNotionPageNotes(page.items), hasMoreMessages: page.hasMore, messagesCursor: page.nextBefore };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Whether conversation `id` can be opened, from its metadata alone (the
+ * preview's Open chat): 'ok'; 'not_found' when it is gone;
+ * 'forbidden' when it is someone else's; 'unavailable' on any other failure.
+ *
+ * @param {string} id
+ * @param {{timeoutMs?: number}} [options]
+ * @returns {Promise<'ok' | 'not_found' | 'forbidden' | 'unavailable'>}
+ */
+export async function fetchConversationStatus(id, { timeoutMs } = {}) {
+  try {
+    await req(`/conversations/${encodeURIComponent(id)}`, { timeoutMs });
+    return 'ok';
+  } catch (err) {
+    if (err?.status === 404) return 'not_found';
+    if (err?.status === 403) return 'forbidden';
+    return 'unavailable';
   }
 }
 
@@ -819,15 +851,19 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, projectPath, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, computer = false, output, docContext, origin, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   let cid = conversationId || null;
   // Same idle timer as tailInFlight — a fresh turn stuck behind a dead
   // proxy connection had none before this.
@@ -839,13 +875,14 @@ function _streamResponse(text, { conversationId, projectName, projectId, project
   };
   // MODEL_ROUTER_ID never leaves the renderer — it's how the
   // composer represents "let this account's Settings decide"
-  // (modelCatalog.js). The server already treats a null/absent
+  // (modelCatalog.ts). The server already treats a null/absent
   // model as exactly that. With platform UI off, only the operator's
   // picker (lib/modelPicker) sends a model, and App hands it only the
   // models that picker offers. With it off, all callers use
   // operator-configured role settings, including restored tasks.
   const { sendsPicks, model: sentModel, reasoningEffort: sentEffort } = sendablePicks(model, reasoningEffort);
   const sendsEffort = sentEffort !== null;
+  const docsOn = getDocsEnabled();
   (async () => {
     try {
       bumpIdle();
@@ -882,6 +919,24 @@ function _streamResponse(text, { conversationId, projectName, projectId, project
           // The task's Browser switch is off (ENG-3188). Only sent then, so
           // an older server never sees the key.
           ...(browserOff ? { browser: 'off' } : {}),
+          // A turn from the "Talk to your Mac" widget (ENG-5748): the server
+          // gives it the computer tool when the person's setting, the
+          // desktop's registration and the account allow. Only sent then.
+          ...(computer ? { computer: true } : {}),
+          // This app shows docs: the server gives the agent its doc tools
+          // only on a request that says so. A deployment without doc tools
+          // (/health's docs_enabled) gets none of the doc fields.
+          ...(docsOn ? { docs: true } : {}),
+          // The doc the person had open beside the conversation when they
+          // sent this message, with its own "Edit with agent" target, so
+          // "this section" means what they were looking at (the caller takes
+          // it then: a message that waited its turn keeps its own); and the
+          // composer's "Write it as a doc".
+          ...(docsOn && docContext ? { doc_context: docContext } : {}),
+          ...(docsOn && output ? { output } : {}),
+          // A request a voice call handed to Anton (ENG-5766): the server keeps
+          // it on the user message, and the chat doesn't show it as typed.
+          ...(origin === 'voice' ? { origin } : {}),
         }),
         signal: ctrl.signal,
       });
@@ -1050,10 +1105,14 @@ export function tailInFlight(conversationId, {
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   // Bumped per real producer frame; cleared in the finally so a cleanly
   // finished tail leaves no dangling timer.
   let idleTimer = null;
@@ -1452,7 +1511,10 @@ export async function deleteArtifact(artifact) {
 }
 
 // Delete a project by object (with id) or name string.
-export async function deleteProject(projectOrName) {
+// `othersWork` (ENG-4943): what happens to other people's work in the
+// project. 'return' (the server's default) gives it back to them; 'delete'
+// deletes it with the project.
+export async function deleteProject(projectOrName, { othersWork } = {}) {
   let id = projectOrName?.id;
   const name = typeof projectOrName === 'string' ? projectOrName : projectOrName?.name;
   if (!id) {
@@ -1462,7 +1524,8 @@ export async function deleteProject(projectOrName) {
     id = match.id;
   }
   // Idempotent: 404 = "already gone" = success.
-  const res = await authFetch(BASE + `/projects/${encodeURIComponent(id)}`, {
+  const query = othersWork === 'delete' ? '?others_work=delete' : '';
+  const res = await authFetch(BASE + `/projects/${encodeURIComponent(id)}${query}`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -1470,6 +1533,61 @@ export async function deleteProject(projectOrName) {
   if (res.status === 204) return { status: 'deleted', name };
   if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
   return res.json();
+}
+
+// ── Project sharing (ENG-4943) ───────────────────────────────────
+// In MindsHub mode a project is private to its owner until shared. The
+// bodies are built in lib/sharingContract (projectAccessRequest).
+
+/** `GET /projects/{id}/sharing` → `{ access, capabilities: { canShare } }`. */
+export function fetchProjectSharing(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing`, { cache: 'no-store' });
+}
+
+/** `PUT /projects/{id}/sharing`, owner only; answers as the GET does. */
+export function setProjectSharing(projectId, body) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * Makes a project the caller's default for new tasks with no project
+ * (ENG-5823): voice, Home, Slack and schedules start there. Answers the
+ * project. The server refuses one the caller doesn't own (403), a shared one
+ * (409) and the org's General (400); the error carries its detail.
+ */
+export function setDefaultProject(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/default`, { method: 'PUT' });
+}
+
+/** Keeps the sharing a migration chose and clears its one-time notice. */
+export function dismissProjectSharingNotice(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing/notice/dismiss`, { method: 'POST' });
+}
+
+/**
+ * Removes someone else's artifact from the caller's project: `delete` it, or
+ * `return` it to its creator's own `personal-<project>`.
+ * Answers `{ action, moved_to_project_id? }`.
+ */
+export function removeProjectArtifact(projectId, artifactRef, action) {
+  return req(
+    `/projects/${encodeURIComponent(projectId)}/artifacts/${encodeURIComponent(artifactRef)}/remove`,
+    { method: 'POST', body: JSON.stringify({ action }) },
+  );
+}
+
+/**
+ * What deleting a project gives back to other members instead of deleting:
+ * `{ returned: [{ user_id, conversations, artifacts }] }`.
+ */
+export function fetchProjectDeleteImpact(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/delete-impact`, {
+    cache: 'no-store',
+    timeoutMs: SHORT_REQUEST_TIMEOUT_MS,
+  });
 }
 
 // ── Project files ────────────────────────────────────────────────
@@ -1564,7 +1682,12 @@ export async function mountProjectFilePreview(projectName, path) {
     method: 'POST',
     body: JSON.stringify({ name: projectName, path }),
   });
-  return { ...data, url: data?.relUrl ? `${BASE}${data.relUrl}` : '' };
+  return {
+    ...data,
+    url: data?.relUrl ? `${BASE}${data.relUrl}` : '',
+    // The same page on the preview listener, when the server runs one.
+    previewUrl: data?.previewUrl || '',
+  };
 }
 
 // Absolute URL for downloading a project file's raw bytes. Server
@@ -1590,14 +1713,21 @@ export async function uploadProjectFiles(projectName, files) {
   // `files` is an iterable of File objects (drag&drop or input).
   // Endpoint accepts a multipart payload with a repeated `files`
   // field — same shape FastAPI's `list[UploadFile]` consumes.
+  // A file of a type the server refuses stays out of the request, and comes
+  // back as a refused result so the rest still upload.
+  const { allowed, refused } = splitRefusedUploads(files);
+  const refusedResults = refused.map((f) => ({ name: f.name, ok: false, unsupportedType: true }));
+  if (!allowed.length) return { results: refusedResults };
   const form = new FormData();
-  for (const f of files) form.append('files', f, f.name);
+  for (const f of allowed) form.append('files', f, f.name);
   const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/upload`, {
     method: 'POST',
     body: form,
   });
-  if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`);
-  return res.json();
+  if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
+  const data = await res.json();
+  if (!refusedResults.length) return data;
+  return { ...data, results: [...(Array.isArray(data?.results) ? data.results : []), ...refusedResults] };
 }
 
 export async function deleteProjectFile(projectName, path) {
@@ -1743,6 +1873,8 @@ export async function mountArtifactPreview(path) {
     port: typeof data?.port === 'number' ? data.port : null,
     // Absolute URL the iframe loads directly (static) or empty (proxy).
     url,
+    // The static page on the preview listener, when the server runs one.
+    previewUrl: data?.previewUrl || '',
     // Loopback URL of the cowork-process preview proxy. Web shell only.
     proxyUrl: data?.proxyUrl || '',
     // Origin-relative serve URL for callers that open the artifact in a
@@ -1896,17 +2028,21 @@ export async function setActiveHubWorkspace(workspaceId) {
 }
 
 /**
- * The signed-in account's free MindsHub Air allowance, paid balance, and auto
- * top up state (ENG-1782). Never throws: signed out, an unreachable sidecar,
+ * The signed-in account's free allowance, paid balance, and auto top up
+ * state (ENG-1782). Never throws: signed out, an unreachable sidecar,
  * and an old sidecar with no such route all answer the same dark shape, and
  * the composer notice and Settings tab render nothing for it.
  */
-export async function fetchHubUsage() {
+export async function fetchHubUsage({ refresh = false } = {}) {
   if (!PLATFORM_UI) return { reachable: false };
   try {
-    const data = await req('/hub/usage/', { headers: await hubHeaders() });
+    // `refresh` skips the sidecar's 30s cache; a sidecar without it ignores
+    // the parameter and answers from its cache.
+    const path = refresh === true ? '/hub/usage/?refresh=true' : '/hub/usage/';
+    // Bounded, so a stalled read counts as failed and the held figure can expire.
+    const data = await req(path, { headers: await hubHeaders(), timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
     if (data && typeof data === 'object') return data;
-  } catch { /* an old sidecar has no such route: stay dark */ }
+  } catch { /* an old sidecar has no such route, or the read timed out: stay dark */ }
   return { reachable: false };
 }
 
@@ -1951,6 +2087,21 @@ export async function updateOrgAppearance(payload) {
     headers: await hubHeaders(),
     body: JSON.stringify(payload),
   });
+}
+
+/**
+ * Anton's style catalog for the Branding page's house style and allowed
+ * styles: `[{ slug, name, family, tier, page_kinds, one_line }]`. Any
+ * signed-in user may read it. [] when the server has no such route, its anton
+ * has no catalog, or the read fails, so the page leaves those controls out.
+ */
+export async function fetchStyles() {
+  try {
+    const data = await req('/styles', { timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -2141,6 +2292,8 @@ export async function updateSettings(patch) {
     try {
       settings = await readSettings({ validate: false });
     } catch { /* write succeeded; keep accepted values until a read recovers */ }
+    // Main follows the "Talk to your Mac" switch from the server's status, so it reads it again now.
+    if (acceptedKeys.has('computer_control_enabled')) void host.computerControl.refresh().catch(() => {});
     return { status: 'ok', updated, committedPatch, settings };
 
   });
@@ -2194,6 +2347,12 @@ export async function testDecisionModel({ url, apiKey, model } = {}) {
   });
 }
 
+/** Saves the decisions model every decision uses (ENG-5770): one of the
+    recommended-models answer's `decisionModels`. */
+export async function saveDecisionModel(id) {
+  return req('/settings/decision_model', { method: 'PUT', body: JSON.stringify({ value: id }) });
+}
+
 export async function revealSettingKey(name) {
   // `/settings/reveal-key` returns UNMASKED provider secrets and is
   // loopback-only server-side (`require_local`); on hosted the browser
@@ -2206,6 +2365,21 @@ export async function revealSettingKey(name) {
     const res = await req(`/settings/reveal-key/${encodeURIComponent(name)}`);
     return res?.value || '';
   } catch {
+    return '';
+  }
+}
+
+// The key Code mode's Claude Code terminal bills with: the turn key pinned to the
+// mounted organization, never the login token. Throws a `turn_key_unavailable` refusal
+// when signed in with no key yet; only an older server without the route (404) reads reveal-key.
+export async function revealInferenceKey() {
+  if (host.isWeb) return '';
+  try {
+    const res = await req('/runtime-credential/minds/inference-key');
+    return res?.value || '';
+  } catch (err) {
+    if (err?.status === 404) return revealSettingKey('minds');
+    if (err?.status === 409) throw err;
     return '';
   }
 }
@@ -2282,7 +2456,7 @@ export async function uploadSkillFile(file, { shared } = {}) {
   form.append('file', file, file.name);
   if (typeof shared === 'boolean') form.append('shared', shared ? 'true' : 'false');
   const res = await authFetch(BASE + '/skills/upload', { method: 'POST', body: form });
-  if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`);
+  if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
   return res.json();
 }
 
@@ -2510,9 +2684,29 @@ export async function deleteSkillDraft(projectName, slug) {
   return req(`/projects/${enc(projectName)}/skill_drafts/${enc(slug)}`, { method: 'DELETE' });
 }
 
+// Microsoft Teams (Bot): the signed-in person's opt-in to asking from Teams.
+// The self-hosted recording proxy answers this route, never Cowork.
+export async function fetchTeamsBotConnection() {
+  return req('/teams-connection');
+}
+
+export async function connectTeamsBot() {
+  return req('/teams-connection', { method: 'POST' });
+}
+
+export async function disconnectTeamsBot() {
+  return req('/teams-connection', { method: 'DELETE' });
+}
+
 export async function fetchDatasources() {
   const data = await req('/connectors/connections/');
   return { connections: Array.isArray(data) ? data : [] };
+}
+
+/** The built-in sign-in connectors and whether each can be connected here. */
+export async function fetchOAuthCatalogue() {
+  const data = await req('/connectors/oauth/catalogue');
+  return Array.isArray(data?.items) ? data.items : [];
 }
 
 // DEPRECATED: Legacy manual-form save — the real save flow now goes through
@@ -2521,12 +2715,12 @@ export async function fetchDatasources() {
 // exist on the server. These stubs exist only because UtilitiesView's
 // retired ConnectView still imports them; they are unreachable in the
 // current routing. Remove when ConnectView is fully deleted.
-export async function saveDatasource(_payload) {
+export async function saveDatasource() {
   diagnostic("renderer.cowork.api", "WARNING", "savedatasource_is_deprecated_use_streamdatavaultsubmission_instead", 'saveDatasource() is deprecated — use streamDataVaultSubmission instead');
   return { ok: true };
 }
 
-export async function validateDatasource(_payload) {
+export async function validateDatasource() {
   diagnostic("renderer.cowork.api", "WARNING", "validatedatasource_is_deprecated_use_streamdatavaultsubmission_instead", 'validateDatasource() is deprecated — use streamDataVaultSubmission instead');
   return { valid: true };
 }
@@ -2583,7 +2777,8 @@ async function mainBridgeResult(result, path) {
       headers: { get: (h) => (h.toLowerCase() === 'retry-after' ? result.retryAfter : null) },
     }, `API ${path} returned ${result.status}`);
   }
-  throw new Error(result.reason);
+  // Main answers without a status only when it never reached the server.
+  throw Object.assign(new Error(result.reason), { code: NO_SERVER_ANSWER_CODE });
 }
 
 // Pages and databases matching `query` in one Notion connection's workspace,
@@ -2608,6 +2803,25 @@ export async function fetchNotionPage(name, page, { signal } = {}) {
     body: JSON.stringify({ name, page }),
     signal,
   });
+}
+
+// The MCP tools each of the person's connections would send with this chat's
+// next message, with estimated sizes, leaving out `disabledConnections`, the
+// chat's turned-off ones. Org mode lists none (its turns run in a pod), so it
+// makes no request and resolves to null. The desktop goes through main, which
+// holds the app secret the route requires; the web, and a shell without the
+// bridge, call the route. Rejects with the route's or main's refusal.
+export async function fetchConnectionToolContext(disabledConnections = []) {
+  if (getOrgMode()) return null;
+  const path = '/connectors/connections/tool-context';
+  const list = (disabledConnections || []).map(({ engine, name, datasource_id: id }) => (
+    id == null ? { engine, name } : { engine, name, datasource_id: id }
+  ));
+  const viaMain = host.isElectron ? await host.connectionToolContext(list) : null;
+  const data = viaMain
+    ? (await mainBridgeResult(viaMain, path)).data
+    : await req(path, { method: 'POST', body: JSON.stringify({ disabled_connections: list }) });
+  return Array.isArray(data?.connections) ? data.connections : [];
 }
 
 // Modify-flow read: returns the saved connection as
@@ -2758,6 +2972,27 @@ export async function listDatasourceConnections() {
   return req(DATASOURCES);
 }
 
+/**
+ * The connections other members share with the caller, and whether the caller
+ * may share. Never throws: a server without the route (404), sharing off, or
+ * any failure reads as nothing shared and no Share button.
+ *
+ * @returns {Promise<{ sharedWithYou: object[], sharing: { can_share: boolean } | null }>}
+ */
+export async function listSharedDatasourceConnections() {
+  if (!getOrgMode()) return { sharedWithYou: [], sharing: null };
+  try {
+    const body = await req(`${DATASOURCES}shared`);
+    const sharing = body?.sharing;
+    return {
+      sharedWithYou: Array.isArray(body?.shared_with_you) ? body.shared_with_you : [],
+      sharing: sharing && typeof sharing === 'object' ? sharing : null,
+    };
+  } catch {
+    return { sharedWithYou: [], sharing: null };
+  }
+}
+
 export async function createDatasourceConnection(payload) {
   requireOrgMode('Connecting a cloud database');
   return req(DATASOURCES, { method: 'POST', body: JSON.stringify(payload) });
@@ -2782,6 +3017,23 @@ export async function editDatasourceConnection(connectionId, payload, expectedRe
 export async function deleteDatasourceConnection(connectionId) {
   requireOrgMode('Removing a cloud database connection');
   return req(`${DATASOURCES}${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
+}
+
+/**
+ * Who besides its managers may use a connection, replaced whole, with the
+ * name and description they see. Auth decides who may share.
+ *
+ * @param {number} connectionId
+ * @param {{ orgAllowed: boolean, allowedTeamIds: string[], allowedUserIds: string[],
+ *   name?: string, description?: string }} share
+ */
+export async function shareDatasourceConnection(connectionId, { orgAllowed, allowedTeamIds, allowedUserIds, name, description }) {
+  requireOrgMode('Sharing a cloud database connection');
+  // A name or description left undefined is left out of the JSON, and unchanged.
+  const body = {
+    org_allowed: orgAllowed, allowed_team_ids: allowedTeamIds, allowed_user_ids: allowedUserIds, name, description,
+  };
+  return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/sharing`, { method: 'PUT', body: JSON.stringify(body) });
 }
 
 export async function retryDatasourceValidation(connectionId) {
@@ -2920,9 +3172,12 @@ export async function validateAndSaveConnector(connectorId, payload) {
 // so it drives the server-side redirect flow instead:
 //   1. startConnectorOAuth → server mints PKCE + state, returns authUrl.
 //   2. open authUrl (new tab); the user consents; the provider redirects
-//      to the server callback, which exchanges the code + saves the vault
-//      record itself.
-//   3. pollConnectorOAuth(state) until status is 'success' | 'error'.
+//      to the server callback, which holds the code and sends the pop-up to
+//      /oauth/finish with a one-time completion id.
+//   3. the finish page posts finishConnectorOAuth in the member's own
+//      session; the server exchanges the code + saves the vault record only
+//      for the member who started the sign-in.
+//   4. pollConnectorOAuth(state) until status is 'success' | 'error'.
 // The SPA never handles the code or tokens directly.
 
 export async function startConnectorOAuth(connectorId, { method, name, clientId, clientSecret, extraFields } = {}) {
@@ -2936,6 +3191,11 @@ export async function startConnectorOAuth(connectorId, { method, name, clientId,
       extra_fields: extraFields || {},
     }),
   });
+}
+
+/** Rejects with err.code `login_not_yours`, `wrong_organization`, `expired` or `failed`. */
+export async function finishConnectorOAuth(completion) {
+  return req('/connectors/oauth/finish', { method: 'POST', body: JSON.stringify({ completion }) });
 }
 
 export async function pollConnectorOAuth(state) {
@@ -3369,6 +3629,18 @@ export async function duplicateLiveApp({ shareId, projectId }) {
  * @param {{ timeoutMs?: number }} [options]
  * @returns {Promise<BrowseStatus>}
  */
+/* "Talk to your Mac" (ENG-5748): {available, enabled, reason, permissions,
+   decisions_model, voice_available, voice_reason}. Null from a server that
+   predates the route (404) or one that can't be reached. Voice availability
+   reads the MindsHub credential, so it carries the same header as /voice/status. */
+export async function fetchComputerStatus({ timeoutMs = 8000 } = {}) {
+  try {
+    return await req('/computer/status', { timeoutMs, headers: await hubHeaders() });
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchBrowseStatus({ timeoutMs } = {}) {
   return req('/browse/status', { timeoutMs });
 }
@@ -3395,10 +3667,14 @@ export function browserClientHints() {
  */
 // ─── Voice calls (prototype) ─────────────────────────────────────────────────
 /* Whether this deployment's MindsHub Inference serves live voice. A failed
-   read reads as no, with `failed: true`, so the caller can ask again. */
+   read reads as no, with `failed: true`, so the caller can ask again. So does
+   a read with no sign-in token yet (at launch, before it is restored): the
+   server answers no for a caller it can't check, and that no would stand. */
 export async function fetchVoiceStatus() {
   try {
-    const status = await req('/voice/status', { timeoutMs: 15_000, headers: await hubHeaders() });
+    const headers = await hubHeaders();
+    if (!headers[HUB_CREDENTIAL_HEADER]) return { available: false, failed: true };
+    const status = await req('/voice/status', { timeoutMs: 15_000, headers });
     return { available: !!status?.available };
   } catch {
     return { available: false, failed: true };
@@ -3417,11 +3693,14 @@ function localTimeZone() {
 
 /* `mode` 'dictation' is the composer's mic (ENG-4630): a session that only
    listens, for its live transcript. */
-export async function startVoiceSession(sdp, voice, mode) {
-  return req('/voice/session', {
+/** The headers a voice session goes with, fetched ahead so a call's start doesn't wait on them. */
+export const voiceSessionHeaders = () => hubHeaders();
+
+export async function startVoiceSession(sdp, voice, mode, headers = null) {
+  return zdrNoted(req('/voice/session', {
     method: 'POST',
     timeoutMs: 40_000,
-    headers: await hubHeaders(),
+    headers: headers || await hubHeaders(),
     // The person's time zone, so the call knows their date and time.
     body: JSON.stringify({
       sdp,
@@ -3429,20 +3708,124 @@ export async function startVoiceSession(sdp, voice, mode) {
       ...(localTimeZone() ? { timezone: localTimeZone() } : {}),
       ...(mode && mode !== 'call' ? { mode } : {}),
     }),
-  });
+  }));
+}
+
+// A ZDR refusal tells the app, which refetches settings so voice hides at once (ENG-5272).
+async function zdrNoted(request) {
+  try {
+    return await request;
+  } catch (err) {
+    if (isZdrRefusal(err)) noteZdrRefusal({ code: err.code, message: err.message, voice: true });
+    throw err;
+  }
 }
 
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
-   arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
-export async function voiceOperate(messages, snapshot) {
-  return req('/voice/operate', {
+   arguments}]}) out, with `route`: how the server routed it (its
+   X-Operator-Route; "decision" when the decisions model chose the calls and
+   no words come with them). The app runs the calls (lib/voice/operator.js). */
+/** What this client does itself, for /voice/operate's `client_caps`; `voice_loop` too where the step loop runs
+ * (the desktop with Computer control on and usable): the person's own words are its operate_computer goal. */
+const VOICE_CLIENT_CAPS = ['silent_after_task'];
+const VOICE_LOOP_CAP = 'voice_loop';
+
+export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
+  // The actions on this computer the operator may offer (ENG-5766): only the
+  // desktop app on a Mac has any. None is no field, as an older client sends.
+  const capabilities = host.computerCapabilities?.() || [];
+  let route = '';
+  const answer = await zdrNoted(req('/voice/operate', {
     method: 'POST',
     timeoutMs: 40_000,
     headers: await hubHeaders(),
     // The time zone, so the operator counts dates from the person's today.
-    body: JSON.stringify({ messages, snapshot, timezone: localTimeZone() || undefined }),
-  });
+    // `widgets`: the inline artifacts and widgets live on screen (ENG-4684,
+    // lib/voice/screenWidgets.js), when the caller reads them.
+    body: JSON.stringify({
+      messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
+      // What this client does itself (cowork-server #1449): the computer run says its own result, so the operator
+      // answers operate_computer's results with no words; the step loop takes the person's words as the goal.
+      // Older servers ignore it.
+      client_caps: host.computerScreenReady?.() === true ? [...VOICE_CLIENT_CAPS, VOICE_LOOP_CAP] : VOICE_CLIENT_CAPS,
+      // The running computer task, compact, when the caller gives one.
+      ...(taskState ? { task_state: taskState } : {}),
+      // With Computer control on: the frontmost app that isn't this one
+      // (`screen`, lib/voice/screenContext.js) and what Anton is doing here (`work`).
+      ...(extra?.screen ? { screen: extra.screen } : {}),
+      ...(extra?.work ? { work: extra.work } : {}),
+      ...(extra?.installed_apps?.length ? { installed_apps: extra.installed_apps } : {}),
+      // Cowork's own side (smoke test 5): the person's connections ({name, kind, connected}) and whether widgets float.
+      ...(extra?.cowork ? { cowork: extra.cowork } : {}),
+      timezone: localTimeZone() || undefined,
+    }),
+    onHeaders: (headers) => {
+      route = operatorRound(headers)?.route || '';
+      noteOperatorRound(headers);
+    },
+  }));
+  return answer && typeof answer === 'object' ? { ...answer, route } : answer;
+}
+
+/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}): plan (Anton's desktop requests, a round
+   of actions over the planner's view) and confirm (the quick check of words said after a yes). A server without it
+   (404), one that refuses it (403: ZDR, or Computer control off), or any failure answers {unavailable: true}. */
+export const VOICE_V2_JOBS = ['plan', 'confirm'];
+/* ENG-5836: a voice stop or a new epoch, for Anton's desktop tool (cowork-server POST /voice/anton/epoch):
+   its pending requests end now. 404 (the tool off, or an older server): nothing to do. Never throws. */
+export async function voiceAntonEpoch(body) {
+  try {
+    await req('/voice/anton/epoch', { method: 'POST', timeoutMs: 5_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* The voice step loop (ENG-5836 computer-api.1, POST /voice/next): the goal, the world map and every step so far in,
+   one tool call out. Never throws: any failure answers {unavailable: true}; a server without the route (404: one older
+   than the step loop on by default) adds `missing`, so the call says it needs a server update. */
+export async function voiceNext(body) {
+  try {
+    const answer = await req('/voice/next', { method: 'POST', timeoutMs: 30_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    const ok = answer && typeof answer === 'object' && answer.call && typeof answer.call.tool === 'string';
+    return ok ? answer : { unavailable: true };
+  } catch (err) {
+    // A run's map sent by its digest that the server no longer holds (409 map_resend): the loop sends it whole.
+    const code = err?.code || err?.body?.detail?.code;
+    if (err?.status === 409 && code === 'map_resend') return { unavailable: true, resend: true };
+    if (err?.status === 404) return { unavailable: true, missing: true };
+    return { unavailable: true };
+  }
+}
+
+export async function voiceV2(job, body) {
+  if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
+  try {
+    const answer = await req(`/voice/v2/${job}`, { method: 'POST', timeoutMs: 20_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    return answer && typeof answer === 'object' ? answer : { unavailable: true };
+  } catch {
+    return { unavailable: true };
+  }
+}
+
+/* How an operator round was routed (`llm` or the quick router's choice), which
+   model answered and how long it took, as the server says in its headers:
+   logged in development only. */
+export function operatorRound(headers) {
+  const route = headers?.get?.('X-Operator-Route') || '';
+  const model = headers?.get?.('X-Operator-Model') || '';
+  const said = headers?.get?.('X-Operator-Ms');
+  const ms = said ? Number(said) : NaN;
+  if (!route && !model && !Number.isFinite(ms)) return null;
+  return { route, model, ms: Number.isFinite(ms) ? ms : null };
+}
+
+function noteOperatorRound(headers) {
+  if (!import.meta.env.DEV) return;
+  const round = operatorRound(headers);
+  if (round) console.debug('[voice-operator]', round.route || '(route not said)', round.model || '(model not said)', round.ms === null ? '' : `${round.ms} ms`);
 }
 
 /* The person typed an address in a task's browser pane: the server opens the
@@ -3695,6 +4078,10 @@ export async function uploadAttachments(files, { projectName, sessionId, timeout
     throw new Error('Open a saved task before attaching files (project and conversation id are required).');
   }
   const enc = encodeURIComponent;
+  // The caller sends the ids it gets back, so a file the server would refuse
+  // fails the whole call here rather than going missing from the message.
+  const { refused } = splitRefusedUploads(files);
+  if (refused.length) throw new Error(refusedUploadsSentence(refused));
   const form = new FormData();
   const list = Array.from(files);
   list.forEach((file) => form.append('files', file));
@@ -3705,11 +4092,11 @@ export async function uploadAttachments(files, { projectName, sessionId, timeout
       `${BASE}/attachments/${enc(projectName)}/${enc(sessionId)}/upload`,
       { method: 'POST', body: form, signal },
     );
-    if (!res.ok) throw await responseError(res, `Attachment upload failed (${res.status})`);
+    if (!res.ok) throw await responseError(res, `Attachment upload failed (${res.status})`, { fileUpload: true });
     const data = await res.json();
     return Array.isArray(data) ? data : [];
   } catch (err) {
-    if (signal?.aborted) throw new Error('The file upload stopped responding. Please try again.');
+    if (signal?.aborted) throw new Error('The file upload stopped responding. Please try again.', { cause: err });
     throw err;
   } finally {
     cancel();
@@ -3801,6 +4188,12 @@ export async function unpinTask(id) {
 // endpoints. The server's PATCH supports both `title` and `project`
 // in one call; we expose them as separate helpers for clearer call
 // sites.
+/** A chat's current title, or '' when it can't be read. */
+export async function fetchConversationTitle(id) {
+  const data = await req(`/conversations/${encodeURIComponent(id)}`).catch(() => null);
+  return typeof data?.title === 'string' ? data.title : '';
+}
+
 export async function renameConversation(id, title) {
   return req(`/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
@@ -4052,6 +4445,42 @@ export async function fetchScheduleRuns(id, { limit = 100, strict = false } = {}
   }
 }
 
+// ─── Notices ────────────────────────────────────────────────────────────────
+//
+// The account's notification inbox: what happened while the user may not
+// have been looking, such as a scheduled run that ended. A server older than
+// these routes answers 404; the reads below return null then, so the caller
+// can hide the bell. Any other failure throws.
+
+async function noticesReq(path, options) {
+  try {
+    return await req(path, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, ...options });
+  } catch (err) {
+    if (err?.status === 404) return null;
+    throw err;
+  }
+}
+
+// { notices: [{ id, kind, subject, target, createdAt, readAt }], unreadCount },
+// newest first, or null when the server has no notices.
+export async function fetchNotices({ limit = 50 } = {}) {
+  const data = await noticesReq(`/notices/?limit=${encodeURIComponent(limit)}`);
+  if (!data) return null;
+  return {
+    notices: Array.isArray(data.notices) ? data.notices : [],
+    unreadCount: Number.isFinite(data.unreadCount) ? data.unreadCount : 0,
+  };
+}
+
+// A 404 here means the notice is not the caller's (or is gone): nothing to mark.
+export async function markNoticeRead(id) {
+  return noticesReq(`/notices/${encodeURIComponent(id)}/read`, { method: 'POST' });
+}
+
+export async function markAllNoticesRead() {
+  return noticesReq('/notices/read-all', { method: 'POST' });
+}
+
 // ─── Mock data (used when server is offline) ──────────────────────────────────
 export const MOCK_DATA = {
   tasks: [
@@ -4104,14 +4533,14 @@ export const MOCK_DATA = {
   ],
 
   projects: [
-    { id: 'p1', name: 'AI Fab launch', description: 'Hardware, infra, and brand for the AI Fab', taskCount: 14, fileCount: 23, updated: '2h ago', tint: 'rgba(31,156,176,0.12)', color: 'var(--primary-700)' },
+    { id: 'p1', name: 'AI Fab launch', description: 'Hardware, infra, and brand for the AI Fab', taskCount: 14, fileCount: 23, updated: '2h ago', tint: 'rgba(31,156,176,0.12)', color: 'var(--accent-2)' },
     { id: 'p2', name: 'MindsDB website', description: 'Marketing site copy + positioning', taskCount: 9, fileCount: 41, updated: 'Yesterday', tint: 'rgba(72,190,227,0.14)', color: 'var(--ocean-700)' },
     { id: 'p3', name: 'Cowork brand', description: `Brand and identity for the ${STOCK_PRODUCT_NAME} app`, taskCount: 6, fileCount: 12, updated: '3d ago', tint: 'rgba(120,186,172,0.18)', color: 'var(--sage-700)' },
     { id: 'p4', name: 'Operational ops', description: 'Internal ops, RIF, hiring plans', taskCount: 11, fileCount: 8, updated: '1w ago', tint: 'rgba(244,177,131,0.15)', color: '#B7522B' },
   ],
 
   artifacts: [
-    { id: 'a1', title: 'RIF announcement — v3', kind: 'Document', updated: 'updated 4m ago', live: true, bg: 'linear-gradient(135deg, var(--stone-100), var(--surface-03))', snippet: "Team,\n\nAs we mentioned in last\nweek's all-hands, we are\nrestructuring our…" },
+    { id: 'a1', title: 'RIF announcement — v3', kind: 'Document', updated: 'updated 4m ago', live: true, bg: 'linear-gradient(135deg, var(--stone-100), var(--surface-2))', snippet: "Team,\n\nAs we mentioned in last\nweek's all-hands, we are\nrestructuring our…" },
     { id: 'a2', title: 'Lightsail cost projection', kind: 'Spreadsheet', updated: 'updated 1h ago', live: true, bg: 'linear-gradient(135deg, var(--ocean-50), #fff)', snippet: 'instance | type   | $/mo\n--------+--------+-----\n  ai-01 | xlarge |  84\n  ai-02 | medium |  42' },
     { id: 'a3', title: 'Cowork landing — copy v2', kind: 'Document', updated: 'updated yesterday', live: false, bg: 'linear-gradient(135deg, var(--sage-50), #fff)', snippet: "A teammate that knows your\ncompany. Anton works in your\nprojects, with your data, on\nyour cadence." },
     { id: 'a4', title: 'AI Fab brand explorations', kind: 'Canvas', updated: 'updated 2d ago', live: false, bg: 'linear-gradient(135deg, #fff, var(--stone-150))', snippet: '◇ logomark draft 04\n◇ wordmark v2\n◇ palette — aqua x stone' },
@@ -4142,6 +4571,8 @@ export const MOCK_DATA = {
     episodicMemory: true,
     proactiveDashboards: false,
     actFirst: true,
+    inlineVisuals: true,
+    proactiveMode: true,
     anthropicApiKey: '',
     openaiApiKey: '',
     providers: [],

@@ -63,20 +63,6 @@ vi.mock('./skillsStore', async (importOriginal) => ({
 // mid-file would strip the implementations the async render paths depend on.)
 
 describe('ENG-1676 render coverage — components no other test mounts', () => {
-  it('RecentsModal shows the display name for a task grouped by slug', async () => {
-    const { default: RecentsModal } = await import('../components/RecentsModal');
-    render(
-      <RecentsModal
-        open
-        onClose={() => {}}
-        onSelect={() => {}}
-        projects={PROJECTS}
-        tasks={[{ id: 't1', title: 'A task', projectName: SLUG, updatedAt: Date.now() }]}
-      />
-    );
-    expectLabelNotSlug();
-  });
-
   it('TasksView shows the display name on a task row', async () => {
     const { default: TasksView } = await import('../views/TasksView');
     render(
@@ -92,7 +78,8 @@ describe('ENG-1676 render coverage — components no other test mounts', () => {
 
   it('ProjectsView shows the display name on the project card', async () => {
     const { default: ProjectsView } = await import('../views/ProjectsView');
-    render(<ProjectsView projects={PROJECTS} onSelectProject={() => {}} />);
+    // ProjectsView always mounts NewProjectModal, which calls useToastManager().
+    render(<ToastProvider><ProjectsView projects={PROJECTS} onSelectProject={() => {}} /></ToastProvider>);
     expectLabelNotSlug();
   });
 
@@ -108,21 +95,10 @@ describe('ENG-1676 render coverage — components no other test mounts', () => {
     await waitFor(() => expectLabelNotSlug());
   });
 
-  /**
-   * The seventh, and the one that justifies this file existing. This surface
-   * shipped BROKEN on the branch: the three `projects` references live inside
-   * `MemoryView`, a sibling function that never received the prop, so every
-   * one of them was an unbound `ReferenceError` at runtime. A grep-shaped
-   * "is the identifier in scope" check said it was fine. Mounting it says
-   * otherwise in about a millisecond.
-   */
-  it('UtilitiesView shows the display name on the project memory heading', async () => {
-    const { default: UtilitiesView } = await import('../views/UtilitiesView');
-    render(<UtilitiesView kind="memory" projects={PROJECTS} />);
-    await waitFor(() => {
-      expect(screen.getByText(`Project · ${LABEL}`)).toBeTruthy();
-      expect(screen.queryByText(`Project · ${SLUG}`)).toBeNull();
-    });
+  it('MemoriesView shows the display name on the project memory heading', async () => {
+    const { default: MemoriesView } = await import('../views/MemoriesView');
+    render(<ToastProvider><MemoriesView projects={PROJECTS} /></ToastProvider>);
+    await waitFor(() => expectLabelNotSlug());
   });
 
   it('ContextBox shows the display name in the opened memory entry', async () => {

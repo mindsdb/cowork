@@ -17,7 +17,6 @@ vi.mock('../../../platform/host', () => ({
   host: {
     isElectron: true,
     isMac: () => true,
-    getKeychainPref: vi.fn(async () => false),
     openExternal: vi.fn(),
     serverDiagnostics: vi.fn(async () => ({})),
     checkForUpdates: vi.fn(async () => ({ ok: true, offline: false, updateAvailable: false, uiUpdateAvailable: false, serverUpdateAvailable: false, shellUpdateAvailable: false })),
@@ -28,6 +27,7 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: vi.fn(async () => null),
 }));
 vi.mock('../../lib/analytics', () => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
 }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));

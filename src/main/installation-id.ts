@@ -54,7 +54,7 @@ export function getInstallationId(): string {
 
   const id = crypto.randomBytes(8).toString('hex');
   try {
-    // Owner-only perms, matching the server owner token (ENG-439 review): the
+    // Owner-only perms, as the rest of ~/.cowork's state files: the
     // id lives alongside secrets under ~/.cowork, so keep it readable only by
     // this OS user (least-privilege hygiene — it's an opaque device id, not a
     // credential). chmod pins the mode past umask / a pre-existing file.

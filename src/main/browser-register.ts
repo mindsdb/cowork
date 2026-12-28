@@ -23,50 +23,78 @@ export interface BrowserHostAddress {
 }
 
 export interface RegistrationDeps {
-  /** The local server's port once the app has started or adopted it, else
-   *  null, during a start too. Nothing is sent while it is null. */
+  /** The local server's port once the app has started it, else null, during
+   *  a start too. Nothing is sent while it is null. */
   serverPort(): number | null;
   authHeader(): Record<string, string>;
   fetch: typeof fetch;
 }
 
-export class BrowserRegistration {
+/** How one runtime credential goes to the server: the request that sets it, and the one that clears it. */
+export interface CredentialRoute<T> {
+  path: string;
+  /** Names the credential in the diagnostics. */
+  label: string;
+  /** The method and body that register `value`, or clear the registration when it is null. */
+  request(value: T | null): { method: 'PUT' | 'DELETE'; body?: unknown };
+}
+
+/**
+ * Pushes one runtime credential (the in-app browser's, the computer bridge's)
+ * to the local server. Pushes run one at a time, in order, so a clear never
+ * overtakes the set that follows it. A server without the route answers 404,
+ * which is reported once.
+ */
+export class RuntimeCredentialRegistration<T> {
   private queue: Promise<boolean> = Promise.resolve(true);
   private reportedMissingRoute = false;
 
-  constructor(private readonly deps: RegistrationDeps) {}
+  constructor(private readonly deps: RegistrationDeps, private readonly route: CredentialRoute<T>) {}
 
-  /** Registers `address`, or clears the registration when it is null. Resolves whether the server took it. */
-  push(address: BrowserHostAddress | null): Promise<boolean> {
-    const next = this.queue.then(() => this.send(address));
+  /** Registers `value`, or clears the registration when it is null. Resolves whether the server took it. */
+  push(value: T | null): Promise<boolean> {
+    const next = this.queue.then(() => this.send(value));
     this.queue = next;
     return next;
   }
 
-  private async send(address: BrowserHostAddress | null): Promise<boolean> {
+  private async send(value: T | null): Promise<boolean> {
     const port = this.deps.serverPort();
     if (!port) return false;
+    const { method, body } = this.route.request(value);
+    const { label } = this.route;
     try {
-      const res = await this.deps.fetch(`http://127.0.0.1:${port}${BROWSER_REGISTRATION_PATH}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...this.deps.authHeader() },
-        body: JSON.stringify(address ?? { url: '', token: '' }),
+      const res = await this.deps.fetch(`http://127.0.0.1:${port}${this.route.path}`, {
+        method,
+        headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...this.deps.authHeader() },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
       });
       if (res.ok) return true;
       if (res.status === 404) {
         if (!this.reportedMissingRoute) {
           this.reportedMissingRoute = true;
-          diagnostic('main.browser-register', 'WARNING', 'browser_register_the_running_server_has_no_browser_route_it_predates_this_build');
+          diagnostic(`main.${label}-register`, 'WARNING', `${label}_register_the_running_server_has_no_${label}_route_it_predates_this_build`);
         }
       } else {
-        diagnostic('main.browser-register', 'WARNING', 'browser_register_the_server_refused_the_browser', { status: res.status });
+        diagnostic(`main.${label}-register`, 'WARNING', `${label}_register_the_server_refused_the_${label}`, { status: res.status });
       }
       return false;
     } catch (error) {
-      diagnostic('main.browser-register', 'WARNING', 'browser_register_could_not_reach_the_server', error);
+      diagnostic(`main.${label}-register`, 'WARNING', `${label}_register_could_not_reach_the_server`, error);
       return false;
     }
+  }
+}
+
+/** The in-app browser's registration: PUT {url, token}, and an empty pair to clear. */
+export class BrowserRegistration extends RuntimeCredentialRegistration<BrowserHostAddress> {
+  constructor(deps: RegistrationDeps) {
+    super(deps, {
+      path: BROWSER_REGISTRATION_PATH,
+      label: 'browser',
+      request: (address) => ({ method: 'PUT', body: address ?? { url: '', token: '' } }),
+    });
   }
 }
 

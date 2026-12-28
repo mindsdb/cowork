@@ -11,12 +11,11 @@ vi.mock('../../api', () => ({
 vi.mock('../../../platform/host', () => ({
   host: {
     isWeb: false, isElectron: true, isMac: () => true, openExternal: vi.fn(),
-    getKeychainPref: vi.fn(async () => false), setKeychainPref: vi.fn(async () => true),
   },
   getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'electron' })),
   isElectron: true, getAccessToken: vi.fn(async () => ''),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
 vi.mock('../ChannelsView', () => ({ default: () => <div>Channels</div> }));
 
 import SettingsView from './SettingsView';

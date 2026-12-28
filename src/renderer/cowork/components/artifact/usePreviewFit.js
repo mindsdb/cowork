@@ -16,14 +16,30 @@
 // The report comes from inside the artifact: only our frame may send it, and
 // its numbers are checked.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
 // Below this the page would be too small to read; it is left as it is.
 export const MIN_FIT_SCALE = 0.35;
 const MAX_HEIGHT = 100000;
 
-function size(value) {
+/** A reported height, or null when it is not a sane positive number. */
+export function previewSize(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_HEIGHT ? value : null;
+}
+const size = previewSize;
+
+/**
+ * The shim's report carried by a `message` event, or null when the event is
+ * not one or did not come from the frame in `frame` (no frame means no sender
+ * to trust). Shared by every listener on the preview's `anton-preview`
+ * channel that reads a single frame: this hook and the inline chat preview.
+ */
+export function previewReportFrom(event, frame) {
+  const data = event?.data;
+  if (!data || typeof data !== 'object' || data.source !== 'anton-preview') return null;
+  const win = frame && frame.contentWindow;
+  if (!win || event.source !== win) return null;
+  return data;
 }
 
 /**
@@ -32,7 +48,9 @@ function size(value) {
 export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {}) {
   const [fit, setFit] = useState(null);
   const fitRef = useRef(null);
-  fitRef.current = fit;
+  useInsertionEffect(() => {
+    fitRef.current = fit;
+  });
   const boxRef = useRef('');
 
   const reset = () => {
@@ -40,16 +58,17 @@ export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {})
   };
 
   // A new document starts at its own size.
-  useEffect(() => { setFit(null); }, [resetKey, enabled]);
+  const [fitFor, setFitFor] = useState({ resetKey, enabled });
+  if (fitFor.resetKey !== resetKey || fitFor.enabled !== enabled) {
+    setFitFor({ resetKey, enabled });
+    setFit(null);
+  }
 
   useEffect(() => {
     if (!enabled) return undefined;
     const onMessage = (event) => {
-      const data = event.data;
-      if (!data || typeof data !== 'object' || data.source !== 'anton-preview') return;
-      const frame = iframeRef.current;
-      const win = frame && frame.contentWindow;
-      if (!win || event.source !== win) return;
+      const data = previewReportFrom(event, iframeRef.current);
+      if (!data) return;
       if (data.type === 'document-start') {
         reset();
         return;
@@ -64,7 +83,6 @@ export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {})
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, iframeRef]);
 
   // New room (a panel opening, the window resized): measured again at the

@@ -1,91 +1,35 @@
 {
   "install": {
-    "title": "LOADING WORLD",
-    "subtitle": "installing the engine",
-    "spriteTitle": "Installing",
-    "preparing": "Preparing install…",
+    "title": "Setting up {product}",
+    "estimate": "This usually takes a few minutes.",
     "steps": {
-      "xcode": "Xcode Command Line Tools",
-      "git": "Check / install git",
-      "uv": "Install uv (Python package manager)",
-      "coworkServer": "Install cowork-server",
-      "verify": "Verify installation",
-      "server": "Start server"
+      "xcode": "Developer tools",
+      "git": "Git",
+      "uv": "Python runtime",
+      "coworkServer": "Cowork engine",
+      "verify": "Checking everything works",
+      "server": "Starting Cowork"
     },
+    "stepState": {
+      "done": "Done",
+      "current": "Installing…",
+      "failed": "Failed"
+    },
+    "stepOf": "Step {current} of {total}",
+    "stoppedAt": "Stopped at step {current} of {total}",
     "failedAt": "Failed at:",
-    "tryAgain": "TRY AGAIN",
-    "consoleIdle": "> boot sequence started…",
-    "cancel": "CANCEL INSTALL",
-    "cancelling": "CANCELLING…",
+    "tryAgain": "Try again",
+    "cancel": "Cancel",
+    "cancelling": "Cancelling…",
     "cancelled": "Installation cancelled.",
     "cancellingLog": "Cancelling installation...",
-    "doneSpriteTitle": "Setup complete",
-    "done": "SETUP COMPLETE!",
-    "launching": "Launching your workspace…"
+    "launching": "Launching your workspace…",
+    "waitingForOutput": "Waiting for output…"
   },
   "legal": {
     "terms": "Terms of Service",
     "privacy": "Privacy Policy",
-    "termsHeading": "TERMS OF SERVICE",
-    "privacyHeading": "PRIVACY POLICY",
-    "back": "← BACK"
-  },
-  "terms": {
-    "title": "LICENSE AGREEMENT",
-    "subtitle": "every quest begins with a scroll",
-    "spriteTitle": "License scroll",
-    "intro": "Before we get started, please review and accept our policies.",
-    "readTerms": "→ READ TERMS OF SERVICE",
-    "readPrivacy": "→ READ PRIVACY POLICY",
-    "consentAriaLabel": "I have read and agree with the MindsDB Terms of Service and Privacy Policy",
-    "consentBefore": "I have read and agree with MindsDB",
-    "consentAnd": "and",
-    "consentAfter": "I understand that by checking this box, I am providing my consent to be bound by these terms.",
-    "accept": "ACCEPT & CONTINUE ▶",
-    "nextInstall": "Next we’ll install the system dependencies {product} needs.",
-    "takesAMinute": "Takes about a minute."
-  },
-  "theme": {
-    "title": "CHOOSE YOUR DISPLAY",
-    "subtitle": "pick your screen · change it anytime",
-    "groupAriaLabel": "Choose your display theme",
-    "presets": {
-      "midnight": {
-        "name": "MIDNIGHT",
-        "sub": "STANDARD · DARK",
-        "desc": "The standard look on deep-night surfaces with a neon cyan accent."
-      },
-      "daylight": {
-        "name": "DAYLIGHT",
-        "sub": "STANDARD · LIGHT",
-        "desc": "The standard look on clean white surfaces with a teal accent."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · LIGHT",
-        "desc": "Olive paper and deep-green ink, mono type. Handheld nostalgia for bright rooms."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · DARK",
-        "desc": "Phosphor cyan on deep navy, CRT scanlines, chunky mono type. The coin-op classic."
-      }
-    },
-    "custom": {
-      "name": "CREATE YOUR OWN",
-      "sub": "CUSTOM",
-      "desc": "Design your own theme inside the app — accent, background, corners, type and scanlines. Settings → Appearance → Style → Custom."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — design your own theme inside the app",
-    "pick": "PRESS ⏎ TO PICK {name}",
-    "customPrompt": "DESIGN IT INSIDE THE APP — PICK A PRESET TO START",
-    "back": "← back"
-  },
-  "launch": {
-    "tagline": "ONE APP. ANY AGENT.",
-    "nowPlaying": "now playing:",
-    "nowLoading": "NOW LOADING…"
+    "back": "Back"
   },
   "onboarding": {
     "errors": {
@@ -103,11 +47,9 @@
       "mindsSetupFailedRetry": "Failed to set up MindsHub. Please try again."
     },
     "welcome": {
-      "title": "Welcome",
-      "subtitle": "getting things ready"
+      "title": "Welcome"
     },
     "ready": {
-      "subtitle": "you're all set",
       "body": "Your workspace is ready. Give the agent a task. It does the work and hands back the results.",
       "desktop": "Cowork also runs on your desktop.",
       "getDesktop": "Get the desktop app"
@@ -117,32 +59,30 @@
     "agreeAnd": "and",
     "pickOrg": {
       "title": "Choose an organization",
-      "subtitle": "who pays for your usage",
-      "body": "You belong to more than one organization. Pick the one this computer should work in — its credits pay for your usage, and its admins can see and revoke this computer's access. You can change it later from the account menu."
+      "subtitle": "Pick the organization this computer works in.",
+      "note": "Its credits pay for your usage, and its admins can see and revoke this computer's access. You can change it later from the account menu."
     },
     "success": {
-      "title": "All set",
-      "subtitle": "you're signed in",
       "heading": "You're all set!",
       "workingIn": "Working in",
       "readyToGo": "Ready to go"
     },
     "validating": {
-      "spriteTitle": "Validating",
-      "label": "TESTING LINK…"
+      "label": "Testing connection…"
     },
     "signupWait": {
-      "spriteTitle": "Waiting for sign-up",
-      "heading": "FINISH SIGN-UP IN YOUR BROWSER",
-      "body": "Create your account, then open the verification email we send you — clicking its link signs you in here automatically.",
+      "heading": "Finish sign-up in your browser",
+      "body": "Create your account, then open the verification email.",
+      "openAgain": "Open it again",
       "cancel": "Cancel"
     },
     "byok": {
       "title": "Use your own key",
-      "subtitle": "add an LLM provider to continue",
-      "skippedIntro": "Pick an LLM provider to run on. You can connect MindsHub later in Settings → Providers (needed to share to the web).",
-      "noCreditsIntro": "Your MindsHub account has no LLM credits yet. Top up to use managed models — or connect your own provider below.",
-      "back": "← back to account options",
+      "subtitle": "Run Cowork on your own model provider.",
+      "skippedNote": "You can connect a MindsHub account later in Settings → Providers. It's needed to share to the web.",
+      "noCreditsSubtitle": "Your MindsHub account has no LLM credits yet.",
+      "noCreditsNote": "Top up to use managed models, or connect your own provider below.",
+      "back": "Back to account options",
       "selectProvider": "Select a provider",
       "custom": "Custom",
       "baseUrl": "Base URL",
@@ -152,18 +92,17 @@
       "modelIdPlaceholder": "Enter model ID...",
       "modelNamePlaceholder": "Enter model name...",
       "keyLabel": {
-        "anthropic": "Anthropic API Key",
-        "gemini": "Google AI API Key",
-        "custom": "API Key (optional)",
-        "openai": "OpenAI API Key"
+        "anthropic": "Anthropic API key",
+        "gemini": "Google AI API key",
+        "custom": "API key (optional)",
+        "openai": "OpenAI API key"
       },
       "customKeyPlaceholder": "Enter to skip if not needed",
       "connect": "Connect"
     },
     "minds": {
-      "title": "Get started",
-      "subtitle": "create a free account or sign in to continue",
-      "managedBy": "MANAGED BY MINDSDB",
+      "title": "Create your free account",
+      "managedBy": "A MindsHub account, managed by MindsDB.",
       "benefits": {
         "routing": "Smart model routing",
         "connectors": "Secure data connectors",
@@ -171,16 +110,31 @@
       },
       "oneMoment": "One moment…",
       "createAccount": "Create a free account",
-      "signIn": "Sign in",
+      "haveAccount": "I already have an account",
       "apiKeyLabel": "MindsHub API Key",
       "connecting": "Connecting…",
       "connect": "Connect",
       "noAccount": "No account?",
       "createOne": "Create one for free →",
-      "verifyBefore": "Verified your email? You're one click away — hit",
+      "verifyBefore": "Verified your email? Choose",
       "verifyAfter": "to finish. No need to register again.",
-      "continueWithout": "Continue without an account →"
+      "useOwnKey": "Use your own API key",
+      "or": "or"
     }
+  },
+  "startFailure": {
+    "title": "Backend didn't start",
+    "intro": "Your settings couldn't be saved because the local backend stopped.",
+    "exited": "Exited during startup",
+    "notStarted": "Didn't start",
+    "code": "Code {code}",
+    "after": "after {seconds}s",
+    "sendLog": "If it keeps failing, send this log to support.",
+    "copyLog": "Copy log",
+    "copied": "Copied",
+    "start": "Start backend",
+    "starting": "Starting…",
+    "back": "Back to sign in"
   },
   "checklist": {
     "title": "Get to know Cowork",
@@ -204,8 +158,8 @@
     }
   },
   "firstArtifactTip": {
-    "ariaLabel": "Your first Live Artifact",
-    "body": "Your first Live Artifact is ready. It lives here. Open it anytime, or publish it to share a live URL.",
+    "ariaLabel": "Your first artifact",
+    "body": "Your first artifact is ready. It lives here. Open it anytime, or publish it to share a live URL.",
     "gotIt": "Got it",
     "showMe": "Show me"
   }

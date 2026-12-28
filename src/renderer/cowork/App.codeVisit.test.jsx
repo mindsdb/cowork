@@ -5,7 +5,7 @@
 //
 // Mounting pattern copied from App.deleteTask.test.jsx.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
@@ -13,52 +13,9 @@ const spies = vi.hoisted(() => ({
   trackCodeViewOpened: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-// The workspace switch only renders off the web, so isWeb is false here.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -80,11 +37,21 @@ vi.mock('./lib/analytics', async (importOriginal) => ({
 }));
 
 import App from './App';
+import { host } from '../platform/host';
 import { __resetDraftsForTests } from './lib/draftStore';
+import { FIRST_TASK_KEY } from './lib/firstRun';
 
-const workspace = (name) => screen.findByRole('button', { name });
+// The Cowork/Code switch is the icon toggle beside the titlebar wordmark.
+const switchTo = async (user, name) => {
+  const toggle = await screen.findByRole('group', { name: 'Workspace' });
+  await user.click(within(toggle).getByRole('button', { name }));
+};
 
 beforeEach(() => {
+  // The workspace switch only renders off the web.
+  host.isWeb = false;
+  // An existing user: past the first visit's short sidebar and Home (ENG-5349).
+  localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetDraftsForTests();
   spies.codeModeEnabled = true;
   spies.trackCodeViewOpened.mockReset();
@@ -95,17 +62,17 @@ describe('counting Code visits', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     await waitFor(() => expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1));
 
     await user.click(await screen.findByRole('button', { name: /New code task/ }));
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1);
 
-    await user.click(await workspace('Cowork'));
+    await switchTo(user, 'Cowork');
     expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1);
 
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     await waitFor(() => expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(2));
   });
 
@@ -114,6 +81,7 @@ describe('counting Code visits', () => {
     render(<App />);
 
     await screen.findByRole('button', { name: /New task/ });
+    // The switch may still offer Compare, but not Code.
     expect(screen.queryByRole('button', { name: 'Code' })).toBeNull();
     expect(spies.trackCodeViewOpened).not.toHaveBeenCalled();
   });

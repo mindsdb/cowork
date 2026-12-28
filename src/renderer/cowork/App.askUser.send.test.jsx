@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+// Each test renders the whole App, which takes 2 to 4 s on a CI runner, so the
+// default 5 s budget leaves too little room on a busy one.
+vi.setConfig({ testTimeout: 15_000 });
+
 // Spies asserted on must be reachable inside the hoisted vi.mock factories.
 const spies = vi.hoisted(() => ({
   submitAnswer: vi.fn(async () => ({ accepted: true })),
@@ -19,6 +23,16 @@ const spies = vi.hoisted(() => ({
   // by default (a turn that recovered), so a test that wants trackTurnFailed
   // to fire on a real failure overrides it with an error-role message.
   fetchSession: vi.fn(async () => ({ messages: [] })),
+  // The conversation's doc stream, for the test that has the agent make a doc.
+  conversationDocs: null,
+  // The passage the doc pane reports picked when its "Pick a passage" is clicked.
+  picked: null,
+  // The library's artifacts; none unless a test lists some.
+  fetchArtifactsStrict: vi.fn(async () => []),
+  // An artifact another viewer resolves a repair's chat for, mid-repair.
+  otherArtifact: null,
+  // The chat the doc pane's ask bar follows, as useDocAsk hands it back.
+  docChat: null,
 }));
 
 // The live stream handles are captured per streamMessage call so the test can
@@ -26,116 +40,71 @@ const spies = vi.hoisted(() => ({
 // reducer instead of reaching into its internals.
 const streams = [];
 
-vi.mock('./api', async (importOriginal) => {
-  const actual = await importOriginal();
+vi.mock('./api');
+
+// The chat follows a streaming turn's doc events; kept so a test can have the
+// agent make a doc.
+vi.mock('./components/doc/docApi', async (importOriginal) => ({
+  ...(await importOriginal()),
+  followConversationDocs: (_id, handlers) => {
+    spies.conversationDocs = handlers;
+    return () => {};
+  },
+}));
+
+// The doc pane is tested on its own; here it reports what it shows (as the
+// real one does once its doc has loaded), a passage picked in it, and is where
+// "Edit with agent" is asked from.
+vi.mock('./components/doc/DocPane', async () => {
+  const { useEffect } = await import('react');
   return {
-    ...actual,
-    fetchHealth: (...args) => spies.useActualHealth
-      ? actual.fetchHealth(...args)
-      : spies.fetchHealth(...args),
-    fetchSessions: vi.fn(async () => [
-      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
-      { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
-    ]),
-    fetchSession: (...args) => spies.fetchSession(...args),
-    fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-    fetchConversationList: vi.fn(async () => []),
-    fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-    fetchArtifacts: vi.fn(async () => []),
-    fetchSettings: vi.fn(async () => ({})),
-    fetchPins: vi.fn(async () => []),
-    fetchSchedules: vi.fn(async () => []),
-    fetchDatasources: vi.fn(async () => ({ connections: [] })),
-    fetchInFlightList: vi.fn(async () => []),
-    fetchInFlightStatus: (...args) => spies.fetchInFlightStatus(...args),
-    fetchConnector: vi.fn(async () => ({})),
-    fetchSavedConnection: vi.fn(async () => ({})),
-    createProject: vi.fn(async () => ({})),
-    updateSettings: vi.fn(async () => ({})),
-    allocateConversationId: vi.fn(() => 'conv-new'),
-    uploadAttachments: vi.fn(async () => []),
-    deleteAttachment: vi.fn(async () => ({})),
-    deletePickedFile: vi.fn(async () => ({})),
-    searchCowork: vi.fn(async () => ({ results: [] })),
-    pinTask: vi.fn(async () => ({})),
-    unpinTask: vi.fn(async () => ({})),
-    recordTaskVisit: vi.fn(async () => ({})),
-    createSchedule: vi.fn(async () => ({})),
-    updateSchedule: vi.fn(async () => ({})),
-    deleteSchedule: vi.fn(async () => ({})),
-    pauseSchedule: vi.fn(async () => ({})),
-    resumeSchedule: vi.fn(async () => ({})),
-    runScheduleNow: vi.fn(async () => ({})),
-    renameConversation: vi.fn(async () => ({})),
-    deleteConversation: vi.fn(async () => ({})),
-    deleteConversationTurn: vi.fn(async () => ({})),
-    moveConversation: vi.fn(async () => ({})),
-    moveTaskToProject: vi.fn(async () => ({})),
-    deleteProject: vi.fn(async () => ({})),
-    deleteDatasource: vi.fn(async () => ({})),
-    cancelScratchpad: vi.fn(async () => ({})),
-    cancelResponse: (...args) => spies.cancelResponse(...args),
-    submitAnswer: (...args) => spies.submitAnswer(...args),
-    streamNewSession: (...args) => {
-      const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    streamDataVaultSubmission: (...args) => {
-      const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    tailInFlight: (...args) => {
-      const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    streamMessage: (...args) => {
-      spies.streamMessage(...args);
-      if (spies.useActualStreams) return actual.streamMessage(...args);
-      const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
+    default: function DocPane({ artifactId, projectRef, onAskAgent, onViewChange }) {
+      const view = { artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' };
+      useEffect(() => {
+        onViewChange?.({ artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' });
+      }, [artifactId, projectRef, onViewChange]);
+      return (
+        <>
+          <button type="button" onClick={() => onViewChange?.({ ...view, selection: spies.picked })}>Pick a passage</button>
+          <button
+            type="button"
+            onClick={() => onAskAgent({
+              blockIds: ['b_1'], quote: 'Acme leads', request: 'Make it shorter', tabId: 't_1', mode: 'edit',
+              conversationId: spies.docChat,
+              onChat: (id) => { spies.docChat = id; },
+            })}
+          >
+            Edit with agent
+          </button>
+        </>
+      );
     },
   };
 });
 
-// Spread the real host rather than listing methods, and override only what
-// these tests need to control. A hand-listed mock breaks whenever App gains a
-// host call in a mount effect — `getShellAutoUpdate` / `onShellAutoUpdate`
-// (ENG shell auto-update) did exactly that, and every test in this file died on
-// `host.getShellAutoUpdate is not a function` even though none of them touch
-// updates. This file is the only place that mocks the host and renders the
-// whole App, so there is no shared fixture to keep in sync; spreading the real
-// module is what makes it stop being a tripwire. Safe because every real host
-// method is web-aware: `isElectron` is false under jsdom, so each one returns
-// its no-Electron default instead of reaching for a bridge.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      getAccessToken: vi.fn(async () => null),
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+// The artifact viewer is tested on its own; here it addresses a comment the
+// way it does from the library (resolve the chat, then send), with another
+// viewer's resolution landing in between.
+vi.mock('./components/artifact', () => ({
+  ArtifactViewer: ({ open, artifact, onAddressWithAgent, resolveRepairConversation }) => (open ? (
+    <button
+      type="button"
+      onClick={async () => {
+        const conversationId = await resolveRepairConversation(artifact);
+        await resolveRepairConversation(spies.otherArtifact);
+        await onAddressWithAgent({ artifact, prompt: 'Address the comment', conversationId });
+      }}
+    >
+      Address the comment
+    </button>
+  ) : null),
+}));
+
+vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
+  trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   trackDataSourceConnected: vi.fn(),
   trackArtifactBuilt: vi.fn(),
   trackAgentSessionStarted: vi.fn(),
@@ -145,6 +114,7 @@ vi.mock('./lib/analytics', () => ({
   trackFirstQuery: vi.fn(),
   classifyFirstResponse: vi.fn(() => ({})),
   fireFirstResponse: vi.fn(),
+  trackContinueShown: vi.fn(),
   trackTurnFailed: vi.fn(),
   trackAddonAdded: vi.fn(),
   trackAddonQueued: vi.fn(),
@@ -153,6 +123,12 @@ vi.mock('./lib/analytics', () => ({
   trackNextStepClicked: vi.fn(),
   trackOnboardingRowClicked: vi.fn(),
   trackOnboardingStepCompleted: vi.fn(),
+  trackGalleryShown: vi.fn(),
+  trackGalleryClosed: vi.fn(),
+  trackGalleryExampleOpened: vi.fn(),
+  trackGalleryExampleStarted: vi.fn(),
+  trackGallerySearched: vi.fn(),
+  trackGalleryUnavailable: vi.fn(),
 }));
 
 import App, { unsavedRefusedQuestions } from './App';
@@ -161,29 +137,58 @@ import { completeStep, dismiss as dismissOnboarding, reset as resetOnboarding } 
 import { composeOwnWorkMessage } from './components/taskmodes/taskModes';
 
 const OWN_WORK_SEND = composeOwnWorkMessage('Weekly ops notes');
-import { markOptimisticConversation, clearOptimisticConversation } from './CoworkRouter';
-import {
-  fetchSessions,
-  fetchProjects,
-  fetchSettings,
-  createProject,
-  uploadAttachments,
-  renameConversation,
-  moveTaskToProject,
-  cancelScratchpad,
-  SHORT_REQUEST_TIMEOUT_MS,
-  deleteConversationTurn,
-  fetchInFlightList,
-  fetchSchedules,
-  runScheduleNow,
-} from './api';
+import { markOptimisticConversation, clearOptimisticConversation, isOptimisticConversation } from './CoworkRouter';
+import { fetchSessions, fetchProjects, fetchSettings, createProject, uploadAttachments, renameConversation, moveTaskToProject, cancelScratchpad, SHORT_REQUEST_TIMEOUT_MS, deleteConversationTurn, fetchInFlightList, fetchSchedules, runScheduleNow, fetchHealth, fetchSession, fetchSessionResult, fetchArtifactsStrict, fetchPins, fetchInFlightStatus, cancelResponse, submitAnswer, streamNewSession, streamDataVaultSubmission, tailInFlight, streamMessage } from './api';
 import {
   setForm as setDataVaultForm,
   clearForm as clearDataVaultForm,
   getForm as getDataVaultForm,
 } from './components/datavault/formStore';
+import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
+
+const actual = await vi.importActual('./api');
+fetchHealth.mockImplementation((...args) => spies.useActualHealth
+  ? actual.fetchHealth(...args)
+  : spies.fetchHealth(...args));
+fetchSessions.mockImplementation(async () => [
+  { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+  { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
+]);
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchArtifactsStrict.mockImplementation((...args) => spies.fetchArtifactsStrict(...args));
+fetchPins.mockImplementation(async () => []);
+fetchInFlightStatus.mockImplementation((...args) => spies.fetchInFlightStatus(...args));
+cancelResponse.mockImplementation((...args) => spies.cancelResponse(...args));
+submitAnswer.mockImplementation((...args) => spies.submitAnswer(...args));
+streamNewSession.mockImplementation((...args) => {
+  const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamDataVaultSubmission.mockImplementation((...args) => {
+  const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+tailInFlight.mockImplementation((...args) => {
+  if (spies.useActualStreams) return actual.tailInFlight(...args);
+  const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  spies.streamMessage(...args);
+  if (spies.useActualStreams) return actual.streamMessage(...args);
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+
+// The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
+const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));
 
 const ASK_EVENT = {
   type: 'response.ask_user',
@@ -250,6 +255,22 @@ async function attach(user, name = 'notes.txt') {
   await user.upload(input, new File(['hello'], name, { type: 'text/plain' }));
   return screen.findByText(name);
 }
+
+/* Fake setTimeout that also follows the wall clock, started before App mounts,
+   so a test waits out a settle time or a retry by moving the clock instead of
+   sleeping. Returns the user-event session that moves the same clock. */
+function fakeClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+
+async function settle(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   // App uses createBrowserRouter under jsdom, which writes the shared window
@@ -589,6 +610,66 @@ describe('a background task draining files while another is on screen', () => {
 });
 
 describe('reconnected background stream (tailInFlight)', () => {
+  it.each(['slow read', 'failed read'])('restores the prompt before the finished reply after a %s', async (scenario) => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    await openTask(userEvent.setup());
+    const tail = await waitForStream();
+    const recovered = { messages: [{ role: 'user', id: 'user-run', content: 'Scheduled question' }] };
+    let finishRead;
+    const firstRead = new Promise((resolve) => { finishRead = resolve; });
+    spies.fetchSession.mockClear().mockReturnValueOnce(firstRead).mockResolvedValue(recovered);
+
+    await emitOn(tail, { type: 'response.created', user_message_id: 'user-run' });
+    await emitOn(tail, { type: 'response.output_text.delta', delta: 'Scheduled answer' });
+    expect(spies.fetchSession).toHaveBeenCalledTimes(1);
+    await emitOn(tail, { type: 'response.completed', assistant_message_id: 'assistant-run' });
+    await act(async () => { tail.opts.onDone(); });
+    const answer = await screen.findByText('Scheduled answer');
+
+    await act(async () => { finishRead(scenario === 'failed read' ? null : recovered); });
+    const prompt = await screen.findByText('Scheduled question');
+    expect(prompt.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(spies.fetchSession).toHaveBeenCalledTimes(scenario === 'failed read' ? 2 : 1);
+  });
+
+  it.each(['saved failure', 'failure frame'])('shows the shutdown time on reconnect from the %s', async (source) => {
+    const started = Date.now() - 350_000;
+    const events = [
+      { type: 'response.created', conversation_id: 'conv-a', user_message_id: 'user-run', at_ms: started },
+      { type: 'response.output_text.delta', delta: 'Checking the latest figures.', at_ms: started + 10_000 },
+      { type: 'response.in_progress', thought_role: 'thought.progress', phase: 'tool_start',
+        content: 'tool_start: search', message: 'search', at_ms: started + 20_000 },
+      { type: 'response.in_progress', thought_role: 'thought.progress', phase: 'tool_done',
+        content: 'tool_done: search', message: 'search', at_ms: started + 40_000 },
+      { type: 'response.output_text.delta', delta: 'Partial report', at_ms: started + 45_000 },
+      { type: 'response.failed', code: 'turn_lost', error: 'Run interrupted by shutdown',
+        assistant_message_id: 'partial-run', ...(source === 'failure frame' ? { at_ms: started + 157_000 } : {}) },
+    ];
+    spies.useActualStreams = true;
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    const api = await vi.importActual('./api');
+    spies.fetchSession.mockImplementation(api.fetchSession);
+    const items = [{ role: 'user', id: 'user-run', content: 'Run report' }];
+    if (source === 'saved failure') {
+      // Shutdown can save an unstamped response.failed alongside the assistant row.
+      items.push({ role: 'assistant', id: 'partial-run', content: 'Partial report', events,
+        created_at: new Date(started + 157_000).toISOString().slice(0, -1) });
+    }
+    vi.stubGlobal('fetch', async (url) => {
+      if (String(url).includes('/conversations/conv-a/items?')) return Response.json({ items });
+      if (String(url).endsWith('/conversations/conv-a')) return Response.json({ id: 'conv-a', title: 'Alpha task' });
+      if (!String(url).includes('/responses/tail?')) throw new Error(`Unexpected fetch: ${url}`);
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
+    });
+    try {
+      await openTask(userEvent.setup());
+      expect(await screen.findByText('Partial report')).toBeInTheDocument();
+      expect(await screen.findByText('Worked for 2m 37s')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('releases a pending question when the reattached stream dies', async () => {
     const user = userEvent.setup();
     // The server says a producer is still running for this conversation, so
@@ -699,6 +780,55 @@ describe('a superseded stream\'s late abort', () => {
   });
 });
 
+describe('finished tasks on Home', () => {
+  const goHome = (user) => user.click(screen.getByRole('button', { name: /new task/i }));
+
+  it.each(['Home', 'chat'])('marks a new answer seen only in chat (viewing %s)', async (view) => {
+    const user = userEvent.setup();
+    await openTask(user);
+    const { opts } = await startFromHome(user, 'Budget', 'budget');
+    if (view === 'Home') await goHome(user);
+    await emit({ type: 'response.completed', response: { id: 'resp' } });
+    await act(async () => { opts.onDone('budget'); });
+    if (view === 'chat') {
+      await goHome(user);
+      expect(screen.queryByTestId('home-finished-task')).toBeNull();
+    } else {
+      expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Budget answer');
+    }
+  });
+
+  it('keeps the answer unread behind Settings', async () => {
+    const user = userEvent.setup();
+    await openTask(user);
+    const { opts } = await startFromHome(user, 'Plan', 'plan');
+    await user.click(screen.getByRole('button', { name: /^(Open )?Settings$/ }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    const seen = () => JSON.parse(localStorage.getItem(FINISHED_SEEN_KEY)).seen.plan;
+    const before = seen();
+    expect(before).toBeTruthy();
+    await act(async () => { opts.onDone('plan'); });
+    expect(seen()).toBe(before);
+  });
+
+  it.each(['first read', 'retry'])('lists an answer recovered after leaving (%s)', async (phase) => {
+    const user = userEvent.setup();
+    spies.fetchSessionResult.mockResolvedValueOnce({ status: 'ok', task: { id: 'conv-a', messages: [] } });
+    await send(user, await openTask(user), 'Budget');
+    const { opts } = await waitForStream();
+    const question = { role: 'user', id: 'q', content: 'Budget' };
+    if (phase === 'retry') spies.fetchSession.mockResolvedValueOnce({ messages: [question] });
+    let resolveRead;
+    spies.fetchSession.mockImplementationOnce(() => new Promise((resolve) => { resolveRead = resolve; }));
+    await act(async () => { opts.onError('Connection lost', { code: 'stream_error', user_message_id: 'q' }); });
+    await goHome(user);
+    if (phase === 'retry') await act(async () => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(resolveRead).toBeDefined());
+    await act(async () => { resolveRead({ messages: [question, { role: 'assistant', content: 'Recovered', _turnComplete: true }] }); });
+    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Recovered');
+  });
+});
+
 describe('interrupted stream recovery', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -762,7 +892,7 @@ describe('interrupted stream recovery', () => {
   });
 
   it('stops retrying history when a failed read returns after unmount', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user);
     spies.fetchSession.mockResolvedValue({ messages: [{ id: 'user-current', role: 'user', content: 'do something' }] });
     await send(user, composer, 'do something');
@@ -781,7 +911,7 @@ describe('interrupted stream recovery', () => {
     spies.fetchSession.mockClear();
     resolveHistory(null);
     // Give the 50 ms retry time to issue its request.
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    await settle(250);
     expect(spies.fetchSession.mock.calls.filter(([cid]) => cid === 'conv-a')).toEqual([]);
   });
 
@@ -816,7 +946,7 @@ describe('interrupted stream recovery', () => {
   });
 
   it('stops trying to reach a dropped turn once the app unmounts', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user);
     spies.fetchSession.mockResolvedValue({ messages: [{ id: 'user-current', role: 'user', content: 'do something' }] });
     await send(user, composer, 'do something');
@@ -832,7 +962,7 @@ describe('interrupted stream recovery', () => {
     cleanup();
     spies.fetchSession.mockClear();
     spies.fetchInFlightStatus.mockClear();
-    await new Promise((r) => { setTimeout(r, 1200); });
+    await settle(1200);
     // Only this conversation's: under a shuffled order, another test's
     // leftover work can still land here.
     const forThisTurn = (fn) => fn.mock.calls.filter(([cid]) => cid === 'conv-a');
@@ -973,7 +1103,7 @@ describe('interrupted stream recovery', () => {
     });
 
     it('Stop during recovery waits for it, keeps the failed partial, and still cancels', async () => {
-      const user = userEvent.setup();
+      const user = fakeClock();
       const { release } = await failWithReloadHeld(user, {
         type: 'response.failed', code: 'provider_error',
         assistant_message_id: 'assistant-partial', user_message_id: 'user-current',
@@ -981,7 +1111,7 @@ describe('interrupted stream recovery', () => {
       spies.cancelResponse.mockClear();
 
       await user.click(screen.getByRole('button', { name: 'Stop generation' }));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(spies.cancelResponse).not.toHaveBeenCalled();
 
       // Later reads return a real page that ends at the question: a reload by
@@ -992,7 +1122,7 @@ describe('interrupted stream recovery', () => {
       await release(null);
 
       await waitFor(() => expect(spies.cancelResponse).toHaveBeenCalledWith('conv-a'));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       const answer = screen.getByText('Partial answer kept').closest('.answer-turn');
       expect(screen.getByText('The provider rejected the request.')).toBeInTheDocument();
       const originalAlert = window.alert;
@@ -1045,7 +1175,7 @@ describe('interrupted stream recovery', () => {
       }
 
       it('holds sends until both recoveries settle, and only one writes the failed turn', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads, tail, composer } = await failTwice(user);
         await act(async () => { tail.opts.onError('The provider rejected the request.', failure); });
         await waitFor(() => expect(reloads).toHaveLength(2));
@@ -1055,7 +1185,7 @@ describe('interrupted stream recovery', () => {
 
         // The replay's recovery lands first; the turn's own is still out.
         await act(async () => { reloads[1](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(sentTexts()).toEqual(['do something']);
 
         await act(async () => { reloads[0](pendingPage); });
@@ -1082,25 +1212,25 @@ describe('interrupted stream recovery', () => {
       });
 
       it('leaves a turn the reattached stream completed alone when the older recovery lands', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads, tail } = await failTwice(user);
         await emitOn(tail, { type: 'response.completed', assistant_message_id: 'assistant-done' });
         await act(async () => { tail.opts.onDone(); });
         trackTurnFailed.mockClear();
 
         await act(async () => { reloads[0](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
 
         expect(screen.queryByText('The provider rejected the request.')).toBeNull();
         expect(trackTurnFailed).not.toHaveBeenCalled();
       });
 
       it('leaves the reattached stream\'s live row alone when the older recovery lands', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads } = await failTwice(user);
 
         await act(async () => { reloads[0](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
 
         // The tail still owns the turn: no failed partial or error card from
         // the older recovery, and it is still streaming.
@@ -1110,7 +1240,7 @@ describe('interrupted stream recovery', () => {
     });
 
     it('a connect form submitted meanwhile starts its stream only after recovery', async () => {
-      const user = userEvent.setup();
+      const user = fakeClock();
       const { release } = await failWithReloadHeld(user, {
         type: 'response.failed', code: 'provider_error',
         assistant_message_id: 'assistant-partial', user_message_id: 'user-current',
@@ -1121,7 +1251,7 @@ describe('interrupted stream recovery', () => {
       const vaultStarted = () => streams.some((x) => x.kind === 'datavault');
       try {
         await user.click(await screen.findByRole('button', { name: /^submit$/i }));
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(vaultStarted()).toBe(false);
         // The form stays busy while held, so a second click submits nothing more.
         const busyButton = screen.getByRole('button', { name: 'Working…' });
@@ -1131,7 +1261,7 @@ describe('interrupted stream recovery', () => {
         await release(null);
 
         await waitFor(() => expect(vaultStarted()).toBe(true));
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(streams.filter((x) => x.kind === 'datavault')).toHaveLength(1);
         const answer = screen.getByText('Partial answer kept').closest('.answer-turn');
         expect(within(answer).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
@@ -1674,7 +1804,7 @@ describe('the checklist\'s own-work row', () => {
 
 describe('a second Enter while a send from Home is still preparing', () => {
   it('starts one conversation, not two', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     await openTask(user);
     await user.click(screen.getByRole('button', { name: /new task/i }));
     const homeComposer = await waitFor(() => {
@@ -1698,7 +1828,7 @@ describe('a second Enter while a send from Home is still preparing', () => {
 
       await act(async () => { releaseUpload(); await Promise.resolve(); });
       await waitFor(() => expect(streams.some((x) => x.kind === 'new')).toBe(true));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(streams.filter((x) => x.kind === 'new')).toHaveLength(1);
     } finally {
       uploadAttachments.mockClear();
@@ -2007,7 +2137,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
   });
 
   it('reopening a task still uploading doesn\'t attach a second stream after another task took the slot', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user); // Alpha (conv-a)
     let releaseUpload;
     uploadAttachments.mockImplementationOnce(
@@ -2028,7 +2158,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
     spies.fetchInFlightStatus.mockImplementation(async () => ({ in_flight: true }));
     try {
       await openByTitle(user, 'Alpha task');
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(streams.some((h) => h.kind === 'tail')).toBe(false);
     } finally {
       spies.fetchInFlightStatus.mockImplementation(async () => ({ in_flight: false }));
@@ -2039,7 +2169,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
     expect(spies.streamMessage.mock.calls[1][0]).toBe('conv-a');
   });
 
-  it('queues a second send into the same task instead of starting a second stream there', async () => {
+  it('takes a second Enter into the same task as the same send, not a second message (ENG-5258)', async () => {
     const user = userEvent.setup();
     const composer = await openTask(user); // Alpha (conv-a)
     let releaseUpload;
@@ -2050,22 +2180,26 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
     await send(user, composer, 'with a file');
     await waitFor(() => expect(uploadAttachments).toHaveBeenCalledTimes(1));
 
-    // Same conversation, mid-setup: anton-core runs one turn per
-    // conversation, so this waits for that turn.
-    await send(user, composer, 'right after');
-    expect(await screen.findByLabelText('Remove from queue')).toBeInTheDocument();
+    // The composer still holds the text while the send is parked on its
+    // upload, so Enter again is the same message asked for twice: it neither
+    // queues a copy nor starts a second stream on this conversation.
+    expect(composer).toHaveValue('with a file');
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.queryByLabelText('Remove from queue')).toBeNull();
     expect(spies.streamMessage).not.toHaveBeenCalled();
 
     await act(async () => { releaseUpload(); await Promise.resolve(); });
     await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
     expect(spies.streamMessage.mock.calls[0][1]).toBe('with a file');
-    // Its turn ends: the queued one goes out after it. (The composer still
-    // held the first text while it uploaded, so the second carries it too.)
+    await waitFor(() => expect(composer).toHaveValue(''));
+
+    // Its turn ends with nothing queued behind it.
     const first = streams[streams.length - 1];
     await act(async () => { first.opts.onDone('conv-a'); await Promise.resolve(); });
-    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(2));
-    expect(spies.streamMessage.mock.calls[1][0]).toBe('conv-a');
-    expect(spies.streamMessage.mock.calls[1][1]).toContain('right after');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(spies.streamMessage).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -2142,6 +2276,366 @@ describe('the scheduled-task poll', () => {
     // The failed tick retries at the one-minute floor instead of stopping.
     await act(async () => { await vi.advanceTimersByTimeAsync(60 * 1000); });
     expect(fetchSchedules.mock.calls.length).toBe(afterBoot + 2);
+  });
+});
+
+/** Real streams over a fake /responses: each request's body is kept, and each turn ends when the test says. */
+function serveTurns() {
+  const enc = new TextEncoder();
+  const bodies = [];
+  const finish = [];
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    if (!String(url).endsWith('/responses')) throw new Error(`Unexpected fetch: ${url}`);
+    bodies.push(JSON.parse(init.body));
+    return { ok: true, status: 200, body: new ReadableStream({
+      start(controller) {
+        finish.push(() => {
+          controller.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'response.completed' })}\n\n`));
+          controller.close();
+        });
+      },
+    }) };
+  }));
+  return { bodies, finish: async (i) => { await act(async () => { finish[i](); await Promise.resolve(); }); } };
+}
+
+describe('"Write it as a doc" on a message that waits its turn', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('goes with that message when it drains, not with the turn that starts first', async () => {
+    // Found in review: the choice was one global flag taken by whichever
+    // stream started next, so a doc request queued in one conversation went
+    // out with another conversation's message.
+    const user = userEvent.setup();
+    const composer = await openTask(user); // Alpha
+    spies.useActualStreams = true;
+    const turns = serveTurns();
+    // A send into the running task is offered to its turn first; the server
+    // keeps this one for a turn of its own, so it queues.
+    const served = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => (String(url).endsWith('/responses/addon')
+      ? new Response(JSON.stringify({ status: 'queued', reason: 'next_task' }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      })
+      : served(url, init))));
+    await send(user, composer, 'alpha turn');
+    await waitFor(() => expect(turns.bodies).toHaveLength(1));
+
+    // Alpha asks for a doc while its own turn runs: it queues.
+    await user.click(screen.getByRole('button', { name: 'Add context' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Write it as a doc' }));
+    await send(user, composer, 'alpha as a doc');
+    expect(await screen.findByLabelText('Remove from queue')).toBeInTheDocument();
+    // Beta, idle, starts its plain message at once, before Alpha's drains.
+    await openByTitle(user, 'Beta task');
+    await send(user, composer, 'beta plain');
+    await waitFor(() => expect(turns.bodies).toHaveLength(2));
+    expect(turns.bodies[1]).toMatchObject({ conversation: 'conv-b', input: 'beta plain' });
+    expect(turns.bodies[1]).not.toHaveProperty('output');
+
+    await turns.finish(0);
+    await waitFor(() => expect(turns.bodies).toHaveLength(3));
+    expect(turns.bodies[2]).toMatchObject({ conversation: 'conv-a', input: 'alpha as a doc', output: 'doc' });
+    expect(turns.bodies[0]).not.toHaveProperty('output');
+  });
+});
+
+describe('the doc a message was sent beside', () => {
+  const DOC = 'a'.repeat(32);
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Alpha's turn runs over real streams and makes a doc, which docks beside the chat. */
+  async function docBesideARunningTurn(user) {
+    const composer = await openTask(user);
+    spies.useActualStreams = true;
+    spies.conversationDocs = null;
+    const turns = serveTurns();
+    await send(user, composer, 'write it up as a doc');
+    await waitFor(() => expect(turns.bodies).toHaveLength(1));
+    await waitFor(() => expect(spies.conversationDocs).not.toBeNull());
+    act(() => spies.conversationDocs.onEvent({ type: 'doc.created', artifactId: DOC, title: 'Plan', card: { projectId: 'p1' } }));
+    await screen.findByRole('button', { name: 'Pick a passage' });
+    return { composer, turns };
+  }
+  const pick = async (user, quote) => {
+    spies.picked = { blockIds: ['b_1'], quote };
+    await user.click(screen.getByRole('button', { name: 'Pick a passage' }));
+  };
+  const about = (quote) => ({ doc_context: { artifactId: DOC, tab: 't_1', selection: { blockIds: ['b_1'], quote } } });
+
+  it('goes out with the passage each waiting message was sent about', async () => {
+    // Found in review: a queued message took the doc view as it was when the
+    // queue drained, so two sent about two passages both went with the last.
+    const user = userEvent.setup();
+    const { composer, turns } = await docBesideARunningTurn(user);
+    await pick(user, 'Acme leads');
+    await send(user, composer, 'about Acme');
+    await pick(user, 'Beta trails');
+    await send(user, composer, 'about Beta');
+
+    await turns.finish(0);
+    await waitFor(() => expect(turns.bodies).toHaveLength(2));
+    expect(turns.bodies[1]).toMatchObject({ input: 'about Acme', ...about('Acme leads') });
+    await turns.finish(1);
+    await waitFor(() => expect(turns.bodies).toHaveLength(3));
+    expect(turns.bodies[2]).toMatchObject({ input: 'about Beta', ...about('Beta trails') });
+  });
+
+  it('keeps the doc it was sent beside after the person moves to another chat', async () => {
+    // Found in review: moving to another chat closed the doc's view there, so
+    // the message waiting in the first chat went out with no doc at all.
+    const user = userEvent.setup();
+    const { composer, turns } = await docBesideARunningTurn(user);
+    await pick(user, 'Acme leads');
+    await send(user, composer, 'about Acme');
+    await openByTitle(user, 'Beta task');
+
+    await turns.finish(0);
+    await waitFor(() => expect(turns.bodies).toHaveLength(2));
+    expect(turns.bodies[1]).toMatchObject({ conversation: 'conv-a', input: 'about Acme', ...about('Acme leads') });
+  });
+});
+
+describe('"Edit with agent" from the doc beside the chat', () => {
+  // Before, not after: an upload an earlier test started can land late.
+  beforeEach(() => {
+    uploadAttachments.mockReset();
+    uploadAttachments.mockResolvedValue([]);
+  });
+
+  it('leaves the files staged in the composer for the next message', async () => {
+    // Found in review: the request went out as if typed in the composer, so it
+    // took the composer's staged files with it and cleared them.
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'write it up as a doc');
+    const turn = await waitForStream();
+    // The agent makes a doc mid-turn: it opens beside the chat.
+    act(() => spies.conversationDocs.onEvent({ type: 'doc.created', artifactId: 'a'.repeat(32), title: 'Plan', card: { projectId: 'p1' } }));
+    await act(async () => { turn.opts.onDone('conv-a'); await Promise.resolve(); });
+
+    await attach(user, 'notes.txt');
+    await user.click(screen.getByRole('button', { name: 'Edit with agent' }));
+
+    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(2));
+    expect(spies.streamMessage.mock.calls[1][1]).toBe('> Acme leads\n\nMake it shorter');
+    expect(spies.streamMessage.mock.calls[1][2].attachmentIds).toEqual([]);
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expect(screen.getByText('notes.txt')).toBeInTheDocument();
+  });
+});
+
+describe('"Edit with agent" on a doc opened from the library', () => {
+  const plan = {
+    id: 'b'.repeat(32), title: 'Hiring plan', format: 'doc', type: 'document', mtime: 1, projectName: 'general',
+    path: '/tmp/general/.anton/artifacts/hiring-plan/doc.cdoc.json', primary: 'doc.cdoc.json',
+  };
+  const docRequest = {
+    artifactId: plan.id, projectId: 'local', tab: 't_1', selection: { blockIds: ['b_1'], quote: 'Acme leads' }, request: 'Make it shorter',
+  };
+  // Before, not after: an upload an earlier test started can land late.
+  beforeEach(() => {
+    uploadAttachments.mockReset();
+    uploadAttachments.mockResolvedValue([]);
+  });
+  afterEach(() => {
+    spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]);
+    spies.docChat = null;
+  });
+
+  async function askFromTheLibrary(user) {
+    await user.click(artifactsNav());
+    await user.click(await screen.findByRole('button', { name: /Hiring plan/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit with agent' }));
+  }
+
+  // The request goes in the background: the doc stays open over the library
+  // and no chat shows (its ask bar follows the chat instead).
+  function expectDocStillOpen() {
+    expect(screen.getByRole('button', { name: 'Edit with agent' })).toBeInTheDocument();
+    expect(document.querySelector('textarea')).toBeNull();
+  }
+
+  it('asks in the doc\'s own chat in the background, which keeps its history, and leaves the composer\'s files staged', async () => {
+    // Found in review: the library sent the request through the new-chat
+    // path under the doc's chat's id, so it built an empty task over that
+    // chat (its history gone from view, a second row with its key, a new
+    // session streamed) and took the composer's staged files with it.
+    spies.fetchArtifactsStrict.mockResolvedValue([{ ...plan, originConversationId: 'conv-a' }]);
+    spies.fetchSessionResult.mockImplementation(async (id) => (id === 'conv-a'
+      ? { status: 'ok', task: {
+        id: 'conv-a', title: 'Alpha task', status: 'idle', projectName: 'general', messagesStatus: 'loaded',
+        messages: [{ role: 'user', content: 'Draft the hiring plan' }, { role: 'assistant', content: 'The plan is in a doc.' }],
+      } }
+      : { status: 'unavailable', code: 0 }));
+    const user = userEvent.setup();
+    await openTask(user);
+    expect(await screen.findByText('The plan is in a doc.')).toBeInTheDocument();
+    await attach(user, 'notes.txt');
+    await askFromTheLibrary(user);
+
+    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
+    const [conversation, text, opts] = spies.streamMessage.mock.calls[0];
+    expect(conversation).toBe('conv-a');
+    expect(text).toBe('> Acme leads\n\nMake it shorter');
+    expect(opts).toMatchObject({ attachmentIds: [], docContext: docRequest });
+    expect(streams.filter((h) => h.kind === 'new')).toHaveLength(0);
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expectDocStillOpen();
+    // That chat, opened later: its history and the file still staged, and no
+    // doc docked beside it, since the preview kept it.
+    await openByTitle(user, 'Alpha task');
+    expect(await screen.findByText('The plan is in a doc.')).toBeInTheDocument();
+    expect(screen.getByText('Draft the hiring plan')).toBeInTheDocument();
+    expect(screen.getByText('notes.txt')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick a passage' })).toBeNull();
+  });
+
+  it('starts a new chat in the background when the doc has no chat to go back to', async () => {
+    spies.fetchArtifactsStrict.mockResolvedValue([plan]);
+    const user = userEvent.setup();
+    // Home, past the boot choreography (see the new-session tests above).
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
+    await attach(user, 'notes.txt');
+    await askFromTheLibrary(user);
+
+    const started = await waitFor(() => {
+      const handle = streams.find((h) => h.kind === 'new');
+      if (!handle) throw new Error('no new session yet');
+      return handle;
+    });
+    expect(started.opts).toMatchObject({ conversationId: 'conv-new', attachmentIds: [], docContext: docRequest });
+    expect(spies.streamMessage).not.toHaveBeenCalled();
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expectDocStillOpen();
+  });
+
+  it('sends a second ask to the chat the first one started, when the doc has no chat of its own', async () => {
+    // Found in review: every ask from the open preview started a chat of its
+    // own, so two agents wrote the doc at once.
+    spies.fetchArtifactsStrict.mockResolvedValue([plan]);
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
+    await askFromTheLibrary(user);
+    const started = await waitFor(() => {
+      const handle = streams.find((h) => h.kind === 'new');
+      if (!handle) throw new Error('no new session yet');
+      return handle;
+    });
+    await act(async () => { started.opts.onDone('conv-new'); await Promise.resolve(); });
+
+    await user.click(screen.getByRole('button', { name: 'Edit with agent' }));
+    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
+    expect(spies.streamMessage.mock.calls[0].slice(0, 2)).toEqual(['conv-new', '> Acme leads\n\nMake it shorter']);
+    expect(streams.filter((h) => h.kind === 'new')).toHaveLength(1);
+    expectDocStillOpen();
+  });
+
+  it('starts nothing and keeps the doc open when no provider is set up', async () => {
+    // In the background no chat opens to show the provider card: the send
+    // answers that nothing started, and the preview's bar says so.
+    spies.fetchArtifactsStrict.mockResolvedValue([plan]);
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
+    spies.fetchHealth.mockImplementation(async () => ({ status: 'ok', config_ready: false }));
+    await askFromTheLibrary(user);
+
+    await waitFor(() => expect(spies.fetchHealth).toHaveBeenCalled());
+    expect(streams.filter((h) => h.kind === 'new')).toHaveLength(0);
+    expect(screen.queryByText('Connect a provider to start chatting')).toBeNull();
+    expectDocStillOpen();
+  });
+
+  it('lets the doc\'s chat read its history again when no turn starts', async () => {
+    // Found in review: the chat was marked as holding a turn in flight before
+    // the send, and a send the provider check stopped never cleared it, so the
+    // chat kept its local copy instead of the server's for the rest of the session.
+    spies.fetchArtifactsStrict.mockResolvedValue([{ ...plan, originConversationId: 'conv-a' }]);
+    spies.fetchSessionResult.mockImplementation(async (id) => (id === 'conv-a'
+      ? { status: 'ok', task: {
+        id: 'conv-a', title: 'Alpha task', status: 'idle', projectName: 'general', messagesStatus: 'loaded',
+        messages: [{ role: 'user', content: 'Draft the hiring plan' }, { role: 'assistant', content: 'The plan is in a doc.' }],
+      } }
+      : { status: 'unavailable', code: 0 }));
+    const user = userEvent.setup();
+    await openTask(user);
+    spies.fetchHealth.mockImplementation(async () => ({ status: 'ok', config_ready: false }));
+    await askFromTheLibrary(user);
+
+    expectDocStillOpen();
+    // The provider card lands in that chat, opened by hand: the send is over.
+    await openByTitle(user, 'Alpha task');
+    expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
+    expect(spies.streamMessage).not.toHaveBeenCalled();
+    await waitFor(() => expect(isOptimisticConversation('conv-a')).toBe(false));
+  });
+
+  it('lets the doc\'s chat read its history again when its queued request is taken out', async () => {
+    // Found in review: queued behind a running turn, the request kept the
+    // chat marked as holding a turn in flight; taken out of the queue, no turn
+    // came to clear it.
+    spies.fetchArtifactsStrict.mockResolvedValue([{ ...plan, originConversationId: 'conv-a' }]);
+    spies.fetchSessionResult.mockImplementation(async (id) => (id === 'conv-a'
+      ? { status: 'ok', task: {
+        id: 'conv-a', title: 'Alpha task', status: 'idle', projectName: 'general', messagesStatus: 'loaded',
+        messages: [{ role: 'user', content: 'Draft the hiring plan' }, { role: 'assistant', content: 'The plan is in a doc.' }],
+      } }
+      : { status: 'unavailable', code: 0 }));
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    spies.useActualStreams = true;
+    const turns = serveTurns();
+    // The doc's own chat runs a turn; the server keeps the library request
+    // for a turn of its own, so it queues behind that one.
+    const served = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => (String(url).endsWith('/responses/addon')
+      ? new Response(JSON.stringify({ status: 'queued', reason: 'next_task' }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      })
+      : served(url, init))));
+    await send(user, composer, 'alpha turn');
+    await waitFor(() => expect(turns.bodies).toHaveLength(1));
+    await turns.finish(0);
+    await send(user, composer, 'alpha second turn');
+    await waitFor(() => expect(turns.bodies).toHaveLength(2));
+
+    await askFromTheLibrary(user);
+    await waitFor(() => expect(isOptimisticConversation('conv-a')).toBe(true));
+    // Sent in the background: the queue is in that chat, opened by hand.
+    await openByTitle(user, 'Alpha task');
+    await user.click(await screen.findByLabelText('Remove from queue'));
+    // The chat's own turn still runs; once it ends, nothing holds the mark.
+    await turns.finish(1);
+    await waitFor(() => expect(isOptimisticConversation('conv-a')).toBe(false));
+    expect(turns.bodies).toHaveLength(2);
+  });
+});
+
+describe('a comment addressed from the library while another viewer resolves its chat', () => {
+  afterEach(() => { spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]); });
+
+  it('still resumes the chat the artifact came from, never a new one under its id', async () => {
+    // Found in review: a resolution for another artifact replaced the one
+    // held for this repair, and the repair's chat id went to the new-chat
+    // path, which built an empty task over that chat.
+    const card = (id, title, chat) => ({ id, title, type: 'html', mtime: 1, projectName: 'general', path: `/tmp/general/.anton/artifacts/${id}/index.html`, originConversationId: chat });
+    spies.fetchArtifactsStrict.mockResolvedValue([card('alpha-page', 'Alpha page', 'conv-a')]);
+    spies.otherArtifact = card('beta-page', 'Beta page', 'conv-b');
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(artifactsNav());
+    await user.click(await screen.findByRole('button', { name: /Alpha page/ }));
+    await user.click(await screen.findByRole('button', { name: 'Address the comment' }));
+
+    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
+    expect(spies.streamMessage.mock.calls[0].slice(0, 2)).toEqual(['conv-a', 'Address the comment']);
+    expect(streams.filter((h) => h.kind === 'new')).toHaveLength(0);
   });
 });
 
@@ -2267,6 +2761,20 @@ describe('attachment send that would strand at "Queued"', () => {
     await waitFor(() => expect(screen.queryByText('shot.png')).toBeNull());
   });
 
+  it('keeps the previous answer off Home if an upload fails before sending', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    let fail;
+    uploadAttachments.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    await attach(user);
+    await send(user, composer, 'Read this');
+    await waitFor(() => expect(fail).toBeDefined());
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await act(async () => { fail(new Error('Upload failed')); });
+    await screen.findByText(/upload failed/i);
+    expect(screen.queryByTestId('home-finished-task')).toBeNull();
+  });
+
   it('surfaces a toast when the attachment upload fails, instead of failing silently', async () => {
     const user = userEvent.setup();
     const composer = await openTask(user); // conv-a, project general
@@ -2283,6 +2791,34 @@ describe('attachment send that would strand at "Queued"', () => {
     // Text and the staged file are kept for a retry, not silently dropped.
     expect(composer.value).toBe('here it is');
     expect(screen.getByText('shot.png')).toBeInTheDocument();
+  });
+
+  it('keeps a file of an unsupported type off the composer and says why, staging the rest', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    const input = document.querySelector('input[type="file"]');
+
+    await user.upload(input, [new File(['a'], 'main.ts'), new File(['b'], 'setup.exe')]);
+
+    expect(await screen.findByText('Files not uploaded: setup.exe. Archives, executables and SVG images aren’t supported.')).toBeInTheDocument();
+    expect(screen.getByText('main.ts')).toBeInTheDocument();
+    expect(screen.queryByText('setup.exe')).toBeNull();
+
+    await send(user, composer, 'review this');
+    await waitFor(() => expect(uploadAttachments).toHaveBeenCalledTimes(1));
+    expect(uploadAttachments.mock.calls[0][0].map((f) => f.name)).toEqual(['main.ts']);
+  });
+
+  it("shows the server's sentence when it refuses a file's type", async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    uploadAttachments.mockRejectedValueOnce(Object.assign(new Error('data.dat is not a supported file type.'), { status: 415 }));
+
+    await attach(user, 'data.dat');
+    await send(user, composer, 'here it is');
+
+    expect(await screen.findByText('data.dat is not a supported file type.')).toBeInTheDocument();
+    expect(spies.streamMessage).not.toHaveBeenCalled();
   });
 
   it('surfaces the failure instead of sending against a phantom project when the bootstrap fails', async () => {
@@ -2406,7 +2942,7 @@ describe('a background refresh must not blank the open transcript (ENG-2246)', (
   /** Opens the sidebar row's kebab menu. The kebab carries pointer-events:none
    *  until the row is hovered, which userEvent's pointer model refuses to
    *  traverse — hence fireEvent for the hover. */
-  async function openRowMenu(user) {
+  async function openRowMenu() {
     // Scoped to the sidebar: the chat header carries the same accessible name.
     const sidebar = within(document.querySelector('aside'));
     const row = sidebar.getByRole('button', { name: 'Alpha task' });
@@ -2742,7 +3278,7 @@ describe('a Stop on one conversation', () => {
     classifyFirstResponse.mockClear();
     await act(async () => { alpha.opts.onDone(); await Promise.resolve(); });
     expect(classifyFirstResponse).toHaveBeenCalledWith(
-      expect.objectContaining({ isConfigError: false }),
+      expect.objectContaining({ completed: expect.any(Boolean) }),
     );
   });
 });
@@ -3740,4 +4276,100 @@ describe('"Run now" before the server has started the run', () => {
     );
     expect(streams.some((s) => s.kind === 'tail')).toBe(false);
   }, 15000);
+});
+
+/* An answer can quote the strings that mark a provider error, for example
+   advice to "configure ANTON_RENDER_CHECK_URL". A turn that finished is an
+   answer: it must show, and only a failed turn may become the connect card. */
+describe('a finished answer that quotes a provider-error string', () => {
+  const ANSWER = 'Ensure production deployments configure ANTON_RENDER_CHECK_URL or an equivalent service.';
+  const CARD = 'Connect a provider to start chatting';
+
+  it('shows the answer when a reply in an open chat finishes', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'how do I deploy it?');
+    const reply = await waitForStream();
+    expect(reply.kind).toBe('reply');
+    await emitOn(reply, { type: 'response.output_text.delta', delta: ANSWER });
+    classifyFirstResponse.mockClear();
+    await act(async () => { reply.opts.onDone(); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+    expect(classifyFirstResponse).toHaveBeenCalledWith(
+      expect.not.objectContaining({ isConfigError: true }),
+    );
+  });
+
+  it('shows the answer when a new task from Home finishes', async () => {
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    const composer = await waitFor(() => {
+      const ta = document.querySelector('textarea');
+      if (!ta) throw new Error('composer not mounted');
+      return ta;
+    });
+    await send(user, composer, 'how do I deploy it?');
+    const handle = await waitFor(() => {
+      const h = streams.find((x) => x.kind === 'new');
+      if (!h) throw new Error('new session not started');
+      return h;
+    });
+    await emitOn(handle, { type: 'response.output_text.delta', delta: ANSWER });
+    await act(async () => { handle.opts.onDone('conv-new'); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+  });
+
+  it('shows the answer when a reconnected turn finishes', async () => {
+    spies.fetchInFlightStatus.mockImplementation(async (cid) => ({ in_flight: cid === 'conv-a' }));
+    const user = userEvent.setup();
+    await openTask(user);
+    const tail = await waitForStream();
+    expect(tail.kind).toBe('tail');
+    await emitOn(tail, { type: 'response.output_text.delta', delta: ANSWER });
+    await act(async () => { tail.opts.onDone(); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+  });
+
+  it("saves the finished turn's steps, so a reload restores them", async () => {
+    localStorage.removeItem('anton:conv-turns:conv-a');
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'how do I deploy it?');
+    const reply = await waitForStream();
+    await emitOn(reply, {
+      type: 'response.in_progress',
+      thought_role: 'thought.tool_call.message',
+      tool_use_id: 't1',
+      tool_name: 'generate_artifact',
+      content: 'Deployment notes',
+      at_ms: 10,
+    });
+    await emitOn(reply, { type: 'response.output_text.delta', delta: ANSWER });
+    await emitOn(reply, { type: 'response.completed', assistant_message_id: 'msg-answer', at_ms: 20 });
+    await act(async () => { reply.opts.onDone(); await Promise.resolve(); });
+
+    await screen.findByText(ANSWER);
+    const saved = JSON.parse(localStorage.getItem('anton:conv-turns:conv-a') || '{}');
+    expect(saved['msg-answer']?.steps?.length).toBeGreaterThan(0);
+  });
+
+  it('still shows the connect card when a failed turn carries an auth error message', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'hello');
+    const reply = await waitForStream();
+    await act(async () => {
+      reply.opts.onError('Could not resolve authentication method', { type: 'response.failed' });
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText(CARD)).toBeInTheDocument();
+  });
 });

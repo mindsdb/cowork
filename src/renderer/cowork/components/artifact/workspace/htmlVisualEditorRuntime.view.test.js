@@ -82,7 +82,6 @@ describe('HTML visual editor runtime: opening on the preview view', () => {
     };
     document.body.innerHTML = DECK;
     slide = 0;
-    // eslint-disable-next-line no-new-func
     // A token per test: an earlier test's runtime can still have a report
     // timer pending, and it must not count here.
     token = `tok-${++runs}`;

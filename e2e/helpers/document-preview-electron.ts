@@ -1,6 +1,7 @@
 /*
  * Helpers for e2e/document-preview-electron.spec.ts: a loopback server that
- * records whether each request carried the token, the isolated Electron host
+ * records whether each request carried the token and the window proof, a
+ * stand-in for the server's preview listener, the isolated Electron host
  * (document-preview-electron-app.cjs), and frame mounting in its window.
  */
 import { _electron as electron, type ElectronApplication, type Frame, type Page } from '@playwright/test';
@@ -12,20 +13,24 @@ import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 
+import { WINDOW_PROOF_HEADER } from '../../src/shared/server-launch';
+
 /* A 1x1 PNG. */
 const PIXEL_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64',
 );
 
-/* One request the loopback server received: its path and whether it carried the token. */
-export interface RecordedRequest { path: string; authorized: boolean }
+/* One request the loopback server received: its path, whether it carried the
+   token, and whether it carried the window proof. */
+export interface RecordedRequest { path: string; authorized: boolean; proved: boolean }
 
 export interface TokenServer {
   port: number;
   /* The server's origin, http://127.0.0.1:<port>. */
   origin: string;
   token: string;
+  windowProof: string;
   requests: RecordedRequest[];
   close(): Promise<void>;
 }
@@ -43,11 +48,13 @@ export function requestingDocument(prefix: string): string {
  */
 export async function startTokenServer(): Promise<TokenServer> {
   const token = randomBytes(16).toString('hex');
+  const windowProof = randomBytes(32).toString('hex');
   const requests: RecordedRequest[] = [];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const authorized = req.headers.authorization === `Bearer ${token}`;
-    requests.push({ path: url.pathname, authorized });
+    const proved = req.headers['x-cowork-window-proof'] === windowProof;
+    requests.push({ path: url.pathname, authorized, proved });
     const file = path.posix.basename(url.pathname);
     if (file === 'image.png') {
       res.writeHead(authorized ? 200 : 401, { 'content-type': 'image/png' }).end(authorized ? PIXEL_PNG : undefined);
@@ -67,8 +74,91 @@ export async function startTokenServer(): Promise<TokenServer> {
     port,
     origin: `http://127.0.0.1:${port}`,
     token,
+    windowProof,
     requests,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+/* One request the fake preview listener received. */
+export interface ListenerRequest {
+  host: string;
+  path: string;
+  authorization: boolean;
+  proof: boolean;
+  secFetchSite: string | undefined;
+  secFetchDest: string | undefined;
+}
+
+export interface FakeListener {
+  port: number;
+  requests: ListenerRequest[];
+  close(): Promise<void>;
+}
+
+function listen(server: http.Server, port: number, host: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+}
+
+/*
+ * Stands in for the server's preview listener, on both loopback addresses
+ * because a *.localhost name can resolve to either. A .html path answers a page
+ * sandboxed by its own policy, a .json path answers JSON, and every other path
+ * answers a PNG. All of them allow any origin to read them.
+ */
+export async function startFakeListener(): Promise<FakeListener> {
+  const requests: ListenerRequest[] = [];
+  const handle: http.RequestListener = (req, res) => {
+    const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+    requests.push({
+      host: req.headers.host ?? '',
+      path: pathname,
+      authorization: 'authorization' in req.headers,
+      proof: WINDOW_PROOF_HEADER.toLowerCase() in req.headers,
+      secFetchSite: req.headers['sec-fetch-site'] as string | undefined,
+      secFetchDest: req.headers['sec-fetch-dest'] as string | undefined,
+    });
+    if (pathname.endsWith('.html')) {
+      res.writeHead(200, {
+        'content-type': 'text/html',
+        /* A fullstack app's page (`/_t/app…`) keeps its origin; any other page is sandboxed. */
+        ...(pathname.startsWith('/_t/app') ? {} : { 'content-security-policy': 'sandbox allow-scripts' }),
+        'access-control-allow-origin': '*',
+      }).end('<!doctype html><title>preview</title><p>preview</p>');
+    } else if (pathname.endsWith('.json')) {
+      res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }).end('{}');
+    } else {
+      res.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*' }).end(PIXEL_PNG);
+    }
+  };
+  const servers = [http.createServer(handle)];
+  await listen(servers[0], 0, '127.0.0.1');
+  const { port } = servers[0].address() as AddressInfo;
+  const ipv6 = http.createServer(handle);
+  try {
+    await listen(ipv6, port, '::1');
+    servers.push(ipv6);
+  } catch (error) {
+    /* Only a machine without IPv6 goes on with IPv4 alone. A port another
+       process holds on ::1 would take some of the requests. */
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== 'EADDRNOTAVAIL' && code !== 'EAFNOSUPPORT') throw error;
+  }
+  return {
+    port,
+    requests,
+    close: async () => {
+      await Promise.all(servers.map((server) => new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      })));
+    },
   };
 }
 
@@ -90,6 +180,10 @@ export interface HostRecord {
   /* The name each frame had when frame-created fired, or null when it couldn't be read. */
   framesCreated: (string | null)[];
   listenerCalls: ListenerCall[];
+  /* Whether the token listener runs the direct route gate. */
+  routeGate: boolean;
+  /* How often that gate reported its first refusal. */
+  proxyRefusals: number;
 }
 
 export interface PreviewHost {
@@ -110,6 +204,7 @@ export async function launchPreviewHost(server: TokenServer): Promise<PreviewHos
       PREVIEW_HOST_PROFILE: profile,
       PREVIEW_HOST_SERVER_PORT: String(server.port),
       PREVIEW_HOST_TOKEN: server.token,
+      PREVIEW_HOST_WINDOW_PROOF: server.windowProof,
     },
   });
   const page = await app.firstWindow();
@@ -154,6 +249,7 @@ export async function mountFrame(page: Page, init: FrameInit): Promise<Frame> {
 export interface TokenFrame {
   id: string;
   previewName?: boolean;
+  register?: boolean;
   sandbox: string;
   load: 'src' | 'srcdoc';
   base?: boolean;
@@ -168,6 +264,7 @@ function isTokenFrame(value: unknown): value is TokenFrame {
     && (entry.load === 'src' || entry.load === 'srcdoc')
     && typeof entry.token === 'boolean'
     && (entry.previewName === undefined || typeof entry.previewName === 'boolean')
+    && (entry.register === undefined || typeof entry.register === 'boolean')
     && (entry.base === undefined || typeof entry.base === 'boolean');
 }
 

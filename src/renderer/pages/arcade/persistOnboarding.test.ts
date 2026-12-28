@@ -107,4 +107,57 @@ describe('resolveFinalizeOutcome', () => {
   it('errors on a thrown failure regardless of install status', () => {
     expect(resolveFinalizeOutcome(THROWN, NOT_READY)).toEqual({ action: 'error', error: THROWN.error });
   });
+
+  describe('with main\'s diagnostics of the local server', () => {
+    const START_FAILED = {
+      running: false,
+      starting: false,
+      port: 26866,
+      lastError: 'The backend exited while starting up (code 3) after 0.4s. cowork-server: [data_store_newer] a newer app wrote this store',
+      lastErrorKind: 'data-store' as const,
+      portHolderPid: null,
+      lastExitCode: 3,
+      lastStartAt: 1_800_000_000_000,
+      recentLog: '',
+      lastStopIntentional: false,
+      dataStoreRefusal: 'data_store_newer' as const,
+      dataStorePath: '/home/user/.cowork/cowork.db',
+    };
+    const RUNNING = { ...START_FAILED, running: true, lastError: null, lastErrorKind: null, dataStoreRefusal: null, dataStorePath: null };
+
+    /* The save reached no server because the server did not start: show that
+       failure, which names its cause, in place of "could not save". */
+    it('hands the start failure up when the DB sync failed and the last start failed', () => {
+      expect(resolveFinalizeOutcome(DB_FAIL, READY, START_FAILED)).toEqual({ action: 'start-failed', diagnostics: START_FAILED });
+    });
+
+    it('hands it up for any kind of failed start, not only a data-store refusal', () => {
+      const timedOut = { ...START_FAILED, lastErrorKind: 'timeout' as const, lastError: 'The backend did not answer within 180s.', dataStoreRefusal: null, dataStorePath: null };
+
+      expect(resolveFinalizeOutcome(DB_FAIL, READY, timedOut)).toEqual({ action: 'start-failed', diagnostics: timedOut });
+    });
+
+    it('hands it up when the install status could not be read', () => {
+      expect(resolveFinalizeOutcome(DB_FAIL, null, START_FAILED)).toEqual({ action: 'start-failed', diagnostics: START_FAILED });
+    });
+
+    // A running server that refused the save is the save's own failure.
+    it('keeps the save error when a server runs', () => {
+      expect(resolveFinalizeOutcome(DB_FAIL, READY, RUNNING)).toEqual({ action: 'error', error: DB_FAIL.error });
+    });
+
+    it('keeps the save error while a start is under way', () => {
+      expect(resolveFinalizeOutcome(DB_FAIL, READY, { ...START_FAILED, starting: true })).toEqual({ action: 'error', error: DB_FAIL.error });
+    });
+
+    // The install is still the reason nothing answers: setup comes first.
+    it('still defers when the install is not ready', () => {
+      expect(resolveFinalizeOutcome(DB_FAIL, NOT_READY, START_FAILED)).toEqual({ action: 'defer' });
+    });
+
+    it('never turns a thrown failure, or a save that worked, into a start failure', () => {
+      expect(resolveFinalizeOutcome(THROWN, READY, START_FAILED)).toEqual({ action: 'error', error: THROWN.error });
+      expect(resolveFinalizeOutcome(OK, READY, START_FAILED)).toEqual({ action: 'success' });
+    });
+  });
 });

@@ -25,16 +25,31 @@ export const VIEW_KEY_CODES = Object.freeze({
   ' ': 32,
 });
 
+// The JSON of `value` safe inside an inline <script>: no `</script` or `<!--`
+// can end it, and no line separator can break the line.
+function scriptJson(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 // This runs first inside the opaque, sandboxed artifact frame. The channel
 // token stays in this closure and the script removes itself before artifact
 // scripts run, so artifact code cannot impersonate an editing gesture.
-export function createHtmlVisualEditorRuntime(token) {
+//
+// `scriptTexts`: text the page's own scripts write onto it, each found once in
+// the source ({ id, text }, htmlVisualEditorDocument's script candidates). An
+// element showing exactly one of them, and nothing else, is editable under
+// that id once the page has drawn it, as the page draws it again.
+export function createHtmlVisualEditorRuntime(token, scriptTexts = []) {
   const source = JSON.stringify(HTML_VISUAL_EDITOR_SOURCE);
   const parentSource = JSON.stringify(HTML_VISUAL_EDITOR_PARENT_SOURCE);
   const attribute = JSON.stringify(HTML_VISUAL_EDITOR_ATTRIBUTE);
   const channelToken = JSON.stringify(token);
   const limits = JSON.stringify(VIEW_LIMITS);
   const keyCodes = JSON.stringify(VIEW_KEY_CODES);
+  const texts = scriptJson((scriptTexts || []).map(({ id, text }) => [text, id]));
 
   return `(() => {
     const SOURCE = ${source};
@@ -43,6 +58,7 @@ export function createHtmlVisualEditorRuntime(token) {
     const TOKEN = ${channelToken};
     const LIMITS = ${limits};
     const KEY_CODES = ${keyCodes};
+    const SCRIPT_TEXTS = new Map(${texts});
     const sendToParent = window.parent.postMessage.bind(window.parent);
     document.currentScript?.remove();
 
@@ -56,6 +72,54 @@ export function createHtmlVisualEditorRuntime(token) {
     const editableFrom = (target) => {
       if (!(target instanceof Element)) return null;
       return target.closest('[' + ATTRIBUTE + ']');
+    };
+
+    // The editable text under the pointer, also under a layer the page put on
+    // top (a deck's click-to-advance layer over the slide).
+    const editableAt = (target, x, y) => {
+      const direct = editableFrom(target);
+      if (direct) return direct;
+      let stack = [];
+      try { stack = document.elementsFromPoint(x, y) || []; } catch { stack = []; }
+      for (let i = 0; i < stack.length && i < 50; i += 1) {
+        const found = editableFrom(stack[i]);
+        if (found) return found;
+      }
+      return null;
+    };
+
+    // Text the page's scripts drew (SCRIPT_TEXTS): the element that shows
+    // exactly one of those texts, and only inline content, takes its id.
+    const INLINE_TAGS = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'em', 'i', 'kbd',
+      'mark', 'q', 'rp', 'rt', 'ruby', 's', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'wbr',
+      'img', 'svg']);
+    const SKIP_SCRIPT_TEXT = 'script, style, template, noscript, svg, input, textarea, select, option';
+    const inlineOnly = (element) => {
+      for (const child of element.children) {
+        const tag = child.localName;
+        if (!INLINE_TAGS.has(tag)) return false;
+        if (tag !== 'svg' && tag !== 'img' && !inlineOnly(child)) return false;
+      }
+      return true;
+    };
+    const markScriptTexts = () => {
+      if (!SCRIPT_TEXTS.size || !document.body) return 0;
+      let marked = 0;
+      const all = document.body.getElementsByTagName('*');
+      for (let i = 0; i < all.length && i < 8000; i += 1) {
+        const element = all[i];
+        if (element.hasAttribute(ATTRIBUTE) || element === active) continue;
+        if (element.closest(SKIP_SCRIPT_TEXT) || element.parentElement?.closest('[' + ATTRIBUTE + ']')) continue;
+        if (element.getAttribute('aria-hidden') === 'true' || element.isContentEditable) continue;
+        const text = String(element.textContent || '').replace(/\\s+/g, ' ').trim();
+        const id = text && SCRIPT_TEXTS.get(text);
+        if (!id || !inlineOnly(element)) continue;
+        element.setAttribute(ATTRIBUTE, id);
+        element.setAttribute('data-cowork-editor-script', '');
+        if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '0');
+        marked += 1;
+      }
+      return marked;
     };
 
     // Controls the replay below can click by their label. tabindex is not a
@@ -412,6 +476,7 @@ export function createHtmlVisualEditorRuntime(token) {
     const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
     const EDITOR_ATTRIBUTES = new Set([
       'contenteditable', 'spellcheck', 'data-cowork-editor-selected', 'data-cowork-editor-mode', 'tabindex', ATTRIBUTE,
+      'data-cowork-editor-hover', 'data-cowork-editor-script',
     ]);
     const ID_RE = /^[A-Za-z][\\w.:-]{0,99}$/;
     let viewInputs = [];
@@ -556,15 +621,66 @@ export function createHtmlVisualEditorRuntime(token) {
     // artifact adds, a person's pointer goes to the editor and never on to
     // the page. Caret placement is the default action, so it still happens;
     // a link's or a form's is not, so neither navigates.
+    // Under a layer, the browser would put the caret in the layer: the
+    // editor puts it in the text, where the pointer is.
+    const caretAt = (element, x, y) => {
+      let range = null;
+      try {
+        if (document.caretRangeFromPoint) range = document.caretRangeFromPoint(x, y);
+        else if (document.caretPositionFromPoint) {
+          const position = document.caretPositionFromPoint(x, y);
+          if (position) {
+            range = document.createRange();
+            range.setStart(position.offsetNode, position.offset);
+          }
+        }
+      } catch { range = null; }
+      element.focus({ preventScroll: true });
+      if (!range || !element.contains(range.startContainer)) {
+        range = document.createRange();
+        range.selectNodeContents(element);
+        range.collapse(false);
+      }
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    };
+    let caretUnder = null;
     window.addEventListener('pointerdown', (event) => {
       if (!event.isTrusted || syncing || mode !== 'edit') return;
-      const next = editableFrom(event.target);
+      const next = editableAt(event.target, event.clientX, event.clientY);
       pointerFocus = true;
       setTimeout(() => { pointerFocus = false; }, 0);
       if (next) activate(next);
       else finish();
+      caretUnder = next && !next.contains(event.target) ? { element: next, x: event.clientX, y: event.clientY } : null;
       event.stopImmediatePropagation();
     }, true);
+    window.addEventListener('mousedown', (event) => {
+      if (!event.isTrusted || syncing || mode !== 'edit' || !caretUnder) return;
+      const { element, x, y } = caretUnder;
+      caretUnder = null;
+      // The layer's own default (focus, a selection in it) would take the caret back.
+      event.preventDefault();
+      caretAt(element, x, y);
+    }, true);
+    // The outline :hover gives editable text, also under a layer on top,
+    // where :hover never reaches.
+    let hovered = null;
+    const setHovered = (next) => {
+      if (next === hovered) return;
+      hovered?.removeAttribute('data-cowork-editor-hover');
+      hovered = next;
+      hovered?.setAttribute('data-cowork-editor-hover', '');
+    };
+    window.addEventListener('pointermove', (event) => {
+      try {
+        if (!event.isTrusted || syncing || mode !== 'edit') { setHovered(null); return; }
+        setHovered(editableAt(event.target, event.clientX, event.clientY));
+      } catch { /* never break the page */ }
+    }, { capture: true, passive: true });
+    document.documentElement.addEventListener('pointerleave', () => setHovered(null));
     ['mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'submit'].forEach((type) => {
       window.addEventListener(type, (event) => {
         if (!event.isTrusted || syncing || mode !== 'edit') return;
@@ -607,10 +723,27 @@ export function createHtmlVisualEditorRuntime(token) {
     }, true);
 
     const setup = () => {
-      const elements = document.querySelectorAll('[' + ATTRIBUTE + ']');
+      markScriptTexts();
       setMode(mode);
-      const readyDetail = () => ({ editableCount: elements.length });
+      const readyDetail = () => ({ editableCount: document.querySelectorAll('[' + ATTRIBUTE + ']').length });
       send('ready', readyDetail());
+
+      // The page draws again (a deck moving to the next slide): its new text
+      // is marked as it comes, and the count follows.
+      if (SCRIPT_TEXTS.size && typeof MutationObserver === 'function' && document.body) {
+        let markTimer = 0;
+        const observer = new MutationObserver((records) => {
+          if (!records.some((record) => !(active && (record.target === active || active.contains(record.target))))) return;
+          clearTimeout(markTimer);
+          markTimer = setTimeout(() => {
+            try { if (markScriptTexts()) send('ready', readyDetail()); } catch { /* never break the page */ }
+          }, 80);
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        window.addEventListener('load', () => {
+          try { if (markScriptTexts()) send('ready', readyDetail()); } catch { /* never break the page */ }
+        }, { once: true });
+      }
 
       document.addEventListener('focusin', (event) => {
         if (!event.isTrusted || pointerFocus || mode !== 'edit') return;

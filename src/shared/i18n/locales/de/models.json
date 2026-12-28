@@ -6,9 +6,19 @@
     "unavailable": "Nicht verfügbar",
     "addCredits": "Guthaben aufladen",
     "addCreditsTooltip": "Laden Sie Guthaben auf, um dieses Modell zu nutzen",
+    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+    "useBalance": "Guthaben nutzen",
+    "useBalanceTooltip": "Aktivieren Sie die Guthabennutzung unter Abrechnung, um dieses Modell zu API-Preisen zu nutzen",
+    "useBalanceFundsTooltip": "Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um dieses Modell zu API-Preisen zu nutzen",
+    "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+    "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+    "notInPlan": "Nicht in Ihrem Plan",
+    "pausedUntil": "Pausiert bis {time}",
+    "planLimit": "Plan-Limit erreicht",
     "upgrade": "Upgraden",
     "upgradeTooltip": "{tier, select, plus {Holen Sie Plus, um dieses Modell einzuschließen} pro {Upgraden Sie auf Pro, um dieses Modell einzuschließen} other {Upgraden Sie, um dieses Modell einzuschließen}}",
-    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plan}}"
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plan}}",
+    "includedIn": "{tier, select, plus {In Plus enthalten} pro {In Pro enthalten} other {In einem Plan enthalten}}"
   },
   "groups": {
     "openWeight": "Open-Weight",

@@ -93,7 +93,6 @@ describe('resolveRepairConversation', () => {
     const fetchConversation = vi.fn();
 
     for (const artifact of [artifactFrom(''), artifactFrom(undefined), null]) {
-      // eslint-disable-next-line no-await-in-loop
       const target = await resolveRepairConversation({ artifact, tasks: [], fetchConversation });
       expect(target).toEqual({ id: '', task: null });
     }

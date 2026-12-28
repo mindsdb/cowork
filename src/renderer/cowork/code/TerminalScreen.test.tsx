@@ -1,11 +1,12 @@
 import { act, render, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { TerminalPage } from './api';
 
 const xterm = vi.hoisted(() => ({ onData: null as ((data: string) => void) | null }));
 const api = vi.hoisted(() => ({
   terminal: vi.fn(async () => ({ status: 'running', items: [], first_seq: 0, next_seq: 0 })),
   startTerminal: vi.fn(),
-  terminalInput: vi.fn(async (_id: string, _terminalId: string, _data: string) => ({ process_id: 'p1', status: 'running', items: [], first_seq: 0, next_seq: 0 })),
+  terminalInput: vi.fn<(id: string, terminalId: string, data: string) => Promise<TerminalPage>>(async () => ({ process_id: 'p1', status: 'running', items: [], first_seq: 0, next_seq: 0 })),
   resizeTerminal: vi.fn(),
   openStream: vi.fn(() => vi.fn()),
 }));

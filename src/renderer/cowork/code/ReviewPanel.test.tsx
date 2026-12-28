@@ -162,6 +162,21 @@ describe('ReviewPanel', () => {
     expect(screen.getByRole('button', { name: 'Use latest project commands' })).toBeInTheDocument();
   });
 
+  it('dismisses the confirmation when a new review replaces the displayed version', async () => {
+    const onApply = vi.fn(async () => {});
+    const panel = (version: string) => <ReviewPanel open session={projectSession} git={null}
+      files={[{ folder_id: 'frontend', path: 'a.bin', status: 'M', review_version: version,
+        additions: 0, deletions: 0, patch: 'Binary file', binary: true }]}
+      busy={false} error="" onClose={vi.fn()} onBranch={vi.fn()} onCommit={vi.fn()} onApply={onApply} />;
+    const view = render(panel('before'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Deliver' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply locally' }));
+    expect(await screen.findByRole('button', { name: 'Apply changes' })).toBeInTheDocument();
+    view.rerender(panel('after'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Apply changes' })).toBeNull());
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
   it('acknowledges an applied diff and prevents an accidental duplicate handoff', async () => {
     const onApply = vi.fn(async () => {});
     render(
@@ -172,6 +187,7 @@ describe('ReviewPanel', () => {
         files={[{
           folder_id: 'frontend',
           folder_name: 'frontend',
+          review_version: 'reviewed',
           path: 'release.json',
           status: 'M',
           additions: 1,
@@ -193,8 +209,7 @@ describe('ReviewPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Applied' })).toBeDisabled());
-    expect(onApply).toHaveBeenCalledOnce();
-    expect(screen.getByText(/reviewed changes were applied/)).toBeInTheDocument();
+    expect(onApply).toHaveBeenCalledWith({ frontend: 'reviewed' });
   });
 
   it.each([

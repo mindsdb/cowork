@@ -182,7 +182,7 @@ function Case({ id, label, text, figureSources, steps = STEPS, showFigureSources
   return (
     // Anchored per case, so a screenshot run can crop to one state.
     <section id={`case-${id}`} style={{ marginBottom: 28 }}>
-      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--text-faint)', margin: '0 0 6px' }}>{label}</p>
+      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-4)', margin: '0 0 6px' }}>{label}</p>
       <div className="chat-transcript-col" style={{ width: 640, maxWidth: '100%' }}>
         <TextBlock
           text={text}
@@ -198,7 +198,7 @@ function Case({ id, label, text, figureSources, steps = STEPS, showFigureSources
         />
       </div>
       {opened && (
-        <p style={{ font: '12px/1.4 var(--font-mono, monospace)', color: 'var(--text-faint)', margin: '6px 0 0' }}>
+        <p style={{ font: '12px/1.4 var(--font-mono, monospace)', color: 'var(--ink-4)', margin: '6px 0 0' }}>
           {opened}
         </p>
       )}

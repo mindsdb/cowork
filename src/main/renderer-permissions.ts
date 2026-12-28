@@ -1,16 +1,17 @@
 import type { WebContents } from 'electron';
 import { isSelfReload } from './external-url';
 
-/** Scope notifications and voice input to the app, not its embedded pages. */
-export function registerRendererPermissions(renderer: WebContents): void {
+/** Scope notifications and voice input to the app, not its embedded pages.
+    `others` names the app's other windows of its own (the "Talk to your Mac"
+    widget), whose top frames may use the microphone too. */
+export function registerRendererPermissions(renderer: WebContents, others: () => Array<WebContents | null> = () => []): void {
   const isAppFrame = (requester: WebContents | null, details: {
     isMainFrame: boolean;
     requestingUrl?: string;
   }) => {
-    return requester === renderer
-      && !renderer.isDestroyed()
-      && details.isMainFrame
-      && isSelfReload(details.requestingUrl, renderer.getURL());
+    if (!requester || !details.isMainFrame) return false;
+    if (requester !== renderer && !others().includes(requester)) return false;
+    return !requester.isDestroyed() && isSelfReload(details.requestingUrl, requester.getURL());
   };
   renderer.session.setPermissionCheckHandler((requester, permission, _origin, details) => {
     if (permission === 'media' || permission === 'notifications') return isAppFrame(requester, details);

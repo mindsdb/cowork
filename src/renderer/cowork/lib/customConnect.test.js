@@ -13,6 +13,12 @@ import {
   toCustomConnectSpec,
   toCustomConnectionRows,
 } from './customConnect';
+import { toCloudSpec } from './cloudConnectorSpec';
+import githubForm from './__fixtures__/connectorSpecs/github.json';
+import linearForm from './__fixtures__/connectorSpecs/linear.json';
+import postgresForm from './__fixtures__/connectorSpecs/postgres.json';
+import slackForm from './__fixtures__/connectorSpecs/slack.json';
+import supabaseForm from './__fixtures__/connectorSpecs/supabase.json';
 
 const SPEC = {
   form_id: 'acme_crm-connector',
@@ -248,6 +254,65 @@ describe('the form a picked connector opens', () => {
   });
 });
 
+// The forms below are copies of cowork-server's connector specs
+// (cowork/services/connectors/specs/<id>.json, its `form`) at 7aefbd01.
+describe('a built-in connector on the hosted Connect page', () => {
+  const pick = (id, form, { orgMode = true, editingConnection = null, sharingOn = false } = {}) => connectSpecFor({
+    full: { id }, baseSpec: { ...form, engine: id, _connector_id: id }, label: id, orgMode, editingConnection, sharingOn,
+  });
+  const ids = (spec) => spec.methods.map((m) => m.id);
+
+  it.each([
+    ['linear', linearForm, ['browser_oauth_builtin', 'oauth']],
+    ['github', githubForm, ['browser_oauth_builtin', 'oauth']],
+    ['slack', slackForm, ['browser_oauth_builtin', 'mcp', 'oauth']],
+  ])('offers %s only its sign-in methods, never a token form the server refuses', (id, form, kept) => {
+    const spec = pick(id, form);
+
+    expect(ids(spec)).toEqual(kept);
+    expect(spec._cloud_datasource).toBeUndefined();
+  });
+
+  it('keeps every method on desktop', () => {
+    const base = { ...linearForm, engine: 'linear', _connector_id: 'linear' };
+
+    expect(connectSpecFor({ full: { id: 'linear' }, baseSpec: base, label: 'Linear', orgMode: false })).toBe(base);
+  });
+
+  const editing = {
+    datasourceId: 7, revision: 3, name: 'prod', hostMasked: 'db***om', port: 5432,
+    database: 'appdb', dbSchema: null, username: 'dbuser', tlsMode: 'system',
+  };
+
+  it.each([
+    ['postgres', 'new connection', postgresForm, null],
+    ['postgres', 'edit', postgresForm, editing],
+    ['supabase', 'new connection', supabaseForm, null],
+    ['supabase', 'edit', supabaseForm, editing],
+  ])('shapes the %s database form exactly as before (%s)', (id, _case, form, editingConnection) => {
+    const base = { ...form, engine: id, _connector_id: id };
+
+    const spec = pick(id, form, { editingConnection });
+
+    expect(spec).toEqual(toCloudSpec(base, editingConnection));
+    expect(spec._cloud_datasource).toBe(true);
+    if (editingConnection) expect(spec._datasource_edit).toEqual({ id: 7, expectedRevision: 3 });
+  });
+
+  it('adds the budget limits to the database form only, never to the sign-in beside it', () => {
+    const spec = pick('supabase', supabaseForm, { sharingOn: true });
+    const signIns = spec.methods.filter((m) => m.oauth);
+    const databaseForms = spec.methods.filter((m) => !m.oauth);
+
+    expect(signIns).toEqual(supabaseForm.methods.filter((m) => m.oauth));
+    expect(signIns.length).toBeGreaterThan(0);
+    expect(databaseForms.length).toBeGreaterThan(0);
+    for (const method of databaseForms) {
+      expect(method.fields.map((f) => f.name)).toEqual(expect.arrayContaining(['max_concurrent', 'max_per_minute']));
+    }
+  });
+});
+
 describe('a connector whose form could not be loaded', () => {
   it('never falls back to a connect chat when it is a custom connector in cloud', () => {
     expect(mayConnectThroughChat({ orgMode: true, connector: { id: 'acme_crm', custom: true } })).toBe(false);
@@ -355,5 +420,25 @@ describe('the success screen after a connect', () => {
     const required = toCustomConnectSpec(SPEC, CHECK, 'Acme CRM');
 
     expect(connectSuccessSubtitle(required, { api_key: 'k' }, [])).toMatch(/your credentials are stored/);
+  });
+});
+
+describe('the budget limits on a database form', () => {
+  const SPEC = { engine: 'postgres', methods: [{ id: 'host-port', cloud: { available: true, fields: [{ name: 'host' }] } }] };
+  const names = (spec) => spec.methods[0].fields.map((f) => f.name);
+
+  it('are on a new connection while sharing is on', () => {
+    expect(names(connectSpecFor({ full: {}, baseSpec: SPEC, label: 'x', orgMode: true, sharingOn: true }))).toContain('max_concurrent');
+    expect(names(connectSpecFor({ full: {}, baseSpec: SPEC, label: 'x', orgMode: true, sharingOn: false }))).not.toContain('max_concurrent');
+  });
+
+  it('are on an edit only for a connection you manage', () => {
+    const edit = (editable) => connectSpecFor({
+      full: {}, baseSpec: SPEC, label: 'x', orgMode: true, sharingOn: true,
+      editingConnection: { datasourceId: 7, name: 'Sales', revision: 1, editable },
+    });
+
+    expect(names(edit(true))).toContain('max_per_minute');
+    expect(names(edit(null))).not.toContain('max_per_minute');
   });
 });

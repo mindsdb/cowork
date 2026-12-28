@@ -30,6 +30,9 @@ import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './mar
 import { useSkillNames } from '../../lib/skillsStore';
 import { carryFigure, hasFigureMarks, locateFigure, placeFigures } from '../../lib/figureSources';
 import i18n from '../../../lib/i18n';
+import { chartBlockToPngBlob } from './utils';
+import { downloadBlob } from '../../lib/browserDownload';
+import { diagnostic } from '../../../../shared/diagnostics';
 
 // Shared walk for the text-splitting remark plugins below: every `text` node
 // is replaced by the nodes `splitText(value, node)` returns (kept as-is when it
@@ -367,7 +370,7 @@ function _normalizeFormFences(text) {
   // pattern is broad enough to cover any future `data-vault-form*`
   // variant we add without further changes.
   return text.replace(
-    /([^\n])?(```data-vault-form[a-z\-]*\b[^\n]*\n[\s\S]*?\n[ \t]*```)([^\n])?/g,
+    /([^\n])?(```data-vault-form[a-z-]*\b[^\n]*\n[\s\S]*?\n[ \t]*```)([^\n])?/g,
     (_match, before, block, after) => {
       const prefix = before ? `${before}\n\n` : '';
       const suffix = after ? `\n\n${after}` : '';
@@ -455,6 +458,7 @@ export function _normalizeMathDelimiters(text) {
     return token;
   });
   const converted = _convertMathDelimiters(stashed);
+  // eslint-disable-next-line no-control-regex -- NUL delimits the code-span placeholders stashed above
   return converted.replace(/\u0000(\d+)\u0000/g, (_m, i) => code[Number(i)]);
 }
 
@@ -604,14 +608,14 @@ const _SIZES = {
   // chat defaults (and a comfortable line-height) for an elegant
   // reading column without sacrificing readability.
   dense: {
-    root: 'markdown-content space-y-2 break-words text-[12.5px] leading-[1.65] text-ink-2',
-    p: 'font-body text-[12.5px] leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
+    root: 'markdown-content space-y-2 break-words text-sm leading-[1.65] text-ink-2',
+    p: 'font-body text-sm leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
     h1: 's-h3 text-ink mt-3.5 mb-1.5',
-    h2: 'font-display text-[14px] font-semibold text-ink mt-3 mb-1.5',
-    h3: 'font-display text-[12px] font-semibold text-ink-3 mt-2.5 mb-1',
-    ul: 'list-disc pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
-    ol: 'list-decimal pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
-    blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-[12.5px]',
+    h2: 'font-display text-base font-semibold text-ink mt-3 mb-1.5',
+    h3: 'font-display text-sm font-semibold text-ink-3 mt-2.5 mb-1',
+    ul: 'list-disc pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
+    ol: 'list-decimal pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
+    blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-sm',
     li: 'text-ink-2 marker:text-ink-4',
     strong: 'font-semibold text-ink',
     em: 'italic text-ink-2',
@@ -625,11 +629,11 @@ const _SIZES = {
   // `markdown-steps` root class in globals.css; tables are compact and
   // scroll sideways; images are not rendered.
   steps: {
-    root: 'markdown-content markdown-steps space-y-1 break-words text-[12.5px] leading-[1.5]',
+    root: 'markdown-content markdown-steps space-y-1 break-words text-sm leading-normal',
     p: 'my-0',
-    h1: 'text-[12.5px] font-semibold my-0',
-    h2: 'text-[12.5px] font-semibold my-0',
-    h3: 'text-[12.5px] font-semibold my-0',
+    h1: 'text-sm font-semibold my-0',
+    h2: 'text-sm font-semibold my-0',
+    h3: 'text-sm font-semibold my-0',
     ul: 'list-disc pl-4 my-0',
     ol: 'list-decimal pl-5 my-0',
     blockquote: 'border-l-2 border-line pl-2 italic my-0',
@@ -639,7 +643,7 @@ const _SIZES = {
     hr: 'my-1.5 border-t border-line opacity-25',
     table: {
       wrap: 'my-0 overflow-x-auto',
-      table: 'border-collapse text-[12px] leading-[1.4]',
+      table: 'border-collapse text-sm leading-snug',
       th: 'border-0 border-b border-solid border-line pl-0 pr-3 py-0.5 text-left font-semibold whitespace-nowrap',
       td: 'border-0 border-solid border-line pl-0 pr-3 py-0.5 align-top',
     },
@@ -787,13 +791,48 @@ export const MarkdownContent = memo(function MarkdownContent({
   );
 
   // Delegated click listener — every anton-code-block ships a [data-copy-code]
-  // button rendered by MarkdownCode. A single listener at this root survives
+  // button rendered by MarkdownCode, and every chart/diagram block (ChartBlock)
+  // its [data-chart-action] buttons. A single listener at this root survives
   // streaming re-renders (blocks come and go as chunks arrive) without
   // attaching/detaching per-block handlers.
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const flashDone = (btn, doneText, idleText) => {
+      const label = btn.querySelector('.anton-code-block-copy-label');
+      btn.classList.add('is-copied');
+      if (label) label.textContent = doneText;
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(() => {
+        if (label) label.textContent = idleText;
+        btn.classList.remove('is-copied');
+      }, 1200);
+    };
+    const onChartAction = (btn) => {
+      const action = btn.getAttribute('data-chart-action');
+      const block = btn.closest('[data-chart-block]');
+      const idleText = btn.getAttribute('aria-label') || '';
+      chartBlockToPngBlob(block).then((blob) => {
+        if (!blob) return;
+        if (action === 'download-png') {
+          const name = block.getAttribute('data-chart-block') === 'mermaid' ? 'diagram.png' : 'chart.png';
+          if (downloadBlob(blob, name)) flashDone(btn, idleText, idleText);
+          return;
+        }
+        const clip = navigator.clipboard;
+        if (!clip || typeof clip.write !== 'function' || typeof ClipboardItem === 'undefined') return;
+        clip.write([new ClipboardItem({ 'image/png': blob })])
+          .then(() => flashDone(btn, i18n.t('markdown.copied', { ns: 'chat' }), idleText), () => {});
+      }).catch((e) => {
+        diagnostic('renderer.cowork.components.markdown.MarkdownContent', 'ERROR', 'chart_export_error', '[MarkdownContent] chart export failed', e);
+      });
+    };
     const onClick = (event) => {
+      const chartBtn = event.target?.closest?.('[data-chart-action]');
+      if (chartBtn && root.contains(chartBtn)) {
+        onChartAction(chartBtn);
+        return;
+      }
       const btn = event.target?.closest?.('[data-copy-code]');
       if (!btn || !root.contains(btn)) return;
       const block = btn.closest('.anton-code-block');
@@ -802,16 +841,11 @@ export const MarkdownContent = memo(function MarkdownContent({
       // `data-source` carries the raw source captured at render time —
       // safer than reading the highlighted DOM's textContent.
       const source = codeEl.getAttribute('data-source') ?? codeEl.textContent ?? '';
-      const finish = () => {
-        const label = btn.querySelector('.anton-code-block-copy-label');
-        btn.classList.add('is-copied');
-        if (label) label.textContent = i18n.t('markdown.copied', { ns: 'chat' });
-        clearTimeout(btn._copyTimer);
-        btn._copyTimer = setTimeout(() => {
-          if (label) label.textContent = i18n.t('markdown.copy', { ns: 'chat' });
-          btn.classList.remove('is-copied');
-        }, 1200);
-      };
+      const finish = () => flashDone(
+        btn,
+        i18n.t('markdown.copied', { ns: 'chat' }),
+        i18n.t('markdown.copy', { ns: 'chat' }),
+      );
       // navigator.clipboard requires a secure context + clipboard-write
       // permission; Electron renderers can run in contexts where it's
       // unavailable OR rejects silently, which is why the original
@@ -921,7 +955,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       if (href.startsWith('engram:')) {
         return (
           <span
-            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-[1.4] no-underline"
+            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-snug no-underline"
             // Strip the children's <a> wrapper styling — react-markdown
             // hands us the linkified text as plain text children, so
             // we render straight into the chip.
@@ -1008,7 +1042,6 @@ export const MarkdownContent = memo(function MarkdownContent({
       return <pre className="my-2 overflow-x-auto" {...props} />;
     },
   };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, complete, conversationId, sz, variant, enableForms, enableCharts, codeOverflowCue, animateStreamingWords, loadImage]);
 
   return (

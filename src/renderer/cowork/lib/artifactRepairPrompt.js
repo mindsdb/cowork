@@ -119,5 +119,3 @@ export function repairCardState(status, { streaming = false } = {}) {
     // than claim an outcome we could not confirm.
     : cardState({ key: 'sent', tone: 'idle' });
 }
-
-export default parseArtifactRepairPrompt;

@@ -70,6 +70,24 @@ export async function listCustomTools(raw: unknown): Promise<{ ok: true; tools: 
   }
 }
 
+// One connection's tool switches run one after another, so each reads the list the last one
+// left and a rollback never overwrites a later switch. Same chain as `withConnectionLock`, which
+// a switch must not take: the start-up hand-over holds it through a token refresh.
+const switchQueues = new Map<string, Promise<unknown>>();
+
+/** Runs `run` once every earlier tool switch of this connection is done. */
+function oneSwitchAtATime<T>(storeRoot: string, id: string, run: () => Promise<T>): Promise<T> {
+  const key = `${storeRoot}|${id}`;
+  const previous = switchQueues.get(key) ?? Promise.resolve();
+  const next = previous.then(run, run);
+  const tail = next.then(() => undefined, () => undefined);
+  switchQueues.set(key, tail);
+  void tail.then(() => {
+    if (switchQueues.get(key) === tail) switchQueues.delete(key);
+  });
+  return next;
+}
+
 /** The tool names a request switches on, or null when the list is not valid. */
 function toolNames(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length > MAX_TOOLS) return null;
@@ -77,27 +95,30 @@ function toolNames(value: unknown): string[] | null {
   return [...new Set(value as string[])];
 }
 
-/** Replaces the tools Anton may use on a connection. A refusal by the server
- *  puts the keychain back to the list it held before. */
+/** Replaces the tools Anton may use on a connection, after any switch of it
+ *  still running. A refusal by the server puts the keychain back to the list
+ *  it held before. */
 export async function setCustomTools(raw: unknown): Promise<{ ok: true; tools: string[] } | Failure> {
   const where = target(raw);
   if (isFailure(where)) return where;
   const tools = toolNames((raw as { tools?: unknown }).tools);
   if (!tools) return { ok: false, code: 'invalid_request', reason: `Tools must be a list of at most ${MAX_TOOLS} names.` };
-  try {
-    const previous = await readStoredTools(where.storeRoot, where.id);
-    if (previous === null) return { ok: false, code: 'unusable', reason: 'This connection needs reconnecting.' };
-    await writeToolSwitch(where.storeRoot, where.id, tools);
+  return oneSwitchAtATime(where.storeRoot, where.id, async () => {
     try {
-      await putAllowedTools(where.id, tools);
+      const previous = await readStoredTools(where.storeRoot, where.id);
+      if (previous === null) return { ok: false, code: 'unusable', reason: 'This connection needs reconnecting.' } as const;
+      await writeToolSwitch(where.storeRoot, where.id, tools);
+      try {
+        await putAllowedTools(where.id, tools);
+      } catch (err) {
+        await writeToolSwitch(where.storeRoot, where.id, previous);
+        throw err;
+      }
+      return { ok: true, tools } as const;
     } catch (err) {
-      await writeToolSwitch(where.storeRoot, where.id, previous);
-      throw err;
+      return failure(err);
     }
-    return { ok: true, tools };
-  } catch (err) {
-    return failure(err);
-  }
+  });
 }
 
 function hostsOf(value: unknown): string[] | undefined | null {

@@ -37,5 +37,3 @@ export function ArtifactRefPill({ slug, onOpen, fallbackTitle = '' }) {
     </button>
   );
 }
-
-export default ArtifactRefPill;

@@ -89,6 +89,8 @@ describe('serverOutcomeRecord', () => {
       .toMatchObject({ phase: 'failed', errorCode: 'rollback-failed' });
     expect(serverOutcomeRecord({ ...base, outcome: 'restore-failed' }, 'manual', 9))
       .toMatchObject({ phase: 'failed', errorCode: 'restore-failed' });
+    expect(serverOutcomeRecord({ ...base, outcome: 'database-restore-failed' }, 'manual', 9))
+      .toMatchObject({ phase: 'failed', errorCode: 'database-restore-failed' });
     expect(serverOutcomeRecord({ updated: false, error: 'uv tool install exploded' }, 'boot', 9))
       .toMatchObject({ phase: 'failed', errorCode: 'install' });
     expect(serverOutcomeRecord({ updated: false, error: 'uv not found' }, 'boot', 9))

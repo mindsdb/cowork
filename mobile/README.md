@@ -361,8 +361,7 @@ Developer account (needs the device token). On Android, use Firebase console
 
 ## CI
 
-`.github/workflows/mobile-smoke.yml` runs on PRs that touch `mobile/` (called
-from `dev-build-deploy.yml`): an unsigned iOS simulator build (`xcodebuild
+[The PR test suite](../.github/workflows/pr-test-suite.yml) runs [mobile smoke](../.github/workflows/mobile-smoke.yml) when the tested merge changes `mobile/`, its CI workflows, or [the shared retry action](../.github/actions/retry/action.yml). It runs an unsigned iOS simulator build (`xcodebuild
 -scheme App -configuration Release -sdk iphonesimulator
 CODE_SIGNING_ALLOWED=NO`), an Android `./gradlew assembleDebug`, and a
 `bundleRelease` signed with a throwaway key to keep the release signing config

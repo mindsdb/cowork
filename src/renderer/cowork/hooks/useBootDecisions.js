@@ -2,6 +2,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 import { useState, useEffect, useRef } from 'react';
 import { host } from '../../platform/host';
 import { createProject, fetchProjects } from '../api';
+import { findDefaultProject } from '../lib/sharedResourceAccess';
 
 // One-shot, session-scoped boot decisions, keyed off the server coming
 // online. These used to live inside HomeView, but the user can navigate
@@ -66,10 +67,10 @@ export function useBootDecisions({
     }
   }, [serverOnline, health.config_ready, setSettingsSection, setSettingsOpen]);
 
-  // Default the new-task project to "general". If the projects list
-  // is loaded and it doesn't include "general", create it first. The
-  // server provisions general on startup, so this only fires on
-  // upgrades from an older build that didn't have that.
+  // Default the new-task project to the caller's default project (their own
+  // General in MindsHub mode). If the projects list is loaded and has none,
+  // create `general` first. The server provisions it on the first listing,
+  // so this only fires on upgrades from an older build that didn't.
   const generalDefaultRef = useRef(false);
   useEffect(() => {
     /* On the projects route the URL picks the project. A link to a project the
@@ -80,7 +81,7 @@ export function useBootDecisions({
     if (!serverOnline) return;          // wait for server
     if (generalDefaultRef.current) return; // only run once per session
     if (projects.length === 0) return;  // wait for projects to load
-    const general = projects.find((p) => p.name === 'general');
+    const general = findDefaultProject(projects);
     if (general) {
       generalDefaultRef.current = true;
       setSelectedProject(general);
@@ -93,10 +94,9 @@ export function useBootDecisions({
         await createProject('general');
         const fresh = await fetchProjects();
         if (Array.isArray(fresh)) setProjects(fresh);
-        const created = (fresh || []).find((p) => p.name === 'general');
+        const created = findDefaultProject(fresh);
         if (created) setSelectedProject(created);
       } catch (e) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.hooks.useBootDecisions", "WARNING", "default_project_could_not_bootstrap_general", '[default-project] could not bootstrap general', e);
         generalDefaultRef.current = false; // allow retry on next render
       }

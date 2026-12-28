@@ -27,12 +27,13 @@ vi.mock('./generated/registry', () => ({
   })),
 }));
 vi.mock('./DocumentPreviewFrame', async () => {
-  const { useEffect } = await import('react');
+  const { useEffect, useRef } = await import('react');
   return {
     DocumentPreviewFrame(props: DocumentPreviewFrameProps) {
       if (frameStub.crash) throw new Error('the preview crashed');
+      const initialProps = useRef(props);
       useEffect(() => {
-        frameStub.mounts.push(props);
+        frameStub.mounts.push(initialProps.current);
       }, []);
       return <iframe title={props.title} className="document-preview-frame" />;
     },

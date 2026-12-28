@@ -25,11 +25,13 @@ vi.mock('@react-keycloak/web', async () => {
       onTokens?: (tokens: { token?: string; refreshToken?: string; idToken?: string }) => void;
     }) => {
       providerState.initOptions = initOptions;
+      // Keycloak emits initialization events once, even if the parent replaces its callbacks.
+      const initial = React.useRef({ onEvent, onTokens });
       React.useEffect(() => {
+        const { onEvent, onTokens } = initial.current;
         if (providerState.phase === 'error') onEvent?.('onInitError');
         for (const event of providerState.events) onEvent?.(event);
         if (providerState.tokens) onTokens?.(providerState.tokens);
-        // Once, as keycloak-js would on init.
       }, []);
       if (providerState.phase !== 'ready') return LoadingComponent;
       return React.createElement(Ctx.Provider, { value: { keycloak: authClient } }, children);
@@ -98,6 +100,22 @@ describe('MobileShellRoot', () => {
     expect(screen.queryByTestId('app')).toBeNull();
   });
 
+  it('explains an interrupted Android browser sign-in and lets the user retry', async () => {
+    const pending = client({ login: () => new Promise<void>(() => {}) });
+    const first = render(<ShellSignIn auth={pending} android />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with MindsHub' }));
+    first.unmount();
+
+    const next = client();
+    const restarted = render(<ShellSignIn auth={next} android />);
+    expect(screen.getByRole('alert').textContent).toContain('Sign-in was interrupted');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign in with MindsHub' })); });
+    expect(next.login).toHaveBeenCalledOnce();
+    restarted.unmount();
+    render(<ShellSignIn auth={next} android />);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('renders the app once signed in', () => {
     providerState.authenticated = true;
     renderRoot();
@@ -118,7 +136,7 @@ describe('MobileShellRoot', () => {
     providerState.phase = 'loading';
     renderRoot();
     expect(screen.queryByTestId('shell-sign-in')).toBeNull();
-    expect(document.body.textContent).toContain('Welcome to');
+    expect(document.body.textContent).toContain('Signing in…');
   });
 
   it('offers a retry instead of loading forever when init fails', async () => {
@@ -159,7 +177,7 @@ describe('MobileShellRoot saved session', () => {
     const session = sessionWith({ kind: 'none' });
     session.restore.mockImplementation(() => new Promise((resolve) => { settle = resolve; }));
     renderRoot(client(), '1.0.0', session);
-    expect(document.body.textContent).toContain('Welcome to');
+    expect(document.body.textContent).toContain('Signing in…');
     expect(providerState.initOptions).toBeNull();
     await act(async () => { settle({ kind: 'none' }); });
     expect(screen.getByTestId('shell-sign-in')).toBeTruthy();

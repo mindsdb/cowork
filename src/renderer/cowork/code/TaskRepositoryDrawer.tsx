@@ -76,10 +76,13 @@ export function TaskRepositoryDrawer({
   const unavailable = statuses.some((status) => ids.includes(status.resource_id) && !status.available);
   const issue =
     invalidBranch || (conflictingName ? t('repositoryDrawer.branchExists') : '');
-  useEffect(() => {
+  // Starts unset so the first render applies the rule too.
+  const [seenRepositoryCount, setSeenRepositoryCount] = useState(-1);
+  if (seenRepositoryCount !== repositories.length) {
+    setSeenRepositoryCount(repositories.length);
     if (!repositories.length)
       setDraft((current) => ({ ...current, branch: null, include_local_changes: false }));
-  }, [repositories.length]);
+  }
   const apply = async () => {
     if (checkingBranches) return;
     const remoteRepositories = repositories.filter(resource => !byId.get(resource.id)?.local);
@@ -125,7 +128,6 @@ export function TaskRepositoryDrawer({
       labelledBy={titleId}
     >
       <div className="code-repository-drawer__header">
-        <span className="section-label">{t('repositoryDrawer.newTask')}</span>
         <ModalHeader id={titleId} title={t('repositoryDrawer.title')} onClose={onClose} />
       </div>
       <ModalBody padding="24px" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -268,7 +270,6 @@ export function TaskRepositoryDrawer({
                   <Radio value="committed" variant="card" size="sm">
                     <span>
                       <strong>{t('repositoryDrawer.committedTitle')}</strong>
-                      <small>{t('repositoryDrawer.committedHint')}</small>
                     </span>
                   </Radio>
                   <Radio value="include" variant="card" size="sm">

@@ -9,9 +9,24 @@
 // activity, which is exactly why VS Code and other Electron terminal apps run
 // their pty host out-of-process instead of inline. This file only ever runs
 // inside that child process — never imported by the main process directly.
+type HostMessage =
+  | {
+      type: 'start';
+      claudePath: string;
+      args: string[];
+      cols: number;
+      rows: number;
+      cwd: string;
+      env: Record<string, string | undefined>;
+      initialInput?: string;
+    }
+  | { type: 'write'; data: string }
+  | { type: 'resize'; cols: number; rows: number }
+  | { type: 'kill' };
+
 type ParentPort = {
-  on(event: 'message', listener: (e: { data: any }) => void): void;
-  postMessage(message: any): void;
+  on(event: 'message', listener: (e: { data: HostMessage | undefined }) => void): void;
+  postMessage(message: unknown): void;
 };
 
 const parentPort: ParentPort = (process as unknown as { parentPort: ParentPort }).parentPort;
@@ -36,7 +51,7 @@ const POST_FIRST_OUTPUT_DELAY_MS = 150;
 let proc: PtyProcess | null = null;
 
 function reportError(err: unknown, where: string) {
-  const e = err as any;
+  const e = err as { message?: unknown; stack?: unknown } | null | undefined;
   parentPort.postMessage({
     type: 'error',
     reason: e?.message || String(e),

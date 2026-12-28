@@ -1,199 +1,262 @@
 import { useRef } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { useArtifactCommentLayer } from './useArtifactCommentLayer';
+import { pinForLayer, useArtifactCommentLayer } from './useArtifactCommentLayer';
 
-// A harness, not a mock: a srcdoc-loaded iframe's contentWindow is exactly
-// what the real draft preview hands this hook now that ArtifactViewer's
-// draft-HTML branch renders the fetched document via `srcdoc` instead of
-// navigating `src` (docs/artifact-collaboration-workflow/
-// task-org-draft-preview-401.md). The bridge's trust check keys on
-// `ev.source === iframe.contentWindow`, never on origin — an opaque srcdoc
-// origin must not change that.
-function Harness({ threads }) {
+// A srcdoc-loaded iframe's contentWindow is what the real preview hands this
+// hook; the trust check keys on `ev.source === iframe.contentWindow`, never on
+// origin. The artifact's own code shares that window, so a message that passes
+// the check is still the page's word, not the person's.
+function Harness({ onLayer = () => {}, threads = [], enabled = true, frameKey = null, handlers = {} }) {
   const iframeRef = useRef(null);
-  useArtifactCommentLayer(iframeRef, { threads, viewer: { id: 'u1' }, enabled: true });
+  onLayer(useArtifactCommentLayer(iframeRef, { threads, enabled, frameKey, ...handlers }));
   return <iframe ref={iframeRef} title="Draft preview" srcDoc="<html></html>" />;
 }
 
-/* The comment layer with no iframe mounted, as a text, image or document
-   preview has it. */
-function FramelessHarness({ handlers }) {
+function LayerlessHarness({ onLayer }) {
   const iframeRef = useRef(null);
-  useArtifactCommentLayer(iframeRef, { threads: [], viewer: { id: 'u1' }, enabled: true, ...handlers });
-  return null;
+  onLayer(useArtifactCommentLayer(iframeRef, { threads: [], enabled: true, hasLayer: false }));
+  return <iframe ref={iframeRef} title="Published app" srcDoc="<html></html>" />;
 }
 
-describe('useArtifactCommentLayer postMessage bridge', () => {
-  it('answers a ready announcement from a srcdoc iframe with the current thread list', () => {
-    const threads = [{ id: 't1', status: 'open', created_at: '2026-01-01T00:00:00Z' }];
-    render(<Harness threads={threads} />);
+const fromFrame = (frame, data) => fireEvent(window, new MessageEvent('message', {
+  source: frame.contentWindow,
+  data: { source: 'anton-comments', ...data },
+}));
+const types = (spy) => spy.mock.calls.map(([msg]) => msg.type);
+
+const OPEN = { id: 't1', status: 'open', selector: '#total', created_at: '2026-01-01T00:00:00Z',
+  payload: { text: 'secret words', author: { email: 'a@example.com' }, replies: [{ id: 'r1', text: 'x' }] } };
+const RESOLVED = { id: 't2', status: 'resolved', selector: '#a', created_at: '2026-01-01T00:00:00Z', payload: {} };
+
+describe('useArtifactCommentLayer: the frame cannot write', () => {
+  it('calls nothing for any write message from the frame', () => {
+    // The old write handlers too: a hook that went back to honouring the
+    // frame's writes would call one of them.
+    const handlers = {
+      onPick: vi.fn(), onOpen: vi.fn(),
+      onCreate: vi.fn(), onReply: vi.fn(), onStatus: vi.fn(), onEditThread: vi.fn(),
+      onDeleteThread: vi.fn(), onEditReply: vi.fn(), onDeleteReply: vi.fn(),
+    };
+    render(<Harness threads={[OPEN]} handlers={handlers} />);
     const frame = screen.getByTitle('Draft preview');
-    const postMessageSpy = vi.spyOn(frame.contentWindow, 'postMessage');
-
-    fireEvent(window, new MessageEvent('message', {
-      source: frame.contentWindow,
-      data: { source: 'anton-comments', type: 'ready' },
-    }));
-
-    expect(postMessageSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        source: 'anton-comments',
-        type: 'list',
-        comments: [expect.objectContaining({ id: 't1' })],
-      }),
-      '*',
-    );
-  });
-
-  it('ignores a same-shaped message whose source is not this iframe', () => {
-    const threads = [{ id: 't1', status: 'open', created_at: '2026-01-01T00:00:00Z' }];
-    render(<Harness threads={threads} />);
-    const frame = screen.getByTitle('Draft preview');
-    const postMessageSpy = vi.spyOn(frame.contentWindow, 'postMessage');
-
-    fireEvent(window, new MessageEvent('message', {
-      source: window,
-      data: { source: 'anton-comments', type: 'ready' },
-    }));
-
-    expect(postMessageSpy).not.toHaveBeenCalled();
-  });
-
-  it('ignores create, delete and status messages from a foreign window when no iframe is mounted', () => {
-    const handlers = { onCreate: vi.fn(), onDeleteThread: vi.fn(), onStatus: vi.fn() };
-    render(<FramelessHarness handlers={handlers} />);
-    const foreign = { postMessage: vi.fn() };
-
+    fromFrame(frame, { type: 'ready', version: 2 });
     for (const data of [
-      { source: 'anton-comments', type: 'create', selector: '#total', text: 'Change this' },
-      { source: 'anton-comments', type: 'delete', id: 't1' },
-      { source: 'anton-comments', type: 'status', id: 't1', status: 'resolved' },
-    ]) {
-      fireEvent(window, new MessageEvent('message', { source: foreign, data }));
-      fireEvent(window, new MessageEvent('message', { source: null, data }));
-    }
-
-    expect(handlers.onCreate).not.toHaveBeenCalled();
-    expect(handlers.onDeleteThread).not.toHaveBeenCalled();
-    expect(handlers.onStatus).not.toHaveBeenCalled();
-  });
-});
-
-// Images (ENG-4410): the layer's pasted Files reach the viewer checked, and
-// the images the threads name are read here and pushed down as Blobs.
-describe('useArtifactCommentLayer images', () => {
-  const ID = '0123456789abcdef0123456789abcdef.png';
-
-  function ImageHarness({ threads = [], handlers = {}, loadImage = null }) {
-    const iframeRef = useRef(null);
-    useArtifactCommentLayer(iframeRef, {
-      threads, viewer: { id: 'u1' }, enabled: true, markersVisible: true, loadImage, ...handlers,
-    });
-    return <iframe ref={iframeRef} title="Draft preview" srcDoc="<html></html>" />;
-  }
-
-  const fromLayer = (frame, data) => fireEvent(window, new MessageEvent('message', {
-    source: frame.contentWindow,
-    data: { source: 'anton-comments', ...data },
-  }));
-
-  it('hands a create its images, keeping only raster images within the limits', () => {
-    const onCreate = vi.fn();
-    render(<ImageHarness handlers={{ onCreate }} />);
-    const frame = screen.getByTitle('Draft preview');
-    const png = new File(['png'], 'shot.png', { type: 'image/png' });
-    const svg = new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' });
-
-    fromLayer(frame, { type: 'create', selector: '#a', text: 'see', images: [png, svg, 'not a file'] });
-
-    expect(onCreate).toHaveBeenCalledWith({ selector: '#a', text: 'see', images: [png] });
+      { type: 'create', selector: '#total', text: 'x' },
+      { type: 'reply', id: 't1', text: 'x' },
+      { type: 'status', id: 't1', status: 'resolved' },
+      { type: 'edit', id: 't1', text: 'x' },
+      { type: 'delete', id: 't1' },
+      { type: 'edit-reply', id: 't1', replyId: 'r1', text: 'x' },
+      { type: 'delete-reply', id: 't1', replyId: 'r1' },
+    ]) fromFrame(frame, data);
+    for (const spy of Object.values(handlers)) expect(spy).not.toHaveBeenCalled();
   });
 
-  it('hands a reply its images', () => {
-    const onReply = vi.fn();
-    render(<ImageHarness handlers={{ onReply }} />);
-    const frame = screen.getByTitle('Draft preview');
-    const png = new File(['png'], 'shot.png', { type: 'image/png' });
-
-    fromLayer(frame, { type: 'reply', id: 't1', text: '', images: [png] });
-
-    expect(onReply).toHaveBeenCalledWith('t1', '', [png]);
-  });
-
-  it('reads the images the threads name and pushes them to the layer', async () => {
-    const blob = new Blob(['png'], { type: 'image/png' });
-    const loadImage = vi.fn(async () => blob);
-    const threads = [{
-      id: 't1', status: 'open', created_at: '2026-01-01T00:00:00Z',
-      payload: { text: `look\n\n![s.png](cowork-image:${ID})`, replies: [] },
-    }];
-    render(<ImageHarness threads={threads} loadImage={loadImage} />);
+  it('pushes v2 only what pins need', () => {
+    expect(pinForLayer(OPEN)).toEqual({ id: 't1', selector: '#total', status: 'open', reply_count: 1 });
+    render(<Harness threads={[OPEN]} />);
     const frame = screen.getByTitle('Draft preview');
     const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    const list = post.mock.calls.map(([m]) => m).find((m) => m.type === 'list');
+    expect(list.comments).toEqual([pinForLayer(OPEN)]);
+    expect(JSON.stringify(post.mock.calls)).not.toContain('secret words');
+    expect(JSON.stringify(post.mock.calls)).not.toContain('a@example.com');
+    expect(list).not.toHaveProperty('viewer');
+  });
 
-    await vi.waitFor(() => expect(loadImage).toHaveBeenCalledWith(ID));
-    fromLayer(frame, { type: 'ready' });
+  it('gives a layer that is not v2 an empty list and no mode, focus or draft', () => {
+    let layer;
+    render(<Harness threads={[OPEN]} onLayer={(v) => { layer = v; }} />);
+    const frame = screen.getByTitle('Draft preview');
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    act(() => { layer.enterModeWhenReady(); layer.focus('t1'); layer.setDraft('#total'); });
+    fromFrame(frame, { type: 'ready' });
+    expect(types(post)).not.toContain('enter-mode');
+    expect(types(post)).not.toContain('focus');
+    expect(types(post)).not.toContain('draft');
+    expect(post.mock.calls.filter(([m]) => m.type === 'list').every(([m]) => m.comments.length === 0)).toBe(true);
+  });
 
-    await vi.waitFor(() => expect(post).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'anton-comments', type: 'images', images: { [ID]: blob } }),
-      '*',
-    ));
-    expect(loadImage).toHaveBeenCalledTimes(1);
+  it('forgets the version when the renderer loads another document', () => {
+    let layer;
+    const { rerender } = render(<Harness threads={[OPEN]} frameKey="a" onLayer={(v) => { layer = v; }} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    rerender(<Harness threads={[OPEN]} frameKey="b" onLayer={(v) => { layer = v; }} />);
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    act(() => { layer.setPlacing(true); });
+    expect(types(post)).not.toContain('enter-mode');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    expect(types(post)).toContain('enter-mode');
+  });
+
+  it('ignores messages from another window', () => {
+    const handlers = { onPick: vi.fn() };
+    render(<Harness handlers={handlers} />);
+    const foreign = { postMessage: vi.fn() };
+    fireEvent(window, new MessageEvent('message', {
+      source: foreign, data: { source: 'anton-comments', type: 'pick', selector: '#a', label: 'a' },
+    }));
+    expect(handlers.onPick).not.toHaveBeenCalled();
+  });
+
+  it('posts nothing to a frame that holds no layer', () => {
+    let layer;
+    render(<LayerlessHarness onLayer={(v) => { layer = v; }} />);
+    const frame = screen.getByTitle('Published app');
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    act(() => { layer.setPlacing(true); layer.hlOn('t1'); layer.focus('t1'); layer.setDraft('#a'); });
+    fromFrame(frame, { type: 'ready', version: 2 });
+    expect(post).not.toHaveBeenCalled();
   });
 });
 
-// Opening Comments from its tab starts in Comment mode (ENG-4455). The page
-// reloads with the layer, so the request waits for the layer's 'ready'.
-describe('useArtifactCommentLayer enterModeWhenReady', () => {
-  function ModeHarness({ onLayer }) {
-    const iframeRef = useRef(null);
-    onLayer(useArtifactCommentLayer(iframeRef, { threads: [], viewer: { id: 'u1' }, enabled: true }));
-    return <iframe ref={iframeRef} title="Draft preview" srcDoc="<html></html>" />;
-  }
-  const fromFrame = (frame, data) => fireEvent(window, new MessageEvent('message', {
-    source: frame.contentWindow,
-    data: { source: 'anton-comments', ...data },
-  }));
-  const modeMessages = (spy) => spy.mock.calls.map(([msg]) => msg.type).filter((type) => type.endsWith('-mode'));
-
-  it('enters Comment mode once the layer is ready, and stops asking once it is in it', () => {
+describe('useArtifactCommentLayer: pick and open', () => {
+  function setup(threads = [OPEN, RESOLVED]) {
     let layer;
-    render(<ModeHarness onLayer={(value) => { layer = value; }} />);
+    const handlers = { onPick: vi.fn(), onOpen: vi.fn() };
+    render(<Harness threads={threads} handlers={handlers} onLayer={(v) => { layer = v; }} />);
     const frame = screen.getByTitle('Draft preview');
-    const spy = vi.spyOn(frame.contentWindow, 'postMessage');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    return { frame, handlers, layer: () => layer };
+  }
 
-    layer.enterModeWhenReady();
-    fromFrame(frame, { type: 'ready' });
-    expect(modeMessages(spy)).toEqual(['enter-mode', 'enter-mode']);
+  it('takes a pick only while the renderer has comment mode on', () => {
+    const { frame, handlers, layer } = setup();
+    fromFrame(frame, { type: 'pick', selector: '#total', label: 'td "42"' });
+    expect(handlers.onPick).not.toHaveBeenCalled();
 
     fromFrame(frame, { type: 'mode', active: true });
-    fromFrame(frame, { type: 'ready' });
-    expect(modeMessages(spy)).toEqual(['enter-mode', 'enter-mode']);
+    fromFrame(frame, { type: 'pick', selector: '#total', label: 'td "42"' });
+    expect(handlers.onPick).not.toHaveBeenCalled();
+
+    act(() => { layer().enterModeWhenReady(); });
+    fromFrame(frame, { type: 'pick', selector: '#total', label: 'td "42"' });
+    expect(handlers.onPick).toHaveBeenCalledWith({ selector: '#total', label: 'td "42"' });
   });
 
-  it('drops the request when the user picks Navigate first', () => {
-    let layer;
-    render(<ModeHarness onLayer={(value) => { layer = value; }} />);
-    const frame = screen.getByTitle('Draft preview');
-    const spy = vi.spyOn(frame.contentWindow, 'postMessage');
-
-    layer.enterModeWhenReady();
-    layer.setPlacing(false);
-    fromFrame(frame, { type: 'ready' });
-    expect(modeMessages(spy)).toEqual(['enter-mode', 'exit-mode']);
+  it('drops a pick with an empty or oversized selector, and trims the label', () => {
+    const { frame, handlers, layer } = setup();
+    act(() => { layer().setPlacing(true); });
+    fromFrame(frame, { type: 'pick', selector: '', label: 'x' });
+    fromFrame(frame, { type: 'pick', selector: 'a'.repeat(2001), label: 'x' });
+    fromFrame(frame, { type: 'pick', selector: 42, label: 'x' });
+    expect(handlers.onPick).not.toHaveBeenCalled();
+    fromFrame(frame, { type: 'pick', selector: '#a', label: 'y'.repeat(100) });
+    expect(handlers.onPick).toHaveBeenCalledWith({ selector: '#a', label: 'y'.repeat(60) });
   });
 
-  it('asks the next page for Comment mode, and nothing of the page going away', () => {
+  it('lets the frame turn comment mode off, never on', () => {
+    const { frame, layer } = setup();
+    act(() => { layer().setPlacing(true); });
+    expect(layer().mode).toBe(true);
+    act(() => { fromFrame(frame, { type: 'mode', active: false }); });
+    expect(layer().mode).toBe(false);
+    act(() => { fromFrame(frame, { type: 'mode', active: true }); });
+    expect(layer().mode).toBe(false);
+  });
+
+  it('opens only an open thread it knows', () => {
+    const { frame, handlers } = setup();
+    fromFrame(frame, { type: 'open', id: 'nope' });
+    fromFrame(frame, { type: 'open', id: 't2' });
+    expect(handlers.onOpen).not.toHaveBeenCalled();
+    fromFrame(frame, { type: 'open', id: 't1' });
+    expect(handlers.onOpen).toHaveBeenCalledWith('t1');
+  });
+});
+
+describe('useArtifactCommentLayer: comment mode reaches the layer', () => {
+  it('waits for ready v2, then enters, and repeats it for each new ready', () => {
     let layer;
-    render(<ModeHarness onLayer={(value) => { layer = value; }} />);
+    render(<Harness onLayer={(v) => { layer = v; }} />);
     const frame = screen.getByTitle('Draft preview');
-    const spy = vi.spyOn(frame.contentWindow, 'postMessage');
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    act(() => { layer.enterModeWhenReady(); });
+    expect(types(post)).not.toContain('enter-mode');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    expect(types(post).filter((t) => t === 'enter-mode')).toHaveLength(1);
+    fromFrame(frame, { type: 'ready', version: 2 });
+    expect(types(post).filter((t) => t === 'enter-mode')).toHaveLength(2);
+  });
 
-    layer.enterModeOnNextLoad();
-    expect(modeMessages(spy)).toEqual([]);
+  it('asks the current layer right away once it is known', () => {
+    let layer;
+    render(<Harness onLayer={(v) => { layer = v; }} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    // The harness passes a new `threads` array on each render, which re-pushes
+    // the list; only the mode messages matter here.
+    const modes = () => types(post).filter((t) => t.endsWith('-mode'));
+    act(() => { layer.enterModeWhenReady(); });
+    expect(modes()).toEqual(['enter-mode']);
+    act(() => { layer.setPlacing(false); });
+    expect(modes()).toEqual(['enter-mode', 'exit-mode']);
+  });
 
-    fromFrame(frame, { type: 'ready' });
-    expect(modeMessages(spy)).toEqual(['enter-mode']);
+  it('learns the version before Comments is enabled', () => {
+    let layer;
+    const { rerender } = render(<Harness enabled={false} onLayer={(v) => { layer = v; }} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    rerender(<Harness enabled onLayer={(v) => { layer = v; }} />);
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    act(() => { layer.enterModeWhenReady(); });
+    expect(types(post)).toContain('enter-mode');
+  });
+
+  it('asks the next page for comment mode, and nothing of the page going away', () => {
+    let layer;
+    render(<Harness onLayer={(v) => { layer = v; }} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    act(() => { layer.enterModeOnNextLoad(); });
+    expect(types(post)).not.toContain('enter-mode');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    expect(types(post)).toContain('enter-mode');
+  });
+
+  it('takes the pins off the page when comments close, and puts them back', () => {
+    const { rerender } = render(<Harness threads={[OPEN]} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    const lists = () => post.mock.calls.map(([m]) => m).filter((m) => m.type === 'list').map((m) => m.comments);
+    rerender(<Harness threads={[OPEN]} enabled={false} />);
+    expect(lists()).toEqual([[]]);
+    rerender(<Harness threads={[OPEN]} />);
+    expect(lists()).toEqual([[], [pinForLayer(OPEN)]]);
+  });
+
+  it('forgets which anchors were hidden when comments close', () => {
+    let layer;
+    const onLayer = (next) => { layer = next; };
+    const { rerender } = render(<Harness threads={[OPEN]} onLayer={onLayer} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    fromFrame(frame, { type: 'anchor-states', states: { t1: 'hidden' } });
+    expect(layer.anchorStates).toEqual({ t1: 'hidden' });
+    rerender(<Harness threads={[OPEN]} onLayer={onLayer} enabled={false} />);
+    rerender(<Harness threads={[OPEN]} onLayer={onLayer} />);
+    expect(layer.anchorStates).toEqual({});
+  });
+
+  it('sends the draft anchor, and again after a new ready', () => {
+    let layer;
+    render(<Harness onLayer={(v) => { layer = v; }} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    act(() => { layer.setDraft('#total'); });
+    fromFrame(frame, { type: 'ready', version: 2 });
+    const drafts = post.mock.calls.map(([m]) => m).filter((m) => m.type === 'draft');
+    expect(drafts).toEqual([
+      expect.objectContaining({ selector: '#total' }),
+      expect.objectContaining({ selector: '#total' }),
+    ]);
   });
 });

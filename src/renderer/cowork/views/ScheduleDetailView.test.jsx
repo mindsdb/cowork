@@ -1,24 +1,25 @@
 // Characterization tests for one schedule's detail page: they pin the runs
 // fetch, loading and empty states, run rows (open, manual badge, error,
-// duration), health metrics, and the hero actions (enable toggle, run now,
+// notes), the facts line, the prompt, and the header actions (pause, run now,
 // edit, delete with confirm, breadcrumb back), so the refactor can restyle the
 // page without changing what it does. Queries go by role, label and visible
 // text, never by class.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import ToastProvider from '../components/ui/Toast';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../api', () => ({
   fetchScheduleRuns: vi.fn(),
+  fetchTeamsBotConnection: vi.fn().mockRejectedValue(new Error('Not found')),
 }));
 
 import { fetchScheduleRuns } from '../api';
-import ScheduleDetailView from './ScheduleDetailView';
+import ScheduleDetailView, { runDay } from './ScheduleDetailView';
 
 const PROJECTS = [{ id: 'proj-metrics', name: 'metrics', display_name: 'Metrics' }];
 const TASK = {
-  id: 's1', title: 'Weekly metrics', prompt: 'Summarize the KPIs', cadence: 'weekly', enabled: true,
+  id: 's1', title: 'Weekly metrics', prompt: 'Summarize the KPIs', cadence: 'weekly', enabled: true, state: 'active',
   projectId: 'proj-metrics', model: 'gpt-x', nextRunAt: '2026-10-09T09:00:00Z',
 };
 const RUNS = [
@@ -61,15 +62,14 @@ describe('ScheduleDetailView — runs', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
   });
 
-  it('lists each run with its status, duration, manual badge and error, and opens its conversation', async () => {
+  it('lists each run with its manual note and error, and opens its conversation', async () => {
     const { user, props } = setup();
     const open = await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
     expect(screen.getByText('Manual')).toBeInTheDocument();
     // A failure's reason is on its status, and named when opening the run.
     expect(screen.getByLabelText('Failed: Tool timed out')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Open the failed run from .*: Tool timed out$/ })).toBeInTheDocument();
-    expect(screen.getByText('500ms')).toBeInTheDocument();
-    expect(screen.getByText('2.5s')).toBeInTheDocument();
+    expect(screen.getByText('Tool timed out')).toBeInTheDocument();
     // A run with no conversation offers nothing to open.
     expect(open).toHaveLength(2);
     await user.click(open[1]);
@@ -81,13 +81,6 @@ describe('ScheduleDetailView — runs', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Weekly metrics' })).toBeInTheDocument();
     await user.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Scheduled Tasks' }));
     expect(props.onBack).toHaveBeenCalled();
-  });
-
-  it('says how many runs succeeded instead of a health chart', async () => {
-    setup();
-    await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
-    expect(screen.getByText('2 of 3 runs succeeded')).toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'Run history sparkline' })).not.toBeInTheDocument();
   });
 
   it('shows older runs on request', async () => {
@@ -115,18 +108,23 @@ describe('ScheduleDetailView — runs', () => {
 });
 
 describe('ScheduleDetailView — header and summary', () => {
-  it('states the schedule in words, its project and its model', async () => {
-    setup();
-    expect(screen.getByText('Summarize the KPIs')).toBeInTheDocument();
-    expect(screen.getByText(/^Every Friday at 9:00.*UTC$/)).toBeInTheDocument();
-    expect(screen.getByText('Metrics')).toBeInTheDocument();
-    expect(screen.getByText('gpt-x')).toBeInTheDocument();
+  it('states the schedule in words and its project, and only the settings that were changed', async () => {
+    const connectors = [{ engine: 'gmail', name: 'work' }, { engine: 'linear', name: 'main' }];
+    const { unmount } = setup({ task: { ...TASK, model: 'default', disabledConnections: [] }, connectors });
+    const facts = () => screen.getByLabelText('Schedule');
+    expect(facts()).toHaveTextContent(/^Every Friday at 9:00 AM.*ProjectMetrics$/);
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
+    unmount();
+
+    setup({ task: { ...TASK, deliverToTeams: true, disabledConnections: [{ engine: 'linear', name: 'main' }] }, connectors });
+    expect(facts()).toHaveTextContent(/ProjectMetricsModelgpt-x1 of 2 connectionsSends results to Teams$/);
   });
 
-  it('names the account default model rather than the raw sentinel', () => {
-    setup({ task: { ...TASK, model: 'default' } });
-    expect(screen.getByText('Account default model')).toBeInTheDocument();
+  it('shows the prompt as instructions to copy, keeping its line breaks', async () => {
+    setup({ task: { ...TASK, prompt: 'First line\nSecond line' } });
+    expect(screen.getByRole('heading', { level: 2, name: 'Instructions' })).toBeInTheDocument();
+    expect(screen.getByTestId('prompt-text').querySelector('br')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy: Instructions' })).toBeInTheDocument();
   });
 
   it('names a pinned model by its catalog name', () => {
@@ -134,12 +132,68 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(screen.getByText('GPT X')).toBeInTheDocument();
   });
 
+  it('re-reads the runs until a Teams delivery settles', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const sending = { ...RUNS[1], id: 'r-s', teamsDelivery: 'sending' };
+      vi.mocked(fetchScheduleRuns)
+        .mockResolvedValueOnce({ runs: [sending] })
+        .mockResolvedValue({ runs: [{ ...sending, teamsDelivery: 'delivered' }] });
+      setup({ task: { ...TASK, deliverToTeams: true } });
+      expect(await screen.findByText('Sending to Teams…')).toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(3500);
+
+      expect(await screen.findByText('Sent to Teams')).toBeInTheDocument();
+      const calls = vi.mocked(fetchScheduleRuns).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(vi.mocked(fetchScheduleRuns).mock.calls.length).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says how posting each run's result to Teams went", async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[0], id: 'r-a', teamsDelivery: 'delivered' },
+      { ...RUNS[1], id: 'r-b', teamsDelivery: 'failed' },
+      { ...RUNS[2], id: 'r-c', teamsDelivery: 'unknown' },
+      { ...RUNS[2], id: 'r-d', startedAt: '2026-09-28T09:00:00Z', teamsDelivery: null },
+    ] });
+    setup();
+
+    expect(await screen.findByText('Sent to Teams')).toBeInTheDocument();
+    expect(screen.getByText('Not sent to Teams')).toBeInTheDocument();
+    expect(screen.getByText('May not have reached Teams')).toBeInTheDocument();
+    expect(screen.getAllByText(/Teams/)).toHaveLength(3);
+  });
   it('says when a run used the default because its model was unavailable', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [{ ...RUNS[1], unavailableModel: 'gpt-x' }] });
     const { user } = setup({ models: [{ id: 'gpt-x', name: 'GPT X' }] });
     const note = await screen.findByText('Default model');
     await user.hover(note);
     expect(await screen.findByText("GPT X isn't available, so this run used your default model.")).toBeInTheDocument();
+  });
+
+  it('names the databases a run lost since its last run', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], datasourceLost: [{ id: 69, name: 'Sales warehouse' }] },
+    ] });
+    const { user } = setup();
+    const note = await screen.findByText('A database was unavailable');
+    await user.hover(note);
+    expect(await screen.findByText('Sales warehouse was not available for this run.')).toBeInTheDocument();
+  });
+
+  it('says nothing about databases for a run that lost none, or could not tell', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], id: 'none', datasourceLost: [] },
+      { ...RUNS[2], id: 'unknown', datasourceLost: null },
+    ] });
+    setup();
+    // Runs that went fine carry no state, so wait for the rows themselves.
+    await waitFor(() => expect(document.querySelectorAll('[class~="group/item"]')).toHaveLength(2));
+    expect(screen.queryByTestId('connections-lost')).toBeNull();
   });
 
   it('marks a run that started well after its slot as late', async () => {
@@ -177,19 +231,22 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(await screen.findByText('Runner offline')).toBeInTheDocument();
   });
 
-  it('pauses from the switch, and resumes a paused schedule', async () => {
+  it('pauses from the menu, and resumes a paused schedule from the header', async () => {
     const { user, props, unmount } = setup();
-    const toggle = screen.getByRole('switch', { name: 'Schedule enabled' });
-    expect(toggle).toBeChecked();
-    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Pause' }));
     expect(props.onPause).toHaveBeenCalledWith('s1');
     unmount();
 
-    const paused = setup({ task: { ...TASK, enabled: false } });
-    expect(screen.getByRole('switch', { name: 'Schedule enabled' })).not.toBeChecked();
-    expect(screen.getAllByText('Paused').length).toBeGreaterThan(0);
-    await paused.user.click(screen.getByRole('switch', { name: 'Schedule enabled' }));
+    const paused = setup({ task: { ...TASK, enabled: false, state: 'paused' } });
+    expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
+    await paused.user.click(screen.getByRole('button', { name: 'Resume' }));
     expect(paused.props.onResume).toHaveBeenCalledWith('s1');
+    // Running once without resuming is still there.
+    await paused.user.click(screen.getByRole('button', { name: 'More actions' }));
+    await paused.user.click(await screen.findByRole('menuitem', { name: 'Run now' }));
+    expect(paused.props.onRunNow).toHaveBeenCalledWith('s1');
   });
 
   it('opens the edit form from the overflow menu', async () => {
@@ -205,7 +262,7 @@ describe('ScheduleDetailView — header and summary', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete scheduled task?')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Keep' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(props.onDelete).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
@@ -226,7 +283,7 @@ describe('ScheduleDetailView — header and summary', () => {
 
 describe('ScheduleDetailView — auto-pause', () => {
   const AUTO_PAUSED = {
-    ...TASK, enabled: false, autoPausedAt: '2026-10-14T09:00:00Z', consecutiveFailures: 3,
+    ...TASK, enabled: false, state: 'auto_paused', autoPausedAt: '2026-10-14T09:00:00Z', consecutiveFailures: 3,
     lastError: 'Run did not complete — open the run’s task for details.',
   };
 
@@ -240,7 +297,7 @@ describe('ScheduleDetailView — auto-pause', () => {
   });
 
   it('shows no auto-pause alert for a schedule the user paused', async () => {
-    setup({ task: { ...TASK, enabled: false } });
+    setup({ task: { ...TASK, enabled: false, state: 'paused' } });
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
     expect(screen.queryByText(/failed runs in a row/)).not.toBeInTheDocument();
   });
@@ -314,8 +371,8 @@ describe('ScheduleDetailView — how the last run went', () => {
       runs: [{ id: 'run-4', status: 'failed', outcome: 'stopped_at_limit', startedAt: '2026-10-02T09:00:00Z', error: 'Run reached its step limit.' }],
     });
     setup();
-    expect(await screen.findByText('Stopped at a limit')).toBeInTheDocument();
-    expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /^Stopped at a limit/ })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Failed/ })).not.toBeInTheDocument();
   });
 
   it('says a run whose changes went unapproved, and offers the run and Run again, not Settings', async () => {
@@ -330,13 +387,35 @@ describe('ScheduleDetailView — how the last run went', () => {
     expect(props.onRunNow).toHaveBeenCalledWith('s1');
   });
 
+  it.each([
+    ['success', 'partial_refusal', 'Partly completed', 'The assistant completed part of this task and declined the rest.'],
+    ['failed', 'task_refused', 'Declined', 'The assistant declined this task.'],
+  ])('labels %s runs with their specific %s outcome', async (status, outcome, label, title) => {
+    const lastRun = { ...failed(outcome), status, error: null };
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    setup({ task: { ...TASK, state: 'active', lastRun } });
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(await screen.findAllByText(label)).not.toHaveLength(0);
+    expect(screen.queryByText('Needs your answer')).not.toBeInTheDocument();
+  });
+
+  it('opens the original conversation when a scheduled run needs an answer', async () => {
+    const lastRun = failed('waiting_for_user');
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    const { props, user } = setup({ task: { ...TASK, lastRun } });
+    const alert = (await screen.findByText('The last run needs your answer')).closest('[role="alert"]');
+    expect(await screen.findByRole('img', { name: /^Needs your answer/ })).toBeInTheDocument();
+    await user.click(within(alert).getByRole('button', { name: 'Review run' }));
+    expect(props.onOpenRunSession).toHaveBeenCalledWith('conv-9');
+  });
+
   it('labels a run whose changes went unapproved in the run list', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({
       runs: [{ id: 'run-5', status: 'failed', outcome: 'writes_refused', startedAt: '2026-10-02T09:00:00Z', error: 'Run stopped short.' }],
     });
     setup();
-    expect(await screen.findByText('Not approved')).toBeInTheDocument();
-    expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /^Not approved/ })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Failed/ })).not.toBeInTheDocument();
   });
 
   it('offers no Run again while a run is still going', async () => {
@@ -368,22 +447,34 @@ describe('ScheduleDetailView — how the last run went', () => {
 
 describe('ScheduleDetailView — controls by state', () => {
   it('says what happens when a recurring task misses its time', async () => {
-    setup();
-    await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
-    expect(screen.getByText(/runs once when it’s back, for the latest time it missed in the last 7 days/)).toBeInTheDocument();
+    const nextRunAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const { user } = setup({ task: { ...TASK, nextRunAt } });
+    await user.hover(screen.getByText(/^Next run/));
+    expect(await screen.findByText(/runs once when it’s back, for the latest time it missed in the last 7 days/)).toBeInTheDocument();
   });
 
-  it('gives a missed one-off Run now, and no switch to resume to a time that has passed', async () => {
+  it.each([
+    ['recurring', { cadence: 'daily', enabled: false }],
+    ['one-off', { cadence: 'once', enabled: false }],
+  ])('says a %s task that can never run can\'t run, with nothing to resume or run', async (_kind, fields) => {
+    setup({ task: { ...TASK, ...fields, state: 'disabled', actions: [] } });
+    const box = (await screen.findByText('This task can’t run')).closest('[role="alert"]');
+    expect(within(box).getByText(/can’t be found/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
+    expect(screen.getByText('Can’t run')).toBeInTheDocument();
+  });
+
+  it('gives a missed one-off Run now, and no Resume to a time that has passed', async () => {
     const task = { ...TASK, cadence: 'once', enabled: false, state: 'missed', nextRunAt: '2026-10-01T09:00:00Z' };
     const { props, user } = setup({ task });
     const box = (await screen.findByText('This one-time task’s time passed while the server was down')).closest('[role="alert"]');
     await user.click(within(box).getByRole('button', { name: 'Run now' }));
     expect(props.onRunNow).toHaveBeenCalledWith('s1');
-    expect(screen.queryByRole('switch', { name: 'Schedule enabled' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
     // The status says Missed once; no next run is offered.
     expect(screen.getByText('Missed')).toBeInTheDocument();
     expect(screen.queryByText(/^Next run/)).not.toBeInTheDocument();
-    expect(screen.getByText(/within the hour/)).toBeInTheDocument();
   });
 
   it('lets the run of a paused task finish, and says Stop run ends it', async () => {
@@ -396,27 +487,27 @@ describe('ScheduleDetailView — controls by state', () => {
     expect(within(box).getByText(/Nothing else starts while it’s paused/)).toBeInTheDocument();
   });
 
-  it('shows a done one-off with no switch and no next run', async () => {
+  it('shows a done one-off with nothing to resume and no next run', async () => {
     setup({ task: { ...TASK, cadence: 'once', enabled: false, state: 'done', lastRun: { id: 'r', status: 'success' } } });
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
-    expect(screen.queryByRole('switch', { name: 'Schedule enabled' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
     expect(screen.queryByText(/^Next run/)).not.toBeInTheDocument();
   });
 });
 
 describe('ScheduleDetailView — a paused one-off past its time', () => {
-  it('offers no switch, since resuming it would be refused', async () => {
+  it('offers no Resume, since it would be refused', async () => {
     const task = { ...TASK, cadence: 'once', enabled: false, state: 'paused', nextRunAt: '2026-10-01T09:00:00Z' };
     setup({ task });
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
   });
 
-  it('keeps the switch for a paused one-off still ahead', async () => {
+  it('offers Resume for a paused one-off still ahead', async () => {
     const nextRunAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
     setup({ task: { ...TASK, cadence: 'once', enabled: false, state: 'paused', nextRunAt } });
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
-    expect(screen.getByRole('switch')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 });
 
@@ -427,5 +518,17 @@ describe('ScheduleDetailView — one run at a time', () => {
     expect(screen.queryByRole('button', { name: /Run now/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Stop run/ }));
     expect(props.onStopRun).toHaveBeenCalledWith('s1');
+  });
+});
+
+describe('runDay', () => {
+  const now = new Date('2026-10-02T12:00:00Z');
+  it.each([
+    ['2026-10-02T09:00:00Z', 'Today, 9:00 AM'],
+    ['2026-10-01T23:30:00Z', 'Yesterday, 11:30 PM'],
+    ['2026-09-30T09:00:00Z', 'Wed, Sep 30, 9:00 AM'],
+    [null, '—'],
+  ])('reads %s as %s', (iso, expected) => {
+    expect(runDay(iso, now).replace(/\u202f/g, ' ')).toBe(expected);
   });
 });
