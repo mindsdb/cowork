@@ -1842,7 +1842,6 @@ export default function SettingsView({
                 const defaultProvider =
                   visibleProviders.find((p) => p.type === defaultModeProviderType) ||
                   visibleProviders[0];
-                const multipleProviders = visibleProviders.length > 1;
 
                 // Plain bold field label. Note: no dotted underline — that reads as
                 // a "hover for a tooltip" affordance, and none is wired here.
@@ -1851,7 +1850,7 @@ export default function SettingsView({
                 );
 
 
-                // For each role: render provider selector (when N>1) +
+                // For each role: render provider selector (when more than one can run) +
                 // model field. When the user picks a new provider, auto-
                 // fill the role with that provider's recommended default
                 // for the role. Empty overrides fall back to the default
@@ -1868,6 +1867,9 @@ export default function SettingsView({
                     ? rawType
                     : defaultModeProviderType;
                   const providerWasRepointed = curType !== rawType;
+                  // A provider with no key or URL can't run a role: the server resolves the
+                  // role elsewhere and rejects the model (ENG-2396).
+                  const selectableProviders = visibleProviders.filter(providerConfigured);
                   // Role slot in the per-provider default tuple
                   // [planning, coding, router]. Router falls back to the coding
                   // default when the backend hasn't sent a 3rd slot yet.
@@ -1976,7 +1978,7 @@ export default function SettingsView({
                   return (
                     <Section title={label} subtitle={subtitle} notice={probeNoticeNode}>
                       <div className="grid gap-1.5">
-                        {multipleProviders && (
+                        {selectableProviders.length > 1 && (
                           <label className="grid gap-1">
                             {fieldLabel(t('agent.providerLabel'))}
                             <Select
@@ -2010,7 +2012,7 @@ export default function SettingsView({
                               invalid={providerUnusable}
                               aria-describedby={(providerUnusable || providerCheckingNotice) ? providerWarnId : undefined}
                               title={t('agent.providerHint', { role })}
-                              options={visibleProviders.map((p) => ({ value: p.type, label: providerDisplayName(p) }))}
+                              options={selectableProviders.map((p) => ({ value: p.type, label: providerDisplayName(p) }))}
                             />
                           </label>
                         )}
