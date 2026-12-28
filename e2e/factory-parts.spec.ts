@@ -33,8 +33,13 @@ function channels(color: string): [number, number, number, number] {
   return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)];
 }
 
-async function open(page: Page, query = '') {
-  await page.goto('/' + query);
+/* The suite runs against a built preview. A build loads tailwind.css in a chunk the
+   pages share, ahead of the app's CSS on every page, and serves only the pages it
+   names, so the CSS-order checks and Code's terminal open the dev server's pages. */
+const DEV_URL = 'http://127.0.0.1:5379';
+
+async function open(page: Page, query = '', base = '') {
+  await page.goto(base + '/' + query);
   await expect(page.locator('body[data-ready]')).toBeAttached();
 }
 
@@ -1202,7 +1207,7 @@ test.describe("Code mode's terminal", () => {
     test(`draws ${name} at 13px on a solid background, with no error`, async ({ page }) => {
       const failures: string[] = [];
       page.on('pageerror', (error) => failures.push(error.message));
-      await page.goto('/code-terminal.html?codeFixture=normal' + query);
+      await page.goto(DEV_URL + '/code-terminal.html?codeFixture=normal' + query);
       const rows = page.locator('.code-terminal__screen .xterm-rows');
       await expect(rows).toContainText('caf\u00e9');
       await expect(rows).toContainText('ready');
@@ -1334,7 +1339,7 @@ test.describe('the shared parts in both CSS orders', () => {
   for (const order of ORDERS) for (const theme of ['dark', 'light']) {
     test.describe(`${order.name}, ${theme}`, () => {
       test.beforeEach(async ({ page }) => {
-        await open(page, `${order.page}?view=shared&theme=${theme}`);
+        await open(page, `${order.page}?view=shared&theme=${theme}`, DEV_URL);
         /* Vite names each style element after its file, in load order. */
         const files = await page.locator('style[data-vite-dev-id]').evaluateAll(styles =>
           styles.map(element => element.getAttribute('data-vite-dev-id')!.split('/').pop()));
