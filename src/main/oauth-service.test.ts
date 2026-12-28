@@ -611,6 +611,23 @@ describe('authorizeInBrowser', () => {
     expect(result.ok ? '' : result.reason).toMatch(/timed out/);
   });
 
+  it.each([['free', false], ['already in use', true]])(
+    'says it was cancelled when Cancel lands while a fixed port that is %s is being opened',
+    async (_state, busy) => {
+      (shell.openExternal as ReturnType<typeof vi.fn>).mockClear();
+      const holder = nodeNet.createServer();
+      if (busy) await new Promise<void>((resolve) => { holder.listen(CUSTOM_MCP_REDIRECT_PORT, '127.0.0.1', resolve); });
+      try {
+        const flow = authorizeInBrowser({ ...BROWSER_OPTS, redirectPort: CUSTOM_MCP_REDIRECT_PORT });
+        cancelCurrentOAuth();
+        await expect(flow).resolves.toEqual({ ok: false, reason: 'cancelled', code: 'cancelled' });
+        expect(shell.openExternal).not.toHaveBeenCalled();
+      } finally {
+        if (busy) await new Promise((resolve) => { holder.close(resolve); });
+      }
+    },
+  );
+
   it('is cancelled by cancelCurrentOAuth, and says so by its code', async () => {
     const nextAuthUrl = captureAuthUrl();
     const flow = authorizeInBrowser(BROWSER_OPTS);
