@@ -867,6 +867,7 @@ test.describe('others\' carets', () => {
 });
 
 test.describe('blocks others\' agents take', () => {
+  const savedOps = (page: Page) => page.evaluate(() => JSON.stringify((window as unknown as { docOps: unknown[] }).docOps));
   const lock = (page: Page, ...ids: string[]) => page.evaluate((all) => {
     (window as unknown as { othersLock: (ids: string[]) => void }).othersLock(all);
   }, ids);
@@ -885,7 +886,7 @@ test.describe('blocks others\' agents take', () => {
     await page.waitForTimeout(700);
     await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta typed');
     await expect(leaf(page, 'b_2')).toHaveText('Second heading');
-    const saved = await page.evaluate(() => JSON.stringify(window.docOps));
+    const saved = await savedOps(page);
     expect(saved).toContain('typed');
     expect(saved).not.toContain('MORE');
     await lock(page);
@@ -903,7 +904,7 @@ test.describe('blocks others\' agents take', () => {
     await page.keyboard.type('MORE');
     await page.waitForTimeout(700);
     await expect(page.locator('[data-block-id="t_1b"]')).toContainText('and pears');
-    const saved = await page.evaluate(() => JSON.stringify(window.docOps));
+    const saved = await savedOps(page);
     expect(saved).toContain('and pears');
     expect(saved).not.toContain('MORE');
   });
@@ -919,7 +920,7 @@ test.describe('blocks others\' agents take', () => {
     await lock(page, 'tbl');
     await page.keyboard.type('MORE');
     await page.waitForTimeout(700);
-    const saved = await page.evaluate(() => JSON.stringify(window.docOps));
+    const saved = await savedOps(page);
     expect(saved).toContain('Jan typed');
     expect(saved).not.toContain('MORE');
   });
