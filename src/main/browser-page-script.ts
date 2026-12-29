@@ -114,6 +114,9 @@ export type PageWorldRequest =
   | { kind: 'select'; id: number; values: string[] }
   /* The control a click at this point of the viewport lands on. */
   | { kind: 'atPoint'; x: number; y: number }
+  /* A cleaned HTML fragment around element `id` or a viewport point, at most
+     `maxChars` long and `maxLevels` parents up (InspectResult). */
+  | { kind: 'inspect'; target: { id: number } | { x: number; y: number }; maxChars: number; maxLevels: number }
   | { kind: 'watch' }
   /* Resolves once the page's nodes and text stop changing (QuietResult).
      `again`: the page went quiet once already in this wait, so the minimum
@@ -180,6 +183,13 @@ export type SelectResult =
     element id. Null when the point is on none of those (plain content, a text
     field, a check box, a slider) or on a frame, whose inside isn't readable. */
 export type PointControl = { id: number; role: string; name: string } | null;
+
+/** `inspect`'s fragment: every numbered node carries `n`, and `elements`
+    holds its page list element, and only those. `not_found`: the element is
+    gone; `nothing`: no element at the point. */
+export type InspectResult =
+  | { ok: true; url: string; html: string; elements: PageElement[]; truncated: boolean }
+  | { ok: false; reason: 'not_found' | 'nothing' };
 
 /** A text field focused for typing. `selected`: its text is selected, so a
     Backspace clears it. `inEditor`: it sits inside a larger editable area, so a
@@ -1347,6 +1357,138 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return blocks;
   };
 
+  /* The fragment `inspect` answers, by an allow list: the contract
+     fixtures' README has the rules. A node shows by the page list's rule
+     (the box that draws it), and hidden, aria-hidden or inert drop it too. */
+  const FRAGMENT_TEXT_CHARS = 80;
+  const FRAGMENT_ATTR_CHARS = 120;
+  const FRAGMENT_KEPT_ATTRS = new Set(['role', 'type', 'min', 'max', 'step', 'name']);
+  const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const pathOnly = (href: string): string | null => {
+    try {
+      const url = new URL(href, doc.baseURI);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.pathname : null;
+    } catch {
+      return null;
+    }
+  };
+  const fragmentShows = (el: Element): boolean => {
+    const drawn = drawnBy(el);
+    return shown(drawn, boxOf(drawn)) && (drawn !== el || !hiddenPart(el)) && !el.hasAttribute('inert');
+  };
+  type Fragment = { html: string; cut: boolean; numbered: Array<{ el: Element; role: string }> };
+  const inspectFragment = (target: Element, numberOf: (el: Element) => string, maxChars: number, maxLevels: number) => {
+    const attrsOf = (el: Element, role: string): string => {
+      const parts: string[] = [];
+      if (role) parts.push(`n="${idOf(el)}"`);
+      for (const { name, value } of Array.from(el.attributes)) {
+        if (FRAGMENT_KEPT_ATTRS.has(name) || name.startsWith('aria-') || (name === 'alt' && tagOf(el) === 'img')) {
+          parts.push(`${name}="${escapeHtml(clean(value, FRAGMENT_ATTR_CHARS))}"`);
+        }
+      }
+      if (tagOf(el) === 'a' && el.hasAttribute('href')) {
+        const path = pathOnly(el.getAttribute('href') || '');
+        if (path !== null) parts.push(`href="${escapeHtml(path)}"`);
+      }
+      const field = tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !['checkbox', 'radio'].includes(inputType(el)));
+      if (field && !isSecret(el)) {
+        const value = (el as HTMLInputElement).value;
+        if (value) parts.push(`value="${escapeHtml(value.slice(0, MAX_VALUE_CHARS))}"`);
+      }
+      return parts.length ? ` ${parts.join(' ')}` : '';
+    };
+    const childrenOf = (el: Element): Node[] => {
+      const from = el.shadowRoot ? Array.from(el.shadowRoot.childNodes) : Array.from(el.childNodes);
+      return from.flatMap((node) => (node.nodeType === 1 && tagOf(node as Element) === 'slot'
+        ? Array.from((node as HTMLSlotElement).assignedNodes())
+        : [node]));
+    };
+    const write = (node: Node, budget: number): Fragment => {
+      if (node.nodeType === 3) {
+        const text = clean(node.textContent, FRAGMENT_TEXT_CHARS);
+        const html = text ? escapeHtml(text) : '';
+        return html.length <= budget ? { html, cut: false, numbered: [] } : { html: '', cut: true, numbered: [] };
+      }
+      if (node.nodeType !== 1) return { html: '', cut: false, numbered: [] };
+      const el = node as Element;
+      const tag = tagOf(el);
+      if (NO_TEXT_TAGS.has(tag) || (tag === 'input' && inputType(el) === 'hidden') || !fragmentShows(el)) {
+        return { html: '', cut: false, numbered: [] };
+      }
+      const role = numberOf(el);
+      const open = `<${tag}${attrsOf(el, role)}>`;
+      const close = `</${tag}>`;
+      if (open.length + close.length > budget) return { html: '', cut: true, numbered: [] };
+      const numbered = role ? [{ el, role }] : [];
+      let inner = '';
+      let cut = false;
+      if (tag !== 'svg' && tag !== 'textarea') {
+        for (const child of childrenOf(el)) {
+          const part = write(child, budget - open.length - close.length - inner.length);
+          inner += part.html;
+          numbered.push(...part.numbered);
+          if (part.cut) {
+            cut = true;
+            break;
+          }
+        }
+      }
+      return { html: open + inner + close, cut, numbered };
+    };
+    let kept = write(target, maxChars);
+    for (let level = 0, at: Element | null = target; !kept.cut && level < maxLevels; level += 1) {
+      at = parentOf(at);
+      if (!at || at === doc.body || at === doc.documentElement) break;
+      const wider = write(at, maxChars);
+      if (wider.cut || !wider.html) break;
+      kept = wider;
+    }
+    return kept;
+  };
+  const inspect = (target: { id: number } | { x: number; y: number }, maxChars: number, maxLevels: number): InspectResult => {
+    const hit = 'id' in target ? null : deepAt(target.x, target.y);
+    const root = 'id' in target ? world.ids.get(target.id) : hit;
+    if (!root) return { ok: false, reason: 'id' in target ? 'not_found' : 'nothing' };
+    if (!root.isConnected) return { ok: false, reason: 'not_found' };
+    const found: Array<{ el: Element; role: string; box: Box }> = [];
+    const body = doc.body || doc.documentElement;
+    for (const el of body ? elementsIn(body) : []) {
+      const role = roleOf(el);
+      if (!role) continue;
+      const box = boxOf(drawnBy(el));
+      if (shown(drawnBy(el), box)) found.push({ el, role, box });
+    }
+    const listed = listedFrom(found);
+    const roleOfListed = new Map(found.map((f) => [f.el, f.role]));
+    const listRole = (el: Element): string => roleOfListed.get(el)
+      ?? (isPointerBlock(el, boxOf(el), listed) ? 'clickable' : '');
+    /* By element, the target keeps its number; by point, the node under it is
+       numbered when nothing around it would be. */
+    let alone = false;
+    if (hit) {
+      alone = true;
+      for (let at: Element | null = hit; at; at = parentOf(at)) {
+        if (listRole(at)) alone = false;
+      }
+    }
+    const numberOf = (el: Element): string => {
+      const role = listRole(el);
+      if (role) return role;
+      return ('id' in target && el === root) || (alone && el === hit) ? 'clickable' : '';
+    };
+    const fragment = inspectFragment(root, numberOf, maxChars, maxLevels);
+    const elements = fragment.numbered.map(({ el, role }) => {
+      const drawn = drawnBy(el);
+      const box = boxOf(drawn);
+      const seen = inView(box) && !clippedAway(drawn, box) && !covered(drawn, box);
+      const entry = describe(el, idOf(el), role, !seen) as unknown as PageElement;
+      if (seen) entry.box = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+      else entry.y = Math.round(box.y);
+      return entry;
+    });
+    return { ok: true, url: String(doc.location?.href || ''), html: fragment.html, elements, truncated: fragment.cut };
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     /* An on-screen element the page dropped since the last read keeps its
        number for a new node drawn in its place, as a person sees the same
@@ -1700,6 +1842,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     case 'viewport':
       return viewport;
+    case 'inspect':
+      return inspect(request.target, request.maxChars, request.maxLevels);
     case 'focusedSecret':
       return { secret: focusOnSecret() };
     case 'typingFocus': {

@@ -8,6 +8,7 @@ import {
   type FieldMark,
   type FocusFieldResult,
   type FocusResult,
+  type InspectResult,
   type LocateResult,
   pageAnswer,
   pageWorld,
@@ -2053,5 +2054,140 @@ describe('hand cursor blocks', () => {
     const room = read(5);
     expect(room.elements.map((e) => e.name)).toEqual(['One', 'Two', 'Three', 'Hotel Sol', 'Casa Luna']);
     expect(room.truncated).toBe(false);
+  });
+});
+
+describe('inspect', () => {
+  type Found = Extract<InspectResult, { ok: true }>;
+  const inspect = (world: PageWorldState, target: { id: number } | { x: number; y: number }, maxChars = 2000) =>
+    pageWorld(document, world, { kind: 'inspect', target, maxChars, maxLevels: 4 }) as InspectResult;
+  const found = (result: InspectResult): Found => {
+    expect(result.ok).toBe(true);
+    return result as Found;
+  };
+  const numbers = (html: string) => Array.from(html.matchAll(/ n="(\d+)"/g), (m) => Number(m[1]));
+  let restore: (() => void) | null = null;
+  function hitsOn(top: Element): void {
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => top });
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+  }
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  it('keeps the allow list and numbers what the page list would list', () => {
+    document.body.innerHTML = `
+      <form id="f" class="signin" data-track="x" onsubmit="go()">
+        <!-- a comment -->
+        <script>var token = "s3cret";</script><style>.a{}</style><noscript>enable js</noscript><template><b>t</b></template>
+        <input type="hidden" name="csrf" value="csrf-token">
+        <label>Email <input id="email" type="email" name="email" value="ada@example.test" data-x="1" style="color:red"></label>
+        <label>Password <input id="pw" type="password" name="password" value="hunter2"></label>
+        <input id="otp" autocomplete="one-time-code" value="123456" aria-label="Code">
+        <img alt="Logo" src="/logo.png">
+        <svg aria-label="Star"><path d="M0 0"></path><text>inner</text></svg>
+        <a id="help" href="https://shop.example.test/help/faq?ref=abc#top">Help</a>
+        <a id="js" href="javascript:alert(1)">Run</a>
+        <input id="range" type="range" min="0" max="900" step="10" value="420" aria-label="Max price">
+        <button id="go" aria-label="Sign in">Go</button>
+      </form>`;
+    placeAll();
+    const world = freshWorld();
+    const result = found(inspect(world, { id: 0 + snapshot(world).elements.find((e) => e.name === 'Sign in')!.id }));
+    const html = result.html;
+    for (const gone of ['s3cret', 'csrf-token', 'hunter2', '123456', 'comment', 'enable js', '<template', 'signin', 'data-', 'onsubmit',
+      'style=', 'src=', 'id=', '?ref', '#top', 'javascript', '<path', 'inner']) {
+      expect(html, gone).not.toContain(gone);
+    }
+    for (const kept of ['<form>', 'value="ada@example.test"', 'type="password"', 'name="password"', 'alt="Logo"',
+      '<svg aria-label="Star"></svg>', 'href="/help/faq"', 'min="0" max="900" step="10"', 'aria-label="Max price"', '>Go</button>']) {
+      expect(html, kept).toContain(kept);
+    }
+    expect(numbers(html)).toEqual(result.elements.map((e) => e.id));
+    const byName = Object.fromEntries(result.elements.map((e) => [e.name, e]));
+    const password = result.elements.find((e) => e.type === 'password')!;
+    expect(password).toMatchObject({ role: 'textbox', value_hidden: true });
+    expect(password.value).toBeUndefined();
+    expect(byName.Code).toMatchObject({ value_hidden: true });
+    expect(byName['Max price']).toMatchObject({ role: 'slider', range: { now: 420, min: 0, max: 900 } });
+    expect(result.truncated).toBe(false);
+  });
+
+  it('drops a field hidden from view with its value, and keeps a transparent range input', () => {
+    document.body.innerHTML = `
+      <div id="box">
+        <input id="vis" style="visibility: hidden" value="hidden-by-visibility">
+        <input id="clear" style="opacity: 0" value="hidden-by-opacity">
+        <div hidden>hidden-attr</div><div aria-hidden="true">aria-hidden-text</div><div inert>inert-text</div>
+        <input id="slider" type="range" style="opacity: 0" aria-label="Stops" min="0" max="2" value="1">
+        <span id="label">Filters</span>
+      </div>`;
+    placeAll();
+    const world = freshWorld();
+    const result = found(inspect(world, { id: 0 + snapshot(world).elements.find((e) => e.name === 'Stops')!.id }));
+    for (const gone of ['hidden-by-visibility', 'hidden-by-opacity', 'hidden-attr', 'aria-hidden-text', 'inert-text']) {
+      expect(result.html).not.toContain(gone);
+    }
+    expect(result.html).toContain('aria-label="Stops"');
+    expect(result.html).toContain('Filters');
+    expect(result.elements.map((e) => e.name)).toEqual(['Stops']);
+  });
+
+  it('numbers the node under a point when nothing around it is listed, and keeps the numbers for the next page read', () => {
+    document.body.innerHTML = '<nav id="nav"><div id="compose"><span id="word">Compose</span></div><a id="inbox" href="https://mail.example.test/inbox">Inbox</a></nav>';
+    placeAll();
+    const world = freshWorld();
+    hitsOn(document.getElementById('word')!);
+    const result = found(inspect(world, { x: 20, y: 20 }));
+    expect(result.html).toMatch(/^<nav><div><span n="\d+">Compose<\/span><\/div><a n="\d+" href="\/inbox">Inbox<\/a><\/nav>$/);
+    expect(result.elements.map((e) => [e.role, e.name])).toEqual([['clickable', 'Compose'], ['link', 'Inbox']]);
+    const compose = result.elements[0].id;
+    expect(pageWorld(document, world, { kind: 'locate', id: compose, reveal: false })).toMatchObject({ found: true });
+    const inbox = snapshot(world).elements.find((e) => e.name === 'Inbox')!;
+    expect(inbox.id).toBe(result.elements[1].id);
+    // By element, the node keeps its number though the page list doesn't list it.
+    expect(found(inspect(world, { id: compose })).elements.map((e) => e.id)).toContain(compose);
+  });
+
+  it('cuts a fragment too long for the limit at node boundaries, its elements matching its HTML', () => {
+    const items = Array.from({ length: 40 }, (_, i) => `<li><button>Result number ${i}</button></li>`).join('');
+    document.body.innerHTML = `<div id="wrap"><ul id="list">${items}</ul></div>`;
+    placeAll();
+    const world = freshWorld();
+    snapshot(world);
+    hitsOn(document.getElementById('list')!);
+    const cut = found(inspect(world, { x: 20, y: 20 }, 300));
+    expect(cut.truncated).toBe(true);
+    expect(cut.html.length).toBeLessThanOrEqual(300);
+    expect(cut.html).toMatch(/^<ul n="\d+"><li><button n="\d+">Result number 0<\/button><\/li>/);
+    expect(cut.html.endsWith('</ul>')).toBe(true);
+    expect(numbers(cut.html)).toEqual(cut.elements.map((e) => e.id));
+    expect(cut.elements.length).toBeGreaterThan(2);
+    expect(cut.elements.length).toBeLessThan(40);
+  });
+
+  it('climbs parents while the fragment fits', () => {
+    document.body.innerHTML = '<section><div><p><button id="b">Buy</button></p></div></section>';
+    placeAll();
+    const world = freshWorld();
+    const id = snapshot(world).elements[0].id;
+    expect(found(inspect(world, { id })).html).toBe(`<section><div><p><button n="${id}">Buy</button></p></div></section>`);
+    expect(found(pageWorld(document, world, { kind: 'inspect', target: { id }, maxChars: 2000, maxLevels: 1 }) as InspectResult).html)
+      .toBe(`<p><button n="${id}">Buy</button></p>`);
+  });
+
+  it('answers not_found for an unknown or detached element', () => {
+    document.body.innerHTML = '<button id="b">Buy</button>';
+    placeAll();
+    const world = freshWorld();
+    const id = snapshot(world).elements[0].id;
+    expect(inspect(world, { id: 999 })).toEqual({ ok: false, reason: 'not_found' });
+    document.getElementById('b')!.remove();
+    expect(inspect(world, { id })).toEqual({ ok: false, reason: 'not_found' });
   });
 });
