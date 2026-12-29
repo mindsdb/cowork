@@ -1,4 +1,4 @@
-import type { LaunchOptions, LaunchRefusal } from './factory-launch';
+import type { LaunchRefusal } from './factory-launch';
 import { FLOW_AGENTS, isOneOf, SESSION_STATES, STOP_HARNESSES, type FlowAgent, type SessionState, type StopHarness } from './factory-contract';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
