@@ -1015,8 +1015,9 @@ function AppCore() {
     busy: () => callWorkRef.current.busy(),
     // The computer run waits on its question: nothing it asks about was done, so a claim of it is unbacked.
     waitingOnYes: () => computerTasksRef.current?.waitingOnYes?.() === true,
-    // A desktop with a computer host: the call works on the screen (its claim rule, hand-overs and quiet rules).
-    screenWork: () => host.computerHostHere(),
+    // The call works on the screen (its claim rule, hand-overs and quiet rules) only where it can: a desktop with
+    // Computer control on. With it off, as in the browser (ENG-6038).
+    screenWork: () => host.computerScreenReady(),
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
@@ -6538,10 +6539,13 @@ function AppCore() {
     ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }, { produces = null } = {}) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
-      // On the web (or an older shell): "new" is a new task.
-      const target = host.voiceRuntimeHere()
-        ? callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn })
-        : { taskId: askedTask && askedTask !== 'new' ? askedTask : null, queue: false };
+      // On the web (and the desktop with Computer control off), the same rule over the task open on screen
+      // (ENG-6038): "new" goes on in it unless they asked for a new or separate task; on Home it is a new task.
+      const { route: screenRoute, currentTask: onScreen } = callScreenRef.current;
+      const target = callTaskFor({
+        taskId: askedTask, project, separate, tasks: tasksRef.current, busyIn: callBusyIn,
+        callTaskId: host.voiceRuntimeHere() ? callTaskIdRef.current : (screenRoute === 'task' && onScreen?.id) || null,
+      });
       if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
       const taskId = target.taskId;
       const existing = taskId ? callTask(taskId) : null;
@@ -6824,8 +6828,6 @@ function AppCore() {
         .filter((w) => w.needs.length),
     }),
     widgets: widgetsOnScreen,
-    // The running computer task, for the operator's context (ENG-5770).
-    taskState: () => computerTasksRef.current.state(),
     // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
     // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
     context: host.computerCapabilities().includes('open_app') ? async () => {
@@ -7156,8 +7158,9 @@ function AppCore() {
   // Folded to its icon rail, the sidebar holds the call's button above the
   // account avatar (ENG-4923), and the card floats just past the rail.
   const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
-  // On a phone, in a task, the card sits at the top of the chat, above the
-  // browser (ChatView's phone dock).
+  // On a phone, in a task, the card is Home's, pinned under the top bar
+  // (ENG-6038); ChatView's phone dock holds it so it hides while the browser
+  // is expanded.
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
 
   const drainNextQueuedMessage = (preferredTaskId) => {
@@ -9487,7 +9490,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }

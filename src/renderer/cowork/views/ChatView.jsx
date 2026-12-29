@@ -2775,7 +2775,7 @@ export default function ChatView({
   // project's browsers, and how to go to another task's browser.
   projectTasks = null,
   onOpenTaskBrowser = null,
-  // On a phone: the voice call's card, shown at the top of the chat.
+  // On a phone: the voice call's card, pinned under the top bar as on Home (hidden while the browser is expanded).
   phoneCallCard = null,
   // On a phone: the voice call itself (useVoiceCall's), for the speaking orb
   // shown in place of the card while the browser is expanded.
