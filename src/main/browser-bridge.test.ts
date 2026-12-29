@@ -119,7 +119,7 @@ describe('who may call the bridge', () => {
 
 describe('routes', () => {
   it('answers healthz with the API version', async () => {
-    expect(json(await call('GET', '/healthz'))).toEqual({ ok: true, api: 1 });
+    expect(json(await call('GET', '/healthz'))).toEqual({ ok: true, api: 2 });
   });
 
   it.each([
@@ -168,6 +168,20 @@ describe('routes', () => {
     expect(reply.headers['x-image-height']).toBe('640');
     expect(host.factory.tabs[0].screenshot).toHaveBeenCalledWith(true, 70, undefined);
     expect(reply.headers['x-image-element']).toBeUndefined();
+  });
+
+  it('answers inspect with the fragment for one target, and refuses a body with none or two', async () => {
+    await call('POST', '/sessions', { body: { session_id: 't-a' } });
+    const reply = await call('POST', '/sessions/t-a/inspect', { body: { x: 412, y: 230, coords: 'screenshot' } });
+    expect(reply.status).toBe(200);
+    expect(json(reply)).toMatchObject({ html: expect.stringContaining('n="1"'), elements: [{ id: 1 }], truncated: false });
+    expect(host.factory.tabs[0].inspect).toHaveBeenCalledWith({ target: { x: 412, y: 230 }, coords: 'screenshot' });
+    for (const body of [{}, { element: 3, x: 1, y: 2 }, { element: 0 }]) {
+      const refused = await call('POST', '/sessions/t-a/inspect', { body });
+      expect(refused.status).toBe(400);
+      expect(json(refused).error).toBe('bad_request');
+    }
+    expect(host.factory.tabs[0].inspect).toHaveBeenCalledTimes(1);
   });
 
   it('sends a close-up of the element a screenshot names, with the element in its header', async () => {

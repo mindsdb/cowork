@@ -16,7 +16,7 @@
  */
 
 /** GET /healthz's `api`. Bumped with any shape change, in anton's fixtures too. */
-export const BROWSER_HOST_API = 1;
+export const BROWSER_HOST_API = 2;
 
 /** A task's session id and a project key. anton's BrowserConfig and the renderer's
     Browser step use the same pattern. */
@@ -54,6 +54,12 @@ export const MAX_SAVED_TABS_PER_PROJECT = 100;
 /** Screenshots are scaled down to this width; `coords: "screenshot"` points
     scale back up by the same factor. The web pod uses the same width. */
 export const MAX_SCREENSHOT_WIDTH = 1024;
+
+/** An inspect fragment's size: at most this many characters of HTML, and this
+    many parents climbed above the target (inspect.json `limits`). The web pod
+    holds the same numbers. */
+export const FRAGMENT_CHARS = 2000;
+export const FRAGMENT_LEVELS = 4;
 
 /** A wait step's ceiling, and the hand-over reason's length cap: a longer
     reason gets 400, as on the web pod (anton cuts it at 300 before sending). */
@@ -245,6 +251,16 @@ export interface PageSnapshot {
   stopped?: boolean;
   /** Sent only while a dialog is open. */
   dialog?: PageDialog;
+}
+
+/** POST /sessions/{id}/inspect: a cleaned HTML fragment of one place on the
+    page. Each numbered node carries its number as `n`, and `elements` holds
+    its page list element, and only those. */
+export interface InspectAnswer {
+  url: string;
+  html: string;
+  elements: PageElement[];
+  truncated: boolean;
 }
 
 /** A stop on a slider's scale, with what the slider shows there when that was read. */
@@ -526,6 +542,26 @@ export function parseStepRequest(body: unknown): Parsed<StepRequest> {
   const step = parseStep(body);
   if (!step.ok) return step;
   return ok({ step: step.value, coords, includePage: body.include_page === true });
+}
+
+/** POST /sessions/{id}/inspect, checked: one target, an element or a point
+    (in page CSS pixels, or the latest screenshot's when `coords` is
+    "screenshot"). */
+export interface InspectRequest {
+  target: StepTarget;
+  coords: 'page' | 'screenshot';
+}
+
+export function parseInspectRequest(body: unknown): Parsed<InspectRequest> {
+  if (!isRecord(body)) return refuse('body must be a JSON object');
+  const coords = body.coords ?? 'page';
+  if (coords !== 'page' && coords !== 'screenshot') return refuse('coords must be "page" or "screenshot"');
+  const at = point(body);
+  if (at && body.element !== undefined) return refuse('inspect takes "element" or "x" and "y", not both');
+  if (at) return at.ok ? ok({ target: at.value, coords }) : at;
+  const element = elementId(body.element);
+  if (element === null) return refuse('inspect needs a positive integer "element" or "x" and "y"');
+  return ok({ target: { element }, coords });
 }
 
 /** POST /sessions. */

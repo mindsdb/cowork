@@ -30,6 +30,8 @@ import {
   type Control,
   type ControlAnswer,
   type ControlRequest,
+  type InspectAnswer,
+  type InspectRequest,
   type PageSnapshot,
   type PaneDrawAnswer,
   type PaneShowAnswer,
@@ -93,6 +95,8 @@ export interface TabView {
   settleAfterStep(): Promise<void>;
   /** With `element`, a close-up of that element. */
   screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot>;
+  /** The cleaned HTML fragment around one element or point. */
+  inspect(request: InspectRequest): Promise<InspectAnswer>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
@@ -472,6 +476,11 @@ export class BrowserSessions {
   screenshot(id: string, annotate: boolean, quality: number, element?: number): Promise<Screenshot> {
     const session = this.ensure(id);
     return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality, element)));
+  }
+
+  inspect(id: string, request: InspectRequest): Promise<InspectAnswer> {
+    const session = this.ensure(id);
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.inspect(request)));
   }
 
   /** POST /sessions/{id}/control: the agent hands the browser to the person,

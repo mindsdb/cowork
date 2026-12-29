@@ -117,6 +117,8 @@ export const pageShape = shape(
   },
 );
 
+export const inspectAnswerShape = shape({ url: str, html: str, elements: list(elementShape), truncated: bool });
+
 export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape), other_stop: shape({ value: num }, { text: str }) });
 
 const tabShape = shape({ id: str, url: str, title: str, active: bool });
@@ -152,6 +154,7 @@ export const RESPONSE_SHAPES: Record<string, Check> = {
   'GET /sessions/{id}': sessionInfoShape,
   'GET /sessions/{id}/page': pageShape,
   'POST /sessions/{id}/action': actionAnswerShape,
+  'POST /sessions/{id}/inspect': inspectAnswerShape,
   'POST /sessions/{id}/control': controlShape,
   'GET /sessions/{id}/tabs': tabsAnswerShape,
   'POST /sessions/{id}/tabs': tabAnswerShape,
