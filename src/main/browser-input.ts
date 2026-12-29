@@ -28,12 +28,13 @@
 import {
   BridgeError,
   type MouseButton,
+  type SliderStop,
   STEP_TIMEOUT_MS,
   type StepRequest,
   type StepTarget,
 } from '../shared/browser-contract';
 import type {
-  FieldMark, FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, SliderReading, SliderTrack, Suggestions,
+  Box, FieldMark, FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, SliderReading, SliderTrack, Suggestions,
   TypingFocus, TypingTarget,
 } from './browser-page-script';
 import { screenshotScale } from './browser-screenshot';
@@ -452,6 +453,19 @@ function focusRefused(id: number, reason: Extract<FocusFieldResult, { ok: false 
 /* How long a step waits for the page to settle after scrolling to its
    element: a sticky header or lazy content can land on it. */
 const SCROLLED_QUIET_MS = 1_000;
+/* The same wait after scrolling in an element a block cuts off, kept short so the
+   click lands before a block that snaps to its own stops jumps (Google's months: 1.3–1.9 s). */
+const BLOCK_SCROLLED_QUIET_MS = 500;
+/* Then the step reads the element this often until its box is the same
+   twice in a row, at most this many times (1 s): a strip that slides on
+   loses the click to the day that slides in. */
+const STILL_RECHECK_MS = 100;
+const STILL_READS = 10;
+/* Wheel rounds a step spends on the page before the page scrolls the
+   element in itself. */
+const WHEEL_ROUNDS = 3;
+/* After a scroll, times the step aims again when the element moved while the mouse went to it. */
+const AIM_AGAIN = 2;
 /* After typing into a field that offers suggestions, how often and how many
    times the step reads them again, waiting for the list to change: 3 s. */
 const SUGGESTIONS_RECHECK_MS = 150;
@@ -551,11 +565,26 @@ async function dragSlider(
 }
 
 /* Moves slider `id` to a number on its scale with a person's keys, and drags the handle
-   (dragSlider) when keys can't get there in time or an arrow moves nothing.
+   (dragSlider) when keys can't get there in time or an arrow moves nothing. A time of day
+   ("9:00") is looked for by what the handle shows (sliderToTime).
    A slider with a second handle never gets Home or End: a range slider gives them to the wrong handle.
-   A number off the scale is refused, not taken to the edge: it is likely in other units. */
-async function moveSlider(host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>): Promise<void> {
+   A number off the scale is refused, not taken to the edge: it is likely in other units.
+   Returns the stop across the value asked from the handle's when the handle ended beside it. */
+async function moveSlider(
+  host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>,
+): Promise<SliderStop | undefined> {
   const wanted = values.length === 1 ? values[0].trim() : '';
+  const time = timeOfDay(wanted, start.text);
+  if (time !== null) {
+    if (shownTime(start) === null) {
+      throw new BridgeError(
+        'bad_request',
+        `element ${id}: this slider doesn't show a time; give a number on its scale, ${start.min} to ${start.max}; it is at ${start.now} (${JSON.stringify(start.text)})`,
+      );
+    }
+    const deadline = Date.now() + SLIDER_BUDGET_MS;
+    return host.withInput((input) => sliderToTime(host, input, id, time, start, deadline));
+  }
   if (!/^-?\d+(\.\d+)?$/.test(wanted)) {
     throw new BridgeError(
       'bad_request',
@@ -570,78 +599,237 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
     );
   }
   const deadline = Date.now() + SLIDER_BUDGET_MS;
-  await host.withInput(async (input) => {
-    const focus = await host.page.focus(id, false);
-    if (!focus.ok) throw focusRefused(id, focus.reason);
-    let presses = 0;
-    let greyed = false;
-    // When the first key went: the time a key takes, read from here on, leaves out the setup.
-    let keysFrom = 0;
-    const pressOnly = async (name: string): Promise<void> => {
-      if (presses === 0) keysFrom = Date.now();
-      await input.press(parseKeyCombo(name) as KeyPress);
-      presses += 1;
-    };
-    const read = async (): Promise<number> => {
-      const reading = await host.page.slider(id);
-      if (reading.ok) return reading.now;
-      if (reading.reason !== 'disabled') throw stale(id, 'is no longer a slider on the page');
-      greyed = true;
-      return NaN;
-    };
-    const press = async (name: string): Promise<number> => {
-      await pressOnly(name);
-      return read();
-    };
-    let now = start.now;
-    const edges = !start.paired && target !== now;
-    if (edges && Math.abs(target - start.min) < Math.abs(target - now)) now = await press('Home');
-    else if (edges && Math.abs(start.max - target) < Math.abs(target - now)) now = await press('End');
-    let keys = { up: 'ArrowRight', down: 'ArrowLeft' };
-    let flipped = false;
-    let pages = true;
-    let dragTried = false;
-    while (now !== target && !greyed && presses < SLIDER_MAX_PRESSES && Date.now() < deadline) {
-      const rising = target > now;
-      const paging = pages && Math.abs(target - now) > (start.max - start.min) / 10;
-      const key = paging ? (rising ? 'PageUp' : 'PageDown') : (rising ? keys.up : keys.down);
-      const before = now;
-      now = await press(key);
-      if (greyed) return;
-      const toward = rising ? now > before : now < before;
-      const past = rising ? now > target : now < target;
-      if (paging && (!toward || past)) {
-        pages = false;
-      } else if (paging) {
-        continue;
-      } else if (now === before) {
-        // An arrow the site rounds away (1 ms on a scale of hours) moves nothing: a drag still can.
-        if (!dragTried) await dragSlider(host, input, id, target, start, deadline);
-        return;
-      } else if (!toward) {
-        if (flipped) return;
-        keys = { up: keys.down, down: keys.up };
-        flipped = true;
-      } else if (past) {
-        if (Math.abs(before - target) < Math.abs(now - target)) await press(rising ? keys.down : keys.up);
-        return;
-      } else {
-        const needed = Math.abs(target - now) / Math.abs(now - before);
-        const pressMs = (Date.now() - keysFrom) / presses;
-        if (!dragTried && (needed > SLIDER_MAX_PRESSES - presses || needed * pressMs > deadline - Date.now())) {
-          dragTried = true;
-          // After a drag, the arrows finish what is left between two stops.
-          if (await dragSlider(host, input, id, target, start, deadline)) {
-            now = await read();
-            continue;
-          }
+  const { arrows, now } = await host.withInput((input) => keysToNumber(host, input, id, target, start, deadline));
+  if (!Number.isFinite(now) || now === target) return undefined;
+  // One arrow's move that went over the number asked has the stops on both sides of it.
+  const over = arrows.find((m) => Math.min(m.from, m.to) < target && target < Math.max(m.from, m.to) && (m.from === now || m.to === now));
+  return over ? { value: over.from === now ? over.to : over.from } : undefined;
+}
+
+/* One arrow's move of a slider's handle, from one number on its scale to another. */
+type ArrowMove = { from: number; to: number };
+
+/* Moves slider `id` from `start` to `target` on its scale with keys, and a drag where those fall short, until `deadline`.
+   Returns the moves of single arrows it saw and where the handle is by its last read: NaN when unknown, after a drag. */
+async function keysToNumber(
+  host: StepHost, input: AgentInput, id: number, target: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
+): Promise<{ arrows: ArrowMove[]; now: number }> {
+  const focus = await host.page.focus(id, false);
+  if (!focus.ok) throw focusRefused(id, focus.reason);
+  let presses = 0;
+  let greyed = false;
+  // When the first key went: the time a key takes, read from here on, leaves out the setup.
+  let keysFrom = 0;
+  const pressOnly = async (name: string): Promise<void> => {
+    if (presses === 0) keysFrom = Date.now();
+    await input.press(parseKeyCombo(name) as KeyPress);
+    presses += 1;
+  };
+  const read = async (): Promise<number> => {
+    const reading = await host.page.slider(id);
+    if (reading.ok) return reading.now;
+    if (reading.reason !== 'disabled') throw stale(id, 'is no longer a slider on the page');
+    greyed = true;
+    return NaN;
+  };
+  const press = async (name: string): Promise<number> => {
+    await pressOnly(name);
+    return read();
+  };
+  let now = start.now;
+  const edges = !start.paired && target !== now;
+  if (edges && Math.abs(target - start.min) < Math.abs(target - now)) now = await press('Home');
+  else if (edges && Math.abs(start.max - target) < Math.abs(target - now)) now = await press('End');
+  let keys = { up: 'ArrowRight', down: 'ArrowLeft' };
+  let flipped = false;
+  let pages = true;
+  let dragTried = false;
+  const arrows: ArrowMove[] = [];
+  while (now !== target && !greyed && presses < SLIDER_MAX_PRESSES && Date.now() < deadline) {
+    const rising = target > now;
+    const paging = pages && Math.abs(target - now) > (start.max - start.min) / 10;
+    const key = paging ? (rising ? 'PageUp' : 'PageDown') : (rising ? keys.up : keys.down);
+    const before = now;
+    now = await press(key);
+    if (greyed) return { arrows, now };
+    if (!paging && Number.isFinite(now) && now !== before) arrows.push({ from: before, to: now });
+    const toward = rising ? now > before : now < before;
+    const past = rising ? now > target : now < target;
+    if (paging && (!toward || past)) {
+      pages = false;
+    } else if (paging) {
+      continue;
+    } else if (now === before) {
+      // An arrow the site rounds away (1 ms on a scale of hours) moves nothing: a drag still can.
+      if (!dragTried) await dragSlider(host, input, id, target, start, deadline);
+      return { arrows, now: NaN };
+    } else if (!toward) {
+      if (flipped) return { arrows, now };
+      keys = { up: keys.down, down: keys.up };
+      flipped = true;
+    } else if (past) {
+      if (Math.abs(before - target) < Math.abs(now - target)) now = await press(rising ? keys.down : keys.up);
+      return { arrows, now };
+    } else {
+      const needed = Math.abs(target - now) / Math.abs(now - before);
+      const pressMs = (Date.now() - keysFrom) / presses;
+      if (!dragTried && (needed > SLIDER_MAX_PRESSES - presses || needed * pressMs > deadline - Date.now())) {
+        dragTried = true;
+        // After a drag, the arrows finish what is left between two stops.
+        if (await dragSlider(host, input, id, target, start, deadline)) {
+          now = await read();
+          continue;
         }
-        const more = Math.min(Math.floor(needed / 2), SLIDER_BATCH, SLIDER_MAX_PRESSES - presses);
-        for (let at = 0; at < more; at += 1) await pressOnly(rising ? keys.up : keys.down);
-        if (more > 0) now = await read();
       }
+      const more = Math.min(Math.floor(needed / 2), SLIDER_BATCH, SLIDER_MAX_PRESSES - presses);
+      for (let at = 0; at < more; at += 1) await pressOnly(rising ? keys.up : keys.down);
+      if (more > 0) now = await read();
     }
-  });
+  }
+  return { arrows, now };
+}
+
+/* A time of day as a step gives it, "9:00", "09:30" or "9:00 PM": minutes into the day.
+   A word before it counts only when the handle shows the same word before its time
+   ("Fri 9:00 AM" on a handle at "Fri 6:00 AM"): "after 9:00" or another day is no time here. */
+function timeOfDay(value: string, shown: string): number | null {
+  const word = /^([a-z]+)\.?,?\s+/i.exec(value);
+  if (word && !new RegExp(`(?:^|\\s)${word[1]}\\.?,?\\s+\\d{1,2}:`, 'i').test(shown)) return null;
+  const match = /^(\d{1,2}):([0-5]\d)(?:\s*([ap])\.?\s?m\.?)?$/i.exec(word ? value.slice(word[0].length) : value);
+  return match ? minutesOf(match) : null;
+}
+
+/* The minutes into the day of a matched hour, minutes and a or p, or null for no such time. */
+function minutesOf(match: RegExpExecArray): number | null {
+  const hour = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!match[3]) return hour < 24 ? hour * 60 + minutes : null;
+  if (hour < 1 || hour > 12) return null;
+  return ((hour % 12) + (match[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + minutes;
+}
+
+/* The time slider handle `reading` shows, in minutes into the day: of two times in its text
+   ("6:00 AM – 11:59 PM"), a range's maximum handle shows the second. Null for no time. */
+function shownTime(reading: Extract<SliderReading, { ok: true }>): number | null {
+  const times = Array.from(reading.text.matchAll(/(\d{1,2}):([0-5]\d)(?:\s*([ap])\.?\s?m\.?(?![a-z]))?/gi), minutesOf);
+  const time = reading.end === 'max' && times.length > 1 ? times[1] : times[0];
+  return time ?? null;
+}
+
+/* At most this many moves of a handle while looking for a time, the move to its lowest end and the last one included.
+   The look ends at this share of the budget, so the last move to the best time found still has time. */
+const SLIDER_TIME_MOVES = 6;
+const SLIDER_TIME_LOOK_SHARE = 0.75;
+/* How long a time search waits for a slider greyed after a move to come back. */
+const SLIDER_GREYED_QUIET_MS = 2_000;
+
+/* Moves slider `id` to time `wanted` (minutes into the day) by what it shows, as numbers on its scale map to
+   times unevenly. The handle first goes to the lowest end it reaches: a time before that one's is the next day's,
+   so a scale past midnight still rises. A range's maximum handle ends on the earliest time not before `wanted`,
+   any other handle on the latest not after it, so the filter keeps every time asked for. A time past the far end
+   takes the handle there, and one before the start to the start; on a scale past midnight, where a time between
+   its ends is both, to the end nearer on the clock. One budget for all moves.
+   Guesses fall on the numbers the handle stops at, spaced by the least arrow move seen inside the span searched.
+   Returns the stop across `wanted` from the handle's, when the search narrowed to those two. */
+async function sliderToTime(
+  host: StepHost, input: AgentInput, id: number, wanted: number, start: Extract<SliderReading, { ok: true }>, deadline: number,
+): Promise<SliderStop | undefined> {
+  const onMax = start.end === 'max';
+  const atMost = !onMax;
+  const lookUntil = Date.now() + (deadline - Date.now()) * SLIDER_TIME_LOOK_SHARE;
+  let reading = start;
+  let moves = 0;
+  const whole = Number.isInteger(start.min) && Number.isInteger(start.max);
+  const arrows: ArrowMove[] = [];
+  const moveTo = async (target: number, until = lookUntil): Promise<boolean> => {
+    arrows.push(...(await keysToNumber(host, input, id, target, reading, until)).arrows);
+    moves += 1;
+    let now = await host.page.slider(id);
+    // A site can grey its filters while the results reload: the handle must not stay at the end it went to first.
+    if (!now.ok && now.reason === 'disabled') {
+      await host.page.quiet(SLIDER_GREYED_QUIET_MS);
+      now = await host.page.slider(id);
+    }
+    if (!now.ok) {
+      if (now.reason === 'disabled') return false;
+      throw stale(id, 'is no longer a slider on the page');
+    }
+    reading = now;
+    return true;
+  };
+  // A range handle stops at its other handle.
+  const lowest = onMax && start.partner !== undefined ? start.partner : start.min;
+  const highest = !onMax && start.partner !== undefined ? start.partner : start.max;
+  if (reading.now !== lowest && !(await moveTo(lowest))) return undefined;
+  const base = shownTime(reading);
+  if (base === null) return undefined;
+  const later = (minutes: number) => (minutes < base ? minutes + 24 * 60 : minutes);
+  const target = later(wanted);
+  // Within the handle's reach, `below` is before the time sought and `above` after it (or the one sought, by `atMost`).
+  const past = (minutes: number) => (atMost ? minutes > target : minutes >= target);
+  type Stop = { n: number; t: number | null; text: string };
+  let below: Stop = { n: reading.now, t: base, text: reading.text };
+  let above: Stop = { n: highest, t: null, text: '' };
+  const read = new Set([reading.now]);
+  let nearStart = false;
+  // An arrow can move further on one part of a scale than on another, so only moves inside the span count.
+  const grain = (): number => {
+    const inside = arrows.filter((m) => Math.min(m.from, m.to) >= below.n && Math.max(m.from, m.to) <= above.n);
+    if (!inside.length) return whole ? 1 : 0;
+    return Math.min(...inside.map((m) => Math.abs(m.to - m.from)));
+  };
+  const done = () => (grain() > 0 && above.t !== null && above.n - below.n <= grain()) || above.n <= below.n;
+  // Takes a reading into the span searched. False when the search is over.
+  const take = (at: Extract<SliderReading, { ok: true }>): boolean => {
+    const shown = shownTime(at);
+    if (shown === null) return false;
+    const point = { n: at.now, t: later(shown), text: at.text };
+    if (past(point.t)) {
+      if (point.n <= above.n || above.t === null) above = point;
+    } else if (point.n >= below.n) {
+      below = point;
+    }
+    // The far end is short of the time. A time before the start was read as the next day's: on a scale within one day
+    // it is before the start, and past midnight the nearer end decides.
+    if (above.t === null && point.n === highest) {
+      const pastMidnight = point.t >= 24 * 60;
+      nearStart = wanted < base && (!pastMidnight || base - wanted < target - point.t);
+      return false;
+    }
+    return true;
+  };
+  // A handle that started at its far end has read the time there: a move back would cost one from the budget.
+  let searching = true;
+  if (start.now === highest && start.now !== lowest) {
+    read.add(start.now);
+    searching = take(start);
+  }
+  for (let round = 0; searching && moves < SLIDER_TIME_MOVES - 1 && Date.now() < lookUntil && !past(base) && !done(); round += 1) {
+    let guess: number;
+    if (above.t === null) {
+      // Nothing past the time read yet: the far end first, so the next guesses can be in proportion.
+      guess = above.n;
+    } else if (round % 2 === 1 && below.t !== null && above.t !== below.t) {
+      guess = below.n + ((target - below.t) / (above.t - below.t)) * (above.n - below.n);
+    } else {
+      guess = (below.n + above.n) / 2;
+    }
+    const step = grain();
+    if (above.t !== null) {
+      if (step > 0) guess = below.n + Math.round((guess - below.n) / step) * step;
+      guess = Math.min(Math.max(guess, below.n + step), above.n - step);
+    }
+    if (read.has(guess)) break;
+    read.add(guess);
+    if (!(await moveTo(guess))) break;
+    read.add(reading.now);
+    if (!take(reading)) break;
+  }
+  const best = nearStart ? lowest : past(base) || atMost ? below.n : above.n;
+  if (reading.now !== best && moves < SLIDER_TIME_MOVES && !(await moveTo(best, deadline))) return undefined;
+  if (nearStart || reading.now !== best || above.t === null || above.n - below.n > grain()) return undefined;
+  const [kept, across] = best === below.n ? [below, above] : [above, below];
+  return kept.t === target ? undefined : { value: across.n, text: across.text };
 }
 
 /* Clicks text field `id` and returns where the typing goes: `id` or a field the click opened over it.
@@ -682,42 +870,78 @@ async function untilSuggestionsChange(host: StepHost, id: number, before: string
   }
 }
 
-/* After a step scrolled to element `id`: waits for the page to settle and
-   reads the element again. */
-async function afterScroll(host: StepHost, id: number): Promise<LocateResult> {
-  await host.page.quiet(SCROLLED_QUIET_MS);
-  return host.page.locate(id, false);
+/* After a step scrolled to element `id`: waits for the page to settle, then
+   reads the element until its box holds still, and returns the last read. */
+async function afterScroll(host: StepHost, id: number, quietMs = SCROLLED_QUIET_MS): Promise<LocateResult> {
+  await host.page.quiet(quietMs);
+  return untilStill(host, id, await host.page.locate(id, false));
 }
 
-/* A point inside the element, scrolled into view first. The scroll is wheel
-   ticks over the page, as a person scrolls; a box that is still out of view
-   after that (a scrolled container) is brought in by the page itself. */
+/* Reads element `id` from `located` on until its box is the same twice in a row, at most STILL_READS times. */
+async function untilStill(host: StepHost, id: number, located: LocateResult): Promise<LocateResult> {
+  for (let read = 0; read < STILL_READS && located.found; read += 1) {
+    await host.pacing.sleep(STILL_RECHECK_MS);
+    const now = await host.page.locate(id, false);
+    if (now.found && sameBox(now.box, located.box)) return now;
+    located = now;
+  }
+  return located;
+}
+
+function sameBox(a: Box, b: Box): boolean {
+  return Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
+}
+
+/* A point inside the element, scrolled into view: past the page's edge with wheel ticks as a person scrolls,
+   past a block's edge by the page itself, since a block that pages or snaps to its own stops on the wheel
+   (a strip of months) carries the element past. */
 async function elementPoint(
   host: StepHost, input: AgentInput, id: number, refuseCovered = false, centreCovered = refuseCovered,
 ): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   let located = await host.page.locate(id, false);
   let scrolled = false;
-  for (let round = 0; round < 3 && located.found && located.shown && !located.inViewport; round += 1) {
+  const outOfView = (read: LocateResult) => read.found && read.shown && !read.inViewport;
+  let wheeledPage = false;
+  for (let round = 0; round < WHEEL_ROUNDS && located.found && outOfView(located) && !located.cutByBlock; round += 1) {
     const { box, viewport } = located;
     const center = { x: viewport.width / 2, y: viewport.height / 2 };
     await input.wheel(center, box.x + box.width / 2 - center.x, box.y + box.height / 2 - center.y);
     scrolled = true;
+    wheeledPage = true;
     await host.pacing.sleep(150);
     located = await host.page.locate(id, false);
   }
+  // After a page wheel, lazy content or a sticky header still gets the page's full wait.
+  const inBlock = located.found && outOfView(located) && !!located.cutByBlock && !wheeledPage;
   if (located.found && located.shown && !located.inViewport) {
     located = await host.page.locate(id, true);
     scrolled = true;
   }
-  if (scrolled) located = await afterScroll(host, id);
+  if (scrolled) located = await afterScroll(host, id, inBlock ? BLOCK_SCROLLED_QUIET_MS : SCROLLED_QUIET_MS);
   // A covered element would take the click on whatever lies over it. One under a
   // fixed bar may come clear at the centre of the view, so it gets that scroll first.
   if (centreCovered && located.found && located.covered && !scrolled) {
     await host.page.locate(id, true);
     located = await afterScroll(host, id);
   }
+  let aimed = await pointIn(host, id, located, refuseCovered);
+  for (let again = 0; scrolled && again < AIM_AGAIN; again += 1) {
+    await input.moveTo(aimed.at);
+    const now = await host.page.locate(id, false);
+    if (!now.found || sameBox(now.box, aimed.located.box)) break;
+    aimed = await pointIn(host, id, now, refuseCovered);
+  }
+  return aimed;
+}
+
+/* A point inside element `id` as `located` reads it, or the refusal when the step can't press it there. */
+async function pointIn(
+  host: StepHost, id: number, located: LocateResult, refuseCovered: boolean,
+): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
+  // Still past a block's edge after the scrolls: what the hit test finds there is whatever lies under the block.
+  if (!located.inViewport && located.cutByBlock) throw stale(id, 'is outside the view');
   if (refuseCovered && located.covered) {
     // A point of the box inside the view; only a control there gets named (a button on a panel).
     const { box, viewport } = located;
@@ -782,8 +1006,10 @@ function selectAllKeys(platform: NodeJS.Platform): KeyPress {
   return { modifiers: [platform === 'darwin' ? 'Meta' : 'Control'], key: KEY_A };
 }
 
-/** Runs one checked step. */
-export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
+/** Runs one checked step. A select that left a slider beside the value asked returns the stop on the value's other side. */
+export async function runStep(
+  host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform,
+): Promise<SliderStop | void> {
   const { step, coords } = request;
   switch (step.action) {
     case 'navigate':

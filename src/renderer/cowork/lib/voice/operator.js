@@ -38,7 +38,7 @@ function asCall(call) {
  * every round, so it sees what the previous round's actions changed. So is
  * `widgets()`, when given: the inline artifacts and widgets live on screen
  * (screenWidgets.js), sent beside the snapshot. And `taskState()`, when
- * given: the running computer task, compact (taskState.js), or null, for
+ * given: the running computer task, compact, or null, for
  * the operator's context (ENG-5770).
  *
  * A turn's tool calls may come from the model or from the server's quick
@@ -56,7 +56,7 @@ const SCREEN_CLAIM = /\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i have|i)\s+(?:
 /** Whether a line of the voice's says it did something on the screen. */
 export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '').trim());
 /* The owner's smoke test 3: "Can you refresh this page" got look_at_screen and "Refreshing the … page", and nothing
-   was refreshed. Only the voice loop (COWORK_VOICE_LOOP; canOperate) acts on it, and only on the operator's own action
+   was refreshed. Only the step loop (canOperate: the computer can be used now) acts on it, and only on the operator's own action
    in the first person ("I'm opening", "I clicked", "Refreshing the page") or a send ("It's sent."): "Here's…",
    "X is open", "I found two emails", "Done." describe, they never start a task. With no action called this exchange, the request goes to the
    computer as a goal; after a look (look_at_screen) nothing is started and the claim isn't said. */

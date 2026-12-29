@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- the renderer's plan loop is plain JS
-import { planLine, runPlan } from '../../../src/renderer/cowork/lib/voice/planLoop.js';
+import { runPlan } from '../../../src/renderer/cowork/lib/voice/planLoop.js';
 import { helperCommands } from '../../../src/main/voice-executor';
 import type { RuntimeAction } from '../../../src/main/voice-runtime';
 
@@ -45,18 +45,17 @@ describe('v2 plan loop on recorded planner answers', () => {
       { op: 'el_focus', n: 2 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 2, text: 'ana@example.com' },
     ]);
     expect((r.plans[1] as { given: { attempts: unknown[] } }).given.attempts).toHaveLength(2);
-    expect(planLine(out, 'fill the signup form')).toMatch(/^Done/);
   });
-  it('ask: nothing pointed at, the question is said and nothing is sent', async () => {
+  it('ask: nothing pointed at, the question comes back and nothing is sent', async () => {
     const r = replay(REPLAY.find((x) => x.request.say === 'click that one')!);
     const out = await r.run();
     expect(r.sent).toEqual([]);
-    expect(planLine(out, 'click that one')).toMatch(/^What should I click\? Point at it, or say its name\./);
+    expect(JSON.stringify(out.ask)).toMatch(/What should I click\? Point at it, or say its name\./);
   });
-  it("cannot: a button that isn't there is said as such and nothing is sent", async () => {
+  it("cannot: a button that isn't there comes back as such and nothing is sent", async () => {
     const r = replay(REPLAY.find((x) => x.request.say.startsWith('press the Export'))!);
     const out = await r.run();
     expect(r.sent).toEqual([]);
-    expect(planLine(out, 'press the Export button')).toBe("That can't be done: I don't see the Export button here. Say so in a few words.");
+    expect(JSON.stringify(out.cannot)).toContain("I don't see the Export button here.");
   });
 });

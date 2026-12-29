@@ -164,6 +164,10 @@ export function renderScreenshot(
 
 /** How long a close-up waits for the page to settle after scrolling to its element. */
 export const CLOSE_UP_SCROLL_QUIET_MS = 1_000;
+/* Then it reads the element this often until its box is the same twice in a
+   row, at most this many times (1 s), as a step does before its click. */
+const CLOSE_UP_STILL_MS = 100;
+const CLOSE_UP_STILL_READS = 10;
 
 /**
  * The area a close-up of element `id` shows (closeUpArea), after scrolling
@@ -173,12 +177,22 @@ export const CLOSE_UP_SCROLL_QUIET_MS = 1_000;
  */
 export async function closeUpTarget(
   id: number, locate: (reveal: boolean) => Promise<LocateResult>, settle: () => Promise<void>,
+  pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<Box> {
   let located = await locate(false);
   if (located.found && located.shown && !located.inViewport) {
     await locate(true);
     await settle();
     located = await locate(false);
+    for (let read = 0; read < CLOSE_UP_STILL_READS && located.found; read += 1) {
+      await pause(CLOSE_UP_STILL_MS);
+      const was = located.box;
+      located = await locate(false);
+      if (located.found && Math.max(
+        Math.abs(located.box.x - was.x), Math.abs(located.box.y - was.y),
+        Math.abs(located.box.width - was.width), Math.abs(located.box.height - was.height),
+      ) < 1) break;
+    }
   }
   return closeUpArea(located, id);
 }
