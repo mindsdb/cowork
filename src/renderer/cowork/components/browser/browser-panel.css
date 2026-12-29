@@ -108,6 +108,7 @@ body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink
   .browser-panel__ghost-address { height: 36px; border-radius: 18px; padding: 0 var(--space-3-5); font-size: 16px; }
 }
 .browser-panel__blank-error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.browser-panel__address-error { margin: 0 var(--space-3) var(--space-2); }
 body[data-skin="8bit"] .browser-panel__address { border: 2px solid var(--ink); border-radius: 0; }
 
 /* Phones: iOS zooms the page into any field under 16px when it takes focus,

@@ -620,6 +620,20 @@ describe('the desktop browser pane', () => {
       expect(onSend).not.toHaveBeenCalled();
     });
 
+    it('says an address could not open, and keeps what the person typed', async () => {
+      const onOpenUrl = vi.fn(async () => { throw new Error('bad url'); });
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={vi.fn()} />);
+      emit(state());
+      fireEvent.focus(bar());
+      fireEvent.change(bar(), { target: { value: 'metadata.google.internal' } });
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t open that page.');
+      expect(bar()).toHaveValue('metadata.google.internal');
+      fireEvent.change(bar(), { target: { value: 'example.com' } });
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('asks the agent to search for text that is not an address, and clears', async () => {
       const onOpenUrl = vi.fn(async () => {});
       const onSend = vi.fn();

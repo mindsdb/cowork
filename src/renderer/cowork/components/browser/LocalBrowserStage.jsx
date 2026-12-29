@@ -123,6 +123,7 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
   const { t } = useTranslation('chat');
   // What the person is typing, or null while the bar shows the page's place.
   const [draft, setDraft] = useState(/** @type {string | null} */ (null));
+  const [failed, setFailed] = useState(false);
   const editable = Boolean(onSend || onOpenUrl);
   const submit = (event) => {
     event.preventDefault();
@@ -130,14 +131,19 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
     if (!text) return;
     const address = typedUrl(text);
     if (address && onOpenUrl) {
-      report(Promise.resolve().then(() => onOpenUrl(address)));
-      event.currentTarget.querySelector('input')?.blur();
+      // The typed text stays until the page opens, so a refused address can be fixed.
+      const input = event.currentTarget.querySelector('input');
+      setFailed(false);
+      const opening = Promise.resolve().then(() => onOpenUrl(address));
+      report(opening);
+      opening.then(() => input?.blur(), () => setFailed(true));
     } else if (onSend) {
       onSend(browserRequestFor(text));
       setDraft('');
     }
   };
   return (
+    <>
     <form className="browser-panel__address" onSubmit={submit}>
       <span className="browser-panel__address-icon" aria-hidden="true">{loading ? <Spinner /> : Ico.globe(14)}</span>
       <input
@@ -149,13 +155,15 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
         readOnly={!editable}
         onFocus={editable ? () => setDraft(url) : undefined}
         onBlur={() => setDraft(null)}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => { setDraft(event.target.value); setFailed(false); }}
         onKeyDown={(event) => { if (event.key === 'Escape') setDraft(url); }}
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
       />
     </form>
+    {failed && <p className="browser-panel__blank-error browser-panel__address-error" role="alert">{t('browser.blank.couldNotOpen')}</p>}
+    </>
   );
 }
 
