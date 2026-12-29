@@ -200,7 +200,9 @@ async function openKindMenu(page: Page) {
   const list = page.getByRole('listbox');
   await expect(list).toBeVisible();
   const popup = page.locator('.shadow-sh-popup');
-  await expect.poll(async () => Math.round((await box(popup)).width)).toBe(340);
+  /* The width rounds to 340 before the opening animation stops moving the heading. */
+  await popup.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+  expect((await box(popup)).width).toBe(340);
   const rows = list.locator('> div').first();
   return { trigger, list, popup, rows };
 }
