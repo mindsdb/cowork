@@ -1,0 +1,79 @@
+/* What every agent's Chat in Factory shares, whichever harness runs it
+   (EngineAgentChat, HostedAgentChat, AntonAgentChat): the transcript, the
+   card at its end and the composer sit in one reading column (.chat-column),
+   at Code mode's spacing. */
+
+/* The transcript measures its column against the Chat's own width, not the
+   scroll box's, and keeps a scrollbar's room on both sides. So a scrollbar
+   that takes width, as on Linux and Windows, never moves the transcript off
+   the composer's edges. */
+.factory-chat .chat-scroller { container-type: inline-size; }
+/* A card's summary is limited by the transcript's height too. An Anton agent's
+   transcript never holds a card, and its row takes its height from the
+   content, which size containment would make zero. */
+.factory-chat .chat-scroller:has(.factory-chat__drafts) { container-type: size; }
+.factory-chat .chat-scroller__box { scrollbar-gutter: stable both-edges; }
+.factory-chat .chat-scroller .chat-column { --chat-gutter: clamp(40px, 10cqw, 72px); }
+@media (max-width: 639.98px) {
+  .factory-chat .chat-scroller .chat-column { --chat-gutter: 14px; }
+}
+.factory-chat .chat-scroller .chat-column { width: min(var(--chat-measure), calc(100cqw - var(--chat-gutter) * 2)); }
+
+/* The composer adds 8px above itself, so the last item ends 38px over it, as
+   in Code mode, and a card ends 12px over it. */
+.factory-chat .chat-scroller__content { --chat-end-gap: 30px; }
+.factory-chat .chat-scroller__content:has(.factory-chat__drafts > :not(:empty)) { --chat-end-gap: 4px; }
+
+/* The transcript's fade ends under the card, so its buttons keep their full
+   contrast. */
+.factory-chat .chat-scroller__box:has(.factory-chat__drafts > :not(:empty)) {
+  --chat-fade-length: 4px;
+  --chat-fade-end: 100%;
+}
+
+/* The cards at the transcript's end, 12px under its last item, whose own
+   margin would add to that. */
+.factory-chat .chat-scroller__content:has(.factory-chat__drafts > :not(:empty)) > :first-child > :last-child,
+.factory-chat .chat-scroller__content:has(.factory-chat__drafts > :not(:empty)) > :first-child > .factory-chat__group:last-child > :last-child { margin-bottom: 0; }
+.factory-chat__drafts {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-block-start: 12px;
+}
+.factory-chat__drafts:not(:has(> :not(:empty))) { display: none; }
+.factory-chat__drafts .factory-ask > .code-decision-tray {
+  max-height: none;
+  overflow: visible;
+}
+.factory-chat__drafts .factory-ask__body { flex-basis: 100%; }
+/* In a narrow column the buttons wrap, so each keeps its words. */
+.factory-chat__drafts .factory-ask__buttons { flex-wrap: wrap; }
+/* A long summary scrolls in its card, and leaves the transcript's last reply
+   in view above it: 17rem holds the card's other lines, its buttons and that
+   reply. In a window too short for both, the summary keeps 3rem. */
+.factory-chat__drafts .factory-ask__summary { max-height: max(3rem, min(48vh - 8rem, 100cqh - 17rem)); }
+.factory-ask__draft-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  color: var(--warning-text);
+  font-size: 12px;
+}
+.factory-ask__draft-label { color: var(--warning-text); font-weight: 600; }
+.factory-ask__draft-banner .factory-ask__wait { color: var(--ink-3); }
+.factory-ask__draft-banner .factory-ask__wait svg { display: none; }
+.factory-chat__drafts .factory-ask__line { font: 400 11.5px/1.4 var(--font-sans); cursor: default; }
+.factory-chat__drafts .factory-ask__linear-preview > div > strong { color: var(--ink); font-size: 15px; font-weight: 600; }
+.factory-chat__drafts .factory-ask__linear-preview .factory-ask__sub-issues {
+  gap: 4px;
+  padding-inline-start: 18px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.factory-chat__drafts .factory-ask__sub-issues li strong { font-weight: 500; }
+.factory-chat__drafts .factory-ask__summary :is(h1, h2, h3):first-child { font: 500 13.5px/1.45 var(--font-sans); }
+.factory-chat__drafts .factory-ask--linear > .code-decision-tray { padding: 16px; gap: 10px; }
+.factory-chat__drafts .factory-ask--linear .factory-ask__body { gap: 10px; line-height: 1.5; }

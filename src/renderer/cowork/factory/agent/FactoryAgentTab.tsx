@@ -370,13 +370,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live} projectId={projectId ?? null}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
-            {antonHandoffs.length > 0 && <div className="mx-[22px] mb-3">
+            {antonHandoffs.length > 0 && <div className="chat-column mb-3">
               <FactoryAskCards layout="rows" retainStarts inAgentView asks={antonHandoffs} revealedAsk={stepAsk} agentName={() => title}
                 agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
                 onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
                 workItemMode={() => item?.mode} models={models} modelMeta={modelMeta} announce={focused && view === 'chat'} />
             </div>}
-            {antonCards.length > 0 && <div className="mx-[22px] mb-3">
+            {antonCards.length > 0 && <div className="chat-column mb-3">
               <FactoryAskCards asks={antonCards} revealedAsk={stepAsk} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
                 agentName={() => title} workItemTitle={() => item?.title} workItemMode={() => item?.mode} announce={focused && view === 'chat'} />
             </div>}

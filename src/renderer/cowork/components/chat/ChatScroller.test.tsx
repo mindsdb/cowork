@@ -255,6 +255,17 @@ describe('a sent message held at the top', () => {
   });
 });
 
+describe("the transcript's end", () => {
+  it('follows the items and scrolls with them', () => {
+    function WithEnd() {
+      return <ChatScroller stick={useStickToBottom()} scrollProps={{ 'data-scroll': 'true' }} end={<p>Card</p>}><p>Conversation</p></ChatScroller>;
+    }
+    render(<WithEnd />);
+    expect(box()).toContainElement(screen.getByText('Card'));
+    expect(screen.getByText('Conversation').compareDocumentPosition(screen.getByText('Card')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('the transcript', () => {
   it('is a log, so new entries are announced politely', () => {
     render(<Transcript />);

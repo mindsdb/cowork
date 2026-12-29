@@ -125,10 +125,6 @@
   position: static;
 }
 
-.factory-engine-chat .code-timeline {
-  padding-bottom: 12px;
-}
-
 /* The page's gutter: the header, the steps, the agent line, Continue, the
    cards and the Terminal sit 22px in from the page's edges, as the boards
    draw them. The section tabs keep their 20px padding, so a tab's words
