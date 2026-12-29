@@ -148001,40 +148001,6 @@
       "text": "1a6479ebb599"
     }
   },
-  "factory:handoff.signOffTo.askForReviews": {
-    "de": {
-      "from": "74cc4718da5f",
-      "text": "0b7c62e4b85f"
-    },
-    "es": {
-      "from": "74cc4718da5f",
-      "text": "bcaa841a88cf"
-    },
-    "fr": {
-      "from": "74cc4718da5f",
-      "text": "e15f4655e6e7"
-    },
-    "it": {
-      "from": "74cc4718da5f",
-      "text": "ed50880546ac"
-    },
-    "ja": {
-      "from": "74cc4718da5f",
-      "text": "1a49cb581c24"
-    },
-    "ko": {
-      "from": "74cc4718da5f",
-      "text": "07e8c7d9d700"
-    },
-    "pt-BR": {
-      "from": "74cc4718da5f",
-      "text": "15916f4fc7a5"
-    },
-    "zh-CN": {
-      "from": "74cc4718da5f",
-      "text": "346f0b87e5e7"
-    }
-  },
   "factory:handoff.signOffTo.draftPr": {
     "de": {
       "from": "0b2547d32d2e",
@@ -215625,40 +215591,6 @@
     "zh-CN": {
       "from": "b2a3aa602762",
       "text": "f3f512648742"
-    }
-  },
-  "factoryInbox:steps.ask_for_reviews": {
-    "de": {
-      "from": "74cc4718da5f",
-      "text": "0b7c62e4b85f"
-    },
-    "es": {
-      "from": "74cc4718da5f",
-      "text": "bcaa841a88cf"
-    },
-    "fr": {
-      "from": "74cc4718da5f",
-      "text": "e15f4655e6e7"
-    },
-    "it": {
-      "from": "74cc4718da5f",
-      "text": "ed50880546ac"
-    },
-    "ja": {
-      "from": "74cc4718da5f",
-      "text": "1a49cb581c24"
-    },
-    "ko": {
-      "from": "74cc4718da5f",
-      "text": "07e8c7d9d700"
-    },
-    "pt-BR": {
-      "from": "74cc4718da5f",
-      "text": "15916f4fc7a5"
-    },
-    "zh-CN": {
-      "from": "74cc4718da5f",
-      "text": "346f0b87e5e7"
     }
   },
   "factoryInbox:steps.code": {

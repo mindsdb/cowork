@@ -959,11 +959,13 @@ test.describe("an agent's sign-off on its page", () => {
     const [red, green, blue, alpha] = channels(await style(waiting, 'background-color'));
     expect([red, green, blue]).toEqual([251, 191, 36]);
     expect(alpha).toBeCloseTo(0.06, 3);
+    expect(await inset(page, page.locator('.factory-agent-tab__cards'))).toBe(EDGE);
+    /* Review ends at its Sign-off, so Build at its plan shows a step not started. */
+    await openSignOff(page, '?case=plan');
     const later = page.locator('.factory-agent-tab__steps li').last().locator('.factory-agent-tab__step');
-    await expect(later).toHaveText('Ask for reviews');
+    await expect(later).toHaveText('Sign-off');
     expect(await style(later, 'background-color')).toBe('rgb(14, 22, 38)');
     expect(await style(later, 'color')).toBe('rgb(242, 246, 255)');
-    expect(await inset(page, page.locator('.factory-agent-tab__cards'))).toBe(EDGE);
   });
 
   test('the page keeps the 22px gutter, and Continue sits 10px over the Terminal', async ({ page }) => {

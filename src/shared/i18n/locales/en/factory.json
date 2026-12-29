@@ -163,7 +163,6 @@
       },
       "draftPr": "Open draft PR",
       "linearTicket": "Create ticket",
-      "askForReviews": "Ask for reviews",
       "postReview": "Post review"
     },
     "signOffStarts": "Sign off {agent} and start {next}",

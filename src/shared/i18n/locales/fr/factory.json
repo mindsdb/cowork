@@ -163,7 +163,6 @@
       },
       "draftPr": "Ouvrir la PR brouillon",
       "linearTicket": "Créer le ticket",
-      "askForReviews": "Demander des revues",
       "postReview": "Publier la revue"
     },
     "signOffStarts": "Valider « {agent} » et lancer « {next} »",

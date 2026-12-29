@@ -163,7 +163,6 @@
       },
       "draftPr": "PR-Entwurf öffnen",
       "linearTicket": "Ticket erstellen",
-      "askForReviews": "Reviews anfordern",
       "postReview": "Prüfung veröffentlichen"
     },
     "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",

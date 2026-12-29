@@ -227,7 +227,6 @@
       },
       "draftPr": "초안 PR 열기",
       "linearTicket": "티켓 만들기",
-      "askForReviews": "리뷰 요청",
       "postReview": "검토 게시"
     },
     "signOffStarts": "{agent} 최종 승인 후 {next} 시작",

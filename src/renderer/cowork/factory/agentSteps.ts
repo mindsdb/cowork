@@ -8,7 +8,7 @@ import type { StageStepDefinition, WorkItemEvent, WorkKind } from '../../../shar
 export const AGENT_STEPS: Readonly<Record<string, readonly string[]>> = {
   start_work: ['draft', 'ticket_draft', 'sign_off', 'create_ticket'],
   build: ['plan', 'code', 'sign_off'],
-  review: ['fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews'],
+  review: ['fix_plan', 'push_fixes', 'sign_off'],
   debug: ['reproduce', 'find_cause', 'plan_fix', 'fix', 'sign_off'],
   answer: ['answer'],
   pr_review: ['read_ask', 'review', 'reconcile', 'draft_comments', 'sign_off', 'post'],
@@ -74,10 +74,11 @@ export function answeredSkillStops(events: readonly WorkItemEvent[], sessionId: 
   return answered;
 }
 
-/* The step to show for a stored `step`. No agent has a Picks step, but a work
-   item stored before it went can still hold `picks`, which shows as the
-   agent's first step, or as no step for an agent with none. */
+/* The step to show for a stored `step`. A work item stored before a step went
+   can still hold it. `picks` shows as the agent's first step, or as no step
+   for an agent with none, and Review's `ask_for_reviews` as its Sign-off. */
 export function shownStep(agent: string | null | undefined, kind: WorkKind | null | undefined, step: string | null): string | null {
+  if (step === 'ask_for_reviews') return 'sign_off';
   if (step !== 'picks') return step;
   return (agent && stepsFor(agent, kind)[0]) || null;
 }

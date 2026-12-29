@@ -163,7 +163,6 @@
       },
       "draftPr": "Apri la PR in bozza",
       "linearTicket": "Crea il ticket",
-      "askForReviews": "Chiedi revisioni",
       "postReview": "Pubblica la revisione"
     },
     "signOffStarts": "Dai il benestare a {agent} e avvia {next}",

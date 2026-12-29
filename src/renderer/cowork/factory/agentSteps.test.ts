@@ -8,8 +8,8 @@ describe("each flow agent's steps", () => {
     ['start_work', null, ['draft', 'ticket_draft', 'sign_off', 'create_ticket']],
     ['start_work', 'general', ['draft', 'ticket_draft', 'sign_off']],
     ['build', 'feature', ['plan', 'code', 'sign_off']],
-    ['review', 'feature', ['fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews']],
-    ['review', 'debug', ['verify', 'fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews']],
+    ['review', 'feature', ['fix_plan', 'push_fixes', 'sign_off']],
+    ['review', 'debug', ['verify', 'fix_plan', 'push_fixes', 'sign_off']],
     ['debug', 'debug', ['reproduce', 'find_cause', 'plan_fix', 'fix', 'sign_off']],
     ['answer', 'general', ['answer']],
     ['pr_review', 'pr_review', ['read_ask', 'review', 'reconcile', 'draft_comments', 'sign_off', 'post']],
@@ -55,7 +55,7 @@ describe('the stops the user approved', () => {
   });
 });
 
-describe('a stored picks step', () => {
+describe('a stored step that no agent has now', () => {
   it.each([
     ['start_work', 'feature', 'draft'],
     ['start_work', 'general', 'draft'],
@@ -74,5 +74,9 @@ describe('a stored picks step', () => {
     expect(shownStep(null, null, 'picks')).toBeNull();
     expect(shownStep('build', 'feature', 'code')).toBe('code');
     expect(shownStep('build', 'feature', null)).toBeNull();
+  });
+
+  it("shows Review's old last step as its Sign-off, where Review ends now", () => {
+    expect(shownStep('review', 'feature', 'ask_for_reviews')).toBe('sign_off');
   });
 });
