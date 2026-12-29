@@ -102,11 +102,10 @@ beforeEach(() => {
 });
 
 describe('UserMenu — footer row (ENG-1408)', () => {
-  it('renders name · org with an initials placeholder when there is no picture', () => {
+  it('renders the name and org with an initials placeholder when there is no picture', () => {
     renderMenu(<UserMenu user={user} theme="light" />);
     const row = screen.getByRole('button', { name: /Hazem Ahmed/ });
     expect(row.textContent).toContain('Hazem Ahmed');
-    expect(row.textContent).toContain('·');
     expect(row.textContent).toContain('MindsDB');
     expect(row.textContent).toMatch(/^H/); // initial placeholder
   });
@@ -114,7 +113,6 @@ describe('UserMenu — footer row (ENG-1408)', () => {
   it('keeps just the name when the account has no organization', () => {
     renderMenu(<UserMenu user={{ ...user, org: null }} theme="light" />);
     const row = screen.getByRole('button', { name: /Hazem Ahmed/ });
-    expect(row.textContent).not.toContain('·');
     expect(row.textContent).not.toContain('MindsDB');
   });
 

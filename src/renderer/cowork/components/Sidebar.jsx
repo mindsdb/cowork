@@ -876,7 +876,7 @@ export default function Sidebar({
           panelClassName="pt-0"
         >
         {/* As tall as its tasks, and scrolling once they outrun the sidebar. */}
-        <div className="scroll-clean px-2.5 min-h-0 overflow-y-auto flex flex-col gap-px">
+        <div className="scroll-clean px-2.5 pb-2.5 min-h-0 overflow-y-auto flex flex-col gap-px">
           {/* Keyed on `tasksWithPin`, NOT `recents`: recents deliberately
               excludes pinned items, so keying on it told a user whose tasks
               are all pinned that they have none — while their pinned tasks

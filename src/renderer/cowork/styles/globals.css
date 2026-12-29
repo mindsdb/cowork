@@ -2514,6 +2514,8 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   gap: var(--space-1-5);
   min-width: 0;
 }
+/* Two lines of text. */
+.app-sidebar .nav-item.account-row { height: 40px; }
 .backend-status-control {
   display: inline-flex;
   align-items: center;

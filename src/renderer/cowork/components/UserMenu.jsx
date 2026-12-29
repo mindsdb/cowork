@@ -180,8 +180,9 @@ export function UserMenu({
   const activeOrgName = PLATFORM_UI
     ? activeOrganizationLabel(activeOrg, user, brandingOrgName, appT)
     : null;
-  // "Personal" beside a person's own name says nothing, and takes its room.
+  // "Personal" under a person's own name says nothing, so their plan goes there.
   const rowOrgName = activeOrgName === appT('orgs.personal') ? null : activeOrgName;
+  const rowDetail = rowOrgName || (usage.gauge?.tier ? t('userMenu.plan', { tier: usage.gauge.tier }) : null);
   /* Console links say which organization and account they were opened for
      (ENG-3274), so the browser lands on this organization's page rather than
      whatever its own session has active. The listing's id is the one the
@@ -338,25 +339,21 @@ export function UserMenu({
       aria-expanded={menuOpen}
       onClick={() => setMenuOpen((current) => !current)}
       title={user.email || undefined}
-      className={cn('nav-item [-webkit-app-region:no-drag]', menuOpen && 'active')}
+      className={cn('nav-item account-row [-webkit-app-region:no-drag]', menuOpen && 'active')}
     >
       {/* Keyed by the picture URL so a failed load doesn't stick to the
           initials fallback after the account picture changes. */}
-      <span className="-mx-0.5 inline-flex shrink-0"><Avatar key={user.picture || 'initials'} user={user} /></span>
-      <span className="min-w-0 flex-1 flex items-baseline gap-1.5 whitespace-nowrap">
-        <span className="min-w-0 truncate text-ink">{displayName}</span>
-        {rowOrgName && (
-          <>
-            <span aria-hidden="true" className="text-ink-4">·</span>
-            {/* Only an org with an icon shows one here, so the row reads as
-                before for everyone else. */}
-            {trustedOrgIcon(iconFor(activeOrg)) && (
-              <span className="self-center inline-flex">
-                <OrgIcon iconUrl={iconFor(activeOrg)} label={rowOrgName} size={14} fallback={false} />
-              </span>
+      <span className="-ml-0.5 inline-flex shrink-0"><Avatar key={user.picture || 'initials'} user={user} size={28} /></span>
+      <span className="min-w-0 flex-1 flex flex-col leading-tight">
+        <span className="truncate text-ink">{displayName}</span>
+        {rowDetail && (
+          <span className="flex min-w-0 items-center gap-1 text-sm text-ink-3">
+            {/* Only an org with an icon shows one here. */}
+            {rowOrgName && trustedOrgIcon(iconFor(activeOrg)) && (
+              <OrgIcon iconUrl={iconFor(activeOrg)} label={rowOrgName} size={12} fallback={false} />
             )}
-            <span className="min-w-0 shrink-[4] truncate text-ink-3">{rowOrgName}</span>
-          </>
+            <span className="truncate">{rowDetail}</span>
+          </span>
         )}
       </span>
       {slotText && <span className={cn('shrink-0 text-sm', slotTone.text)}>{slotText}</span>}
