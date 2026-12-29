@@ -19,9 +19,10 @@ import { answerBody, initialStreamState, reduceStream, visibleFirstTake } from '
      ?case=live       the whole turn replayed on a timer, folding at the end
                       (the default)
 
-   Add ?theme=dark for the dark pass. The app's CSP blocks remote images, so
-   the favicons show as globes there; this page has no CSP, so they load here
-   when the network allows, and ?csp=app applies the app's policy. */
+   Add ?theme=dark for the dark pass, and ?csp=app for the app's image policy
+   (data: URIs only), which the icons below pass. Each source's icon is the
+   data:image URI the server sends: [2] carries one that does not decode and
+   [5] none, so both show the globe. */
 
 const params = new URLSearchParams(window.location.search);
 const CASE = params.get('case') || 'live';
@@ -40,6 +41,12 @@ document.body.classList.add(theme === 'dark' ? 'gf-theme-dark' : 'gf-theme-light
 document.body.style.margin = '0';
 document.body.style.background = 'var(--bg)';
 
+/* A letter on a colored tile, as the server's data:image URI. */
+const icon = (letter, color) => `data:image/svg+xml;base64,${btoa(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="${color}"/><text x="8" y="12" font-family="Arial" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">${letter}</text></svg>`,
+)}`;
+const BROKEN_ICON = 'data:image/png;base64,AAAA';
+
 const QUESTION = 'when was the airplane invented';
 const SOURCES = {
   type: 'response.web_sources',
@@ -47,10 +54,10 @@ const SOURCES = {
   search_ms: 280,
   route: 'direct',
   sources: [
-    { n: 1, url: 'https://airandspace.si.edu/exhibitions/wright-brothers', site: 'airandspace.si.edu', title: 'The Wright Brothers & The Invention of the Aerial Age', quote: 'On December 17, 1903, Wilbur and Orville Wright made four brief flights at Kitty Hawk with their first powered aircraft.', published_date: null },
-    { n: 2, url: 'https://www.nasa.gov/wright-brothers', site: 'nasa.gov', title: 'The Wright Brothers: First Flight', quote: '…the first powered, sustained and controlled airplane flight lasted 12 seconds and covered 120 feet.', published_date: '2023-12-17' },
-    { n: 3, url: 'https://www.britannica.com/technology/airplane', site: 'britannica.com', title: 'Airplane | Definition, Types, Mechanics', quote: 'An airplane is any of a class of fixed-wing aircraft that is heavier than air, propelled by a screw propeller or a high-velocity jet.', published_date: '2024-08-02' },
-    { n: 4, url: 'https://en.wikipedia.org/wiki/Wright_Flyer', site: 'en.wikipedia.org', title: 'Wright Flyer', quote: 'The Wright Flyer was the first successful heavier-than-air powered aircraft.', published_date: null },
+    { n: 1, url: 'https://airandspace.si.edu/exhibitions/wright-brothers', site: 'airandspace.si.edu', title: 'The Wright Brothers & The Invention of the Aerial Age', quote: 'On December 17, 1903, Wilbur and Orville Wright made four brief flights at Kitty Hawk with their first powered aircraft.', published_date: null, icon: icon('S', '#2f6f9f') },
+    { n: 2, url: 'https://www.nasa.gov/wright-brothers', site: 'nasa.gov', title: 'The Wright Brothers: First Flight', quote: '…the first powered, sustained and controlled airplane flight lasted 12 seconds and covered 120 feet.', published_date: '2023-12-17', icon: BROKEN_ICON },
+    { n: 3, url: 'https://www.britannica.com/technology/airplane', site: 'britannica.com', title: 'Airplane | Definition, Types, Mechanics', quote: 'An airplane is any of a class of fixed-wing aircraft that is heavier than air, propelled by a screw propeller or a high-velocity jet.', published_date: '2024-08-02', icon: icon('B', '#c2410c') },
+    { n: 4, url: 'https://en.wikipedia.org/wiki/Wright_Flyer', site: 'en.wikipedia.org', title: 'Wright Flyer', quote: 'The Wright Flyer was the first successful heavier-than-air powered aircraft.', published_date: null, icon: icon('W', '#334155') },
     { n: 5, url: 'https://www.loc.gov/wright-brothers', site: 'loc.gov', title: 'Wilbur and Orville Wright Papers', quote: '', published_date: null },
   ],
 };

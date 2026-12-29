@@ -37,8 +37,9 @@ describe('response.web_sources', () => {
   });
 
   it('takes a later event in place of the first (the direct answer handed over to the agent)', () => {
-    const state = reduceAll([SOURCES, { ...SOURCES, route: 'agent' }]);
+    const state = reduceAll([SOURCES, { ...SOURCES, route: 'agent', sources: SOURCES.sources.slice(0, 2) }]);
     expect(state.webSources.route).toBe('agent');
+    expect(state.webSources.sources.map((src) => src.n)).toEqual([1, 2]);
   });
 
   it('lights up each source as the answer cites it', () => {

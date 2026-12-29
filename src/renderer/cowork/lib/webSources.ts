@@ -8,8 +8,10 @@
      search_ms  how long the search took
      route      'direct' (a grounded direct answer) or 'agent' (the agent took
                 the turn, and the results are what it has found so far)
-     sources    [{ n, url, site, title, quote, published_date }], where `n` is
-                the number the answer cites as [n]
+     sources    [{ n, url, site, title, quote, published_date, icon? }],
+                where `n` is the number the answer cites as [n], and `icon`
+                is the site's icon as a data:image URI (the app's CSP loads
+                no remote image, so the server sends the bytes)
 
    A server that predates the event, or a turn without a search, sends none,
    and nothing about the turn changes. */
@@ -21,6 +23,8 @@ export type WebSource = {
   title: string;
   quote: string;
   publishedDate: string | null;
+  /** The site's icon as a data:image URI, or null: the card shows a globe. */
+  icon: string | null;
 };
 
 export type WebSources = {
@@ -31,6 +35,13 @@ export type WebSources = {
 };
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+/* An icon the server read off the site: a base64 data:image URI, nothing else. */
+const ICON_PATTERN = /^data:image\/(?:png|gif|jpeg|webp|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+const iconOf = (value: unknown) => {
+  const icon = text(value);
+  return ICON_PATTERN.test(icon) ? icon : null;
+};
 
 /** The page's host without `www.`, or '' when the URL doesn't parse. */
 function hostOf(url: string) {
@@ -70,6 +81,7 @@ export function parseWebSources(event: unknown): WebSources | null {
       title: text(s.title),
       quote: text(s.quote),
       publishedDate: text(s.published_date) || null,
+      icon: iconOf(s.icon),
     });
   }
   if (parsed.length === 0) return null;
@@ -96,10 +108,4 @@ export function citedSourceNumbers(answer: string | null | undefined, webSources
     if (known.has(n)) cited.add(n);
   }
   return [...cited].sort((a, b) => a - b);
-}
-
-/** The site's own icon at /favicon.ico, or null for a URL that isn't a web page. */
-export function faviconUrl(url: string): string | null {
-  if (!isWebUrl(url)) return null;
-  return `${new URL(url).origin}/favicon.ico`;
 }

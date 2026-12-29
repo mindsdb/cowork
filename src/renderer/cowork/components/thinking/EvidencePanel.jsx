@@ -24,7 +24,6 @@ import clsx from 'clsx';
 import { Collapsible } from '../ui';
 import Ico from '../Icons';
 import { openMarkdownHref } from '../markdown/markdownLinks';
-import { faviconUrl } from '../../lib/webSources';
 import { formatExactDuration } from '../../lib/duration';
 import { localDate } from '../../lib/formatTime';
 import { useTranslation } from '../../../lib/i18n';
@@ -111,25 +110,46 @@ function useAnchoredFold(rootRef, open) {
   }, [rootRef, open]);
 }
 
-/** The site's icon, or the globe when it has none we can show. */
-export function SourceFavicon({ url, size = 14, className = '' }) {
-  const src = faviconUrl(url);
-  const [failedSrc, setFailedSrc] = useState(null);
+/** The site's icon (the data:image URI the server sent with the source), or
+ *  the globe when there is none, it fails to decode, or it decodes empty: never
+ *  an empty box. */
+export function SourceFavicon({ icon, size = 14, className = '' }) {
+  const [failedIcon, setFailedIcon] = useState(null);
   const box = clsx('inline-flex flex-none items-center justify-center overflow-hidden rounded-[3px] text-ink-4', className);
-  if (!src || failedSrc === src) {
-    return <span aria-hidden="true" className={box} style={{ width: size, height: size }}>{Ico.globe(size)}</span>;
+  if (!icon || failedIcon === icon) {
+    return <span aria-hidden="true" data-testid="source-icon-globe" className={box} style={{ width: size, height: size }}>{Ico.globe(size)}</span>;
   }
   return (
     <span aria-hidden="true" className={box} style={{ width: size, height: size }}>
       <img
-        src={src}
+        src={icon}
         alt=""
         width={size}
         height={size}
-        referrerPolicy="no-referrer"
         className="block h-full w-full object-contain"
-        onError={() => setFailedSrc(src)}
+        onError={() => setFailedIcon(icon)}
+        onLoad={(e) => { if (!e.currentTarget.naturalWidth) setFailedIcon(icon); }}
       />
+    </span>
+  );
+}
+
+/** Up to three icons, tightly overlapping, for the folded line: the cited
+ *  sources' first, else the first three. */
+function IconStack({ sources, cited }) {
+  const citedSources = sources.filter((s) => cited.has(s.n));
+  const shown = (citedSources.length > 0 ? citedSources : sources).slice(0, 3);
+  return (
+    <span className="inline-flex flex-none items-center" data-testid="evidence-icon-stack">
+      {shown.map((s, i) => (
+        <span
+          key={s.n}
+          className={clsx('relative inline-flex rounded-full bg-[var(--bg)] p-px ring-1 ring-[var(--bg)]', i > 0 && '-ml-1.5')}
+          style={{ zIndex: shown.length - i }}
+        >
+          <SourceFavicon icon={s.icon} />
+        </span>
+      ))}
     </span>
   );
 }
@@ -172,7 +192,7 @@ function EvidenceCard({ source, cited, faded, index, animate }) {
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
         <span className="flex-none tabular-nums text-ink-4">[{source.n}]</span>
-        <SourceFavicon url={source.url} />
+        <SourceFavicon icon={source.icon} />
         <span className="min-w-0 truncate text-ink-2" title={source.site}>{source.site}</span>
         {date && <span className="flex-none text-ink-4">· {date}</span>}
         {cited && (
@@ -236,9 +256,7 @@ export function EvidencePanel({ webSources, cited = [], phase = 'open', complete
     ? (webSources.route === 'agent' ? t('evidence.foundSoFar') : t('evidence.title', { count }))
     : (
       <span className="inline-flex min-w-0 items-center gap-2">
-        <span className="inline-flex flex-none items-center gap-1">
-          {ordered.slice(0, 3).map((s) => <SourceFavicon key={s.n} url={s.url} />)}
-        </span>
+        <IconStack sources={sources} cited={citedSet} />
         <span className="min-w-0 truncate">
           {citedCount > 0 ? t('evidence.citedOf', { cited: citedCount, count }) : t('evidence.title', { count })}
         </span>

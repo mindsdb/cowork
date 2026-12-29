@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { citedSourceNumbers, faviconUrl, parseWebSources } from './webSources';
+import { citedSourceNumbers, parseWebSources } from './webSources';
 
 const EVENT = {
   type: 'response.web_sources',
@@ -18,7 +18,7 @@ describe('parseWebSources', () => {
     expect(parsed).toMatchObject({ query: 'when was the airplane invented', searchMs: 280, route: 'direct' });
     expect(parsed?.sources.map((s) => s.n)).toEqual([1, 2]);
     expect(parsed?.sources[1]).toEqual({
-      n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'the first powered flight', publishedDate: '2023-05-01',
+      n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'the first powered flight', publishedDate: '2023-05-01', icon: null,
     });
   });
 
@@ -39,7 +39,7 @@ describe('parseWebSources', () => {
       ],
     });
     expect(parsed?.sources).toEqual([
-      { n: 1, url: 'https://a.example/x', site: 'a.example', title: '', quote: '', publishedDate: null },
+      { n: 1, url: 'https://a.example/x', site: 'a.example', title: '', quote: '', publishedDate: null, icon: null },
     ]);
   });
 
@@ -74,13 +74,18 @@ describe('citedSourceNumbers', () => {
   });
 });
 
-describe('faviconUrl', () => {
-  it("is the site's /favicon.ico", () => {
-    expect(faviconUrl('https://www.nasa.gov/wright?x=1')).toBe('https://www.nasa.gov/favicon.ico');
+describe('source icons', () => {
+  const iconOf = (icon: unknown) => parseWebSources({ sources: [{ n: 1, url: 'https://a.example/x', icon }] })?.sources[0].icon;
+
+  it('keeps a base64 data:image icon', () => {
+    expect(iconOf('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+    expect(iconOf('data:image/svg+xml;base64,PHN2Zy8+')).toBe('data:image/svg+xml;base64,PHN2Zy8+');
   });
 
-  it('is null for anything but a web page', () => {
-    expect(faviconUrl('mailto:a@b.c')).toBeNull();
-    expect(faviconUrl('not a url')).toBeNull();
+  it('drops anything else: a remote address, another type, or no icon', () => {
+    expect(iconOf('https://a.example/favicon.ico')).toBeNull();
+    expect(iconOf('data:text/html;base64,PGgxPg==')).toBeNull();
+    expect(iconOf('data:image/png,not-base64 <x>')).toBeNull();
+    expect(iconOf(undefined)).toBeNull();
   });
 });

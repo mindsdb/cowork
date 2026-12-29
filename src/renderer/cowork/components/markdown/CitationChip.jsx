@@ -93,7 +93,7 @@ export function CitationChip({ source }) {
                 style={{ width: 'max-content', maxWidth: 'min(360px, 92vw)' }}
               >
                 <Popover.Title className="m-0 flex min-w-0 items-center gap-1.5 text-xs font-normal text-ink-3">
-                  <SourceFavicon url={source.url} />
+                  <SourceFavicon icon={source.icon} />
                   <span className="min-w-0 truncate text-ink-2">{source.site}</span>
                   {source.title && source.quote && <span className="min-w-0 truncate text-ink-4">· {source.title}</span>}
                 </Popover.Title>

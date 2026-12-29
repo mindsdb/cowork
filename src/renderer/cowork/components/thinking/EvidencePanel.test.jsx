@@ -17,9 +17,9 @@ const WEB = parseWebSources({
   search_ms: 280,
   route: 'direct',
   sources: [
-    { n: 1, url: 'https://airandspace.si.edu/wright', site: 'airandspace.si.edu', title: 'The Wright Brothers', quote: 'On December 17, 1903, Wilbur and Orville Wright made four brief flights.', published_date: null },
+    { n: 1, url: 'https://airandspace.si.edu/wright', site: 'airandspace.si.edu', title: 'The Wright Brothers', quote: 'On December 17, 1903, Wilbur and Orville Wright made four brief flights.', published_date: null, icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' },
     { n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'The first powered, sustained and controlled airplane flight.', published_date: '2023-05-01' },
-    { n: 3, url: 'https://www.britannica.com/x', site: 'britannica.com', title: 'Airplane history', quote: '', published_date: null },
+    { n: 3, url: 'https://www.britannica.com/x', site: 'britannica.com', title: 'Airplane history', quote: '', published_date: null, icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' },
   ],
 });
 
@@ -125,13 +125,35 @@ describe('EvidencePanel', () => {
     expect(host.openExternal).toHaveBeenCalledWith('https://airandspace.si.edu/wright');
   });
 
-  it('falls back to the globe when the favicon does not load', () => {
+  it("shows the icon the server sent, and the globe for a source without one; never fetches a site's favicon", () => {
     render(<EvidencePanel webSources={WEB} phase="open" />);
-    const img = cards()[0].querySelector('img');
-    expect(img.getAttribute('src')).toBe('https://airandspace.si.edu/favicon.ico');
-    fireEvent.error(img);
+    expect(cards()[0].querySelector('img').getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+    expect(cards()[1].querySelector('img')).toBeNull();
+    expect(within(cards()[1]).getByTestId('source-icon-globe')).toBeTruthy();
+    expect(document.querySelector('img[src*="favicon.ico"]')).toBeNull();
+  });
+
+  it('falls back to the globe when an icon fails to decode, or decodes empty', () => {
+    render(<EvidencePanel webSources={WEB} phase="open" />);
+    fireEvent.error(cards()[0].querySelector('img'));
     expect(cards()[0].querySelector('img')).toBeNull();
-    expect(cards()[0].querySelector('svg')).not.toBeNull();
+    expect(within(cards()[0]).getByTestId('source-icon-globe')).toBeTruthy();
+    const empty = cards()[2].querySelector('img');
+    Object.defineProperty(empty, 'naturalWidth', { value: 0 });
+    fireEvent.load(empty);
+    expect(cards()[2].querySelector('img')).toBeNull();
+  });
+
+  it('stacks the cited sources\' icons on the folded line, at most three', () => {
+    const many = { ...WEB, sources: [...WEB.sources, { ...WEB.sources[0], n: 4 }, { ...WEB.sources[0], n: 5 }] };
+    const { rerender } = render(<EvidencePanel webSources={many} phase="folded" cited={[3, 2]} complete />);
+    const stack = () => screen.getByTestId('evidence-icon-stack');
+    // Cited 2 (no icon: globe) and 3 (its icon), in order.
+    expect(stack().children).toHaveLength(2);
+    expect(within(stack().children[0]).getByTestId('source-icon-globe')).toBeTruthy();
+    expect(stack().children[1].querySelector('img')).not.toBeNull();
+    rerender(<EvidencePanel webSources={many} phase="folded" cited={[]} complete />);
+    expect(stack().children).toHaveLength(3);
   });
 });
 
