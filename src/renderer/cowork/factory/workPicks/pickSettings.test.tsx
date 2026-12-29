@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { WORK_KINDS, type KindPickRow, type StartHarness } from '../../../../shared/factory-contract';
 import type { ResolvedStartPrefill } from '../start/firstStart';
+import { useModelMenuSync } from '../start/modelMenuSync';
 import { readStartPrefill } from '../start/startRequest';
 import { FactoryKindsPane } from './FactoryKindsPane';
 import { FactoryDefaultsPane } from './FactoryDefaultsPane';
@@ -10,6 +11,8 @@ import * as api from './api';
 
 const host = vi.hoisted(() => ({ supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), launch: vi.fn() }));
 const codexModels = vi.hoisted(() => vi.fn());
+const authFetch = vi.hoisted(() => vi.fn());
+vi.mock('../../api', async actual => ({ ...await actual<typeof import('../../api')>(), authFetch }));
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
   const absent = async () => ({ claude: { kind: 'not_installed' as const }, codex: { kind: 'not_installed' as const } });
@@ -98,6 +101,97 @@ it('keeps all twelve kinds after removing a user row and offers only its shipped
   expect(host.launch).not.toHaveBeenCalled();
 });
 
+it('saves the family unchanged on an effort edit and keeps a version the user pins by id', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.listKindPicks).mockResolvedValue([{ ...shipped, model: 'opus' }]);
+  render(<FactoryKindsPane {...kindsProps} models={[{ id: 'claude-opus-5-6', name: 'Claude Opus 5.6' }]} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const row = kindRow('Refactor');
+  const model = row.getByRole('combobox', { name: 'Model' });
+  expect(model).toHaveTextContent(/^Opus$/);
+  await user.click(row.getByRole('button', { name: 'Effort' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+  expect(api.saveKindPick).toHaveBeenCalledWith('refactor', null, expect.objectContaining({ model: 'opus', effort: 'medium' }));
+  await user.click(model);
+  await user.click(await screen.findByRole('option', { name: 'Other model…' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Model ID' }), { target: { value: 'claude-opus-5-5' } });
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  expect(api.saveKindPick).toHaveBeenLastCalledWith('refactor', null, expect.objectContaining({ model: 'claude-opus-5-5', effort: 'medium' }));
+  expect(model).toHaveTextContent('Opus 5.5');
+});
+
+it('refreshes a mounted kind after a new menu and keeps an edit that finishes during a refresh', async () => {
+  const user = userEvent.setup();
+  const hub = { ...shipped, launch_mode: 'mindshub' as const };
+  const updated = { ...hub, model: 'claude-opus-5-7' };
+  const catalog = [{ id: updated.model, name: 'Claude Opus 5.7' }];
+  vi.mocked(api.listKindPicks).mockResolvedValueOnce([hub]).mockResolvedValue([updated]);
+  render(<FactoryKindsPane {...kindsProps} models={catalog} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const row = kindRow('Refactor');
+  const model = row.getByRole('combobox', { name: 'Model' });
+  expect(model).toHaveTextContent('Opus 5.5');
+  authFetch.mockResolvedValue({ ok: true, status: 204 });
+  const sync = renderHook((streamOpens: number) => useModelMenuSync({ enabled: true, models: catalog, streamOpens }), { initialProps: 1 });
+  await waitFor(() => expect(model).toHaveTextContent('Opus 5.7'));
+  let finish!: (rows: KindPickRow[]) => void;
+  vi.mocked(api.listKindPicks).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  sync.rerender(2);
+  await waitFor(() => expect(api.listKindPicks).toHaveBeenCalledTimes(3));
+  await user.click(row.getByRole('button', { name: 'Effort' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+  expect(api.saveKindPick).toHaveBeenCalledWith('refactor', null, expect.objectContaining({ model: updated.model, effort: 'medium' }));
+  vi.mocked(api.listKindPicks).mockResolvedValue([{ ...updated, effort: 'medium' }]);
+  await act(async () => finish([updated]));
+  expect(row.getByRole('button', { name: 'Effort' })).toHaveTextContent('Medium');
+});
+
+it('sends the stored family when an effort edit beats the refresh for a newer MindsHub release', async () => {
+  const user = userEvent.setup();
+  const hub = { ...shipped, launch_mode: 'mindshub' as const, model_alias: 'opus' };
+  const updated = { ...hub, model: 'claude-opus-5-7' };
+  const edited = { ...updated, effort: 'medium' };
+  const catalog = [{ id: updated.model, name: 'Claude Opus 5.7' }];
+  let finish!: (rows: KindPickRow[]) => void;
+  vi.mocked(api.listKindPicks).mockResolvedValueOnce([hub])
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue([edited]);
+  vi.mocked(api.saveKindPick).mockResolvedValueOnce(edited);
+  render(<FactoryKindsPane {...kindsProps} models={catalog} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const row = kindRow('Refactor');
+  const model = row.getByRole('combobox', { name: 'Model' });
+  authFetch.mockResolvedValue({ ok: true, status: 204 });
+  renderHook(() => useModelMenuSync({ enabled: true, models: catalog, streamOpens: 1 }));
+  await waitFor(() => expect(api.listKindPicks).toHaveBeenCalledTimes(2));
+  expect(model).toHaveTextContent('Opus 5.5');
+  await user.click(row.getByRole('button', { name: 'Effort' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+  expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, {
+    harness: 'claude_code', launch_mode: 'mindshub', model: 'opus', effort: 'medium', ultracode: false, mode: 'manual',
+  });
+  await act(async () => finish([updated]));
+  await waitFor(() => expect(api.listKindPicks).toHaveBeenCalledTimes(3));
+  expect(model).toHaveTextContent('Opus 5.7');
+  expect(row.getByRole('button', { name: 'Effort' })).toHaveTextContent('Medium');
+});
+
+it('keeps the family on a switch of Claude sign-in and saves an explicit MindsHub model change', async () => {
+  const user = userEvent.setup();
+  const family = { ...shipped, model: 'opus' };
+  vi.mocked(api.listKindPicks).mockResolvedValue([family]);
+  vi.mocked(api.saveKindPick).mockResolvedValueOnce({ ...shipped, launch_mode: 'mindshub', model_alias: 'opus' });
+  render(<FactoryKindsPane {...kindsProps} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const row = kindRow('Refactor');
+  await user.click(row.getByRole('button', { name: 'Claude · your sign-in' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+  expect(api.saveKindPick).toHaveBeenCalledWith('refactor', null, expect.objectContaining({ launch_mode: 'mindshub', model: 'opus' }));
+  await user.click(row.getByRole('combobox', { name: 'Model' }));
+  await user.click(await screen.findByRole('option', { name: 'Sonnet 5.5' }));
+  expect(api.saveKindPick).toHaveBeenLastCalledWith('refactor', null, expect.objectContaining({ model: 'claude-sonnet-5-5' }));
+});
+
 it('removes only the project override and creates one again by editing the inherited row', async () => {
   const user = userEvent.setup();
   vi.mocked(api.listKindPicks).mockResolvedValue([shipped, override]);
@@ -139,6 +233,7 @@ it('ignores a late project read and lets General switch from Anton to the Codex 
 
 it('keeps a kind\u2019s model and effort on a harness that offers them, under that harness\u2019s id', async () => {
   const user = userEvent.setup();
+  vi.mocked(api.listKindPicks).mockResolvedValue([{ ...shipped, launch_mode: 'mindshub', model_alias: 'opus' }]);
   render(<FactoryKindsPane {...kindsProps} modelMeta={{ modelEfforts: { 'opus-5-5': { efforts: ['low', 'high'] } },
     engineCatalog: { defaultModel: 'gpt-sol-6-1', models: [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }], source: 'live' } }} />);
   await screen.findByRole('rowheader', { name: 'Refactor' });
@@ -214,7 +309,7 @@ it('keeps the saved value on an invalid model or refused write; settings never l
   expect(api.saveKindPick).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await user.click(refactor.getByRole('combobox', { name: 'Model' }));
-  await user.click(await screen.findByRole('option', { name: 'Sonnet 5.5' }));
+  await user.click(await screen.findByRole('option', { name: 'Sonnet' }));
   expect(await refactor.findByRole('alert')).toHaveTextContent('signed-in Cowork window');
   expect(refactor.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
   expect(host.launch).not.toHaveBeenCalled();
@@ -231,12 +326,12 @@ it('labels the first available harness, saves one line per family, and saves the
     expect(within(screen.getByRole('group', { name })).queryByRole('switch')).toBeNull();
   }
   await user.click(claude.getByRole('combobox', { name: 'Model' }));
-  await user.click(await screen.findByRole('option', { name: 'Sonnet 5.5' }));
-  expect(api.saveDefaultPick).toHaveBeenCalledWith('claude_code', { model: 'claude-sonnet-5-5', effort: null, ultracode: false });
+  await user.click(await screen.findByRole('option', { name: 'Sonnet' }));
+  expect(api.saveDefaultPick).toHaveBeenCalledWith('claude_code', { model: 'sonnet', effort: null, ultracode: false });
   const ultracode = claude.getByRole('switch', { name: 'Ultracode' });
   await user.click(ultracode);
   expect(ultracode).toBeChecked();
-  expect(api.saveDefaultPick).toHaveBeenCalledWith('claude_code', { model: 'claude-sonnet-5-5', effort: null, ultracode: true });
+  expect(api.saveDefaultPick).toHaveBeenCalledWith('claude_code', { model: 'sonnet', effort: null, ultracode: true });
   await user.click(ultracode);
   expect(ultracode).not.toBeChecked();
   await user.click(claude.getByRole('combobox', { name: 'Model' }));
@@ -339,16 +434,16 @@ it('reopens personal defaults with the model from an outstanding save', async ()
   const view = render(<FactoryDefaultsPane models={models} />);
   const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   await user.click(claude.getByRole('combobox', { name: 'Model' }));
-  await user.click(await screen.findByRole('option', { name: 'Sonnet 5.5' }));
+  await user.click(await screen.findByRole('option', { name: 'Sonnet' }));
   view.unmount();
   render(<FactoryDefaultsPane models={models} />);
   expect(screen.queryByRole('group', { name: 'Claude' })).toBeNull();
   await act(async () => finish());
   const reopened = within(await screen.findByRole('group', { name: 'Claude' }));
-  expect(reopened.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
+  expect(reopened.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet');
   await user.click(reopened.getByRole('switch', { name: 'Ultracode' }));
   expect(api.saveDefaultPick).toHaveBeenLastCalledWith('claude_code',
-    expect.objectContaining({ model: 'claude-sonnet-5-5', ultracode: true }));
+    expect.objectContaining({ model: 'sonnet', ultracode: true }));
 });
 
 it('holds the row while a switch to the user’s own Codex waits for its models', async () => {

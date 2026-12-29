@@ -2,7 +2,7 @@ import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, 
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
-import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
+import { claudeEffortLevels, keepClaudeAlias, resolveClaudeAlias, startHarnessPath, type StartCatalog } from '../start/StartPicks';
 import { harnessName } from '../harness/harnessName';
 import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
@@ -687,7 +687,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      would propose (`then.next_pick`). Null where the sidecar sent none, and
      the sidecar then decides the pick. */
   const chosenNextPick = useChosenNextPick(ask);
-  const shownNextPick = nextAgent ? chosenNextPick ?? signOffThen?.next_pick ?? null : null;
+  const selectedNextPick = nextAgent ? chosenNextPick ?? signOffThen?.next_pick ?? null : null;
+  const shownNextPick = selectedNextPick && resolveClaudeAlias(selectedNextPick, { models, modelMeta });
   /* The checks before the next agent starts, which the picks menu shows, and
      a settings file that reads as unknown, which keeps the primary off
      (SignOffBefore). */
@@ -1085,7 +1086,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     ? { by: handoff.flow_agent, pick: { harness: nextPick.harness, model: nextPick.model, effort: nextPick.effort, ultracode: nextPick.ultracode } }
     : null;
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
-    onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta}
+    onPick={pick => chooseNextPick(ask, shownNextPick ? keepClaudeAlias(selectedNextPick, shownNextPick, pick) : pick)}
+    disabled={!canAnswer} models={models} modelMeta={modelMeta}
     before={nextChecks && shownNextPick && <SignOffBefore ask={ask} nextAgent={nextAgent} agent={t('writers.' + nextAgent, { ns: 'factoryLibrary' })}
       pick={shownNextPick} checks={nextChecks} workKind={workKind} workItemMode={workItemMode} />} /> : null;
   const actions: ActionBarProps = {};

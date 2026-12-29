@@ -284,8 +284,8 @@ it.each([['codex_engine', 'Codex · MindsHub'], ['anton', 'Anton']] as const)('s
   }, {}, undefined);
 });
 
-it('offers the same concrete Claude catalog and per-model efforts on a retry proposal', async () => {
-  const proposal = {flow_agent:'start_work',harness:'claude_code',launch_mode:'own_login',model:null,effort:null,ultracode:false,start_line:'Start the work.',proposed_by_session_id:null, proposed_by_name:null} as const;
+it('offers the concrete Claude catalog and per-model efforts on a MindsHub retry proposal', async () => {
+  const proposal = {flow_agent:'start_work',harness:'claude_code',launch_mode:'mindshub',model:null,effort:null,ultracode:false,start_line:'Start the work.',proposed_by_session_id:null, proposed_by_name:null} as const;
   const row = ask('ask1',{kind:'next_agent',work_item_id:'00000001-0000-4000-8000-000000000001',opened_seq:1,proposal});
   render(<WorkItemStartAsks workItemMode="manual" asks={[row]} answer={vi.fn()} storeKey="owner" workItemId="00000001-0000-4000-8000-000000000001" projectId="p1"
     models={[{id:'claude-sonnet-4-5',name:'Sonnet for review'}]}
@@ -1374,6 +1374,26 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   await user.click(notNow);
   expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51, memory_level: null });
   expect(host.launch).not.toHaveBeenCalled();
+});
+
+it('marks a suggested harness without supplying a model or effort and clears the tag on a switch', async () => {
+  const suggested = { harness: 'claude_code', model: null, effort: null, ultracode: false } as const;
+  const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
+    summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { ...suggested, flow_agent: 'build', launch_mode: 'own_login',
+      start_line: 'Build work item 00000012.', proposed_by_session_id: null, proposed_by_name: null,
+      suggestion: { by: 'start_work', pick: suggested } } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks workItemMode="manual" asks={[row]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  await openDetails();
+  checksTab();
+  const harness = screen.getByRole('button', { name: /^Agents Claude/ });
+  expect(harness).toHaveTextContent('Suggested');
+  expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
+  expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
+  await user.click(harness);
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  expect(screen.getByRole('button', { name: /^Agents Codex/ })).not.toHaveTextContent('Suggested');
 });
 
 it("names the agent that suggested the picks beside the title, and tags the effort pill while it holds the suggestion", async () => {

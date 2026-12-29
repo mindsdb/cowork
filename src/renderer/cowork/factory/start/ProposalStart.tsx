@@ -10,7 +10,7 @@ import {
 import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { useHeldNextPick } from '../asks/signOffStarts';
 import { AskAnswerRefused, type AnswerOptions } from '../asks/useFactoryAsks';
-import type { StartCatalog } from './StartPicks';
+import { keepClaudeAlias, resolveClaudeAlias, type StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
 import { launchHarness, menuPick, proposalPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
@@ -120,7 +120,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      pick, and whose start a check held (holdNextPick), opens on that pick,
      so its checks and its Start read the pick the person chose. */
   const heldPick = useHeldNextPick(later ? ask : undefined);
-  const picked: FactoryStartPick = edited ?? heldPick ?? opened;
+  const selectedPick = edited ?? heldPick ?? opened;
+  const picked = resolveClaudeAlias(selectedPick, { models, modelMeta });
   const pickedHarness = picked.harness ?? 'claude_code';
   /* The line as the go records it on the picked harness: one that still
      opens with the words for the proposal's harness gets the picked
@@ -145,7 +146,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         setCopyStatus('');
       }
     }
-    setEdited(menuPick(next));
+    setEdited(menuPick(keepClaudeAlias(selectedPick, picked, next)));
   };
   const permissionFor = startable && ask ? permissionTarget(ask, shownHarness, pick.launch_mode, projectId) : null;
   const permissionAsk = routed ? route : ask;

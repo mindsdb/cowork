@@ -20,7 +20,7 @@ import Switch from '../../components/ui/Switch';
 import { Input } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { CLAUDE_ALIASES } from '../agent/agentPage';
+import { CLAUDE_ALIASES, modelName } from '../agent/agentPage';
 import { HarnessMenu, HarnessPanel } from '../harness/HarnessMenu';
 import { pathHarness, startHarnessAvailability, startPath, type StartPath } from '../harness/harnessOptions';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
@@ -46,11 +46,7 @@ type PickContext = 'start' | 'settings' | 'running';
 /* Max and Ultra need a model capability from the live MindsHub catalog. */
 const uncataloguedEngineEfforts = CODEX_START_EFFORTS.filter(level => level !== 'max' && level !== 'ultra');
 
-/* The hosted CLI accepts its own moving aliases. When Cowork knows the Claude
-   catalog, the menu lists the newest model of each family by name, without the
-   maker, with its per-model effort levels; the aliases (CLAUDE_ALIASES)
-   stand in only without a Claude model in the catalog. */
-/* Claude Code's own `/model` order. */
+/* The order of the versioned models on Claude · MindsHub. */
 const CLAUDE_FAMILY_ORDER = ['opus', 'fable', 'sonnet', 'haiku'];
 const DEFAULT = '__harness_default__';
 const withoutMaker = (name: string) => name.replace(/^Claude\s+/i, '');
@@ -82,7 +78,10 @@ function isNewer(id: string, than: string): boolean {
  * Code takes at launch, with its name. */
 export function claudeCodeModels(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): Map<string, string> {
   const newest = new Map<string, ModelPickerSource>();
-  for (const model of models) {
+  /* useFactoryCatalog can merge a personal planning provider into models.
+     Its engine catalog keeps the original MindsHub list, even when empty. */
+  for (const model of meta?.engineCatalog?.models ?? models) {
+    if (meta?.modelEnabled?.[model.id] === false) continue;
     const family = claudeFamily(model, meta);
     const held = family && newest.get(family);
     if (family && (!held || isNewer(model.id, held.id))) newest.set(family, model);
@@ -95,8 +94,8 @@ export function claudeCodeModels(models: readonly ModelPickerSource[], meta: Sta
   return new Map(ordered.map(([, { id, name }]) => [id.startsWith('claude-') ? id : 'claude-' + id, withoutMaker(name)]));
 }
 
-// A catalog entry, including an empty one, takes precedence over the known
-// offline capabilities of the harness defaults and the shipped kind rows.
+/* An explicit catalog entry, including an empty one, takes precedence over
+   a versioned model's offline capabilities. */
 function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], context: PickContext,
   codexModels?: readonly CodexBundledModel[] | null): readonly string[] {
   /* The user's own Codex takes Codex's levels: those its bundled catalog,
@@ -130,6 +129,8 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   if (editingEngine && storedCatalog) return uncataloguedEngineEfforts;
   const id = editingEngine ? canonicalCodingModel(pick.model ?? meta?.engineCatalog?.defaultModel ?? DEFAULT_CODING_AGENT_MODEL) : pick.model;
   if (!id) return engine ? [] : CLAUDE_EFFORT_LEVELS;
+  /* Claude Code resolves its own aliases independently of MindsHub. */
+  if (!engine && CLAUDE_ALIASES.has(id)) return id === 'haiku' ? [] : CLAUDE_EFFORT_LEVELS;
   const catalog = meta?.modelEfforts;
   // Running engine sessions can use any effort advertised by their model.
   if (engine && context === 'running') return effortLevelsFor(id, catalog)?.levels ?? [];
@@ -147,7 +148,9 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
     if (editingEngine && !pick.model) return uncataloguedEngineEfforts;
     return id === 'gpt-sol-6-1' ? ['low', 'medium', 'high', 'xhigh'] : [];
   }
-  return ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5'].includes(id) ? CLAUDE_EFFORT_LEVELS : [];
+  /* Claude Code can report a release before its effort metadata arrives. */
+  const family = /^claude-([a-z]+)-\d/.exec(id)?.[1];
+  return family && CLAUDE_ALIASES.has(family) && family !== 'haiku' ? CLAUDE_EFFORT_LEVELS : [];
 }
 
 /** The levels a Start can run `pick` at: the ones the Start box's effort menu
@@ -161,12 +164,34 @@ export function startEffortLevels(pick: FactoryStartPick, meta: StartCatalog['mo
   return effortLevels({ ...pick, model }, meta, 'start');
 }
 
-/** The ids the Start box's model menu lists for Claude Code: the newest
- * model of each Claude family in the catalog, or Claude Code's own aliases
- * when the catalog holds no Claude model. */
-export function claudeMenuModelIds(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): string[] {
-  const ids = claudeCodeModels(models, meta);
-  return ids.size > 0 ? [...ids.keys()] : [...CLAUDE_ALIASES.keys()];
+/* A personal sign-in follows Claude Code's families. Keep a version the
+   user pinned or the running session reported visible until they switch.
+   Only catalog models are selectable on MindsHub. */
+export function claudeMenuModels(pick: FactoryStartPick, models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): ReadonlyMap<string, string> {
+  if (pick.launch_mode === 'mindshub') return claudeCodeModels(models, meta);
+  if (!pick.model || CLAUDE_ALIASES.has(pick.model)) return CLAUDE_ALIASES;
+  return new Map<string, string>([[pick.model, modelName(pick.model)], ...CLAUDE_ALIASES]);
+}
+
+export function hasClaudeAlias(pick: FactoryStartPick): boolean {
+  return (pick.harness ?? 'claude_code') === 'claude_code' && pick.model !== null && CLAUDE_ALIASES.has(pick.model);
+}
+
+/* A change of Claude path can put an alias from the personal opening on
+   MindsHub. Keep the alias until the catalog names a model of that family. */
+export function resolveClaudeAlias(pick: FactoryStartPick, { models = [], modelMeta }: StartCatalog): FactoryStartPick {
+  if (pick.launch_mode !== 'mindshub' || !hasClaudeAlias(pick)) return pick;
+  const model = [...claudeCodeModels(models, modelMeta).keys()].find(id => id.startsWith('claude-' + pick.model + '-'));
+  return model ? { ...pick, model } : pick;
+}
+
+/* MindsHub shows a version for a personal family. Keep the family in the
+   editable pick until the user changes the model or leaves Claude Code. */
+export function keepClaudeAlias(selected: FactoryStartPick | null | undefined, shown: FactoryStartPick, next: FactoryStartPick): FactoryStartPick {
+  if (!selected || !hasClaudeAlias(selected) || (shown.harness ?? 'claude_code') !== 'claude_code'
+    || (next.harness ?? 'claude_code') !== 'claude_code') return next;
+  const changedPath = (shown.launch_mode ?? 'own_login') !== (next.launch_mode ?? 'own_login');
+  return changedPath || next.model === shown.model ? { ...next, model: selected.model } : next;
 }
 
 /** The picks the project's coordinator suggested that a start's pick still
@@ -280,16 +305,17 @@ function versionedName(id: string): string | null {
 
 type CodexModels = readonly CodexBundledModel[] | null;
 
-/* The model ids a user can pick on `path`, as its model menu lists them. */
+/* Versioned models that carry over from another harness or a recommendation.
+   A personal Claude sign-in can still keep an existing version. */
 function offeredModelIds(path: StartPath, { models = [], modelMeta }: StartCatalog, codexModels: CodexModels): string[] {
-  if (pathHarness(path) === 'claude_code') return claudeMenuModelIds(models, modelMeta);
+  if (pathHarness(path) === 'claude_code') return [...claudeCodeModels(models, modelMeta).keys()];
   if (path === 'codexOwn') return (codexModels ?? []).map(({ id }) => id);
   const listed = path === 'anton' ? models : modelMeta?.engineCatalog?.models ?? [];
   return buildModelPickerOptions([...listed], modelMeta).filter(({ disabled }) => !disabled).map(({ value }) => value);
 }
 
 /* The pick after a change to `path`. Both Claude paths run one harness, so a
-   change of payer keeps the whole pick. Another harness keeps the model when
+   change of payer keeps a pinned model. Another harness keeps the model when
    it offers the same one, under its own id, and the effort when that model
    takes it there. Anything else is the new harness's default. */
 function pickForPath(path: StartPath, current: FactoryStartPick, catalog: StartCatalog, context: PickContext, codexModels: CodexModels): FactoryStartPick {
@@ -297,7 +323,10 @@ function pickForPath(path: StartPath, current: FactoryStartPick, catalog: StartC
   const next: FactoryStartPick = { ...DEFAULT_START_PICK, ...(harness !== 'claude_code' && { harness }),
     ...(path === 'claudeMindsHub' && { launch_mode: 'mindshub' }) };
   const { model, effort, ultracode } = current;
-  if ((current.harness ?? 'claude_code') === harness) return { ...next, model, effort, ultracode };
+  if ((current.harness ?? 'claude_code') === harness) {
+    const changed = resolveClaudeAlias({ ...next, model, effort, ultracode }, catalog);
+    return changed.model === model ? changed : supportedStartPick(changed, catalog.modelMeta, true, context);
+  }
   if (!model) return next;
   const name = versionedName(model);
   /* The engine and Anton both list MindsHub's ids, so an alias is the same
@@ -317,14 +346,14 @@ function readCodexModels(): Promise<CodexModels> {
     .then(answer => answer?.kind === 'models' ? answer.models : null, () => null);
 }
 
-/** A recommended pick as a start's menus can show it. A model the path's model
- * menu doesn't list would show as a pick the user couldn't make again, so the
- * start opens on the harness's own default instead. A listed model keeps the
- * recommended effort only where it takes that level. The engine's and
- * Anton's menus list MindsHub's catalog, which the sidecar checked before it
- * recommended the pick, so theirs goes as it came. */
+/* A Claude alias follows the chosen path, including when the catalog is
+   still loading. Other recommendations need a listed model and effort.
+   Anton and the engine already passed that check on the sidecar. */
 export function offeredPick(pick: FactoryStartPick, catalog: StartCatalog, codexModels: CodexModels): FactoryStartPick {
   if (isServiceHarness(pick.harness)) return pick;
+  if (hasClaudeAlias(pick)) {
+    return supportedStartPick(resolveClaudeAlias(pick, catalog), catalog.modelMeta, false);
+  }
   if (pick.model && !offeredModelIds(startHarnessPath(pick), catalog, codexModels).includes(pick.model)) {
     return { ...pick, model: null, effort: null, ultracode: false };
   }
@@ -344,15 +373,13 @@ export function useCodexModels(needed: boolean): CodexModels {
   return codexModels;
 }
 
-/** The pick a surface shows for the opening it read, whose pick is `pick` and
- * whose source is `source`: a recommended one as the menus offer it
- * (offeredPick), with Codex's list read for the user's own Codex, and any
- * other as the sidecar answered it, since a kind's row or a saved default is
- * the user's to keep. The opening itself goes to the sidecar unchanged. */
+/* An opening keeps its own pins, with only recommendations checked against
+   the menu. The window sends the sidecar its original opening unchanged. */
 export function useOpeningPick(pick: FactoryStartPick | null, source: PrefillSource | undefined, catalog: StartCatalog): FactoryStartPick | null {
   const recommended = source === 'recommended';
   const codexModels = useCodexModels(recommended && pick?.harness === 'codex_tab');
-  return pick && recommended ? offeredPick(pick, catalog, codexModels) : pick;
+  if (!pick) return null;
+  return recommended ? offeredPick(pick, catalog, codexModels) : resolveClaudeAlias(pick, catalog);
 }
 
 /** The harness menu's side of a change of harness, which keeps the model and
@@ -430,8 +457,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
    * Model, Effort and Ultracode, each on a labeled row. `row` is the Start
    * box's row of pills. */
   layout?: 'row' | 'panel';
-  /** The picks a hand-off suggested. The effort pill carries a Suggested tag
-   * while the pick holds them (holdsSuggestion). */
+  /** The picks a hand-off suggested. The effort pill or a harness suggested
+   * alone carries the tag while the pick holds the suggestion. */
   suggested?: SuggestedPick;
   /** The Suggested tag's tooltip for `suggested`, which names who suggested it. */
   suggestedTip?: string;
@@ -496,9 +523,10 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   const engineOptions = buildModelPickerOptions(Array.from(new Set([...(engineIds ?? []), ...(engine && pick.model ? [pick.model] : [])]),
     id => ({ id, name: labels.get(id) ?? modelLabel(id) })), modelMeta);
   const modelEffortDisabled = disabled || waitingForPrefill || !((engine || anton) ? engineSupported : supported);
-  const ids = claudeCodeModels(models, modelMeta);
-  if (ids.size === 0) for (const [alias, name] of CLAUDE_ALIASES) ids.set(alias, name);
-  if (pick.model && !ids.has(pick.model)) ids.set(pick.model, CLAUDE_ALIASES.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
+  const ids = claudeMenuModels(pick, models, modelMeta);
+  /* A pin no longer offered still names the pill. The menu must not offer
+     that pin or a custom id on MindsHub. */
+  const unlisted = harnessPath === 'claudeMindsHub' && pick.model && !ids.has(pick.model) ? modelName(pick.model) : null;
   /* The user's own Codex lists the models it ships with, beside its own
      default and a pick's model it doesn't list. Cowork never reads the user's
      sign-in, so the list can't say what the account runs, and Settings adds
@@ -520,8 +548,12 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   /* The effort pill names Ultracode only where no switch shows it. */
   const ultraLabel = !ultraShown && (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
   const suggestedPick = holdsSuggestion(pick, suggested);
+  const harnessTag = suggestedPick && !suggested?.effort ? <>
+    <SuggestedTag tip={suggestedTip} />
+    <span className="sr-only">{suggestedTip ? t('startBox.suggestedTip', { tip: suggestedTip }) : t('startBox.suggested')}</span>
+  </> : undefined;
   const modelTagged = coordinatorTags?.model === true;
-  const effortTagged = coordinatorTags?.effort === true;
+  const effortTagged = coordinatorTags?.effort === true || (suggestedPick && Boolean(suggested?.effort));
   const modelDescription = useId();
   const ultraName = useId();
   function changeEffort(effort: FactoryStartPick['effort']) {
@@ -546,14 +578,14 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
     className={inComposer ? 'meta-pill' : compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
     trailing={modelTagged ? <SuggestedTag tip={coordinatorTags?.tip} /> : undefined}
     aria-describedby={modelTagged ? modelDescription : undefined}
-    value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
+    value={unlisted ?? pick.model ?? DEFAULT} disabled={modelEffortDisabled}
     onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
     // A running agent's composer can cut the model's name while its menu is off.
-    title={harnessLocked ? modelOptions.find(({ value }) => value === pick.model)?.label : undefined}
+    title={harnessLocked ? unlisted ?? modelOptions.find(({ value }) => value === pick.model)?.label : undefined}
     // An unset pick names itself "Model"; its menu still offers "Default model".
     options={[...((!running || settings || (harnessLocked && !pick.model)) ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
       ...modelOptions,
-      ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
+      ...(settings && harnessPath !== 'claudeMindsHub' ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
     onValueChange={value => {
       if (settings && value === '__custom__') {
         setInvalidModel(false);
@@ -570,7 +602,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   const effortShown = levels.length > 0 || Boolean(pick.effort) || harnessLocked;
   const effortPicker = <EffortPill label={t('startBox.effort')} disabled={modelEffortDisabled}
     shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel}
-    suggested={suggestedPick || effortTagged} tip={effortTagged ? coordinatorTags?.tip : suggestedPick ? suggestedTip : undefined}
+    suggested={effortTagged} tip={coordinatorTags?.effort ? coordinatorTags.tip : suggestedPick ? suggestedTip : undefined}
     items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
       aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
       ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
@@ -578,7 +610,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   const ultraSwitch = <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
     aria-labelledby={ultraName} onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />;
   if (layout === 'panel') return <>
-    <HarnessPanel agent={agent ?? ''} availability={availability} value={harnessPath} disabled={disabled} onChange={changeHarness} />
+    <HarnessPanel agent={agent ?? ''} trailing={harnessTag} availability={availability} value={harnessPath} disabled={disabled} onChange={changeHarness} />
     <hr className="factory-picks-panel__rule" />
     <dl className="factory-picks-panel__fields">
       <dt>{t('startBox.model')}</dt><dd>{modelPicker}{modelNotes}</dd>
@@ -591,7 +623,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
       <span className="sr-only">{t('composer.agents', { ns: 'chat' })}</span>{' '}
       <span title={lockedName}>{lockedName}</span>
     </span>}
-    {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent} availability={availability}
+    {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent} trailing={harnessTag} availability={availability}
       value={harnessPath} disabled={disabled} compact={compact} inComposer={inComposer}
       onOpenChange={harnessSwitch.onOpenChange} onChange={changeHarness} />}
     {modelPicker}

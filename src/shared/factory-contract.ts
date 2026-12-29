@@ -4843,7 +4843,7 @@ export const DEFAULT_FAMILY = {
 /* `recommended` is the pick cowork-server recommends for a harness, which a
    start opens on when no kind's row, project default or saved default fills
    it (RECOMMENDED_PICKS in cowork/factory/kind_of_work.py). */
-export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'recommended', 'harness_default', 'sent_back_attempt'] as const;
+export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'recommended', 'harness_default', 'sent_back_attempt', 'previous_launch'] as const;
 export type PrefillSource = typeof PREFILL_SOURCES[number];
 
 export interface StartPrefill {
@@ -4860,6 +4860,9 @@ export interface StartPrefill {
 
 export type KindPickFields = StartPrefill['prefill'];
 export interface KindPickRow extends KindPickFields {
+  /* An alias-backed row can show a version on MindsHub. Keep the family
+     on edits to the other fields, even while the catalog changes. */
+  model_alias?: string | null;
   id: string;
   owner_user_id: string;
   project_id: string | null;
@@ -4917,6 +4920,10 @@ export interface SourceLink {
 }
 export const MEMORY_LEVELS = ['normal', 'warning', 'critical'] as const;
 export type MemoryLevel = (typeof MEMORY_LEVELS)[number];
+
+/* Claude Code resolves these names on a personal sign-in. Matches
+   cowork.factory.contract.CLAUDE_MODEL_ALIASES. */
+export const CLAUDE_MODEL_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'] as const;
 
 /* The --effort values the user's Claude Code CLI accepts. */
 export const CLAUDE_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -5435,7 +5442,7 @@ export type SuggestionDepth = (typeof SUGGESTION_DEPTHS)[number];
    where the coordinator left it to the kind's row. */
 export interface WorkItemSuggestion {
   readonly work_kind: WorkKind | null;
-  /* A model id the default harness's model menu lists (FACTORY_MODEL_MENU_PATH). */
+  /* A model id on the MindsHub menu for Claude Code (FACTORY_MODEL_MENU_PATH). */
   readonly model: string | null;
   readonly depth: SuggestionDepth | null;
   /* One sentence. */
@@ -5474,17 +5481,16 @@ export interface RepositoryAddRequest {
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the route the
-   window PUTs the default harness's model menu to, whose ids are the only
-   models `work_item_suggest` takes, and whose levels the sidecar maps a
-   suggestion's depth with. The sidecar keeps the newest menu per user and
-   answers 204, or 422 for a body it can't read. */
+   window sends the MindsHub menu for Claude Code to. The sidecar uses it
+   to resolve families, check suggestions and map depth to effort. It keeps
+   the newest menu per user and answers 204, or 422 for an unreadable body. */
 export const FACTORY_MODEL_MENU_PATH = '/api/v1/factory/model-menu';
 
 /* Mirrored as FactoryModelMenu in cowork-server's cowork/factory/model_menu.py. */
 export interface FactoryModelMenu {
   /* The default harness, as the Start box names it. */
   readonly harness: StartHarness;
-  /* The models the harness's menu lists, in the menu's order. */
+  /* Versioned models in menu order, empty before the catalog loads. */
   readonly models: readonly FactoryModelMenuEntry[];
 }
 

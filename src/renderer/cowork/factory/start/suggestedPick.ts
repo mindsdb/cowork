@@ -12,13 +12,10 @@ export interface SuggestedPick {
   readonly ultracode: boolean | null;
 }
 
-/** Whether a pick still holds the suggested effort on the suggested harness
- * and model, with the suggested Ultracode. A harness or model switch can land
- * on the same effort by chance, so each counts; an unset harness is Claude
- * Code, and an unset Ultracode is off. A suggestion of no effort holds
- * nothing the effort pill can mark. */
+/* A hand-off can suggest a harness on its own. Otherwise the effort pill
+   marks a suggestion only while the whole pick still matches. */
 export function holdsSuggestion(pick: FactoryStartPick, suggested: SuggestedPick | undefined): boolean {
-  if (!suggested?.effort) return false;
+  if (!suggested || (!suggested.effort && (suggested.model || !suggested.harness))) return false;
   return pick.effort === suggested.effort && (pick.harness ?? 'claude_code') === suggested.harness
     && pick.model === suggested.model && pick.ultracode === (suggested.ultracode ?? false);
 }

@@ -64,6 +64,7 @@ import {
   LINEAR_WRITE_KINDS,
   BRANCH_COMPARE_ERRORS,
   CLAUDE_EFFORT_LEVELS,
+  CLAUDE_MODEL_ALIASES,
   isOneOf,
   CODEX_EFFORT_LEVELS,
   CODEX_START_EFFORTS,
@@ -2861,13 +2862,13 @@ describe('the factory launch contract with the sidecar', () => {
       'for body in answers:',
       '    parsed = TypeAdapter(FactoryProposalAnswer).validate_python(body)',
       '    assert set(body) == set(type(parsed).model_fields), (body, tuple(type(parsed).model_fields))',
-      'from cowork.factory.contract import ClaudeStartEffort, StartHarness',
+      'from cowork.factory.contract import CLAUDE_MODEL_ALIASES, ClaudeStartEffort, StartHarness',
       'from cowork.coding.contracts import ReasoningEffort',
       'legacy = dict(request["pick"], effort="high")',
       'del legacy["harness"], legacy["engine_permission_mode"], legacy["launch_mode"]',
       'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
-      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED,',
+      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CLAUDE_MODEL_ALIASES, CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED,',
       '                  [TICKETS_UNLINKED, list(get_args(TicketRefResult)), SHOWN_TICKET_REFS_MAX, UnlinkedTicket(ref="ENG-99999", result="not_found").model_dump(mode="json")]]))',
     ].join('\n')], {
       input: JSON.stringify([
@@ -2877,13 +2878,14 @@ describe('the factory launch contract with the sidecar', () => {
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
     });
-    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern, modeChanged, unlinked] = JSON.parse(output);
+    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, aliases, codexEfforts, pageIdPattern, modeChanged, unlinked] = JSON.parse(output);
     expect(path).toBe(FACTORY_WORK_ITEMS_PATH);
     expect(modeChanged).toBe(START_MODE_CHANGED);
     expect(unlinked).toEqual([TICKETS_UNLINKED, [...TICKET_REF_RESULTS], SHOWN_TICKET_REFS_MAX,
       { ref: 'ENG-99999', result: 'not_found' } satisfies UnlinkedTicket]);
     expect([rowPath, prefillPath]).toEqual([FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH]);
     expect(sources.sort()).toEqual([...PREFILL_SOURCES].sort());
+    expect(aliases.sort()).toEqual([...CLAUDE_MODEL_ALIASES].sort());
     expect(codexEfforts).toEqual(CODEX_START_EFFORTS);
     expect(kinds.sort()).toEqual([...WORK_KINDS].sort());
     expect(levels.sort()).toEqual([...MEMORY_LEVELS].sort());
@@ -3071,7 +3073,8 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)('matches the routes, families, and rows used by the Factory settings editors', () => {
     const kind: KindPickRow = {
       id: 'row', owner_user_id: 'owner', project_id: null, work_kind: 'refactor',
-      harness: 'claude_code', launch_mode: 'own_login', model: 'sonnet', effort: 'high', ultracode: false, mode: 'auto',
+      harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-sonnet-5-5', model_alias: 'sonnet',
+      effort: 'high', ultracode: false, mode: 'auto',
     };
     const personal: DefaultPickRow = { harness: 'codex', model: null, effort: null, ultracode: false };
     const script = [
@@ -3079,6 +3082,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from typing import get_args',
       'from cowork.factory.kind_pick_contract import (FACTORY_DEFAULT_PICKS_PATH, DefaultFamily, KindOfWorkPick, KindPickWrite, UserDefaultPick, DefaultPickWrite)',
       'kind, personal = json.load(sys.stdin)',
+      'assert "model_alias" not in KindPickWrite.model_fields',
       'for record, write, data in [(KindOfWorkPick, KindPickWrite, kind), (UserDefaultPick, DefaultPickWrite, personal)]:',
       '    assert record.model_validate(data).model_dump(mode="json") == data',
       '    values = {key: data[key] for key in write.model_fields}',

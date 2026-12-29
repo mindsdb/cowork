@@ -2885,6 +2885,22 @@ describe('a sign-off that says what it leads to', () => {
       return within(await screen.findByRole('dialog', { name: 'Build’s picks' }));
     }
 
+    it('restores the next agent’s personal family after a switch to MindsHub and back', async () => {
+      const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+      const ask = signOff('start_work', { next_pick: { ...NEXT_PICK, model: 'opus' } });
+      render(<FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+        models={[{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }]} />);
+      const panel = await openPanel();
+      await userEvent.click(panel.getByRole('radio', { name: 'Claude · MindsHub' }));
+      await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
+      await userEvent.click(panel.getByRole('radio', { name: 'Claude · your sign-in' }));
+      await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus · High'));
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build',
+        pick: { model: 'opus', effort: 'high', ultracode: false } }));
+    });
+
     it('lists "Who runs Build" and the five harness rows with their payers, picks with the arrows as a radio group does, and records the row picked', async () => {
       const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
       render(page([signOff('start_work')]));

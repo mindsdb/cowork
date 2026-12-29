@@ -177207,6 +177207,40 @@
       "text": "b2dfe47eb186"
     }
   },
+  "factory:startBox.prefillSource.previous_launch": {
+    "de": {
+      "from": "a32e6afcf6b3",
+      "text": "5508cf9e670b"
+    },
+    "es": {
+      "from": "a32e6afcf6b3",
+      "text": "3db97d8216ef"
+    },
+    "fr": {
+      "from": "a32e6afcf6b3",
+      "text": "d4c91cad025b"
+    },
+    "it": {
+      "from": "a32e6afcf6b3",
+      "text": "19c86687e883"
+    },
+    "ja": {
+      "from": "a32e6afcf6b3",
+      "text": "8d6ff1b2b664"
+    },
+    "ko": {
+      "from": "a32e6afcf6b3",
+      "text": "791d2f44fead"
+    },
+    "pt-BR": {
+      "from": "a32e6afcf6b3",
+      "text": "f14d88700d79"
+    },
+    "zh-CN": {
+      "from": "a32e6afcf6b3",
+      "text": "cd1438dfe816"
+    }
+  },
   "factory:startBox.prefillSource.project_default": {
     "de": {
       "from": "b1f81112811d",

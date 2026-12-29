@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { isServiceHarness, type StartHarness, type WorkKind } from '../../../../shared/factory-contract';
 import type { ResolvedStartPrefill } from './firstStart';
+import { subscribeStoredModelMenu } from './modelMenuSync';
 import { readStartPrefill } from './startRequest';
 import { useFactoryAccessReturns } from '../account/useFactoryAccount';
 
@@ -53,11 +54,23 @@ export function useStartPrefill(projectId: string | null, kind: WorkKind | null,
     query: typeof query; opening: ResolvedStartPrefill | null;
   } | null>(null);
 
+  const current = result?.query === query ? result : null;
+  const activeHarness = harness ?? current?.opening?.prefill.harness;
+  /* Keep the current opening during a menu refresh. A new project, kind
+     or harness still waits for its own answer. */
+  const [menuRevision, setMenuRevision] = useState(0);
+  useEffect(() => {
+    if (!projectId || serviceOnly || (activeHarness && activeHarness !== 'claude_code')) return;
+    return subscribeStoredModelMenu(() => setMenuRevision(count => count + 1));
+  }, [projectId, activeHarness, serviceOnly]);
+
   useEffect(() => {
     if (!query.projectId) return;
     const controller = new AbortController();
     const save = (opening: ResolvedStartPrefill | null) => {
-      if (!controller.signal.aborted) setResult({ query, opening });
+      if (!controller.signal.aborted) {
+        setResult(held => !opening && held?.query === query && held.opening ? held : { query, opening });
+      }
     };
     const { projectId, kind, harness } = query;
     void readStartPrefill(projectId, kind, controller.signal, harness).then(opening => {
@@ -67,9 +80,8 @@ export function useStartPrefill(projectId: string | null, kind: WorkKind | null,
       return opening;
     }).then(save, () => save(null));
     return () => controller.abort();
-  }, [query]);
+  }, [query, menuRevision]);
 
-  const current = result?.query === query ? result : null;
   const failed = current?.opening === null;
   /* A read that failed while Factory's access was gone, as during a
      sign-in's restart of Cowork's service, reads again once it comes back.

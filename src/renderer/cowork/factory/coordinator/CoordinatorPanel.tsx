@@ -497,7 +497,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   function changePick(next: FactoryStartPick) {
     /* A new pick is a new start: a lost answer's start goes no more. */
     dropUnansweredCoordinatorStart(projectId);
-    const change = changedComposerPick(kept, shownPick, next);
+    const change = changedComposerPick(kept, shownPick, next, opening);
     storeComposerPick(storeKey, projectId, change);
     setKept(change);
   }

@@ -9,7 +9,7 @@
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import type { CodexBundledModel } from '../../../../shared/factory-cli';
 import { samePick, validPick, type ResolvedStartPrefill } from '../start/firstStart';
-import { DEFAULT_START_PICK, offeredPick, type StartCatalog } from '../start/StartPicks';
+import { DEFAULT_START_PICK, keepClaudeAlias, offeredPick, resolveClaudeAlias, type StartCatalog } from '../start/StartPicks';
 
 export interface ComposerPick {
   /* The harness and Claude path the card starts on, with the model, effort
@@ -57,10 +57,11 @@ export function storeComposerPick(storeKey: string, projectId: string, kept: Com
    path's menu doesn't list shows as the harness's own default (offeredPick). */
 export function shownComposerPick(kept: ComposerPick, opening: ResolvedStartPrefill | null, catalog: StartCatalog,
   codexModels: readonly CodexBundledModel[] | null): FactoryStartPick {
-  if (kept.own || !opening || opening.prefill.harness !== (kept.pick.harness ?? 'claude_code')) return kept.pick;
+  if (kept.own) return resolveClaudeAlias(kept.pick, catalog);
+  if (!opening || opening.prefill.harness !== (kept.pick.harness ?? 'claude_code')) return kept.pick;
   const { model, effort, ultracode } = opening.prefill;
   const opened = { ...kept.pick, model, effort, ultracode };
-  return opening.prefill_source === 'recommended' ? offeredPick(opened, catalog, codexModels) : opened;
+  return opening.prefill_source === 'recommended' ? offeredPick(opened, catalog, codexModels) : resolveClaudeAlias(opened, catalog);
 }
 
 /* What the card keeps after the menus changed the pick it shows, `shown`, to
@@ -69,12 +70,15 @@ export function shownComposerPick(kept: ComposerPick, opening: ResolvedStartPref
    it for the new harness; an untouched card, and one whose model the new
    harness doesn't offer, opens on the new harness's opening. A change of
    Claude path keeps the card as it is. */
-export function changedComposerPick(kept: ComposerPick, shown: FactoryStartPick, next: FactoryStartPick): ComposerPick {
+export function changedComposerPick(kept: ComposerPick, shown: FactoryStartPick, next: FactoryStartPick,
+  opening?: ResolvedStartPrefill | null): ComposerPick {
   const path = pathOf(next);
   if ((next.harness ?? 'claude_code') !== (shown.harness ?? 'claude_code')) {
     return kept.own && !samePick(next, path) ? { pick: next, own: true } : { pick: path, own: false };
   }
+  const pick = keepClaudeAlias(kept.own ? kept.pick : opening?.prefill, shown, next);
+  const samePath = (next.launch_mode ?? 'own_login') === (shown.launch_mode ?? 'own_login');
   const picksChanged = next.model !== shown.model || next.effort !== shown.effort || next.ultracode !== shown.ultracode;
-  if (picksChanged) return { pick: next, own: true };
-  return { pick: kept.own ? next : path, own: kept.own };
+  const own = kept.own || (samePath && picksChanged);
+  return { pick: own ? pick : path, own };
 }

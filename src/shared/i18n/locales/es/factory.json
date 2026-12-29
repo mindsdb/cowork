@@ -212,6 +212,7 @@
       "user_default": "Tu selección predeterminada",
       "harness_default": "Valores predeterminados del programa del agente",
       "recommended": "Recomendado para este programa del agente",
+      "previous_launch": "Las opciones con las que se ejecutó el agente anterior",
       "sent_back_attempt": "Las opciones con las que se ejecutó el intento devuelto"
     },
     "approvedPickUnavailable": "Las opciones aprobadas no están disponibles con el modelo o el entorno de ejecución actual.",
