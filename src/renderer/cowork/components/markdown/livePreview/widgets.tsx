@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Text } from '@codemirror/state';
 import { WidgetType, type EditorView } from '@codemirror/view';
 import { decodeString } from 'micromark-util-decode-string';
 import { normalizeUri } from 'micromark-util-sanitize-uri';
@@ -7,6 +8,8 @@ import { sharedTranslator, useTranslation } from '../../../../lib/i18n';
 import { droppedImageFiles } from '../../../factory/library/imageIntake';
 import { InsideLinkContext, LibraryImage } from '../../../factory/library/LibraryImage';
 import { MarkdownContent } from '../MarkdownContent';
+import { PassageControl, PassageDocument } from '../ReaderPassages';
+import { pagePassages, type PagePassage } from '../pagePassages';
 import { ProjectFileLink } from '../markdownReader';
 import type { LiveBlockKind } from './blocks';
 import { previewLinks, widgetHost, type PreviewLinks, type WidgetHostStore } from './widgetHost';
@@ -136,7 +139,20 @@ function PropertiesRow({ fields }: { fields: number }) {
   );
 }
 
-function blockNode(content: BlockContent, links: PreviewLinks): ReactNode {
+/* CodeMirror replaces Text on a change. A second copy can reuse the parse,
+   while a widget kept across edits always addresses the current document. */
+const documents = new WeakMap<Text, ReadonlyMap<number, PagePassage>>();
+export function passageAt(view: EditorView, line: number) {
+  const { doc } = view.state;
+  let passages = documents.get(doc);
+  if (!passages) {
+    passages = pagePassages(view.state.sliceDoc());
+    documents.set(doc, passages);
+  }
+  return passages.get(line);
+}
+
+function blockContent(content: BlockContent, links: PreviewLinks): ReactNode {
   switch (content.kind) {
     case 'properties':
       return <PropertiesRow fields={content.fields} />;
@@ -155,6 +171,22 @@ function blockNode(content: BlockContent, links: PreviewLinks): ReactNode {
   }
 }
 
+function blockNode(content: BlockContent, view: EditorView, firstLine: number): ReactNode {
+  const links = view.state.facet(previewLinks);
+  const node = blockContent(content, links);
+  if (!links.readerPageId) return node;
+  const resolve = (line: number) => passageAt(view, line);
+  if ('definitions' in content) {
+    /* A block's local line 1 starts after the synthetic definitions and
+       their blank separator. Clicking a heading needs the whole page's id. */
+    const prefix = content.definitions ? content.definitions.split(/\r\n?|\n/).length + 1 : 0;
+    return <PassageDocument.Provider value={{ offset: firstLine - 1 - prefix, resolve }}>{node}</PassageDocument.Provider>;
+  }
+  return <>{node}<span className="cm-lp-passage library-passage">
+    <PassageControl compact pageId={links.readerPageId} line={firstLine} resolve={resolve} />
+  </span></>;
+}
+
 function blockLabel(content: BlockContent): string {
   switch (content.kind) {
     case 'properties': return t('edit.preview.properties', { count: content.fields });
@@ -170,7 +202,7 @@ function blockLabel(content: BlockContent): string {
    user's caret at the block's start, which opens the block as source, and
    changes no text. */
 export class BlockWidget extends WidgetType {
-  constructor(readonly content: BlockContent) {
+  constructor(readonly content: BlockContent, readonly firstLine = 1, readonly targetLine?: number) {
     super();
   }
 
@@ -180,7 +212,13 @@ export class BlockWidget extends WidgetType {
   }
 
   eq(other: BlockWidget): boolean {
-    return other.key === this.key;
+    return other.key === this.key && other.firstLine === this.firstLine && other.targetLine === this.targetLine;
+  }
+
+  private markTarget(el: HTMLElement) {
+    el.classList.toggle('library-reader-flash', this.targetLine !== undefined);
+    if (this.targetLine === undefined) delete el.dataset.line;
+    else el.dataset.line = String(this.targetLine);
   }
 
   get estimatedHeight(): number {
@@ -191,9 +229,10 @@ export class BlockWidget extends WidgetType {
     const el = document.createElement('div');
     el.className = `cm-lp-block ${WIDGET_ROOT}`;
     el.dataset.lpKind = this.content.kind;
+    this.markTarget(el);
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', blockLabel(this.content));
-    mount(view, el, blockNode(this.content, view.state.facet(previewLinks)), this.key);
+    mount(view, el, blockNode(this.content, view, this.firstLine), this.key);
     el.addEventListener('click', (event) => {
       if (!onControl(event.target)) caretToBlock(view, el);
     });
@@ -228,8 +267,10 @@ export class BlockWidget extends WidgetType {
 
   updateDOM(dom: HTMLElement, view: EditorView, from: BlockWidget): boolean {
     if (from.content.kind !== this.content.kind) return false;
+    this.markTarget(dom);
+    if (from.key === this.key && from.firstLine === this.firstLine) return true;
     dom.setAttribute('aria-label', blockLabel(this.content));
-    mount(view, dom, blockNode(this.content, view.state.facet(previewLinks)), this.key);
+    mount(view, dom, blockNode(this.content, view, this.firstLine), this.key);
     return true;
   }
 

@@ -95,13 +95,15 @@ async function edit(page: Page, query = '') {
   await expect(blocks(page)).toHaveCount(5);
 }
 
-/* Saves with Cmd-S and answers the one body the page posted. */
+/* Several edits can span an idle save. Check the base of each write and
+   compare the final saved file with the expected bytes. */
 async function saveBody(page: Page): Promise<string> {
   await page.keyboard.press('ControlOrMeta+s');
-  await expect.poll(async () => (await posts(page)).length).toBe(1);
+  await expect.poll(async () => (await posts(page)).length).toBeGreaterThan(0);
   await expect(page.locator('.library-page-title').getByText('Saved', { exact: true })).toBeVisible();
-  const [save]: PageSave[] = await posts(page);
-  return save.body_markdown;
+  const saves: PageSave[] = await posts(page);
+  expect(saves.map(save => save.base_version)).toEqual(saves.map((_, index) => index + 1));
+  return saves.at(-1)!.body_markdown;
 }
 
 test('live preview draws the blocks and hides the marks, and Cmd-S and switching views post nothing', async ({ page }) => {

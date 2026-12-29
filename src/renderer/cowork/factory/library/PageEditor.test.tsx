@@ -141,6 +141,9 @@ const outlineUnderDiff = shownTwice('p40');
 /* Findings pages for an idle save and a retry from the title row. */
 const idleSaved = shownTwice('p41');
 const retrySaved = shownTwice('p42');
+const retryMerged = shownTwice('p64');
+const lostMerged = shownTwice('p65');
+const sharedNote: PageSummary = { ...note, page_id: 'note-9', head_version: 1 };
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
 /* Notes whose pasted or dropped image is still on its way as Merge takes in a newer version. */
@@ -225,7 +228,8 @@ afterEach(async () => {
     note, findings, compared, twice, twiceUnsaved, twiceRestored, twiceWaiting, twiceClaimed, hiddenRestored, unfocused,
     inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
     imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
-    ordered, idleSaved, retrySaved, closedTab, backedOut, tabKept, pastedInto, otherBarClicked, pastedThenSaved, pastedThenClosed,
+    ordered, idleSaved, retrySaved, retryMerged, lostMerged, sharedNote, closedTab, backedOut, tabKept, pastedInto,
+    otherBarClicked, pastedThenSaved, pastedThenClosed,
     pastedThenReadOnly, pastedThenArchived, pastedThenSent, archivedRecovery,
     pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenSaved, droppedThenClosed,
     droppedThenDiscarded, droppedThenMerged, describedPaste, describedDrop, describedRefusal, describedStart,
@@ -694,7 +698,7 @@ it('draws an image in preview, reveals its Markdown at the caret, and draws it a
 });
 
 /* A 409 and a 507 are refusals: the sidecar saved nothing. A save with no
-   answer may have landed, so Retry lists the versions before it posts again. */
+   answer may have landed, so Retry keeps its id on the same base. */
 it.each<[string, number | 'network', string]>([
   ['a 409', 409, 'Not saved: something went wrong'],
   ['a 507', 507, 'Not saved: the disk is full'],
@@ -719,6 +723,35 @@ it.each<[string, number | 'network', string]>([
   expect(state.saves).toEqual([
     { base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }, { base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' },
   ]);
+});
+
+it.each([
+  [507, retryMerged, 'Not saved: the disk is full'],
+  ['network', lostMerged, 'Not saved: Cowork can’t reach the Library'],
+] as const)('offers Merge instead of retrying the old body after a %s failure', async (failure, summary, message) => {
+  const user = userEvent.setup();
+  const state = sidecar(summary, ['Title\n\nBody\n']);
+  state.failures = [failure];
+  const page = render(<LibraryPage {...pageProps} summary={summary} />);
+  const editor = await openEditor();
+  replace(editor, 'Title', 'Mine');
+  pressSave();
+  await screen.findByText(message);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+
+  agentSaves(state, 'Title\n\nBuild\n', { actor: BUILD, base: 1 });
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...summary, head_version: 2 }} refreshRead={1} />);
+  const merge = await screen.findByRole('button', { name: 'Merge' });
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  await user.click(merge);
+  await waitFor(() => expect(editor.state.sliceDoc()).toBe('Mine\n\nBuild\n'));
+  page.unmount();
+  await settledPageSaves(summary.page_id);
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: 'Mine\n\nBody\n' },
+    { base_version: 2, body_markdown: 'Mine\n\nBuild\n' },
+  ]);
+  expect(state.versions.slice(1).map(version => version.body)).toEqual(['Title\n\nBuild\n', 'Mine\n\nBuild\n']);
 });
 
 it('keeps editing when a save races an agent and names both versions', async () => {
@@ -879,6 +912,42 @@ it('returns the editor to the active pane after switching back during a closing 
   expect((await paneEditor(left)).state.sliceDoc()).toBe(PAGE_1 + 'Before switching.\n');
   expect(within(right).queryByRole('textbox')).toBeNull();
   expect(state.saves).toHaveLength(1);
+});
+
+it('finishes late typing in a work-item Description before Library opens the same note', async () => {
+  const state = sidecar(sharedNote, [PAGE_1]);
+  const routes = (library: boolean) => <>
+    <div hidden={library}>
+      <WorkItemDescription notesPageId={sharedNote.page_id} inPlace visible={!library} navigationActive={!library} />
+    </div>
+    <div hidden={!library}>
+      <LibraryPage {...pageProps} summary={sharedNote} visible={library} navigationActive={library} />
+    </div>
+  </>;
+  const page = render(routes(false));
+  const description = await openEditor();
+  const before = PAGE_1 + 'Before switching.\n';
+  const after = before + 'Back in the work item.\n';
+  append(description, 'Before switching.\n');
+  const save = hold();
+  state.saveWait = save.wait;
+  page.rerender(routes(true));
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  page.rerender(routes(false));
+  expect(description.contentDOM).toBeVisible();
+  expect(description.state.readOnly).toBe(false);
+  append(description, 'Back in the work item.\n');
+  await save.release();
+  await settledPageSaves(sharedNote.page_id);
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: before },
+    { base_version: 2, body_markdown: after },
+  ]);
+  expect(state.versions.at(-1)?.body).toBe(after);
+  expect(readPageDraft(sharedNote.page_id)).toBeNull();
+  page.rerender(routes(true));
+  expect((await openEditor()).state.sliceDoc()).toBe(after);
+  expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
 });
 
 it('hands the edit to the newly active pane on the version the first one saved', async () => {

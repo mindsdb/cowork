@@ -13,16 +13,18 @@ import {
 import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@codemirror/view';
 import { TreeFragment, type Input, type Parser, type PartialParse } from '@lezer/common';
 
+import { readingPlace, restoreReadingPlace, type ReadingPlace } from './editorReadingPlace';
 import MarkdownToolbar from './MarkdownToolbar';
 import {
   continueMarkdownBlock, FORMAT_COMMANDS, FORMAT_KEYS, isWebAddress, linkSelectionTo, nestListItems, selectionInCode,
   unnestListItems, type MarkdownFormat,
 } from './markdownCommands';
 import { htmlToMarkdown } from './htmlToMarkdown';
+import { flashLine, lineMarker } from './markdownEditorFlash';
 import { specialCharPlaceholders } from './markdownEditorSpecialChars';
 import { headingLines, markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
 import {
-  frontmatterExtent, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator,
+  frontmatterExtent, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type EditorText, type LineSeparator,
 } from './markdownEditorText';
 import { createWidgetHost, WidgetPortals, type LivePreview, type PreviewExtensions, type PreviewLinks } from './livePreview/widgetHost';
 
@@ -100,6 +102,7 @@ export interface MarkdownEditorProps extends PreviewLinks {
      before the first or past the last opens at that end. Read with
      initialText, so it applies again only when docKey changes. */
   initialLine?: number;
+  initialPlace?: ReadingPlace;
   /* A link or a return to this page. A new visit can target the same place
      again. Scrolling here never moves the selection or takes focus. */
   navigationTarget?: { line?: number; top?: number; visit?: object };
@@ -128,7 +131,7 @@ export interface MarkdownEditorProps extends PreviewLinks {
      Markdown, as in a skill's SKILL.md. Without it, the block's last line
      makes the lines above it a heading. A block that doesn't close, or that
      holds a line that isn't YAML, is plain text only up to that line
-     (frontmatterBlock). Read with initialText. */
+     (frontmatterBlock). Reparsed when this setting changes. */
   frontmatter?: boolean;
   /* Draws the text the way the Library's reader shows it: marks such as
      `**` and a heading's `#` hide away from the user's caret, lines take the
@@ -164,11 +167,13 @@ export interface ReplaceTextOptions {
   /* Starts a new undo history after the replacement, so undo stops at the
      new text, as after a merge that moves the version the text builds on. */
   resetHistory?: boolean;
+  place?: ReadingPlace;
 }
 
 export interface MarkdownEditorHandle {
   /* The whole text, its lines joined with the separator. */
   getText(): string;
+  readingPlace(next: EditorText): ReadingPlace | undefined;
   /* Replaces the whole text in one change that one undo reverts, unless
      `resetHistory` starts a new history. The text keeps its own line breaks,
      as initialText does: the editor splits lines on the separator only, so a
@@ -331,6 +336,7 @@ const markdownWithFrontmatter = /*@__PURE__*/ withFrontmatterReparse(/*@__PURE__
   extensions: markdownEditorStyleTags,
 }));
 
+const parserMode = /*@__PURE__*/ new Compartment();
 const previewMode = /*@__PURE__*/ new Compartment();
 const readOnlyMode = /*@__PURE__*/ new Compartment();
 const accessibleName = /*@__PURE__*/ new Compartment();
@@ -578,7 +584,8 @@ function editorExtensions(
 ): Extension {
   return [
     EditorState.lineSeparator.of(separator),
-    frontmatter ? markdownWithFrontmatter : markdownSupport,
+    parserMode.of(frontmatter ? markdownWithFrontmatter : markdownSupport),
+    lineMarker,
     undoHistory.of(history()),
     Prec.highest(keymap.of([{
       key: 'Mod-s',
@@ -639,19 +646,20 @@ function resetUndoHistory(view: EditorView) {
 }
 
 function MarkdownEditorBody({
-  handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
+  handle, initialText, separator, initialLine, initialPlace, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
   readOnly = false, className, extensions = [], onReadingBand, frontmatter = false, livePreview,
   sourceMode = false, readerPageId, onLibraryLink, navigationTarget, onScrollPosition,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const stopFollowing = useRef<(() => void) | undefined>(undefined);
   /* What this body opened with. MarkdownEditor keys its body by docKey, so a
      new document mounts a new body, which reads these again. The view opens
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
   const [opened] = useState(() => ({
-    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter, livePreview, readerPageId, sourceMode,
+    text: wellFormed(initialText), separator, initialLine, initialPlace, focusOnOpen, phrases, extensions, frontmatter, livePreview, readerPageId, sourceMode,
   }));
   /* The text while no view holds it: the opening text before the view
      mounts, which replaceText() may change, so the view opens on it, and the
@@ -722,6 +730,7 @@ function MarkdownEditorBody({
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     reportReadingBand();
     return () => {
+      stopFollowing.current?.();
       cancelAnimationFrame(frame);
       view.scrollDOM.removeEventListener('scroll', onScroll);
       detachedTextRef.current = view.state.sliceDoc();
@@ -729,6 +738,13 @@ function MarkdownEditorBody({
       view.destroy();
     };
   }, [opened, widgets]);
+
+  // A followed version can add or remove a YAML header without changing the document key.
+  useEffect(() => {
+    const view = viewRef.current;
+    const parser = frontmatter ? markdownWithFrontmatter : markdownSupport;
+    if (view && parserMode.get(view.state) !== parser) view.dispatch({ effects: parserMode.reconfigure(parser) });
+  }, [frontmatter]);
 
   /* Reconfigure drawing alone. A remount or a text replacement would
      discard the user's selection and history, or count as a change. */
@@ -746,8 +762,18 @@ function MarkdownEditorBody({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    stopFollowing.current?.();
+    if (opened.initialPlace && opened.initialPlace === initialPlace) {
+      stopFollowing.current = restoreReadingPlace(view, opened.initialPlace);
+      return;
+    }
     if (line !== undefined) {
-      view.dispatch({ effects: EditorView.scrollIntoView(lineStart(view.state.doc, line), { y: 'start' }) });
+      view.dispatch({ effects: [
+        EditorView.scrollIntoView(lineStart(view.state.doc, line), { y: 'start' }), flashLine.of(line),
+      ] });
+      const clear = () => { if (viewRef.current === view) view.dispatch({ effects: flashLine.of(null) }); };
+      const timer = setTimeout(clear, 2000);
+      return () => { clearTimeout(timer); clear(); };
     } else if (top !== undefined) {
       let cancelled = false;
       view.requestMeasure({
@@ -757,7 +783,7 @@ function MarkdownEditorBody({
       });
       return () => { cancelled = true; };
     }
-  }, [line, top, visit]);
+  }, [line, top, visit, initialPlace, opened]);
 
   /* Declared after the view's effect, so each one fills its compartment right
      after the view is built, and again whenever its prop changes, keeping the
@@ -785,6 +811,7 @@ function MarkdownEditorBody({
 
   useImperativeHandle(handle, () => ({
     getText: () => viewRef.current?.state.sliceDoc() ?? detachedTextRef.current,
+    readingPlace: next => viewRef.current ? readingPlace(viewRef.current, next) : undefined,
     replaceText: (text: string, options?: ReplaceTextOptions) => {
       const view = viewRef.current;
       /* The handle exists from the layout phase, and the view only once its
@@ -808,8 +835,11 @@ function MarkdownEditorBody({
         annotations: isolateHistory.of('full'),
       });
       if (options?.resetHistory) resetUndoHistory(view);
+      stopFollowing.current?.();
+      if (options?.place) stopFollowing.current = restoreReadingPlace(view, options.place);
     },
     revealLine: (line: number) => {
+      stopFollowing.current?.();
       const view = viewRef.current;
       if (!view) return;
       caretToLine(view, line);

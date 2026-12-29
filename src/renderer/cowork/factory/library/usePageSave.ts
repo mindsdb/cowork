@@ -65,7 +65,7 @@ export interface UsePageSaveOptions {
   afterEdits?: (next: () => Promise<void>) => Promise<void>;
   /* How long after the last change an unsaved draft saves itself. */
   idleMs?: number;
-  /* When supplied, idle and closing saves wait for a merge if the page
+  /* When supplied, idle saves, closing saves and Retry wait for a merge if the page
      has moved ahead of the draft. Read at the time of the write. */
   getHeadVersion?: () => number;
   /* The project whose Library list names the page, which each stored draft
@@ -89,11 +89,12 @@ export interface UsePageSave {
   noteChange(savedAt?: number): void;
   /* Saves the draft, and answers what the save left. It does nothing when the
      draft is saved, and a save asked for while one is on its way runs once,
-     after it. Every trigger saves the same way. */
+     after it. An explicit save can still overwrite a newer version. */
   save(): Promise<SaveOutcome>;
   /* A save for an action such as Archive. Null when an automatic write
      would be unsafe, including after waiting for a previous save. */
   saveIfCurrent(): Promise<SaveOutcome | null>;
+  /* Library Retry also waits for pasted links and checks the current head. */
   retry(): Promise<SaveOutcome>;
   /* Moves the draft onto another version, as after a merge, with the text
      getText() answers now, so the caller sets the merged text first. `body`
@@ -344,10 +345,20 @@ class PageSaver {
   /* The save a closing editor sends. A save of the same text already on its
      way carries it, and text the sidecar just refused would be refused
      again, so neither is posted a second time. */
-  private closingSave(): Promise<void> {
-    if (this.running !== null && this.queued === null && this.posting === this.revision) return this.running;
-    if (this.refused === this.revision) return Promise.resolve();
-    return this.settings.getHeadVersion || this.autoSaveSuspended ? this.automaticSave() : this.saveRun();
+  private async closingSave(): Promise<void> {
+    const revision = this.revision;
+    if (this.running !== null && this.queued === null && this.posting === revision) await this.running;
+    else if (this.refused === revision) return;
+    else if (this.settings.getHeadVersion || this.autoSaveSuspended) await this.automaticSave();
+    else await this.saveRun();
+
+    /* A handoff keeps the old editor mounted while the write runs. Include
+       changes made during that wait, even a paste that has only just begun.
+       A failed write leaves the latest draft for recovery. */
+    await this.settings.afterEdits(() => {
+      if (this.revision === revision || this.failure || !this.closed || this.successor()) return Promise.resolve();
+      return this.closingSave();
+    });
   }
 
   suspendAutoSave = (): void => {
@@ -367,7 +378,7 @@ class PageSaver {
     while (this.running) await (this.queued ?? this.running);
     if (idleRevision !== undefined && (this.closed || this.revision !== idleRevision)) return;
     if (this.holdsAutomaticSave()) return;
-    return this.start(true);
+    return this.start(true, idleRevision);
   }
 
   /* A change that brings the text back to its base's stored body leaves
@@ -407,7 +418,10 @@ class PageSaver {
     return this.holdsAutomaticSave() ? null : this.outcome();
   };
 
-  retry = (): Promise<SaveOutcome> => this.save();
+  retry = (): Promise<SaveOutcome> => {
+    if (!this.settings.getHeadVersion) return this.save();
+    return this.settings.afterEdits(() => this.automaticSave()).then(() => this.outcome());
+  };
 
   /* A save of this window's that already moved the base past `baseVersion`
      keeps its version as the base: the draft holds that save's text, so a
@@ -419,6 +433,11 @@ class PageSaver {
   rebase = (baseVersion: number, body?: string, file?: DraftFile): void => {
     if (file) this.settings = { ...this.settings, separator: file.separator, bom: file.bom };
     if (baseVersion < this.base && this.own.has(this.base)) return;
+    /* Replaying a lost post can create a version when the original never
+       landed. A Library merge supersedes that body and needs its own id. */
+    if (this.settings.getHeadVersion && this.unconfirmed && this.unconfirmed.save.base_version < baseVersion) {
+      this.unconfirmed = null;
+    }
     this.base = baseVersion;
     this.baseBody = body === undefined ? null : { version: baseVersion, body };
     this.text = this.settings.getText();
@@ -444,14 +463,14 @@ class PageSaver {
     return this.start();
   }
 
-  private start(automatic = false): Promise<void> {
+  private start(automatic = false, idleRevision?: number): Promise<void> {
     if (this.autoSaveSuspended || this.revision === this.savedRevision) return Promise.resolve();
-    const running = this.run(automatic).finally(() => { this.running = null; });
+    const running = this.run(automatic, idleRevision).finally(() => { this.running = null; });
     this.running = running;
     return running;
   }
 
-  private async run(automatic: boolean): Promise<void> {
+  private async run(automatic: boolean, idleRevision?: number): Promise<void> {
     this.stopIdle();
     this.failure = null;
     this.posting = this.revision;
@@ -459,8 +478,10 @@ class PageSaver {
     try {
       if (this.unconfirmed) {
         if (!(await this.settle(this.unconfirmed))) return;
-        /* A newer version may have arrived while the lost post settled. */
+        /* A newer version or another keystroke may have arrived while the
+           lost post settled. New typing has its own idle timer. */
         if (automatic && this.holdsAutomaticSave()) return;
+        if (idleRevision !== undefined && this.revision !== idleRevision) return;
       }
       if (this.revision !== this.savedRevision) await this.post();
     } finally {
@@ -490,6 +511,8 @@ class PageSaver {
     try {
       this.saved(await savePageVersion(this.pageId, save), revision, body);
     } catch (error) {
+      /* A Library merge may have superseded this request before it failed. */
+      if (this.settings.getHeadVersion && base < this.base) return;
       this.failure = saveFailure(error);
       if (mayHaveSaved(error)) this.unconfirmed = { save, revision };
       else this.refused = revision;
@@ -518,6 +541,8 @@ class PageSaver {
       this.saved(result, revision, save.body_markdown);
       return true;
     } catch (error) {
+      /* A merge can retire the request while Retry waits for its answer. */
+      if (!this.unconfirmed) return true;
       this.failure = saveFailure(error);
       if (refusesTheSaveForGood(error)) {
         this.unconfirmed = null;
@@ -631,9 +656,9 @@ class PageSaver {
  * `idleMs` without a change, and when the editor closes. The idle save runs
  * while the page's tab is hidden too, since a hidden tab keeps its editor
  * mounted. A Library page holds automatic writes behind a newer version. One save runs
- * at a time. A failed save keeps the draft, and the next save first sends a
- * post that got no answer again with its id, which the sidecar answers with
- * the version that post made if it landed after all.
+ * at a time. A failed save keeps the draft. Unless a Library merge replaced
+ * the draft, a post that got no answer is sent again with its id, which the
+ * sidecar answers with the version that post made if it landed after all.
  */
 export function usePageSave({
   pageId, baseVersion, baseBody = null, separator, bom, getText, afterEdits = runNow, idleMs = DRAFT_IDLE_MS, getHeadVersion, listedIn,

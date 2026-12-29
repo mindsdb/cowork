@@ -237,10 +237,6 @@
     "unchangedLines": "{count, plural, other {変更のない # 行}}"
   },
   "edit": {
-    "view": "表示",
-    "read": "閲覧",
-    "edit": "編集",
-    "save": "保存",
     "quietSaved": "保存済み",
     "quietSaving": "保存中…",
     "waitForMerge": "未保存: 新しいバージョンがあります",

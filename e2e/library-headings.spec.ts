@@ -99,6 +99,51 @@ test('a copied line pasted into a second page reopens its block', async ({ page 
   await expect(right.locator('[data-line="3"].library-reader-flash')).toContainText('keep their place');
 });
 
+test('writable passage buttons copy on hover or keyboard activation and leave the caret in place', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?long-request&writable');
+  const editor = page.getByRole('textbox', { name: 'Markdown', exact: true });
+  const heading = editor.getByRole('button', { name: 'Copy address to Summary, line 1' });
+  const line = editor.getByRole('button', { name: 'Copy address to line 7', exact: true });
+  const paragraph = editor.locator('.cm-line', { hasText: /^A reader follows/ }).first();
+  await page.mouse.move(5, 5);
+  await expect.poll(() => opacity(heading)).toBe(0);
+  await editor.locator('.cm-line', { hasText: /^Summary$/ }).hover();
+  await expect.poll(() => opacity(heading)).toBe(1);
+  await heading.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('[Summary](library:pg_checks#doc-summary)');
+  await expect(editor).not.toBeFocused();
+
+  await paragraph.click({ position: { x: 20, y: 8 } });
+  await expect(editor).toBeFocused();
+  const caret = () => page.evaluate(() => {
+    const selection = window.getSelection();
+    return [selection?.anchorNode?.textContent, selection?.anchorOffset, selection?.isCollapsed];
+  });
+  const before = await caret();
+  await expect.poll(() => opacity(line)).toBe(1);
+  await line.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('(library:pg_checks#L7)');
+  await expect(editor).toBeFocused();
+  expect(await caret()).toEqual(before);
+
+  await page.mouse.move(5, 5);
+  const stops = editor.locator('[data-passage-controls] button[tabindex="0"]');
+  await expect(stops).toHaveCount(1);
+  await heading.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(stops).toHaveAccessibleName('Copy address to line 3');
+  await expect(stops).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(heading).toBeFocused();
+  await expect.poll(() => opacity(heading)).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('[Summary](library:pg_checks#doc-summary)');
+  await page.getByRole('button', { name: 'View Markdown', exact: true }).click();
+  await expect(editor.locator('[data-passage-controls]')).toHaveCount(0);
+});
+
 test('a long original request leaves room to read and edit the writable page', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await page.goto('/?long-request&writable');

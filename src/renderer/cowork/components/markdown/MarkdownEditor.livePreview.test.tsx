@@ -588,3 +588,31 @@ describe('MarkdownEditor with livePreview keeps the file text through edits', ()
     expect(saved).toBe(expectedFile(fixture));
   });
 });
+
+it.each(['| A | B |\n| - | - |\n| a | b |', '```mermaid\ngraph TD\nA-->B\n```', '![Plot](plot.png)'])(
+  'previews a single block without a final newline until a user places the caret in %s', text => {
+    const { view, editor } = mountText(text);
+    settle(view);
+    expect(view.state.field(liveBlocks).size).toBe(1);
+    expect(editor.getText()).toBe(text);
+    act(() => view.dispatch({ selection: { anchor: text.length }, userEvent: 'select' }));
+    expect(view.state.field(liveBlocks).size).toBe(0);
+    expect(editor.getText()).toBe(text);
+  },
+);
+
+it('keeps a link around math active but ignores an apparent link inside a formula', () => {
+  const onLibraryLink = vi.fn();
+  const source = '[See $$x$$](library:pg_other) and $$[inside](library:pg_hidden)$$';
+  const { container } = render(<MarkdownEditor initialText={source} separator={'\n'} docKey="math" ariaLabel={LABEL}
+    livePreview={libraryLivePreview} readerPageId="pg_plan" onLibraryLink={onLibraryLink} onChange={vi.fn()} onSave={vi.fn()} />);
+  const link = container.querySelector('[data-lp-href]')!;
+  expect(link).toHaveTextContent('See $$x$$');
+  expect(container.querySelectorAll('[data-lp-href]')).toHaveLength(1);
+  const view = EditorView.findFromDOM(link as HTMLElement)!;
+  const selection = view.state.selection;
+  fireEvent.click(link, { button: 0 });
+  fireEvent.keyDown(link, { key: 'Enter' });
+  expect(onLibraryLink.mock.calls).toEqual([['library:pg_other'], ['library:pg_other']]);
+  expect(view.state.selection.eq(selection)).toBe(true);
+});

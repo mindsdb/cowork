@@ -182,3 +182,51 @@ it('shows a missing section address and resolves a heading fallback on the next 
   expect(await editor()).toBe(view);
   expect(savePageVersion).not.toHaveBeenCalled();
 });
+
+it('offers a reload instead of a stale merge when the page is newer than the last successful listing', async () => {
+  const { rerender } = render(session());
+  const view = await editor();
+  append(view, ' Mine.');
+  vi.mocked(listVersions).mockResolvedValue([version(2, 1, 'First')]);
+  rerender(session(2));
+  expect(await screen.findByRole('button', { name: 'Merge' })).toBeVisible();
+  vi.mocked(listVersions).mockRejectedValue(new Error('Unavailable'));
+  rerender(session(3, undefined, { ...page, version: 3, head_version: 3, body_markdown: 'Newest' }));
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  expect(screen.getByTestId('save')).toHaveTextContent('Not saved');
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  vi.mocked(listVersions).mockResolvedValue([version(3, 2, 'Newest'), version(2, 1, 'First')]);
+  act(() => retry.click());
+  expect(await screen.findByRole('button', { name: 'Merge' })).toBeVisible();
+  expect(screen.getByText(/version 3/)).toBeVisible();
+  expect(view.state.sliceDoc()).toBe(page.body_markdown + ' Mine.');
+  expect(savePageVersion).not.toHaveBeenCalled();
+});
+
+it('reconfigures the preview and outline when a followed version adds or removes front matter', async () => {
+  const { rerender } = render(session());
+  const view = await editor();
+  const text = '---\ntitle: X\n---\n\n' + page.body_markdown;
+  rerender(session(2, undefined, { ...page, version: 2, head_version: 2, body_markdown: text }));
+  await waitFor(() => expect(view.dom.querySelector('[data-lp-kind="properties"]')).toBeInTheDocument());
+  expect(view.state.sliceDoc()).toBe(text);
+  expect(view.dom.querySelector('.cm-lp-h2')).toBeNull();
+  rerender(session(3, undefined, { ...page, version: 3, head_version: 3, body_markdown: page.body_markdown }));
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(page.body_markdown));
+  expect(view.dom.querySelector('[data-lp-kind="properties"]')).toBeNull();
+  expect(view.contentDOM).not.toHaveFocus();
+  expect(savePageVersion).not.toHaveBeenCalled();
+});
+
+it('marks each short-page line target without placing the caret or taking focus', async () => {
+  const { rerender } = render(session(1, { line: 3, visit: {} }));
+  const view = await editor();
+  const selection = view.state.selection;
+  const marker = () => view.dom.querySelector('.library-reader-flash');
+  expect(marker()).toHaveAttribute('data-line', '3');
+  rerender(session(1, { line: 1, visit: {} }));
+  expect(marker()).toHaveAttribute('data-line', '1');
+  expect(view.state.selection.eq(selection)).toBe(true);
+  expect(view.contentDOM).not.toHaveFocus();
+  expect(savePageVersion).not.toHaveBeenCalled();
+});

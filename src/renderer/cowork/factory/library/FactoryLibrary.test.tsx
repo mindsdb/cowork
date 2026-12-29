@@ -1,5 +1,6 @@
 import { act, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactElement } from 'react';
+import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../components/ui/Toast';
@@ -1616,6 +1617,80 @@ it('reopens a heading and a line from the Markdown copied into another Library p
   await user.click(await screen.findByRole('link', { name: 'Release the lock.' }));
   expect(await screen.findByRole('heading', { name: plan.title })).toBeInTheDocument();
   expect(view.container.querySelector('.library-reader-flash')).toHaveAttribute('data-line', '3');
+});
+
+it('round-trips a deep heading and a paragraph address between two writable pages', async () => {
+  const user = userEvent.setup();
+  const plan = linkedPage('plan');
+  const state = fixture([summary, plan]);
+  const text = 'Intro.\n\n#### Details\n\n## Details\n\nRelease the lock.';
+  state.bodies.set(plan.page_id, text);
+  const view = render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: plan.title }));
+  const copyHeading = await screen.findByRole('button', { name: 'Copy address to Details, line 3' });
+  const editor = EditorView.findFromDOM(view.container.querySelector<HTMLElement>('.cm-editor')!)!;
+  const selection = editor.state.selection;
+  await user.click(copyHeading);
+  const heading = await navigator.clipboard.readText();
+  expect(heading).toBe('[Details](library:' + plan.page_id + '#doc-details)');
+  await user.click(screen.getByRole('button', { name: 'Copy address to line 7' }));
+  const line = await navigator.clipboard.readText();
+  expect(line).toBe('[Release the lock.](library:' + plan.page_id + '#L7)');
+  expect(editor.state.selection.eq(selection)).toBe(true);
+  expect(editor.state.sliceDoc()).toBe(text);
+  state.bodies.set(summary.page_id, heading + '\n\n' + line);
+
+  await user.click(screen.getByRole('button', { name: 'Library' }));
+  await user.click(await screen.findByRole('button', { name: summary.title }));
+  const scroll = vi.spyOn(EditorView, 'scrollIntoView');
+  onTestFinished(() => { scroll.mockRestore(); });
+  await user.click(await screen.findByRole('link', { name: 'Details' }));
+  await waitFor(() => expect(scroll).toHaveBeenCalledWith(text.indexOf('####'), { y: 'start' }));
+  const outline = await screen.findByRole('navigation', { name: 'On this page' });
+  expect(within(outline).getAllByRole('button', { name: 'Details' })).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: /Back/ }));
+  await user.click(await screen.findByRole('link', { name: 'Release the lock.' }));
+  await waitFor(() => expect(scroll).toHaveBeenCalledWith(text.indexOf('Release'), { y: 'start' }));
+  expect(vi.mocked(authFetch).mock.calls.some(([, options]) =>
+    options?.method === 'POST' && String(options.body).includes('body_markdown'))).toBe(false);
+});
+
+it.each([false, true])('reopens the table and section links copied from embedded blocks with definitions = %s', async definitions => {
+  const user = userEvent.setup();
+  const plan = linkedPage('plan');
+  const state = fixture([summary, plan]);
+  const link = definitions ? '[Docs][docs]' : '[Docs](#fix)';
+  const text = [
+    '### Fix', '', '| Source |', '| --- |', '| ' + link + ' |', '',
+    '## Needs your word', '', '### Fix', '', '- [q1] Read ' + link + '?', '', '## After',
+    ...(definitions ? ['', '[docs]: #fix'] : []),
+  ].join('\n');
+  state.bodies.set(plan.page_id, text);
+  const { container } = render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: plan.title }));
+  const targets = [
+    ['Copy address to line 3', 'L3', '| Source'],
+    ['Copy address to Fix, line 9', 'doc-fix-1', '### Fix\n\n-'],
+    ['Copy address to line 11', 'L11', '- [q1]'],
+  ];
+  const copied: string[] = [];
+  for (const [name] of targets) {
+    await user.click(await screen.findByRole('button', { name }));
+    copied.push(await navigator.clipboard.readText());
+  }
+  state.bodies.set(summary.page_id, copied.join('\n\n'));
+  await user.click(screen.getByRole('button', { name: 'Library' }));
+  await user.click(await screen.findByRole('button', { name: summary.title }));
+  const scroll = vi.spyOn(EditorView, 'scrollIntoView');
+  onTestFinished(() => { scroll.mockRestore(); });
+  for (const [, fragment, marker] of targets) {
+    const selector = '[data-lp-href="library:' + plan.page_id + '#' + fragment + '"]';
+    await waitFor(() => expect(container.querySelector(selector)).toBeInTheDocument());
+    scroll.mockClear();
+    fireEvent.click(container.querySelector(selector)!);
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith(text.indexOf(marker), { y: 'start' }));
+    await user.click(screen.getByRole('button', { name: /Back/ }));
+  }
 });
 
 it('restores the position of each visit when Back reloads a page visited twice', async () => {

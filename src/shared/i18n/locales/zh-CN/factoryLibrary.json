@@ -237,10 +237,6 @@
     "unchangedLines": "{count, plural, other {# 行未更改}}"
   },
   "edit": {
-    "view": "视图",
-    "read": "阅读",
-    "edit": "编辑",
-    "save": "保存",
     "quietSaved": "已保存",
     "quietSaving": "正在保存…",
     "waitForMerge": "未保存：有更新的版本可用",

@@ -237,10 +237,6 @@
     "unchangedLines": "{count, plural, other {변경되지 않은 줄 #개}}"
   },
   "edit": {
-    "view": "보기",
-    "read": "읽기",
-    "edit": "편집",
-    "save": "저장",
     "quietSaved": "저장됨",
     "quietSaving": "저장 중…",
     "waitForMerge": "저장되지 않음: 더 최신 버전이 있습니다",

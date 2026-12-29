@@ -45,6 +45,7 @@ import { usePageImages } from './usePageImages';
 import {
   DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
+import type { VersionList } from './useVersionList';
 import { VersionDiff } from './VersionDiff';
 import { WorkspaceViewContext } from '../workspace/workspaceViewContext';
 
@@ -108,6 +109,8 @@ export interface PageEditSessionProps extends Pick<MarkdownEditorProps,
   page: PageDetail;
   /* The page's head now, as the Library list knows it. */
   headVersion: number;
+  /* Share Activity's list when the page already has one. */
+  history?: VersionList;
   /* The page's writer's name, and the writer's session. A `session` version
      another session saved names that session's agent. */
   agent: string | null;
@@ -301,7 +304,8 @@ export function usePageEditBase(pageId: string): number | undefined {
    was written, while its notice shows. */
 type Opening =
   | { kind: 'checking'; docKey: number; draft: PageDraft }
-  | { kind: 'open'; docKey: number; file: EditorText; restoredAt: number | null };
+  | { kind: 'open'; docKey: number; file: EditorText; restoredAt: number | null;
+      place?: MarkdownEditorProps['initialPlace']; visit?: object };
 
 /* What shows in the editor's place. The editor stays mounted, hidden, so
    its text and its undo history stay. `focus` says when the editor takes
@@ -434,6 +438,7 @@ function usePageImagePaste(
 /* The outline of one of the editor's documents, which its Opening's docKey names. */
 interface DocumentOutline {
   docKey: number;
+  frontmatter?: boolean;
   headings: readonly MarkdownHeading[];
   /* The current heading's line, or null for a text with no heading. */
   current: number | null;
@@ -458,7 +463,7 @@ function sameBand(one: ReadingBand, other: ReadingBand): boolean {
 
 function outlineOf(docKey: number, file: EditorText, band: ReadingBand, options: HeadingOptions): DocumentOutline {
   const headings = markdownHeadings(file.text, file.separator, options);
-  return { docKey, headings, current: currentHeading(headings, band)?.line ?? null };
+  return { docKey, frontmatter: options.frontmatter, headings, current: currentHeading(headings, band)?.line ?? null };
 }
 
 function withCurrent(outline: DocumentOutline, current: number | null): DocumentOutline {
@@ -476,7 +481,7 @@ function withCurrent(outline: DocumentOutline, current: number | null): Document
  * A change that moves no heading, and a band that keeps the current heading,
  * leave the state as it was, so typing in a paragraph or scrolling inside a
  * section draws nothing new. `options` say how the editor draws the text,
- * and stay the same for the session's life.
+ * and can change when another writer adds or removes front matter.
  */
 function useDocumentOutline(
   docKey: number, file: EditorText, initialLine: number | undefined, editor: RefObject<MarkdownEditorHandle | null>,
@@ -485,7 +490,7 @@ function useDocumentOutline(
   const band = useRef(lineBand(initialLine ?? 1));
   const revealed = useRef<RevealedHeading | null>(null);
   const [outline, setOutline] = useState(() => outlineOf(docKey, file, lineBand(initialLine ?? 1), options));
-  if (outline.docKey !== docKey) setOutline(outlineOf(docKey, file, lineBand(1), options));
+  if (outline.docKey !== docKey || outline.frontmatter !== options.frontmatter) setOutline(outlineOf(docKey, file, lineBand(1), options));
 
   /* Reads the headings of the editor's text after a change. A revealed
      heading that the change moved off its line is no longer kept current. */
@@ -521,20 +526,22 @@ function useDocumentOutline(
 
 /* Resolve the address once per visit. Editing above a heading moves its
    line, but only a fresh visit should move the reader to that line again. */
-function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], headings: readonly MarkdownHeading[]) {
+function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], text: RefObject<string>) {
   const [addressed, setAddressed] = useState<PageEditSessionProps['navigationTarget']>();
-  if (!target?.heading) {
-    if (addressed) setAddressed(undefined);
-    return target;
-  }
-  if (!addressed || addressed.visit !== target.visit || addressed.heading !== target.heading
-    || addressed.fallbackHeading !== target.fallbackHeading) {
-    const line = headingLine(headings, target.heading, target.fallbackHeading);
-    const next = { ...target, line };
-    setAddressed(next);
-    return next;
-  }
-  return addressed;
+  const { visit, heading, fallbackHeading } = target ?? {};
+  useLayoutEffect(() => {
+    if (!heading) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const line = headingLine(text.current, heading, fallbackHeading);
+      setAddressed({ visit, heading, fallbackHeading, line, top: line === undefined ? 0 : undefined });
+    });
+    return () => { cancelled = true; };
+  }, [text, visit, heading, fallbackHeading]);
+  if (!heading) return target;
+  return addressed?.heading === heading && addressed.visit === visit && addressed.fallbackHeading === fallbackHeading
+    ? addressed : undefined;
 }
 
 /*
@@ -551,7 +558,7 @@ function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], head
  * explicit save hands it over. Reading and leaving the page keep it local.
  */
 export function PageEditSession({
-  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
+  page, headVersion, history, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
   initialLine, takesImages, livePreview: livePreviewAsked = false, tray, latest = null, handle, onBodyShown, onFinished, children,
   sourceMode, onLibraryLink, readerPageId, navigationTarget, onScrollPosition,
 }: PageEditSessionProps): ReactNode {
@@ -591,7 +598,7 @@ export function PageEditSession({
   const baseBody = useRef<StoredBody | null>({ version: opened.version, body: opened.body_markdown });
   const editor = useRef<MarkdownEditorHandle>(null);
   const documentOutline = useDocumentOutline(opening.docKey, file, initialLine, editor, headingOptions);
-  const target = useHeadingTarget(opening.kind === 'open' ? navigationTarget : undefined, documentOutline.headings);
+  const target = useHeadingTarget(opening.kind === 'open' ? navigationTarget : undefined, textRef);
   const editorBox = useRef<HTMLDivElement>(null);
   const showDiffButton = useRef<HTMLButtonElement>(null);
   const raceDiffButton = useRef<HTMLButtonElement>(null);
@@ -604,6 +611,9 @@ export function PageEditSession({
   const [unfollowed, setUnfollowed] = useState<number | null>(null);
   /* The newer version a follow last started on, which it starts on once. */
   const followedVersion = useRef<number | null>(null);
+  // A follow started before Activity opened can finish while the editor has no layout.
+  const pageVisible = useRef(visible);
+  useLayoutEffect(() => { pageVisible.current = visible; }, [visible]);
   const now = useNow();
   /* The pasted images on their way into the text, and whether something the
      user asked for waits for them. */
@@ -657,11 +667,15 @@ export function PageEditSession({
   }, [noteChange, draft]);
   const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
     opening.kind === 'open' && opening.restoredAt !== null, handOver);
-  const { newer, versions } = useNewerVersion({ pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected });
-  const currentHead = Math.max(opened.version, headVersion, newer?.version ?? 0,
+  const { newer: listed, versions, reload } = useNewerVersion({
+    pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history,
+  });
+  const currentHead = Math.max(opened.version, headVersion, listed?.version ?? 0,
     libraryPage && latest?.page_id === opened.page_id ? latest.version : 0);
   useLayoutEffect(() => { knownHead.current = Math.max(knownHead.current, currentHead); }, [currentHead]);
   const needsMerge = currentHead > baseVersion && !ownVersions.has(currentHead);
+  // Never offer to merge an intermediate version while its successor is missing from the list.
+  const newer = libraryPage && listed && listed.version < currentHead ? null : listed;
   /* When a file becomes read-only, the editor closes before the session
      finishes waiting for uploads. Preserve the link in the local draft
      even then. Never replace the text of a newer editor. */
@@ -937,13 +951,14 @@ export function PageEditSession({
      undo history prevents an undo from dropping the new version's lines. */
   function applyVersion(version: number, storedText: string, merged: EditorText) {
     const handle = editor.current;
+    const place = libraryPage ? handle?.readingPlace(merged) : undefined;
     if (handle && merged.separator === file.separator) {
-      handle.replaceText(merged.text, { resetHistory: true });
+      handle.replaceText(merged.text, { resetHistory: true, place });
       setOpening(current => (current.kind === 'open' ? { ...current, file: merged } : current));
     } else {
       /* The editor is still loading, or the line break changed, so the
          merged text opens in a new document. */
-      setOpening(current => (current.kind === 'open' ? { ...current, docKey: current.docKey + 1, file: merged } : current));
+      setOpening(current => (current.kind === 'open' ? { ...current, docKey: current.docKey + 1, file: merged, place, visit: target?.visit } : current));
     }
     textRef.current = merged.text;
     baseBody.current = { version, body: storedText };
@@ -1003,6 +1018,10 @@ export function PageEditSession({
       return;
     }
     if (controller.signal.aborted) return;
+    if (takingLatest && !pageVisible.current) {
+      followedVersion.current = null;
+      return;
+    }
     if (follow && (from !== baseVersion || base === null || pastes.pending()
       || (libraryPage && (knownHead.current > target.version || storedNow()?.version !== baseVersion))
       || textRef.current !== splitFileText(base).text)) {
@@ -1075,7 +1094,7 @@ export function PageEditSession({
   /* A clean Library page can take the current text directly, including
      versions from Build without a parent. A page read may arrive before
      the version list or while an older follow is still loading. */
-  const canFollow = followsNewer && isOpen && !restoredShown && body.kind === 'editor' && merge === null
+  const canFollow = followsNewer && (!libraryPage || visible) && isOpen && !restoredShown && body.kind === 'editor' && merge === null
     && !waitingForPaste && (state.kind === 'clean' || state.kind === 'saved');
   const follows = canFollow && newer !== null && (libraryPage || mergeBase(versions, baseVersion, newer) === baseVersion);
   useEffect(() => {
@@ -1147,7 +1166,7 @@ export function PageEditSession({
       {showCheck && <Check aria-hidden="true" size={13} className="mr-1 inline-block text-success-text" />}
       {words}
     </span>
-    {shown.kind === 'failed' && !waitingForPaste && !RETRY_CANNOT_LAND.has(shown.reason)
+    {shown.kind === 'failed' && !waitingForPaste && !(libraryPage && needsMerge) && !RETRY_CANNOT_LAND.has(shown.reason)
       && <Button size="sm" variant="subtle" className="-my-1 ml-2" onClick={() => {
         /* The save Retry starts takes Retry away, so focus goes back first. */
         focusShown();
@@ -1165,6 +1184,12 @@ export function PageEditSession({
       <span title={dateTitle(restoredAt, currentLocale())}>
         {t('edit.restored', { time: dayLabel(restoredAt, now, currentLocale()) })}
       </span>
+    </EditNotice> });
+  }
+  if (libraryPage && isOpen && needsMerge && !newer && !canFollow) {
+    notices.push({ key: `missing:${currentHead}`, line: <EditNotice tone="warning"
+      actions={<Button size="sm" onClick={reload}>{t('retry')}</Button>}>
+      {t('edit.newer.mergeFailed')}
     </EditNotice> });
   }
   if (isOpen && newer && !(follows && unfollowed !== newer.version)) {
@@ -1188,13 +1213,13 @@ export function PageEditSession({
   </EditNotice> }] : [];
 
   const loading = <p className="m-0 font-body text-sm text-ink-3">{t('edit.loadingEditor')}</p>;
-  /* Only the first document opens at the reader's line. A version or a
-     merge that opens a new one starts at its top. The live preview's editor
-     loads live preview's code with it, so a page in Edit without the
-     preview never loads that code. */
+  /* A Library update keeps the visible passage, even when a new line
+     separator calls for a fresh document. Only load preview code for
+     editors that use it. */
   const Editor = livePreview ? LazyLivePreviewEditor : MarkdownEditor;
   const markdownEditor = opening.kind === 'checking' ? null : <Editor ref={editor}
     docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
+    initialPlace={opening.visit === target?.visit ? opening.place : undefined}
     initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
     separator={opening.file.separator} onChange={changed} onSave={() => save()}
     sourceMode={sourceMode} onLibraryLink={onLibraryLink} readerPageId={readerPageId}

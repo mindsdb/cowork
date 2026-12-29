@@ -237,10 +237,6 @@
     "unchangedLines": "{count, plural, one {# riga invariata} other {# righe invariate}}"
   },
   "edit": {
-    "view": "Vista",
-    "read": "Leggi",
-    "edit": "Modifica",
-    "save": "Salva",
     "quietSaved": "Salvato",
     "quietSaving": "Salvataggio…",
     "waitForMerge": "Non salvato: è disponibile una versione più recente",

@@ -271,7 +271,8 @@ class InlineBuilder {
     const links = this.state.facet(previewLinks);
     const kind = readerLinkKind(href, links.readerPageId, images.length > 0);
     if (!kind || (kind === 'library' && !links.onLibraryLink)) return;
-    if (this.math.some(span => span.from < to && span.to > from)) return;
+    // Math can be part of a link label. Only suppress links parsed inside a formula.
+    if (this.math.some(span => span.from <= from && to <= span.to)) return;
     for (const image of images) this.linkedImages.add(image.from);
     this.mark(from, to, Decoration.mark({
       class: 'cm-lp-link',

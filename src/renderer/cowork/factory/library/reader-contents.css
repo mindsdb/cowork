@@ -18,7 +18,8 @@
    the text. An old version's dialog centers it at 640 px. A Library page
    puts it on the main column's 22 px edge, as the title and the pills sit,
    with no maximum: the text takes every pixel between that edge and the
-   gutter before the outline, at every pane size, in Read and in Edit. */
+   gutter before the outline. The live preview has its own smaller gutter
+   in library-page.css. */
 .library-reader-column {
   box-sizing: border-box;
   width: min(640px, calc(100% - 62px));

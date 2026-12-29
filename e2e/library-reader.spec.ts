@@ -674,12 +674,42 @@ test('Back to tray returns a send\'s notes to the tray\'s notes and keeps its ro
   expectColor(await stopped.evaluate(el => getComputedStyle(el).borderTopColor), BOARD_ATTENTION, 'the returned row\'s border');
 });
 
+async function growReaderHeader(page: Page) {
+  await page.locator('.library-reader-head').evaluate(el => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '40px';
+    el.prepend(spacer);
+  });
+}
+
+test('a growing header moves the toolbar above the selection when it no longer fits below', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 980 });
+  await page.goto('/?tray=1');
+  const reader = page.locator('.library-reader');
+  await expect(reader).toContainText('adds about 36 ms');
+  await page.evaluate(() => document.fonts.ready);
+  await selectPassage(page, 'adds about 36 ms');
+  const toolbar = page.getByRole('toolbar', { name: 'Selection' });
+  await expect(toolbar).toBeVisible();
+  /* Leave half the header growth under the toolbar. The passage's exact
+     position varies with the warning above the text and the system fonts. */
+  const height = await toolbar.evaluate(el => Math.ceil(el.getBoundingClientRect().bottom
+    + window.innerHeight - el.closest('.library-reader')!.getBoundingClientRect().bottom + 20));
+  await page.setViewportSize({ width: 1280, height });
+  await expect.poll(() => toolbar.evaluate(el => el.getBoundingClientRect().top
+    - getSelection()!.getRangeAt(0).getBoundingClientRect().bottom)).toBeCloseTo(6, 0);
+  await growReaderHeader(page);
+  await expect.poll(() => toolbar.evaluate(el => getSelection()!.getRangeAt(0).getBoundingClientRect().top
+    - el.getBoundingClientRect().bottom)).toBeCloseTo(6, 0);
+});
+
 /* The page's lines sit in a header inside the reader's column, above the
    text, and the title row sits above the reader. The selection toolbar, the
    marks' numbers and an open note box must still sit where they belong, and
    a header that grows later must carry the numbers, the toolbar and the note
    box with the page, the note box with its typed words. */
 test('a header that grows leaves the toolbar, the numbers and the note box in place, and a selection in the title shows no toolbar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 980 });
   await page.goto('/?tray=1');
   const reader = page.locator('.library-reader');
   await expect(reader).toContainText('adds about 36 ms');
@@ -715,12 +745,7 @@ test('a header that grows leaves the toolbar, the numbers and the note box in pl
   await expect.poll(gap).toBeCloseTo(6, 0);
 
   /* A header that grows, as when an alert shows in it, moves the selection and the toolbar follows. */
-  const grow = () => page.locator('.library-reader-head').evaluate(el => {
-    const spacer = document.createElement('div');
-    spacer.style.height = '40px';
-    el.prepend(spacer);
-  });
-  await grow();
+  await growReaderHeader(page);
   /* Until the toolbar follows, at the next frame, the selection sits 34 px under the toolbar's top. */
   await expect.poll(gap).toBeCloseTo(6, 0);
 
@@ -743,7 +768,7 @@ test('a header that grows leaves the toolbar, the numbers and the note box in pl
     return el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
   });
   const before = await contentTop();
-  await grow();
+  await growReaderHeader(page);
   await expect.poll(async () => await contentTop() - before).toBeGreaterThanOrEqual(39);
   expect(await contentTop() - before).toBeLessThanOrEqual(41);
   expect(Math.abs(await below() - 8)).toBeLessThanOrEqual(1);
@@ -755,7 +780,7 @@ test('a header that grows leaves the toolbar, the numbers and the note box in pl
   await highlight(page, passage);
   await expect(reader.locator('.library-tray-mark-number')).toHaveText('1');
   expectRaisedAtEnd(await numberPlace(page), 'capitals');
-  await grow();
+  await growReaderHeader(page);
   await expect.poll(async () => { const place = await numberPlace(page); return place.inkTop + place.inkStep - place.lineAbove; })
     .toBeGreaterThanOrEqual(0.5);
   expectRaisedAtEnd(await numberPlace(page), 'capitals');

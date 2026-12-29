@@ -433,6 +433,11 @@ test('a version Build saves while you edit offers its diff, merges into the draf
   const line = page.getByText('Build saved version 6 while you were editing.', { exact: true });
   await expect(line).toBeVisible();
   await expect(button(page, 'Merge')).toBeVisible();
+  const warning = await box(page.getByRole('status').filter({ has: line }));
+  const column = await box(page.locator('.library-page-edit'));
+  expect(warning.y - column.y).toBe(14);
+  expect(warning.width).toBe(column.width);
+  expect((await box(firstLine(page))).y - warning.y - warning.height).toBe(12);
 
   await button(page, 'Show diff').click();
   const ours = page.getByRole('heading', { name: 'Version 5 · you', exact: true });
@@ -791,7 +796,7 @@ for (const { locale, library, shell, frame, panelOpen, failure, line } of [
     await page.keyboard.press('ControlOrMeta+s');
     await expect(status).toHaveText(line);
     expect(right(await box(more))).toBeCloseTo(rightEdge, 0);
-    await expect(button(page, library.edit.save)).toHaveCount(0);
+    await expect(row.getByRole('button')).toHaveCount(failure === null ? 1 : 2);
     await expect(button(page, library.markUnread)).toHaveCount(0);
     const shown = await status.evaluate(element => {
       const range = document.createRange();
@@ -830,11 +835,10 @@ for (const { locale, library, shell, frame, panelOpen, failure, line } of [
   });
 }
 
-/* The editor and read-only reader share a column and outline. The
-   editor's top edge is 14 px into that column. The right panel takes 360
-   px, leaving 733 or 1,213 px for the column and outline together. */
+/* The editor and read-only reader share a left edge and outline. A1 leaves
+   28 px before the outline. The reader needs 40 px for line labels. */
 for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 230 }]) {
-  test(`the editor takes the reader’s text column, and the outline stays beside it, in a ${frame} px pane beside the right panel`, async ({ page }) => {
+  test(`the editor keeps the reader’s left edge and outline in a ${frame} px pane beside the right panel`, async ({ page }) => {
     await page.goto(`/?editor=login&frame=${frame}x782&readonly`);
     await expect(page.locator('.library-reader')).toBeVisible();
     const outline = page.getByRole('navigation', { name: 'On this page' });
@@ -854,15 +858,29 @@ for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 
     const editColumn = await box(page.locator('.library-page-edit'));
     const editor = await box(page.locator('.library-page-edit .cm-editor'));
     expect(editColumn.x).toBe(column.x);
-    expect(editColumn.width).toBe(column.width);
+    expect(editColumn.width).toBe(main.width - 22 - 28 - rail);
     expect(editor.x).toBe(column.x);
-    expect(editor.width).toBe(column.width);
+    expect(editor.width).toBe(editColumn.width);
     expect((await box(page.locator('.library-page-edit > :last-child > :first-child'))).y).toBe(column.y + 14);
     expect(await box(outline)).toEqual(readOutline);
     expect(await entries()).toEqual(readEntries);
     await expect(outline.locator('[aria-current="location"]')).toHaveText(readEntries[0]);
   });
 }
+
+test('the first paragraph and Needs your word footer fit the A1 finding beside its outline', async ({ page }) => {
+  await page.goto('/?editor=caret-board&frame=1093x1100');
+  const editor = editorBox(page);
+  const footer = editor.locator('[data-needs-word-note]');
+  await expect(footer).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const column = await box(page.locator('.library-reader-layout'));
+  const first = await box(firstLine(page));
+  expect(first.y - column.y).toBe(14);
+  expect(first.width).toBe(523);
+  await expect(editor.locator('.cm-lp-inline-code').first()).toHaveCSS('font-size', '12.5px');
+  expect((await box(footer)).height).toBeCloseTo(19.5, 1);
+});
 
 /* In the 3,133 px main column a 3,840-point window gives beside the right
    panel, a table and a code block's frame run the text column's width, and
@@ -894,7 +912,7 @@ test('a table and a code block run the text column\'s width, and an image keeps 
 });
 
 /* Both views give the outline's space to the text on a page with no headings. */
-test('the editor keeps the reader’s width on a page with no heading, which draws no outline', async ({ page }) => {
+test('a page with no heading gives the outline’s space to the text in both views', async ({ page }) => {
   await page.goto('/?editor=note&frame=1573x782&readonly');
   await expect(page.locator('.library-reader')).toBeVisible();
   const outline = page.getByRole('navigation', { name: 'On this page' });
@@ -910,7 +928,9 @@ test('the editor keeps the reader’s width on a page with no heading, which dra
   await expect(outline).toHaveCount(0);
   const editColumn = await box(page.locator('.library-page-edit'));
   expect(editColumn.x).toBe(column.x);
-  expect(editColumn.width).toBe(column.width);
+  expect(editColumn.width).toBe(main.width - 22 - 28);
+  const first = await box(firstLine(page));
+  expect(first.y - editColumn.y).toBe(14);
 });
 
 /* The title and kind wrap together. The save indicator and More keep

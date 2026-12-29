@@ -8,11 +8,24 @@ const listed = (text: string, separator: '\n' | '\r\n' = '\n', frontmatter = fal
 const listedAsYaml = (text: string, separator: '\n' | '\r\n' = '\n') => listed(text, separator, true);
 
 it('finds a repeated heading and prefers an exact id over an earlier fallback', () => {
-  const headings = markdownHeadings('## Tools\n## Doc tools\n## Tools', '\n');
+  const headings = '## Tools\n## Doc tools\n## Tools';
   expect(headingLine(headings, 'doc-tools-1')).toBe(3);
   expect(headingLine(headings, 'doc-doc-tools', 'doc-tools')).toBe(2);
-  expect(headingLine(headings.slice(0, 1), 'doc-doc-tools', 'doc-tools')).toBe(1);
+  expect(headingLine('## Tools', 'doc-doc-tools', 'doc-tools')).toBe(1);
   expect(headingLine(headings, 'doc-unknown')).toBeUndefined();
+});
+
+it.each(['\n', '\r\n'] as const)('addresses the full reader text independently of the outline with %j breaks', separator => {
+  const long = 'x'.repeat(301);
+  const text = ['<!--', '# Details', '-->', '#### Details', '## Details', '##### **More**', '###### Last', '# ' + long].join(separator);
+  expect(headingLine(text, 'doc-details')).toBe(4);
+  expect(headingLine(text, 'doc-details-1')).toBe(5);
+  expect(headingLine(text, 'doc-more')).toBe(6);
+  expect(headingLine(text, 'doc-last')).toBe(7);
+  expect(headingLine(text, 'doc-' + long)).toBe(8);
+  const outline = markdownHeadings(text, separator, { ignoreComments: true });
+  expect(outline.map(item => item.line)).toEqual([5, 8]);
+  expect(outline[1].label.length).toBeLessThan(long.length);
 });
 
 describe('markdownHeadings', () => {

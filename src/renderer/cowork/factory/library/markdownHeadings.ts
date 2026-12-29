@@ -1,4 +1,4 @@
-import GithubSlugger from 'github-slugger';
+import { pagePassages } from '../../components/markdown/pagePassages';
 import type { ReadingBand } from '../../components/markdown/MarkdownEditor';
 import { frontmatterExtent, type LineSeparator } from '../../components/markdown/markdownEditorText';
 
@@ -14,11 +14,10 @@ export interface MarkdownHeading {
 
 /* Match the reader's prefixed ids, including repeated headings. An exact
    match later in the page takes precedence over a Markdown fallback. */
-export function headingLine(headings: readonly MarkdownHeading[], heading: string, fallbackHeading?: string): number | undefined {
-  const slugger = new GithubSlugger();
+export function headingLine(text: string, heading: string, fallbackHeading?: string): number | undefined {
   let fallback: number | undefined;
-  for (const { label, line } of headings) {
-    const id = 'doc-' + slugger.slug(label);
+  for (const [line, { heading: id }] of pagePassages(text)) {
+    if (!id) continue;
     if (id === heading) return line;
     if (id === fallbackHeading) fallback = line;
   }

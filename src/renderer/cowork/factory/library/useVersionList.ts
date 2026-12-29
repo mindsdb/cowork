@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import { readVersion, readVersionList, type PageVersion, type PageVersionDetail } from './pages';
 import { versionEntries, type VersionEntry } from './versionEntries';
 
@@ -41,10 +41,10 @@ export function useVersionList(pageId: string, headVersion: number, connected: b
     });
     return () => controller.abort();
   }, [pageId, headVersion, connected, attempt]);
-  function reload() {
-    setState(current => ({ ...current, failed: false }));
+  const reload = useCallback(() => {
+    setState(current => current.failed ? { ...current, failed: false } : current);
     requestAgain();
-  }
+  }, []);
   return { versions: state.versions, entries: state.entries, loadedAt: state.loadedAt, failed: state.failed, reload };
 }
 

@@ -237,10 +237,6 @@
     "unchangedLines": "{count, plural, one {# ligne inchangée} other {# lignes inchangées}}"
   },
   "edit": {
-    "view": "Affichage",
-    "read": "Lire",
-    "edit": "Modifier",
-    "save": "Enregistrer",
     "quietSaved": "Enregistré",
     "quietSaving": "Enregistrement…",
     "waitForMerge": "Non enregistré : une version plus récente est disponible",

@@ -176,9 +176,8 @@ function useEditOpening(
   /* An edit of the page open in another view finishes first, and
      the wait for its closing save lets this one open on what it saved. The
      page claims the edit while it waits, so another page of it that mounts
-     meanwhile leaves the draft to this one. When Edit is pressed in two
-     panes during one wait, the later press holds the claim, and only that
-     pane opens: the other stays in Read. */
+     meanwhile leaves the draft to this one. If another view asks for the same
+     edit during the wait, only the latest claimant gets an editor. */
   async function startEditing(from: PageDetail, focus = true) {
     if (!focus && editWait.waiting()) return;
     finishPageEdit(from.page_id);
@@ -186,12 +185,11 @@ function useEditOpening(
     const current = await pageToEdit(from, retry, wait.controller.signal);
     settleEditWait(wait, current, holdsPageEditClaim(from.page_id, wait.claim), focus);
   }
-  /* A page that opens while the window holds a draft of it opens in Edit,
-     where the draft's restored line and Discard show. It looks once per page,
+  /* A local draft opens with the restored notice and Discard. It looks once per page,
      never on a page whose file is read-only, and again after the wait, since
      a save on its way can take the draft. A draft that an edit open in
      another view is writing, or about to open on, isn't one to
-     restore, so the page opens in Read beside that edit. The editor takes
+     restore. Leave it to the view that owns it. The editor takes
      focus only in the pane that has the user's. A look whose wait was
      abandoned, as React's development remount abandons it, looks again. */
   const draftLook = useRef<{ pageId: string; wait: EditWait | null } | null>(null);
@@ -210,8 +208,7 @@ function useEditOpening(
       settleEditWait(wait, current, current !== null && (opensInPlace ? holdsPageEditClaim(page.page_id, wait.claim) : holdsRestorableDraft(current, wait.claim)), focusOnOpen.current);
     });
   });
-  /* A page that opens in place opens in Edit once it has loaded, with no
-     press and without focus, so the user types into it with one click and
+  /* An in-place editor opens after loading, without taking focus, so the user types into it with one click and
      focus stays where it is. It never opens on a read-only file, and never
      takes the edit from another view that has it open or is about to open
      it: the draft look above, or an Edit pressed elsewhere. It looks at each
@@ -624,8 +621,8 @@ function MarkdownPage({
     setActivityFor(next === 'activity' ? summary.page_id : null);
   };
   const [history, setHistory] = useState<{ pageId: string; version: number } | null>(null);
-  /* The thread to bring into view. Once it was shown, a switch between Read
-     and Edit, which draws the threads anew, takes no focus to it again. */
+  /* The thread to bring into view. Once it was shown, remounting the
+     threads during a handoff must leave focus where the user put it. */
   const [threadTarget, setThreadTarget] = useState<{ pageId: string; sendId: string; seq: number; shown: boolean } | null>(null);
   if (history && history.pageId !== summary.page_id) setHistory(null);
   if (threadTarget && threadTarget.pageId !== summary.page_id) setThreadTarget(null);
@@ -770,7 +767,8 @@ function MarkdownPage({
     showView('page');
     showThread(id);
   }
-  const versionList = useVersionList(summary.page_id, headVersion, connected);
+  const knownVersion = Math.max(headVersion, initial.head_version, written?.version ?? 0, linearHead ?? 0);
+  const versionList = useVersionList(summary.page_id, knownVersion, connected);
   /* The right panel's toggle, which takes focus when ] closes the panel
      from inside it, and the Activity view, which takes it after a restore. */
   const panelToggle = useRef<HTMLButtonElement>(null);
@@ -870,9 +868,8 @@ function MarkdownPage({
     activePage.current = page.page_id;
     if (pageEditInUse(page.page_id)) void startEditing(page, false);
   });
-  /* Goes back to the reader after the edit's last save, which reads the
-     page again when the save landed a newer version, and names a race the
-     save ran in Read. */
+  /* After the final save, yield the editor to its next owner. Refresh
+     the reader if the save landed and retain any race notice. */
   function showReader({ state, race: raceRun }: SaveOutcome, from: PageDetail, claim: object) {
     const shown = state.kind === 'saved' ? Math.max(state.version, from.version) : from.version;
     if (!page || shown > page.version) retry();
@@ -897,6 +894,7 @@ function MarkdownPage({
      column. While the page loads, or a version diff replaces the reader,
      they sit in the same column above them. */
   const headerInReader = !!page && !(shownDiff && view === 'page');
+  const markdownButton = useRef<HTMLButtonElement>(null);
   const canToggle = !!editing && !retiring && view === 'page' && !history && !diff && files.readOnlyReason === null;
   const toggleSource = useCallback(() => {
     setSourceFor(current => current === summary.page_id ? null : summary.page_id);
@@ -919,7 +917,7 @@ function MarkdownPage({
         return;
       }
       const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      if (!canToggle || !modifier || !event.shiftKey || event.altKey || event.key.toLowerCase() !== 'm'
+      if (!canToggle || !markdownButton.current || markdownButton.current.disabled || !modifier || !event.shiftKey || event.altKey || event.key.toLowerCase() !== 'm'
         || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || dialogOwnsFactoryKeys(target)) return;
       const editor = target instanceof Element && article.current?.contains(target) && target.closest('.cm-content');
       if (!editor && (!acceptsFactoryShortcut(event) || !article.current?.querySelector('.cm-content'))) return;
@@ -1019,12 +1017,8 @@ function MarkdownPage({
       const pageLines = watcherNotice || files.lines || copyFailed || error || page?.asked || linkNotice;
       const outline = editView.outline;
       return <div className="library-reader-layout">
-        {/* The 2 px top and the body's 12 px margin put the editor's box 14 px
-            into the column, where Read's text starts (R8-Editor-Wide-v2). */}
-        {/* A text with no heading has no outline, so the box takes the
-            outline's room too, as Read's text does. */}
-        <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5"
-          data-outline={outline && outline.headings.length === 0 ? 'none' : undefined}>
+        {/* The 2 px top and 12 px body margin provide the preview's full top inset. */}
+        <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5">
           {pageLines && <div className="mt-3 grid max-h-[40%] shrink-0 gap-2 overflow-y-auto select-text">
             {watcherNotice}
             {files.lines}
@@ -1064,7 +1058,7 @@ function MarkdownPage({
         {/* Keep action failures visible on both Page and Activity. */}
         <div className="library-page-lines select-text">{markError}</div>
         <PillsRow label={t('pageView.views')} actions={<>
-          {edit && <Button icon variant="subtle" size="sm" toggle aria-pressed={sourceMode} disabled={markdownDisabled}
+          {edit && <Button ref={markdownButton} icon variant="subtle" size="sm" toggle aria-pressed={sourceMode} disabled={markdownDisabled}
             aria-keyshortcuts={shiftShortcutAria('M')} aria-label={markdownLabel} title={markdownLabel + ' (' + shiftShortcut('M') + ')'}
             onClick={toggleSource}>
             <Icon of={MarkdownIcon} size={16} className="factory-pills-row__icon" />
@@ -1142,7 +1136,7 @@ function MarkdownPage({
   return editing
     ? <ProjectFileLinkContext.Provider value={renderFile}>
       <PageEditSession page={editing.page} agent={agent || null}
-        headVersion={Math.max(headVersion, initial.head_version, written?.version ?? 0, linearHead ?? 0, versionList.versions?.[0]?.version ?? 0)}
+        headVersion={knownVersion} history={versionList}
         writerSessionId={summary.writer_session_id} connected={connected} visible={visible && view === 'page'} focusOnOpen={editing.focus}
         takesImages="page" livePreview followsNewer idleMs={IN_PLACE_IDLE_MS} sourceMode={sourceMode}
         onLibraryLink={openLink} readerPageId={summary.page_id} navigationTarget={navigationTarget} onScrollPosition={reportScroll}

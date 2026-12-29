@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 
@@ -20,6 +21,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -187,5 +189,89 @@ describe('inline links', () => {
     expect(open).toHaveBeenCalledOnce();
     expect(view.state.selection.main.head).toBe(view.state.doc.line(2).from);
     expect(host.openExternal).not.toHaveBeenCalled();
+  });
+});
+
+it.each([
+  ['table', '| Title |\n| --- |\n| Body |'],
+  ['needsWord', '## Needs your word\n\n- [q1] Is this right?'],
+])('marks an interior line of a closed %s for two seconds without reopening it or disturbing the selection', (kind, block) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const text = 'Intro.\n\n' + block + '\n\n## After';
+  const changed = vi.fn();
+  const target = (line: number) => (
+    <MarkdownEditor initialText={text} separator={'\n'} docKey="pg_1" onChange={changed} onSave={vi.fn()}
+      ariaLabel="Markdown" livePreview={livePreview} readerPageId="pg_1" navigationTarget={{ line, visit: {} }} />
+  );
+  const { container, rerender } = render(target(5));
+  const view = EditorView.findFromDOM(container.querySelector<HTMLElement>('.cm-editor')!)!;
+  // On a busy worker CodeMirror can defer the end of even a small parse.
+  expect(ensureSyntaxTree(view.state, view.state.doc.length, 5_000)).not.toBeNull();
+  act(() => view.dispatch({}));
+  const selection = view.state.selection;
+  const widget = container.querySelector('.cm-lp-block[data-lp-kind="' + kind + '"]')!;
+  expect(widget).toHaveClass('library-reader-flash');
+  expect(widget).toHaveAttribute('data-line', '5');
+  act(() => { vi.advanceTimersByTime(1500); });
+  rerender(target(3));
+  expect(widget).toHaveAttribute('data-line', '3');
+  act(() => { vi.advanceTimersByTime(1999); });
+  expect(widget).toHaveClass('library-reader-flash');
+  act(() => { vi.advanceTimersByTime(1); });
+  expect(widget).toBeInTheDocument();
+  expect(widget).not.toHaveAttribute('data-line');
+  expect(container.querySelector('.library-reader-flash')).toBeNull();
+  expect(view.state.selection.eq(selection)).toBe(true);
+  expect(view.focus).not.toHaveBeenCalled();
+  expect(changed).not.toHaveBeenCalled();
+});
+
+describe('passage addresses in live preview', () => {
+  it('copies a heading and a line from the current draft, including after an insertion above them', async () => {
+    const user = userEvent.setup();
+    const text = '#### Fix\n\n## Fix\n\nRelease **the lock**.';
+    const view = mountText(text, 5);
+    for (const shift of [0, 2]) {
+      if (shift) act(() => view.dispatch({ changes: { from: 0, insert: 'First.\n\n' }, userEvent: 'input.type' }));
+      const selection = view.state.selection;
+      const heading = view.contentDOM.querySelectorAll<HTMLButtonElement>('[data-copy-heading]')[1];
+      expect(heading).toHaveAccessibleName('Copy address to Fix, line ' + (3 + shift));
+      heading.focus();
+      await user.keyboard('{Enter}');
+      expect(await navigator.clipboard.readText()).toBe('[Fix](library:pg_1#doc-fix-1)');
+      const line = view.contentDOM.querySelector<HTMLButtonElement>('[data-copy-line="' + (5 + shift) + '"]')!;
+      await user.click(line);
+      expect(await navigator.clipboard.readText()).toBe('[Release the lock.](library:pg_1#L' + (5 + shift) + ')');
+      expect(view.state.selection.eq(selection)).toBe(true);
+      expect(view.state.sliceDoc()).toBe((shift ? 'First.\n\n' : '') + text);
+      expect(view.focus).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([false, true])('uses document lines and duplicate ids inside blocks with reference definitions = %s', async references => {
+    const user = userEvent.setup();
+    const link = references ? '[Docs][docs]' : '[Docs](#fix)';
+    const text = [
+      '### Fix', '', '| Source |', '| --- |', '| ' + link + ' |', '',
+      '## Needs your word', '', '### Fix', '', '- [q1] Read ' + link + '?', '', '## After',
+      ...(references ? ['', '[docs]: #fix'] : []),
+    ].join('\n');
+    const view = mountText(text, 13, vi.fn());
+    for (const shift of [0, 2]) {
+      if (shift) act(() => view.dispatch({ changes: { from: 0, insert: 'More.\n\n' }, userEvent: 'input.type' }));
+      const selection = view.state.selection;
+      const table = view.contentDOM.querySelector('.cm-lp-block[data-lp-kind="table"]')!;
+      const section = view.contentDOM.querySelector('.cm-lp-block[data-lp-kind="needsWord"]')!;
+      expect(table.querySelectorAll('[data-copy-line]')).toHaveLength(1);
+      expect(table.querySelector('[data-library-href="#fix"]')).toBeInTheDocument();
+      await user.click(table.querySelector('[data-copy-line]')!);
+      expect(await navigator.clipboard.readText()).toMatch('#L' + (3 + shift) + ')');
+      await user.click(section.querySelectorAll('[data-copy-heading]')[1]);
+      expect(await navigator.clipboard.readText()).toBe('[Fix](library:pg_1#doc-fix-1)');
+      await user.click(section.querySelector('[data-copy-line="' + (11 + shift) + '"]')!);
+      expect(await navigator.clipboard.readText()).toMatch('#L' + (11 + shift) + ')');
+      expect(view.state.selection.eq(selection)).toBe(true);
+      expect(view.state.sliceDoc()).toBe((shift ? 'More.\n\n' : '') + text);
+    }
   });
 });
