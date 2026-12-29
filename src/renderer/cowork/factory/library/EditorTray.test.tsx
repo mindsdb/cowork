@@ -271,6 +271,7 @@ it('says to merge first when Attach here meets unsaved words while a newer versi
   await user.click(await screen.findByRole('button', { name: 'Attach here' }));
   expect(await within(await toolbar()).findByRole('alert')).toHaveTextContent('A newer version of this page waits. Merge it first, then try again.');
   expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Whose words?');
+  expect(threads.create).not.toHaveBeenCalled();
   expect(state.saves).toEqual([]);
 });
 

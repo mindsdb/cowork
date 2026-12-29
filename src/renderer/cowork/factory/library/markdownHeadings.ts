@@ -1,3 +1,4 @@
+import { pagePassages } from '../../components/markdown/pagePassages';
 import type { ReadingBand } from '../../components/markdown/MarkdownEditor';
 import { frontmatterExtent, type LineSeparator } from '../../components/markdown/markdownEditorText';
 
@@ -9,6 +10,18 @@ export interface MarkdownHeading {
   level: number;
   /* Its words without their inline marks, or '' for a heading with none. */
   label: string;
+}
+
+/* Match the reader's prefixed ids, including repeated headings. An exact
+   match later in the page takes precedence over a Markdown fallback. */
+export function headingLine(text: string, heading: string, fallbackHeading?: string): number | undefined {
+  let fallback: number | undefined;
+  for (const [line, { heading: id }] of pagePassages(text)) {
+    if (!id) continue;
+    if (id === heading) return line;
+    if (id === fallbackHeading) fallback = line;
+  }
+  return fallback;
 }
 
 const SPACE = 0x20;

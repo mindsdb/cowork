@@ -4560,6 +4560,8 @@ body[data-theme] .markdown-steps :is(strong, b) {
 .library-reader [data-line] {
   transition: background-color 400ms ease, box-shadow 400ms ease;
 }
+.cm-line.library-reader-flash,
+.cm-lp-block.library-reader-flash,
 .library-reader .library-reader-flash {
   border-radius: var(--r);
   background-color: color-mix(in srgb, var(--accent) 14%, transparent);

@@ -264,9 +264,13 @@ for (const opener of ['Zoom diagram', 'a click on the diagram'] as const) {
     const inline = await imageSize(diagram);
     const zoom = page.getByRole('button', { name: 'Zoom diagram' });
     const top = () => page.locator('.library-reader').evaluate(element => element.scrollTop);
+    /* The read-only file notice can push the opener below the fold.
+       Measure from the place where the user can click it. */
+    const target = opener === 'Zoom diagram' ? zoom : diagram;
+    await target.scrollIntoViewIfNeeded();
+    await afterLayout(page);
     const before = await top();
-    if (opener === 'Zoom diagram') await zoom.click();
-    else await diagram.click();
+    await target.click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const zoomed = dialog.locator('img');
