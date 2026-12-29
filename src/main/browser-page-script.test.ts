@@ -234,7 +234,8 @@ describe('the isolated-world page read', () => {
       ok: true, handle: { x: 224, y: 492, width: 12, height: 16 }, track: { x: 30, y: 494, width: 200, height: 12 },
     } satisfies SliderTrack);
     expect(track('Stops')).toEqual({ ok: false, reason: 'no_track' });
-    expect(pageWorld(document, world, { kind: 'slider', id: byName['Take-off 2'].id })).toMatchObject({ paired: true, partner: 0 });
+    expect(pageWorld(document, world, { kind: 'slider', id: byName['Take-off 2'].id })).toMatchObject({ paired: true, partner: 0, end: 'max' });
+    expect(pageWorld(document, world, { kind: 'slider', id: byName['Take-off 1'].id })).toMatchObject({ paired: true, partner: 40, end: 'min' });
     expect(pageWorld(document, world, { kind: 'sliderTrack', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 
@@ -328,6 +329,42 @@ describe('the isolated-world page read', () => {
     const page = snapshot(world);
     expect(page.elements[0]).toMatchObject({ name: 'Password', value_hidden: true });
     expect(JSON.stringify(page)).not.toContain('hunter2');
+  });
+
+  it('lists the picks a multi-value field shows beside its input, and names each remove button after its pick', () => {
+    const pick = (text: string) => `<div role="listitem"><div>${text}</div><div role="button" data-box aria-label="Remove value"></div></div>`;
+    document.body.innerHTML = `<form>
+      <div class="field"><div><div role="list">${pick('Amsterdam (AMS)')}${pick('Berlin (BER)')}</div>
+        <input data-box role="combobox" aria-label="Origin location"></div></div>
+      <div class="field"><div><input data-box role="combobox" aria-label="Destination"></div></div>
+      <div role="list">${pick('Shared')}</div>
+    </form>`;
+    layout();
+    const page = snapshot(freshWorld());
+    const named = (name: string) => page.elements.find((e) => e.name === name);
+    expect(named('Origin location')?.chosen).toEqual(['Amsterdam (AMS)', 'Berlin (BER)']);
+    expect(named('Destination')?.chosen).toBeUndefined();
+    expect(page.elements.filter((e) => e.role === 'button').map((e) => e.name))
+      .toEqual(['Remove value: Amsterdam (AMS)', 'Remove value: Berlin (BER)', 'Remove value']);
+  });
+
+  it('takes no list of filters or results beside a field for its picks, nor a hidden item or its remove mark', () => {
+    document.body.innerHTML = `
+      <section><div><input data-box aria-label="Search airlines">
+        <div role="list"><div role="listitem"><input data-box type="checkbox" aria-label="KLM"><span>KLM</span><button data-box>Only</button></div></div></div></section>
+      <section><div><input data-box type="search" aria-label="Search shoes">
+        <div role="list"><div role="listitem"><a data-box href="/shoe">Blue running shoe</a><button data-box aria-label="Add to cart"></button></div></div></div></section>
+      <section><div><div role="list"><div role="listitem" style="display:none">Old (OLD)<span onclick="">×</span></div>
+        <div role="listitem">Amsterdam (AMS)<span data-box onclick="">×</span></div></div>
+        <input data-box aria-label="From"></div></section>`;
+    layout();
+    const page = snapshot(freshWorld());
+    const named = (name: string) => page.elements.find((e) => e.name === name);
+    expect(named('Search airlines')?.chosen).toBeUndefined();
+    expect(named('Search shoes')?.chosen).toBeUndefined();
+    expect(named('Only')).toBeDefined();
+    expect(named('Add to cart')).toBeDefined();
+    expect(named('From')?.chosen).toEqual(['Amsterdam (AMS)']);
   });
 
   it('reads an ordinary field up to 200 characters', () => {
@@ -1493,6 +1530,27 @@ describe('elements cut off by an ancestor\'s edge', () => {
     const ids = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
     expect(pageWorld(document, world, { kind: 'locate', id: ids.Past, reveal: false })).toMatchObject({ found: true, inViewport: false });
     expect(pageWorld(document, world, { kind: 'locate', id: ids.In, reveal: false })).toMatchObject({ found: true, inViewport: true });
+  });
+
+  it('marks a day the strip cuts off, so a step has the page scroll it in', () => {
+    setUp('<button data-at="120,120">In</button><button data-at="900,120">Past</button>');
+    const world = freshWorld();
+    const ids = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
+    expect(pageWorld(document, world, { kind: 'locate', id: ids.Past, reveal: false })).toMatchObject({ cutByBlock: true });
+    expect(pageWorld(document, world, { kind: 'locate', id: ids.In, reveal: false })).not.toHaveProperty('cutByBlock');
+  });
+
+  it('marks no strip for an element only the page\'s edge cuts off', () => {
+    setUp('<button data-at="120,120">In</button>');
+    const below = document.createElement('button');
+    below.textContent = 'Below';
+    document.body.append(below);
+    place(below, 120, 2000, 48, 30);
+    const world = freshWorld();
+    const id = snapshot(world).elements.find((e) => e.name === 'Below')!.id;
+    const read = pageWorld(document, world, { kind: 'locate', id, reveal: false });
+    expect(read).toMatchObject({ found: true, inViewport: false });
+    expect(read).not.toHaveProperty('cutByBlock');
   });
 
   it('cuts an absolute one whose containing block is inside the strip', () => {
