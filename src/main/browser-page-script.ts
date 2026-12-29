@@ -169,6 +169,10 @@ export type LocateResult =
     disabled: boolean;
     tag: string;
     viewport: { width: number; height: number };
+    /** A block in view cuts it off with its own edge (a strip of months, a
+        filter list), so the page scrolls it in. Absent when the block is out
+        of view or only the page's edge cuts it. */
+    cutByBlock?: true;
   };
 
 export type SelectResult =
@@ -206,9 +210,9 @@ export type TypingTarget =
 
 /** A slider's place on its own scale and what the site says it shows.
     `paired`: another handle of the same slider sits beside it (a range),
-    and `partner` is where that one is. */
+    `partner` is where that one is and `end` which end of the range this one sets. */
 export type SliderReading =
-  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number }
+  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number; end?: 'min' | 'max' }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** Where slider `id`'s handle is and the track it moves along, in viewport
@@ -370,6 +374,30 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     clipOf.set(el, clip);
     return clip;
   };
+  /* Whether the nearest ancestor whose own box doesn't hold the centre of
+     `box` on an axis it clips, along the chain clipFor follows, is in view. */
+  const cutByBlock = (el: Element, box: Box): boolean => {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (let child = el; ;) {
+      const style = win.getComputedStyle(child);
+      if (style.position === 'fixed') return false;
+      let parent = parentOf(child);
+      if (style.position === 'absolute') {
+        while (parent && !holdsAbsoluteIn(parent)) parent = parentOf(parent);
+      }
+      if (!parent) return false;
+      const cut = cutAxes(parent);
+      const own = boxOf(parent);
+      const pastX = cut.x && (cx < own.x || cx > own.x + own.width);
+      const pastY = cut.y && (cy < own.y || cy > own.y + own.height);
+      if (pastX || pastY) {
+        const visible = overlapOf(own, clipFor(parent));
+        return visible.width >= 1 && visible.height >= 1;
+      }
+      child = parent;
+    }
+  };
   /* Cut off whole by an ancestor's edge: the person sees none of it. */
   const clippedAway = (el: Element, box: Box): boolean => {
     const part = overlapOf(box, clipFor(el));
@@ -474,7 +502,72 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return text;
   };
 
+  /* A multi-value field (several airports in "From") shows its picks as list
+     items beside its input: in the nearest of its parents, up to CHIP_DEPTH
+     up, that holds a pick and no other text field. A pick is a shown list
+     item whose one control is an icon button, its remove; a list item with a
+     checkbox, a link or a worded button is a list of something else. */
+  const CHIP_DEPTH = 3;
+  const MAX_CHIPS = 5;
+  const CHIP_CHARS = 80;
+  const textField = (el: Element): boolean =>
+    tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !NOT_TEXT_INPUTS.has(inputType(el)));
+  const textFieldsIn = (el: Element): Element[] => Array.from(el.querySelectorAll('input, textarea')).filter(textField);
+  const isPick = (item: Element): boolean => {
+    if (hiddenPart(item)) return false;
+    const controls = Array.from(item.querySelectorAll('*')).filter((el) => roleOf(el) !== '');
+    if (controls.length !== 1 || !['button', 'clickable'].includes(roleOf(controls[0]))) return false;
+    return !/[\p{L}\p{N}]/u.test(textOf(controls[0]));
+  };
+  const picksIn = (box: Element): Element[] => Array.from(box.querySelectorAll('[role="listitem"]')).filter(isPick);
+  const chipsBoxOf = (field: Element): Element | null => {
+    let around = field.parentElement;
+    for (let depth = 0; around && depth < CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      if (textFieldsIn(around).length > 1) return null;
+      if (picksIn(around).length) return around;
+    }
+    return null;
+  };
+  /* A pick's words, without its remove control or parts hidden inside it. */
+  const chipText = (item: Element): string => {
+    let text = '';
+    const walk = (node: Node) => {
+      if (node.nodeType === 3) text += ` ${node.textContent || ''}`;
+      if (node.nodeType !== 1 || roleOf(node as Element) !== '' || hiddenPart(node as Element)) return;
+      node.childNodes.forEach(walk);
+    };
+    item.childNodes.forEach(walk);
+    return clean(text, CHIP_CHARS);
+  };
+  const chipsOf = (field: Element): string[] => {
+    const box = chipsBoxOf(field);
+    if (!box) return [];
+    return picksIn(box)
+      .filter((item) => !item.contains(field))
+      .map(chipText)
+      .filter(Boolean)
+      .slice(0, MAX_CHIPS);
+  };
+  /* The pick a remove button belongs to, so two "Remove value" buttons differ. */
+  const chipOfButton = (button: Element): string => {
+    const item = button.closest('[role="listitem"]');
+    if (!item || !isPick(item)) return '';
+    let around = item.parentElement;
+    for (let depth = 0; around && depth <= CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      const fields = textFieldsIn(around);
+      if (fields.length > 1) return '';
+      if (fields.length === 1) return chipsBoxOf(fields[0])?.contains(item) ? chipText(item) : '';
+    }
+    return '';
+  };
+
   const nameOf = (el: Element, role: string): string => {
+    const own = ownNameOf(el, role);
+    const chip = role === 'button' ? chipOfButton(el) : '';
+    return chip && !own.includes(chip) ? clean(`${own}: ${chip}`, 120) : own;
+  };
+
+  const ownNameOf = (el: Element, role: string): string => {
     const aria = clean(el.getAttribute('aria-label'), 120);
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
@@ -569,10 +662,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     if (!other) return label;
+    const end = rangeEnd(el, other, scale);
+    return label ? `${label} (${end})` : end;
+  };
+
+  /* Which end of a range handle `el` sets, beside its other handle: by value, or by order when both are equal. */
+  const rangeEnd = (el: Element, other: Element, scale: { now: number }): 'min' | 'max' => {
     const its = sliderOf(other);
     const after = (other.compareDocumentPosition(el) & 4) !== 0;
-    const end = (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
-    return label ? `${label} (${end})` : end;
+    return (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
   };
 
   /* The track a slider's handle moves along: the nearest of its parents that
@@ -604,6 +702,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     } else if (tag === 'textarea' || (tag === 'input' && role !== 'button' && role !== 'checkbox' && role !== 'radio')) {
       const value = (el as HTMLInputElement).value;
       if (value) entry.value = value.slice(0, MAX_VALUE_CHARS);
+      const chosen = textField(el) ? chipsOf(el) : [];
+      if (chosen.length) entry.chosen = chosen;
     } else if (editable(el)) {
       const value = clean(el.textContent, MAX_VALUE_CHARS);
       if (value) entry.value = value;
@@ -1592,10 +1692,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { found: false };
       const drawn = drawnBy(el);
-      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
+      // Instant, so a page's smooth scroll-behavior doesn't leave the box moving.
+      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
       const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
+      const blocked = isShown && cutByBlock(drawn, box);
       return {
         found: true,
         box,
@@ -1608,6 +1710,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         disabled: isDisabled(el),
         tag: tagOf(el),
         viewport,
+        ...(blocked ? { cutByBlock: true as const } : {}),
       };
     }
     case 'viewport':
@@ -1642,7 +1745,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
       const other = secondHandle(el, slider);
       const its = other ? sliderOf(other) : null;
-      return other && its ? { ok: true, ...slider, paired: true, partner: its.now } : { ok: true, ...slider };
+      return other && its ? { ok: true, ...slider, paired: true, partner: its.now, end: rangeEnd(el, other, slider) } : { ok: true, ...slider };
     }
     case 'sliderTrack': {
       const el = world.ids.get(request.id);
