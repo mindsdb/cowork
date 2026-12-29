@@ -7,7 +7,9 @@
  * store's running processes by config folder (CLAUDE_CONFIG_DIR, or
  * ~/.claude when it is unset) and runs `<claude> agents --json` once per
  * folder. Each run uses the newest process's path and environment without
- * CLAUDE_CODE_DISABLE_AGENT_VIEW, which would hide the list, and with
+ * CLAUDE_CODE_DISABLE_AGENT_VIEW, which would hide the list, and, for an
+ * agent on MindsHub, without MindsHub's address and token, which launcher.ts's
+ * spawnTab() takes out. It runs with
  * `--settings '{"disableAgentView":false}'`, since a user or project setting
  * of disableAgentView makes every run exit 1 (a managed setting still wins),
  * through execFile with no shell, a timeout and a bounded output. A folder
@@ -107,7 +109,8 @@ export interface ClaudeProcess {
   /* When the pty host reported the pid, in epoch ms. */
   readonly spawnedAt: number;
   readonly claudePath: string;
-  /* The tab's spawn environment, which holds the user's credentials. */
+  /* The tab's spawn environment, which holds the user's credentials, without
+     MindsHub's address and token for an agent on MindsHub. */
   readonly env: Readonly<Record<string, string>>;
   /* The tab's screen as its pty host's mirror renders it, or why there is
      none (launcher.ts's PtyHostHandle.readScreen). */
