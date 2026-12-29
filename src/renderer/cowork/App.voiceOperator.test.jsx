@@ -123,6 +123,10 @@ async function handOver(said, call, words, { home = false } = {}) {
   return sent;
 }
 
+/* Each test renders App and waits up to 10 s for the call's answer (handOver); a CI runner can take past
+   vitest's default 5 s for one, so each test gets this. */
+const TEST_LIMIT = 20000;
+
 const ACTIONS = [
   ['open a task', 'Open the beta task.', { name: 'open_task', arguments: { task_id: 'conv-b' } }, 'The Beta budget task is open.'],
   ['start a new task', 'Start a new task to plan the offsite.', { name: 'ask_anton', arguments: { request: 'Plan the offsite.', task_id: 'new' } }, 'Anton is on it in a new task.'],
@@ -151,7 +155,7 @@ describe("the voice call's in-app actions through App, with no computer to opera
     expect(desktop.operate).toEqual(web.operate);
     expect(web.operate.every((args) => args.length <= 3)).toBe(true);
     expect(desktop.instructions).toEqual(web.instructions);
-  });
+  }, TEST_LIMIT);
 });
 
 /* Which task a request goes to (ENG-6038): with a task open on screen, a follow-up goes on in it even when the
@@ -182,6 +186,6 @@ describe("the voice call's ask_anton: the task open on screen first (ENG-6038)",
       await waitFor(() => expect(where()).toEqual({ newTask: true, inTask: false }));
       expect(result).not.toContain('in "Alpha task"');
     }
-  });
+  }, TEST_LIMIT);
 });
 
