@@ -1,0 +1,88 @@
+name: Preview installers comment
+
+# Keeps one comment on a pull request with the newest installer of each platform. Runs
+# finish in any order and each builds only some platforms, so a run replaces the rows it
+# built and keeps the others.
+
+on:
+  workflow_call:
+    inputs:
+      built:
+        description: "The outputs of build-installers.yml as JSON, or {} before a build"
+        type: string
+        default: "{}"
+
+permissions: {}
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    # One job at a time reads the comment and rewrites it, and each waiting job keeps
+    # its turn. Otherwise two runs that finish together lose one run's rows.
+    concurrency:
+      group: pr-installer-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      # The labels are read now, because a Windows build can end long after its event.
+      # A kept row takes only its URL from the comment, and only one this platform's
+      # preview upload could have written. Its name and commit come from that URL.
+      - name: Update the installers comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BUILT: ${{ inputs.built }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          marker='<!-- pr-installer-artifacts -->'
+          api="repos/$GITHUB_REPOSITORY"
+          gh api "$api/pulls/$PR_NUMBER" > pull.json
+          gh api "$api/issues/$PR_NUMBER/comments?per_page=100" --paginate > comments.json
+          jq -s --arg marker "$marker" '
+            [.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0] // {}
+          ' comments.json > current.json
+          jq -r --arg marker "$marker" --slurpfile pull pull.json --argjson built "$BUILT" \
+            --arg repo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" --arg branch "$GITHUB_HEAD_REF" '
+            def platforms: [
+              {name: "macOS installer (.pkg)",        label: "signed-macos-pkg",  output: "macos_download_url",       folder: "mac",         ending: "\\.pkg"},
+              {name: "Windows installer (.exe)",      label: "signed-windows-ev", output: "windows_download_url",     folder: "windows",     ending: "\\.exe"},
+              {name: "Linux installer (.deb, amd64)", label: "build-linux-deb",   output: "linux_amd64_download_url", folder: "linux-amd64", ending: "-amd64\\.deb"},
+              {name: "Linux installer (.deb, arm64)", label: "build-linux-deb",   output: "linux_arm64_download_url", folder: "linux-arm64", ending: "-arm64\\.deb"}
+            ];
+            # The commit in a preview URL of this platform, or nothing for any other text.
+            def commit($p):
+              capture("\\Ahttps://downloads\\.mindshub\\.ai/mindshub-cowork/" + $p.folder
+                + "/previews/mindshub-cowork-[0-9]+(\\.[0-9]+)+-preview-(?<sha>[0-9a-f]{7})" + $p.ending + "\\z").sha;
+            [$pull[0].labels[].name] as $labels
+            | [(.body // "") | split("\n")[] | rtrimstr("\r") | capture("\\A\\| [^|]+ \\| (?<url>[^ |]+) \\|\\z").url] as $listed
+            | [ platforms[] | . as $p | select($labels | index($p.label))
+                | ($built[$p.output] // "") as $new
+                | (if $new == "" then first($listed[] | select(commit($p))) // "" else $new end) as $url
+                | select($url != "")
+                | (first($url | commit($p)) // error("Not a \($p.folder) preview URL: \($url)")) as $sha
+                | {folder: $p.folder, row: "| \($p.name), from [`\($sha)`](\($repo)/commit/\($sha)) | \($url) |"}
+              ] as $rows
+            | (($labels | index("signed-windows-ev")) != null and all($rows[]; .folder != "windows")) as $noWindows
+            | if .id == null and $rows == [] and ($noWindows | not) then empty else
+                $marker, "## Installers built · `preview`", "",
+                "| | |", "| :--- | :--- |", $rows[].row, "| Last updated by | \($repo)/actions/runs/\($run) |", "",
+                (if $noWindows then
+                  "Windows installer: none yet. Look in [this branch\u0027s runs](\($repo)/actions/workflows/dev-build-deploy.yml?query=branch%3A\($branch | @uri)) for a `labeled signed-windows-ev` run that is still going: it is building one, or it waits for its reviewer. If there is no such run, someone with write access starts one by removing the `signed-windows-ev` label and adding it again.", ""
+                else empty end),
+                "A Preview updates Cowork\u0027s server and Anton each time it starts. It doesn\u0027t update the app: install a newer one from here."
+              end
+          ' current.json > body.md
+          if [ ! -s body.md ]; then
+            echo 'There is no installer to list and no comment to update.'
+            exit 0
+          fi
+          id="$(jq -r '.id // empty' current.json)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "$api/issues/comments/$id" -F body=@body.md > /dev/null
+          else
+            gh api -X POST "$api/issues/$PR_NUMBER/comments" -F body=@body.md > /dev/null
+          fi

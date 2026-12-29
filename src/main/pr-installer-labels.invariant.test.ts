@@ -67,25 +67,33 @@ describe('every PR installer platform is gated by a label', () => {
   });
 
   // The caller starts this workflow when a PR opens, reopens, or gets a push, and
-  // when an installer label changes. The new run cancels the older build, so it
-  // rebuilds every labeled macOS or Linux platform.
+  // when an installer label changes. A push or a macOS or Linux label change cancels
+  // the older build of both, so it rebuilds every labeled one. A Windows label change
+  // cancels neither, and building them would list its older commit over a newer push's.
   it.skipIf(process.platform === 'win32').each([
-    [['signed-macos-pkg', 'build-linux-deb'], true, true],
-    [['signed-macos-pkg', 'deploy'], true, false],
-    [['build-linux-deb', 'signed-windows-ev'], false, true],
-    [['signed-windows-ev', 'documentation'], false, false],
-    [[], false, false],
-  ] as const)('selects every macOS or Linux platform the PR is labeled for: %j', (labels, macos, linux) => {
+    [['signed-macos-pkg', 'build-linux-deb'], '', true, true],
+    [['signed-macos-pkg', 'deploy'], '', true, false],
+    [['build-linux-deb', 'signed-windows-ev'], '', false, true],
+    [['signed-windows-ev', 'documentation'], '', false, false],
+    [[], '', false, false],
+    [['signed-macos-pkg', 'build-linux-deb', 'signed-windows-ev'], '', true, true],
+    [['signed-macos-pkg', 'build-linux-deb', 'signed-windows-ev'], 'build-linux-deb', true, true],
+    [['signed-macos-pkg', 'build-linux-deb', 'signed-windows-ev'], 'signed-windows-ev', false, false],
+    [['signed-macos-pkg', 'build-linux-deb'], 'signed-windows-ev', false, false],
+  ] as const)('selects the macOS and Linux platforms to build: labels %j, changed label "%s"', (labels, changed, macos, linux) => {
     const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
       jobs: { gate: { steps: { id: string; run: string; env: Record<string, string> }[] } };
     };
     const select = workflow.jobs.gate.steps.find(step => step.id === 'platforms')!;
-    expect(Object.keys(select.env)).toEqual(['LABELS']);
+    expect(select.env).toEqual({
+      LABELS: '${{ toJSON(github.event.pull_request.labels.*.name) }}',
+      EVENT_LABEL: '${{ github.event.label.name }}',
+    });
     const folder = mkdtempSync(path.join(tmpdir(), 'installer-platforms-'));
     const output = path.join(folder, 'output');
     try {
       execFileSync('bash', ['-ec', select.run], {
-        env: { PATH: process.env.PATH, LABELS: JSON.stringify(labels), GITHUB_OUTPUT: output },
+        env: { PATH: process.env.PATH, LABELS: JSON.stringify(labels), EVENT_LABEL: changed, GITHUB_OUTPUT: output },
       });
       expect(readFileSync(output, 'utf8').trim().split('\n')).toEqual([`macos=${macos}`, `linux=${linux}`]);
     } finally {
