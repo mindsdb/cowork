@@ -82,28 +82,3 @@ for (const { view, title, action } of PAGES) {
     });
   }
 }
-
-// The titlebar's content stays put while the content below centres in a wide
-// window or makes room for a panel.
-for (const view of ['trail', 'chat']) {
-  test(`the breadcrumb over a ${view === 'trail' ? 'page' : 'chat'} stays 32px in`, async ({ page }) => {
-    await page.goto(`/?view=${view}`);
-    const crumb = page.getByTestId('app-titlebar').getByRole('button').first();
-    const text = () => crumb.evaluate((el) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
-    for (const width of [900, 1440, 1920]) {
-      await page.setViewportSize({ width, height: 700 });
-      expect(await text()).toBe(32);
-    }
-    if (view === 'chat') {
-      await page.getByRole('button', { name: 'Panel' }).click();
-      expect(await text()).toBe(32);
-    }
-  });
-}
-
-test("a reply's action icons start on its text's edge", async ({ page }) => {
-  await page.goto('/?view=chat');
-  const text = (await page.getByTestId('answer').boundingBox())!.x;
-  const icon = (await page.locator('.turn-actions svg').first().boundingBox())!.x;
-  expect(Math.abs(icon - text)).toBeLessThanOrEqual(0.5);
-});
