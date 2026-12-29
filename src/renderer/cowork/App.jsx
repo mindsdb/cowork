@@ -6090,10 +6090,13 @@ function AppCore() {
     ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }, { produces = null } = {}) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
-      // On the web (or an older shell): "new" is a new task.
-      const target = host.voiceRuntimeHere()
-        ? callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn })
-        : { taskId: askedTask && askedTask !== 'new' ? askedTask : null, queue: false };
+      // On the web (and the desktop with Computer control off), the same rule over the task open on screen
+      // (ENG-6038): "new" goes on in it unless they asked for a new or separate task; on Home it is a new task.
+      const { route: screenRoute, currentTask: onScreen } = callScreenRef.current;
+      const target = callTaskFor({
+        taskId: askedTask, project, separate, tasks: tasksRef.current, busyIn: callBusyIn,
+        callTaskId: host.voiceRuntimeHere() ? callTaskIdRef.current : (screenRoute === 'task' && onScreen?.id) || null,
+      });
       if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
       const taskId = target.taskId;
       const existing = taskId ? callTask(taskId) : null;
