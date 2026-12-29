@@ -2375,7 +2375,21 @@ describe('inspect', () => {
     const result = found(inspect(world, { x: 20, y: 20 }, 300));
     expect(result.html).toContain('Row 35');
     expect(result.html).not.toContain('Row 0 ');
+    expect(result.html).toMatch(/<span n="\d+">Row 35 of the long result list<\/span>/);
+    expect(result.elements.map((e) => [e.role, e.name])).toEqual([['clickable', 'Row 35 of the long result list']]);
     expect(result.elements.map((e) => e.id)).not.toContain(list.id);
+  });
+
+  it('starts a point inside a large menu item from that item', () => {
+    const parts = Array.from({ length: 60 }, (_, i) => `<span id="m${i}">Part ${i} of a long menu entry</span>`).join('');
+    document.body.innerHTML = `<div role="menu"><div role="menuitem" id="item" tabindex="0">${parts}</div></div>`;
+    placeAll();
+    const world = freshWorld();
+    const item = snapshot(world).elements.find((e) => e.role === 'menuitem')!;
+    hitsOn(document.getElementById('m30')!);
+    const result = found(inspect(world, { x: 20, y: 20 }));
+    expect(result.html.startsWith(`<div n="${item.id}" role="menuitem">`)).toBe(true);
+    expect(result.elements.map((e) => e.id)).toEqual([item.id]);
   });
 
   it('writes a void tag with no closing tag', () => {
