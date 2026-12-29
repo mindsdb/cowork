@@ -42,7 +42,7 @@ import {
   loadArtifactRevisions,
   renameArtifact,
 } from '../../lib/artifactWorkspaceApi';
-import { noteArtifactRenamed, onArtifactRenamed } from '../../lib/artifactsStore';
+import { noteArtifactChanged, noteArtifactRenamed, onArtifactRenamed } from '../../lib/artifactsStore';
 import { threadImageFiles } from '../../lib/commentImages';
 import { isOpenThread } from '../../lib/commentsReducer';
 import { commentFixMessage } from '../../lib/commentFixRequest';
@@ -1340,6 +1340,16 @@ export function ArtifactPane({
     hold: previewView.whenRestored,
   });
   const reloadCovered = previewReload.reload;
+  // The saved content changed: the preview reloads and the host hears of it, in
+  // one render, behind the cover. If the pane unmounts before that, only the
+  // lists hear of it: the host's onChange would reopen the viewer (reportChange).
+  const reloadChanged = (card) => {
+    const changed = () => ({ ...card, mtime: Date.now() / 1000 });
+    void reloadCovered(() => {
+      reloadKeepingPlace();
+      reportChange(changed());
+    }, () => noteArtifactChanged(changed()));
+  };
   const reloadPreviewSmoothly = useCallback(() => {
     void reloadCovered(reloadKeepingPlace);
   }, [reloadKeepingPlace, reloadCovered]);
@@ -1434,10 +1444,7 @@ export function ArtifactPane({
           setChangedElsewhere(true);
           return;
         }
-        void previewReload.reload(() => {
-          reloadKeepingPlace();
-          reportChange({ ...card, mtime: Date.now() / 1000 });
-        });
+        reloadChanged(card);
         try { await ws.load(); } catch { /* the preview shows the change either way */ }
         const { pub: publication, reviewsPublish: reviews } = latestRef.current;
         if (handedOff && reviews && startHead) {
@@ -1451,10 +1458,7 @@ export function ArtifactPane({
   }, [chatLive]);
   const reloadChangedElsewhere = () => {
     setChangedElsewhere(false);
-    void previewReload.reload(() => {
-      reloadKeepingPlace();
-      reportChange({ ...artifact, mtime: Date.now() / 1000 });
-    });
+    reloadChanged(artifact);
     void workspace.load().catch(() => {});
   };
   // The bar's model and effort, picked with the composer's own picker and
@@ -1539,13 +1543,8 @@ export function ArtifactPane({
       // The edit's own preview check already reloaded the preview after its
       // last write: a second reload would only flash the same page.
       if (!previewFresh) {
-        // As after a Source save: the host hears of the new content and the
-        // preview reloads, in one render, behind the reload cover. Not
-        // awaited: the bar is free again while the cover fades.
-        void previewReload.reload(() => {
-          reloadKeepingPlace();
-          reportChange({ ...artifact, mtime: Date.now() / 1000 });
-        });
+        // Not awaited: the bar is free again while the cover fades.
+        reloadChanged(artifact);
       }
       await loading;
       if (!reviewsPublish) return;

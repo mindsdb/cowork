@@ -221,8 +221,8 @@ import {
   persistTurnState,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
-import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
-import { createLatestLoader, withArtifactChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
+import { noteArtifactsFromSteps, onArtifactChanged, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
+import { createLatestLoader, withArtifactChange, withArtifactPublishChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
 import { resolveRepairConversation } from './lib/artifactRepairChat';
 import { OriginChatContext, checkOriginChat } from './lib/originChat';
 import { originConversationId } from './lib/artifactIdentity';
@@ -1332,6 +1332,11 @@ function AppCore() {
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     if (withArtifactTitle(artifactsRef.current, id, title) === artifactsRef.current) return;
     artifactsLoader.change(() => setArtifacts((prev) => withArtifactTitle(prev, id, title)));
+  }), [artifactsLoader]);
+  // A change made in a chat's column, or saved as a viewer closed.
+  useEffect(() => onArtifactChanged((change) => {
+    if (withArtifactPublishChange(artifactsRef.current, change) === artifactsRef.current) return;
+    artifactsLoader.change(() => setArtifacts((prev) => withArtifactPublishChange(prev, change)));
   }), [artifactsLoader]);
   // Publish state changes made on the artifacts page.
   const handleArtifactChanged = useCallback((updated) => {
