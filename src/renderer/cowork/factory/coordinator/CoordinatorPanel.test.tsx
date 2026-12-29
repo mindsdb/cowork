@@ -1033,7 +1033,7 @@ describe("the coordinator's change card", () => {
     render(<CoordinatorPanel {...props} />);
     const card = await screen.findByRole('group', { name: 'Changes the coordinator proposes' });
     expect(within(card).getByText('The coordinator ended. You can still apply these changes.')).toBeVisible();
-    expect(within(card).getByRole('button', { name: 'Apply selected' })).toHaveTextContent('Apply selected⌘↵');
+    expect(within(card).getByRole('button', { name: 'Apply selected' })).toHaveTextContent('Apply selectedCtrl+↵');
     const start = cardTitle()!;
     const lines = screen.getByRole('list', { name: 'Messages' });
     expect(lines.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -2783,7 +2783,7 @@ describe('a sign-off that says what it leads to', () => {
     await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
     const card = document.querySelector<HTMLElement>('.code-decision-tray__actions')!;
     expect(within(card).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Revise plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
+      .toEqual(['Revise plan', 'Claude · Opus 5.5 · High', 'Start buildCtrl+↵', '']);
     expect(card.querySelector('.factory-ask__way-forward')).toContainElement(screen.getByRole('button', { name: 'Start build' }));
     view.rerender(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })]));
     expect(screen.queryByRole('button', { name: /’s picks/ })).toBeNull();
@@ -2791,7 +2791,7 @@ describe('a sign-off that says what it leads to', () => {
     const primary = screen.getByRole('button', { name: 'Open draft PR' });
     expect(primary).toHaveClass('primary');
     expect(primary.parentElement).toHaveClass('factory-ask__buttons');
-    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Open draft PR⌘↵', '']);
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Open draft PRCtrl+↵', '']);
   });
 
   it("offers no Stop here after Review, nor while the work item's kind is unknown", () => {

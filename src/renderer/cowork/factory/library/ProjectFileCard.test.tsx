@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-const bridge = vi.hoisted(() => ({ action: vi.fn(), supports: true }));
+const bridge = vi.hoisted(() => ({ action: vi.fn(), supports: true, mac: true }));
 vi.mock('../../../platform/host', () => ({
-  host: { actOnLibraryAttachment: bridge.action, get supportsLibraryAttachmentActions() { return bridge.supports; } },
+  host: { isMac: () => bridge.mac, actOnLibraryAttachment: bridge.action, get supportsLibraryAttachmentActions() { return bridge.supports; } },
 }));
 import { ProjectFileCard } from './ProjectFileCard';
 
 beforeEach(() => {
   bridge.supports = true;
+  bridge.mac = true;
   bridge.action.mockReset().mockResolvedValue(null);
 });
 
@@ -24,6 +25,14 @@ describe('ProjectFileCard', () => {
     await click(/Show in Finder/);
     expect(bridge.action.mock.calls).toEqual([['pg_report', 'open'], ['pg_report', 'reveal']]);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('offers the same action as Show in folder off a Mac', async () => {
+    bridge.mac = false;
+    render(<ProjectFileCard pageId="pg_report" name="report.pdf" />);
+    await click(/Show in folder/);
+    expect(bridge.action.mock.calls).toEqual([['pg_report', 'reveal']]);
+    expect(screen.queryByRole('button', { name: /Finder/ })).toBeNull();
   });
 
   it('distinguishes a missing file, unavailable project and OS failure', async () => {

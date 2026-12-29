@@ -824,7 +824,7 @@ describe('the stage row', () => {
     show({ entry: entryOf(exited), agent: exited });
     const resume = await screen.findByRole('button', { name: 'Resume' });
     expect(resume).toHaveClass('primary');
-    expect(resume).toHaveTextContent('Resume⌘↵');
+    expect(resume).toHaveTextContent('ResumeCtrl+↵');
     expect(resume).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
     fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', metaKey: true });
     await vi.waitFor(() => expect(resumeAgent).toHaveBeenCalledExactlyOnceWith('build'));
@@ -846,7 +846,7 @@ describe('the stage row', () => {
       const end = region().querySelector<HTMLElement>('.factory-stage-row__line .factory-stage-row__end')!;
       const rerun = await within(end).findByRole('button', { name: 'Run again' });
       expect(rerun).toHaveClass('primary');
-      expect(rerun).toHaveTextContent('Run again⌘↵');
+      expect(rerun).toHaveTextContent('Run againCtrl+↵');
       expect(screen.getAllByRole('button', { name: /^Run again/ })).toHaveLength(1);
       fireEvent.keyDown(stepsOf('Review')[0], { key: 'Enter', metaKey: true });
       await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
@@ -875,7 +875,7 @@ describe('the stage row', () => {
       line([signOff(true)]);
       await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
       expect(within(end()).getAllByRole('button').map(button => button.textContent))
-        .toEqual(['Revise build', 'Claude · Opus 5.5 · High', 'Start review⌘↵']);
+        .toEqual(['Revise build', 'Claude · Opus 5.5 · High', 'Start reviewCtrl+↵']);
       expect(within(end()).getByRole('button', { name: 'Start review' })).toHaveClass('primary');
       expect(within(end()).getByRole('group', { name: 'Sign-off Build is done: the fix and its test.' })).toHaveAttribute('data-factory-ask', 's1');
       expect(stepsOf('Build').map(step => step.textContent)).toEqual(['2 steps', 'Sign-off']);

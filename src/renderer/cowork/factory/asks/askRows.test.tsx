@@ -124,7 +124,7 @@ describe('open asks as rows', () => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(rows([planDraft(), build], onAnswer));
     const row = askRow(/Add retry to the sync job$/);
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Review and sign off⌘↵', 'Details']);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Review and sign offCtrl+↵', 'Details']);
     const review = within(row).getByRole('button', { name: 'Review and sign off' });
     expect(review).toHaveClass('primary');
     expect(within(row).getByRole('button', { name: /^Details / })).not.toHaveClass('primary');
@@ -247,7 +247,7 @@ describe('open asks as rows', () => {
     render(rows([command('own', 'touch probe.txt')], onAnswer));
     const row = askRow(/touch probe\.txt/);
     /* Off the agent page, a Claude Code permission's ⋯ offers its Terminal too. */
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once⌘↵', '']);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow onceCtrl+↵', '']);
     expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
     /* Hover shows the whole command the row may cut, in the app's own hint
        beside the line, and no native title, which macOS may draw at the
@@ -969,7 +969,7 @@ describe("a sign-off's row that says what it leads to", () => {
     const pill = await within(row).findByRole('button', { name: /’s picks: / });
     expect(pill).toHaveTextContent('Claude · Opus 5.5 · High');
     expect(pill).toHaveAccessibleName('Build’s picks: Claude · Opus 5.5 · High');
-    const order = ['Revise plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', ''];
+    const order = ['Revise plan', 'Claude · Opus 5.5 · High', 'Start buildCtrl+↵', ''];
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(order);
     const handOff = row.querySelector('.factory-ask__buttons')!;
     expect([...handOff.querySelector('.factory-ask__way-forward')!.children]).toEqual([pill, within(row).getByRole('button', { name: 'Start build' })]);

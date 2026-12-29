@@ -180,7 +180,7 @@ export function registerFactoryNotifications(
   });
   ipcMain.handle(IPC.FACTORY_NOTIFIER_SYSTEM_SETTINGS, (event) => {
     if (!fromMainWindowTopFrame(event, window()) || !factoryRunEnabled()) throw new Error('refused');
-    return shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension');
+    return shell.openExternal(process.platform === 'win32' ? 'ms-settings:notifications' : 'x-apple.systempreferences:com.apple.Notifications-Settings.extension');
   });
   app.on('browser-window-focus', (_event, focused) => {
     if (focused === window()) void readSystemSetting();

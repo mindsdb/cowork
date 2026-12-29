@@ -50,7 +50,7 @@ describe('a draft PR card', () => {
     const deny = screen.getByRole('button', { name: 'Deny' });
     const allow = screen.getByRole('button', { name: 'Allow once' });
     expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(allow).toHaveTextContent('Allow once⌘↵');
+    expect(allow).toHaveTextContent('Allow onceCtrl+↵');
     expect(allow).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
     expect(card).toHaveClass('factory-ask--draft-pr');
   });

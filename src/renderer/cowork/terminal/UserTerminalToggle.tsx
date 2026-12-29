@@ -3,6 +3,7 @@ import { useTranslation } from '../../lib/i18n';
 import { Icon } from '../components/ui/Icon';
 import Tooltip from '../components/ui/Tooltip';
 import { isVisibleKeyTarget } from '../factory/keys/factoryKeys';
+import { shortcut } from '../lib/shortcutLabel';
 import { terminalPanel, useTerminalPanel } from './panelState';
 
 /* The side bar's Terminal button on screen, in its footer or on its
@@ -19,7 +20,7 @@ export function terminalToggleButton(): HTMLElement | null {
 export function UserTerminalToggle({ rail = false }: { rail?: boolean }) {
   const { t } = useTranslation('factory');
   const { shown } = useTerminalPanel();
-  const label = t('userTerminal.toggle');
+  const label = t('userTerminal.toggle', { shortcut: shortcut('J') });
   return (
     <Tooltip content={label} side={rail ? 'right' : undefined}>
       <button

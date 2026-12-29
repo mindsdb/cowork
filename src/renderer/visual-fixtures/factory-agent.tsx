@@ -108,7 +108,9 @@ function StartBoxRefusals() {
   return <>
     <RefusalCard role="note" title={t('startBox.cloneTitle')} body={t('startBox.cloneBody', { agent: 'Plan' })}
       action={{ label: t('branch.noRepository.settings'), onClick: noop }} />
-    <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />
+    {([['unsupportedWindows', 'claudeOwn'], ['unsupportedIntelMac', 'codexOwn'], ['unsupported', 'claudeMindsHub']] as const).map(([title, pick]) =>
+      <RefusalCard key={title} role="note" title={t('startBox.' + title)}
+        body={t('startBox.unsupportedBody', { pick: t('harnessMenu.' + pick), agent: 'Plan' })} />)}
     <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
       action={{ label: t('startBox.retry'), onClick: noop }} />
   </>;

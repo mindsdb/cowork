@@ -16,6 +16,9 @@ const openSettings = vi.hoisted(() => vi.fn());
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings }));
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(() => true),
+  supportsEngine: vi.fn(() => true),
+  getPlatform: vi.fn(() => 'darwin'),
+  isIntelMac: vi.fn(() => false),
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(async () => []),
   projectChecks: vi.fn<(context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>>(async () => []),
   readMemory: vi.fn(async () => null),
@@ -24,13 +27,15 @@ const host = vi.hoisted(() => ({
 }));
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
+  getPlatform: host.getPlatform,
+  isIntelMac: host.isIntelMac,
   factoryLaunch: { ...host, onOpened: (listener: (agent: HostedAgentInfo) => void) => {
     host.opened.add(listener);
     return () => { host.opened.delete(listener); };
   } },
 }));
 vi.mock('../../code/api', () => ({
-  codingApi: { project },
+  codingApi: { project, models: async () => ({ items: [] }) },
   projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 
@@ -56,6 +61,9 @@ async function clickStart() {
 beforeEach(() => {
   project.mockReset().mockResolvedValue({ resources: [] });
   host.supportsHostedClaude.mockReset().mockReturnValue(true);
+  host.supportsEngine.mockReset().mockReturnValue(true);
+  host.getPlatform.mockReset().mockReturnValue('darwin');
+  host.isIntelMac.mockReset().mockReturnValue(false);
   host.preflight.mockReset().mockResolvedValue([]);
   host.projectChecks.mockReset().mockResolvedValue([]);
   openSettings.mockReset();
@@ -441,10 +449,10 @@ it.each([
   expect(screen.queryByText(skills)).toBeNull();
 });
 
-it('says nothing of the skills on a Codex tab this Mac cannot run', async () => {
+it('says nothing of the skills on a Codex tab this computer cannot run', async () => {
   host.supportsHostedClaude.mockReturnValue(false);
   render(<HostedStartComposer {...props} agent="Build" pick={{ ...DEFAULT_START_PICK, harness: 'codex_tab' }} onStart={vi.fn()} />);
-  expect(await screen.findByText('Terminal tabs need a Mac with Apple silicon')).toBeVisible();
+  expect(await screen.findByText('Claude Code and Codex tabs don’t run on this computer')).toBeVisible();
   expect(screen.queryByText(/Factory skills/)).toBeNull();
 });
 
@@ -665,13 +673,47 @@ it('keeps Start off on a Codex tab hand-off whose start line begins with !', asy
 });
 
 describe('Refused cards under the Start box', () => {
-  it('shows the Apple silicon refusal as a card with no fix, and keeps Start off', async () => {
+  describe.each([
+    ['Windows', 'win32', false, 'Claude Code and Codex tabs don’t run on Windows yet'],
+    ['an Intel Mac', 'darwin', true, 'Claude Code and Codex tabs don’t run on Intel Macs'],
+    ['a computer Cowork cannot name', 'web', false, 'Claude Code and Codex tabs don’t run on this computer'],
+  ] as const)('on %s', (_, platform, intelMac, title) => {
+    beforeEach(() => {
+      host.supportsHostedClaude.mockReturnValue(false);
+      host.getPlatform.mockReturnValue(platform);
+      host.isIntelMac.mockReturnValue(intelMac);
+    });
+
+    it.each([
+      ['Claude · your sign-in', DEFAULT_START_PICK],
+      ['Claude · MindsHub', { ...DEFAULT_START_PICK, launch_mode: 'mindshub' as const }],
+      ['Codex · your sign-in', { ...DEFAULT_START_PICK, harness: 'codex_tab' as const }],
+    ])('refuses %s in a card with no fix, names the picks that start, and keeps Start off', async (name, pick) => {
+      render(<HostedStartComposer {...props} agent="Plan" pick={pick} onStart={vi.fn()} />);
+      const card = await screen.findByRole('note');
+      expect(card).toHaveTextContent(new RegExp('^Refused' + title
+        + `Start stays off for ${name}. Pick Codex · MindsHub or Anton in Agents to start Plan on this computer.$`));
+      expect(within(card).queryByRole('button')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    });
+
+    it.each(['codex_engine', 'anton'] as const)('starts on %s with no refusal', async harness => {
+      render(<HostedStartComposer {...props} agent="Plan" pick={{ ...DEFAULT_START_PICK, harness }} onStart={vi.fn()} />);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+      expect(screen.queryByText(title)).toBeNull();
+      expect(screen.queryByText(/Start stays off/)).toBeNull();
+    });
+  });
+
+  it.each([
+    ['the sidecar runs the start on Claude Code alone', { claudeOnly: true }, true],
+    ['the picks are an approval’s', { freezePick: true, approvedPick: true }, true],
+    ['the shell runs no service harness', {}, false],
+  ])('points to no other pick where %s', async (_, own, engine) => {
     host.supportsHostedClaude.mockReturnValue(false);
-    render(<HostedStartComposer {...props} onStart={vi.fn()} />);
-    const card = await screen.findByRole('note');
-    expect(card).toHaveTextContent('RefusedTerminal tabs need a Mac with Apple siliconStart stays off on this Mac.');
-    expect(within(card).queryByRole('button')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    host.supportsEngine.mockReturnValue(engine);
+    render(<HostedStartComposer {...props} {...own} onStart={vi.fn()} />);
+    expect(await screen.findByText('Start stays off for Claude · your sign-in.')).toBeVisible();
   });
 
   it("shows a project it couldn't read as a card whose Retry reads it again, and keeps Start off", async () => {

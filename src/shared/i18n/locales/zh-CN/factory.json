@@ -46,7 +46,8 @@
   "notifications": {
     "settings": {
       "title": "通知",
-      "intro": "仅在 Cowork 窗口位于后台时通知。macOS 专注模式决定是否显示通知。",
+      "intro": "仅在 Cowork 窗口位于后台时通知。电脑的勿扰模式决定是否显示通知。",
+      "introMac": "仅在 Cowork 窗口位于后台时通知。macOS 专注模式决定是否显示通知。",
       "notifyWhen": "在以下情况下通知我",
       "dock": "程序坞图标",
       "asks": "智能体需要你回应",
@@ -62,8 +63,9 @@
       "loadFailed": "无法加载通知设置。",
       "saveFailed": "无法保存更改，请重试。"
     },
-    "unavailable": "macOS 未显示 Cowork 通知，因此你只能在这里看到请求。",
+    "unavailable": "你的电脑未显示 Cowork 通知，因此你只能在这里看到请求。",
     "systemSettings": "打开系统设置 › 通知",
+    "openSettings": "打开通知设置",
     "newAsks": "{count, plural, other {#}} 条新请求",
     "banner": {
       "agentFailed": "{agent} 失败",
@@ -235,11 +237,14 @@
     "defaultModel": "默认模型",
     "defaultEffort": "默认推理强度",
     "ultracode": "Ultracode",
-    "unsupported": "终端标签页需要配备 Apple 芯片的 Mac",
-    "unsupportedBody": "在这台 Mac 上，开始按钮保持关闭。",
+    "unsupported": "Claude Code 和 Codex 标签页无法在这台电脑上运行",
+    "unsupportedWindows": "Claude Code 和 Codex 标签页暂时无法在 Windows 上运行",
+    "unsupportedIntelMac": "Claude Code 和 Codex 标签页无法在 Intel Mac 上运行",
+    "unsupportedBody": "对于 {pick}，开始按钮保持关闭。要在这台电脑上启动 {agent}，请在“智能体”中选择 Codex · MindsHub 或 Anton。",
+    "unsupportedOnlyBody": "对于 {pick}，开始按钮保持关闭。",
     "cloneRequired": "请先克隆此仓库，再启动智能体。",
     "cloneTitle": "请克隆此项目的仓库",
-    "cloneBody": "{agent} 在本地副本中工作，而此仓库还不在这台 Mac 上。在克隆之前，开始按钮保持关闭。",
+    "cloneBody": "{agent} 在本地副本中工作，而此仓库还不在这台电脑上。在克隆之前，开始按钮保持关闭。",
     "projectReadFailed": "无法读取此项目的仓库",
     "projectReadFailedBody": "在 Cowork 读取这些仓库之前，开始按钮保持关闭。",
     "preparing": "正在准备",
@@ -314,7 +319,7 @@
         "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。"
       }
     },
-    "cloneBodyNamed": "{agent} 在本地副本中工作，而这台 Mac 上还没有以下仓库的副本：{repositories}。在克隆之前，开始按钮保持关闭。"
+    "cloneBodyNamed": "{agent} 在本地副本中工作，而这台电脑上还没有以下仓库的副本：{repositories}。在克隆之前，开始按钮保持关闭。"
   },
   "trySample": {
     "title": "用示例试一试",
@@ -348,12 +353,12 @@
   "start": {
     "couldNotStartTitle": "Cowork 无法启动此构建",
     "serviceDidNotStart": "Cowork 的服务未能启动：{exitMessage}",
-    "workIsSafe": "你的工作项和智能体在这台 Mac 上都安全无虞。",
+    "workIsSafe": "你的工作项和智能体在这台电脑上都安全无虞。",
     "ifItFailsAgain": "如果再次失败，请检出上一个 factory-m0 提交，然后重新运行 make dev。",
     "showLog": "显示日志",
     "quit": "退出",
     "newerDataTitle": "此数据来自较新的 factory-m0 提交",
-    "newerDataBody": "较新的构建更改了这台 Mac 上的 factory 数据，此构建无法读取。请将你的检出更新到最新的 factory-m0 提交，然后重新运行 make dev。"
+    "newerDataBody": "较新的构建更改了这台电脑上的 factory 数据，此构建无法读取。请将你的检出更新到最新的 factory-m0 提交，然后重新运行 make dev。"
   },
   "connections": {
     "title": "连接",
@@ -877,7 +882,7 @@
       "full": "一个项目最多可以有 {count} 个额外文件夹。",
       "refusals": {
         "folder_not_absolute": "{folder} 不是文件夹的完整路径。请重新选择文件夹。",
-        "folder_missing": "{folder} 不存在，或 Cowork 无法打开它。请选择这台 Mac 上的文件夹。",
+        "folder_missing": "{folder} 不存在，或 Cowork 无法打开它。请选择这台电脑上的文件夹。",
         "not_a_folder": "{folder} 是一个文件。请选择文件夹。",
         "inside_private_storage": "{folder} 是 Cowork 的数据文件夹，或其中的文件夹。请选择你自己的文件夹。",
         "contains_private_storage": "{folder} 包含 Cowork 的数据文件夹，智能体可能会改动 Cowork 自己的数据。请选择更小的文件夹。",
@@ -1329,7 +1334,7 @@
       "codex_project_config_untrusted": "{file} 添加了 {name}，而 Codex 尚未信任此仓库",
       "codexProjectConfigUntrustedBody": "Codex 只会在它信任的仓库中加载该服务器，在此之前 Cowork 无法让它先询问。请在 Codex 中打开此仓库，选择“Trust and continue”，然后重试。",
       "codex_project_server_url_private": "{file} 以一个可能含有密钥的 URL 添加了 {name}",
-      "codexProjectServerUrlPrivateBody": "要让该服务器先询问，Cowork 必须通过命令行把它的 URL 传给 Codex，而这台 Mac 上的其他程序可以读取命令行。该 URL 带有用户名、查询、片段，或看起来像密钥的路径部分。其中任何一项都可能含有密钥，因此 Cowork 不会传递它。请在你自己的 Codex config.toml 中定义该服务器，然后重试。",
+      "codexProjectServerUrlPrivateBody": "要让该服务器先询问，Cowork 必须通过命令行把它的 URL 传给 Codex，而这台电脑上的其他程序可以读取命令行。该 URL 带有用户名、查询、片段，或看起来像密钥的路径部分。其中任何一项都可能含有密钥，因此 Cowork 不会传递它。请在你自己的 Codex config.toml 中定义该服务器，然后重试。",
       "codex_server_name_unaddressable": "Cowork 无法让 {name} 在 Codex 中先询问",
       "codexServerNameUnaddressableBody": "Codex 的启动覆盖只能作用于由字母、数字和 _ - : @ / 组成的名称。请在 Codex 的 config.toml 中重命名或关闭它，然后重试。",
       "codex_server_name_reserved": "Codex 的 config.toml 中有自己的名为 {name} 的服务器",
@@ -1346,7 +1351,7 @@
       "shellReadExited": "{file} 以代码 {exit} 退出，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
       "shellReadTimedOut": "{file} 用了超过 10 秒，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
       "shellReadEmpty": "{file} 没有给 Cowork 任何环境，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
-      "shellReadUnsupported": "Cowork 只在 macOS 上读取你的 shell 设置，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
+      "shellReadUnsupported": "Cowork 在 Windows 上不读取你的 shell 设置，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
       "claude_version_unread": "Cowork 无法读取你的 Claude Code 版本，所以你要在 {agent} 的终端里回答它的请求。",
       "codexVersionUnread": "Cowork 无法读取你的 Codex 版本，所以可能无法完整记录此标签页。",
       "claude_below_2_1_310": "更新 Claude Code，以完整记录子智能体和缓存写入",
@@ -1841,7 +1846,7 @@
   "userTerminal": {
     "title": "终端",
     "tabs": "终端标签页",
-    "newKey": "新建终端（⌘T）",
+    "newKey": "新建终端（{shortcut}）",
     "newIn": "新建终端于",
     "newInAnother": "在其他文件夹中新建终端",
     "thisProject": "此项目",
@@ -1878,7 +1883,7 @@
     "newFailed": "无法打开新终端。",
     "renameFailed": "无法重命名标签页。",
     "closeFailed": "无法关闭标签页。",
-    "toggle": "终端（⌘J）",
+    "toggle": "终端（{shortcut}）",
     "screenReaderPrompt": "终端输入",
     "screenReaderTooMuch": "输出过多，无法朗读，请手动移到各行阅读",
     "settings": {
@@ -1888,7 +1893,8 @@
       "defaultShellHelp": "新标签页会打开你的登录 shell。可为新标签页选择其他 shell。",
       "loginShell": "{shell}（你的登录 shell）",
       "screenReader": "屏幕阅读器模式",
-      "screenReaderHelp": "VoiceOver 会逐行朗读终端面板中的每个标签页，包括已打开的标签页。默认关闭。",
+      "screenReaderHelp": "屏幕阅读器会逐行朗读终端面板中的每个标签页，包括已打开的标签页。默认关闭。",
+      "screenReaderHelpMac": "VoiceOver 会逐行朗读终端面板中的每个标签页，包括已打开的标签页。默认关闭。",
       "loading": "正在加载…",
       "loadFailed": "无法加载终端设置。",
       "saveFailed": "无法保存更改。"
@@ -1917,8 +1923,8 @@
   },
   "records": {
     "title": "记录",
-    "lead": "智能体做过的事、所用的时间和费用，以及 Cowork 保存的转录副本，都保存在这台 Mac 上。",
-    "onThisMac": "这台 Mac 上",
+    "lead": "智能体做过的事、所用的时间和费用，以及 Cowork 保存的转录副本，都保存在这台电脑上。",
+    "onThisComputer": "这台电脑上",
     "deleteAll": {
       "title": "删除所有记录",
       "text": "每个智能体的聊天视图、时间和费用，以及转录副本。正在运行的智能体会继续运行。",
@@ -1926,7 +1932,7 @@
     },
     "confirm": {
       "title": "删除 Factory 的所有记录？",
-      "body": "这会从这台 Mac 上删除每个智能体的聊天视图、时间和费用，以及 Cowork 保存的转录副本。你的工作项、发现、备注和 PR 会保留。",
+      "body": "这会从这台电脑上删除每个智能体的聊天视图、时间和费用，以及 Cowork 保存的转录副本。你的工作项、发现、备注和 PR 会保留。",
       "note": "此操作无法撤销。",
       "confirm": "删除所有记录",
       "deleting": "正在删除…"
@@ -1935,9 +1941,9 @@
     "pending": {
       "named": "{organization} 仍保存着记录。它们会在该组织下次启动时删除。",
       "namedUnmarked": "{organization} 仍保存着记录。请再次删除所有记录来删除它们。",
-      "notServedAgain": "你已不再属于的某个组织仍在这台 Mac 上保存着记录。Cowork 下次启动时会删除它们。",
-      "unnamed": "这台 Mac 上仍有 Cowork 无法关联到任何组织的记录。",
-      "unnamedUnmarked": "这台 Mac 上仍有 Cowork 无法关联到任何组织的记录。请再次删除所有记录来删除它们。"
+      "notServedAgain": "你已不再属于的某个组织仍在这台电脑上保存着记录。Cowork 下次启动时会删除它们。",
+      "unnamed": "这台电脑上仍有 Cowork 无法关联到任何组织的记录。",
+      "unnamedUnmarked": "这台电脑上仍有 Cowork 无法关联到任何组织的记录。请再次删除所有记录来删除它们。"
     }
   },
   "standards": {

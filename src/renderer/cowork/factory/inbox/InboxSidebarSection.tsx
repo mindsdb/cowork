@@ -12,7 +12,7 @@ import { stateLabel } from './inboxLabels';
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { firstAgentFor } from '../../../../shared/factory-contract';
-import { factoryNotifications } from '../../../platform/host';
+import { factoryNotifications, isMac } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
 import { useTranslation } from '../../../lib/i18n';
 import Menu from '../../components/ui/Menu';
@@ -198,7 +198,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
     {notificationsUnavailable && <div role="status" className="mx-1 mt-1 mb-2 flex flex-col items-start gap-1 rounded-[9px] border border-solid border-line-2 bg-surface-2 px-2.5 py-[9px] text-[12px] leading-[1.45] text-ink-2">
       <span>{t('notifications.unavailable', { ns: 'factory' })}</span>
       <Button variant="link" onClick={() => void factoryNotifications?.openSystemSettings()}>
-        {t('notifications.systemSettings', { ns: 'factory' })}
+        {t(isMac() ? 'notifications.systemSettings' : 'notifications.openSettings', { ns: 'factory' })}
       </Button>
     </div>}
     <EnvNotice lines={envLines} />

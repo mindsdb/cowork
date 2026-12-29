@@ -117,7 +117,7 @@
     "row": "Sélectionner {title}",
     "all": "Sélection : {selected} sur {total}",
     "count": "Sélection : {count}",
-    "hint": "J et K pour se déplacer · ↵ pour ouvrir · ⇧J pour étendre la sélection · Maj-clic pour sélectionner une plage · ⌘A pour tout sélectionner · Échap pour effacer la sélection",
+    "hint": "J et K pour se déplacer · ↵ pour ouvrir · {extend} pour étendre la sélection · Maj-clic pour sélectionner une plage · {selectAll} pour tout sélectionner · Échap pour effacer la sélection",
     "priority": "Priorité",
     "due": "Échéance",
     "remind": "Me le rappeler plus tard (Z)",
@@ -434,7 +434,7 @@
       "writing": "registre d’écriture",
       "review": "règles de revue"
     },
-    "writer": "Un programme sur ce Mac",
+    "writer": "Un programme sur cet ordinateur",
     "message": {
       "project": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier « {slot} » de ce projet {time}. Conservez la modification ou restaurez votre dernière version.",
       "global": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} votre fichier global « {slot} » {time}. Conservez la modification ou restaurez votre dernière version.",

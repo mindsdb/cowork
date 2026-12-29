@@ -99,9 +99,9 @@ describe('Factory in the side bar', () => {
     hostMock.isWeb = false;
     try {
       const view = render(<Sidebar {...baseProps} collapsed={collapsed} />);
-      expect(screen.queryByRole('button', { name: 'Terminal (⌘J)' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Terminal (Ctrl+J)' })).toBeNull();
       view.rerender(<Sidebar {...baseProps} collapsed={collapsed} terminalToggle />);
-      expect(screen.getByRole('button', { name: 'Terminal (⌘J)' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: 'Terminal (Ctrl+J)' })).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByRole('button', { name: /Settings/ })).toBeInTheDocument();
     } finally {
       hostMock.isWeb = true;
@@ -143,7 +143,7 @@ describe('Factory in the side bar: the footer notice', () => {
       expect(notice.parentElement).toHaveClass('anton-sidebar__footer');
       expect(row).toHaveClass('anton-sidebar__footer-row');
       expect(row).toContainElement(settings);
-      expect(row).toContainElement(screen.getByRole('button', { name: 'Terminal (⌘J)' }));
+      expect(row).toContainElement(screen.getByRole('button', { name: 'Terminal (Ctrl+J)' }));
       expect(settings).toHaveFocus();
 
       view.rerender(<Sidebar {...props} />);

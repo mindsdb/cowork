@@ -1042,10 +1042,10 @@ describe('the side bar', () => {
 
   it('shows a polite notification status with its Settings action only while delivery is unavailable', async () => {
     const page = render(<Window notificationsUnavailable />);
-    const message = screen.getByText(/macOS shows no notifications/).closest('[role=status]')!;
-    expect(within(message as HTMLElement).getByRole('button', { name: 'Open System Settings › Notifications' })).toBeVisible();
+    const message = screen.getByText(/Your computer shows no notifications/).closest('[role=status]')!;
+    expect(within(message as HTMLElement).getByRole('button', { name: 'Open notification settings' })).toBeVisible();
     page.rerender(<Window />);
-    expect(screen.queryByText(/macOS shows no notifications/)).toBeNull();
+    expect(screen.queryByText(/Your computer shows no notifications/)).toBeNull();
   });
 
   it('releases held rows and unfolds Needs you on a grouped notification click', async () => {
@@ -2073,7 +2073,7 @@ describe('Work items and the work item page', () => {
     await openAnswers('Review');
     const card = answerCard(name);
     expect(card.getByRole('region', { name: 'Plan approval' })).toHaveTextContent('Handle the empty header');
-    expect(card.getByRole('button', { name: approve })).toHaveTextContent(approve + 'Ctrl↵');
+    expect(card.getByRole('button', { name: approve })).toHaveTextContent(approve + 'Ctrl+↵');
   });
 
   it("gives the work item's Fix plan step to its newest Review alone, so an older Review's plan reads as a plan", async () => {
@@ -2090,7 +2090,7 @@ describe('Work items and the work item page', () => {
     await waitFor(() => expect(line()?.textContent).toBe('Review’s plan is ready'));
     const page = await openFirstItem();
     const row = await page.findByRole('group', { name: 'Plan approval Review’s plan is ready' });
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl+↵', 'Details']);
   });
 
   it("shows Build's own question compact behind Answer, its plan under the row, and an outside edit's card on its work item's page", async () => {

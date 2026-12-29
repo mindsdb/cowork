@@ -227,7 +227,7 @@ function ReplacementReview({ card, note, projectId, agentName, harness, storeKey
           setCustomLine(event.target.value);
           setDraft(draftKey, event.target.value);
         }} /></label>
-    <HostedStartNotes start={start} agent={agentName} />
+    <HostedStartNotes start={start} agent={agentName} servicePicks={false} />
     <Button type="button" size="sm" variant="primary" className="self-end" disabled={!start.canStart}
       onClick={() => { void start.submit(); }}>{start.gate === 'warned' ? t('launch.startAnyway') : agents('resumeNote.start')}</Button>
   </>;

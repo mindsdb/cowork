@@ -37,7 +37,7 @@ The screenshots mark each control you use with an amber ring and a number, in th
 
 ## What you need
 
-- **A Mac with Apple silicon, or a 64-bit Linux desktop** that installs `.deb` packages, such as Ubuntu 24.04. Factory's agents run in terminal tabs that need one of them. On any other computer, Start stays off with "Terminal tabs need a Mac with Apple silicon".
+- **A Mac with Apple silicon, or a 64-bit Linux desktop** that installs `.deb` packages, such as Ubuntu 24.04, to run Claude Code or your own Codex, which run in terminal tabs. On any other computer, Start stays off for those picks, and the card says why. An agent can still start on **Codex · MindsHub** or **Anton**.
 - **Claude Code**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Use version 2.1.337 or later, since Cowork follows older versions less fully. Factory's Claude agents run your own Claude Code, on your own plan. Factory starts each one in Claude Code's default permission mode, so its permission asks come to Factory's Inbox, and your Claude Code settings stay as you set them.
 - **A MindsHub account.** The Preview build signs in to MindsHub's staging service.
 - **A GitHub account.** An agent can push a branch and open a draft pull request only on a repository where your account has write access.
@@ -326,7 +326,7 @@ So put a rule that every agent must follow in your team source's `AGENTS.md`, an
 
 | What you see | What to do |
 | :-- | :-- |
-| "Terminal tabs need a Mac with Apple silicon" | Factory's Claude Code and Codex tabs run on a Mac with Apple silicon or on 64-bit Linux. On another computer, pick **Codex · MindsHub** or **Anton**. |
+| "Claude Code and Codex tabs don’t run on Windows yet", or "on Intel Macs" | Claude Code and your own Codex run on a Mac with Apple silicon or on 64-bit Linux. Pick **Codex · MindsHub** or **Anton** in the Agents menu, then start. |
 | "Claude Code isn't installed on this computer" | Install Claude Code, check that `claude --version` works in a new terminal, then retry. |
 | "Finish Claude Code’s setup in its terminal" | A **Claude · MindsHub** agent runs Claude Code in Cowork's own config folder, so Claude Code's first-run setup waits there once. Open the agent's **Terminal**, and finish the setup. |
 | "Answer the trust prompt in its terminal" | Open the agent's **Terminal**, select **Yes, I trust this folder and its repository**, and press Return. |

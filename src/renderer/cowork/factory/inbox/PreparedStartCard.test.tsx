@@ -9,7 +9,7 @@ import type { ResolvedStartPrefill } from '../start/firstStart';
 import type { StartCatalog } from '../start/StartPicks';
 
 const host = vi.hoisted(() => ({
-  supportsHostedClaude: () => true, supportsEngine: vi.fn(() => false), readMemory: async () => null,
+  supportsHostedClaude: vi.fn(() => true), supportsEngine: vi.fn(() => false), readMemory: async () => null,
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(), projectChecks: vi.fn<() => Promise<readonly LaunchCheck[]>>(),
   heldSetup: vi.fn(async () => null), launch: vi.fn(), onOpened: vi.fn(() => () => {}), agents: async () => [],
   readPermission: vi.fn<() => Promise<ClaudePermissionReading | CodexPermissionReading | null>>(), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
@@ -126,6 +126,7 @@ beforeEach(() => {
   host.preflight.mockReset().mockResolvedValue([]);
   host.projectChecks.mockReset().mockResolvedValue([]);
   host.readPermission.mockReset().mockResolvedValue(null);
+  host.supportsHostedClaude.mockReset().mockReturnValue(true);
   host.supportsEngine.mockReset().mockReturnValue(false);
   fetchProject.mockReset().mockResolvedValue({ resources: [{ kind: 'repository', id: 'r1', local_path: '/work/auth' }] });
   vi.mocked(authFetch).mockReset().mockImplementation(async input => {
@@ -261,7 +262,7 @@ describe('Plan’s card on a prepared work item', () => {
     show('debug', suggestion({ model: 'claude-sonnet-5-5', depth: null }));
     await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet 5\.5Suggested$/));
     await waitFor(() => expect(startButton()).toBeEnabled());
-    expect(startButton()).toHaveTextContent(/^Start⌘↵$/);
+    expect(startButton()).toHaveTextContent(/^StartCtrl\+↵$/);
     expect(answer).not.toHaveBeenCalled();
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
@@ -417,12 +418,22 @@ describe('Plan’s card on a prepared work item', () => {
     });
   });
 
+  it('refuses no terminal pick before the row answers where no terminal tab runs', async () => {
+    host.supportsHostedClaude.mockReturnValue(false);
+    host.supportsEngine.mockReturnValue(true);
+    vi.mocked(readStartPrefill).mockReturnValue(new Promise(() => {}));
+    show('debug', null);
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
+    expect(startButton()).toBeDisabled();
+    expect(within(card()).queryByText(/Start stays off/)).toBeNull();
+  });
+
   it('keeps Start off and says so while a repository of the project needs a clone', async () => {
     fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', id: 'r1', local_path: '' }] });
     show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
     expect(await within(card()).findByText("Clone this project’s repository")).toBeVisible();
-    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn’t on this Mac yet/)).toBeVisible();
+    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn’t on this computer yet/)).toBeVisible();
     expect(startButton()).toBeDisabled();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
@@ -456,7 +467,7 @@ describe('Plan’s card on a prepared work item', () => {
     const warning: LaunchCheck = { code: 'effort_env_exported', level: 'warning' };
     host.preflight.mockResolvedValue([warning]);
     show('small_fix', null);
-    await waitFor(() => expect(startButton()).toHaveTextContent(/^Start anyway⌘↵$/));
+    await waitFor(() => expect(startButton()).toHaveTextContent(/^Start anywayCtrl\+↵$/));
     expect(within(card()).getByText(/Your shell sets CLAUDE_CODE_EFFORT_LEVEL, which overrides the effort picked for Plan/)).toBeVisible();
     expect(startButton()).toBeEnabled();
     await userEvent.click(startButton());
@@ -818,7 +829,7 @@ describe('the first agent’s card', () => {
     opened(null, suggestion({ repositories: ['r1'], repositories_from: 'ticket' }));
     await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
     const text = card().textContent!;
-    const order = ['Plan', 'One flaky test.', 'Kind', 'Repositories', 'Runs on', 'Coordinator suggests these picks', 'Start⌘↵'].map(part => text.indexOf(part));
+    const order = ['Plan', 'One flaky test.', 'Kind', 'Repositories', 'Runs on', 'Coordinator suggests these picks', 'StartCtrl+↵'].map(part => text.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(within(within(card()).getByRole('list', { name: 'Repositories for this work item' })).getByRole('listitem')).toHaveTextContent(/^authSuggested$/);
@@ -929,7 +940,7 @@ describe('the first agent’s card', () => {
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    expect(await within(card()).findByText(/this Mac has none yet of: auth, billing/)).toBeVisible();
+    expect(await within(card()).findByText(/this computer has none yet of: auth, billing/)).toBeVisible();
     expect(within(card()).queryByRole('alert')).toBeNull();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
