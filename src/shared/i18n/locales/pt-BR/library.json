@@ -143,7 +143,7 @@
       "invalidName": "Use até 64 letras minúsculas e dígitos. Separe as palavras com um único hífen.",
       "invalidAgents": "Confira os nomes das habilidades atribuídas aos agentes.",
       "steps": "Passos",
-      "stepsHelp": "Só a habilidade que Planejamento, Implementação ou Revisão executa usa passos. Separe os passos com vírgulas. Adicione (stop) para aguardar uma resposta.",
+      "stepsHelp": "Só a habilidade que Delimitação, Implementação ou Revisão executa usa passos. Separe os passos com vírgulas. Adicione (stop) para aguardar uma resposta.",
       "stepsEmpty": "Se este campo estiver vazio, o agente usa os passos do Factory e descarta os herdados.",
       "inheritSteps": "Usar passos herdados",
       "invalidSteps": "Insira cada passo como id: Rótulo ou use o ID de um passo de trabalho integrado para indicar sua posição.",

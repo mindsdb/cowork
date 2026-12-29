@@ -39,7 +39,7 @@ const PICKED = [held('mindsdb/cowork-server', 'res-1', 'staging'), held('mindsdb
 const START: FactoryAsk = ask('start-1', { kind: 'next_agent', work_item_id: WORK_ITEM, opened_seq: 12, handoff: null });
 
 function Row({ repositories, suggested = [], fixed }: { repositories: WorkItemRepository[]; suggested?: readonly string[]; fixed?: boolean }) {
-  const edits = useStartCardRepositories({ item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', fixed, onAwaitReopen: () => {} });
+  const edits = useStartCardRepositories({ item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Scope', fixed, onAwaitReopen: () => {} });
   return <StartCardRepositories projectId="p1" edits={edits} suggested={suggested} fixed={fixed} disabled={false} />;
 }
 
@@ -332,7 +332,7 @@ describe('the Start card’s Repositories row', () => {
 
   it('waits for the store to read the work item’s repositories, with Start off, then lists them', async () => {
     const { result, rerender } = renderHook(({ repositories }) => useStartCardRepositories({
-      item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', onAwaitReopen: () => {},
+      item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Scope', onAwaitReopen: () => {},
     }), { initialProps: { repositories: null as WorkItemRepository[] | null } });
     await waitFor(() => expect(result.current.project.status).toBe('ready'));
     expect(result.current).toMatchObject({ unread: true, blocksStart: false, chosen: [] });

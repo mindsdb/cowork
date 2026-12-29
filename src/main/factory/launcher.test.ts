@@ -1049,7 +1049,7 @@ describe('Claude Code on MindsHub', () => {
     });
 
     it("ends it when the box holds only the send queue's last fixed line, and keeps the user's words after it", async () => {
-      const line = 'Prepare work item 3f9a1c2e for Plan';
+      const line = 'Prepare work item 3f9a1c2e for Scope';
       const { launcher, host } = await stoppedTab({}, inputScreen(line + ' today'));
       launcher.typesFixedLine(SESSION, line);
       expect(await launcher.endStopped(STOPPED)).toBe('kept');
@@ -6824,7 +6824,7 @@ describe('hosted launch reconciliation', () => {
       ['a user settings file that is not JSON', { '/Users/me/.claude/settings.json': '{"permissions": ' }],
       ['a project settings file with the wrong shape', { [`${WORKTREE}/.claude/settings.json`]: JSON.stringify({ permissions: ['Read'] }) }],
       ['a local settings file that is not JSON', { '/Users/me/src/repo/.claude/settings.local.json': '{' }],
-      ['a project defaultMode the schema rejects', { [`${WORKTREE}/.claude/settings.json`]: JSON.stringify({ permissions: { defaultMode: 'Plan' } }) }],
+      ['a project defaultMode the schema rejects', { [`${WORKTREE}/.claude/settings.json`]: JSON.stringify({ permissions: { defaultMode: 'Scope' } }) }],
       ['a user enabledPlugins that is not an object', { '/Users/me/.claude/settings.json': JSON.stringify({ enabledPlugins: ['x'] }) }],
       ['.claude.json that is not JSON', { '/Users/me/.claude.json': '{' }],
       ['a user settings file it could not open', { '/Users/me/.claude/settings.json': { code: 'EACCES' } }],
@@ -9274,7 +9274,7 @@ describe('a Codex tab', () => {
     async (hooks) => {
       const { h, codex, launcher } = codexHarness({
         codex: codexDeps({ hooks }),
-        relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, tab_open: false, pick_hint: 'The user picked Plan.' }) }),
+        relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, tab_open: false, pick_hint: 'The user picked Scope.' }) }),
       });
       expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
       expect(codex.hookTrust).toHaveBeenCalledExactlyOnceWith({ codexPath: CODEX, env: expect.objectContaining({ PATH: '/usr/bin' }), accountHome: ACCOUNT_HOME });

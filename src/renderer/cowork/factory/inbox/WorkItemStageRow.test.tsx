@@ -91,7 +91,7 @@ describe('steps declared by the launched skill', () => {
     { id: 'sign_off', label: null, kind: 'stop' },
   ] as const;
   const plan = agent('plan-1', ID, {
-    flow_agent: 'start_work', name: 'Plan', group: 'needs_you', state: 'needs_you', stage_steps: definitions,
+    flow_agent: 'start_work', name: 'Scope', group: 'needs_you', state: 'needs_you', stage_steps: definitions,
   });
   const item = { flow_step: 'start_work', agent_step: 'ux' } as const;
 
@@ -100,10 +100,10 @@ describe('steps declared by the launched skill', () => {
       source: 'sidecar', summary: 'Approve the proposed parser change?', opened_seq: 9, answerable_in: ['inbox'] });
     const onAnswer = vi.fn(async () => {});
     show({ entry: { ...entryOf(plan, item), asks: [stop] }, agent: plan, answers: cards([stop], onAnswer) });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Plan·Design·Needs you');
-    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Draft', 'DesignNeeds you', 'Sign-off']);
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Scope·Design·Needs you');
+    expect(stepsOf('Scope').map(step => step.textContent)).toEqual(['Draft', 'DesignNeeds you', 'Sign-off']);
     await userEvent.click(within(region()).getByRole('button', { name: 'Answer' }));
-    const popup = within(await screen.findByRole('dialog', { name: 'What Plan asks' }));
+    const popup = within(await screen.findByRole('dialog', { name: 'What Scope asks' }));
     expect(popup.getByText('Approve the proposed parser change?')).toBeVisible();
     await userEvent.click(popup.getByRole('button', { name: 'Continue' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('step-1', { decision: 'continue_step', opened_seq: 9 });
@@ -117,16 +117,16 @@ describe('steps declared by the launched skill', () => {
   const open = ask('step-1', { kind: 'skill_stop', skill_step_id: 'ux', opened_seq: 9, session_id: plan.session_id, work_item_id: ID });
   const receipt = { ...open, state: 'answered', decision: 'continue_step' } as const;
 
-  it.each(['history', 'receipt'] as const)('shows Plan working with Design done from %s until the next report names a step', async source => {
+  it.each(['history', 'receipt'] as const)('shows Scope working with Design done from %s until the next report names a step', async source => {
     const running = { ...plan, state: 'working', group: 'working' } as const;
     const row = source === 'receipt' ? plan : running;
     const entry = entryOf(row, item);
     show({ entry: source === 'receipt' ? { ...entry, asks: [open] } : entry, agent: row,
       events: source === 'history' ? events : [], windowSkillStops: source === 'receipt' ? [receipt] : [] });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Working$/);
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Scope·Working$/);
     expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
-    await userEvent.click(within(region()).getByRole('button', { name: 'Plan’s steps' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'Plan’s steps' }));
+    await userEvent.click(within(region()).getByRole('button', { name: 'Scope’s steps' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Scope’s steps' }));
     expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual(['DraftDone', 'DesignDone', 'Sign-off']);
     expect(dialog.getAllByRole('listitem').every(row => !row.hasAttribute('aria-current'))).toBe(true);
   });
@@ -135,43 +135,43 @@ describe('steps declared by the launched skill', () => {
     const row = { ...plan, state: 'idle', group: 'idle' } as const;
     const entry = entryOf(row, item);
     show({ entry, agent: row, events: source === 'history' ? events : [], windowSkillStops: source === 'receipt' ? [receipt] : [] });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Stopped$/);
-    expect(stepsOf('Plan').at(-1)).toHaveTextContent('Sign-off');
-    expect(stepsOf('Plan').every(step => !step.hasAttribute('aria-current'))).toBe(true);
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Scope·Stopped$/);
+    expect(stepsOf('Scope').at(-1)).toHaveTextContent('Sign-off');
+    expect(stepsOf('Scope').every(step => !step.hasAttribute('aria-current'))).toBe(true);
     await userEvent.click(within(region()).getByRole('button', { name: '2 steps done' }));
-    const done = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
+    const done = within(await screen.findByRole('dialog', { name: 'Scope’s steps' })).getAllByRole('listitem');
     expect(done.map(step => step.querySelector('.factory-stage-row__fold-name')?.textContent)).toEqual(['Draft', 'Design']);
   });
 
   it('leaves the current work unnamed after the user approved the stop, before the history loads', () => {
     const running = { ...plan, state: 'working', group: 'working', approved_stops: ['ux'] } as const;
     show({ entry: entryOf(running, item), agent: running });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Working$/);
-    expect(within(region()).getByRole('button', { name: 'Plan’s steps' })).toBeVisible();
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Scope·Working$/);
+    expect(within(region()).getByRole('button', { name: 'Scope’s steps' })).toBeVisible();
   });
 
   it('names the stop of an agent that works there again while nobody approved it', () => {
     const running = { ...plan, state: 'working', group: 'working', approved_stops: [] } as const;
     show({ entry: entryOf(running, item), agent: running });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Design·Working$/);
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Scope·Design·Working$/);
   });
 
   it('opens the ordered list from the current step of a working stage', async () => {
     const running = { ...plan, state: 'working', group: 'working',
       stage_steps: definitions.map(step => step.id === 'ux' ? { ...step, kind: 'work' as const } : step) } as const;
     show({ entry: entryOf(running, item), agent: running });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Plan·Design·Working');
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Scope·Design·Working');
     /* The name starts with the words the button shows, so a voice command that says them presses it. */
-    await userEvent.click(within(region()).getByRole('button', { name: 'Design, Plan’s steps' }));
-    const list = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
+    await userEvent.click(within(region()).getByRole('button', { name: 'Design, Scope’s steps' }));
+    const list = within(await screen.findByRole('dialog', { name: 'Scope’s steps' })).getAllByRole('listitem');
     expect(list.map(row => row.textContent)).toEqual(['DraftDone', 'DesignWorking', 'Sign-off']);
   });
 
   it('reads a stop the user never approved Stopped in a closed work item, beside the stage’s Done', () => {
     const over = { ...plan, state: 'done', group: 'ended' } as const;
     show({ entry: entryOf(over, { ...item, state: 'done' }), agent: over });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Done/);
-    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Draft', 'DesignStopped', 'Sign-off']);
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Scope·Done/);
+    expect(stepsOf('Scope').map(step => step.textContent)).toEqual(['Draft', 'DesignStopped', 'Sign-off']);
   });
 
   describe('more steps than the row has room for', () => {
@@ -189,11 +189,11 @@ describe('steps declared by the launched skill', () => {
       const row = { ...plan, stage_steps: many, ...fields };
       const stop = ask('step-1', { kind: 'skill_stop', skill_step_id: 'ux', session_id: plan.session_id, work_item_id: ID, opened_seq: 9 });
       show({ entry: { ...entryOf(row, item), asks: row.group === 'needs_you' ? [stop] : [] }, agent: row });
-      const button = within(region()).getByRole('button', { name: '12 steps, Plan’s steps' });
+      const button = within(region()).getByRole('button', { name: '12 steps, Scope’s steps' });
       /* The room clips what it holds, so the button sits outside it. */
       expect(button.closest('.factory-stage-row__steps-room')).toBeNull();
       await userEvent.click(button);
-      const list = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
+      const list = within(await screen.findByRole('dialog', { name: 'Scope’s steps' })).getAllByRole('listitem');
       expect(list).toHaveLength(12);
       expect(list[1]).toHaveTextContent(current);
       expect(list.at(-1)).toHaveTextContent('Sign-off');
@@ -222,7 +222,7 @@ describe('steps declared by the launched skill', () => {
 
 describe('the stage row before the first agent’s Start', () => {
   it.each([
-    ['its own kind', { work_kind: 'debug' as const }, 'Plan'],
+    ['its own kind', { work_kind: 'debug' as const }, 'Scope'],
     ['the kind the coordinator suggests', { work_kind: null, suggestion: { work_kind: 'pr_review' as const, model: null, depth: null, reason: 'It reviews a pull request.',
       coordinator_name: 'coord-general', stored_at: minutesAgo(5) } }, 'PR review'],
   ])('names the agent of %s on a to-do', (_label, item, name) => {
@@ -234,7 +234,7 @@ describe('the stage row before the first agent’s Start', () => {
   it('says the agent is starting while its launch runs', () => {
     const [entry] = buildEntries(snapshot({ work_items: [workItem(12, { state: 'draft', work_kind: 'debug' })] }));
     show({ entry, agent: undefined, starting: 'start_work' });
-    expect(region()).toHaveTextContent('Plan·Working');
+    expect(region()).toHaveTextContent('Scope·Working');
     expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
   });
 });
@@ -409,7 +409,7 @@ describe('the stage row', () => {
   it("holds only the row's question in the popover, in the stage's look, and shows the other open asks under the row", async () => {
     const plan = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_seq: 1, summary: 'Approve Build’s plan?' });
     const permission = ask('perm', { session_id: 'build', work_item_id: ID, opened_seq: 2, summary: 'Run make deploy?' });
-    const ended = ask('ended', { kind: 'next_agent', session_id: 'plan', work_item_id: ID, opened_seq: 4, agent_name: 'Plan', summary: '',
+    const ended = ask('ended', { kind: 'next_agent', session_id: 'plan', work_item_id: ID, opened_seq: 4, agent_name: 'Scope', summary: '',
       handoff: { kind: 'ended', flow_agent: 'start_work', report_written: false } });
     const asks = [plan, permission, picks, ended];
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});

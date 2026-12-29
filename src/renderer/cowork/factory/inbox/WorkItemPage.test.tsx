@@ -292,7 +292,7 @@ describe("the work item page in Linear's layout", () => {
     expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Done']);
     expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
       'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Needs you · Waiting 2 min',
-      expect.stringMatching(/^Answer · Anton · Opus 5.5 · Done · Done today, 11:57\sAM$/), expect.stringMatching(/^Plan · Claude · your sign-in · Opus 5.5 · High · Done · Done today, 11:20\sAM$/),
+      expect.stringMatching(/^Answer · Anton · Opus 5.5 · Done · Done today, 11:57\sAM$/), expect.stringMatching(/^Scope · Claude · your sign-in · Opus 5.5 · High · Done · Done today, 11:20\sAM$/),
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
@@ -500,16 +500,16 @@ describe("the work item page in Linear's layout", () => {
     page({}, { origin: { page_id: null, session_id: 'start', url: null, line: null },
       sources: [{ provider: 'github', ref: 'northwind/app#2', url: 'https://github.com/northwind/app/pull/2' }] });
     const panel = screen.getByRole('complementary');
-    expect(within(panel).getByText(/, by Plan$/)).toBeVisible();
+    expect(within(panel).getByText(/, by Scope$/)).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     const texts = Array.from(screen.getByRole('tabpanel').querySelectorAll('.factory-wi-event__text'), node => node.textContent);
-    expect(texts.at(-1)).toBe('Plan created the work item');
+    expect(texts.at(-1)).toBe('Scope created the work item');
   });
 
   it("opens Activity with the item's answers from every agent, newest first, and adds a question that closes in this window", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const plan = ask('signed-plan', { kind: 'sign_off', session_id: 'start', work_item_id: ID, state: 'answered',
-      summary: 'Sign off on Plan?', closed_at: minutesAgo(24 * 60) });
+      summary: 'Sign off on Scope?', closed_at: minutesAgo(24 * 60) });
     const onPage = ask('on-page', { kind: 'question', session_id: 'build', work_item_id: ID, state: 'withdrawn',
       summary: 'Should a 404 retry?', closed_at: minutesAgo(3), withdrawal_reason: 'answered on the page' });
     const request = 'http://localhost/api/v1/factory/answers?work_item_id=' + ID;
@@ -529,7 +529,7 @@ describe("the work item page in Linear's layout", () => {
     expect(rows()).toHaveLength(2);
     expect(rows()[0]).toHaveTextContent('Build · Question');
     expect(rows()[0]).toHaveTextContent('Should a 404 retry?');
-    expect(rows()[1]).toHaveTextContent('Plan · Sign-off');
+    expect(rows()[1]).toHaveTextContent('Scope · Sign-off');
     const today = rows()[0].querySelector('time');
     expect(today).toHaveTextContent(/^11:57\sAM$/);
     const fullDate = /^Friday, December 4, 2026(?:,| at) 11:57\sAM$/;
@@ -631,7 +631,7 @@ describe("the work item page in Linear's layout", () => {
       ['stop', 'You stopped Review', expect.stringContaining('factory-stop')],
       ['launch', 'Review startedCodex · MindsHub · GPT-5.5 · High', expect.stringContaining('square-terminal')],
       ['launch', 'Build startedClaude · your sign-in · Opus 5.5 · Xhigh', expect.stringContaining('square-terminal')],
-      ['launch', 'Plan startedClaude · your sign-in · Opus 5.5 · High', expect.stringContaining('square-terminal')],
+      ['launch', 'Scope startedClaude · your sign-in · Opus 5.5 · High', expect.stringContaining('square-terminal')],
     ]);
     await user.click(within(view).getByRole('button', { name: 'Comments' }));
     expect(rows().map(([type, text]) => [type, text])).toEqual([['comment', 'You commented on Where the sync job retries']]);
@@ -727,7 +727,7 @@ describe("the work item page in Linear's layout", () => {
   /* Each version an agent saves to the note carries its session, and the
      sidecar adds the name and the flow agent of the launch that held that
      session, also for a launch on no work item, as the coordinator's is. */
-  it("labels an agent's append, Plan's signed-off draft and the coordinator's append each with its agent's name", () => {
+  it("labels an agent's append, Scope's signed-off draft and the coordinator's append each with its agent's name", () => {
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [
       /* The project's coordinator is no agent of the work item, so no row of
          the work item's agents names it: the version's own launch does. */
@@ -750,8 +750,8 @@ describe("the work item page in Linear's layout", () => {
     expect(labels).toHaveBeenLastCalledWith([
       lineLabel('Blocked on the schema change.', 'Coordinator, 2 min ago:'),
       lineLabel('- Keep the timeout.', 'Build, 12 min ago:'),
-      lineLabel('Add a retry with a backoff to the sync job.', 'Plan, 40 min ago:'),
-      lineLabel('- Retry three times.', 'Plan, 40 min ago:'),
+      lineLabel('Add a retry with a backoff to the sync job.', 'Scope, 40 min ago:'),
+      lineLabel('- Retry three times.', 'Scope, 40 min ago:'),
       lineLabel('Split from the import work.', 'coordinator-general, 50 min ago:'),
       lineLabel('First words.', 'An agent, 55 min ago:'),
     ]);

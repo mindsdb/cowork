@@ -147,7 +147,7 @@ describe("a hosted agent's Chat", () => {
   });
 
   describe('the start line', () => {
-    const LINE = 'Plan on work item 3f2a1c (feature). Read it with work_item_get.';
+    const LINE = 'Scope on work item 3f2a1c (feature). Read it with work_item_get.';
 
     it('shows only the note the user typed or pasted under the line, never the machine text', () => {
       const prompt = `${LINE}\nKeep the old API. See notes.md`;

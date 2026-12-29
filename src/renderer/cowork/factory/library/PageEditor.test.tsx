@@ -1359,14 +1359,14 @@ it('opens a note page, names the agent\'s new version by its label, and Merge ke
   append(view, 'Check the logs.\n');
   agentSaves(state, NOTE_6, { actor: START, actorName: 'start-work-12', flowAgent: 'start_work' });
   page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
-  expect(await screen.findByText('Plan saved version 6 while you were editing.')).toBeInTheDocument();
+  expect(await screen.findByText('Scope saved version 6 while you were editing.')).toBeInTheDocument();
   /* The line takes no role of its own: the two regions are the page's. */
   expect(screen.getAllByRole('status')).toHaveLength(2);
-  expect(noticeRegion()).toHaveTextContent('Plan saved version 6 while you were editing.');
+  expect(noticeRegion()).toHaveTextContent('Scope saved version 6 while you were editing.');
 
   await user.click(screen.getByRole('button', { name: 'Show diff' }));
   expect(await screen.findByRole('heading', { name: 'Version 5 · you' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Version 6 · Plan' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 6 · Scope' })).toBeInTheDocument();
   /* The board draws the editor's diff with no close button: Show diff closes
      it again. */
   expect(screen.queryByRole('button', { name: 'Close the diff' })).toBeNull();
@@ -1379,7 +1379,7 @@ it('opens a note page, names the agent\'s new version by its label, and Merge ke
 
   await user.click(screen.getByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
-  await waitFor(() => expect(screen.queryByText('Plan saved version 6 while you were editing.')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Scope saved version 6 while you were editing.')).toBeNull());
   expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   /* Merge's button went with the bar, and the editor has focus again, so
      the person's Cmd-S reaches it. */

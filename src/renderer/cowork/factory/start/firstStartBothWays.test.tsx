@@ -203,7 +203,7 @@ const shownPicks = (kind: WorkKind | null) => [shownCard(kind).getByRole('combob
   .map(pill => pill.textContent);
 const shownRepositories = (kind: WorkKind | null) => within(shownCard(kind).getByRole('list', { name: 'Repositories for this work item' }))
   .getAllByRole('listitem').map(chip => chip.textContent);
-const AGENT = { start_work: 'Plan', pr_review: 'PR review', review: 'Review' } as const;
+const AGENT = { start_work: 'Scope', pr_review: 'PR review', review: 'Review' } as const;
 
 async function createInBox(draft: object) {
   sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
@@ -352,7 +352,7 @@ describe('a work item’s first agent', () => {
     await waitFor(() => expect(launches()).toHaveLength(1));
     await answeredFrame();
     await settle();
-    expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
     expect(started()).toEqual({ answers: 1, launches: 1 });
     expect(answers[0].body).toMatchObject({ opened_seq: state.as_of_seq - 1 });
   });
@@ -389,16 +389,16 @@ describe('a work item’s first agent', () => {
     fireEvent.click(cardStart('small_fix'));
     await settle();
     fireEvent.click(screen.getByRole('button', { name: 'Open the list' }));
-    expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
     await openItem();
     /* The page came back while the Create runs. Once the card has its picks
        and its checks, its Start is off for that run alone. */
-    const card = within(screen.getByRole('region', { name: 'Plan' }));
+    const card = within(screen.getByRole('region', { name: 'Scope' }));
     expect(await card.findByRole('combobox', { name: 'Model' })).toBeVisible();
     await settle();
     expect(cardStart('small_fix')).toBeDisabled();
     fireEvent.click(cardStart('small_fix'));
-    fireEvent.keyDown(screen.getByRole('region', { name: 'Plan' }), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(screen.getByRole('region', { name: 'Scope' }), { key: 'Enter', metaKey: true });
     await settle();
     expect(started()).toEqual({ answers: 0, launches: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Open the list' }));

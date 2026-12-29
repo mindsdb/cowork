@@ -42,7 +42,7 @@ function reply(fields: Partial<Answer> = {}) {
 }
 const findings: Partial<Answer> = {
   needs_confirm: true, confirmation_token: 'checked-1',
-  open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Plan waits for approval' }],
+  open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Scope waits for approval' }],
   running_agents: [
     { work_item_id: ids[0], session_id: 'build-12', name: 'Build', harness: 'claude_code', launch_seq: 32, stop_capability: 'graceful', doing: 'working' },
     { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'graceful', doing: 'working' },
@@ -121,7 +121,7 @@ it('cancels the whole selection at the file warning before any Stop, and rereads
   reply(findings);
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
-  expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Scope waits for approval');
   expect(screen.getByRole('radio', { name: /Stop Build/ })).toBeChecked();
   expect(screen.getByRole('radio', { name: /Stop Answer/ })).toBeChecked();
   fireEvent.click(within(screen.getByRole('radiogroup', { name: /Answer/ })).getByRole('radio', { name: /Keep it running/ }));
@@ -198,12 +198,12 @@ it("lists an agent that waits on the user once, as needing the user, with its ow
 
 it("counts an ask of no listed agent on its own, beside an agent that works", async () => {
   reply({ needs_confirm: true, confirmation_token: 'checked-1', running_agents: [findings.running_agents![0]],
-    open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: 'plan-1', summary: 'Plan waits for approval' }] });
+    open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: 'plan-1', summary: 'Scope waits for approval' }] });
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('2 things are still open')).toBeVisible();
-  expect(within(dialog).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Plan waits for approval', 'Build is still running.']);
+  expect(within(dialog).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Scope waits for approval', 'Build is still running.']);
 });
 
 it.each([
@@ -230,7 +230,7 @@ it('reads an agent from a sidecar that names no reason as working, and refuses a
 
 it('reads what a Linear ask writes from the check, and refuses a write it does not know', async () => {
   const linear = { work_item_id: ids[0], ask_id: 'ticket-12', session_id: null, summary: 'Create the Linear ticket', linear_kind: 'ticket' } as const;
-  const other = { work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Plan waits for approval' };
+  const other = { work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Scope waits for approval' };
   const body = await response({ open_asks: [linear, other] }).json() as Record<string, unknown>;
   expect(parseWorkItemCloseCheck(body).open_asks).toEqual([linear, other]);
   expect(() => parseWorkItemCloseCheck({ ...body, open_asks: [{ ...linear, linear_kind: 'comment' }] })).toThrow(MalformedBody);
@@ -480,11 +480,11 @@ it.each([
 it('reads null question texts as none, so the ask keeps its summary', async () => {
   const check = await response(findings).json() as CloseCheck;
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
-    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Plan waits for approval', question_texts: null }],
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Scope waits for approval', question_texts: null }],
   }));
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
-  expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Scope waits for approval');
 });
 
 it.each([null, 33])('does not dispatch a Stop to an unverified launch %s', async launch_seq => {
@@ -855,16 +855,16 @@ it('lets the user close on an offline answer, and warns on Delete that the commi
   expect(sent()[1]).toEqual({ operation_id: sent()[0].operation_id, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
 });
 
-it('offers a normal Close with Plan and Build retained and replays the same hand-off after a lost reply', async () => {
+it('offers a normal Close with Scope and Build retained and replays the same hand-off after a lost reply', async () => {
   const build = findings.running_agents![0];
-  const plan = { ...build, session_id: 'plan-12', name: 'Plan', launch_seq: 20 };
+  const plan = { ...build, session_id: 'plan-12', name: 'Scope', launch_seq: 20 };
   const running_agents = [plan, build];
   reply({ needs_confirm: true, confirmation_token: 'checked', running_agents, results: [items[0]] });
   vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Connection lost'));
   const first = mount();
   fireEvent.click(screen.getByRole('button', { name: 'Finish hand-off' }));
   const dialog = within(await screen.findByRole('dialog'));
-  expect(dialog.getByRole('radio', { name: /Stop Plan/ })).toBeChecked();
+  expect(dialog.getByRole('radio', { name: /Stop Scope/ })).toBeChecked();
   expect(dialog.getByRole('radio', { name: /Stop Build/ })).toBeChecked();
   expect(dialog.getAllByRole('radio', { name: /Keep it running/ })).toHaveLength(2);
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
@@ -892,7 +892,7 @@ it('keeps the warning for other open asks at the hand-off and keeps Cancel free 
   mount();
   fireEvent.click(screen.getByRole('button', { name: 'Finish hand-off' }));
   const dialog = within(await screen.findByRole('dialog'));
-  expect(dialog.getByText('Plan waits for approval')).toBeVisible();
+  expect(dialog.getByText('Scope waits for approval')).toBeVisible();
   expect(dialog.getByRole('button', { name: 'Close anyway' })).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
   expect(authFetch).toHaveBeenCalledTimes(1);

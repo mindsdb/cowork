@@ -286,7 +286,7 @@ describe("a hand-off's question", () => {
      folds the summary under the Start box without the line the question
      says, as a sign-off's card draws it under the question. */
   it.each([
-    ['Plan proposes Build', 'start_work', 'build'],
+    ['Scope proposes Build', 'start_work', 'build'],
     ['Build proposes Review', 'build', 'review'],
   ] as const)("asks a longer summary's one line alone when %s, and folds the text under that line", (_who, from, to) => {
     const offer: Partial<FactoryAsk> = { kind: 'next_agent', handoff: { kind: 'next', flow_agent: from, report_written: true } };
@@ -350,7 +350,7 @@ describe("a hand-off's question", () => {
 /* An agent reports its skill's own stop with a summary, which may be a whole
    design. The user approves from that text, so it reads as a sign-off's does. */
 describe("a declared stop's question", () => {
-  const stop = (summary: string): FactoryAsk => ask('stop-1', { kind: 'skill_stop', skill_step_id: 'ux', agent_name: 'Plan', source: 'sidecar', summary });
+  const stop = (summary: string): FactoryAsk => ask('stop-1', { kind: 'skill_stop', skill_step_id: 'ux', agent_name: 'Scope', source: 'sidecar', summary });
   const words = (node: ReactNode) => render(<p>{node}</p>).container.textContent;
   const UNDER = '\n- Keep the **old** reader\n- Add a second reader\n\nIt ships behind a flag.';
 

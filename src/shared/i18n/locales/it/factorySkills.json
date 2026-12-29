@@ -29,7 +29,7 @@
     "skill_step_invalid": "{name} contiene una dichiarazione dei passi che Factory non riesce a leggere, quindi {agent} lavorerebbe senza i passi e i punti di arresto della competenza.",
     "skill_stop_reserved": "Factory riserva l’ID {parent} a un proprio passo, quindi {agent} omette il punto di arresto che {name} dichiara con quell’ID.",
     "skill_step_reserved": "{name} dichiara un passo con l’ID {parent}, che Factory riserva ai propri passi, quindi {agent} ignora il passo dichiarato.",
-    "skill_steps_unused": "{name} dichiara passi che {agent} non usa. Solo la competenza eseguita da Pianificazione, Implementazione o Revisione può aggiungere passi.",
+    "skill_steps_unused": "{name} dichiara passi che {agent} non usa. Solo la competenza eseguita da Ambito, Implementazione o Revisione può aggiungere passi.",
     "skill_disabled": "{parent}: {name} è disattivata in questo progetto.",
     "skill_depth": "{parent}: {name} dista più di quattro passaggi e non verrà caricata.",
     "skill_entry_budget": "La voce di catalogo di {name} supera i 1.536 caratteri. L’ambiente può abbreviare la descrizione.",

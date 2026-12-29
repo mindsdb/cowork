@@ -143,7 +143,7 @@
       "invalidName": "Usa fino a 64 lettere minuscole e cifre. Separa le parole con un solo trattino.",
       "invalidAgents": "Controlla i nomi delle competenze assegnate agli agenti.",
       "steps": "Passi",
-      "stepsHelp": "Solo la competenza eseguita da Pianificazione, Implementazione o Revisione usa i passi. Separa i passi con virgole. Aggiungi (stop) per attendere una risposta.",
+      "stepsHelp": "Solo la competenza eseguita da Ambito, Implementazione o Revisione usa i passi. Separa i passi con virgole. Aggiungi (stop) per attendere una risposta.",
       "stepsEmpty": "Se questo campo è vuoto, l’agente usa i passi di Factory e scarta quelli ereditati.",
       "inheritSteps": "Usa i passi ereditati",
       "invalidSteps": "Inserisci ogni passo come id: Etichetta oppure usa l’ID di un passo di lavoro integrato per indicarne la posizione.",

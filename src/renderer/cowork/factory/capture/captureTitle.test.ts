@@ -17,8 +17,8 @@ describe('parseCaptureTitle', () => {
   it('reads "tomorrow" in any case as a whole word, with punctuation after it, and nowhere inside a word', () => {
     expect(parseCaptureTitle('TOMORROW: run the login test 50 times', { projects, today }))
       .toMatchObject({ title: 'run the login test 50 times', due: '2026-12-15' });
-    expect(parseCaptureTitle("Plan tomorrow's review and the tomorrowland deck", { projects, today }))
-      .toMatchObject({ title: "Plan tomorrow's review and the tomorrowland deck", due: null });
+    expect(parseCaptureTitle("Scope tomorrow's review and the tomorrowland deck", { projects, today }))
+      .toMatchObject({ title: "Scope tomorrow's review and the tomorrowland deck", due: null });
   });
 
   it.each([

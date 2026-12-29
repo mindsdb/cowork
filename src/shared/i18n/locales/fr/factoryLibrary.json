@@ -137,7 +137,7 @@
     "images": "Image"
   },
   "writers": {
-    "start_work": "Planification",
+    "start_work": "Cadrage",
     "build": "Réalisation",
     "review": "Révision",
     "debug": "Débogage",

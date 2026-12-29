@@ -15,7 +15,7 @@ test('a new version keeps the block the reader was at in place and names who sav
   await expect(page.locator('body[data-ready="1"]')).toBeAttached();
   const { before, after } = await page.evaluate(() => (window as unknown as { placement: { before: number; after: number } }).placement);
   expect(Math.abs(after - before), `Finding 9 moved from ${before}px to ${after}px`).toBeLessThanOrEqual(1);
-  await expect(page.getByRole('status').filter({ hasText: 'Plan saved version 4' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Scope saved version 4' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Finding 9', exact: true })).toBeInViewport();
 });
 
@@ -343,7 +343,7 @@ async function expectBoardRow(row: Locator) {
 
 test('Sent resolves an answered send, and a returned send\'s reason shows again after a reload', async ({ page }) => {
   await page.goto('/?tray=sends&theme=dark');
-  const lost = 'Plan may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of '
+  const lost = 'Scope may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of '
     + 'the send. Check its tab first, if it’s open, and send your notes again only if the message isn’t there.';
   const tray = await openTray(page);
   await expect(tray.getByText(lost)).toBeVisible();
@@ -368,7 +368,7 @@ test('Sent resolves an answered send, and a returned send\'s reason shows again 
   await expect(answered).toContainText('Answered');
   /* The returned send's row names its return, with no Resolve, and Sent counts it. */
   const returned = tray.locator('[data-send-id="send-returned"]');
-  await expect(returned).toContainText('Plan may not have read Cowork’s message: its session ended or restarted first, '
+  await expect(returned).toContainText('Scope may not have read Cowork’s message: its session ended or restarted first, '
     + 'or Cowork lost track of the send. Your notes are back in the tray.');
   await expect(returned.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
   await answered.getByRole('button', { name: 'Resolve' }).click();
@@ -490,7 +490,7 @@ async function fitsTheTray(element: Locator, words: string, what: string) {
   expect(narrow, `${what}, ${share}% wide`).toBeLessThanOrEqual(MAX_REASON_LINES);
 }
 
-const named = (text: string) => text.replaceAll('{agent}', 'Plan');
+const named = (text: string) => text.replaceAll('{agent}', 'Scope');
 const footerWords = (tray: Locator) => tray.locator('.library-tray-footer [role="status"] span');
 
 for (const locale of SUPPORTED_LOCALES) {
@@ -830,7 +830,7 @@ test('a margin comment opens from Comments and notes, follows edits and reattach
   await page.getByRole('button', { name: 'Add comment' }).click();
   const card = reader.locator('article[data-send-thread="comment"]');
   await expect(card).toContainText(text);
-  await expect(card.getByRole('combobox', { name: 'To' })).toContainText('Plan');
+  await expect(card.getByRole('combobox', { name: 'To' })).toContainText('Scope');
   await card.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(reader.getByRole('button', { name: 'Resolved (1)' })).toHaveAttribute('aria-expanded', 'false');
   await openTray(page);
@@ -895,7 +895,7 @@ test('the writer thread follows the first sent passage across edits and resolves
   const saveNext = () => page.evaluate(() => (window as unknown as { saveVersion(): void }).saveVersion());
   await saveNext();
   await expect.poll(marked).toEqual([{ quote: 'adds about 24 ms', line: '17' }, { quote: 'adds about 36 ms', line: '21' }]);
-  await thread.getByRole('button', { name: 'Plan saved version 3' }).click();
+  await thread.getByRole('button', { name: 'Scope saved version 3' }).click();
   const history = page.getByRole('dialog', { name: pageTitle });
   await expect(history).toContainText('Version 3');
   /* The old version's text centers in its dialog. Only a Library page puts

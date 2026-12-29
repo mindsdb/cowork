@@ -505,7 +505,7 @@ describe('readClaudePermissionKeys', () => {
       ['not_json', '{"permissions": ', 'a cut-off file'],
       ['bad_shape', '[]', 'a list'],
       ['bad_shape', json({ permissions: ['Read'] }), 'permissions as a list'],
-      ['bad_shape', json({ permissions: { defaultMode: 'Plan' } }), 'a defaultMode Claude Code’s schema rejects'],
+      ['bad_shape', json({ permissions: { defaultMode: 'Scope' } }), 'a defaultMode Claude Code’s schema rejects'],
       ['bad_shape', json({ permissions: { defaultMode: 5 } }), 'a defaultMode that is not text'],
     ];
 

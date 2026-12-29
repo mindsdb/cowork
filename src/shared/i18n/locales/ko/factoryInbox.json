@@ -255,7 +255,7 @@
     "capturedFrom": "가져온 곳"
   },
   "agents": {
-    "start_work": "기획",
+    "start_work": "범위 정의",
     "build": "구현",
     "review": "검토",
     "debug": "디버그",
@@ -301,7 +301,7 @@
     "general": "일반"
   },
   "kind": {
-    "pickedByStartWork": "{kind}(‘기획’이 선택)",
+    "pickedByStartWork": "{kind}(‘범위 정의’가 선택)",
     "change": "변경",
     "named": "유형: {kind}",
     "fixed": "작업 유형을 더 이상 변경할 수 없습니다."
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "마지막 수정: {author}, {date}",
-      "plan": "계획",
+      "plan": "범위 정의",
       "decisions": "결정 사항",
       "log": "변경 기록",
       "stage": "{stage} 조사 결과",
@@ -642,7 +642,7 @@
         "addToProject": "저장소 추가…"
       },
       "does": {
-        "start_work": "‘기획’이 작업 항목을 읽고 최종 승인을 받을 계획 초안을 작성합니다.",
+        "start_work": "‘범위 정의’가 작업 항목을 읽고 최종 승인을 받을 티켓 초안을 작성합니다.",
         "pr_review": "‘PR 검토’가 풀 리퀘스트를 읽고 최종 승인을 받을 검토 초안을 작성합니다.",
         "review": "‘검토’가 내 풀 리퀘스트를 읽고 최종 승인을 받을 수정 계획 초안을 작성합니다."
       }

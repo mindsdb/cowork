@@ -58,7 +58,7 @@ const CODEX_SKIPS_ASKS: CodexPermissionReading = { harness: 'codex_tab', approva
 
 function signOff(then: Partial<SignOffThen> = {}, project = 'p1'): FactoryAsk {
   return ask('sign-off', {
-    kind: 'sign_off', grant: null, session_id: 'plan-1', agent_name: 'Plan', project_id: project, work_item_id: ITEM, opened_seq: 16,
+    kind: 'sign_off', grant: null, session_id: 'plan-1', agent_name: 'Scope', project_id: project, work_item_id: ITEM, opened_seq: 16,
     summary: 'Return no cookie when the header is empty.', agent_folder: FOLDER,
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, then: {
       next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: NEXT_PICK,

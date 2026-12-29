@@ -137,7 +137,7 @@
     "images": "图片"
   },
   "writers": {
-    "start_work": "规划",
+    "start_work": "范围界定",
     "build": "构建",
     "review": "审查",
     "debug": "调试",

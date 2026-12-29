@@ -29,7 +29,7 @@
     "skill_step_invalid": "{name} contient une déclaration d’étapes que Factory ne peut pas lire : {agent} s’exécuterait donc sans les étapes ni les points d’arrêt de la compétence.",
     "skill_stop_reserved": "Factory réserve l’identifiant {parent} à l’une de ses propres étapes : {agent} omet donc le point d’arrêt que {name} déclare sous cet identifiant.",
     "skill_step_reserved": "{name} déclare une étape avec l’identifiant {parent}, que Factory réserve à ses propres étapes : {agent} ignore donc l’étape déclarée.",
-    "skill_steps_unused": "{name} déclare des étapes que {agent} n’utilise pas. Seule la compétence qu’exécute « Planification », « Réalisation » ou « Révision » peut ajouter des étapes.",
+    "skill_steps_unused": "{name} déclare des étapes que {agent} n’utilise pas. Seule la compétence qu’exécute « Cadrage », « Réalisation » ou « Révision » peut ajouter des étapes.",
     "skill_disabled": "{parent} : {name} est désactivée dans ce projet.",
     "skill_depth": "{parent} : {name} se trouve à plus de quatre niveaux et ne sera pas chargée.",
     "skill_entry_budget": "L’entrée de catalogue de {name} dépasse 1 536 caractères. L’environnement peut raccourcir sa description.",

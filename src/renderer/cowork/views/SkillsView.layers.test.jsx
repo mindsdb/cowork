@@ -164,7 +164,7 @@ describe('Editing Factory skill references in the Skills library', () => {
     const ui = await editFeature(userEvent.setup());
     const build = await ui.findByRole('textbox', { name: 'Build' });
     expect(build).toHaveValue('kickoff-ticket');
-    expect(ui.getByRole('textbox', { name: 'Plan' })).toHaveValue('start-work');
+    expect(ui.getByRole('textbox', { name: 'Scope' })).toHaveValue('start-work');
     const save = ui.getByRole('button', { name: 'Save' });
     fireEvent.change(build, { target: { value: '../bad' } });
     expect(build).toHaveAttribute('aria-invalid', 'true');
@@ -305,7 +305,7 @@ describe('Editing Factory skill references in the Skills library', () => {
   it.each(['start-work', 'kickoff-ticket', 'review-own-pr', 'build-lite'])('offers Steps on %s, and says which skills use them', async label => {
     const ui = await editOwn(userEvent.setup(), label);
     expect(ui.getByRole('textbox', { name: 'Steps' })).toHaveAccessibleDescription(
-      'Only the skill that Plan, Build or Review runs uses steps. Separate steps with commas. Add (stop) to wait for an answer.');
+      'Only the skill that Scope, Build or Review runs uses steps. Separate steps with commas. Add (stop) to wait for an answer.');
   });
 
   it('shows a stored declaration on a skill whose steps no agent reads, so the user can clear it', async () => {

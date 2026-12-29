@@ -333,7 +333,7 @@ describe('the Agents list', () => {
     /* The default view lists no ended agent. */
     expect(row('e1')).toBeNull();
     await userEvent.click(pill(/^Ended\s*1$/));
-    expect(within(group(NOTES)).getByText('Plan')).toBeVisible();
+    expect(within(group(NOTES)).getByText('Scope')).toBeVisible();
     /* An ended agent asks nothing: its row says only what Cowork can't see. */
     expect(row('e1')).toHaveTextContent('chat view unavailable');
     expect(row('e1')).not.toHaveTextContent('Asks show in its terminal');
@@ -816,10 +816,10 @@ describe("the Agents list's work item bars", () => {
     const end = bar.querySelector<HTMLElement>('.factory-group-bar__end')!;
     expect(end.nextElementSibling).toBe(bar.lastElementChild);
     expect(within(bar.lastElementChild as HTMLElement).getByRole('button', { name: 'Start an agent on Fix the flaky login test' })).toBeVisible();
-    expect(within(end).getByRole('img', { name: 'Plan done, Build needs you, Review next' })).toBeVisible();
+    expect(within(end).getByRole('img', { name: 'Scope done, Build needs you, Review next' })).toBeVisible();
     expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'needs_you', 'not_started']);
     expect(end).toHaveTextContent(/^Build · Build plan$/);
-    expect(within(notes).getByRole('img', { name: 'Plan done, Build stopped, Review next' })).toBeVisible();
+    expect(within(notes).getByRole('img', { name: 'Scope done, Build stopped, Review next' })).toBeVisible();
 
     /* The caret alone folds a linked bar. */
     await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));
@@ -1236,7 +1236,7 @@ describe("the Agents list's saved view", () => {
     view.rerender(<Window revealAgent={{ id: 'e1' }} />);
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
-    expect(within(group(NOTES)).getByText('Plan')).toBeVisible();
+    expect(within(group(NOTES)).getByText('Scope')).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex · MindsHub' })).toBeVisible();
     expect(row('w1')).toBeNull();
@@ -1653,13 +1653,13 @@ describe("the Agents list's row menu", () => {
 
     /* All shows the stopped agent beside the ended one. */
     await userEvent.click(pill(/^All\s*8$/));
-    await userEvent.click(within(row('e1')).getByRole('button', { name: 'More for Plan' }));
+    await userEvent.click(within(row('e1')).getByRole('button', { name: 'More for Scope' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete records…' }));
-    await screen.findByRole('dialog', { name: 'Delete Plan’s records?' });
+    await screen.findByRole('dialog', { name: 'Delete Scope’s records?' });
 
     await act(async () => { answer(); });
     expect(await within(row('s1')).findByText('Records deleted · its findings and PRs stay')).toBeVisible();
-    expect(screen.getByRole('dialog', { name: 'Delete Plan’s records?' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Delete Scope’s records?' })).toBeVisible();
     expect(deletedRecords).toEqual(['s1']);
     expect(row('e1')).not.toHaveTextContent('Records deleted');
   });
@@ -1862,12 +1862,12 @@ describe("the Agents list's row menu", () => {
     });
     render(<Window />);
     await screen.findByRole('list', { name: /^Document the Library tray, / });
-    expect(row('sw')).toHaveTextContent('Plan');
+    expect(row('sw')).toHaveTextContent('Scope');
     expect(row('sw')).not.toHaveTextContent('start-work-12b');
-    await userEvent.click(within(row('sw')).getByRole('button', { name: 'More for Plan' }));
+    await userEvent.click(within(row('sw')).getByRole('button', { name: 'More for Scope' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'End agent' }));
-    const dialog = await screen.findByRole('dialog', { name: 'End Plan?' });
-    expect(within(dialog).getByText(/start a new Plan from its page/)).toBeVisible();
+    const dialog = await screen.findByRole('dialog', { name: 'End Scope?' });
+    expect(within(dialog).getByText(/start a new Scope from its page/)).toBeVisible();
     expect(await within(dialog).findByText('start-work-12b is mid-turn.')).toBeVisible();
   });
 });
@@ -2044,7 +2044,7 @@ describe('the "+" on a work item\'s bar', () => {
     expect(start).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it("says the next step waits for the Linear ticket while Plan's Sign off left it due", async () => {
+  it("says the next step waits for the Linear ticket while Scope's Sign off left it due", async () => {
     state.work_items[0] = { ...state.work_items[0], flow_step: 'start_work', takes_linear_ticket: true,
       start_sign_off: { session_id: 'n1', linear_ticket_due: true } };
     state.sessions = state.sessions.map(session => (session.session_id === 'n1'
@@ -2170,7 +2170,7 @@ describe("All's ended rows", () => {
     await loaded();
     expect(row('e1')).toBeNull();
     await userEvent.click(pill(/^All\s*8$/));
-    const name = () => within(row('e1')).getByRole('button', { name: /^Plan · Done · 1 h/ });
+    const name = () => within(row('e1')).getByRole('button', { name: /^Scope · Done · 1 h/ });
     const looks = () => [stateOf('e1').outerHTML, name().className, row('e1').className];
     const inAll = looks();
     expect(row('e1').querySelector('.factory-row__chips')).toBeNull();

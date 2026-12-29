@@ -106,7 +106,7 @@ function StartBoxRefusals() {
   const { t } = useTranslation('factory');
   const noop = () => {};
   return <>
-    <RefusalCard role="note" title={t('startBox.cloneTitle')} body={t('startBox.cloneBody', { agent: 'Plan' })}
+    <RefusalCard role="note" title={t('startBox.cloneTitle')} body={t('startBox.cloneBody', { agent: 'Scope' })}
       action={{ label: t('branch.noRepository.settings'), onClick: noop }} />
     <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />
     <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
@@ -192,7 +192,7 @@ const LATER_TURNS: readonly (readonly [prompt: string, tool: string, input: Reco
   ['Check how the ledger rounds, and say whether it matches', 'Read', { file_path: 'src/ledger/round.ts' },
     'The ledger rounds half to even, once, at the posting.'],
   ['Plan the fix: one rounding at the invoice total, half to even, and keep the export in step.', 'Read', { file_path: 'src/billing/invoice.ts' },
-    'Plan: keep raw line totals, round once in `invoiceTotal()`, and make the export read the raw values.'],
+    'Scope: keep raw line totals, round once in `invoiceTotal()`, and make the export read the raw values.'],
   ['Which currencies in our list have no minor unit?', 'Grep', { pattern: 'minorUnits: 0', path: 'src/money' },
     'JPY and KRW.'],
   ['Add a test for a ten-line invoice in JPY', 'Edit', { file_path: 'test/billing/invoice.test.ts' },
@@ -214,7 +214,7 @@ const LATER_TURNS: readonly (readonly [prompt: string, tool: string, input: Reco
 ];
 /* The go's start line: the sidecar's words on its first line, and the note the
    user typed on the card after it, as the hook adapters mark them. */
-const START_HEAD = 'Plan on work item 3f2a1c2e (feature). Read it with work_item_get for 3f2a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f, '
+const START_HEAD = 'Scope on work item 3f2a1c2e (feature). Read it with work_item_get for 3f2a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f, '
   + 'and load your Factory skills plan and feature and follow them.';
 const START_NOTE = 'Find where totals round, and say what "done" means.';
 const START_LINE = `${START_HEAD}\n${START_NOTE}`;
@@ -561,7 +561,7 @@ const answerNothing = async () => {};
 /* Build's effort: Xhigh in D-NextMore-Line-eng5314-r2's state (&before=layers), else High. */
 const buildEffort = handoffBefore === 'layers' ? 'xhigh' : 'high';
 const handoffAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('handoff-12', {
-  kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Plan', work_item_id: ITEM.id,
+  kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Scope', work_item_id: ITEM.id,
   summary: '# Add retry to the sync job\n\nRetry the fetch, and make the write safe to repeat.', opened_at: opened(4), opened_seq: 10, storeEpoch: 1,
   /* The folder Build starts in, whose settings &before reads. */
   ...(handoffBefore && { agent_folder: { path: '/Users/alex/.cowork-factory/worktrees/fix-flaky-login-test', base_ref: 'main' } }),
@@ -631,7 +631,7 @@ function PlanCards() {
 /* WI-A5-HandOff: Plan's hand-off row on the work item page, at the board's
    1,120 px page beside its 320 px side bar, with Build's picks panel open
    under the joined control. The frame opens the pill once it renders. */
-const HANDOFF_PICKS_FRAME = '21 · Plan’s hand-off with Build’s picks open';
+const HANDOFF_PICKS_FRAME = '21 · Scope’s hand-off with Build’s picks open';
 function HandOffPicksOpen() {
   return <main data-shot="handoff-picks" style={{ padding: 30, minHeight: 560 }}>
     <InboxSnapshotProvider value={handoffSnapshot}>
@@ -756,7 +756,7 @@ const SIGN_OFF_EVENTS = [
 const signOffPage = signOffCase ? snapshot({
   work_items: [SYNC_JOB],
   sessions: [
-    agent('plan', SYNC_JOB.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: today(9, 14) }),
+    agent('plan', SYNC_JOB.id, { name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: today(9, 14) }),
     agent('build', SYNC_JOB.id, { group: 'ended', state: 'done', launched_at: today(9, 52) }),
     agent(fixtureAgent.sessionId, SYNC_JOB.id, { name: fixtureAgent.name, flow_agent: 'review', launched_at: today(15, 31),
       ...(signOffCase === 'waiting'
@@ -801,18 +801,18 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : handoffPicks 
   </FactoryProjectSettingsProvider>
 ) : params.get('case') === 'setup' ? (
   <main style={{ padding: 24, maxWidth: 560 }} data-shot="setup-failure">
-    <LaunchRefusalNote agent="Plan" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
+    <LaunchRefusalNote agent="Scope" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
       onRetry={() => {}} onStartAnyway={() => {}} />
   </main>
 ) : params.get('case') === 'checks' ? (
   <main style={{ padding: 32, maxWidth: 640, display: 'grid', gap: 24 }}>
     <section data-shot="launch-checks">
-      <LaunchChecks checks={CHECKS} agent="Plan" heading onRetry={() => {}} />
+      <LaunchChecks checks={CHECKS} agent="Scope" heading onRetry={() => {}} />
     </section>
     <section data-shot="launch-refusals" style={{ display: 'grid', gap: 8 }}>
-      <LaunchRefusalNote refusal={{ code: 'go_refused', go: 'go_used' }} agent="Plan" harness="claude_code" />
-      <LaunchRefusalNote refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} agent="Plan" harness="claude_code" onRetry={() => {}} />
-      <LaunchRefusalNote refusal={{ code: 'go_unanswered' }} agent="Plan" harness="claude_code" onRetry={() => {}} />
+      <LaunchRefusalNote refusal={{ code: 'go_refused', go: 'go_used' }} agent="Scope" harness="claude_code" />
+      <LaunchRefusalNote refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} agent="Scope" harness="claude_code" onRetry={() => {}} />
+      <LaunchRefusalNote refusal={{ code: 'go_unanswered' }} agent="Scope" harness="claude_code" onRetry={() => {}} />
     </section>
     <section data-shot="start-box-refusals" style={{ display: 'grid', gap: 8 }}>
       <StartBoxRefusals />

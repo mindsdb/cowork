@@ -18,7 +18,7 @@ const states = (state: InboxSnapshot) => progress(state).segments.map(segment =>
 const agents = (state: InboxSnapshot) => progress(state).segments.map(segment => segment.agent);
 
 describe('the bar', () => {
-  it('shows a day-one work item on Plan with the first of three segments working', () => {
+  it('shows a day-one work item on Scope with the first of three segments working', () => {
     const day1 = snapshot({
       work_items: [workItem(12, { flow_step: 'start_work', agent_step: null, session_ids: ['s1'] })],
       sessions: [agent('s1', workItemUuid(12), { name: 'Start work', flow_agent: 'start_work' })],
@@ -28,7 +28,7 @@ describe('the bar', () => {
     expect(progress(day1)).toMatchObject({ agent: 'start_work', step: null, parts: null });
   });
 
-  it("reads Plan done and Build waiting on the user while Build's plan waits", () => {
+  it("reads Scope done and Build waiting on the user while Build's plan waits", () => {
     const plan = snapshot({
       work_items: [workItem(12, { flow_step: 'build', agent_step: 'plan', session_ids: ['s1', 'b1'] })],
       sessions: [
@@ -107,7 +107,7 @@ describe('the bar', () => {
     expect(states(rerun)).toEqual(['done', 'stopped', 'not_started']);
   });
 
-  it('draws Plan alone for a work item started with no kind, in its current state', () => {
+  it('draws Scope alone for a work item started with no kind, in its current state', () => {
     const noKind = snapshot({
       work_items: [
         workItem(1, { work_kind: null, flow_step: 'start_work', agent_step: null, session_ids: ['s1'] }),
@@ -139,7 +139,7 @@ describe('the bar', () => {
 });
 
 describe('the label', () => {
-  it("names a draft's first agent from its kind, though the sidecar creates every draft on Plan", () => {
+  it("names a draft's first agent from its kind, though the sidecar creates every draft on Scope", () => {
     const drafts = snapshot({
       work_items: [
         workItem(1, { state: 'draft', work_kind: 'pr_review', flow_step: 'start_work', agent_step: null }),

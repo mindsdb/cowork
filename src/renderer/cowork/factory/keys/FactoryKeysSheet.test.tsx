@@ -38,7 +38,7 @@ describe('Factory Keys', () => {
     /* ⌘N opens New work item, so its row names the page, not the Plan agent. */
     const anywhere = within(sheet.getByRole('region', { name: 'Anywhere in Factory' }));
     expect(anywhere.getByText('New work item').nextElementSibling).toHaveTextContent('⌘N');
-    expect(anywhere.queryByText('Plan')).toBeNull();
+    expect(anywhere.queryByText('Scope')).toBeNull();
     const reader = within(sheet.getByRole('region', { name: 'On a Library page' }));
     expect(reader.getByText('Show or hide Details').nextElementSibling).toHaveTextContent(']');
     expect(reader.getByText('Send the tray’s notes').nextElementSibling).toHaveTextContent('⌘↵');

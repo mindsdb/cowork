@@ -1197,7 +1197,7 @@ describe('the hand-off from the click through the sender', () => {
   /* Done-when 1: one click on Start build signs Plan off, and Build starts
      on the pill's picks, in Manual and in Auto. */
   it.each([['Manual', undefined], ['Auto', { decision: 'start' } as const]])(
-    "signs Plan off and starts Build on the pill's picks from one click on Start build, in %s", async (_mode, auto) => {
+    "signs Scope off and starts Build on the pill's picks from one click on Start build, in %s", async (_mode, auto) => {
       const start = vi.fn<AnswerPath>(async () => undefined);
       const after = vi.fn((body: unknown) => (body && typeof body === 'object' && 'decision' in body && body.decision === 'sign_off' ? [opened(auto)] : []));
       render(<Window first={planSignOff} after={after} start={start} />);

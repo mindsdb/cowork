@@ -255,7 +255,7 @@
     "capturedFrom": "Capturado de"
   },
   "agents": {
-    "start_work": "Planificación",
+    "start_work": "Alcance",
     "build": "Implementación",
     "review": "Revisión",
     "debug": "Depuración",
@@ -301,7 +301,7 @@
     "general": "General"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, elegido por Planificación",
+    "pickedByStartWork": "{kind}, elegido por Alcance",
     "change": "Cambiar",
     "named": "Tipo: {kind}",
     "fixed": "El tipo de trabajo ya no se puede cambiar."
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "Último cambio de {author}, {date}",
-      "plan": "Plan",
+      "plan": "Alcance",
       "decisions": "Decisiones",
       "log": "Historial de cambios",
       "stage": "Hallazgos de {stage}",
@@ -642,7 +642,7 @@
         "addToProject": "Añadir repositorio…"
       },
       "does": {
-        "start_work": "Planificación lee el elemento de trabajo y redacta un plan para tu visto bueno.",
+        "start_work": "Alcance lee el elemento de trabajo y redacta el ticket para tu visto bueno.",
         "pr_review": "Revisión de PR lee la pull request y redacta una revisión para tu visto bueno.",
         "review": "Revisión lee tu pull request y redacta un plan de correcciones para tu visto bueno."
       }

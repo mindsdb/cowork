@@ -91,7 +91,7 @@ beforeEach(() => {
    (project_modes in cowork-server), so the intro says so. */
 it('says a kind’s row sets the mode a new work item starts in unless New work item kept a Mode pick for the project', async () => {
   await renderPane();
-  expect(screen.getByText('Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work '
+  expect(screen.getByText('Each kind is a skill. Its row sets Scope’s picks, with the same menus as New work item, and the mode a new work '
     + 'item starts in, unless New work item kept a Mode pick for the project.')).toBeVisible();
 });
 

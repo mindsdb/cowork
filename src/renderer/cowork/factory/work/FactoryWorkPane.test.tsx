@@ -214,7 +214,7 @@ describe('Settings › Factory › Work › How work runs', () => {
     expect(mode('Auto')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Manual needs you at every ask. Auto starts each next agent on its suggested picks, approves the plans of '
       + 'Build, Debug and Review and signs off their work, and answers a question with the option its agent suggests. It needs you for '
-      + 'Plan’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto starts and answers only on '
+      + 'Scope’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto starts and answers only on '
       + 'MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks. On any sign-in, each '
       + 'Claude Code agent of an Auto work item starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push '
       + 'still need you.')).toBeInTheDocument();

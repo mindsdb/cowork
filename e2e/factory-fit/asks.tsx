@@ -50,7 +50,7 @@ export function RepeatedCard() {
 
 /* An open plan whose approval came from outside the window. */
 const refused = open('refused', 1, {
-  kind: 'plan_review', agent_name: 'Plan', summary: 'Implementation plan', grant: null, refused_at: '2026-12-04T11:02:00Z',
+  kind: 'plan_review', agent_name: 'Scope', summary: 'Implementation plan', grant: null, refused_at: '2026-12-04T11:02:00Z',
 });
 
 export function RefusedRow() {

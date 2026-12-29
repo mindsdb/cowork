@@ -95,8 +95,8 @@ const create = () => screen.getByRole('button', { name: /^Create$/ });
    with none, which it also shows. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
 /* The tooltip on the kind menu's Plan decides row, whose line reads only noKindShort. */
-const noKindShort = 'Plan proposes one';
-const noKindLead = 'With no kind picked, Plan proposes one as it hands off, and you can change it on the work item\u2019s page.';
+const noKindShort = 'Scope proposes one';
+const noKindLead = 'With no kind picked, Scope proposes one as it hands off, and you can change it on the work item\u2019s page.';
 /* The lead line anywhere but in the kind menu, which stays mounted while closed. */
 const leadOverBox = () => screen.queryByText(noKindLead, { ignore: '[role="listbox"] *, script, style' });
 /* Why Create is off, which Create's tooltip says and the box names as its description. */
@@ -461,7 +461,7 @@ describe('Factory Start', () => {
       pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual', shown_ticket_refs: [],
     }, expect.any(AbortSignal), 'alpha');
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: Scope decides' })).toHaveTextContent(/^Kind: Scope decides$/);
     expect(leadOverBox()).toBeNull();
     expectTurnedOff(create());
   });
@@ -720,7 +720,7 @@ describe('Factory Start', () => {
   it.each([
     ['Claude Code', harnessDefault, 'Small fix'],
     ['the engine', testsRow, 'Tests'],
-  ] as const)('shows no permission line and no warning for Plan on %s', async (_, opening, kind) => {
+  ] as const)('shows no permission line and no warning for Scope on %s', async (_, opening, kind) => {
     fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }], permission_mode: 'full_access' });
     vi.mocked(readStartPrefill).mockResolvedValue(opening);
     const { container } = render(<FactoryStartBox {...props} />);
@@ -856,9 +856,9 @@ describe('Factory Start', () => {
     render(<FactoryStartBox {...props} />);
     fireEvent.change(description(), { target: { value: 'Fix a bug' } });
     await user.click(kindPill());
-    expect(kindRow('Feature')).toHaveTextContent(/^FeaturePlan → Build → Review$/);
-    expect(kindRow('Debug')).toHaveTextContent(/^DebugPlan → Debug → Review$/);
-    expect(kindRow('General')).toHaveTextContent(/^GeneralPlan → Answer$/);
+    expect(kindRow('Feature')).toHaveTextContent(/^FeatureScope → Build → Review$/);
+    expect(kindRow('Debug')).toHaveTextContent(/^DebugScope → Debug → Review$/);
+    expect(kindRow('General')).toHaveTextContent(/^GeneralScope → Answer$/);
     expect(kindRow('PR review')).toHaveTextContent(/^PR reviewPR review$/);
     await user.click(kindRow('Feature'));
     await waitFor(() => expectTurnedOn(create()));
@@ -873,13 +873,13 @@ describe('Factory Start', () => {
     expect(kind).not.toHaveTextContent('Kind of work:');
     await user.click(kind);
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent)).toEqual([
-      'Plan decides', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
+      'Scope decides', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
     ]);
-    const build = 'Plan \u2192 Build \u2192 Review';
+    const build = 'Scope \u2192 Build \u2192 Review';
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Plan decides' + noKindShort, 'Feature' + build, 'Small fix' + build, 'Debug' + 'Plan \u2192 Debug \u2192 Review',
+      'Scope decides' + noKindShort, 'Feature' + build, 'Small fix' + build, 'Debug' + 'Scope \u2192 Debug \u2192 Review',
       'PR review' + 'PR review', 'Fix my PR' + 'Review', 'Refactor' + build, 'Tests' + build, 'Docs' + build,
-      'Dependency update' + build, 'Security' + build, 'Ops' + build, 'Architecture' + build, 'General' + 'Plan \u2192 Answer',
+      'Dependency update' + build, 'Security' + build, 'Ops' + build, 'Architecture' + build, 'General' + 'Scope \u2192 Answer',
     ]);
     await user.click(kindRow('Feature'));
     expect(kind).toHaveTextContent(/^Kind: Feature$/);
@@ -1019,7 +1019,7 @@ it.each([true, false])('creates on the Codex engine without a personal CLI (term
   fireEvent.change(description(), { target: { value: 'Trace the export' } });
   await choose('Feature');
   await user.click(screen.getByRole('button', { name: supported ? 'Agents Claude · your sign-in' : 'Agents Codex · MindsHub' }));
-  const menu = await screen.findByRole('menu', { name: 'Who runs Plan' });
+  const menu = await screen.findByRole('menu', { name: 'Who runs Scope' });
   /* Without terminal tabs the engine is the one Codex path, so its row says Codex alone. */
   const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
@@ -1043,11 +1043,11 @@ describe('A Create with no kind', () => {
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
-  it('opens on Kind: Plan decides, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
+  it('opens on Kind: Scope decides, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
     render(<FactoryStartBox {...props} />);
-    const pill = screen.getByRole('combobox', { name: 'Kind: Plan decides' });
-    expect(pill).toHaveTextContent(/^Kind: Plan decides$/);
-    expect(pill).toHaveAttribute('title', 'Kind: Plan decides');
+    const pill = screen.getByRole('combobox', { name: 'Kind: Scope decides' });
+    expect(pill).toHaveTextContent(/^Kind: Scope decides$/);
+    expect(pill).toHaveAttribute('title', 'Kind: Scope decides');
     expect(leadOverBox()).toBeNull();
     await expectPickSource('Your default picks');
     expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(alpha.id, null, expect.any(AbortSignal), undefined);
@@ -1061,7 +1061,7 @@ describe('A Create with no kind', () => {
     expect(leadOverBox()).toBeNull();
     await userEvent.click(kindPill());
     const first = within(screen.getByRole('listbox')).getAllByRole('option')[0];
-    expect(first).toHaveTextContent(new RegExp('^Plan decides' + noKindShort + '$'));
+    expect(first).toHaveTextContent(new RegExp('^Scope decides' + noKindShort + '$'));
     expect(first).toHaveAttribute('title', noKindLead);
   });
 
@@ -1079,7 +1079,7 @@ describe('A Create with no kind', () => {
       pick: { model: null, effort: null, ultracode: false }, opening: userDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual', shown_ticket_refs: [],
     }, expect.any(AbortSignal), 'alpha');
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: Scope decides' })).toHaveTextContent(/^Kind: Scope decides$/);
     expect(leadOverBox()).toBeNull();
   });
 
@@ -1287,7 +1287,7 @@ describe('A Create with no kind', () => {
     }), expect.any(AbortSignal), 'alpha');
   });
 
-  it('brings Kind: Plan decides back from a picked kind, from the menu’s first row, Plan decides', async () => {
+  it('brings Kind: Scope decides back from a picked kind, from the menu’s first row, Scope decides', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     await choose('Docs');
@@ -1298,9 +1298,9 @@ describe('A Create with no kind', () => {
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
     await user.click(pill);
     const rows = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(rows[0]).toHaveTextContent('Plan decides');
+    expect(rows[0]).toHaveTextContent('Scope decides');
     await user.click(rows[0]);
-    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: Scope decides' })).toHaveTextContent(/^Kind: Scope decides$/);
     expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
@@ -2175,7 +2175,7 @@ describe("the Start box and Factory's project", () => {
 
 describe('Create', () => {
   const KEY = 'factory.startTab.' + props.storeKey;
-  const card = (askId = receipt.proposal_ask_id) => <section aria-label="Plan" tabIndex={-1} data-factory-ask={askId} data-factory-ask-state="open">
+  const card = (askId = receipt.proposal_ask_id) => <section aria-label="Scope" tabIndex={-1} data-factory-ask={askId} data-factory-ask-state="open">
     <button type="button">Start</button>
   </section>;
 
@@ -2208,7 +2208,7 @@ describe('Create', () => {
     expect(body.nextElementSibling).toBe(foot);
     expect(foot.nextElementSibling).toBeNull();
     expect(within(body).getAllByRole('combobox').map(pick => pick.getAttribute('aria-label')))
-      .toEqual(['Project', 'Kind: Plan decides', 'Mode for this work item']);
+      .toEqual(['Project', 'Kind: Scope decides', 'Mode for this work item']);
     const parts = [within(foot).getByText('Runs on'), within(foot).getByRole('button', { name: /^Agents / }),
       within(foot).getByRole('combobox', { name: 'Model' }), within(foot).getByRole('button', { name: 'Effort' }), create()];
     parts.slice(1).forEach((part, index) => expect(follows(parts[index], part)).toBe(true));
@@ -2339,7 +2339,7 @@ describe('Create', () => {
     /* The key is still down as the page mounts. */
     fireEvent.keyDown(document.activeElement!, { key: 'Enter', metaKey: true, repeat: true });
     fireEvent.click(screen.getByRole('button', { name: 'Read the ask' }));
-    const plan = screen.getByRole('region', { name: 'Plan' });
+    const plan = screen.getByRole('region', { name: 'Scope' });
     await waitFor(() => expect(plan).toHaveFocus());
     expect(createStartWorkItem).toHaveBeenCalledOnce();
   });

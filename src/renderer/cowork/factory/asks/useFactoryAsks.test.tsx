@@ -2624,8 +2624,8 @@ describe('a Sign off whose agent goes on after it', () => {
   };
   const draftRefused = async () => json({ reason: 'page_file_not_text' }, 409);
   it.each([
-    ["a lost receipt on Plan's Sign off", startWork, lostReceipt],
-    ["a second click’s ask_closed on Plan's Sign off", startWork, askClosed],
+    ["a lost receipt on Scope's Sign off", startWork, lostReceipt],
+    ["a second click’s ask_closed on Scope's Sign off", startWork, askClosed],
     ["page_file_not_text on PR review's Sign off", signOff, draftRefused],
   ] as const)('still tries the line after %s', async (_name, ask, post) => {
     signOffLine.mockResolvedValue(typed);
@@ -2724,7 +2724,7 @@ describe("the answer to a Codex tab writer's plan", () => {
    sidecar's own write, which refuses it with 409 and the Library's code when
    the description can't take the draft. Nothing of the answer stays, and the
    same Sign off goes through once the user fixes the description. */
-describe("a refused Sign off of Plan's draft", () => {
+describe("a refused Sign off of Scope's draft", () => {
   const draft: FactoryAsk = {
     ...open, ask_id: 'draft-1', agent_name: 'Start work', kind: 'sign_off', grant: null, opened_seq: 16,
     summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',

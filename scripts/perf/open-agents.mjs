@@ -12,7 +12,7 @@ for (let n = 1; n <= Number(countText); n += 1) {
   const terminal = page.locator('button:visible, [role=tab]:visible').filter({ hasText: /^Terminal$/ });
   if (!(await terminal.count())) {
     // On the work item page: open its running agent first.
-    await page.locator('button:visible, a:visible, [role=button]:visible').filter({ hasText: /^Plan/ }).first().click().catch(() => {});
+    await page.locator('button:visible, a:visible, [role=button]:visible').filter({ hasText: /^Scope/ }).first().click().catch(() => {});
     await page.waitForTimeout(1200);
   }
   if (await terminal.count()) await terminal.first().click();

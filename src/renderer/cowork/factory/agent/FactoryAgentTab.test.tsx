@@ -306,7 +306,7 @@ describe('an agent in the workspace', () => {
   it.each([
     ['claude_code', 'Start build'],
     ['codex_tab', 'Create ticket'],
-  ] as const)('shows the whole Plan draft once in %s Chat and keeps its hand-off action %s', async (harness, action) => {
+  ] as const)('shows the whole Scope draft once in %s Chat and keeps its hand-off action %s', async (harness, action) => {
     const plan: HostedAgentInfo = { ...AGENT, flowAgent: 'start_work', harness };
     launch.agents.mockResolvedValue([plan]);
     const work: InboxWorkItem = { ...item, work_kind: 'feature', flow_step: 'start_work', agent_step: 'sign_off' };
@@ -388,7 +388,7 @@ describe('an agent in the workspace', () => {
     });
   });
 
-  it('keeps an in-flight Plan sign-off and its retry when switching from Chat to Terminal', async () => {
+  it('keeps an in-flight Scope sign-off and its retry when switching from Chat to Terminal', async () => {
     const plan: HostedAgentInfo = { ...AGENT, flowAgent: 'start_work' };
     launch.agents.mockResolvedValue([plan]);
     const work: InboxWorkItem = { ...item, work_kind: 'feature', flow_step: 'start_work', agent_step: 'sign_off' };
@@ -673,7 +673,7 @@ describe('an agent in the workspace', () => {
     expect(screen.getByTestId('chat')).toHaveAttribute('data-active', 'true');
   });
 
-  it.each(['general', 'small_fix'] as const)('shows only Plan’s steps for %s', async kind => {
+  it.each(['general', 'small_fix'] as const)('shows only Scope’s steps for %s', async kind => {
     const inbox = inboxWith(snapshot({ work_items: [workItem(12, { work_kind: kind, flow_step: 'start_work' })],
       sessions: [{ ...agentRow, flow_agent: 'start_work' }] }));
     render(<FactoryAgentTab {...props} inbox={inbox} />);
@@ -735,9 +735,9 @@ describe('an agent in the workspace', () => {
     launch.agents.mockResolvedValue([startWork]);
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} receipt={startWork} />);
     await userEvent.click(screen.getByRole('button', { name: 'End agent' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'End Plan?' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'End Scope?' }));
     expect(dialog.getByText(
-      'The work item keeps going. You can start a new Plan from its page. To pause it and resume it later, use Pause instead.',
+      'The work item keeps going. You can start a new Scope from its page. To pause it and resume it later, use Pause instead.',
     )).toBeVisible();
     expect(await dialog.findByText('start-work-12 is mid-turn.')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'End agent' }));
@@ -2454,15 +2454,15 @@ describe("an agent's sign-off on its page", () => {
   });
 
   /* The Sign off itself moves a Plan whose Linear ticket is due to Create the ticket. */
-  it.each([true, false])('offers Continue to a signed-off Plan at Create the ticket only while the ticket can be created (%s)', async possible => {
+  it.each([true, false])('offers Continue to a signed-off Scope at Create the ticket only while the ticket can be created (%s)', async possible => {
     const [opened, answered] = signedOff();
     historyEvents = [opened, { ...answered, data: { ...answered.data, linear_ticket_due: true } }];
     const plan: InboxAgent = { ...idleReview, name: 'plan-12', flow_agent: 'start_work', harness: 'codex_engine' };
     renderPage(plan, { ...item, flow_step: 'start_work', agent_step: 'create_ticket', takes_linear_ticket: possible }, [], { section: 'chat' });
     expect(await screen.findByText(signedLabel())).toBeVisible();
-    if (possible) expect(await screen.findByRole('group', { name: 'Continue Plan' })).toBeVisible();
+    if (possible) expect(await screen.findByRole('group', { name: 'Continue Scope' })).toBeVisible();
     await act(async () => {});
-    expect(screen.queryAllByRole('group', { name: 'Continue Plan' })).toHaveLength(possible ? 1 : 0);
+    expect(screen.queryAllByRole('group', { name: 'Continue Scope' })).toHaveLength(possible ? 1 : 0);
     expect(continueReads()).toHaveLength(possible ? 1 : 0);
   });
 
@@ -2611,7 +2611,7 @@ describe("an agent's sign-off on its page", () => {
   const planAtSignOff: InboxWorkItem = { ...item, work_kind: 'general', flow_step: 'start_work', agent_step: 'sign_off' };
   const draft = { ...gate, harness: 'anton', summary: 'Line 12 decides it.', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true } } as const;
 
-  it("answers an Anton Plan's draft with Sign off from its row's Details", async () => {
+  it("answers an Anton Scope's draft with Sign off from its row's Details", async () => {
     const view = renderPage(antonPlan, planAtSignOff, [draft], { section: 'chat' });
     const row = await screen.findByRole('group', { name: /Line 12 decides it\.$/ });
     expect(within(row).queryByRole('button', { name: /^Sign off/ })).toBeNull();
@@ -2622,7 +2622,7 @@ describe("an agent's sign-off on its page", () => {
     expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'sign_off', opened_seq: 6 });
   });
 
-  it("sends an Anton Plan's draft back with a note from its row's Details", async () => {
+  it("sends an Anton Scope's draft back with a note from its row's Details", async () => {
     const view = renderPage(antonPlan, planAtSignOff, [draft], { section: 'chat' });
     const row = await screen.findByRole('group', { name: /Line 12 decides it\.$/ });
     await userEvent.click(within(row).getByRole('button', { name: /^Details/ }));

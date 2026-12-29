@@ -208,7 +208,7 @@ it.each([
   ['a work step on an id Factory keeps', { code: 'skill_step_reserved', name: 'build-lite', parent: 'code' },
     'build-lite declares a step with the id code, which Factory keeps for its own steps, so Build ignores the declared step.'],
   ['steps Build doesn’t read', { code: 'skill_steps_unused', name: 'feature', parent: null },
-    'feature declares steps that Build doesn’t use. Only the skill that Plan, Build or Review runs can add steps.'],
+    'feature declares steps that Build doesn’t use. Only the skill that Scope, Build or Review runs can add steps.'],
 ] as const)('says so for %s, and leaves Start as it was', async (_case, warning, line) => {
   serve(() => ({ ...base, warning_revision: null, warnings: [warning] }));
   const onStart = composer();

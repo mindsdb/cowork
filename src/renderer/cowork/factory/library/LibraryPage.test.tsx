@@ -422,12 +422,12 @@ it("draws the label of a block with no place for one in its Markdown right befor
 it('opens a note link at its fragment in the requested pane and ignores it after leaving', async () => {
   const open = vi.fn();
   let resolve!: (value: Response) => void;
-  const note = { ...summary, version: 1, body_markdown: '[Plan](library:plan#L4)' };
-  const target = { ...summary, title: 'The plan', page_id: 'plan', version: 1, body_markdown: 'Plan.' };
+  const note = { ...summary, version: 1, body_markdown: '[Scope](library:plan#L4)' };
+  const target = { ...summary, title: 'The plan', page_id: 'plan', version: 1, body_markdown: 'Scope.' };
   vi.mocked(authFetch).mockImplementation(async path => path.endsWith('/p1') ? json(note)
     : new Promise<Response>(done => { resolve = done; }));
   const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  const link = await screen.findByRole('button', { name: 'Plan' });
+  const link = await screen.findByRole('button', { name: 'Scope' });
   fireEvent.click(link, { metaKey: true });
   await act(async () => resolve(json(target)));
   expect(open).toHaveBeenCalledExactlyOnceWith({ id: 'plan', title: 'The plan', projectId: 'auth', line: 4 }, target);

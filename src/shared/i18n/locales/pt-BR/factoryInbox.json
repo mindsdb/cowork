@@ -255,7 +255,7 @@
     "capturedFrom": "Capturado de"
   },
   "agents": {
-    "start_work": "Planejamento",
+    "start_work": "Delimitação",
     "build": "Implementação",
     "review": "Revisão",
     "debug": "Depuração",
@@ -301,7 +301,7 @@
     "general": "Geral"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, escolhido por Planejamento",
+    "pickedByStartWork": "{kind}, escolhido por Delimitação",
     "change": "Alterar",
     "named": "Tipo: {kind}",
     "fixed": "O tipo de trabalho não pode mais ser alterado."
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "Última alteração por {author}, {date}",
-      "plan": "Plano",
+      "plan": "Delimitação",
       "decisions": "Decisões",
       "log": "Histórico de alterações",
       "stage": "Resultados de {stage}",
@@ -642,7 +642,7 @@
         "addToProject": "Adicionar repositório…"
       },
       "does": {
-        "start_work": "Planejamento lê o item de trabalho e redige um plano para a sua validação.",
+        "start_work": "Delimitação lê o item de trabalho e redige o ticket para a sua validação.",
         "pr_review": "Revisão de PR lê o pull request e redige uma revisão para a sua validação.",
         "review": "Revisão lê o seu pull request e redige um plano de correções para a sua validação."
       }

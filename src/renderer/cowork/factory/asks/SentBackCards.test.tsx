@@ -40,7 +40,7 @@ vi.mock('../start/firstStart', async actual => ({
 }));
 
 const ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
-const HEAD = 'Plan work item 3f9a1c2e (small fix). Read it with work_item_get for 3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f.';
+const HEAD = 'Scope work item 3f9a1c2e (small fix). Read it with work_item_get for 3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f.';
 const NOTE = 'Keep the session store as it is. Fix only the cookie parser, and add the regression test.';
 const SENT_AT = '2026-12-21T15:14:00Z';
 const FOLDER = '/Users/alex/work/fixtures';
@@ -48,8 +48,8 @@ const FOLDER = '/Users/alex/work/fixtures';
 /* Plan's redo after a Send back with NOTE, held so it waits on the person. */
 function redo(fields: Partial<FactoryAsk> = {}): FactoryAsk {
   return ask('redo', {
-    kind: 'next_agent', session_id: 'plan-1', agent_name: 'Plan', project_id: 'p1', work_item_id: ITEM, opened_seq: 9,
-    summary: 'Plan is sent back.',
+    kind: 'next_agent', session_id: 'plan-1', agent_name: 'Scope', project_id: 'p1', work_item_id: ITEM, opened_seq: 9,
+    summary: 'Scope is sent back.',
     handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'plan-1', sent_back: 'waits', sent_back_at: SENT_AT },
     proposal: { flow_agent: 'start_work', work_kind: 'small_fix', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null,
       ultracode: false, start_line: `${HEAD}\n${NOTE}`, start_line_heads: { claude_code: HEAD, codex_tab: HEAD },
@@ -63,8 +63,8 @@ function page(asks: FactoryAsk[]) {
   return <WorkItemStartAsks storeKey="store" workItemId={ITEM} workItemTitle="Fix the flaky login test" projectId="p1" asks={asks} answer={vi.fn()} />;
 }
 
-const REVISED = () => `You revised the plan at the hand-off · ${clockTime(SENT_AT, currentLocale())}`;
-const group = () => screen.getByRole('group', { name: 'Your note and why Plan didn’t start' });
+const REVISED = () => `You sent Scope back at the hand-off · ${clockTime(SENT_AT, currentLocale())}`;
+const group = () => screen.getByRole('group', { name: 'Your note and why Scope didn’t start' });
 
 beforeEach(() => { settings.open.mockReset(); });
 
@@ -81,10 +81,10 @@ describe("a Send back's redo on the work item page", () => {
   it("shows the red card beside the note where an extra folder stopped it, which names the folder and opens the Project's settings", async () => {
     render(page([stopped()]));
     const card = within(await waitFor(() => within(group()).getByRole('alert')));
-    expect(card.getByText('Plan’s new run didn’t start')).toBeVisible();
+    expect(card.getByText('Scope’s new run didn’t start')).toBeVisible();
     const folder = card.getByText(displayFolder(FOLDER, platformHost.homeDir), { selector: 'code' });
     expect(folder.closest('p')).toHaveTextContent(
-      `One of the project’s extra folders is missing, moved or can’t be read: ${displayFolder(FOLDER, platformHost.homeDir)}. Start Plan again once the folder is back.`);
+      `One of the project’s extra folders is missing, moved or can’t be read: ${displayFolder(FOLDER, platformHost.homeDir)}. Start Scope again once the folder is back.`);
     expect(card.getByRole('button', { name: 'Open project settings' })).toHaveClass('btn', 'primary', 'sm');
     expect(card.getByRole('button', { name: 'Edit the note' })).toHaveClass('btn', 'default', 'sm');
     await userEvent.click(card.getByRole('button', { name: 'Open project settings' }));
@@ -96,7 +96,7 @@ describe("a Send back's redo on the work item page", () => {
   it('says the same with no folder where the sidecar kept none', async () => {
     render(page([stopped(null)]));
     const card = within(await waitFor(() => within(group()).getByRole('alert')));
-    expect(card.getByText('One of the project’s extra folders is missing, moved or can’t be read. Start Plan again once the folder is back.')).toBeVisible();
+    expect(card.getByText('One of the project’s extra folders is missing, moved or can’t be read. Start Scope again once the folder is back.')).toBeVisible();
   });
 
   it("opens the redo's start line from Edit the note, and an edit there changes the note it starts with", async () => {
@@ -112,7 +112,7 @@ describe("a Send back's redo on the work item page", () => {
   it("opens the card's own start line from Edit the note on the Inbox card", async () => {
     render(<FactoryAskCards asks={[stopped()]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);
     /* The red card says it once: the reopened ask's own refusal card stays away. */
-    await screen.findByText('Plan’s new run didn’t start');
+    await screen.findByText('Scope’s new run didn’t start');
     expect(screen.queryByText(/didn't start: one of the project’s extra folders/)).toBeNull();
     await userEvent.click(await screen.findByRole('button', { name: 'Edit the note' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveFocus());

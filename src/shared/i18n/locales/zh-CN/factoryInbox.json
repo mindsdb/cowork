@@ -255,7 +255,7 @@
     "capturedFrom": "采集自"
   },
   "agents": {
-    "start_work": "规划",
+    "start_work": "范围界定",
     "build": "构建",
     "review": "审查",
     "debug": "调试",
@@ -301,7 +301,7 @@
     "general": "通用"
   },
   "kind": {
-    "pickedByStartWork": "{kind}（由“规划”选择）",
+    "pickedByStartWork": "{kind}（由“范围界定”选择）",
     "change": "更改",
     "named": "类型：{kind}",
     "fixed": "工作类型已无法更改。"
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "最后修改者：{author}，{date}",
-      "plan": "计划",
+      "plan": "范围界定",
       "decisions": "决策",
       "log": "变更记录",
       "stage": "{stage}的调查结果",
@@ -642,7 +642,7 @@
         "addToProject": "添加仓库…"
       },
       "does": {
-        "start_work": "“规划”会阅读工作项，并起草一份计划供你签核。",
+        "start_work": "“范围界定”会阅读工作项，并起草工单供你签核。",
         "pr_review": "“PR 审查”会阅读该拉取请求，并起草一份审查意见供你签核。",
         "review": "“审查”会阅读你的拉取请求，并起草一份修复计划供你签核。"
       }

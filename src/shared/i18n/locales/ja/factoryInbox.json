@@ -255,7 +255,7 @@
     "capturedFrom": "取得元"
   },
   "agents": {
-    "start_work": "計画",
+    "start_work": "スコープ定義",
     "build": "実装",
     "review": "レビュー",
     "debug": "デバッグ",
@@ -301,7 +301,7 @@
     "general": "一般"
   },
   "kind": {
-    "pickedByStartWork": "{kind}（「計画」が選択）",
+    "pickedByStartWork": "{kind}（「スコープ定義」が選択）",
     "change": "変更",
     "named": "種類：{kind}",
     "fixed": "作業の種類はもう変更できません。"
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "最終更新者: {author}（{date}）",
-      "plan": "計画",
+      "plan": "スコープ定義",
       "decisions": "決定事項",
       "log": "変更履歴",
       "stage": "{stage}の調査結果",
@@ -642,7 +642,7 @@
         "addToProject": "リポジトリを追加…"
       },
       "does": {
-        "start_work": "「計画」が作業項目を読み、最終承認に向けて計画の下書きを作成します。",
+        "start_work": "「スコープ定義」が作業項目を読み、最終承認に向けてチケットの下書きを作成します。",
         "pr_review": "「PRレビュー」がプルリクエストを読み、最終承認に向けてレビューの下書きを作成します。",
         "review": "「レビュー」があなたのプルリクエストを読み、最終承認に向けて修正計画の下書きを作成します。"
       }

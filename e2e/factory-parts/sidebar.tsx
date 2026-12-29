@@ -25,7 +25,7 @@ const STATE = snapshot({
     workItem(7, { title: 'Rotate the deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, work_kind: 'ops' }),
   ],
   sessions: [
-    agent('s1', workItemUuid(1), { name: 'Plan', flow_agent: 'start_work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: ago(240) }),
+    agent('s1', workItemUuid(1), { name: 'Scope', flow_agent: 'start_work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: ago(240) }),
     agent('s2', workItemUuid(2), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: ago(239) }),
     agent('s3', workItemUuid(3), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: ago(30) }),
     agent('s4', workItemUuid(4), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: ago(8) }),
@@ -33,10 +33,10 @@ const STATE = snapshot({
     agent('s6', workItemUuid(6), { state: 'idle', group: 'idle', line_code: 'idle', state_since: ago(1500) }),
   ],
   open_asks: [
-    ask('a1', { session_id: 's1', agent_name: 'Plan', work_item_id: workItemUuid(1), summary: 'Start Build?', opened_at: ago(240) }),
+    ask('a1', { session_id: 's1', agent_name: 'Scope', work_item_id: workItemUuid(1), summary: 'Start Build?', opened_at: ago(240) }),
     ask('a2', { session_id: 's2', work_item_id: workItemUuid(2), summary: 'Write probe.txt?', opened_at: ago(239) }),
     ask('a3', { session_id: 's3', work_item_id: workItemUuid(3), summary: LONG_WAIT, opened_at: ago(30) }),
-    ask('a4', { session_id: 's4', work_item_id: workItemUuid(4), summary: 'Sign off Plan’s ticket draft?', opened_at: ago(8) }),
+    ask('a4', { session_id: 's4', work_item_id: workItemUuid(4), summary: 'Sign off Scope’s ticket draft?', opened_at: ago(8) }),
   ],
 });
 

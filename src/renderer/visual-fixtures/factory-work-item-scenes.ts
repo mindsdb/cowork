@@ -142,7 +142,7 @@ const retry = workItem(12, {
   session_ids: ['retry-start', 'build', 'answer'], created_at: mon(8, 38), updated_at: tue(11, 0), changed_seq: 120,
 });
 const retryStart = agent('retry-start', retry.id, {
-  name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+  name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
   launched_at: mon(9, 14), state_since: mon(9, 52), last_signal_at: mon(9, 52),
 });
 const build = agent('build', retry.id, {
@@ -166,7 +166,7 @@ const login = workItem(18, {
   session_ids: ['login-start', 'login-build', 'review'], changed_seq: 110,
 });
 const loginAgents = [
-  agent('login-start', login.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' }),
+  agent('login-start', login.id, { name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done' }),
   agent('login-build', login.id, { group: 'ended', state: 'done' }),
 ];
 const review = (waitedSince: string) => agent('review', login.id, {
@@ -228,7 +228,7 @@ function pagesWith(note: boolean): PageDetail[] {
   return [
     page('calls-api', 'Where the sync job calls the API', '## Where it calls\n\nThe sync job calls the API once per batch.', 'findings'),
     page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings', {
-      writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
+      writer_name: 'Scope', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
     }),
     page('note', 'Add retry to the sync job', note ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION, 'note', {
       writer_name: null, writer_flow_agent: null, writer_session_id: null, version: note ? 2 : 1, head_version: note ? 2 : 1,
@@ -277,7 +277,7 @@ const stepMoved = (seq: number, when: string, old: string, next: string) =>
 /* Plan's launch and end, Build's launch, and Ask about retry limits'
    launch: the base's history. */
 const baseEvents = [
-  launching(10, mon(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+  launching(10, mon(9, 14), 'retry-start', 'Scope', 'start_work', 'claude-opus-5-5', 'high'),
   event(11, 'session.ended', mon(9, 52), 'retry-start', { reason: 'exit' }),
   launching(12, mon(9, 52), 'build', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
   launching(13, tue(10, 56), 'answer', 'Ask about retry limits', 'ask_about', 'claude-sonnet-5-5', null, 'anton'),
@@ -407,11 +407,11 @@ function planHandoffScene(): Scene {
   const item: InboxWorkItem = { ...retry, work_kind: 'small_fix', flow_step: 'start_work', agent_step: 'sign_off', session_ids: [plan.session_id],
     done_stage_session: plan.session_id, start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
     close_handoff: { session_id: plan.session_id, sign_off_seq: 20, next_agent: 'build', handoff_seq: 22 } };
-  const next = ask('start-build', { session_id: plan.session_id, work_item_id: item.id, agent_name: 'Plan', kind: 'next_agent',
+  const next = ask('start-build', { session_id: plan.session_id, work_item_id: item.id, agent_name: 'Scope', kind: 'next_agent',
     opened_seq: 22, opened_at: tue(11, 0), answerable_in: ['inbox'], summary: 'Add a retry with backoff.', source: 'sidecar',
     handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
     proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
-      start_line: 'Build the signed-off retry plan.', proposed_by_session_id: plan.session_id, proposed_by_name: 'Plan' } });
+      start_line: 'Build the signed-off retry plan.', proposed_by_session_id: plan.session_id, proposed_by_name: 'Scope' } });
   return { ...base, snapshot: snapshot({ work_items: [item, ...rest.work_items], sessions: [plan, ...rest.sessions],
     open_asks: [next, ...rest.open_asks] }),
     events: [baseEvents[0], event(20, 'ask.opened', tue(10, 59), plan.session_id, { ask_id: 'sign-off', kind: 'sign_off' }),
@@ -491,7 +491,7 @@ function repoAskScene(): Scene {
     merge_after: [], state: 'draft' as const, ci: 'passing' as const };
   const item: InboxWorkItem = { ...retry, agent_step: null, repositories: [server], prs: [pr], session_ids: ['retry-start', 'build'],
     updated_at: tue(11, 1) };
-  const plan = { ...retryStart, name: 'Plan', launched_at: tue(9, 14), state_since: tue(9, 52), last_signal_at: tue(9, 52) };
+  const plan = { ...retryStart, name: 'Scope', launched_at: tue(9, 14), state_since: tue(9, 52), last_signal_at: tue(9, 52) };
   const waiting = { ...build, state_since: tue(11, 1), last_signal_at: tue(11, 1) };
   const request = { resource_id: 'res-mindsdb/mindshub_frontend', name: 'mindshub_frontend', repo: 'mindsdb/mindshub_frontend',
     reason: 'The Imports page lives there, and it should show each retry.' };
@@ -505,7 +505,7 @@ function repoAskScene(): Scene {
     sessions: rest.sessions.filter(row => row.work_item_id !== flaky),
   };
   const pages = pagesWith(true).map(row => row.page_id === 'calls-api' ? { ...row, updated_at: tue(10, 5) }
-    : row.page_id === 'gives-up' ? { ...row, writer_name: 'Plan' } : row);
+    : row.page_id === 'gives-up' ? { ...row, writer_name: 'Scope' } : row);
   return {
     ...base,
     snapshot: snapshot({
@@ -516,7 +516,7 @@ function repoAskScene(): Scene {
       session_costs: [cost('build', 3_100_000, 72), cost('retry-start', 620_000, 38)],
     }),
     events: [
-      launching(10, tue(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(10, tue(9, 14), 'retry-start', 'Scope', 'start_work', 'claude-opus-5-5', 'high'),
       event(11, 'session.ended', tue(9, 52), 'retry-start', { reason: 'exit' }),
       launching(12, tue(9, 52), 'build', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
       event(24, 'ask.opened', tue(11, 1), 'build', { ask_id: addRepo.ask_id, kind: addRepo.kind, repository_add: request }),
@@ -590,7 +590,7 @@ function activityScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
   const firstStart = agent('retry-start-1', retry.id, {
-    name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+    name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: mon(8, 41), state_since: mon(9, 5),
   });
   const firstBuild = agent('build-1', retry.id, {
@@ -609,9 +609,9 @@ function activityScene(): Scene {
         cost('answer', 60_000, 3)],
     }),
     events: [
-      launching(1, mon(8, 41), 'retry-start-1', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(1, mon(8, 41), 'retry-start-1', 'Scope', 'start_work', 'claude-opus-5-5', 'high'),
       event(2, 'session.ended', mon(9, 5), 'retry-start-1', { reason: 'exit' }),
-      launching(10, mon(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(10, mon(9, 14), 'retry-start', 'Scope', 'start_work', 'claude-opus-5-5', 'high'),
       event(11, 'session.ended', mon(9, 52), 'retry-start', { reason: 'exit' }),
       launching(12, mon(9, 52), 'build-1', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
       event(14, 'stop.requested', mon(10, 31), 'build-1', { attempt_id: 'stop-1' }, 'window'),
@@ -689,7 +689,7 @@ function findingsScene(): Scene {
   const item: InboxWorkItem = { ...retry, flow_step: 'review', agent_step: 'sign_off', prs: [pr],
     session_ids: ['retry-start', 'build', 'review-12', 'answer', 'backoff'], updated_at: tue(16, 39) };
   const plan = agent('retry-start', retry.id, {
-    name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+    name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: tue(9, 14), state_since: tue(9, 52), last_signal_at: tue(9, 52),
   });
   const doneBuild = { ...build, group: 'ended' as const, state: 'done' as const, launched_at: tue(9, 52), state_since: tue(14, 17),
@@ -729,7 +729,7 @@ function findingsScene(): Scene {
         cost('backoff', 40_000, 3)],
     }),
     events: [
-      launching(10, tue(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(10, tue(9, 14), 'retry-start', 'Scope', 'start_work', 'claude-opus-5-5', 'high'),
       event(11, 'session.ended', tue(9, 52), 'retry-start', { reason: 'exit' }),
       launching(12, tue(9, 52), 'build', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
       event(13, 'ask.opened', tue(14, 15), 'build', { ask_id: 'build-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'build' } }),
@@ -748,7 +748,7 @@ function findingsScene(): Scene {
       finding('pr-812', 'PR #812: the backoff had no upper wait, and a 400 was retried', 'Review', 'review', 'review-12', tue(16, 38)),
       finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', null, 'answer', tue(16, 0)),
       finding('calls-api', 'Where the sync job calls the API', 'Build', 'build', 'build', tue(14, 15)),
-      finding('gives-up', 'The sync job gives up after one timeout', 'Plan', 'start_work', 'retry-start', tue(9, 50)),
+      finding('gives-up', 'The sync job gives up after one timeout', 'Scope', 'start_work', 'retry-start', tue(9, 50)),
       page('note', 'Add retry to the sync job', ticketBody(3), 'note', {
         writer_name: null, writer_flow_agent: null, writer_session_id: null, version: 3, head_version: 3, updated_at: reviewNoteAt,
       }),
@@ -915,7 +915,7 @@ const flaky = workItem(18, {
   session_ids: ['login-start', 'login-build'], created_at: mon(16, 20), updated_at: tue(11, 0), changed_seq: 125,
 });
 const flakyPlan = agent('login-start', flaky.id, {
-  name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+  name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
   launched_at: tue(9, 46), state_since: tue(10, 10), last_signal_at: tue(10, 10),
 });
 const flakyBuild = agent('login-build', flaky.id, {
@@ -940,7 +940,7 @@ const FLAKY_NOTE = `The login test fails about one run in six on CI. Every failu
 
 ## Change log
 
-- Plan, 10:08 AM: wrote the plan and the finding below.
+- Scope, 10:08 AM: wrote the plan and the finding below.
 - Build, 10:31 AM: \`parseSetCookie\` returns no cookie on an empty header.
 - Build, 10:36 AM: added the test “logs in when Set-Cookie is empty”.
 - Build, 10:44 AM: ran the login test 50 times, and all 50 passed.
@@ -990,7 +990,7 @@ function buildSteps(run: string[]): string[] {
 }
 /* Plan's run, up to its sign-off, as WI-A5-HandOff's terminal draws it. */
 const PLAN_SCREEN = [
-  `${SGR}36m❯${SGR}0m Plan Fix the flaky login test (NW-131).`,
+  `${SGR}36m❯${SGR}0m Scope Fix the flaky login test (NW-131).`,
   '',
   stepDot('Read the ticket, src/auth/cookie.ts and tests/auth/login.spec.ts'),
   stepDot('Bash(pnpm test login --repeat 20)'),
@@ -1136,7 +1136,7 @@ function flakyScene(name: FlakySceneName): Scene {
   /* Plan's run and sign-off, then Build's launch and its plan, done at
      10:18 AM as the boards print it. */
   let events = [
-    launching(10, tue(9, 46), flakyPlan.session_id, 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+    launching(10, tue(9, 46), flakyPlan.session_id, 'Scope', 'start_work', 'claude-opus-5-5', 'high'),
     event(11, 'ask.opened', tue(10, 8), flakyPlan.session_id, { ask_id: 'plan-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'start_work' } }),
     event(12, 'ask.answered', tue(10, 10), flakyPlan.session_id, { ask_id: 'plan-sign-off', decision: 'sign_off' }, 'window'),
     event(13, 'session.ended', tue(10, 10), flakyPlan.session_id, { reason: 'exit' }),
@@ -1178,7 +1178,7 @@ function flakyScene(name: FlakySceneName): Scene {
       item = { ...flaky, flow_step: 'start_work', agent_step: 'design' };
       agents = [plan];
       asks = [ask('plan-design', { kind: 'skill_stop', skill_step_id: 'design', source: 'sidecar', harness: plan.harness, session_id: plan.session_id,
-        work_item_id: flaky.id, agent_name: 'Plan', summary: 'Which design should Build follow? I recommend fixing the cookie parser.',
+        work_item_id: flaky.id, agent_name: 'Scope', summary: 'Which design should Build follow? I recommend fixing the cookie parser.',
         opened_seq: 13, opened_at: tue(11, 0), answerable_in: ['inbox'] })];
       events = [events[0], ...[stepMoved(11, tue(9, 58), 'draft', 'ticket_draft'), stepMoved(12, tue(10, 0), 'ticket_draft', 'design')]
         .map(row => ({ ...row, work_item_id: flaky.id }))];
@@ -1200,7 +1200,7 @@ function flakyScene(name: FlakySceneName): Scene {
       item = { ...flaky, flow_step: 'start_work', agent_step: 'sign_off' };
       agents = [planWaits];
       asks = [ask('plan-sign-off', {
-        kind: 'sign_off', source: 'sidecar', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan',
+        kind: 'sign_off', source: 'sidecar', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Scope',
         handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
           then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: nextPick },
           suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
@@ -1309,8 +1309,8 @@ function flakyScene(name: FlakySceneName): Scene {
           summary: 'Should a 404 retry too?', closed_at: tue(10, 41) }),
         ask('build-log', { kind: 'question', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build', state: 'answered',
           summary: 'Should each try log its wait?', answer_text: 'Yes, at debug level.', closed_at: tue(10, 33) }),
-        ask('plan-draft', { kind: 'sign_off', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan', state: 'answered',
-          decision: 'sign_off', summary: 'Plan’s draft for ' + flaky.title, closed_at: mon(15, 10) }),
+        ask('plan-draft', { kind: 'sign_off', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Scope', state: 'answered',
+          decision: 'sign_off', summary: 'Scope’s draft for ' + flaky.title, closed_at: mon(15, 10) }),
       ];
       terminal = flakyTerminal('stopped');
       break;
@@ -1331,7 +1331,7 @@ function flakyScene(name: FlakySceneName): Scene {
     sends: [],
     pages: [
       findingOf('reads-cookie', 'Where the login test reads the session cookie', 'Build', 'build', flakyBuild.session_id, tue(10, 31)),
-      findingOf(FINDING_ID, 'Login flake: the cookie parser throws on an empty Set-Cookie header', 'Plan', 'start_work', flakyPlan.session_id,
+      findingOf(FINDING_ID, 'Login flake: the cookie parser throws on an empty Set-Cookie header', 'Scope', 'start_work', flakyPlan.session_id,
         tue(10, 8)),
       page(FLAKY_NOTE_ID, flaky.title, FLAKY_NOTE, 'note', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: null,
         writer_flow_agent: null, writer_session_id: null, updated_at: tue(10, 44) }),

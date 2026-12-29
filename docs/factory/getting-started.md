@@ -1,6 +1,6 @@
 # Get started with Factory
 
-Factory is the Engineering Factory mode of MindsHub Cowork. You describe a piece of work, and Factory starts coding agents on it, one step at a time. For most kinds of work, that is Plan, then Build or Debug, then Review. Each agent's questions and approvals wait for you in one Inbox, and the pages the agents write land in a Library you can read and annotate. This guide takes you from installing the Preview build to a first fix on a sample repository, then to your team's skills and standards, and then to your own code.
+Factory is the Engineering Factory mode of MindsHub Cowork. You describe a piece of work, and Factory starts coding agents on it, one step at a time. For most kinds of work, that is Scope, then Build or Debug, then Review. Each agent's questions and approvals wait for you in one Inbox, and the pages the agents write land in a Library you can read and annotate. This guide takes you from installing the Preview build to a first fix on a sample repository, then to your team's skills and standards, and then to your own code.
 
 To build Factory from source instead, start at [FACTORY-START.md](../../FACTORY-START.md). To change Factory itself, read [Work on Factory](contributing.md).
 
@@ -108,9 +108,9 @@ If `~/factory-sample` already holds a clone of the sample, Try it reuses that cl
 
 ![The coordinator's Terminal, with Claude Code's folder question and "Yes, I trust this folder and its repository" marked 1](images/06-trust-prompt.png)
 
-The work item's page shows a card headed **Plan**, with the kind of work and the picks that Plan runs on. Meanwhile the coordinator reads the repository, and writes what it found and the picks it suggests into the work item's description. When you're ready, check the card's **Kind** row, and click **Start** (⌘↵). Plan starts. You don't have to wait for the coordinator: Start works as soon as the card shows its picks.
+The work item's page shows a card headed **Scope**, with the kind of work and the picks that Scope runs on. Meanwhile the coordinator reads the repository, and writes what it found and the picks it suggests into the work item's description. When you're ready, check the card's **Kind** row, and click **Start** (⌘↵). Scope starts. You don't have to wait for the coordinator: Start works as soon as the card shows its picks.
 
-![Plan's card, with the Kind row marked 1 and Start marked 2](images/07-start-work.png)
+![Scope's card, with the Kind row marked 1 and Start marked 2](images/07-start-work.png)
 
 ## 7. Answer the asks
 
@@ -118,9 +118,9 @@ Each question or approval waits for you in three places: the **Inbox** (⌘1) un
 
 | The ask | What it asks you | What to click |
 | :-- | :-- | :-- |
-| **Run …?** | To let Plan run a command that reads the code, such as `python3 -m unittest` | **Allow once**, or **Deny** |
-| Plan's sign-off | To accept Plan's draft of the fix | **Review and sign off** (⌘↵) opens the draft in Details with **Sign off** focused. Read it, then press ⌘↵ or click **Sign off**, or **Send back** with what to change. |
-| **Start Build?** | To start the next agent, with the picks Plan suggests | **Start**, or **Not now** |
+| **Run …?** | To let Scope run a command that reads the code, such as `python3 -m unittest` | **Allow once**, or **Deny** |
+| Scope's sign-off | To accept Scope's draft of the fix | **Review and sign off** (⌘↵) opens the draft in Details with **Sign off** focused. Read it, then press ⌘↵ or click **Sign off**, or **Send back** with what to change. |
+| **Start Build?** | To start the next agent, with the picks Scope suggests | **Start**, or **Not now** |
 | **Build's plan is ready** | To accept Build's own plan for the change | **Approve build plan**. **Details** also holds **Keep planning**. |
 | **Write to …?** | To let Build edit a file in its worktree | **Allow once**, or **Deny** |
 | **Run …?** | To let Build run the tests and commit | **Allow once**, or **Deny** |
@@ -130,9 +130,9 @@ Each question or approval waits for you in three places: the **Inbox** (⌘1) un
 
 Review then asks the same way: to run commands, to approve its fix plan with **Approve fix plan**, to push when it has fixes, and to sign off.
 
-![Plan's sign-off, opened from Review and sign off, with Sign off focused and marked 1 and Send back marked 2](images/08-plan-sign-off.png)
+![Scope's sign-off, opened from Review and sign off, with Sign off focused and marked 1 and Send back marked 2](images/08-plan-sign-off.png)
 
-![Plan's command ask, with Allow once marked 1 and Deny marked 2](images/09-run-ask.png)
+![Scope's command ask, with Allow once marked 1 and Deny marked 2](images/09-run-ask.png)
 
 Now and then an ask shows only in the agent's **Terminal**, as Claude Code's own "Do you want to proceed?" prompt. That happens when Factory can't show the agent's request as a card, such as a draft PR call with a wrong field. The ask's **1 ask** chip then opens that Terminal. Press Return on **1. Yes**, or pick **3. No**. A draft PR still waits for its own **Allow once** card after that, so nothing reaches GitHub from the Terminal's answer.
 
@@ -175,7 +175,7 @@ The sample's [README](https://github.com/mindsdb/factory-sample#the-examples) ha
 
 ## 10. Add your team's skills
 
-Each Factory agent loads a built-in skill for its role, such as Plan or Build. A team source adds your team's own skills to a project, from a Git repository or a Git folder on your Mac that holds `SKILL.md` files. A team skill can also replace a built-in one. The same source can hold your team's standards and instruction files.
+Each Factory agent loads a built-in skill for its role, such as Scope or Build. A team source adds your team's own skills to a project, from a Git repository or a Git folder on your Mac that holds `SKILL.md` files. A team skill can also replace a built-in one. The same source can hold your team's standards and instruction files.
 
 Factory's side bar has no entry for Project settings. To open them, click **Cowork** in the switch, then **Projects**, then your project's name. On the project's **Repositories** card, click **Project settings**.
 
@@ -238,7 +238,7 @@ A teammate's own writing register replaces the team's whole file. Put the rules 
 
 ## 12. Choose who runs each kind of work
 
-Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row: its skill, Plan's harness, model and effort, and whether it **Starts in** Manual or Auto. **Reset to the shipped picks** brings a row back. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
+Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row: its skill, Scope's harness, model and effort, and whether it **Starts in** Manual or Auto. **Reset to the shipped picks** brings a row back. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
 
 ![Kinds of work, with the Small fix row's harness pick marked 1 and its Starts in pick marked 2](images/16-kinds-of-work.png)
 
@@ -250,7 +250,7 @@ A harness is the agent program that runs the work, and who pays for it:
 - **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
 - **Anton** runs MindsHub's own agent. General ships on it.
 
-**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always needs you.
+**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Scope's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always needs you.
 
 ## 13. Talk to the coordinator
 
@@ -258,7 +258,7 @@ Each project has one coordinator. Click **Coordinator** in Factory's side bar to
 
 ![The coordinator's page, with its Ask the coordinator box marked 1](images/17-coordinator.png)
 
-Entering Factory starts your current project's coordinator, with no click, and stays on New work item. Picking a project in New work item does the same for that project. A stopped coordinator resumes by itself. A new coordinator starts by itself only when it runs on MindsHub. On your own sign-in, its page waits until you click **Start the coordinator**. **Create** in New work item also starts or resumes it when the work begins with Plan. A coordinator that you closed with **Leave it stopped** stays stopped until you create such a work item, send it something from the Library, or restart it.
+Entering Factory starts your current project's coordinator, with no click, and stays on New work item. Picking a project in New work item does the same for that project. A stopped coordinator resumes by itself. A new coordinator starts by itself only when it runs on MindsHub. On your own sign-in, its page waits until you click **Start the coordinator**. **Create** in New work item also starts or resumes it when the work begins with Scope. A coordinator that you closed with **Leave it stopped** stays stopped until you create such a work item, send it something from the Library, or restart it.
 
 A **Replace the coordinator?** card opens when the coordinator compacts its context, a second start finds it running, or it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. You can ask the coordinator to propose its replacement at any time.
 
@@ -290,7 +290,7 @@ The coordinator talks to every work item in the project. With two work items ope
 
 Each work item's agent gets the coordinator's message in its **Messages** tab:
 
-![A Plan's Messages tab, with the tab marked 1 and the coordinator's message marked 2](images/19-agent-messages.png)
+![Scope's Messages tab, with the tab marked 1 and the coordinator's message marked 2](images/19-agent-messages.png)
 
 ## 14. Work on your own repository
 

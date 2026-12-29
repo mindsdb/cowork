@@ -64,7 +64,7 @@ describe('the side bar groups', () => {
      Build's go waits for its launch; then Build launches. */
   it('keeps a work item In progress through a hand-off, from the answer until the next agent launches', () => {
     const id = workItemUuid(1);
-    const plan = (fields: Partial<InboxAgent>) => agent('plan-1', id, { name: 'Plan', flow_agent: 'start_work', ...fields });
+    const plan = (fields: Partial<InboxAgent>) => agent('plan-1', id, { name: 'Scope', flow_agent: 'start_work', ...fields });
     const idlePlan = plan({ state: 'idle', group: 'idle', line_code: 'idle', state_since: minutesAgo(3) });
     const frame = (sessions: InboxAgent[], handoff: boolean, openAsks = [] as ReturnType<typeof ask>[]) => snapshot({
       work_items: [workItem(1, { session_ids: sessions.map(row => row.session_id), handoff_under_way: handoff })],
@@ -856,7 +856,7 @@ describe('the snapshot', () => {
     for (const value of [null, 'true', 1]) expect(() => read(value), String(value)).toThrow(MalformedBody);
   });
 
-  it("reads the Sign off that counts for a work item's current Plan, or none, and rejects a work item that doesn't say", () => {
+  it("reads the Sign off that counts for a work item's current Scope, or none, and rejects a work item that doesn't say", () => {
     const read = (signOff: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), start_sign_off: signOff }] })
       .work_items[0].start_sign_off;
     expect(read({ session_id: 'plan-2', linear_ticket_due: true })).toEqual({ session_id: 'plan-2', linear_ticket_due: true });

@@ -62,7 +62,7 @@ const SHOTS: Shot[] = [
     board: 'WI-A2-Steps', scene: 'wi-design-stop', tab: 'Overview',
     before: async page => {
       await page.getByRole('button', { name: 'Answer', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'What Plan asks' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'What Scope asks' })).toBeVisible();
     },
   },
   /* The two shots show the seven completed steps folded and expanded. */
@@ -77,8 +77,8 @@ const SHOTS: Shot[] = [
   {
     board: 'WI-Pick-A-Revise-eng5777', scene: 'wi-handoff', tab: 'Overview',
     before: async page => {
-      await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Revise plan' }).click();
-      await expect(page.getByRole('dialog', { name: 'Note for Plan' })).toBeVisible();
+      await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Send back to Scope' }).click();
+      await expect(page.getByRole('dialog', { name: 'Note for Scope' })).toBeVisible();
     },
   },
   {

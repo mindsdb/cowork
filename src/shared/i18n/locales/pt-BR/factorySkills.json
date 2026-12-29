@@ -29,7 +29,7 @@
     "skill_step_invalid": "{name} tem uma declaração de passos que o Factory não consegue ler, então {agent} trabalharia sem os passos e as paradas da própria habilidade.",
     "skill_stop_reserved": "O Factory reserva o ID {parent} para um passo próprio, então {agent} omite a parada que {name} declara com esse ID.",
     "skill_step_reserved": "{name} declara um passo com o ID {parent}, que o Factory reserva para os próprios passos, então {agent} ignora o passo declarado.",
-    "skill_steps_unused": "{name} declara passos que {agent} não usa. Só a habilidade que Planejamento, Implementação ou Revisão executa pode adicionar passos.",
+    "skill_steps_unused": "{name} declara passos que {agent} não usa. Só a habilidade que Delimitação, Implementação ou Revisão executa pode adicionar passos.",
     "skill_disabled": "{parent}: {name} está desativada neste projeto.",
     "skill_depth": "{parent}: {name} está a mais de quatro etapas e não será carregada.",
     "skill_entry_budget": "A entrada de catálogo de {name} excede 1.536 caracteres. O ambiente pode encurtar a descrição.",

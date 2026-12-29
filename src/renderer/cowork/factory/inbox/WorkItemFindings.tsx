@@ -31,7 +31,7 @@ function documentSections(body: string) {
   return headings.flatMap((heading, index) => {
     if (heading.level <= 2) inFindings = heading.level === 2 && heading.label === 'Findings';
     const stage = heading.level === 3 && inFindings;
-    if (!stage && !(heading.level === 2 && ['Signed plan', 'Decisions', 'Change log'].includes(heading.label))) return [];
+    if (!stage && !(heading.level === 2 && ['Scope', 'Decisions', 'Change log'].includes(heading.label))) return [];
     // Decisions can have a list under each stage, and hand-offs are timestamped
     // paragraphs. Old documents also use plain lists for their change log.
     let next = index + 1;
@@ -39,7 +39,7 @@ function documentSections(body: string) {
     const content = lines.slice(heading.line, (headings[next]?.line ?? lines.length + 1) - 1).join('\n');
     const tokens = marked.lexer(content);
     const blocks = stage ? tokens.filter(token => token.type === 'heading' && token.depth === 4).length : 0;
-    const count = heading.label === 'Signed plan' ? 0 : blocks || tokens.reduce((sum, token) => {
+    const count = heading.label === 'Scope' ? 0 : blocks || tokens.reduce((sum, token) => {
       if (token.type === 'list') return sum + token.items.length;
       if (heading.label === 'Change log' && token.type === 'paragraph'
         && /^\*\*\d{4}-\d\d-\d\d \d\d:\d\d\*\* · /.test(token.text)) return sum + 1;
@@ -92,7 +92,7 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
   const status = hasStatus ? linearSyncStatus({
     kind: 'findings', sync, failure, busy, blocked: !connected, editBase: headFromLinear ? openEditBase : undefined,
   }) : null;
-  const sectionLabels: Record<string, string> = { 'Signed plan': 'plan', 'Decisions': 'decisions', 'Change log': 'log' };
+  const sectionLabels: Record<string, string> = { 'Scope': 'plan', 'Decisions': 'decisions', 'Change log': 'log' };
   return <PanelCard title={t('workItemPage.cards.findings')}>
     <div className="factory-wi-findings__row">
       <Icon of={PageGlyph} size={14} className="factory-wi-findings__icon" />

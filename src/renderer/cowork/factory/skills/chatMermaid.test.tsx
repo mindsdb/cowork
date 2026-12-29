@@ -21,7 +21,7 @@ import { loadMermaidBundle } from '../library/mermaid/bundle';
 const scriptText = 'void 0;';
 const scriptSha256 = createHash('sha256').update(scriptText).digest('base64');
 
-const MERMAID = 'flowchart TD\n  A[Plan] --> B[Build]';
+const MERMAID = 'flowchart TD\n  A[Scope] --> B[Build]';
 const REPLY = ['Here is the flow.', '', '```mermaid', MERMAID, '```'].join('\n');
 
 function session(status: CodingSession['status']): CodingSession {

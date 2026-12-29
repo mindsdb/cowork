@@ -24,7 +24,7 @@ const permission = (id: string, fields: Partial<FactoryAsk> = {}) => open(id, { 
 const ASKS: Readonly<Record<string, FactoryAsk>> = {
   permission: permission('permission'),
   'permission-held': permission('permission-held', { queue_blocked: true }),
-  handoff: open('handoff', { kind: 'sign_off', source: 'sidecar', agent_name: 'Plan', summary: '# Add retry to the sync job\n\nRetry the fetch.',
+  handoff: open('handoff', { kind: 'sign_off', source: 'sidecar', agent_name: 'Scope', summary: '# Add retry to the sync job\n\nRetry the fetch.',
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false, then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work',
       next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } } } }),
   'handoff-draft-pr': open('handoff-draft-pr', { kind: 'sign_off', source: 'sidecar', summary: 'Retry the fetch.',

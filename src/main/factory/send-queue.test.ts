@@ -690,8 +690,8 @@ describe('the type IPC', () => {
   }
 
   it.each([
-    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Plan'],
-    ['coordinator_prepare', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Prepare work item 8c41d0b7 for Plan'],
+    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Scope'],
+    ['coordinator_prepare', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Prepare work item 8c41d0b7 for Scope'],
     ['coordinator_suggest', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7'],
     ['coordinator_suggest', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Suggest a kind of work, a model and a depth for to-do 3f9a1c2e'],
   ] as const)('types the %s line for %s, with the work item on its record', async (box, workItemId, line) => {
@@ -701,6 +701,28 @@ describe('the type IPC', () => {
     expect(h.sidecar.calls[0].body).not.toHaveProperty('ask_id');
     expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: line })]);
     expect(h.typesFixedLine).toHaveBeenCalledExactlyOnceWith(SESSION, line);
+  });
+
+  /* The sidecar holds its own copy of each coordinator line, so it refuses the words of a shell from before a line
+     changed as a closed record (`_outdated_coordinator_line` in cowork-server's cowork/factory/send_records.py). */
+  it('drops a coordinator line whose words the sidecar no longer takes, new or queued, and types what waited behind it', async () => {
+    const h = harness();
+    const normal = h.sidecar.recordWith;
+    let answering = true;
+    h.sidecar.recordWith = (id, write) => {
+      if (!answering) return UNAVAILABLE;
+      return write.box === 'coordinator_prepare' ? refused(409, 'send_record_closed') : normal(id, write);
+    };
+    const prepare = coordinatorAsk('coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c');
+    expect(await h.queue.type(prepare)).toEqual({ kind: 'failed', failure: 'unavailable' });
+    expect(items(h)).toEqual([]);
+    answering = false;
+    expect(await h.queue.type(prepare)).toMatchObject({ kind: 'queued' });
+    answering = true;
+    expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' })).toMatchObject({ kind: 'queued' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+    expect(h.typing.texts.map(typed => typed.text)).toEqual(['hello']);
+    expect(items(h)).toEqual([]);
   });
 
   /* A Codex tab whose hooks don't all reach the sidecar (watch level

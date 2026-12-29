@@ -48,7 +48,7 @@ it('names no step the user already answered, where the snapshot lists the work i
   expect(rows([plan], 'en', undefined, at('draft', ['ux']))[0].subtitle).toContain('Design');
 });
 
-it("reads the stop of the work item's newest Plan, whatever order the snapshot lists its agents in", () => {
+it("reads the stop of the work item's newest Scope, whatever order the snapshot lists its agents in", () => {
   const plan: FactoryWorkItemHit = { ...item, work_kind: 'feature', flow_step: 'start_work', agent_step: 'ux', agent_step_label: 'Design', running: true };
   const planner = (id: string, approved_stops: string[]) =>
     agent(id, item.id, { flow_agent: 'start_work', approved_stops, stage_steps: [{ id: 'ux', label: 'Design', kind: 'stop' }] });

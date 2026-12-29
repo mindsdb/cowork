@@ -255,7 +255,7 @@
     "capturedFrom": "Erfasst aus"
   },
   "agents": {
-    "start_work": "Planung",
+    "start_work": "Umfang",
     "build": "Umsetzung",
     "review": "Prüfung",
     "debug": "Fehlersuche",
@@ -301,7 +301,7 @@
     "general": "Allgemein"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, gewählt von „Planung“",
+    "pickedByStartWork": "{kind}, gewählt von „Umfang“",
     "change": "Ändern",
     "named": "Art: {kind}",
     "fixed": "Die Art der Arbeit lässt sich nicht mehr ändern."
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "Zuletzt geändert von {author}, {date}",
-      "plan": "Plan",
+      "plan": "Umfang",
       "decisions": "Entscheidungen",
       "log": "Änderungsprotokoll",
       "stage": "Ergebnisse aus {stage}",
@@ -642,7 +642,7 @@
         "addToProject": "Repository hinzufügen…"
       },
       "does": {
-        "start_work": "„Planung“ liest das Arbeitselement und entwirft einen Plan für Ihre Freigabe.",
+        "start_work": "„Umfang“ liest das Arbeitselement und entwirft das Ticket für Ihre Freigabe.",
         "pr_review": "„PR-Prüfung“ liest den Pull Request und entwirft eine Prüfung für Ihre Freigabe.",
         "review": "„Prüfung“ liest Ihren Pull Request und entwirft einen Korrekturplan für Ihre Freigabe."
       }

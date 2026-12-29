@@ -29,7 +29,7 @@
     "skill_step_invalid": "Factory 无法读取 {name} 的步骤声明，因此 {agent} 运行时不会有该技能自己的步骤和停止点。",
     "skill_stop_reserved": "Factory 为自己的步骤保留了 ID {parent}，因此 {agent} 会略过 {name} 用此 ID 声明的停止点。",
     "skill_step_reserved": "{name} 声明了一个 ID 为 {parent} 的步骤，但 Factory 为自己的步骤保留了此 ID，因此 {agent} 会忽略声明的步骤。",
-    "skill_steps_unused": "{name} 声明了 {agent} 不使用的步骤。只有“规划”、“构建”或“审查”运行的技能才能添加步骤。",
+    "skill_steps_unused": "{name} 声明了 {agent} 不使用的步骤。只有“范围界定”、“构建”或“审查”运行的技能才能添加步骤。",
     "skill_disabled": "{parent}：此项目已禁用 {name}。",
     "skill_depth": "{parent}：{name} 超过四层依赖，不会加载。",
     "skill_entry_budget": "{name} 的目录条目超过 1,536 个字符。运行环境可能会缩短其描述。",

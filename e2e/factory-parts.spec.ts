@@ -304,8 +304,8 @@ test.describe('the side bar rows', () => {
     await open(page, '?view=sidebar');
     const signOff = row(page, workItemUuid(1));
     await expect(signOff.locator('[data-wait-line]')).toHaveText('Start Build?');
-    await expect(signOff.getByText('Plan · Sign-off')).toHaveCount(0);
-    await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Plan · Sign-off');
+    await expect(signOff.getByText('Scope · Sign-off')).toHaveCount(0);
+    await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Scope · Sign-off');
     const running = row(page, workItemUuid(5));
     await expect(running.locator('[data-wait-line]')).toHaveCount(0);
     await expect(running.locator('.factory-progress-label')).toHaveText('Build · Code');
@@ -738,7 +738,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
       await expect(pill).toContainText('Claude · Opus 5.5 · High');
       const bounds = await box(row);
       const parts: Awaited<ReturnType<typeof box>>[] = [];
-      for (const name of ['Revise plan', /’s picks: /, /^Start build/, /^More actions/]) {
+      for (const name of ['Send back to Scope', /’s picks: /, /^Start build/, /^More actions/]) {
         const part = await box(row.getByRole('button', { name }));
         expect.soft(part.height, String(name)).toBe(28);
         expect.soft(part.y, String(name)).toBeCloseTo(parts[0]?.y ?? part.y, 0);
@@ -782,7 +782,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
   /* The narrowest hand-off row, 300px, in every language: Start build is
      whole, and Revise either has room for words or is the first item in ⋯. */
   for (const lang of SUPPORTED_LOCALES) {
-    test(`the narrowest hand-off row loses neither Start build nor Revise plan, in ${lang}`, async ({ page }) => {
+    test(`the narrowest hand-off row loses neither Start build nor Send back to Scope, in ${lang}`, async ({ page }) => {
       await openAgent(page, `?case=plan-cards&lng=${lang}`);
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
       const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
@@ -804,10 +804,10 @@ test.describe("a Claude Code agent's own plan and question", () => {
   }
 
   /* The font may arrive after the row, and be narrower than the one before it. */
-  test('a hand-off row that folded brings Revise plan back once its words have room', async ({ page }) => {
+  test('a hand-off row that folded brings Send back to Scope back once its words have room', async ({ page }) => {
     await openAgent(page, '?case=plan-cards');
     const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
-    const revise = row.getByRole('button', { name: 'Revise plan' });
+    const revise = row.getByRole('button', { name: 'Send back to Scope' });
     await expect(revise).toBeVisible();
     const start = row.getByRole('button', { name: /^Start build/ });
     await start.evaluate(element => { element.style.letterSpacing = '2px'; });
@@ -822,7 +822,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
      Ultracode on their labeled rows, each inside it. */
   test('the hand-off picks panel at the board\'s 1,120px page keeps every row inside it, under the joined control', async ({ page }) => {
     await openAgent(page, '?case=handoff-picks');
-    const row = page.locator('[data-state="21 · Plan’s hand-off with Build’s picks open"] .factory-ask-row');
+    const row = page.locator('[data-state="21 · Scope’s hand-off with Build’s picks open"] .factory-ask-row');
     const panel = page.getByRole('dialog', { name: 'Build’s picks' });
     await expect(panel).toBeVisible();
     const bounds = await box(panel);

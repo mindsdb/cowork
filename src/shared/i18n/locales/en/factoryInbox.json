@@ -255,7 +255,7 @@
     "capturedFrom": "Captured from"
   },
   "agents": {
-    "start_work": "Plan",
+    "start_work": "Scope",
     "build": "Build",
     "review": "Review",
     "debug": "Debug",
@@ -301,7 +301,7 @@
     "general": "General"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, picked by Plan",
+    "pickedByStartWork": "{kind}, picked by Scope",
     "change": "Change",
     "named": "Kind: {kind}",
     "fixed": "The kind of work can no longer change."
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "Last changed by {author}, {date}",
-      "plan": "Plan",
+      "plan": "Scope",
       "decisions": "Decisions",
       "log": "Change log",
       "stage": "{stage}’s findings",
@@ -642,7 +642,7 @@
         "addToProject": "Add repository…"
       },
       "does": {
-        "start_work": "Plan reads the work item and drafts a plan for your sign-off.",
+        "start_work": "Scope reads the work item and drafts the ticket for your sign-off.",
         "pr_review": "PR review reads the pull request and drafts a review for your sign-off.",
         "review": "Review reads your pull request and drafts a fix plan for your sign-off."
       }

@@ -86,7 +86,7 @@ it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort',
   expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, effort: 'turbo' } })).toBe(false);
 });
 
-it('reads a first start with no kind as Plan, and refuses one that names another first agent', async () => {
+it('reads a first start with no kind as Scope, and refuses one that names another first agent', async () => {
   const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 1, original_opening: true, state: 'open',
     pick: { model: null, effort: null, ultracode: false }, work_kind: null, flow_agent: 'start_work', session_id: null };
   const signal = new AbortController().signal;

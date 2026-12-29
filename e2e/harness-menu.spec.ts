@@ -19,7 +19,7 @@ for (const side of ['bottom', 'top'] as const) {
       });
     }
     await trigger.click();
-    const menu = page.getByRole('menu', { name: 'Who runs Plan' });
+    const menu = page.getByRole('menu', { name: 'Who runs Scope' });
     await expect(menu).toHaveAttribute('data-side', side);
     const frameBox = (await frame.boundingBox())!;
     const menuBox = (await menu.boundingBox())!;
@@ -44,7 +44,7 @@ test('Factory can pick Codex on your sign-in, and says when its CLI is missing',
   await page.route('**/api/v1/coding/models?*', route => route.fulfill({ json: { items: [] } }));
   await page.goto(fixture + '?surface=factory');
   await page.getByRole('button', { name: /^Agents.*Claude · your sign-in$/ }).click();
-  const menu = page.getByRole('menu', { name: 'Who runs Plan' });
+  const menu = page.getByRole('menu', { name: 'Who runs Scope' });
   const rows = menu.getByRole('menuitemradio');
   await expect(rows).toHaveText([/^Claude · your sign-in/, /^Claude · MindsHub/, /^Codex · MindsHub/, /^Codex · your sign-in/, /^Anton/]);
   await expect(menu.getByRole('menuitemradio', { name: 'Anton', exact: true })).toHaveAccessibleDescription(

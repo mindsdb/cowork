@@ -227,7 +227,7 @@ describe('newLineText', () => {
     [{ code: 'ask.next_agent_final', params: { agent: 'review' } }, 'Review is done'],
     [{ code: 'ask.next_agent_ended', params: { agent: 'build' } }, 'Build ended without a hand-off'],
     [{ code: 'ask.next_agent_ended', params: {} }, 'An agent ended without a hand-off'],
-    [{ code: 'ask.next_agent_sent_back', params: { agent: 'start_work' } }, 'Plan is revising'],
+    [{ code: 'ask.next_agent_sent_back', params: { agent: 'start_work' } }, 'Scope is revising'],
     [{ code: 'ask.next_agent_sent_back', params: {} }, 'An agent is revising'],
     [{ code: 'trust_pending', params: { agent: 'build' } }, 'Answer the trust prompt in Build’s terminal'],
     [{ code: 'trust_pending', params: {} }, 'Answer the trust prompt in its terminal'],
@@ -249,7 +249,7 @@ describe('newLineText', () => {
     [{ code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/ENG-123-login-flake', repo: 'mindsdb/cowork' } },
       'Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork'],
     [{ code: 'ask.draft_pr', params: { agent: 'build' } }, 'Build asks to reach other people'],
-    [{ code: 'ask.linear_ticket', params: { agent: 'start_work' } }, 'Plan asks to create this work item’s Linear ticket'],
+    [{ code: 'ask.linear_ticket', params: { agent: 'start_work' } }, 'Scope asks to create this work item’s Linear ticket'],
     [{ code: 'ask.linear_sub_issues', params: { agent: 'build', target: 'ENG-12' } }, 'Build asks to create ENG-12’s sub-issues in Linear'],
     [{ code: 'ask.linear_update', params: { agent: 'review', target: 'ENG-12' } }, 'Review asks to update ENG-12 in Linear'],
     [{ code: 'ask.linear_sub_issues', params: { agent: 'build' } }, 'Build asks to reach other people'],
@@ -269,9 +269,9 @@ describe('newLineText', () => {
     [{ code: 'mail.loop_stopped', params: { agent: 'build', count: 1 } },
       'Build and another agent messaged each other 1 time in a row, so their messages stopped'],
     [{ code: 'reminder_due', params: {} }, 'Your reminder came due'],
-    [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: 'Design' } }, 'Plan needs your approval to continue past Design'],
-    [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: null } }, 'Plan needs your approval to continue this step'],
-    [{ code: 'ask.skill_stop', params: { agent: 'start_work' } }, 'Plan needs your approval to continue this step'],
+    [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: 'Design' } }, 'Scope needs your approval to continue past Design'],
+    [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: null } }, 'Scope needs your approval to continue this step'],
+    [{ code: 'ask.skill_stop', params: { agent: 'start_work' } }, 'Scope needs your approval to continue this step'],
   ] as const)('reads %o as %s', (line, words) => {
     expect(newLineText(inbox, line)).toBe(words);
   });
@@ -344,7 +344,7 @@ describe('stepLabel', () => {
     expect(label({ state: 'done', flow_step: 'build', agent_step: 'code', closed_reason: 'done' })).toBe('Build · Code');
     expect(label({ state: 'done', flow_step: 'build', agent_step: null, closed_reason: 'done' })).toBe('Build');
     /* Plan is a kindless work item's only step until it picks the kind. */
-    expect(label({ work_kind: null, state: 'done', flow_step: 'start_work', agent_step: null, closed_reason: 'done' })).toBe('Plan');
+    expect(label({ work_kind: null, state: 'done', flow_step: 'start_work', agent_step: null, closed_reason: 'done' })).toBe('Scope');
   });
 });
 

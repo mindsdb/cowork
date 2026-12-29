@@ -28,7 +28,7 @@ function HostedTabs({ answer }: { answer: () => Promise<void> }) {
   </>;
 }
 
-it('keeps one Plan sign-off mounted through Chat, Terminal, and a return to Chat', async () => {
+it('keeps one Scope sign-off mounted through Chat, Terminal, and a return to Chat', async () => {
   const answer = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
   const { container } = render(<HostedTabs answer={answer} />);
   const chat = within(screen.getByRole('region', { name: 'Transcript' }));
@@ -59,32 +59,32 @@ it('keeps one Plan sign-off mounted through Chat, Terminal, and a return to Chat
 it.each([
   ['empty', ''],
   ['over-limit', 'x'.repeat(PLAN_NOTE_MAX_CHARS + 1)],
-])('lets Terminal edit an %s Plan revision from Chat and keeps the correction on return', async (_state, draftNote) => {
+])('lets Terminal edit an %s Scope revision from Chat and keeps the correction on return', async (_state, draftNote) => {
   const answer = vi.fn().mockResolvedValue(undefined);
   render(<HostedTabs answer={answer} />);
   const chat = within(screen.getByRole('region', { name: 'Transcript' }));
   const strip = within(screen.getByRole('region', { name: 'Ask strip' }));
-  await userEvent.click(await chat.findByRole('button', { name: 'Revise plan' }));
-  const field = chat.getByRole('textbox', { name: 'Note for Plan' });
+  await userEvent.click(await chat.findByRole('button', { name: 'Send back to Scope' }));
+  const field = chat.getByRole('textbox', { name: 'Note for Scope' });
   fireEvent.change(field, { target: { value: draftNote } });
-  expect(chat.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+  expect(chat.getByRole('button', { name: 'Send back to Scope' })).toBeDisabled();
 
   await userEvent.click(screen.getByRole('button', { name: 'Terminal' }));
-  const trigger = await strip.findByRole('button', { name: 'Revise plan' });
+  const trigger = await strip.findByRole('button', { name: 'Send back to Scope' });
   expect(trigger).toBeEnabled();
   await userEvent.click(trigger);
-  const editor = within(await screen.findByRole('dialog', { name: 'Note for Plan' }));
-  const input = editor.getByRole('textbox', { name: 'Note for Plan' });
+  const editor = within(await screen.findByRole('dialog', { name: 'Note for Scope' }));
+  const input = editor.getByRole('textbox', { name: 'Note for Scope' });
   expect(input).toHaveValue(draftNote);
-  expect(editor.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+  expect(editor.getByRole('button', { name: 'Send back to Scope' })).toBeDisabled();
 
   const correction = 'Cover offline retries.';
   fireEvent.change(input, { target: { value: correction } });
-  expect(editor.getByRole('button', { name: 'Revise plan' })).toBeEnabled();
+  expect(editor.getByRole('button', { name: 'Send back to Scope' })).toBeEnabled();
   await userEvent.keyboard('{Escape}');
   await userEvent.click(screen.getByRole('button', { name: 'Chat' }));
-  expect(await chat.findByRole('textbox', { name: 'Note for Plan' })).toHaveValue(correction);
+  expect(await chat.findByRole('textbox', { name: 'Note for Scope' })).toHaveValue(correction);
   expect(answer).not.toHaveBeenCalled();
-  await userEvent.click(chat.getByRole('button', { name: 'Revise plan' }));
+  await userEvent.click(chat.getByRole('button', { name: 'Send back to Scope' }));
   expect(answer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 7, note: correction });
 });

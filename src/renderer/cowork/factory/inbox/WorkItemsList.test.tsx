@@ -74,7 +74,7 @@ describe('the Work items list', () => {
       item,
       parts.getByRole('button', { name: 'A asks' }),
       parts.getByText('Feature'),
-      parts.getByRole('img', { name: /^Plan done, Build/ }),
+      parts.getByRole('img', { name: /^Scope done, Build/ }),
       parts.getByText('1 ask'),
       parts.getByText('PR #812', { selector: '[aria-hidden="true"]' }),
       parts.getByText('Today'),
@@ -199,7 +199,7 @@ describe('the Work items list', () => {
     render(<List showItem={showItem} />);
     const a = within(row('A asks'));
     expect(a.getByText('Kind: Feature')).toHaveClass('sr-only');
-    expect(a.getByRole('img', { name: /^Plan done, Build/ })).toBeInTheDocument();
+    expect(a.getByRole('img', { name: /^Scope done, Build/ })).toBeInTheDocument();
     expect(a.getByText('1 ask')).toBeVisible();
     expect(a.getByText('PR #812', { selector: '[aria-hidden="true"]' })).toBeVisible();
     expect(a.getByText('Due today')).toHaveClass('sr-only');

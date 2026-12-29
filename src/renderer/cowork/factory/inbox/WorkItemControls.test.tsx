@@ -340,7 +340,7 @@ describe('the Start card', () => {
   it.each([
     [409, { error: 'go_pending' }, 'Review is already starting.'],
     [409, { error: 'agent_running' }, 'Review is still running.'],
-    [409, { error: 'sign_off_required' }, 'Sign off Plan’s draft before Review starts.'],
+    [409, { error: 'sign_off_required' }, 'Sign off Scope’s draft before Review starts.'],
     /* The page's card waits while the draft PR is due (externalWriteDue), so only a
        Start that crossed Build's Sign off gets this. */
     [409, { error: 'draft_pr_due' }, 'Build is opening its draft PR first.'],
@@ -348,7 +348,7 @@ describe('the Start card', () => {
        Start that crossed the stop gets this. */
     [409, { error: 'skill_stop_due' }, STEP_DUE],
     [409, { error: 'linear_ticket_due' },
-      'Review waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.'],
+      'Review waits for the Linear ticket. Ask Scope to show the ticket again, in its tab or chat, or run Scope again.'],
     [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
     [404, { detail: 'work_item_not_found' }, 'This work item is gone.'],
     [409, { error: 'go_changed' }, 'Cowork didn’t start Review.'],
@@ -429,7 +429,7 @@ describe('the Start card', () => {
 });
 
 describe("the line in the Start card's place while the Linear ticket is due", () => {
-  const LINE = 'Build waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.';
+  const LINE = 'Build waits for the Linear ticket. Ask Scope to show the ticket again, in its tab or chat, or run Scope again.';
   const idlePlan = agent('plan', ID, { name: 'plan-3f9a', flow_agent: 'start_work', group: 'idle', state: 'idle' });
   /* Plan's Sign off, whose answer left the ticket due, and the snapshot's
      word that it counts for Plan and that Build waits for the ticket. */
@@ -449,7 +449,7 @@ describe("the line in the Start card's place while the Linear ticket is due", ()
     expect(within(overview()).queryByRole('button')).toBeNull();
   });
 
-  it('waits for the history, and leaves the words to the open ticket card and to a Plan that still runs', () => {
+  it('waits for the history, and leaves the words to the open ticket card and to a Scope that still runs', () => {
     const { again } = page({ ...due, unread: true });
     expect(screen.queryByText(LINE)).toBeNull();
     again({ ...due, openAsks: [ticketAsk] });
@@ -609,14 +609,14 @@ describe("the Start card's run again", () => {
   });
 
   /* Plan's run again reads the same line and button as any agent's. */
-  it('runs Plan again on a work item with no kind, with the line and button any agent’s run again reads', async () => {
+  it('runs Scope again on a work item with no kind, with the line and button any agent’s run again reads', async () => {
     const user = userEvent.setup();
     serve('POST', '/next-agent', 201, { ask_id: 'next-4' });
     page({ item: { work_kind: null, flow_step: 'start_work' }, sessions: [startWork], events: rerunNotNow('start', 'start_work') });
     const card = screen.getByRole('group', { name: 'Next agent' });
-    expect(card.querySelector('.factory-wi-start__head')).toHaveTextContent('Plan ended without a hand-off.');
-    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Run Plan again when you’re ready.');
-    await user.click(within(card).getByRole('button', { name: 'Run Plan again' }));
+    expect(card.querySelector('.factory-wi-start__head')).toHaveTextContent('Scope ended without a hand-off.');
+    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Run Scope again when you’re ready.');
+    await user.click(within(card).getByRole('button', { name: 'Run Scope again' }));
     await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'start_work' }]));
   });
 
@@ -678,7 +678,7 @@ describe('the Close card', () => {
     expect(card()?.querySelector('.factory-wi-start__head')).toHaveTextContent('Review ended.');
   });
 
-  it('offers Close alongside the open Plan hand-off and sends its exact opening', async () => {
+  it('offers Close alongside the open Scope hand-off and sends its exact opening', async () => {
     const handoff = { session_id: 'start', sign_off_seq: 24, next_agent: 'build' as const, handoff_seq: 30 };
     const close = vi.fn();
     const open = handoffAsk('Start Build?', 'next_agent', 'next', { session_id: 'start',
@@ -855,7 +855,7 @@ describe('the More menu', () => {
     expect(within(menu).getByRole('menuitem', { name: /^Remind me later/ })).not.toHaveAttribute('aria-disabled');
   });
 
-  it("offers no End for an idle agent, for Plan without Cowork's tools, or on a step with no sign-off", async () => {
+  it("offers no End for an idle agent, for Scope without Cowork's tools, or on a step with no sign-off", async () => {
     const { again } = page();
     expect(rows(await openMenu())).toEqual(['RenameF2']);
     await userEvent.keyboard('{Escape}');
@@ -864,7 +864,7 @@ describe('the More menu', () => {
     expect(rows(await openMenu())).toEqual(['RenameF2']);
     await userEvent.keyboard('{Escape}');
     again({ item: { flow_step: 'start_work' }, sessions: [{ ...noTools, tools_cause: null }] });
-    expect(rows(await openMenu())).toEqual(['RenameF2', '—', 'End Plan']);
+    expect(rows(await openMenu())).toEqual(['RenameF2', '—', 'End Scope']);
     await userEvent.keyboard('{Escape}');
     again({ item: { work_kind: 'general', flow_step: 'answer' },
       sessions: [startWork, agent('anton', ID, { name: 'Answer', flow_agent: 'answer' })] });
@@ -1008,7 +1008,7 @@ describe("a Draft's frame", () => {
     const frame = screen.getByText('No agent yet.').closest('.rounded-card') as HTMLElement;
     expect(frame).toHaveClass('border-line');
     expect(frame.closest('.factory-wi__session')).not.toBeNull();
-    expect(within(frame).getByText('Start shows Plan’s picks first.')).toBeVisible();
+    expect(within(frame).getByText('Start shows Scope’s picks first.')).toBeVisible();
     expect(within(frame).getByRole('button', { name: 'Start' })).toHaveClass('btn', 'primary');
     expect(screen.getByTestId('framed')).toHaveTextContent('framed');
   });
@@ -1037,9 +1037,9 @@ describe("a Draft's frame", () => {
     const { again } = page(draft);
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(vi.mocked(authFetch).mock.calls.some(([url]) => url === ROUTE + '/first-start')).toBe(true));
-    const first = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Start Plan?' });
+    const first = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Start Scope?' });
     again({ ...draft, openAsks: [first] });
-    await waitFor(() => expect(screen.getByRole('group', { name: 'Start Plan?' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Start Scope?' })).toHaveFocus());
     expect(screen.queryByText('No agent yet.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   });
@@ -1060,32 +1060,32 @@ describe("a Draft's frame", () => {
   });
 
   it('draws no frame on a Draft whose first-start ask is open', () => {
-    const first = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Start Plan?' });
+    const first = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Start Scope?' });
     page({ ...draft, openAsks: [first] });
     expect(screen.queryByText('No agent yet.')).toBeNull();
-    expect(screen.getByRole('group', { name: 'Start Plan?' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Start Scope?' })).toBeVisible();
   });
 
-  it('names Plan on a Draft with no kind yet, which Plan picks', async () => {
+  it('names Scope on a Draft with no kind yet, which Scope picks', async () => {
     serve('GET', '/first-start', 500, {});
     page({ ...draft, item: { ...draft.item, work_kind: null } });
-    expect(screen.getByText('Start shows Plan’s picks first.')).toBeVisible();
+    expect(screen.getByText('Start shows Scope’s picks first.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open Plan’s picks.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open Scope’s picks.');
   });
 
-  it('says Plan is starting when a Draft with no kind yet has used its first start', async () => {
+  it('says Scope is starting when a Draft with no kind yet has used its first start', async () => {
     serve('GET', '/first-start', 200, record({ state: 'used', session_id: 's1', work_kind: null }));
     page({ ...draft, item: { ...draft.item, work_kind: null } });
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Plan is starting.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Scope is starting.');
   });
 
   it.each([
-    [200, record({ state: 'used', session_id: 's1' }), 'Plan is starting.', false],
+    [200, record({ state: 'used', session_id: 's1' }), 'Scope is starting.', false],
     [404, {}, 'Cowork can’t find this work item’s first start.', false],
-    [500, {}, 'Couldn’t open Plan’s picks.', true],
-    [200, record({}), 'Couldn’t open Plan’s picks.', true],
+    [500, {}, 'Couldn’t open Scope’s picks.', true],
+    [200, record({}), 'Couldn’t open Scope’s picks.', true],
   ])('shows a %i read %j as its own line', async (status, body, line, retry) => {
     serve('GET', '/first-start', status, body);
     page(draft);

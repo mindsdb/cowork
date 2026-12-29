@@ -137,7 +137,7 @@
     "images": "이미지"
   },
   "writers": {
-    "start_work": "기획",
+    "start_work": "범위 정의",
     "build": "구현",
     "review": "검토",
     "debug": "디버그",

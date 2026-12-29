@@ -104,7 +104,7 @@ function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [fi
   return render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS} modelMeta={modelMeta}
     workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: kind, suggestion: held }} live />);
 }
-const card = () => screen.getByRole('region', { name: 'Plan' });
+const card = () => screen.getByRole('region', { name: 'Scope' });
 const startButton = () => within(card()).getByRole('button', { name: /^Start( anyway)?$/ });
 /* What the go carries from the checks the card read: the context they ran with. */
 const checked = expect.objectContaining({ checkContext: expect.objectContaining({ projectId: 'p1', flowAgent: 'start_work' }) });
@@ -143,7 +143,7 @@ beforeEach(() => {
   vi.mocked(readStartPrefill).mockReset().mockImplementation(async (_project, kind) => ROWS[kind ?? 'none']);
 });
 
-describe('Plan’s card on a prepared work item', () => {
+describe('Scope’s card on a prepared work item', () => {
   it('a. no kind picked: opens on the suggested kind’s row, tags the kind and the depth’s effort, and names the coordinator', async () => {
     show(null, suggestion());
     await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
@@ -257,7 +257,7 @@ describe('Plan’s card on a prepared work item', () => {
     expect(tagged(effort())).toBe(false);
   });
 
-  it('starts Plan only on the user’s Start, through the next-agent Start, on the picks it shows, once the checks are clear', async () => {
+  it('starts Scope only on the user’s Start, through the next-agent Start, on the picks it shows, once the checks are clear', async () => {
     show('debug', suggestion({ model: 'claude-sonnet-5-5', depth: null }));
     await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet 5\.5Suggested$/));
     await waitFor(() => expect(startButton()).toBeEnabled());
@@ -308,8 +308,8 @@ describe('Plan’s card on a prepared work item', () => {
     const page = (mode?: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a"
       workItemId={WORK_ITEM} projectId="p1" models={MODELS} workItemMode={mode}
       workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;
-    const MANUAL_LINE = 'Plan starts in Claude Code’s default mode, so its permission asks come to the Inbox.';
-    const AUTO_LINE = 'Plan starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.';
+    const MANUAL_LINE = 'Scope starts in Claude Code’s default mode, so its permission asks come to the Inbox.';
+    const AUTO_LINE = 'Scope starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.';
 
     /* The go starts a Claude Code agent with the --permission-mode its work
        item's Mode sets, which outranks the user's own files, so the card
@@ -336,10 +336,10 @@ describe('Plan’s card on a prepared work item', () => {
       vi.mocked(readStartPrefill).mockResolvedValue(codexRow('codex_tab'));
       const view = render(page('manual'));
       await waitFor(() => expect(permissionLine())
-        .toHaveTextContent(/^Plan asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/));
+        .toHaveTextContent(/^Scope asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/));
       view.rerender(page('auto'));
       expect(permissionLine())
-        .toHaveTextContent(/^Plan starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/);
+        .toHaveTextContent(/^Scope starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/);
       expect(permissionLine()?.querySelector('[data-level="warning"]')).toBeNull();
       expect(within(permissionLine() as HTMLElement).queryByRole('button')).toBeNull();
       await waitFor(() => expect(startButton()).toBeEnabled());
@@ -349,11 +349,11 @@ describe('Plan’s card on a prepared work item', () => {
       expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
     });
 
-    it.each(['manual', 'auto'] as const)('says Plan runs read only on the Codex engine, as it changes no code, on %s', async (mode) => {
+    it.each(['manual', 'auto'] as const)('says Scope runs read only on the Codex engine, as it changes no code, on %s', async (mode) => {
       host.supportsEngine.mockReturnValue(true);
       vi.mocked(readStartPrefill).mockResolvedValue(codexRow('codex_engine'));
       render(page(mode));
-      await waitFor(() => expect(permissionLine()).toHaveTextContent('Plan changes no code, so it runs read only. '
+      await waitFor(() => expect(permissionLine()).toHaveTextContent('Scope changes no code, so it runs read only. '
         + 'Cowork refuses its requests to run anything outside its sandbox, with no ask.'));
     });
 
@@ -422,7 +422,7 @@ describe('Plan’s card on a prepared work item', () => {
     show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
     expect(await within(card()).findByText("Clone this project’s repository")).toBeVisible();
-    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn’t on this Mac yet/)).toBeVisible();
+    expect(within(card()).getByText(/Scope works in a local copy, and this repository isn’t on this Mac yet/)).toBeVisible();
     expect(startButton()).toBeDisabled();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
@@ -430,7 +430,7 @@ describe('Plan’s card on a prepared work item', () => {
   });
 
   it.each([
-    ['skill_missing', ['start-work', 'missing-skill'], 'A required skill is missing: missing-skill', /Plan’s skill requires missing-skill/],
+    ['skill_missing', ['start-work', 'missing-skill'], 'A required skill is missing: missing-skill', /Scope’s skill requires missing-skill/],
     ['skill_cycle', ['start-work', 'helper', 'start-work'], 'A skill requires itself', /start-work → helper → start-work/],
   ] as const)('keeps Start off on a %s in the skills of the kind the card shows, and shows its dependency line', async (code, chain, title, body) => {
     preview = { ...CLEAR, refusal: { code, name: chain[chain.length - 1], chain } };
@@ -457,7 +457,7 @@ describe('Plan’s card on a prepared work item', () => {
     host.preflight.mockResolvedValue([warning]);
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toHaveTextContent(/^Start anyway⌘↵$/));
-    expect(within(card()).getByText(/Your shell sets CLAUDE_CODE_EFFORT_LEVEL, which overrides the effort picked for Plan/)).toBeVisible();
+    expect(within(card()).getByText(/Your shell sets CLAUDE_CODE_EFFORT_LEVEL, which overrides the effort picked for Scope/)).toBeVisible();
     expect(startButton()).toBeEnabled();
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
@@ -621,7 +621,7 @@ describe('Plan’s card on a prepared work item', () => {
       view.rerender(page([firstStart('small_fix', { opened_seq: 13, launch_failure_reason: 'work_kind_changed' })], 'small_fix'));
       await waitFor(() => expect(answer).toHaveBeenCalledOnce());
       view.rerender(page([], 'small_fix'));
-      expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
     });
 
     it('leaves when the ask closes for another reason, as when another window started it', async () => {
@@ -630,7 +630,7 @@ describe('Plan’s card on a prepared work item', () => {
       await userEvent.click(startButton());
       await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
       view.rerender(page([closed({ state: 'answered', withdrawal_reason: undefined })], 'small_fix'));
-      expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
       expect(answer).not.toHaveBeenCalled();
     });
   });
@@ -652,7 +652,7 @@ describe('Plan’s card on a prepared work item', () => {
       vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-5', 'high'));
       const held = suggestion({ work_kind: kind, depth: null });
       const view = render(page([firstStart(null)], null, held));
-      const region = () => screen.getByRole('region', { name: kind === 'pr_review' ? 'PR review' : 'Plan' });
+      const region = () => screen.getByRole('region', { name: kind === 'pr_review' ? 'PR review' : 'Scope' });
       const button = () => within(region()).getByRole('button', { name: 'Start' });
       await waitFor(() => expect(button()).toBeEnabled());
       await userEvent.click(button());
@@ -699,7 +699,7 @@ describe('Plan’s card on a prepared work item', () => {
     const view = show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
     await user.click(kindPill());
-    await user.click(await screen.findByRole('option', { name: 'Plan decides' }));
+    await user.click(await screen.findByRole('option', { name: 'Scope decides' }));
     await waitFor(() => expect(effort()).toHaveTextContent(/^High$/));
     await waitFor(() => expect(startButton()).toBeEnabled());
     await user.click(startButton());
@@ -734,7 +734,7 @@ describe('Plan’s card on a prepared work item', () => {
         ultracode: false, start_line: 'Start work on the work item.', proposed_by_session_id: null, proposed_by_name: null } });
     view.rerender(<WorkItemStartAsks asks={[reopened]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
       workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />);
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull());
     const details = await openDetails();
     checksTab();
     expect(await details.findByText('Codex’s config.toml has its own server named cowork')).toBeVisible();
@@ -768,7 +768,7 @@ describe('Plan’s card on a prepared work item', () => {
     const view = show(null, suggestion());
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    expect(await within(card()).findByRole('alert')).toHaveTextContent('Couldn’t start Plan. Try again.');
+    expect(await within(card()).findByRole('alert')).toHaveTextContent('Couldn’t start Scope. Try again.');
     await waitFor(() => expect(startButton()).toBeEnabled());
     /* The page closes, which ends the card's Start: the wait for a reopened ask that never came goes quietly. */
     view.unmount();
@@ -814,18 +814,18 @@ describe('the first agent’s card', () => {
     return show(kind, held, [{ ...opening, proposal: { ...opening.proposal!, flow_agent: firstAgentFor(kind) } }]);
   }
 
-  it('says what Plan will do, then Kind, Repositories and Runs on, then who suggested the picks beside Start', async () => {
+  it('says what Scope will do, then Kind, Repositories and Runs on, then who suggested the picks beside Start', async () => {
     opened(null, suggestion({ repositories: ['r1'], repositories_from: 'ticket' }));
     await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
     const text = card().textContent!;
-    const order = ['Plan', 'One flaky test.', 'Kind', 'Repositories', 'Runs on', 'Coordinator suggests these picks', 'Start⌘↵'].map(part => text.indexOf(part));
+    const order = ['Scope', 'One flaky test.', 'Kind', 'Repositories', 'Runs on', 'Coordinator suggests these picks', 'Start⌘↵'].map(part => text.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(within(within(card()).getByRole('list', { name: 'Repositories for this work item' })).getByRole('listitem')).toHaveTextContent(/^authSuggested$/);
   });
 
   it.each([
-    [null, 'Plan', 'Plan reads the work item and drafts a plan for your sign-off.'],
+    [null, 'Scope', 'Scope reads the work item and drafts the ticket for your sign-off.'],
     ['pr_review', 'PR review', 'PR review reads the pull request and drafts a review for your sign-off.'],
     ['pr_fix', 'Review', 'Review reads your pull request and drafts a fix plan for your sign-off.'],
   ] as const)('on kind %s, names %s and says what it does with no reason from the coordinator', async (kind, agent, line) => {
@@ -940,7 +940,7 @@ describe('the first agent’s card', () => {
 /* The Repositories row: each change saves at once and reopens the ask with
    the new repositories, which the card and a Start clicked meanwhile wait
    for. */
-describe('the Repositories row on Plan’s card', () => {
+describe('the Repositories row on Scope’s card', () => {
   const resource = (id: string, name: string) => ({
     kind: 'repository', id, name, repository: `mindsdb/${name}`, local_path: `/work/${name}`, commands: [], checkout_strategy: 'worktree',
   });
@@ -1084,7 +1084,7 @@ describe('the Repositories row on Plan’s card', () => {
     ])('leaves once %s', async (_label, fields) => {
       const view = await reopened();
       view.rerender(page([first, opening(['r1'], { opened_seq: 13, ...fields })], REPOSITORIES));
-      expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
     });
 
     it('stays while an edit closes that opening too', async () => {
@@ -1098,7 +1098,7 @@ describe('the Repositories row on Plan’s card', () => {
       const view = await reopened();
       view.rerender(page([opening(['r1'], { opened_seq: 14, launch_failure_reason: 'launch_failed' as FactoryAsk['launch_failure_reason'] }),
         first, opening(['r1'], { opened_seq: 13, state: 'answered' })], REPOSITORIES));
-      expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
       expect(screen.getAllByRole('button', { name: /^Start\b/ })).toHaveLength(1);
     });
 
@@ -1106,7 +1106,7 @@ describe('the Repositories row on Plan’s card', () => {
       const view = render(page([opening(['r1', 'r2'])], TWO));
       await waitFor(() => expect(startButton()).toBeEnabled());
       view.rerender(page([first, opening(['r1'], { opened_seq: 13, state: 'answered' })], REPOSITORIES));
-      expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
     });
   });
 
@@ -1184,7 +1184,7 @@ describe('the Repositories row on Plan’s card', () => {
     render(page([opening(['r1', 'r2'])], TWO));
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
-    expect(await within(card()).findByRole('alert')).toHaveTextContent('Plan is already preparing the folders of these repositories, so they can’t change now.');
+    expect(await within(card()).findByRole('alert')).toHaveTextContent('Scope is already preparing the folders of these repositories, so they can’t change now.');
     expect(within(card()).getByRole('button', { name: 'Remove cowork' })).toBeVisible();
     expect(answer).not.toHaveBeenCalled();
   });
@@ -1199,7 +1199,7 @@ describe('the Repositories row on Plan’s card', () => {
     await startAndWait();
     await act(async () => { refuse(fixed()); });
     await waitFor(() => expect(within(card()).getAllByRole('alert')).toHaveLength(1));
-    expect(within(card()).getByRole('alert')).toHaveTextContent('Plan is already preparing the folders of these repositories, so they can’t change now.');
+    expect(within(card()).getByRole('alert')).toHaveTextContent('Scope is already preparing the folders of these repositories, so they can’t change now.');
     await waitFor(() => expect(startButton()).toBeEnabled());
     expect(answer).not.toHaveBeenCalled();
   });
@@ -1241,7 +1241,7 @@ describe('the Repositories row on Plan’s card', () => {
 
 /* The picks the user made in the Start box, which the sidecar keeps on the
    proposal (`own_picks`) beside the defaults the box filled in. */
-describe('the Start box’s own picks on Plan’s card', () => {
+describe('the Start box’s own picks on Scope’s card', () => {
   const codexRow = (fields = {}): ResolvedStartPrefill => ({ prefill_source: 'harness_default',
     prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual', ...fields } });
   const harnessPill = () => within(card()).getByRole('button', { name: /^Agents / });
@@ -1342,7 +1342,7 @@ describe('the Start box’s own picks on Plan’s card', () => {
     render(opened({ harness: true, model: false, effort: false }, { harness: 'codex_tab', launch_mode: null }));
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    expect(await within(card()).findByRole('alert')).toHaveTextContent('Couldn’t start Plan. Try again.');
+    expect(await within(card()).findByRole('alert')).toHaveTextContent('Couldn’t start Scope. Try again.');
     expect(harnessPill()).toHaveTextContent('Codex · your sign-in');
     await waitFor(() => expect(startButton()).toBeEnabled());
   });
@@ -1359,7 +1359,7 @@ describe('the Start box’s own picks on Plan’s card', () => {
   });
 });
 
-describe('a second pick on Plan’s card', () => {
+describe('a second pick on Scope’s card', () => {
   const all = { efforts: ['low', 'medium', 'high', 'xhigh'] };
   const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
   const meta = {
@@ -1613,6 +1613,6 @@ describe('the first agent’s card on a to-do', () => {
 
   it('shows no card on a to-do that ended', () => {
     render(page({ state: 'done' }));
-    expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Scope' })).toBeNull();
   });
 });

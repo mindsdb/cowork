@@ -164,7 +164,7 @@ describe("a next agent's proposal", () => {
     ['reopened after its launch failed', false, { launch_failure_reason: 'spawn_failed' }],
     ['reopened after its go check went unanswered', true, { launch_failure_reason: 'go_check_unanswered' }],
     ['fresh', true, {}],
-  ] as const)("offers Not now on a coordinator's Plan card %s: %s", async (_label, offered, fields) => {
+  ] as const)("offers Not now on a coordinator's Scope card %s: %s", async (_label, offered, fields) => {
     render(cards({ ...fromCoordinator('start_work'), ...fields }));
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByRole('button', { name: 'Not now' }) !== null).toBe(offered);
@@ -248,12 +248,12 @@ describe("a next agent's proposal", () => {
   it.each([
     ["a coordinator's", false, fromCoordinator('start_work')],
     ["the Start box's own", true, proposed('start_work')],
-  ])('offers Codex on %s Plan proposal: %s', async (_label, offered, ask) => {
+  ])('offers Codex on %s Scope proposal: %s', async (_label, offered, ask) => {
     host.supportsEngine.mockReturnValue(true);
     render(cards(ask));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
-    const menu = await screen.findByRole('menu', { name: 'Who runs Plan' });
+    const menu = await screen.findByRole('menu', { name: 'Who runs Scope' });
     expect(within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' })).toBeVisible();
     expect(within(menu).queryAllByRole('menuitemradio', { name: /^Codex/ }).map(row => row.getAttribute('aria-label')))
       .toEqual(offered ? ['Codex · MindsHub', 'Codex · your sign-in'] : []);
@@ -267,7 +267,7 @@ describe("a next agent's proposal", () => {
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Plan can’t start on this work item. It starts only on a Draft whose first agent is Plan. Choose Not now to close this proposal.',
+      'Scope can’t start on this work item. It starts only on a Draft whose first agent is Scope. Choose Not now to close this proposal.',
     );
     expect(screen.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
@@ -311,7 +311,7 @@ describe("a next agent's proposal", () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t copy the start line.');
   });
 
-  it("launches a coordinator's held Plan go again from the card, with no first-start read", async () => {
+  it("launches a coordinator's held Scope go again from the card, with no first-start read", async () => {
     onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
     host.launch.mockResolvedValue(success);
     render(cards(fromCoordinator('start_work')));

@@ -137,7 +137,7 @@
     "images": "画像"
   },
   "writers": {
-    "start_work": "計画",
+    "start_work": "スコープ定義",
     "build": "実装",
     "review": "レビュー",
     "debug": "デバッグ",

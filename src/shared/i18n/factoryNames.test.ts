@@ -28,6 +28,7 @@ const RETIRED: readonly RegExp[] = [
   /\bStop now\b/,
   /\bForce stop\b/i,
   /\bStopping…/,
+  /\b(Start|Revise) plan\b/,
 ];
 
 /* What the retired names read in each locale before the rename: the step and
@@ -35,33 +36,40 @@ const RETIRED: readonly RegExp[] = [
    "Start work", in the forms a button and a sentence give it, the "Start
    box", its name left in English included, and "your go", and the buttons
    "Stop now" and "Force stop" with the line "Stopping…", which Pause and Stop
-   replaced. Only words no current string uses for another meaning are here,
+   replaced, and the first agent's name "Plan". Only words no current string uses for another meaning are here,
    which leaves out each locale's plain verb for starting again, and a
    sentence that says an agent stops now where the button read the same. */
 const RETIRED_TRANSLATIONS: Readonly<Record<SupportedLocale, readonly RegExp[]>> = {
   en: [],
   es: [/^Tu aprobación$/, /Volver a iniciar/, /[Ii]nicia de nuevo/, /\b(inici|empez|empiez|comenz|comienz)\w* (a |el |un )?trabaj/i,
     /cuadro (de inicio|Start)/i, /autorización/, /\b(te (está )?espera(n|ndo)?|espera(n|ndo)? por ti|esperándote)(?!\p{L})/iu,
-    /\bDetener ahora\b/, /\bForzar (la )?detención/i, /\bDeteniendo…/],
+    /\bDetener ahora\b/, /\bForzar (la )?detención/i, /\bDeteniendo…/, /Planificación/, /^(Iniciar|Corregir) planificación/],
   'pt-BR': [/^Sua aprovação$/, /[Ii]nicie (de novo|novamente)/, /\b(inici|começ|comec)\w* (a |o |um )?(novo )?trabalh/i,
     /caixa (de início|Start)/i, /autorização/, /\b(aguarda(m|ndo)?|espera(m|ndo)? por) você/i,
-    /\bParar agora\b/, /\bForçar (a )?parada\b/i, /\bParando…/],
+    /\bParar agora\b/, /\bForçar (a )?parada\b/i, /\bParando…/, /Planejamento/, /^(Iniciar|Refazer) planejamento/],
   de: [/^Ihre Freigabe$/, /Erneut starten/, /[Ss]tarten Sie (dann )?erneut/, /(?<!\p{L})Arbeit (zu )?(starten|beginnen)/u, /mit der Arbeit (zu )?beginnen/,
-    /Start-?(dialog|feld|box)/i, /Freigabe (des|für den|für seinen) Plan/, /\bwart(et|en) (weiterhin |weiter |noch )?auf (Sie|dich)\b/i,
-    /\bJetzt stoppen\b/, /\bStopp erzwingen\b/, /\bWird gestoppt…/],
+    /Start-?(dialog|feld|box)/i, /Freigabe (des|für den|für seinen) Scope/, /\bwart(et|en) (weiterhin |weiter |noch )?auf (Sie|dich)\b/i,
+    /\bJetzt stoppen\b/, /\bStopp erzwingen\b/, /\bWird gestoppt…/, /Planung/],
   fr: [/^(Votre|Ta) validation$/, /[Dd]émarrez de nouveau/, /\b(démarr|commenc|lanc)\w* (à |le |un )?travail(?!ler)/i,
     /zone (de démarrage|Start)/i, /votre accord/, /accord sur (le|son) plan/, /\bvous attend(ent)?\b/i, /en attente de vous\b/i,
-    /Arrêter maintenant/, /Forcer l[’']arrêt/i, /Arrêt en cours…/],
+    /Arrêter maintenant/, /Forcer l[’']arrêt/i, /Arrêt en cours…/, /^Planification$/, /«\sPlanification\s»/],
   it: [/^La tua approvazione$/, /[Aa]vvia di nuovo/, /\b(avvi|inizi|cominci)\w* (a |il |un )?(nuovo )?lavor/i,
     /(finestra|riquadro) (di avvio|Start)/i, /via libera/, /tua conferma/, /\bti (sta )?aspetta(no|ndo)?\b/i, /\baspetta te\b/i, /in attesa di te\b/i,
-    /^Interrompi( tutti)?$/, /\bInterrompi ora\b/, /\bForza (l[’'])?interruzione\b/i, /\bInterruzione in corso…/],
+    /^Interrompi( tutti)?$/, /\bInterrompi ora\b/, /\bForza (l[’'])?interruzione\b/i, /\bInterruzione in corso…/, /Pianificazione/, /^(Avvia|Rivedi) pianificazione/],
   ja: [/^あなたの承認$/, /もう一度開始すると/, /作業(を)?(開始|始め)/, /(開始|スタート|Start) ?ボックス/, /あなたの許可/, /あなたの対応待ち/, /あなた(の対応|の判断)?を待/, /(?<!あなたの)応答を待っています/,
-    /^今すぐ停止$/, /「今すぐ停止」/, /強制停止/, /(?<!一時)停止中…/],
+    /^今すぐ停止$/, /「今すぐ停止」/, /強制停止/, /(?<!一時)停止中…/, /「計画」/, /^計画(を開始|をやり直す)$/],
   ko: [/^(사용자|내) 승인$/, /작업(을)? 시작/, /(시작|Start) ?상자/, /(내 응답|사용자 확인) 대기/, /(사용자를|(?<!사용자의 )응답을|사용자의 결정을) 기다/,
-    /^지금 중지$/, /지금 중지[’'”]?를/, /강제 중지/, /(?<!일시 )중지 중…/],
+    /^지금 중지$/, /지금 중지[’'”]?를/, /강제 중지/, /(?<!일시 )중지 중…/, /기획/],
   'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /开始(新)?工作(?!项)/, /开始处理/, /(启动|“开始”|Start) ?框/, /你同意/, /等待?你(处理|回应)/,
-    /^立即停止$/, /“立即停止”/, /强制停止/, /正在停止…/],
+    /^立即停止$/, /“立即停止”/, /强制停止/, /正在停止…/, /“规划”/, /^(开始|修改)?规划$/],
 };
+
+/* The strings where "Plan" is no agent: a writer's plan ask, a Library page of
+   kind Plan, and a subscription plan. */
+const OTHER_PLANS = [
+  'factory:asks.details.plan', 'factory:asks.kinds.plan_review', 'factory:asks.states.planRevised', 'factoryLibrary:kind.plans',
+  'settings:probe.planLimit', 'settings:probe.planLimitFunds',
+];
 
 type Catalog = { [key: string]: string | Catalog };
 
@@ -91,7 +99,7 @@ describe('Factory names', () => {
     expect(value(factory, 'startBox.create')).toBe('Create');
     expect(value(factory, 'startBox.start')).toBe('Start');
     expect(value(factory, 'capture.addAndOpen')).toBe('Add and open');
-    expect(value(inbox, 'agents.start_work')).toBe('Plan');
+    expect(value(inbox, 'agents.start_work')).toBe('Scope');
     // The to-do has no key of its own for Start.
     expect(inbox.keys).not.toHaveProperty('startTodo');
   });
@@ -108,6 +116,16 @@ describe('Factory names', () => {
       .filter(([, text]) => retired.some(word => word.test(text)))
       .map(([key, text]) => `${prefix}${key} = ${text}`));
     expect(hits).toEqual([]);
+  });
+
+  it('names the first agent Scope, and only a plan "Plan"', () => {
+    const named = [...FACTORY_NAMESPACES, 'library', 'settings'].flatMap(namespace => strings(catalog('en', namespace))
+      .filter(([, text]) => /\bPlan\b(?! mode)/.test(text))
+      .map(([key]) => `${namespace}:${key}`));
+    expect(named.sort()).toEqual([...OTHER_PLANS].sort());
+    const inbox = catalog('en', 'factoryInbox');
+    expect(value(inbox, 'steps.plan')).toBe('Build plan');
+    expect(value(catalog('en', 'factory'), 'asks.plan.approveBuild')).toBe('Approve build plan');
   });
 
   it.each(SUPPORTED_LOCALES)('%s: each name differs from the name it could be taken for', locale => {

@@ -7,7 +7,7 @@ export const DOCUMENT_TITLE = 'Findings · Add retry to the sync job';
 const LAST_SAVE = '2026-12-01T10:52:00-05:00';
 const DECISION = 'A 404 won’t change on a retry, so the job fails at once.';
 
-const BODY = `## Signed plan
+const BODY = `## Scope
 
 1. Wrap the API call in a retry with backoff: 1, 2 and 4 seconds.
 2. Keep the API client’s timeout on each try.
@@ -30,7 +30,7 @@ const BODY = `## Signed plan
 
 **2026-12-01 10:21** · Build: asked you which errors retry, and you said not a 404.
 
-**2026-12-01 09:52** · Plan: handed off to Build with the plan.
+**2026-12-01 09:52** · Scope: handed off to Build with the plan.
 
 ## Findings
 

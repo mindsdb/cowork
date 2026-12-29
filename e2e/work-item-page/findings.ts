@@ -55,7 +55,7 @@ for (const { name, view, state, height } of BOARDS) {
     if (view === 'library') {
       await expect(page.getByText('Couldn’t load comments.')).toHaveCount(0);
       // Move focus from the keyboard-navigation title to the document, as on the reader boards.
-      await page.getByRole('heading', { name: 'Signed plan', exact: true }).click();
+      await page.getByRole('heading', { name: 'Scope', exact: true }).click();
     }
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: join(output, name + '-build.png'), animations: 'disabled' });

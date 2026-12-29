@@ -276,7 +276,7 @@ describe('the Codex · MindsHub line', () => {
   });
 
   it.each([
-    ['start_work', 'Plan'],
+    ['start_work', 'Scope'],
     ['pr_review', 'PR review'],
     ['answer', 'Answer'],
   ] as const)('says the same of %s, which changes no code, in either Mode', (flowAgent, agent) => {

@@ -29,7 +29,7 @@
     "skill_step_invalid": "{name} enthält eine Schrittdefinition, die Factory nicht lesen kann. {agent} würde daher ohne die eigenen Schritte und Stopps des Skills laufen.",
     "skill_stop_reserved": "Factory reserviert die ID {parent} für einen eigenen Schritt. {agent} lässt daher den Stopp weg, den {name} unter dieser ID definiert.",
     "skill_step_reserved": "{name} definiert einen Schritt mit der ID {parent}, die Factory für eigene Schritte reserviert. {agent} ignoriert den definierten Schritt daher.",
-    "skill_steps_unused": "{name} definiert Schritte, die {agent} nicht verwendet. Nur der Skill, den „Planung“, „Umsetzung“ oder „Prüfung“ ausführt, kann Schritte hinzufügen.",
+    "skill_steps_unused": "{name} definiert Schritte, die {agent} nicht verwendet. Nur der Skill, den „Umfang“, „Umsetzung“ oder „Prüfung“ ausführt, kann Schritte hinzufügen.",
     "skill_disabled": "{parent}: {name} ist in diesem Projekt deaktiviert.",
     "skill_depth": "{parent}: {name} ist mehr als vier Schritte entfernt und wird nicht geladen.",
     "skill_entry_budget": "Der Katalogeintrag für {name} überschreitet 1.536 Zeichen. Die Laufzeit kann die Beschreibung kürzen.",

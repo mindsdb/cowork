@@ -42,7 +42,7 @@ describe('claudeDefaultMode', () => {
     expect(claudeDefaultMode('manual')).toBe('default');
   });
 
-  it.each([['a capitalized mode', 'Plan'], ['a misspelled mode', 'acceptedits'], ['a number', 5], ['null', null], ['a list', ['plan']]])(
+  it.each([['a capitalized mode', 'Scope'], ['a misspelled mode', 'acceptedits'], ['a number', 5], ['null', null], ['a list', ['plan']]])(
     'rejects %s', (_case, value) => {
       expect(claudeDefaultMode(value)).toBeUndefined();
     },

@@ -150,7 +150,7 @@ describe("the work item page's agents", () => {
     renderAgents(vi.fn(), [...GROUPS, ended]);
     const buildTime = screen.getByRole('button', { name: /^Build · / }).querySelector('.factory-time');
     expect(buildTime?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 11:58\sAM$/);
-    const startTime = screen.getByRole('button', { name: /^Plan · / }).querySelector('.factory-time');
+    const startTime = screen.getByRole('button', { name: /^Scope · / }).querySelector('.factory-time');
     expect(startTime?.querySelector(':scope > span[aria-hidden="true"]')).toHaveTextContent(/^Thu, Dec 3$/);
     expect(startTime?.getAttribute('title')).toMatch(/^Thursday, December 3, 2026(?:,| at) 10:00\sAM$/);
   });

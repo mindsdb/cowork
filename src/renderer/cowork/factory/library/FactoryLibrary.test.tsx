@@ -232,7 +232,7 @@ it('groups every visible kind, omits descriptions, and opens the current report 
   fireEvent.click(screen.getByRole('button', { name: 'Show all pages' }));
   fireEvent.click(screen.getByRole('button', { name: 'The retry race' }));
   expect(screen.getByRole('heading', { name: summary.title })).toHaveFocus();
-  expect(writtenBy()).toBe('Written by Plan on Fix login');
+  expect(writtenBy()).toBe('Written by Scope on Fix login');
   const imageAlt = await screen.findByRole('img', { name: 'trace' });
   expect(await screen.findByText('(image not found)')).toBeInTheDocument();
   expect(imageAlt.closest('p')).toHaveTextContent('A trace and local(image not found).');
@@ -393,14 +393,14 @@ it.each(['Library', 'page view'])('refreshes an outside edit and a link change f
   state.markdown = 'Saved by the agent.';
   state.pages = [{ ...summary, head_version: 2 }];
   act(() => Stream.instances[0].event('auth', 8, 'report.written', { page_id: 'p1', version: 2 }));
-  await screen.findByText('Plan saved version 2');
+  await screen.findByText('Scope saved version 2');
   state.markdown = 'Saved by an outside editor.';
   state.pages = [{ ...summary, head_version: 3 }];
   const notify = () => act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
   notify();
   expect(await screen.findByText(state.markdown)).toBeInTheDocument();
   await frames();
-  expect(screen.queryByText(/Plan saved version/)).toBeNull();
+  expect(screen.queryByText(/Scope saved version/)).toBeNull();
   state.fileStates.set('p1', 'link');
   state.pages = [{ ...summary, head_version: 3, file_link: true }];
   notify();
@@ -633,7 +633,7 @@ it('refreshes the open page after a second write and ignores events for other pr
   expect(screen.queryByText('Initial body')).toBeNull();
   state.pages = [{ ...state.pages[0], work_item_title: 'Investigate login retries' }];
   act(() => Stream.instances[0].event('auth', 10, 'work_item.changed'));
-  await waitFor(() => expect(writtenBy()).toBe('Written by Plan on Investigate login retries'));
+  await waitFor(() => expect(writtenBy()).toBe('Written by Scope on Investigate login retries'));
   expect(screen.getByText('A new finding')).toBeInTheDocument();
 });
 
@@ -650,7 +650,7 @@ it('names the writer and version of a new version once the open page shows it', 
   expect(await screen.findByText('Two lines added.')).toBeInTheDocument();
   expect(performance.now() - start).toBeLessThan(2000);
   // The line names the writer's agent, not its launch name.
-  await waitFor(() => expect(pageStatus()).toHaveTextContent('Plan saved version 2'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('Scope saved version 2'));
 });
 
 it('names the agent that saved a new version when it is not the page\'s writer', async () => {
@@ -687,7 +687,7 @@ it('waits to name a new version until the page shows its text', async () => {
   await act(async () => { release(); });
   expect(await screen.findByText('Version two.')).toBeInTheDocument();
   expect(pageStatus()).toBe(status);
-  await waitFor(() => expect(status).toHaveTextContent('Plan saved version 2'));
+  await waitFor(() => expect(status).toHaveTextContent('Scope saved version 2'));
 });
 
 it.each([
@@ -718,7 +718,7 @@ it('names an edit made outside Cowork that a save kept before its own version', 
     { page_id: 'p1', report_kind: 'findings', version: 6, concurrent_with: 5, concurrent_actor: 'external' }));
   expect(await screen.findByText('Saved after the outside edit.')).toBeInTheDocument();
   await waitFor(() => expect(pageStatus())
-    .toHaveTextContent('Plan saved version 6 after an edit outside Cowork, version 5. Both are kept.'));
+    .toHaveTextContent('Scope saved version 6 after an edit outside Cowork, version 5. Both are kept.'));
 });
 
 it('shows no line for a version saved before the page opened, or for an event that names no version', async () => {
@@ -766,7 +766,7 @@ it('stays on a linked page when the open page gets a new version, and shows it w
   fireEvent.click(screen.getByRole('button', { name: 'the retry race' }));
   expect(await screen.findByText('The retry race, version 2.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'The retry race' })).toBeInTheDocument();
-  await waitFor(() => expect(pageStatus()).toHaveTextContent('Plan saved version 2'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('Scope saved version 2'));
 });
 
 it('keeps the header on the page the reader shows when the open page saves the same body again', async () => {
@@ -3859,7 +3859,7 @@ it("opens a row that says version 0 on the version its first read took, marks th
   state.markdown = 'Saved by the agent.';
   act(() => Stream.instances[0].event('auth', 9, 'report.written', { page_id: 'p1', version: 2, concurrent_with: null }));
   expect(await screen.findByText('Saved by the agent.')).toBeInTheDocument();
-  await waitFor(() => expect(pageStatus()).toHaveTextContent('Plan saved version 2'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('Scope saved version 2'));
 });
 
 it('shows the missing-file line of a row with no version without Restore file, and again on its page, whose read the sidecar refuses', async () => {

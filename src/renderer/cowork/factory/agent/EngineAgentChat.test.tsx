@@ -74,7 +74,7 @@ function showEvents(events: CodingEvent[]) {
 it.each([['no note', '', null], ['a note', '\nKeep the old API.', 'Keep the old API.']])(
   "opens with the agent's start, with %s, and draws a later message as the user's bubble", (_case, added, note) => {
     const chat = showEvents([message(1, START + added), message(2, 'Run the tests')]);
-    const start = screen.getByText('Plan started').closest('.factory-chat__line');
+    const start = screen.getByText('Scope started').closest('.factory-chat__line');
     expect(start?.querySelector('.factory-chat__line-prompt')?.textContent ?? null).toBe(note);
     expect(chat).not.toHaveTextContent('work_item_get');
     expect([...chat.querySelectorAll('.user-turn-bubble')].map(bubble => bubble.textContent)).toEqual(['Run the tests']);
@@ -82,7 +82,7 @@ it.each([['no note', '', null], ['a note', '\nKeep the old API.', 'Keep the old 
 
 it("draws the first message a trimmed log still holds as the user's bubble", () => {
   const chat = showEvents([message(41, 'Run the tests')]);
-  expect(screen.queryByText('Plan started')).toBeNull();
+  expect(screen.queryByText('Scope started')).toBeNull();
   expect(chat.querySelector('.user-turn-bubble')).toHaveTextContent('Run the tests');
 });
 
@@ -165,7 +165,7 @@ it('leaves an engine question to its native card and still shows the agent’s M
 it('sends a follow-up using the newly selected model and effort, without offering a plan-to-build action', async () => {
   const user = userEvent.setup();
   show();
-  expect(screen.getByRole('region', { name: 'Plan' })).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Scope' })).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Agents\b/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Build' })).toBeNull();
   fireEvent.keyDown(document.body, { key: 'Enter' });
@@ -289,7 +289,7 @@ it('drops the notes from the composer and says where they went when the sidecar 
   show();
   const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(await screen.findByRole('alert')).toHaveTextContent('Plan didn’t get your notes. They’re back in the tray on their page.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Scope didn’t get your notes. They’re back in the tray on their page.');
   await waitFor(() => expect(input).toHaveValue(''));
   expect(readComposerDraft(agent.sessionId)?.prompt ?? '').toBe('');
   expect(trayReopenDraft(agent.sessionId)).toBeNull();
@@ -326,7 +326,7 @@ it("keeps the bound notes in the composer, and says so, when the reopen send did
   show();
   const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reopen Plan. Try again in a moment.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reopen Scope. Try again in a moment.');
   await waitFor(() => expect(input).toHaveValue(NOTES));
   expect(trayReopenDraft(agent.sessionId)).not.toBeNull();
   expect(codingApi.turn).not.toHaveBeenCalled();
@@ -384,7 +384,7 @@ it.each([['turn', 'turns'], ['steer', 'steer'], ['queue', 'queue']] as const)(
   async (delivery, route) => {
     const answer = codeAnswers409('records_deleted', "This agent's records were deleted, so it can't continue. Start a new agent.");
     await sendFollowUp(delivery);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/^Plan’s records were deleted, so it can’t continue\. Start a new agent\.$/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Scope’s records were deleted, so it can’t continue\. Start a new agent\.$/);
     const sent = answer.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url));
     expect(sent).toEqual([expect.stringMatching(new RegExp(`/api/v1/coding/sessions/${agent.sessionId}/${route}$`))]);
     expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toHaveValue('Recheck the failure');

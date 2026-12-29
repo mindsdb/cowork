@@ -23,7 +23,7 @@ describe("a row's one line", () => {
     expect(oneLineText('')).toBe('');
   });
 
-  it('takes the first sentence under a Plan draft’s Story heading, since every draft opens with that heading', () => {
+  it('takes the first sentence under a Scope draft’s Story heading, since every draft opens with that heading', () => {
     const draft = '## Story\n\nAs a maintainer, I want `slugify` to keep digits. Today it drops them.\n\n## Why this matters\n\nLinks break.';
     expect(oneLineText(draft)).toBe('As a maintainer, I want slugify to keep digits.');
     expect(oneLineParts(draft)).toContainEqual({ text: 'slugify', code: true });

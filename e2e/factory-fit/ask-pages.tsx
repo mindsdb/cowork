@@ -16,7 +16,7 @@ const params = new URLSearchParams(location.search);
 const scene = params.get('scene');
 const plan = scene === 'ticket';
 const stage = plan ? 'start_work' : 'build';
-const name = plan ? 'Plan' : 'Build';
+const name = plan ? 'Scope' : 'Build';
 const session = '2ed04e18-0000-4000-8000-000000000001';
 const title = 'Add retry to the sync job';
 const item = workItem(1, { title, work_kind: 'feature', session_ids: [session], flow_step: stage,

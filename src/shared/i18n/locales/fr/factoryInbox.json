@@ -255,7 +255,7 @@
     "capturedFrom": "Capturé depuis"
   },
   "agents": {
-    "start_work": "Planification",
+    "start_work": "Cadrage",
     "build": "Réalisation",
     "review": "Révision",
     "debug": "Débogage",
@@ -301,7 +301,7 @@
     "general": "Général"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, choisi par « Planification »",
+    "pickedByStartWork": "{kind}, choisi par « Cadrage »",
     "change": "Modifier",
     "named": "Type : {kind}",
     "fixed": "Le type de travail ne peut plus être modifié."
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "Dernière modification par {author}, {date}",
-      "plan": "Plan",
+      "plan": "Cadrage",
       "decisions": "Décisions",
       "log": "Historique des modifications",
       "stage": "Résultats de {stage}",
@@ -642,7 +642,7 @@
         "addToProject": "Ajouter un dépôt…"
       },
       "does": {
-        "start_work": "« Planification » lit l’élément de travail et rédige un plan pour votre validation.",
+        "start_work": "« Cadrage » lit l’élément de travail et rédige le ticket pour votre validation.",
         "pr_review": "« Revue de PR » lit la pull request et rédige une revue pour votre validation.",
         "review": "« Révision » lit votre pull request et rédige un plan de corrections pour votre validation."
       }

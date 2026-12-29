@@ -1389,14 +1389,14 @@ it("names the agent that suggested the picks beside the title, and tags the effo
   await openDetails();
   checksTab();
   const title = screen.getByRole('heading', { name: 'Start Build?' });
-  expect(title.parentElement).toHaveTextContent(/^Start Build\?Plan suggests these picks$/);
-  expect(screen.getByText('Plan suggests these picks')).toHaveClass('factory-ask__suggester');
+  expect(title.parentElement).toHaveTextContent(/^Start Build\?Scope suggests these picks$/);
+  expect(screen.getByText('Scope suggests these picks')).toHaveClass('factory-ask__suggester');
   const effort = () => screen.getByRole('button', { name: 'Effort' });
   expect(effort()).toHaveTextContent(/^HighSuggested$/);
   await user.click(effort());
   await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
   expect(effort()).toHaveTextContent(/^Medium$/);
-  expect(screen.getByText('Plan suggests these picks')).toBeVisible();
+  expect(screen.getByText('Scope suggests these picks')).toBeVisible();
   await user.click(effort());
   await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
   expect(effort()).toHaveTextContent(/^HighSuggested$/);
@@ -1793,14 +1793,14 @@ async function openPreparedCard(cell: AskFirstCell, answer: AnswerAsk): Promise<
   render(<WorkItemStartAsks asks={[preparedStart(ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`].fields)]} workItemId={PREPARED_ITEM} storeKey="owner" projectId="p1" {...modeProps(cell)} answer={answer}
     workItem={{ id: PREPARED_ITEM, project_id: 'p1', repositories: [], work_kind: null, suggestion: null,
       title: 'Fix the flaky login test', notes_page_id: null, mode: 'manual', item_type: 'work_item', state: 'in_progress' }} />);
-  const card = await screen.findByRole('region', { name: 'Plan' });
+  const card = await screen.findByRole('region', { name: 'Scope' });
   const start = await within(card).findByRole('button', { name: /^Start( anyway)?$/ });
   await waitFor(() => expect(start).toBeEnabled());
   if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalledWith(expect.objectContaining({ harness: cell.harness })));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   const line = card.querySelector('[data-factory-permission]');
   expect(line !== null).toBe(cell.mode !== null && cell.setting !== 'unreadable_none');
-  if (cell.setting === 'managed_never') expect(line).toHaveTextContent(managedNeverLine('Plan'));
+  if (cell.setting === 'managed_never') expect(line).toHaveTextContent(managedNeverLine('Scope'));
   return start;
 }
 
@@ -1989,7 +1989,7 @@ it("names an administrator's approval_policy of never on the prepared card, and 
     await openPreparedCard(cell, vi.fn());
     const texts = [...document.querySelectorAll('[data-factory-permission] .factory-permission__text')].map(node => node.textContent);
     expect(texts).toEqual([
-      managedNeverLine('Plan'),
+      managedNeverLine('Scope'),
       '/etc/codex/managed_config.toml, which an administrator sets, outranks ~/.codex/config.toml for approval_policy. '
         + 'Its approval_policy also outranks the one Cowork starts the agent with.',
     ]);

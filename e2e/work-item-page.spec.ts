@@ -337,7 +337,7 @@ test('draws one column under 900px of page, with the session window at least 8 r
    Stop here. The buttons sit 6px apart, the seam between the pill and Start
    build is the accent at 45% in Dark, and ⌘↵ is in the button's own font at
    500 and 85%. */
-const HANDOFF_BUTTONS = ['Revise plan', /’s picks: /, /^Start build/, 'More actions'] as const;
+const HANDOFF_BUTTONS = ['Send back to Scope', /’s picks: /, /^Start build/, 'More actions'] as const;
 
 /* The accent, #5ACBDA, at `alpha`, as Chromium gives a color-mix() back. */
 const accentAt = (alpha: number) => new RegExp(`^(color\\(srgb 0\\.352941 0\\.79607[89] 0\\.854902 / ${alpha}\\)|rgba\\(90, 203, 218, ${alpha}\\))$`);
@@ -352,7 +352,7 @@ test("ends the stage line with the sign-off's buttons, and draws nothing under t
   await openScene(page, 'wi-handoff');
   const stage = page.getByRole('region', { name: 'Stage', exact: true });
   await expect(stage).toHaveAttribute('data-mode', 'handoff');
-  await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Plan');
+  await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Scope');
   const row = await box(stage);
   const line = await box(stage.locator('.factory-stage-row__line'));
   expect(line.height).toBe(48);
@@ -378,23 +378,23 @@ test("ends the stage line with the sign-off's buttons, and draws nothing under t
   await expect(startButton).toHaveCSS('border-left-color', accentAt(0.45));
 });
 
-test('opens the Design stop in Plan while its stage hand-off stays ahead', async ({ page }) => {
+test('opens the Design stop in Scope while its stage hand-off stays ahead', async ({ page }) => {
   await openScene(page, 'wi-design-stop');
   const stage = page.getByRole('region', { name: 'Stage', exact: true });
-  await expect(stage.locator('.factory-stage-row__words')).toHaveText('Plan·Design·Needs you');
+  await expect(stage.locator('.factory-stage-row__words')).toHaveText('Scope·Design·Needs you');
   await stage.getByRole('button', { name: 'Answer', exact: true }).click();
-  const card = page.getByRole('dialog', { name: 'What Plan asks' });
+  const card = page.getByRole('dialog', { name: 'What Scope asks' });
   await expect(card).toContainText('Which design should Build follow?');
   await expect(card.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
   await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveCount(0);
   await expect(stage.getByRole('button', { name: /^\d+ steps, / })).toHaveCount(0);
 });
 
-test("keeps a long step list one click away while Plan waits at its stop", async ({ page }) => {
+test("keeps a long step list one click away while Scope waits at its stop", async ({ page }) => {
   await openScene(page, 'wi-long-steps');
   const stage = page.getByRole('region', { name: 'Stage', exact: true });
-  await stage.getByRole('button', { name: /^\d+ steps, Plan’s steps$/ }).click();
-  const list = page.getByRole('dialog', { name: 'Plan’s steps' });
+  await stage.getByRole('button', { name: /^\d+ steps, Scope’s steps$/ }).click();
+  const list = page.getByRole('dialog', { name: 'Scope’s steps' });
   await expect(list.getByText('Sign-off', { exact: true })).toBeVisible();
 });
 
@@ -430,37 +430,37 @@ test("opens the sign-off's Details from the line's Sign-off step", async ({ page
 
 /* WI-Pick-A-Revise: Revise plan opens its note in a 380px popover 8px under
    it, right edges in line, and the line keeps its buttons meanwhile. */
-test("opens Revise plan's note in a 380px popover under it from its left edge, and keeps the line's buttons", async ({ page }) => {
+test("opens Send back to Scope's note in a 380px popover under it from its left edge, and keeps the line's buttons", async ({ page }) => {
   await openScene(page, 'wi-handoff');
   const stage = page.getByRole('region', { name: 'Stage', exact: true });
-  const revise = stage.getByRole('button', { name: 'Revise plan' });
+  const revise = stage.getByRole('button', { name: 'Send back to Scope' });
   await revise.click();
-  const popover = page.getByRole('dialog', { name: 'Note for Plan' });
+  const popover = page.getByRole('dialog', { name: 'Note for Scope' });
   await expect(popover).toBeVisible();
   const [trigger, panel] = [await box(revise), await box(popover)];
   expect(panel.width).toBeCloseTo(380, 0);
   expect(panel.x).toBeCloseTo(trigger.x, 0);
   expect(Math.abs(panel.y - (trigger.y + trigger.height + 8))).toBeLessThanOrEqual(1);
-  const note = popover.getByRole('textbox', { name: 'Note for Plan' });
+  const note = popover.getByRole('textbox', { name: 'Note for Scope' });
   await expect(note).toBeFocused();
-  await expect(note).toHaveAttribute('placeholder', 'What should Plan change?');
+  await expect(note).toHaveAttribute('placeholder', 'What should Scope change?');
   expect((await box(note)).height).toBeCloseTo(110, 0);
   await expect(note).toHaveCSS('padding', '7px 10px');
   await expect(note).toHaveCSS('font-size', '13px');
   await expect(note).toHaveCSS('resize', 'none');
-  const label = popover.getByText('Note for Plan', { exact: true });
+  const label = popover.getByText('Note for Scope', { exact: true });
   await expect(label).toHaveCSS('font-size', '11.5px');
   await expect(label).toHaveCSS('font-weight', '600');
   await expect(label).toHaveCSS('color', 'rgb(138, 151, 174)');
-  await expect(popover.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+  await expect(popover.getByRole('button', { name: 'Send back to Scope' })).toBeDisabled();
   for (const name of HANDOFF_BUTTONS) await expect(stage.getByRole('button', { name })).toBeVisible();
   await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveClass(/\bprimary\b/);
   await note.fill('Name the audience.');
-  await expect(popover.getByRole('button', { name: 'Revise plan' })).toBeEnabled();
+  await expect(popover.getByRole('button', { name: 'Send back to Scope' })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(popover).toBeHidden();
   await revise.click();
-  await expect(page.getByRole('dialog', { name: 'Note for Plan' }).getByRole('textbox')).toHaveValue('Name the audience.');
+  await expect(page.getByRole('dialog', { name: 'Note for Scope' }).getByRole('textbox')).toHaveValue('Name the audience.');
 });
 
 /* Under 900px of page, the buttons take one line under the stage and its
@@ -472,7 +472,7 @@ for (const width of [1000, 760]) {
     expect((await box(page.locator('.factory-wi'))).width).toBeLessThan(900);
     const stage = page.getByRole('region', { name: 'Stage', exact: true });
     const row = await box(stage);
-    const steps = await box(stage.getByRole('list', { name: 'Plan’s steps' }));
+    const steps = await box(stage.getByRole('list', { name: 'Scope’s steps' }));
     const parts = await handOffParts(stage);
     for (const [index, part] of parts.entries()) {
       expect.soft(part.x, String(HANDOFF_BUTTONS[index])).toBeGreaterThanOrEqual(row.x);
@@ -701,12 +701,12 @@ test("shows each agent's whole name beside all four chips at 1,920, where the li
   await openFullChips(page);
   expect(Math.abs((await box(page.locator('.factory-wi-agents'))).width - 787)).toBeLessThanOrEqual(2);
   const rows = await agentRows(page);
-  expect(rows.filter(row => row.chips === 4).map(row => row.name).sort()).toEqual(['Build', 'Plan', 'Review']);
+  expect(rows.filter(row => row.chips === 4).map(row => row.name).sort()).toEqual(['Build', 'Review', 'Scope']);
   expectWholeRows(rows, 'at 1,920');
 });
 
 for (const width of [660, 785, 1000]) {
-  test(`shows Plan, Build and Review whole in a ${width}px list with all four chips`, async ({ page }) => {
+  test(`shows Scope, Build and Review whole in a ${width}px list with all four chips`, async ({ page }) => {
     await openFullChips(page);
     const rows = await agentRows(page, width);
     expectWholeRows(rows, `${width}px`);

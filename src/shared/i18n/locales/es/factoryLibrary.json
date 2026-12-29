@@ -137,7 +137,7 @@
     "images": "Imagen"
   },
   "writers": {
-    "start_work": "Planificación",
+    "start_work": "Alcance",
     "build": "Implementación",
     "review": "Revisión",
     "debug": "Depuración",

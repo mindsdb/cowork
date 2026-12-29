@@ -23,7 +23,7 @@ async function openStartBox(page: Page, width: number, project = 'cowork-server'
 /* The Start box's picks, by the whole label each must show. */
 const picks = (frame: Locator, project: string) => [
   { label: project, pick: frame.locator('.factory-start__project .meta-pill') },
-  { label: 'Kind: Plan decides', pick: frame.locator('.factory-start__kind') },
+  { label: 'Kind: Scope decides', pick: frame.locator('.factory-start__kind') },
   { label: 'Claude · your sign-in', pick: frame.getByRole('button', { name: /Claude · your sign-in/ }) },
   { label: 'Opus 5.5', pick: frame.getByRole('combobox', { name: 'Model' }) },
   { label: 'Medium', pick: frame.getByRole('button', { name: 'Effort' }) },
@@ -133,10 +133,10 @@ test('the kind menu hangs under its pill, 340px wide and at most 380px tall, and
 
   /* One line per option: the name, its flow at the right, nothing cut. */
   const feature = page.getByRole('option', { name: /^Feature/ });
-  await expect(feature).toContainText('Plan \u2192 Build \u2192 Review');
+  await expect(feature).toContainText('Scope \u2192 Build \u2192 Review');
   expect(Math.round((await box(feature)).height)).toBe(32);
   expect(await cuts(list)).toEqual([]);
-  await expect(page.getByRole('option', { name: /^Plan decides/ })).toHaveAttribute('title', /^With no kind picked/);
+  await expect(page.getByRole('option', { name: /^Scope decides/ })).toHaveAttribute('title', /^With no kind picked/);
 
   const heading = page.getByText('Kind of work', { exact: true });
   const edit = page.getByRole('option', { name: /Edit in Skills/ });
@@ -157,7 +157,7 @@ test('the kind menu hangs under its pill, 340px wide and at most 380px tall, and
   await pressUntilActive(page, 'ArrowUp', /^Feature/);
   expect((await box(active(page))).y).toBeGreaterThanOrEqual((await box(rows)).y - 1);
   await page.keyboard.press('Home');
-  await expect(active(page)).toHaveText(/^Plan decides/);
+  await expect(active(page)).toHaveText(/^Scope decides/);
   await page.keyboard.press('s');
   await expect(active(page)).toHaveText(/^Small fix/);
   await page.keyboard.press('s');

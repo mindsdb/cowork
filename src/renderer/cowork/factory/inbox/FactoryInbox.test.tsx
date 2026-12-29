@@ -1257,7 +1257,7 @@ describe('the side bar', () => {
     expect(idle.querySelector('.factory-dot')).toHaveAttribute('data-state', 'idle');
     expect(within(idle).getByText(/^Idle /)).toBeInTheDocument();
     const todo = within(group('To-dos')).getByRole('button');
-    expect(todo).toHaveTextContent(/^D to-doPlanadded /);
+    expect(todo).toHaveTextContent(/^D to-doScopeadded /);
     /* A to-do has no agent, so no dot, and keeps its words for its time, with no icon. */
     expect(todo.querySelector('.factory-dot')).toBeNull();
     expect(todo.querySelector('.factory-time')).toHaveTextContent(/^added /);
@@ -1267,7 +1267,7 @@ describe('the side bar', () => {
   it('names the agent a to-do’s Start starts on its side bar row', async () => {
     state.work_items[3] = { ...state.work_items[3], item_type: 'todo', flow_step: null };
     render(<Window />);
-    await waitFor(() => expect(within(group('To-dos')).getByRole('button')).toHaveTextContent(/^D to-doPlanadded /));
+    await waitFor(() => expect(within(group('To-dos')).getByRole('button')).toHaveTextContent(/^D to-doScopeadded /));
   });
 
   it('counts each group in its header and folds it', async () => {
@@ -1506,9 +1506,9 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine(workItemUuid(20))?.textContent).toBe('Run git status?'));
     expect(sideBarRow(workItemUuid(20)).querySelector('.factory-progress-bar')).toBeNull();
     /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
-    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Plan · Draft. Run git status?');
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Scope · Draft. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
-    expect(within(sideBarRow(workItemUuid(20))).getByText('Plan · Draft. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(within(sideBarRow(workItemUuid(20))).getByText('Scope · Draft. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
   });
 
   it.each([
@@ -1934,7 +1934,7 @@ describe('Work items and the work item page', () => {
     await openStream();
     const page = await openFirstItem();
     /* A Create's open first start, with no go, is Plan's card while the coordinator prepares the work item. */
-    expect(await page.findByRole('region', { name: 'Plan' })).toBeVisible();
+    expect(await page.findByRole('region', { name: 'Scope' })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
@@ -1943,9 +1943,9 @@ describe('Work items and the work item page', () => {
        asks stay in the strip at the top of the left pane. */
     const answers = await openAnswers();
     expect(answerCard(/touch probe\.txt/).getByRole('button', { name: 'More actions' })).toBeEnabled();
-    expect(answers.queryByRole('region', { name: 'Plan' })).toBeNull();
+    expect(answers.queryByRole('region', { name: 'Scope' })).toBeNull();
     const under = within(document.querySelector<HTMLElement>('.factory-wi__strip > .factory-stage-row__cards')!);
-    expect(under.getByRole('region', { name: 'Plan' })).toBeVisible();
+    expect(under.getByRole('region', { name: 'Scope' })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
     /* The question's row, under the row, with its own Answer. */
@@ -2417,7 +2417,7 @@ it("opens the work item's page from its title in a Library page's Properties", a
   expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
   expect(open).toHaveBeenCalledWith(workItemUuid(12), 'Fix login');
-  expect(within(properties).getByText('Plan')).toBeVisible();
+  expect(within(properties).getByText('Scope')).toBeVisible();
 });
 
 it("says the Inbox is loading, or failed with Retry, for a page opened before the Inbox loads", async () => {
@@ -2792,7 +2792,7 @@ describe("a to-do's page", () => {
     await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
     const main = within(screen.getByRole('main'));
     /* The work item page itself, with the first agent's card and Start. */
-    const card = within(await main.findByRole('region', { name: 'Plan' }));
+    const card = within(await main.findByRole('region', { name: 'Scope' }));
     expect(card.getByRole('button', { name: /^Start/ })).toBeInTheDocument();
     expect(main.getByRole('heading', { name: 'D to-do' })).toBeVisible();
     await userEvent.click(main.getByRole('tab', { name: 'Activity' }));
@@ -2809,7 +2809,7 @@ describe("a to-do's page", () => {
 
     await userEvent.click(within(group('In progress')).getByRole('button', { name: /B runs/ }));
     expect(await main.findByRole('heading', { name: 'B runs' })).toBeVisible();
-    expect(main.queryByRole('region', { name: 'Plan' })).toBeNull();
+    expect(main.queryByRole('region', { name: 'Scope' })).toBeNull();
   });
 
   it('names the agent of the kind the coordinator suggests, and of the one the user picks on the card, as the card does', async () => {
@@ -2828,8 +2828,8 @@ describe("a to-do's page", () => {
     expect(stage).toHaveTextContent(/^PR review·Needs you$/);
     await userEvent.click(within(card).getByRole('combobox', { name: 'Kind of work' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Debug' }));
-    expect(await main.findByRole('region', { name: 'Plan' })).toBeVisible();
-    expect(stage).toHaveTextContent(/^Plan·Needs you$/);
+    expect(await main.findByRole('region', { name: 'Scope' })).toBeVisible();
+    expect(stage).toHaveTextContent(/^Scope·Needs you$/);
   });
 
   it("marks the coordinator's work item with the compass before its side bar row's time, and no other row", async () => {

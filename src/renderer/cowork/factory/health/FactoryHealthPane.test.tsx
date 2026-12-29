@@ -244,7 +244,7 @@ describe('Open agents and coverage', () => {
     expect(rows).toHaveLength(1);
     const cells = Array.from(rows[0].children) as HTMLElement[];
     expect(cells).toHaveLength(4);
-    expect(cells[0].textContent).toBe('Plan · Add retry to the sync job');
+    expect(cells[0].textContent).toBe('Scope · Add retry to the sync job');
     expect(cells[1].textContent).toMatch(/^Claude · your sign-in · hooks seen · last hook \d/);
     expect(cells[2].textContent).toBe('98% of turns');
     expect(cells[3].textContent).toBe('telemetry off: your own collector');
@@ -401,7 +401,7 @@ describe('Open agents and coverage', () => {
     render(<FactoryHealthPane connected />);
 
     const agents = await screen.findByRole('region', { name: 'Open agents' });
-    expect(within(agents).getByText('Plan')).toBeTruthy();
+    expect(within(agents).getByText('Scope')).toBeTruthy();
   });
 
   it('tells apart two open agents of one kind, and says which project a coordinator is in', async () => {

@@ -26,7 +26,7 @@ function finding(id: string, title: string, fields: Partial<PageSummary> = {}): 
 
 const review = agent('review', ID, { name: 'review-3f9a', flow_agent: 'review' });
 const shared = finding('canonical', 'Findings · Retry the sync job');
-const markdown = '# Findings\n\n## Signed plan\n\n1. Reproduce the retry.\n\n## Decisions\n\n- Keep the retry.\n\n## Findings\n\n### Build\n\n#### First observation\n- What it means.\n- Recommendation.\n\n#### Second observation\n- What it means.\n\n## Change log\n';
+const markdown = '# Findings\n\n## Scope\n\n1. Reproduce the retry.\n\n## Decisions\n\n- Keep the retry.\n\n## Findings\n\n### Build\n\n#### First observation\n- What it means.\n- Recommendation.\n\n#### Second observation\n- What it means.\n\n## Change log\n';
 
 vi.mock('../library/pages', async importOriginal => ({
   ...await importOriginal<typeof import('../library/pages')>(), readVersion: vi.fn(), savePageVersion: vi.fn(),
@@ -81,7 +81,7 @@ it('opens the one Library record, and its sections at the original lines, withou
   expect(open).toHaveBeenLastCalledWith(shared);
   await user.click(decisions);
   expect(open).toHaveBeenLastCalledWith(shared, 7);
-  expect(screen.getByRole('button', { name: 'Plan' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Scope' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Build’s findings 2' })).toBeVisible();
 });
 
@@ -93,7 +93,7 @@ it.each(['\r\n', '\r', '\n'])('counts stage decisions and dated hand-offs in doc
     '## Decisions', '', '### Plan', '', '- Keep retries.', '', '### Build', '', '- Skip 404.', '',
     '~~~md', '## Change log', '- Example', '~~~', '',
     '## Change log', '', '**2026-12-01 10:52** · Build: sent a request.', '',
-    '**2026-12-01 09:52** · Plan: handed off to Build.', '',
+    '**2026-12-01 09:52** · Scope: handed off to Build.', '',
     '## Findings', '', '### Build', '', '#### A real finding', '', '- A detail.',
   ];
   vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, body_markdown: lines.join(separator) });
@@ -267,7 +267,7 @@ it('rechecks a pending push on the same head and pauses when the card is hidden'
 it('shows when the work item seeded its findings document without naming an editor', async () => {
   const created = minutesAgo(50);
   vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, actor: { kind: 'user', id: 'owner' },
-    actor_name: undefined, actor_flow_agent: undefined, body_markdown: '## Signed plan\n\n## Decisions\n',
+    actor_name: undefined, actor_flow_agent: undefined, body_markdown: '## Scope\n\n## Decisions\n',
     summary: "Created the work item's findings document", created_at: created });
   render(<WorkItemFindings page={shared} workItemId={ID} agents={[]} onOpenFinding={vi.fn()} />);
   expect(await screen.findByText('Created · ' + stepTimeLabel(created, NOW, 'en'))).toHaveAttribute('dateTime', created);

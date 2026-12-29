@@ -75,11 +75,11 @@ const kickoff: CoworkSkill = {
   declarative: [
     '## Steps',
     '',
-    'Picks, Plan, Code, Your sign-off.',
+    'Picks, Scope, Code, Your sign-off.',
     '',
     '```mermaid',
     'flowchart TD',
-    '  A[Plan] --> B[Build]',
+    '  A[Scope] --> B[Build]',
     '```',
   ].join('\n'),
   enabled: true,
@@ -190,7 +190,7 @@ describe("Factory's read-only skill view", () => {
     const user = userEvent.setup();
     renderView();
     const instructions = screen.getByTestId('skill-instructions');
-    const paragraph = within(instructions).getByText('Picks, Plan, Code, Your sign-off.');
+    const paragraph = within(instructions).getByText('Picks, Scope, Code, Your sign-off.');
     const before = document.body.innerHTML;
 
     await user.click(paragraph);
@@ -516,7 +516,7 @@ describe('A team skill in the reader', () => {
     expect(within(instructions).getByText(TEAM_BODY)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'What it does' }).nextElementSibling).toHaveTextContent('Open a ticket the team way.');
     expect(screen.queryByText(/name: kickoff-ticket/)).toBeNull();
-    expect(screen.queryByText('Picks, Plan, Code, Your sign-off.')).toBeNull();
+    expect(screen.queryByText('Picks, Scope, Code, Your sign-off.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Adapt' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Skills library|Open Skills/ })).toBeNull();
     // auth's catalogue, and the switched-on folder that sorts first.
@@ -532,7 +532,7 @@ describe('A team skill in the reader', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("Couldn't read kickoff-ticket from factory-skills.");
     expect(screen.queryByTestId('skill-instructions')).toBeNull();
-    expect(screen.queryByText('Picks, Plan, Code, Your sign-off.')).toBeNull();
+    expect(screen.queryByText('Picks, Scope, Code, Your sign-off.')).toBeNull();
     expect(screen.getByTestId('skill-read-only')).toHaveTextContent(TEAM_READ_ONLY);
 
     await user.click(within(alert).getByRole('button', { name: 'Retry' }));

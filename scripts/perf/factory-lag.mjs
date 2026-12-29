@@ -129,7 +129,7 @@ async function openTerminal(n) {
   await settle(1000);
   const terminal = page.locator('button:visible, [role=tab]:visible').filter({ hasText: /^Terminal$/ });
   if (!(await terminal.count())) {
-    await page.locator('button:visible, a:visible, [role=button]:visible').filter({ hasText: /^Plan/ }).first().click();
+    await page.locator('button:visible, a:visible, [role=button]:visible').filter({ hasText: /^Scope/ }).first().click();
     await settle(1000);
   }
   await terminal.first().click();
@@ -213,9 +213,9 @@ const ACTIONS = [
       await shows(LONG_ITEM, '.markdown-content', 2000);
     },
     target: () => page.getByRole('button', { name: 'Back', exact: true }),
-    done: () => shows('Plan', '.xterm'),
+    done: () => shows('Scope', '.xterm'),
   },
-  { name: 'forward to the work item', setup: async () => { if (await page.locator('.factory-workspace__crumb-here:visible').filter({ hasText: LONG_ITEM }).count()) await page.getByRole('button', { name: 'Back', exact: true }).click(); await shows('Plan', '.xterm'); }, target: () => page.getByRole('button', { name: 'Forward', exact: true }), done: () => shows(LONG_ITEM, '.markdown-content', 2000) },
+  { name: 'forward to the work item', setup: async () => { if (await page.locator('.factory-workspace__crumb-here:visible').filter({ hasText: LONG_ITEM }).count()) await page.getByRole('button', { name: 'Back', exact: true }).click(); await shows('Scope', '.xterm'); }, target: () => page.getByRole('button', { name: 'Forward', exact: true }), done: () => shows(LONG_ITEM, '.markdown-content', 2000) },
   { name: 'back to New work item', target: () => navItem('New'), done: () => pill('Kind:').waitFor() },
 ];
 

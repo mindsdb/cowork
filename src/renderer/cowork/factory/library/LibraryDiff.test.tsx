@@ -139,9 +139,9 @@ describe('LibraryDiff', () => {
   it('keeps the same view when only the labels change', () => {
     const { container, rerender } = render(<LibraryDiff before={{ label: BUILD, text: BEFORE }} after={{ label: YOURS, text: AFTER }} />);
     const view = container.querySelector('.cm-mergeView');
-    rerender(<LibraryDiff before={{ label: 'Version 5 · Plan', text: BEFORE }} after={{ label: 'Version 8 · Yours', text: AFTER }} />);
+    rerender(<LibraryDiff before={{ label: 'Version 5 · Scope', text: BEFORE }} after={{ label: 'Version 8 · Yours', text: AFTER }} />);
     expect(container.querySelector('.cm-mergeView')).toBe(view);
-    expect(textbox('Version 5 · Plan')).toHaveTextContent(PARAGRAPHS[1]);
+    expect(textbox('Version 5 · Scope')).toHaveTextContent(PARAGRAPHS[1]);
     expect(textbox('Version 8 · Yours')).toHaveTextContent(SECOND_REWORDED);
   });
 });

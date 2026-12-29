@@ -33,7 +33,7 @@ export const CODEX_ASK_CASES = ['held', 'tab', 'plan'] as const;
 export type CodexAskCase = typeof CODEX_ASK_CASES[number];
 const CODEX_HOLD_MS = 30_000;
 export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk {
-  const opening = { session_id: 'codex-start', work_item_id: retry.id, agent_name: 'Plan', harness: 'codex_tab' as const,
+  const opening = { session_id: 'codex-start', work_item_id: retry.id, agent_name: 'Scope', harness: 'codex_tab' as const,
     source: 'hook' as const, opened_seq: 20, opened_at: new Date(openedAt).toISOString() };
   if (codexCase === 'plan') return ask('codex-plan', { ...opening, kind: 'question', summary: 'request_user_input', answerable_in: ['tab'] });
   const held = codexCase === 'held';
@@ -44,7 +44,7 @@ export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk 
 }
 /* The sync job at Plan, whose Codex tab waits on the ask. */
 export function codexSample(codexCase: CodexAskCase, openedAt: number) {
-  const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Plan', flow_agent: 'start_work',
+  const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Scope', flow_agent: 'start_work',
     group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: new Date(openedAt).toISOString(),
     pick: { model: 'gpt-6.1-sol', effort: 'high' } });
   return snapshot({
@@ -78,8 +78,8 @@ export const detailsSample = snapshot({ ...sample, work_items: [{ ...retry,
   prs: [{ repo: 'mindsdb/cowork-server', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch',
     merge_after: [], state: 'draft', ci: 'passing' }],
   created_at: lastWeekday(1) }, ...sample.work_items.slice(1)] });
-const loginStart = agent('login-start', login.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' });
-const retryStart = agent('retry-start', retry.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const loginStart = agent('login-start', login.id, { name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const retryStart = agent('retry-start', retry.id, { name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done' });
 const loginBuild = agent('login-build', login.id, { group: 'ended', state: 'done' });
 const loginReview = { ...review, group: 'needs_you' as const, state: 'needs_you' as const, state_since: minutesBefore(34) };
 const running = ([
@@ -296,7 +296,7 @@ export function savedBoard(board: string) {
    costs add up to the board's $3.78. RT2-History is Build's page on the same
    sample. */
 export const LINEAR_BOARDS = ['WI-Linear-a4', 'WI-Linear-a-Activity', 'WI-Linear-a-History', 'RT2-History'];
-const linearStart = agent('retry-start', retry.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done',
+const linearStart = agent('retry-start', retry.id, { name: 'Scope', flow_agent: 'start_work', group: 'ended', state: 'done',
   pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: minutesBefore(70), state_since: minutesBefore(32) });
 const linearBuild = agent('build', retry.id, { group: 'needs_you', state: 'needs_you', launched_at: minutesBefore(32),
   state_since: minutesBefore(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } });
@@ -340,13 +340,13 @@ export const linearAnswers = [
   ask('build-bash', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
     opened_seq: 13, answered_at: minutesBefore(9), closed_at: minutesBefore(9), summary: 'Run pytest tests/sync?',
     grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
-  ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
+  ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Scope', source: 'sidecar',
     state: 'answered', decision: 'send_back', opened_seq: 11, answered_at: minutesBefore(40), closed_at: minutesBefore(40),
-    summary: 'Sign off Plan’s ticket draft?', answerable_in: ['inbox'],
+    summary: 'Sign off Scope’s ticket draft?', answerable_in: ['inbox'],
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, note: 'Name the retry limit in the ticket.' } }),
-  { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
+  { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Scope', source: 'sidecar',
     state: 'answered', decision: 'start', opened_seq: 10, answered_at: minutesBefore(70), closed_at: minutesBefore(70),
-    summary: 'Plan runs on?', answerable_in: ['inbox'] }),
+    summary: 'Scope runs on?', answerable_in: ['inbox'] }),
   go_pick: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'medium',
     ultracode: false, mode: 'manual', permission_mode: null } },
 ];
@@ -363,7 +363,7 @@ export const linearPages: PageDetail[] = [
   { ...page('calls-api', 'Where the sync job calls the API', '## Where it calls\n\nThe sync job calls the API once per batch.', 'findings'),
     updated_at: minutesBefore(20) },
   { ...page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings'),
-    writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
+    writer_name: 'Scope', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
   { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n- ' + BUILD_NOTE, 'note'), version: 2, head_version: 2 },
 ];
 /* The description's two versions: yours from Monday, and Build's note, which

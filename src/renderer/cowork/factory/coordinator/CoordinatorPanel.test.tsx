@@ -1020,7 +1020,7 @@ describe("the coordinator's change card", () => {
     expect(within(card).getByRole('checkbox', { name: 'Make Fix the flaky login test high priority' })).toBeChecked();
     expect(within(card).queryByText('The coordinator ended. You can still apply these changes.')).toBeNull();
     /* No ask card of its own, and the card follows the coordinator's lines. */
-    expect(screen.queryByRole('heading', { name: 'Plan' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Scope' })).toBeNull();
     expect(screen.getByRole('list', { name: 'Messages' }).compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(within(card).getByRole('button', { name: 'Apply selected' }));
     expect(answer).toHaveBeenCalledExactlyOnceWith('change/1', { items: [{ index: 0, apply: true }] });

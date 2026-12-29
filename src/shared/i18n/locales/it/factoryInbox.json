@@ -255,7 +255,7 @@
     "capturedFrom": "Acquisito da"
   },
   "agents": {
-    "start_work": "Pianificazione",
+    "start_work": "Ambito",
     "build": "Implementazione",
     "review": "Revisione",
     "debug": "Debug",
@@ -301,7 +301,7 @@
     "general": "Generale"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, scelto da Pianificazione",
+    "pickedByStartWork": "{kind}, scelto da Ambito",
     "change": "Cambia",
     "named": "Tipo: {kind}",
     "fixed": "Il tipo di lavoro non si può più cambiare."
@@ -475,7 +475,7 @@
     },
     "findings": {
       "changedBy": "Ultima modifica di {author}, {date}",
-      "plan": "Piano",
+      "plan": "Ambito",
       "decisions": "Decisioni",
       "log": "Registro delle modifiche",
       "stage": "Risultati di {stage}",
@@ -642,7 +642,7 @@
         "addToProject": "Aggiungi repository…"
       },
       "does": {
-        "start_work": "Pianificazione legge l’elemento di lavoro e prepara un piano per il tuo benestare.",
+        "start_work": "Ambito legge l’elemento di lavoro e prepara il ticket per il tuo benestare.",
         "pr_review": "Revisione PR legge la pull request e prepara una revisione per il tuo benestare.",
         "review": "Revisione legge la tua pull request e prepara un piano di correzioni per il tuo benestare."
       }

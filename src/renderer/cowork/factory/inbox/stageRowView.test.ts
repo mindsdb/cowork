@@ -96,7 +96,7 @@ describe('the stage row view', () => {
       expect(marks(at('sign_off', row, [], { done_stage_session: 'build' }))).toEqual(['plan:done', 'ux:done', 'code:done', 'risks:done', 'sign_off:done']);
     });
 
-    it('keeps a signed-off stage done while Plan runs again on the draft and has reported nothing', () => {
+    it('keeps a signed-off stage done while Scope runs again on the draft and has reported nothing', () => {
       const row = builder({ group: 'idle', state: 'idle' });
       const again = at('', row, [event(3, 'session.launching', {})], { agent_step: null, done_stage_session: 'build' });
       expect(marks(again)).toEqual(['plan:done', 'ux:done', 'code:done', 'risks:done', 'sign_off:done']);

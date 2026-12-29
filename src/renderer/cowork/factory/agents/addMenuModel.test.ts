@@ -93,7 +93,7 @@ describe('addEntries', () => {
 
   /* The snapshot's start_sign_off says whether the Sign off that counts
      for Plan left the ticket due and it can still be created. */
-  it("says that Build waits for the Linear ticket, not for Plan's hand-off, while the ticket is due after Plan's sign-off", () => {
+  it("says that Build waits for the Linear ticket, not for Scope's hand-off, while the ticket is due after Scope's sign-off", () => {
     const next = (ticketDue: boolean, history: WorkItemEvent[], plan = idlePlan) => addEntries(entry({ flow_step: 'start_work',
       takes_linear_ticket: ticketDue, start_sign_off: { session_id: 'plan', linear_ticket_due: ticketDue } }, [plan]), history)[0];
     const due = planSignedOff({ continue_line: true, linear_ticket_due: true });
@@ -146,11 +146,11 @@ describe('addEntries', () => {
       ['"Review is next" open', entry({}, [startWork, idleBuild], [handoff('review')]), signedOff],
       ['Review\'s Start given, launch pending', entry({}, [startWork, idleBuild]), started],
       ['ended without a hand-off', entry({}, [startWork, endedBuild]), []],
-      ['Plan signed off, Linear ticket due', entry({ flow_step: 'start_work', takes_linear_ticket: true,
+      ['Scope signed off, Linear ticket due', entry({ flow_step: 'start_work', takes_linear_ticket: true,
         start_sign_off: { session_id: 'plan', linear_ticket_due: true } }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
-      ['Plan signed off, Linear ticket recorded', entry({ flow_step: 'start_work',
+      ['Scope signed off, Linear ticket recorded', entry({ flow_step: 'start_work',
         start_sign_off: { session_id: 'plan', linear_ticket_due: false } }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
-      ['Plan not signed off', entry({ flow_step: 'start_work' }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
+      ['Scope not signed off', entry({ flow_step: 'start_work' }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
     ];
     for (const [name, source, history] of states) {
       const next = addEntries(source, history).find(item => item.kind === 'next');
@@ -165,7 +165,7 @@ describe('addEntries', () => {
     expect(again([startWork, doneBuild])).toEqual(expect.objectContaining({ ends: null }));
   });
 
-  it("offers only a run again on its flow's last step, and Answer after a general work item's Plan", () => {
+  it("offers only a run again on its flow's last step, and Answer after a general work item's Scope", () => {
     const review = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle' });
     expect(addEntries(entry({ flow_step: 'review' }, [startWork, doneBuild, review]), []).map(item => [item.kind, item.agent]))
       .toEqual([['again', 'review']]);
@@ -179,7 +179,7 @@ describe('addEntries', () => {
   });
 });
 
-describe("the next step after a Plan whose Sign off the snapshot counts", () => {
+describe("the next step after a Scope whose Sign off the snapshot counts", () => {
   /* Plan 2 runs again on Plan 1's signed draft and opens no sign-off of its
      own, so its history holds none (carried_start_draft in cowork-server's
      cowork/factory/handoffs.py). */
@@ -198,7 +198,7 @@ describe("the next step after a Plan whose Sign off the snapshot counts", () => 
   /* Plan ended with its ticket due, so its ended card offers Run again alone;
      once the ticket can't be created, the route settles that card through
      its own Start. */
-  it("turns on beside an ended Plan's card that proposes nothing once the ticket can no longer be created", () => {
+  it("turns on beside an ended Scope's card that proposes nothing once the ticket can no longer be created", () => {
     const donePlan = agent('plan', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
     const card = ask('ended-plan', { kind: 'next_agent', session_id: 'plan', work_item_id: ID, proposal: null,
       handoff: { kind: 'ended', flow_agent: 'start_work', report_written: true, redo_of: null } } as Partial<FactoryAsk>);

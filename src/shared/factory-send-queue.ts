@@ -218,7 +218,7 @@ export const PLAN_LINES: Readonly<Record<PlanLineKind, string>> = {
    to-do. `{short_id}` stands for the id's first eight characters. Mirrored
    as COORDINATOR_PREPARE_LINE and COORDINATOR_SUGGEST_LINE in
    cowork-server's cowork/factory/send_record_contracts.py. */
-export const COORDINATOR_PREPARE_LINE = 'Prepare work item {short_id} for Plan';
+export const COORDINATOR_PREPARE_LINE = 'Prepare work item {short_id} for Scope';
 export const COORDINATOR_SUGGEST_LINE = 'Suggest a kind of work, a model and a depth for to-do {short_id}';
 const COORDINATOR_LINES: Readonly<Record<CoordinatorLineBox, string>> = {
   coordinator_prepare: COORDINATOR_PREPARE_LINE,

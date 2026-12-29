@@ -28,7 +28,7 @@ const own = (kind: FactoryAsk['kind'], fields: Partial<FactoryAsk> = {}) => ask(
 const nextReview = own('next_agent', { handoff: { kind: 'next', flow_agent: 'build', report_written: true } });
 
 describe('a stage', () => {
-  it('reads Plan and Build done once Build is signed off, before Review starts, with both agents Idle', () => {
+  it('reads Scope and Build done once Build is signed off, before Review starts, with both agents Idle', () => {
     expect(states(entryOf({ done_stage_session: 'build' }, [plan, idleBuild], [nextReview]))).toEqual(['done', 'done', 'not_started']);
   });
 

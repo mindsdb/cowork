@@ -1281,7 +1281,7 @@ it('sends the user’s note only from sign-off and shows no Start on a final sum
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 });
 
-it('lets Plan send the draft back with a note and keeps PR review at Sign off', async () => {
+it('lets Scope send the draft back with a note and keeps PR review at Sign off', async () => {
   const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: 'Draft for the docs.',
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
   const view = render(list([{ ...draft, summary: '' }]));
@@ -1300,7 +1300,7 @@ it('lets Plan send the draft back with a note and keeps PR review at Sign off', 
 /* Plan's draft may be 65,536 characters, and it enters the work item's
    description as written when the user signs off, so every form of the
    sign-off shows all of it. */
-it("shows a Plan draft of 60,000 characters whole on the sign-off's card, in its row's Details and in History", async () => {
+it("shows a Scope draft of 60,000 characters whole on the sign-off's card, in its row's Details and in History", async () => {
   const steps = Array.from({ length: 1_579 }, (_, index) => `Step ${String(index + 1).padStart(4, '0')}: retry the sync job again.`);
   const summary = steps.join('\n\n');
   expect(summary).toHaveLength(60_000);
@@ -1334,7 +1334,7 @@ it("shows a Plan draft of 60,000 characters whole on the sign-off's card, in its
   expect(shown(history)).toEqual(steps);
 });
 
-it("leaves out No report written on a Plan sign-off that carries a draft, on its card and in Details, and keeps it on Build's", async () => {
+it("leaves out No report written on a Scope sign-off that carries a draft, on its card and in Details, and keeps it on Build's", async () => {
   const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', agent_name: 'Start work', opened_seq: 16,
     summary: '# Add retry to the sync job\n\nThe sync job fails on the first 503.',
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
@@ -1423,7 +1423,7 @@ it("draws a longer hand-off's first line under the question too when the questio
 describe('a declared stop', () => {
   const DESIGN = '## The parser design\n\n- Keep the **old** reader\n- Add a second reader\n\nIt ships behind a flag.';
   const stop = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ({ ...base, ask_id: 'stop-1', kind: 'skill_stop', skill_step_id: 'ux', grant: null,
-    agent_name: 'Plan', source: 'sidecar', answerable_in: ['inbox'], opened_seq: 9, summary: DESIGN, ...fields });
+    agent_name: 'Scope', source: 'sidecar', answerable_in: ['inbox'], opened_seq: 9, summary: DESIGN, ...fields });
   /* What the design reads as under its heading, with each mark drawn. */
   function expectDesign(shown: HTMLElement) {
     expect(within(shown).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Keep the old reader', 'Add a second reader']);
@@ -1826,7 +1826,7 @@ describe("a Claude Code question only its tab can answer", () => {
   });
 });
 
-describe('which Plan asks take Approve plan', () => {
+describe('which Scope asks take Approve plan', () => {
   const approvable = (ask: FactoryAsk) => approvablePlan(ask, ask.handoff!);
 
   /* The paired test in src/shared/factory-contract.test.ts pins
@@ -2623,7 +2623,7 @@ describe('a sign-off that says what it leads to', () => {
     await pickMore('Stop here');
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
   }
-  const NOT_CLOSED = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
+  const NOT_CLOSED = 'Scope is signed off, but the work item didn’t close. Close it from its page.';
   /* What Stop here's close passes so its checks pass over the sign-off and its agent. */
   const CONFIRMED = { ask_id: 'first', session_ids: ['start-12'] };
   const pill = () => screen.getByRole('button', { name: /’s picks: / });
@@ -2648,7 +2648,7 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   it.each<[FlowAgent, string, string]>([
-    ['start_work', 'Revise plan', 'Plan'], ['build', 'Revise build', 'Build'], ['debug', 'Revise debug', 'Debug'], ['review', 'Revise review', 'Review'],
+    ['start_work', 'Send back to Scope', 'Scope'], ['build', 'Revise build', 'Build'], ['debug', 'Revise debug', 'Debug'], ['review', 'Revise review', 'Review'],
   ])('names Send back for the stage it runs again (%s) and its four-line note box for it', async (sendBackTo, label, agent) => {
     render(page([signOff('build', { next_agent: 'review', send_back_to: sendBackTo })]));
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
@@ -2669,8 +2669,8 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   it.each<[WorkKind, FlowAgent, string, string]>([
-    ['small_fix', 'start_work', 'Build and Review won’t run.', 'The work item closes, and its page keeps Plan’s plan.'],
-    ['debug', 'start_work', 'Debug and Review won’t run.', 'The work item closes, and its page keeps Plan’s plan.'],
+    ['small_fix', 'start_work', 'Build and Review won’t run.', 'The work item closes, and its page keeps Scope’s draft.'],
+    ['debug', 'start_work', 'Debug and Review won’t run.', 'The work item closes, and its page keeps Scope’s draft.'],
     ['small_fix', 'build', 'Review won’t run.', 'The work item closes.'],
     ['debug', 'debug', 'Review won’t run.', 'The work item closes.'],
   ])("in a %s work item, confirms %s's Stop here with the stages it skips, and Keep working sends nothing", async (kind, flowAgent, skips, closes) => {
@@ -2768,7 +2768,7 @@ describe('a sign-off that says what it leads to', () => {
     expect(screen.queryByText(NOT_CLOSED)).toBeNull();
   });
 
-  it("holds Stop here, as it holds Sign off, while Plan's draft is missing", async () => {
+  it("holds Stop here, as it holds Sign off, while Scope's draft is missing", async () => {
     render(page([{ ...signOff('start_work'), summary: ' ' }]));
     expect(screen.getByRole('button', { name: 'Start build' })).toBeDisabled();
     const stop = (await openMore()).getByRole('menuitem', { name: /^Stop here/ });
@@ -2778,12 +2778,12 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   /* The board's Button row, on the card. */
-  it('draws Revise plan, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
+  it('draws Send back to Scope, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
     const view = render(page([signOff('start_work')]));
     await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
     const card = document.querySelector<HTMLElement>('.code-decision-tray__actions')!;
     expect(within(card).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Revise plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
+      .toEqual(['Send back to Scope', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
     expect(card.querySelector('.factory-ask__way-forward')).toContainElement(screen.getByRole('button', { name: 'Start build' }));
     view.rerender(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })]));
     expect(screen.queryByRole('button', { name: /’s picks/ })).toBeNull();
@@ -2958,19 +2958,19 @@ describe('a sign-off that says what it leads to', () => {
     /* As the sidecar keeps it: only the field Plan named, the rest null. */
     const PLAN_SUGGESTS: SuggestedPick = { harness: null, model: null, effort: 'high', ultracode: null };
 
-    it('tags Effort Suggested, naming Plan as the suggester, while the pick holds the suggestion, and drops the tag once another effort is picked', async () => {
+    it('tags Effort Suggested, naming Scope as the suggester, while the pick holds the suggestion, and drops the tag once another effort is picked', async () => {
       render(page([suggesting(PLAN_SUGGESTS)]));
       const panel = await openPanel();
       const effort = panel.getByRole('button', { name: 'Effort' });
       expect(effort).toHaveTextContent(/^HighSuggested$/);
-      expect(effort).toHaveAccessibleDescription('Selected: High · Suggested. Plan suggests these picks');
+      expect(effort).toHaveAccessibleDescription('Selected: High · Suggested. Scope suggests these picks');
       await userEvent.click(effort);
       await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
       await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · Low'));
       expect(panel.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Low$/);
     });
 
-    it('tags nothing where Plan suggested no picks', async () => {
+    it('tags nothing where Scope suggested no picks', async () => {
       render(page([suggesting(null)]));
       const panel = await openPanel();
       expect(panel.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
@@ -3022,17 +3022,17 @@ describe('a sign-off that says what it leads to', () => {
     expect(second).toHaveTextContent('Claude · Opus 5.5 · Low');
   });
 
-  it('keeps Revise plan off while its note is empty, and sends a Revise that records no start', async () => {
+  it('keeps Send back to Scope off while its note is empty, and sends a Revise that records no start', async () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     render(page([signOff('start_work')]));
-    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
-    const note = screen.getByRole('textbox', { name: 'Note for Plan' });
-    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Send back to Scope' }));
+    const note = screen.getByRole('textbox', { name: 'Note for Scope' });
+    expect(screen.getByRole('button', { name: 'Send back to Scope' })).toBeDisabled();
     await userEvent.type(note, '   ');
-    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send back to Scope' })).toBeDisabled();
     await userEvent.clear(note);
     await userEvent.type(note, 'Name the audience.');
-    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send back to Scope' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
     expect(request).not.toHaveBeenCalled();
   });

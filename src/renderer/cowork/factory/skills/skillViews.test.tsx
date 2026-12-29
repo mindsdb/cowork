@@ -34,7 +34,7 @@ const scriptSha256 = createHash('sha256').update(scriptText).digest('base64');
 const fence = (lang: string, source: string) => ['```' + lang, source, '```'].join('\n');
 
 const PARAGRAPH = 'Plan the release before you build it.';
-const MERMAID = 'flowchart TD\n  A[Plan] --> B[Build]';
+const MERMAID = 'flowchart TD\n  A[Scope] --> B[Build]';
 const CHART = '{"type":"bar","data":{"labels":["Mon","Tue"],"datasets":[{"label":"Builds","data":[3,5]}]}}';
 const INSTRUCTIONS = ['## Steps', '', PARAGRAPH, '', fence('mermaid', MERMAID), '', fence('chartjs', CHART)].join('\n');
 
