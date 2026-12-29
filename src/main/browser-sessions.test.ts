@@ -597,15 +597,20 @@ describe('the pane', () => {
     expect(sessions.stateOf('t-a')!.control.holder).toBe('agent');
   });
 
-  it('keeps a popup in the background when the person clicked over a second ago', () => {
-    const { sessions, tabs, factory, advance } = harness();
+  it("keeps a popup in the background when it opens during the agent's input step, though the person clicked just before", async () => {
+    const { sessions, tabs, factory } = harness();
     sessions.open('t-a', null);
     sessions.show('t-a', BOUNDS);
     tabs[0].hooks.personInput();
-    advance(1001);
-    const late = factory.create(tabs[0].hooks, null) as FakeTab;
-    tabs[0].hooks.adopt(late);
+    const clicking = deferred();
+    tabs[0].act.mockImplementationOnce(() => clicking.promise);
+    const running = sessions.action('t-a', step({ action: 'click', element: 1 }));
+    await vi.waitFor(() => expect(tabs[0].act).toHaveBeenCalled());
+    const popup = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(popup);
     expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t1');
+    clicking.resolve();
+    await running;
   });
 
   it('drops a popup whose page closed itself and shows the tab left, so no state read touches the dead page', () => {

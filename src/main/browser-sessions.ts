@@ -313,8 +313,9 @@ export class BrowserSessions {
         }
         const entry = this.addTab(session, null, view);
         /* While the agent holds the browser a popup opens in the background,
-           so a page can't swap the tab the person is looking at, unless the
-           person's own click opened it: they may click without Take over. */
+           so a page can't swap the tab the person is looking at, unless it
+           follows the person's own input outside an agent step: they may
+           click and type without Take over. */
         const personOpened = !session.stepRunning
           && session.lastPersonInputAt > session.lastAgentStepAt
           && this.now() - session.lastPersonInputAt <= POPUP_INPUT_WINDOW_MS;
