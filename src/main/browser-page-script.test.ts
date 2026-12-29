@@ -2196,6 +2196,25 @@ describe('inspect', () => {
       .toBe(`<p><button n="${id}">Buy</button></p>`);
   });
 
+  it('writes a shadow root with what is slotted into it, and a slot\'s own fallback when nothing is', () => {
+    document.body.innerHTML = '<div id="host"><b id="light">Pay now</b></div><div id="empty"></div>';
+    const host = document.getElementById('host')!;
+    host.attachShadow({ mode: 'open' }).innerHTML = '<button id="inner"><slot></slot></button>';
+    // happy-dom leaves assignedSlot out; Chrome sets it on a slotted node.
+    Object.defineProperty(document.getElementById('light')!, 'assignedSlot', { value: host.shadowRoot!.querySelector('slot') });
+    document.getElementById('empty')!.attachShadow({ mode: 'open' }).innerHTML = '<span id="fallback"><slot>Default label</slot></span>';
+    placeAll();
+    for (const root of [host.shadowRoot!, document.getElementById('empty')!.shadowRoot!]) {
+      for (const el of Array.from(root.querySelectorAll('*'))) place(el, 10, 10, 30, 20);
+    }
+    const world = freshWorld();
+    snapshot(world);
+    hitsOn(document.getElementById('light')!);
+    expect(found(inspect(world, { x: 20, y: 20 })).html).toMatch(/<button n="\d+"><b>Pay now<\/b><\/button>/);
+    hitsOn(document.getElementById('empty')!.shadowRoot!.getElementById('fallback')!);
+    expect(found(inspect(world, { x: 20, y: 20 })).html).toContain('Default label');
+  });
+
   it('answers nothing for a point on the page\'s background', () => {
     document.body.innerHTML = '<button id="b">Buy</button>';
     placeAll();

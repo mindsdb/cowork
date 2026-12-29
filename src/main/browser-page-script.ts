@@ -1312,9 +1312,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     return cursor === 'pointer';
   };
+  /* The parent a person sees: the slot a node is drawn in, else its parent or shadow host. */
+  const drawnParent = (el: Element): Element | null => el.assignedSlot ?? parentOf(el);
   const underListed = new Map<Element, boolean>();
   const aroundIsListed = (el: Element, listed: Listed): boolean => {
-    const up = parentOf(el);
+    const up = drawnParent(el);
     if (!up) return false;
     let known = underListed.get(up);
     if (known === undefined) {
@@ -1331,7 +1333,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return false;
   };
   const isPointerBlock = (el: Element, box: Box, listed: Listed): boolean => {
-    if (roleOf(el) || listed.els.has(el) || !pointer(el) || pointer(parentOf(el))) return false;
+    if (roleOf(el) || listed.els.has(el) || !pointer(el) || pointer(drawnParent(el))) return false;
     if (!shown(el, box) || aroundIsListed(el, listed)) return false;
     if (tagOf(el) === 'label' || el.parentElement?.closest('label') || el.querySelector(TICKED_CONTROLS)) return false;
     if (listed.links.some((link) => el.contains(link))) return false;
@@ -1406,11 +1408,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
       return parts.length ? ` ${parts.join(' ')}` : '';
     };
+    /* What a slot draws: the nodes slotted into it, else its own fallback. */
+    const slotted = (slot: HTMLSlotElement): Node[] => {
+      const assigned = Array.from(slot.assignedNodes({ flatten: true }));
+      return assigned.length ? assigned : Array.from(slot.childNodes).flatMap((node) => (
+        node.nodeType === 1 && tagOf(node as Element) === 'slot' ? slotted(node as HTMLSlotElement) : [node]));
+    };
     const childrenOf = (el: Element): Node[] => {
       const from = el.shadowRoot ? Array.from(el.shadowRoot.childNodes) : Array.from(el.childNodes);
-      return from.flatMap((node) => (node.nodeType === 1 && tagOf(node as Element) === 'slot'
-        ? Array.from((node as HTMLSlotElement).assignedNodes())
-        : [node]));
+      return from.flatMap((node) => (node.nodeType === 1 && tagOf(node as Element) === 'slot' ? slotted(node as HTMLSlotElement) : [node]));
     };
     const write = (node: Node, budget: number): Fragment => {
       if (node.nodeType === 3) {
@@ -1477,7 +1483,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     let alone = false;
     if (hit) {
       alone = true;
-      for (let at: Element | null = hit; at; at = parentOf(at)) {
+      for (let at: Element | null = hit; at; at = drawnParent(at)) {
         if (listRole(at)) alone = false;
       }
     }
