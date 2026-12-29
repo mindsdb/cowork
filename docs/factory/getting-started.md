@@ -119,8 +119,7 @@ Each question or approval waits for you in three places: the **Inbox** (⌘1) un
 | The ask | What it asks you | What to click |
 | :-- | :-- | :-- |
 | **Run …?** | To let Scope run a command that reads the code, such as `python3 -m unittest` | **Allow once**, or **Deny** |
-| Scope's sign-off | To accept Scope's draft of the fix | **Review and sign off** (⌘↵) opens the draft in Details with **Sign off** focused. Read it, then press ⌘↵ or click **Sign off**, or **Send back** with what to change. |
-| **Start Build?** | To start the next agent, with the picks Scope suggests | **Start**, or **Not now** |
+| Scope's sign-off | To accept Scope's draft of the fix, and start Build with the picks shown beside the button | Click **Sign-off** on the work item's page to read the draft. Then click **Start build** (⌘↵), or **Send back to Scope** with what to change. |
 | **Build's plan is ready** | To accept Build's own plan for the change | **Approve build plan**. **Details** also holds **Keep planning**. |
 | **Write to …?** | To let Build edit a file in its worktree | **Allow once**, or **Deny** |
 | **Run …?** | To let Build run the tests and commit | **Allow once**, or **Deny** |
@@ -130,7 +129,7 @@ Each question or approval waits for you in three places: the **Inbox** (⌘1) un
 
 Review then asks the same way: to run commands, to approve its fix plan with **Approve fix plan**, to push when it has fixes, and to sign off.
 
-![Scope's sign-off, opened from Review and sign off, with Sign off focused and marked 1 and Send back marked 2](images/08-plan-sign-off.png)
+![Scope's sign-off, with Start build marked 1 and Send back to Scope marked 2](images/08-scope-sign-off.png)
 
 ![Scope's command ask, with Allow once marked 1 and Deny marked 2](images/09-run-ask.png)
 
