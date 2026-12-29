@@ -4,6 +4,8 @@ import { formatList, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Menu from '../../components/ui/Menu';
+import { shortcutHint } from '../../components/ui/MoreMenu';
+import { shortcut } from '../../lib/shortcutLabel';
 import type { CloseHandoff } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
 import { patchWorkItem, type WorkItem } from '../workItems';
@@ -226,7 +228,7 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles, todos = 
     </div>}
     {ids.length > 0 && (blocked
       ? <span role="status" className="max-h-16 max-w-full overflow-y-auto break-words px-2 text-center text-xs text-ink">{blocked}</span>
-      : <span className="text-center text-xs text-ink-3">{t('selection.hint')}</span>)}
+      : <span className="text-center text-xs text-ink-3">{t('selection.hint', { extend: shortcutHint('Shift+J'), selectAll: shortcut('A') })}</span>)}
     {ids.length > 0 && dateOpen && <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
       event.preventDefault();
       if (date) void apply(ids, { due: date });

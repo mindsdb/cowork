@@ -117,7 +117,7 @@
     "row": "选择{title}",
     "all": "已选 {selected} 项，共 {total} 项",
     "count": "已选 {count} 项",
-    "hint": "J 和 K 移动 · ↵ 打开 · ⇧J 移动时扩展选择 · 按住 Shift 点按可选择范围 · ⌘A 全选 · Esc 清除选择",
+    "hint": "J 和 K 移动 · ↵ 打开 · {extend} 移动时扩展选择 · 按住 Shift 点按可选择范围 · {selectAll} 全选 · Esc 清除选择",
     "priority": "优先级",
     "due": "截止日期",
     "remind": "稍后提醒我 (Z)",
@@ -434,7 +434,7 @@
       "writing": "写作风格",
       "review": "审查规则"
     },
-    "writer": "此 Mac 上的一个程序",
+    "writer": "这台电脑上的一个程序",
     "message": {
       "project": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}此项目的{slot}。你可以保留更改，也可以恢复到上一版本。",
       "global": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的全局{slot}。你可以保留更改，也可以恢复到上一版本。",

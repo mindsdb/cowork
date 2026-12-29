@@ -110,7 +110,8 @@
   "notifications": {
     "settings": {
       "title": "通知",
-      "intro": "Coworkのウィンドウが前面にないときだけ通知します。表示内容はmacOSの集中モードに従います。",
+      "intro": "Coworkのウィンドウが前面にないときだけ通知します。表示内容はお使いのコンピューターのおやすみモードに従います。",
+      "introMac": "Coworkのウィンドウが前面にないときだけ通知します。表示内容はmacOSの集中モードに従います。",
       "notifyWhen": "通知するタイミング",
       "dock": "Dockアイコン",
       "asks": "エージェントが応答を求めたとき",
@@ -126,8 +127,9 @@
       "loadFailed": "通知設定を読み込めませんでした。",
       "saveFailed": "変更を保存できませんでした。もう一度お試しください。"
     },
-    "unavailable": "macOSにCoworkの通知が表示されないため、依頼はここでのみ確認できます。",
+    "unavailable": "お使いのコンピューターにCoworkの通知が表示されないため、依頼はここでのみ確認できます。",
     "systemSettings": "システム設定 › 通知を開く",
+    "openSettings": "通知の設定を開く",
     "newAsks": "新着{count, plural, other {#}}件",
     "banner": {
       "agentFailed": "{agent}が失敗しました",
@@ -298,11 +300,14 @@
     "defaultModel": "既定のモデル",
     "defaultEffort": "既定の推論の強度",
     "ultracode": "Ultracode",
-    "unsupported": "ターミナルタブを使うにはAppleシリコン搭載のMacが必要です",
-    "unsupportedBody": "このMacでは開始できません。",
+    "unsupported": "Claude CodeとCodexのタブはこのコンピューターでは動作しません",
+    "unsupportedWindows": "Claude CodeとCodexのタブはWindowsではまだ動作しません",
+    "unsupportedIntelMac": "Claude CodeとCodexのタブはIntel搭載のMacでは動作しません",
+    "unsupportedBody": "{pick}では開始できません。このコンピューターで{agent}を開始するには、「エージェント」でCodex · MindsHubまたはAntonを選んでください。",
+    "unsupportedOnlyBody": "{pick}では開始できません。",
     "cloneRequired": "このリポジトリでエージェントを開始するには、リポジトリをクローンしてください。",
     "cloneTitle": "このプロジェクトのリポジトリをクローンしてください",
-    "cloneBody": "{agent}はローカルのコピーで作業しますが、このリポジトリはまだこのMacにありません。クローンするまで開始できません。",
+    "cloneBody": "{agent}はローカルのコピーで作業しますが、このリポジトリはまだこのコンピューターにありません。クローンするまで開始できません。",
     "projectReadFailed": "このプロジェクトのリポジトリを読み込めませんでした",
     "projectReadFailedBody": "Coworkがリポジトリを読み込めるまで開始できません。",
     "preparing": "準備中",
@@ -377,7 +382,7 @@
         "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear、GitHub、push は引き続きあなたの対応が必要です。"
       }
     },
-    "cloneBodyNamed": "{agent}はローカルのコピーで作業しますが、次のリポジトリはまだこのMacにありません：{repositories}。クローンするまで開始できません。"
+    "cloneBodyNamed": "{agent}はローカルのコピーで作業しますが、次のリポジトリはまだこのコンピューターにありません：{repositories}。クローンするまで開始できません。"
   },
   "trySample": {
     "title": "サンプルで試す",
@@ -411,12 +416,12 @@
   "start": {
     "couldNotStartTitle": "Coworkはこのビルドを起動できませんでした",
     "serviceDidNotStart": "Coworkのサービスが起動しませんでした：{exitMessage}",
-    "workIsSafe": "作業項目とエージェントはこのMacに安全に保存されています。",
+    "workIsSafe": "作業項目とエージェントはこのコンピューターに安全に保存されています。",
     "ifItFailsAgain": "再び失敗する場合は、1つ前のfactory-m0コミットをチェックアウトしてから、もう一度make devを実行してください。",
     "showLog": "ログを表示",
     "quit": "終了",
     "newerDataTitle": "このデータは、より新しいfactory-m0コミットのものです",
-    "newerDataBody": "より新しいビルドがこのMacのfactoryデータを変更したため、このビルドでは読み込めません。チェックアウトを最新のfactory-m0コミットに更新してから、もう一度make devを実行してください。"
+    "newerDataBody": "より新しいビルドがこのコンピューターのfactoryデータを変更したため、このビルドでは読み込めません。チェックアウトを最新のfactory-m0コミットに更新してから、もう一度make devを実行してください。"
   },
   "connections": {
     "title": "接続",
@@ -940,7 +945,7 @@
       "full": "1つのプロジェクトに追加できるフォルダーは最大{count}個です。",
       "refusals": {
         "folder_not_absolute": "{folder}はフォルダーへの完全なパスではありません。フォルダーを選び直してください。",
-        "folder_missing": "{folder}が存在しないか、Cowork が開けません。この Mac 上のフォルダーを選んでください。",
+        "folder_missing": "{folder}が存在しないか、Cowork が開けません。このコンピューター上のフォルダーを選んでください。",
         "not_a_folder": "{folder}はファイルです。フォルダーを選んでください。",
         "inside_private_storage": "{folder}は Cowork のデータフォルダー、またはその中のフォルダーです。自分のフォルダーを選んでください。",
         "contains_private_storage": "{folder}には Cowork のデータフォルダーが含まれているため、エージェントが Cowork 自身のデータを変更できてしまいます。より小さなフォルダーを選んでください。",
@@ -1392,7 +1397,7 @@
       "codex_project_config_untrusted": "{file}が{name}を追加していますが、Codexはまだこのリポジトリを信頼していません",
       "codexProjectConfigUntrustedBody": "Codexは信頼しているリポジトリでのみそのサーバーを読み込むため、それまでCoworkはそのサーバーに先に確認させることができません。Codexでリポジトリを開いて「Trust and continue」を選んでから再試行してください。",
       "codex_project_server_url_private": "{file}が、シークレットを含む可能性のあるURLで{name}を追加しています",
-      "codexProjectServerUrlPrivateBody": "そのサーバーに先に確認させるには、CoworkがそのURLをコマンドラインでCodexに渡す必要がありますが、このMacの他のプログラムはそれを読み取れます。このURLには、ユーザー名、クエリ、フラグメント、またはキーのように見えるパスの一部があります。いずれもシークレットを含む可能性があるため、Coworkは渡しません。自分のCodexのconfig.tomlでサーバーを定義してから再試行してください。",
+      "codexProjectServerUrlPrivateBody": "そのサーバーに先に確認させるには、CoworkがそのURLをコマンドラインでCodexに渡す必要がありますが、このコンピューターの他のプログラムはそれを読み取れます。このURLには、ユーザー名、クエリ、フラグメント、またはキーのように見えるパスの一部があります。いずれもシークレットを含む可能性があるため、Coworkは渡しません。自分のCodexのconfig.tomlでサーバーを定義してから再試行してください。",
       "codex_server_name_unaddressable": "CoworkはCodexで{name}に先に確認させることができません",
       "codexServerNameUnaddressableBody": "Codexの起動時の上書きは、英字、数字、_ - : @ / だけでできた名前にしか届きません。Codexのconfig.tomlで名前を変更するか無効にしてから再試行してください。",
       "codex_server_name_reserved": "Codexのconfig.tomlに{name}という独自のサーバーがあります",
@@ -1409,7 +1414,7 @@
       "shellReadExited": "{file}がコード{exit}で終了したため、{agent}は最小限の環境と起動時のPATHで開始します。",
       "shellReadTimedOut": "{file}に10秒以上かかったため、{agent}は最小限の環境と起動時のPATHで開始します。",
       "shellReadEmpty": "{file}から環境を取得できなかったため、{agent}は最小限の環境と起動時のPATHで開始します。",
-      "shellReadUnsupported": "Coworkがシェルの設定を読み取るのはmacOSだけなので、{agent}は最小限の環境と起動時のPATHで開始します。",
+      "shellReadUnsupported": "CoworkはWindowsではシェルの設定を読み取らないため、{agent}は最小限の環境と起動時のPATHで開始します。",
       "claude_version_unread": "CoworkはClaude Codeのバージョンを読み取れなかったため、{agent}の確認にはそのターミナルで答えます。",
       "codexVersionUnread": "CoworkはCodexのバージョンを読み取れなかったため、このタブを完全に記録できない場合があります。",
       "claude_below_2_1_310": "サブエージェントとキャッシュ書き込みをすべて記録するには、Claude Codeを更新してください",
@@ -1904,7 +1909,7 @@
   "userTerminal": {
     "title": "ターミナル",
     "tabs": "ターミナルのタブ",
-    "newKey": "新しいターミナル（⌘T）",
+    "newKey": "新しいターミナル（{shortcut}）",
     "newIn": "新しいターミナルを開く場所",
     "newInAnother": "別のフォルダで新しいターミナル",
     "thisProject": "このプロジェクト",
@@ -1941,7 +1946,7 @@
     "newFailed": "新しいターミナルを開けませんでした。",
     "renameFailed": "タブの名前を変更できませんでした。",
     "closeFailed": "タブを閉じられませんでした。",
-    "toggle": "ターミナル（⌘J）",
+    "toggle": "ターミナル（{shortcut}）",
     "screenReaderPrompt": "ターミナルの入力",
     "screenReaderTooMuch": "出力が多すぎて読み上げられないため、行に手動で移動して読んでください",
     "settings": {
@@ -1951,7 +1956,8 @@
       "defaultShellHelp": "新しいタブではログインシェルが開きます。新しいタブ用に別のシェルを選べます。",
       "loginShell": "{shell}（ログインシェル）",
       "screenReader": "スクリーンリーダーモード",
-      "screenReaderHelp": "ターミナルパネルのすべてのタブを、開いているタブも含めて VoiceOver が 1 行ずつ読み上げます。デフォルトはオフです。",
+      "screenReaderHelp": "ターミナルパネルのすべてのタブを、開いているタブも含めてスクリーンリーダーが 1 行ずつ読み上げます。デフォルトはオフです。",
+      "screenReaderHelpMac": "ターミナルパネルのすべてのタブを、開いているタブも含めて VoiceOver が 1 行ずつ読み上げます。デフォルトはオフです。",
       "loading": "読み込み中…",
       "loadFailed": "ターミナルの設定を読み込めませんでした。",
       "saveFailed": "変更を保存できませんでした。"
@@ -1980,8 +1986,8 @@
   },
   "records": {
     "title": "記録",
-    "lead": "エージェントが行ったこと、その時間とコスト、Coworkにあるトランスクリプトのコピーです。このMacに保存されています。",
-    "onThisMac": "このMac",
+    "lead": "エージェントが行ったこと、その時間とコスト、Coworkにあるトランスクリプトのコピーです。このコンピューターに保存されています。",
+    "onThisComputer": "このコンピューター",
     "deleteAll": {
       "title": "すべての記録を削除",
       "text": "各エージェントのチャット表示、時間とコスト、トランスクリプトのコピーです。実行中のエージェントは実行を続けます。",
@@ -1989,7 +1995,7 @@
     },
     "confirm": {
       "title": "Factoryのすべての記録を削除しますか？",
-      "body": "このMacから、各エージェントのチャット表示、時間とコスト、Coworkにあるトランスクリプトのコピーを削除します。作業項目、調査結果、メモ、PRは残ります。",
+      "body": "このコンピューターから、各エージェントのチャット表示、時間とコスト、Coworkにあるトランスクリプトのコピーを削除します。作業項目、調査結果、メモ、PRは残ります。",
       "note": "この操作は元に戻せません。",
       "confirm": "すべての記録を削除",
       "deleting": "削除中…"
@@ -1998,9 +2004,9 @@
     "pending": {
       "named": "{organization}にはまだ記録があります。この組織の次回の起動時に削除されます。",
       "namedUnmarked": "{organization}にはまだ記録があります。削除するには、もう一度すべての記録を削除してください。",
-      "notServedAgain": "所属しなくなった組織の記録がまだこのMacにあります。Coworkの次回の起動時に削除されます。",
-      "unnamed": "Coworkがどの組織にも結び付けられない記録がまだこのMacにあります。",
-      "unnamedUnmarked": "Coworkがどの組織にも結び付けられない記録がまだこのMacにあります。削除するには、もう一度すべての記録を削除してください。"
+      "notServedAgain": "所属しなくなった組織の記録がまだこのコンピューターにあります。Coworkの次回の起動時に削除されます。",
+      "unnamed": "Coworkがどの組織にも結び付けられない記録がまだこのコンピューターにあります。",
+      "unnamedUnmarked": "Coworkがどの組織にも結び付けられない記録がまだこのコンピューターにあります。削除するには、もう一度すべての記録を削除してください。"
     }
   },
   "standards": {

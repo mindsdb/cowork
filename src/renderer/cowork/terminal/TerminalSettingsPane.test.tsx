@@ -7,7 +7,8 @@ const bridge = vi.hoisted(() => ({
   settings: vi.fn(),
   changeSettings: vi.fn(),
 }));
-vi.mock('../../platform/host', () => ({ userTerminal: bridge, host: {} }));
+const isMac = vi.hoisted(() => vi.fn(() => true));
+vi.mock('../../platform/host', () => ({ userTerminal: bridge, host: { isMac } }));
 
 import { resetTerminalSettings } from './terminalSettings';
 import { TerminalSettingsPane } from './TerminalSettingsPane';
@@ -16,6 +17,7 @@ const SETTINGS: UserTerminalSettings = { loginShell: '/bin/bash', shells: ['/bin
 
 beforeEach(() => {
   resetTerminalSettings();
+  isMac.mockReset().mockReturnValue(true);
   bridge.settings.mockReset().mockResolvedValue(SETTINGS);
   bridge.changeSettings.mockReset();
 });
@@ -61,6 +63,13 @@ describe('Settings › Factory › Terminal', () => {
     await user.click(toggle);
     expect(bridge.changeSettings).toHaveBeenCalledWith({ screenReaderMode: true });
     expect(await screen.findByRole('switch', { name: 'Screen reader mode' })).toBeChecked();
+  });
+
+  it('names no VoiceOver off a Mac', async () => {
+    isMac.mockReturnValue(false);
+    render(<TerminalSettingsPane />);
+    expect(await screen.findByRole('switch', { name: 'Screen reader mode' })).toHaveAccessibleDescription(
+      'Every tab in the Terminal panel reads out line by line to your screen reader, open tabs included. Off by default.');
   });
 
   it('says a refused save failed and keeps the shown value', async () => {

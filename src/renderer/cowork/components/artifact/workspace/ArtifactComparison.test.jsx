@@ -8,6 +8,7 @@ import { changeStepFromKey } from './ComparisonChangeNav';
 import { HTML_COMPARISON_PARENT_SOURCE, HTML_COMPARISON_SOURCE } from './htmlComparisonRuntime';
 
 const host = vi.hoisted(() => ({
+  isMac: () => false,
   getApiOrigin: () => 'http://127.0.0.1:4000',
   registersArtifactFrames: true,
   registerArtifactFrame: null,

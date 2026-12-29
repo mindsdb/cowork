@@ -463,6 +463,7 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // App
   getPlatform: () => process.platform,
+  getArch: () => process.arch,
   getUIVersion: () => ipcRenderer.invoke(IPC.APP_UI_VERSION),
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),

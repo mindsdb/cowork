@@ -394,7 +394,8 @@
   "fileCard": {
     "label": "项目文件",
     "open": "打开",
-    "reveal": "在访达中显示",
+    "showInFinder": "在访达中显示",
+    "showInFolder": "在文件夹中显示",
     "projectMissing": "Cowork 再也找不到此文件所属的项目。",
     "fileMissing": "原文件已不在此项目中。",
     "projectsLoadFailed": "Cowork 无法加载你的项目。请重试。",

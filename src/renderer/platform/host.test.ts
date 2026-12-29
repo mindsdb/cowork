@@ -521,6 +521,17 @@ describe('electron mode (bridge present)', () => {
     expect(host.isMac()).toBe(true);
   });
 
+  it.each([
+    ['darwin', 'x64', true],
+    ['darwin', 'arm64', false],
+    ['darwin', undefined, false],
+    ['win32', 'x64', false],
+  ])('knows an Intel Mac by its platform and processor: %s, %s', async (platform, arch, intel) => {
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => platform, ...(arch && { getArch: () => arch }) };
+    const host = await importHost();
+    expect(host.isIntelMac()).toBe(intel);
+  });
+
   it('codeModeAvailable mirrors the bridge value exactly — only literal true counts', async () => {
     (window as unknown as Record<string, unknown>).antontron = { codeModeAvailable: true };
     let host = await importHost();

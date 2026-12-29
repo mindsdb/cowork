@@ -21,7 +21,7 @@ describe('the screen for a build that could not start', () => {
     const dialog = await screen.findByRole('dialog', { name: "Cowork couldn't start this build" });
 
     expect(within(dialog).getByText(`Cowork's service didn't start: ${EXITED} ${REFUSAL}`)).toBeInTheDocument();
-    expect(within(dialog).getByText('Your work items and agents are safe on this Mac.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Your work items and agents are safe on this computer.')).toBeInTheDocument();
     expect(within(dialog).getByText(
       'If it fails again, check out the previous factory-m0 commit, then run make dev again.',
     )).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe('the screen for data from a newer factory build', () => {
     const dialog = await screen.findByRole('dialog', { name: 'This data is from a newer factory-m0 commit' });
 
     expect(within(dialog).getByText(
-      "A newer build changed this Mac's factory data, and this build can't read it. "
+      "A newer build changed this computer's factory data, and this build can't read it. "
       + 'Update your checkout to the newest factory-m0 commit, then run make dev again.',
     )).toBeInTheDocument();
     expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(['Quit']);

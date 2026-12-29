@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { factoryLaunch } from '../../../platform/host';
+import { factoryLaunch, getPlatform, isIntelMac } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { isServiceHarness, type FactoryStartPick, type FlowAgent, type HostedHarness, type MemoryLevel, type WorkKind } from '../../../../shared/factory-contract';
 import {
@@ -18,10 +18,11 @@ import { codingApi, projectResources, type RepositoryResource } from '../../code
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
 import { MoreMenu } from '../../components/ui/MoreMenu';
+import { shortcut } from '../../lib/shortcutLabel';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import { startHarnessPath, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 import { shellRunsHarness, shellRunsLaunchMode } from './startGate';
 import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired } from './startRequest';
@@ -432,7 +433,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   };
 }
 
-/* A repository of the opening that isn't cloned on this Mac, named when the
+/* A repository of the opening that isn't cloned on this computer, named when the
    sidecar refused the Start for it. Its own component, so only a surface
    that shows it reads the Project settings opener, which App's
    FactoryProjectSettingsProvider supplies. */
@@ -444,12 +445,22 @@ function CloneRepositoryNotice({ agent, projectId, notCloned }: { agent: string;
     action={{ label: t('branch.noRepository.settings'), onClick: () => openProjectSettings(projectId) }} />;
 }
 
+/* Names the computer whose shell runs no terminal tabs. */
+function unsupportedTitle(): string {
+  if (getPlatform() === 'win32') return 'startBox.unsupportedWindows';
+  return isIntelMac() ? 'startBox.unsupportedIntelMac' : 'startBox.unsupported';
+}
+
 /* Why the start can't run, or why its last click started nothing. A
    hand-off's card names its agent in `handoffAgent`: a Codex engine hand-off
-   shows none of the terminal tab's notes. */
-export function HostedStartNotes({ start, agent, handoffAgent, onOwnSignIn }: { start: HostedStart; agent: string; handoffAgent?: string; onOwnSignIn?: () => void }) {
+   shows none of the terminal tab's notes. `servicePicks` is false where the
+   picks beside the notes offer no Codex · MindsHub or Anton, so the refusal of
+   a terminal pick doesn't point to them. */
+export function HostedStartNotes({ start, agent, handoffAgent, servicePicks = true, onOwnSignIn }: {
+  start: HostedStart; agent: string; handoffAgent?: string; servicePicks?: boolean; onOwnSignIn?: () => void;
+}) {
   const { t } = useTranslation('factory');
-  const { projectId, supported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
+  const { projectId, supported, engineSupported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
   const tabNotes = handoffAgent === undefined ? start.shownPick.harness !== 'anton' : !service;
   return <>
     {/* A coordinator's card shows its start line read-only, so its note points
@@ -457,7 +468,9 @@ export function HostedStartNotes({ start, agent, handoffAgent, onOwnSignIn }: { 
     {!validLine && <p role="alert">{handoffAgent === undefined
       ? t('asks.proposalStartLineRefused', { agent }) : t('handoff.invalidStartLine')}</p>}
     {incompatibleApproval && checks && !waitingForCatalog && <p role="alert">{t('startBox.approvedPickUnavailable')}</p>}
-    {!supported && tabNotes && <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />}
+    {!supported && !service && <RefusalCard role="note" title={t(unsupportedTitle())}
+      body={t(servicePicks && engineSupported ? 'startBox.unsupportedBody' : 'startBox.unsupportedOnlyBody',
+        { pick: t('harnessMenu.' + startHarnessPath(start.shownPick)), agent })} />}
     {(repoCheck === 'remote' || notCloned.length > 0) && projectId && <CloneRepositoryNotice agent={agent} projectId={projectId} notCloned={notCloned} />}
     {repoCheck === 'failed' && <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
       action={{ label: t('startBox.retry'), onClick: reread }} />}
@@ -599,7 +612,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
       onClick={pressStart}>
       {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning ? t('launch.startAnyway') : t('startBox.start')}
-      <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+      <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
     </Button>
   );
   const [refusals, registry] = useRefusalRegistry();
@@ -618,7 +631,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       event.preventDefault(); event.stopPropagation(); pressStart();
     }
   };
-  const startNotes = <HostedStartNotes start={start} agent={agent} handoffAgent={handoff?.flowAgent}
+  const startNotes = <HostedStartNotes start={start} agent={agent} handoffAgent={handoff?.flowAgent} servicePicks={!claudeOnly && !freezePick}
     onOwnSignIn={!busy && !freezePick && start.shownPick.launch_mode === 'mindshub' ? () => {
       start.reread();
       onPick({ ...start.shownPick, launch_mode: 'own_login' });

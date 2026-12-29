@@ -110,7 +110,8 @@
   "notifications": {
     "settings": {
       "title": "알림",
-      "intro": "Cowork 창이 백그라운드에 있을 때만 알립니다. macOS 집중 모드가 표시 여부를 결정합니다.",
+      "intro": "Cowork 창이 백그라운드에 있을 때만 알립니다. 컴퓨터의 방해 금지 모드가 표시 여부를 결정합니다.",
+      "introMac": "Cowork 창이 백그라운드에 있을 때만 알립니다. macOS 집중 모드가 표시 여부를 결정합니다.",
       "notifyWhen": "다음 상황에서 알림",
       "dock": "Dock 아이콘",
       "asks": "에이전트가 응답을 요청할 때",
@@ -126,8 +127,9 @@
       "loadFailed": "알림 설정을 불러올 수 없습니다.",
       "saveFailed": "변경 사항을 저장할 수 없습니다. 다시 시도하세요."
     },
-    "unavailable": "macOS가 Cowork 알림을 표시하지 않아 요청은 여기에서만 확인할 수 있습니다.",
+    "unavailable": "컴퓨터가 Cowork 알림을 표시하지 않아 요청은 여기에서만 확인할 수 있습니다.",
     "systemSettings": "시스템 설정 › 알림 열기",
+    "openSettings": "알림 설정 열기",
     "newAsks": "새 요청 {count, plural, other {#}}개",
     "banner": {
       "agentFailed": "{agent} 실패",
@@ -298,11 +300,14 @@
     "defaultModel": "기본 모델",
     "defaultEffort": "기본 추론 강도",
     "ultracode": "Ultracode",
-    "unsupported": "터미널 탭에는 Apple Silicon이 탑재된 Mac이 필요합니다",
-    "unsupportedBody": "이 Mac에서는 시작이 꺼져 있습니다.",
+    "unsupported": "Claude Code 및 Codex 탭은 이 컴퓨터에서 실행되지 않습니다",
+    "unsupportedWindows": "Claude Code 및 Codex 탭은 아직 Windows에서 실행되지 않습니다",
+    "unsupportedIntelMac": "Claude Code 및 Codex 탭은 Intel Mac에서 실행되지 않습니다",
+    "unsupportedBody": "{pick}에서는 시작이 꺼져 있습니다. 이 컴퓨터에서 {agent}을(를) 시작하려면 에이전트에서 Codex · MindsHub 또는 Anton을 선택하세요.",
+    "unsupportedOnlyBody": "{pick}에서는 시작이 꺼져 있습니다.",
     "cloneRequired": "이 저장소에서 에이전트를 시작하려면 저장소를 복제하세요.",
     "cloneTitle": "이 프로젝트의 저장소를 복제하세요",
-    "cloneBody": "{agent}은(는) 로컬 사본에서 작업하는데, 이 저장소가 아직 이 Mac에 없습니다. 복제할 때까지 시작이 꺼져 있습니다.",
+    "cloneBody": "{agent}은(는) 로컬 사본에서 작업하는데, 이 저장소가 아직 이 컴퓨터에 없습니다. 복제할 때까지 시작이 꺼져 있습니다.",
     "projectReadFailed": "이 프로젝트의 저장소를 읽을 수 없습니다",
     "projectReadFailedBody": "Cowork가 저장소를 읽을 때까지 시작이 꺼져 있습니다.",
     "preparing": "준비 중",
@@ -377,7 +382,7 @@
         "auto": "Claude Code의 auto 모드가 결정할 수 있는 요청을 결정합니다. Linear, GitHub, push는 계속 사용자의 응답이 필요합니다."
       }
     },
-    "cloneBodyNamed": "{agent}은(는) 로컬 사본에서 작업하는데, 다음 저장소가 아직 이 Mac에 없습니다: {repositories}. 복제할 때까지 시작이 꺼져 있습니다."
+    "cloneBodyNamed": "{agent}은(는) 로컬 사본에서 작업하는데, 다음 저장소가 아직 이 컴퓨터에 없습니다: {repositories}. 복제할 때까지 시작이 꺼져 있습니다."
   },
   "trySample": {
     "title": "샘플로 체험하기",
@@ -411,12 +416,12 @@
   "start": {
     "couldNotStartTitle": "Cowork에서 이 빌드를 시작하지 못했습니다",
     "serviceDidNotStart": "Cowork 서비스가 시작되지 않았습니다: {exitMessage}",
-    "workIsSafe": "작업 항목과 에이전트는 이 Mac에 안전하게 보관되어 있습니다.",
+    "workIsSafe": "작업 항목과 에이전트는 이 컴퓨터에 안전하게 보관되어 있습니다.",
     "ifItFailsAgain": "다시 실패하면 이전 factory-m0 커밋을 체크아웃한 다음 make dev를 다시 실행하세요.",
     "showLog": "로그 보기",
     "quit": "종료",
     "newerDataTitle": "이 데이터는 더 최신 factory-m0 커밋의 데이터입니다",
-    "newerDataBody": "더 최신 빌드가 이 Mac의 factory 데이터를 변경해서 이 빌드에서는 읽을 수 없습니다. 체크아웃을 최신 factory-m0 커밋으로 업데이트한 다음 make dev를 다시 실행하세요."
+    "newerDataBody": "더 최신 빌드가 이 컴퓨터의 factory 데이터를 변경해서 이 빌드에서는 읽을 수 없습니다. 체크아웃을 최신 factory-m0 커밋으로 업데이트한 다음 make dev를 다시 실행하세요."
   },
   "connections": {
     "title": "연결",
@@ -940,7 +945,7 @@
       "full": "한 프로젝트에는 추가 폴더를 최대 {count}개까지 둘 수 있습니다.",
       "refusals": {
         "folder_not_absolute": "{folder}은(는) 폴더의 전체 경로가 아닙니다. 폴더를 다시 선택하세요.",
-        "folder_missing": "{folder}이(가) 없거나 Cowork가 열 수 없습니다. 이 Mac에 있는 폴더를 선택하세요.",
+        "folder_missing": "{folder}이(가) 없거나 Cowork가 열 수 없습니다. 이 컴퓨터에 있는 폴더를 선택하세요.",
         "not_a_folder": "{folder}은(는) 파일입니다. 폴더를 선택하세요.",
         "inside_private_storage": "{folder}은(는) Cowork의 데이터 폴더이거나 그 안의 폴더입니다. 본인의 폴더를 선택하세요.",
         "contains_private_storage": "{folder}에 Cowork의 데이터 폴더가 들어 있어 에이전트가 Cowork 자체 데이터를 바꿀 수 있습니다. 더 작은 폴더를 선택하세요.",
@@ -1392,7 +1397,7 @@
       "codex_project_config_untrusted": "{file}에서 {name}을(를) 추가하지만 Codex가 아직 이 저장소를 신뢰하지 않습니다",
       "codexProjectConfigUntrustedBody": "Codex는 신뢰하는 저장소에서만 그 서버를 불러오므로, 그 전에는 Cowork가 그 서버가 먼저 묻도록 할 수 없습니다. Codex에서 저장소를 열고 ‘Trust and continue’를 선택한 다음 다시 시도하세요.",
       "codex_project_server_url_private": "{file}에서 비밀 정보가 들어 있을 수 있는 URL로 {name}을(를) 추가합니다",
-      "codexProjectServerUrlPrivateBody": "그 서버가 먼저 묻도록 하려면 Cowork가 그 URL을 명령줄로 Codex에 전달해야 하는데, 이 Mac의 다른 프로그램이 그것을 읽을 수 있습니다. 이 URL에는 사용자 이름, 쿼리, 프래그먼트 또는 키처럼 보이는 경로 부분이 있습니다. 이 중 어느 것에든 비밀 정보가 들어 있을 수 있으므로 Cowork는 전달하지 않습니다. 자신의 Codex config.toml에 서버를 정의한 다음 다시 시도하세요.",
+      "codexProjectServerUrlPrivateBody": "그 서버가 먼저 묻도록 하려면 Cowork가 그 URL을 명령줄로 Codex에 전달해야 하는데, 이 컴퓨터의 다른 프로그램이 그것을 읽을 수 있습니다. 이 URL에는 사용자 이름, 쿼리, 프래그먼트 또는 키처럼 보이는 경로 부분이 있습니다. 이 중 어느 것에든 비밀 정보가 들어 있을 수 있으므로 Cowork는 전달하지 않습니다. 자신의 Codex config.toml에 서버를 정의한 다음 다시 시도하세요.",
       "codex_server_name_unaddressable": "Cowork가 Codex에서 {name}이(가) 먼저 묻도록 할 수 없습니다",
       "codexServerNameUnaddressableBody": "Codex의 시작 재정의는 영문자, 숫자, _ - : @ /로만 된 이름에만 적용됩니다. Codex의 config.toml에서 이름을 바꾸거나 끈 다음 다시 시도하세요.",
       "codex_server_name_reserved": "Codex의 config.toml에 {name}(이)라는 자체 서버가 있습니다",
@@ -1409,7 +1414,7 @@
       "shellReadExited": "{file}이(가) 코드 {exit}(으)로 종료되어 {agent}은(는) 기본 환경과 실행 시의 PATH로 시작합니다.",
       "shellReadTimedOut": "{file}이(가) 10초 넘게 걸려 {agent}은(는) 기본 환경과 실행 시의 PATH로 시작합니다.",
       "shellReadEmpty": "{file}이(가) Cowork에 환경을 주지 않아 {agent}은(는) 기본 환경과 실행 시의 PATH로 시작합니다.",
-      "shellReadUnsupported": "Cowork는 macOS에서만 셸 설정을 읽으므로 {agent}은(는) 기본 환경과 실행 시의 PATH로 시작합니다.",
+      "shellReadUnsupported": "Cowork는 Windows에서 셸 설정을 읽지 않으므로 {agent}은(는) 기본 환경과 실행 시의 PATH로 시작합니다.",
       "claude_version_unread": "Cowork가 Claude Code 버전을 읽지 못해 {agent}의 요청은 해당 터미널에서 답합니다.",
       "codexVersionUnread": "Cowork가 Codex 버전을 읽지 못해 이 탭을 모두 기록하지 못할 수 있습니다.",
       "claude_below_2_1_310": "하위 에이전트와 캐시 쓰기를 모두 기록하려면 Claude Code를 업데이트하세요",
@@ -1904,7 +1909,7 @@
   "userTerminal": {
     "title": "터미널",
     "tabs": "터미널 탭",
-    "newKey": "새 터미널 (⌘T)",
+    "newKey": "새 터미널 ({shortcut})",
     "newIn": "새 터미널 위치",
     "newInAnother": "다른 폴더에서 새 터미널",
     "thisProject": "이 프로젝트",
@@ -1941,7 +1946,7 @@
     "newFailed": "새 터미널을 열 수 없습니다.",
     "renameFailed": "탭 이름을 바꿀 수 없습니다.",
     "closeFailed": "탭을 닫을 수 없습니다.",
-    "toggle": "터미널 (⌘J)",
+    "toggle": "터미널 ({shortcut})",
     "screenReaderPrompt": "터미널 입력",
     "screenReaderTooMuch": "출력이 너무 많아 읽어 줄 수 없으니 행으로 직접 이동해 읽으세요",
     "settings": {
@@ -1951,7 +1956,8 @@
       "defaultShellHelp": "새 탭은 로그인 셸을 엽니다. 새 탭에 사용할 다른 셸을 고르세요.",
       "loginShell": "{shell} (로그인 셸)",
       "screenReader": "스크린 리더 모드",
-      "screenReaderHelp": "열려 있는 탭을 포함해 터미널 패널의 모든 탭을 VoiceOver가 한 줄씩 읽습니다. 기본값은 꺼짐입니다.",
+      "screenReaderHelp": "열려 있는 탭을 포함해 터미널 패널의 모든 탭을 스크린 리더가 한 줄씩 읽습니다. 기본값은 꺼짐입니다.",
+      "screenReaderHelpMac": "열려 있는 탭을 포함해 터미널 패널의 모든 탭을 VoiceOver가 한 줄씩 읽습니다. 기본값은 꺼짐입니다.",
       "loading": "불러오는 중…",
       "loadFailed": "터미널 설정을 불러올 수 없습니다.",
       "saveFailed": "변경 사항을 저장할 수 없습니다."
@@ -1980,8 +1986,8 @@
   },
   "records": {
     "title": "기록",
-    "lead": "에이전트가 한 일, 시간과 비용, Cowork에 있는 트랜스크립트 사본으로, 이 Mac에 보관됩니다.",
-    "onThisMac": "이 Mac",
+    "lead": "에이전트가 한 일, 시간과 비용, Cowork에 있는 트랜스크립트 사본으로, 이 컴퓨터에 보관됩니다.",
+    "onThisComputer": "이 컴퓨터",
     "deleteAll": {
       "title": "모든 기록 삭제",
       "text": "각 에이전트의 채팅 보기, 시간과 비용, 트랜스크립트 사본입니다. 실행 중인 에이전트는 계속 실행됩니다.",
@@ -1989,7 +1995,7 @@
     },
     "confirm": {
       "title": "Factory의 모든 기록을 삭제할까요?",
-      "body": "이 Mac에서 각 에이전트의 채팅 보기, 시간과 비용, Cowork에 있는 트랜스크립트 사본을 삭제합니다. 작업 항목, 발견한 내용, 메모, PR은 남습니다.",
+      "body": "이 컴퓨터에서 각 에이전트의 채팅 보기, 시간과 비용, Cowork에 있는 트랜스크립트 사본을 삭제합니다. 작업 항목, 발견한 내용, 메모, PR은 남습니다.",
       "note": "이 작업은 되돌릴 수 없습니다.",
       "confirm": "모든 기록 삭제",
       "deleting": "삭제 중…"
@@ -1998,9 +2004,9 @@
     "pending": {
       "named": "{organization}에 아직 기록이 남아 있습니다. 이 조직이 다음에 시작할 때 삭제됩니다.",
       "namedUnmarked": "{organization}에 아직 기록이 남아 있습니다. 삭제하려면 모든 기록을 다시 삭제하세요.",
-      "notServedAgain": "더 이상 속하지 않은 조직의 기록이 아직 이 Mac에 남아 있습니다. Cowork가 다음에 시작할 때 삭제됩니다.",
-      "unnamed": "Cowork가 어느 조직과도 연결할 수 없는 기록이 아직 이 Mac에 남아 있습니다.",
-      "unnamedUnmarked": "Cowork가 어느 조직과도 연결할 수 없는 기록이 아직 이 Mac에 남아 있습니다. 삭제하려면 모든 기록을 다시 삭제하세요."
+      "notServedAgain": "더 이상 속하지 않은 조직의 기록이 아직 이 컴퓨터에 남아 있습니다. Cowork가 다음에 시작할 때 삭제됩니다.",
+      "unnamed": "Cowork가 어느 조직과도 연결할 수 없는 기록이 아직 이 컴퓨터에 남아 있습니다.",
+      "unnamedUnmarked": "Cowork가 어느 조직과도 연결할 수 없는 기록이 아직 이 컴퓨터에 남아 있습니다. 삭제하려면 모든 기록을 다시 삭제하세요."
     }
   },
   "standards": {

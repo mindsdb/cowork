@@ -17,6 +17,7 @@ import Button from '../../components/ui/Button';
 import { MoreMenu, type MoreMenuItem } from '../../components/ui/MoreMenu';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { shortcut } from '../../lib/shortcutLabel';
 import { cn } from '../../lib/cn';
 import type { StartState } from '../start/HostedStartComposer';
 import { AskCardsInFull } from './askCardsInFull';
@@ -133,7 +134,7 @@ export function AskRow({ tone, icon, kind, text, label, title, description, reas
 }
 
 /** A row's button from its card's action, with its chord's hint, such as ⌘↵,
- * or Ctrl↵ where the chord is Ctrl+Enter. A tooltip in words, such as "Sign
+ * or Ctrl+↵ off a Mac. A tooltip in words, such as "Sign
  * off Plan and start Build", shows as the button's title. A primary's words end
  * in an ellipsis where the row is too narrow (ask-cards.css). A sign-off's
  * hand-off draws its primary with it too (HandOffActions). */
@@ -283,7 +284,7 @@ export function RowStartButton({ state, content, onReview, label }: {
   const { t } = useTranslation('factory');
   return <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart}
     aria-busy={state?.busy || undefined} onClick={() => startFromRow({ state, content, onReview })}>
-    <span className="min-w-0 truncate">{state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}</span><kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+    <span className="min-w-0 truncate">{state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}</span><kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
   </Button>;
 }
 

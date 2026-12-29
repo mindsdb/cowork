@@ -2192,7 +2192,7 @@ describe('Create', () => {
   it('is the box’s one button, named Create, under the title New work item', () => {
     render(<FactoryStartBox {...props} />);
     expect(screen.getByRole('heading', { level: 1, name: 'New work item' })).toBeVisible();
-    expect(create()).toHaveTextContent(/^Create⌘↵$/);
+    expect(create()).toHaveTextContent(/^CreateCtrl\+↵$/);
     expect(create()).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
     expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
   });

@@ -46,7 +46,8 @@
   "notifications": {
     "settings": {
       "title": "Notifications",
-      "intro": "Only when the Cowork window isn’t in front. macOS Focus still decides what shows.",
+      "intro": "Only when the Cowork window isn’t in front. Your computer’s Do Not Disturb still decides what shows.",
+      "introMac": "Only when the Cowork window isn’t in front. macOS Focus still decides what shows.",
       "notifyWhen": "Notify me when",
       "dock": "Dock icon",
       "asks": "An agent needs you",
@@ -62,8 +63,9 @@
       "loadFailed": "Couldn’t load notification settings.",
       "saveFailed": "Couldn’t save that change. Try again."
     },
-    "unavailable": "macOS shows no notifications from Cowork, so asks reach you only here.",
+    "unavailable": "Your computer shows no notifications from Cowork, so asks reach you only here.",
     "systemSettings": "Open System Settings › Notifications",
+    "openSettings": "Open notification settings",
     "newAsks": "{count, plural, one {# new} other {# new}}",
     "banner": {
       "agentFailed": "{agent} failed",
@@ -234,11 +236,14 @@
     "defaultModel": "Default model",
     "defaultEffort": "Default effort",
     "ultracode": "Ultracode",
-    "unsupported": "Terminal tabs need a Mac with Apple silicon",
-    "unsupportedBody": "Start stays off on this Mac.",
+    "unsupported": "Claude Code and Codex tabs don’t run on this computer",
+    "unsupportedWindows": "Claude Code and Codex tabs don’t run on Windows yet",
+    "unsupportedIntelMac": "Claude Code and Codex tabs don’t run on Intel Macs",
+    "unsupportedBody": "Start stays off for {pick}. Pick Codex · MindsHub or Anton in Agents to start {agent} on this computer.",
+    "unsupportedOnlyBody": "Start stays off for {pick}.",
     "cloneRequired": "Clone this repository to start an agent on it.",
     "cloneTitle": "Clone this project’s repository",
-    "cloneBody": "{agent} works in a local copy, and this repository isn’t on this Mac yet. Start stays off until it is.",
+    "cloneBody": "{agent} works in a local copy, and this repository isn’t on this computer yet. Start stays off until it is.",
     "projectReadFailed": "Couldn’t read this project’s repositories",
     "projectReadFailedBody": "Start stays off until Cowork reads them.",
     "preparing": "Preparing",
@@ -313,7 +318,7 @@
         "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you."
       }
     },
-    "cloneBodyNamed": "{agent} works in a local copy, and this Mac has none yet of: {repositories}. Start stays off until it does."
+    "cloneBodyNamed": "{agent} works in a local copy, and this computer has none yet of: {repositories}. Start stays off until it does."
   },
   "trySample": {
     "title": "Try it on a sample",
@@ -347,12 +352,12 @@
   "start": {
     "couldNotStartTitle": "Cowork couldn't start this build",
     "serviceDidNotStart": "Cowork's service didn't start: {exitMessage}",
-    "workIsSafe": "Your work items and agents are safe on this Mac.",
+    "workIsSafe": "Your work items and agents are safe on this computer.",
     "ifItFailsAgain": "If it fails again, check out the previous factory-m0 commit, then run make dev again.",
     "showLog": "Show the log",
     "quit": "Quit",
     "newerDataTitle": "This data is from a newer factory-m0 commit",
-    "newerDataBody": "A newer build changed this Mac's factory data, and this build can't read it. Update your checkout to the newest factory-m0 commit, then run make dev again."
+    "newerDataBody": "A newer build changed this computer's factory data, and this build can't read it. Update your checkout to the newest factory-m0 commit, then run make dev again."
   },
   "connections": {
     "title": "Connections",
@@ -876,7 +881,7 @@
       "full": "A project lists at most {count} extra folders.",
       "refusals": {
         "folder_not_absolute": "{folder} isn’t a full path to a folder. Pick the folder again.",
-        "folder_missing": "{folder} isn’t there, or Cowork can’t open it. Pick a folder on this Mac.",
+        "folder_missing": "{folder} isn’t there, or Cowork can’t open it. Pick a folder on this computer.",
         "not_a_folder": "{folder} is a file. Pick a folder.",
         "inside_private_storage": "{folder} is Cowork’s data folder, or a folder inside it. Pick a folder of your own.",
         "contains_private_storage": "{folder} holds Cowork’s data folder, so agents could change Cowork’s own data. Pick a smaller folder.",
@@ -1328,7 +1333,7 @@
       "codex_project_config_untrusted": "{file} adds {name}, and Codex doesn’t trust this repository yet",
       "codexProjectConfigUntrustedBody": "Codex loads that server only in a repository it trusts, and Cowork can’t make it ask first before then. Open the repository in Codex, pick “Trust and continue”, then retry.",
       "codex_project_server_url_private": "{file} adds {name} at a URL that may hold a secret",
-      "codexProjectServerUrlPrivateBody": "To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this Mac can read it. The URL has a user name, a query, a fragment or a path part that looks like a key. Any of these can hold a secret, so Cowork won’t pass it. Define the server in your own Codex config.toml, then retry.",
+      "codexProjectServerUrlPrivateBody": "To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this computer can read it. The URL has a user name, a query, a fragment or a path part that looks like a key. Any of these can hold a secret, so Cowork won’t pass it. Define the server in your own Codex config.toml, then retry.",
       "codex_server_name_unaddressable": "Cowork can’t make {name} ask first in Codex",
       "codexServerNameUnaddressableBody": "A Codex launch override reaches only names made of letters, digits and _ - : @ /. Rename it or turn it off in Codex’s config.toml, then retry.",
       "codex_server_name_reserved": "Codex’s config.toml has its own server named {name}",
@@ -1345,7 +1350,7 @@
       "shellReadExited": "{file} exited with code {exit}, so {agent} starts with a plain environment and the PATH from launch.",
       "shellReadTimedOut": "{file} took more than 10 seconds, so {agent} starts with a plain environment and the PATH from launch.",
       "shellReadEmpty": "{file} gave Cowork no environment, so {agent} starts with a plain environment and the PATH from launch.",
-      "shellReadUnsupported": "Cowork reads your shell setup only on macOS, so {agent} starts with a plain environment and the PATH from launch.",
+      "shellReadUnsupported": "Cowork doesn’t read your shell setup on Windows, so {agent} starts with a plain environment and the PATH from launch.",
       "claude_version_unread": "Cowork couldn't read your Claude Code version, so you answer {agent}'s asks in its Terminal.",
       "codexVersionUnread": "Cowork couldn't read your Codex version, so it may not record this tab in full.",
       "claude_below_2_1_310": "Update Claude Code to record subagents and cache writes in full",
@@ -1840,7 +1845,7 @@
   "userTerminal": {
     "title": "Terminal",
     "tabs": "Terminal tabs",
-    "newKey": "New terminal (⌘T)",
+    "newKey": "New terminal ({shortcut})",
     "newIn": "New terminal in",
     "newInAnother": "New terminal in another folder",
     "thisProject": "this project",
@@ -1877,7 +1882,7 @@
     "newFailed": "Couldn’t open a new terminal.",
     "renameFailed": "Couldn’t rename the tab.",
     "closeFailed": "Couldn’t close the tab.",
-    "toggle": "Terminal (⌘J)",
+    "toggle": "Terminal ({shortcut})",
     "screenReaderPrompt": "Terminal input",
     "screenReaderTooMuch": "Too much output to announce, navigate to rows manually to read",
     "settings": {
@@ -1887,7 +1892,8 @@
       "defaultShellHelp": "A new tab opens your login shell. Pick another for new tabs.",
       "loginShell": "{shell} (your login shell)",
       "screenReader": "Screen reader mode",
-      "screenReaderHelp": "Every tab in the Terminal panel reads out line by line to VoiceOver, open tabs included. Off by default.",
+      "screenReaderHelp": "Every tab in the Terminal panel reads out line by line to your screen reader, open tabs included. Off by default.",
+      "screenReaderHelpMac": "Every tab in the Terminal panel reads out line by line to VoiceOver, open tabs included. Off by default.",
       "loading": "Loading…",
       "loadFailed": "Couldn’t load the Terminal settings.",
       "saveFailed": "Couldn’t save the change."
@@ -1916,8 +1922,8 @@
   },
   "records": {
     "title": "Records",
-    "lead": "What agents did, their time and cost, and Cowork’s copies of their transcripts, kept on this Mac.",
-    "onThisMac": "On this Mac",
+    "lead": "What agents did, their time and cost, and Cowork’s copies of their transcripts, kept on this computer.",
+    "onThisComputer": "On this computer",
     "deleteAll": {
       "title": "Delete all records",
       "text": "Every agent’s chat view, time and cost, and transcript copy. Running agents keep running.",
@@ -1925,7 +1931,7 @@
     },
     "confirm": {
       "title": "Delete all of Factory’s records?",
-      "body": "This deletes every agent’s chat view, its time and cost, and Cowork’s copies of the transcripts, from this Mac. Your work items, findings, notes and PRs stay.",
+      "body": "This deletes every agent’s chat view, its time and cost, and Cowork’s copies of the transcripts, from this computer. Your work items, findings, notes and PRs stay.",
       "note": "You can’t undo this.",
       "confirm": "Delete all records",
       "deleting": "Deleting…"
@@ -1934,9 +1940,9 @@
     "pending": {
       "named": "{organization} still holds records. It deletes them at its next start.",
       "namedUnmarked": "{organization} still holds records. Delete all records again to delete them.",
-      "notServedAgain": "An organization you’re no longer in still holds records on this Mac. Cowork deletes them the next time it starts.",
-      "unnamed": "Records Cowork can’t tie to an organization are still on this Mac.",
-      "unnamedUnmarked": "Records Cowork can’t tie to an organization are still on this Mac. Delete all records again to delete them."
+      "notServedAgain": "An organization you’re no longer in still holds records on this computer. Cowork deletes them the next time it starts.",
+      "unnamed": "Records Cowork can’t tie to an organization are still on this computer.",
+      "unnamedUnmarked": "Records Cowork can’t tie to an organization are still on this computer. Delete all records again to delete them."
     }
   },
   "standards": {

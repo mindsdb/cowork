@@ -16,6 +16,7 @@ import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { shortcut } from '../../lib/shortcutLabel';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAskOnceMounted, focusOpenAsk } from '../asks/focusAsk';
 import { prepareWithCoordinator } from '../coordinator/askCoordinator';
@@ -703,7 +704,7 @@ function StartDraftForm({
   const createButton = <Button type="button" className="factory-start__go" data-factory-create="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm"
     disabled={!canCreate} aria-busy={busy || undefined} focusableWhenDisabled={Boolean(offReason)} aria-describedby={offReason ? tipId : undefined}
     onClick={() => { void create(); }}>
-    {t('startBox.create')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+    {t('startBox.create')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
   </Button>;
   /* ⌘↵ from any control in the box creates the work item. A key held down
      counts once. */

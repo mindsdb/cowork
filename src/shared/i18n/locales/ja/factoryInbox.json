@@ -117,7 +117,7 @@
     "row": "{title}を選択",
     "all": "{total}件中{selected}件を選択中",
     "count": "{count}件を選択中",
-    "hint": "J・Kで移動 · ↵で開く · ⇧Jで移動しながら選択 · Shiftを押しながらクリックで範囲選択 · ⌘Aですべて選択 · Escで選択を解除",
+    "hint": "J・Kで移動 · ↵で開く · {extend}で移動しながら選択 · Shiftを押しながらクリックで範囲選択 · {selectAll}ですべて選択 · Escで選択を解除",
     "priority": "優先度",
     "due": "期限",
     "remind": "後で通知(Z)",
@@ -434,7 +434,7 @@
       "writing": "文章のスタイル",
       "review": "レビューのルール"
     },
-    "writer": "この Mac 上のプログラム",
+    "writer": "このコンピューター上のプログラム",
     "message": {
       "project": "{time}、{writer}がこのプロジェクトの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
       "global": "{time}、{writer}がグローバルの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",

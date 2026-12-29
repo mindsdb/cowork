@@ -94,7 +94,7 @@ describe('before Apply', () => {
     expect(combineBox()).toHaveAccessibleDescription('Its notes, agents and PRs move over.');
     expect(screen.queryByText('The coordinator ended. You can still apply these changes.')).toBeNull();
     expect(apply()).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
-    expect(apply()).toHaveTextContent('Apply selected⌘↵');
+    expect(apply()).toHaveTextContent('Apply selectedCtrl+↵');
     await userEvent.click(apply());
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('change/1', { items: [{ index: 0, apply: true }, { index: 1, apply: false }] });
   });

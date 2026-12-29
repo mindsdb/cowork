@@ -1,11 +1,14 @@
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { host } from '../../../platform/host';
 import { ActionBar, shortcutHint } from './ActionBar';
 
 
 describe('ActionBar', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it('orders the secondary before the filled primary, with the overflow trigger trailing', () => {
     render(
       <ActionBar
@@ -104,8 +107,11 @@ describe('ActionBar', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('writes key hints the way the app does', () => {
-    expect(shortcutHint('Meta+Enter')).toBe('⌘↵');
+  it.each([[true, '⌘↵', '⇧J', '⌥↑'], [false, 'Ctrl+↵', 'Shift+J', 'Alt+↑']])('writes key hints the way the app does, with a Mac: %s', (mac, command, shift, alt) => {
+    vi.spyOn(host, 'isMac').mockReturnValue(mac);
+    expect(shortcutHint('Meta+Enter')).toBe(command);
+    expect(shortcutHint('Shift+J')).toBe(shift);
+    expect(shortcutHint('Alt+↑')).toBe(alt);
     expect(shortcutHint('Escape')).toBe('Esc');
   });
 });

@@ -66,6 +66,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
+import { shortcut } from '../../lib/shortcutLabel';
 import { isRowStartKey } from '../asks/AskRow';
 import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import { askIdentity } from '../asks/focusAsk';
@@ -112,6 +113,8 @@ export function isPreparedStart(ask: FactoryAsk): boolean {
 
 /* The kind menu's value for no kind: Plan picks one as it hands off. */
 const NO_KIND = 'no-kind';
+/* The waiting pick where no terminal tab runs, one object across renders. */
+const SERVICE_START_PICK: FactoryStartPick = { ...DEFAULT_START_PICK, harness: 'codex_engine' };
 /* Only the Start box makes a Fix my PR work item. */
 const CARD_KINDS = WORK_KINDS.filter(kind => kind !== 'pr_fix');
 
@@ -266,11 +269,12 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const branch = useBranchLine(item.id, flowAgent, kind);
   /* The checks every next-agent Start reads, for the picks and kind the
      card shows. Until the kind's row answers, the card shows no picks and
-     Start stays off. */
+     Start stays off, and where no terminal tab runs, the waiting pick is one
+     that can, so the card refuses no pick that nobody made. */
   const start = useHostedStart({
     projectId: item.project_id, flowAgent, workKind: kind,
     repositories: ask ? repositories.asked : repositories.chosen.length > 0 ? repositories.chosen : undefined,
-    agentFolder: ask?.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
+    agentFolder: ask?.agent_folder ?? null, pick: goPick ?? (engine && !claude ? SERVICE_START_PICK : DEFAULT_START_PICK), modelMeta, ready: live && goPick !== null,
     startOff: settingsStop || switching || starting || branch.startOff || repositories.unread || repositories.blocksStart,
     failureMessage: t('workItemPage.startCard.failed', { agent }), onStart: go,
   });
@@ -495,7 +499,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       {tag && <AutoTag kind={tag} />}
       <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts="Meta+Enter"
         onClick={() => { void start.submit(); }}>
-        {start.gate === 'warned' ? factory('launch.startAnyway') : factory('startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">⌘↵</kbd>
+        {start.gate === 'warned' ? factory('launch.startAnyway') : factory('startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">{shortcut('↵')}</kbd>
       </Button>
     </div>
   </section></div>;

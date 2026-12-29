@@ -16,7 +16,7 @@ import Button from '../../components/ui/Button';
 import { Tab, TabList, Tabs } from '../../components/ui/Tabs';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { Input, Textarea } from '../../components/ui/Input';
-import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText } from '../../../../shared/factory-one-line';
 import {
   ANSWERED_ON_PAGE_REASON, FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
@@ -1185,7 +1185,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        the D-DraftPR board draws them. */
     const describedBy = queued ? queuedLineId : undefined;
     actions.primary = {
-      label: <><span className="min-w-0 truncate">{t('asks.allow')}</span><kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
+      label: <><span className="min-w-0 truncate">{t('asks.allow')}</span><kbd aria-hidden="true" className="factory-ask__key">{shortcut('↵')}</kbd></>,
       shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'allow_once' }),
     };
     actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
@@ -1964,7 +1964,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         ((answerable && !rowChoices) || answersInDetails) && <Button key="answer" size="sm" variant="primary" aria-describedby={describedBy}
           onClick={openDetails}>{t('asks.rows.answer')}</Button>,
         reviewSignOff && <Button key="review" size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" aria-describedby={describedBy} onClick={reviewDraft}>
-          {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>,
+          {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd></Button>,
         proposalShown && !startOff && <RowStartButton key="start" state={startState} content={detailsContent} onReview={reviewStart}
           label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />,
       ];
