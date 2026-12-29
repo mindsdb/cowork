@@ -93,6 +93,8 @@ export interface HostedAgentChatProps {
   active: boolean;
   /* Selects the page's Terminal section. */
   onOpenTerminal: () => void;
+  /* A finished session can outlive the output that Chat's notes refer to. */
+  terminalMissing?: boolean;
   /* Mount point for the cards that follow the transcript: the agent page's
      drafts, or the stage row's asked card on a work item's page. */
   draftSlot?: (node: HTMLDivElement | null) => void;
@@ -113,7 +115,15 @@ export interface HostedAgentChatProps {
 /* Each note's words, by harness. A cut's note sends a Claude Code tab's
    reader to Ctrl+O, Claude Code's transcript key, in the Terminal; a Codex
    tab's names no key. */
-const NOTE_KEYS: Readonly<Record<HostedHarness, Readonly<Record<ChatNote, string>>>> = {
+const NOTE_KEYS: Readonly<Record<HostedHarness | 'saved', Readonly<Record<ChatNote, string>>>> = {
+  saved: {
+    prompt_cut: 'agent.chatView.savedNotes.promptCut',
+    reply_cut: 'agent.chatView.savedNotes.replyCut',
+    input_cut: 'agent.chatView.savedNotes.inputCut',
+    output_cut: 'agent.chatView.savedNotes.outputCut',
+    answer_length: 'agent.chatView.savedNotes.answerLength',
+    command_not_stored: 'agent.chatView.savedNotes.commandNotStored',
+  },
   claude_code: {
     prompt_cut: 'agent.chatView.notes.promptCut',
     reply_cut: 'agent.chatView.notes.replyCut',
@@ -179,16 +189,18 @@ function OpenTerminal({ onOpenTerminal }: { onOpenTerminal: () => void }) {
   return <Button variant="link" className="factory-chat__open-terminal" onClick={onOpenTerminal}>{t('asks.openTerminal')}</Button>;
 }
 
-function Notes({ notes, harness, onOpenTerminal }: { notes: readonly ChatNote[]; harness: HostedHarness; onOpenTerminal: () => void }) {
+function Notes({ notes, harness, onOpenTerminal }: { notes: readonly ChatNote[]; harness: HostedHarness; onOpenTerminal?: () => void }) {
   const { t } = useTranslation('factory');
+  const keys = NOTE_KEYS[onOpenTerminal ? harness : 'saved'];
   return notes.map(note => <p key={note} className="factory-chat__note">
-    {t(NOTE_KEYS[harness][note])}{' '}<OpenTerminal onOpenTerminal={onOpenTerminal} />
+    {t(keys[note])}{onOpenTerminal && <>{' '}<OpenTerminal onOpenTerminal={onOpenTerminal} /></>}
   </p>);
 }
 
 interface ChatEntryProps {
   item: ChatItem;
   harness: HostedHarness;
+  terminalMissing?: boolean;
   agentName: string;
   now: number;
   onOpenTerminal: () => void;
@@ -197,9 +209,9 @@ interface ChatEntryProps {
 }
 
 /* One item of the list. The coordinator's chat draws its session's items with it too. */
-export function ChatEntry({ item, harness, agentName, now, onOpenTerminal, isLastReply }: ChatEntryProps) {
+export function ChatEntry({ item, harness, agentName, now, onOpenTerminal, isLastReply, terminalMissing }: ChatEntryProps) {
   const { t, i18n } = useTranslation('factory');
-  const notes = <Notes notes={item.notes} harness={harness} onOpenTerminal={onOpenTerminal} />;
+  const notes = <Notes notes={item.notes} harness={harness} onOpenTerminal={terminalMissing ? undefined : onOpenTerminal} />;
   switch (item.kind) {
     case 'prompt':
       /* The prompt as typed into the terminal, never read as Markdown or
@@ -238,7 +250,7 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal, isLas
       </article>;
     case 'terminal_reply':
       return <div className="factory-chat__line" data-seq={item.seq}>
-        <p className="factory-chat__line-text">{t('agent.chatView.terminalReply')}</p>
+        <p className="factory-chat__line-text">{t(terminalMissing ? 'agent.chatView.unsavedReply' : 'agent.chatView.terminalReply')}</p>
       </div>;
     case 'compacted':
     case 'conversation':
@@ -286,7 +298,7 @@ function Placeholders() {
 
 export function HostedAgentChat({
   sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer,
-  definitions, approvedStops, stepState = null, stopState = stepState, outlineRail = true, draftSlot,
+  definitions, approvedStops, stepState = null, stopState = stepState, outlineRail = true, draftSlot, terminalMissing,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   /* The Project whose trust question Answer opened, which stays open
@@ -312,18 +324,19 @@ export function HostedAgentChat({
   }, [scrollRef, follow, history.loaded]);
   /* A prompt waiting in the Terminal says what to do, where the degraded
      line would say only what Cowork can't see while it waits. */
-  const degraded = terminalPrompt === null ? degradedLine(t, harness, watchLevel, watchCause) : null;
+  const degraded = !terminalMissing && terminalPrompt === null ? degradedLine(t, harness, watchLevel, watchCause) : null;
   /* A failed read with history held keeps the history, as of its last sync. */
   const staleAt = history.error && history.loaded ? history.syncedAt : null;
   const empty = !items.some(item => item.kind !== 'conversation');
   /* Until Claude Code's first prompt, its folder trust question may wait in
      the Terminal, which no ask or event shows. */
-  const trustHint = harness === 'claude_code' && terminalPrompt === null && !history.events.some(event => event.kind === 'turn.started');
+  const trustHint = !terminalMissing && harness === 'claude_code' && terminalPrompt === null && !history.events.some(event => event.kind === 'turn.started');
   /* The rail shows with the loaded history only, and only once it holds a
      prompt. A missing route reads as not loaded. */
   const railShown = outlineRail && history.loaded && outline.length > 0;
   const entry = (item: ChatItem) =>
-    <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} isLastReply={item === lastReply} />;
+    <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} now={now} terminalMissing={terminalMissing}
+      onOpenTerminal={onOpenTerminal} isLastReply={item === lastReply} />;
   let body: ReactNode;
   if (history.unavailable) {
     body = <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>;
@@ -338,7 +351,7 @@ export function HostedAgentChat({
   } else {
     /* An empty session shows its line alone, with no divider above it, as R14-AgentChat-States draws it. */
     body = empty ? <p className="factory-chat__empty">
-      {t('agent.chatView.empty')}
+      {t(terminalMissing ? 'agent.chatView.emptySaved' : 'agent.chatView.empty')}
       {trustHint && <>{' '}{t('agent.chatView.trustQuestion')}{' '}<OpenTerminal onOpenTerminal={onOpenTerminal} /></>}
     </p> : groups.map((group, index) => group.step === null
       ? <Fragment key={group.seq}>{group.items.map(entry)}</Fragment>
@@ -361,8 +374,8 @@ export function HostedAgentChat({
   }
   return <section className="factory-agent factory-hosted-chat code-page">
     <div className="factory-hosted-chat__main">
-      {(terminalPrompt !== null || degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
-        {terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
+      {((!terminalMissing && terminalPrompt !== null) || degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
+        {!terminalMissing && terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
           <span className="text-warning-text">{terminalPrompt}</span>{' '}
           {trustWait && <><Button variant="link" className="factory-chat__open-terminal" onClick={() => setAnswering(trustWait.projectId)}
             aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</Button>{' '}</>}

@@ -37,9 +37,12 @@ vi.mock('../agent/AgentMessages', () => ({
 }));
 const terminal = vi.hoisted(() => ({ props: [] as Record<string, unknown>[] }));
 vi.mock('../agent/FactoryAgentTab', () => ({
-  FactoryAgentTab: (props: Record<string, unknown>) => {
+  FactoryAgentTab: (props: Record<string, unknown> & { onOpenChat: () => void }) => {
     terminal.props.push(props);
-    return <p>Terminal of {String(props.sessionId)}</p>;
+    return <>
+      <p>Terminal of {String(props.sessionId)}</p>
+      <button type="button" onClick={props.onOpenChat}>Open Chat</button>
+    </>;
   },
 }));
 
@@ -142,7 +145,17 @@ describe("the coordinator's page", () => {
     expect(screen.getByText('Chat for general')).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Terminal' }));
     expect(screen.getByText('Terminal of coord')).toBeVisible();
-    expect(terminal.props.at(-1)).toMatchObject({ sessionId: 'coord', terminalAlone: true, section: 'terminal', active: true });
+    expect(terminal.props.at(-1)).toMatchObject({ sessionId: 'coord', terminalAlone: true, active: true });
+    await user.click(screen.getByRole('button', { name: 'Open Chat' }));
+    expect(screen.getByText('Chat for general')).toBeVisible();
+    expect(terminal.props.at(-1)).toMatchObject({ active: false });
+  });
+
+  it('consumes a coordinator Terminal request when the user chooses a pill', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page({ route: { kind: 'coordinator', projectId: 'p1', section: 'terminal' } });
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(terminal.props.at(-1)?.section).toBeUndefined();
   });
 
   it('opens the coordinator peer history and returns to its own conversation', async () => {
@@ -157,6 +170,7 @@ describe("the coordinator's page", () => {
   it('opens on Terminal for a Terminal open, and a later open picks its own section', () => {
     const view = page({ route: { kind: 'coordinator', projectId: 'p1', section: 'terminal' } });
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(terminal.props.at(-1)).toMatchObject({ section: 'terminal', active: true });
     const props = view.props;
     const chat: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', section: 'chat' };
     view.rerender(<CoordinatorPage {...props} route={chat} />);

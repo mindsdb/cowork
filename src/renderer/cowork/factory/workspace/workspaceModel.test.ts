@@ -43,6 +43,34 @@ describe('Factory work-item tabs', () => {
     }
   });
 
+  it.each([agent, { kind: 'coordinator', projectId: 'p1' }] as const)('passes a fresh $kind Terminal link to the page in place', route => {
+    const first = { ...route, section: 'terminal' } as const;
+    const next = { ...route, section: 'messages' } as const;
+    const back = run(open(first), open(next), { type: 'history', delta: -1 });
+    const link = { ...first };
+    const repeated = after(back, open(link));
+    expect(activeView(repeated)).toBe(link);
+    expect(steps(repeated)).toEqual(steps(back));
+    expect(activeView(after(repeated, { type: 'history', delta: 1 }))).toBe(next);
+    expect(after(repeated, open(link))).toBe(repeated);
+  });
+
+  it.each([agent, { kind: 'coordinator', projectId: 'p1' }] as const)('leaves repeated $kind opens without a Terminal request alone', route => {
+    for (const section of [undefined, 'chat', 'messages'] as const) {
+      const state = run(open({ ...route, section }));
+      expect(after(state, open({ ...route, section }))).toBe(state);
+    }
+  });
+
+  it('revisits an agent clicked by name from Agents but preserves the visit on tab focus', () => {
+    const home = run(open({ kind: 'agents' }), open(agent), { type: 'focus', key: 'home' });
+    const link = { ...agent };
+    expect(activeView(after(home, { type: 'focus', key: owner }))).toBe(agent);
+    const visit = after(home, open(link));
+    expect(activeView(visit)).toBe(link);
+    expect(steps(visit)).toEqual([owner, 'agent:a3']);
+  });
+
   it('keeps one New work item step for a repeated open, and moves it to another project in place', () => {
     const fresh = run();
     expect(steps(fresh)).toEqual(['start']);
