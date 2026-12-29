@@ -2607,7 +2607,9 @@ export function ArtifactPane({
           canGenerate={!!modelPicker?.video?.available}
           orgMode={orgMode}
           projectId={artifact?.projectId || ''}
-          source={clipRange ? { artifact, time: clipRange.start, selection: Number.isFinite(clipRange.end) ? clipRange : null } : null}
+          source={clipRange ? {
+            artifact, sidecar: video.sidecar, time: clipRange.start, selection: Number.isFinite(clipRange.end) ? clipRange : null,
+          } : null}
           insert={clipRange ? {
             label: Number.isFinite(clipRange.end)
               ? t('video.insert.overLabel', { range: formatTimeRange(clipRange) })

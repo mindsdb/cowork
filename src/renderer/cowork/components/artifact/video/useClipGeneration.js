@@ -31,6 +31,8 @@ export function clipErrorMessage(error) {
     case 'not_on_mindshub': return tr('notOnMindsHub');
     case 'rate_limited': return tr('rateLimited');
     case 'project_required': return tr('projectRequired');
+    case 'references_too_large': return tr('referencesTooLarge');
+    case 'reference_needs_conform': return tr('needsConform');
     default: break;
   }
   const status = Number(error?.status);

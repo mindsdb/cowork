@@ -5,8 +5,8 @@ vi.mock('../api', () => ({ BASE: 'http://api.test/api/v1', authFetch: vi.fn() })
 import { authFetch } from '../api';
 import {
   artifactSource, clipContentUrl, clipMayHaveStarted, clipMediaLink, clipRequestBody, createClip, listClips, readClip,
-  readVideoAvailability, REFERENCE_ACCEPT, referenceRole, referencesOverLimit, referenceTags, saveClipArtifact,
-  uploadClipReference,
+  readVideoAvailability, REFERENCE_ACCEPT, referenceRole, referencesBytes, referencesOverLimit, referenceTags,
+  saveClipArtifact, uploadClipReference, videoIsConformed,
 } from './videoGenerationApi';
 
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -24,11 +24,23 @@ describe('references', () => {
     // A container the server can't check stays out, whatever its media type.
     expect(referenceRole({ name: 'film.mkv', type: 'video/x-matroska' })).toBeNull();
     expect(referenceRole({ name: 'pic.gif', type: 'image/gif' })).toBeNull();
+    expect(referenceRole({ name: 'clip.webm' })).toBeNull();
+    expect(referenceRole({ name: 'voice.aac' })).toBeNull();
   });
   it('offers the picker only those extensions', () => {
     expect(REFERENCE_ACCEPT.split(',')).toEqual([
-      '.png', '.jpg', '.jpeg', '.webp', '.mp4', '.m4v', '.mov', '.webm', '.mp3', '.wav', '.m4a', '.aac', '.ogg',
+      '.png', '.jpg', '.jpeg', '.webp', '.mp4', '.mov', '.m4v', '.mp3', '.wav', '.m4a', '.ogg',
     ]);
+  });
+  it('adds up the bytes of the references it knows the size of', () => {
+    expect(referencesBytes([{ bytes: 10 }, { bytes: 5 }, { source: {} }])).toBe(15);
+  });
+  it('knows a video already at 24 fps at the clip size', () => {
+    const sidecar = { fps: 24, size: { width: 720, height: 1280 } };
+    expect(videoIsConformed(sidecar, { ratio: '9:16' })).toBe(true);
+    expect(videoIsConformed(sidecar, { ratio: '16:9' })).toBe(false);
+    expect(videoIsConformed({ ...sidecar, fps: 30 }, { ratio: '9:16' })).toBe(false);
+    expect(videoIsConformed(null, { ratio: '9:16' })).toBe(false);
   });
   it('tags each reference per role, in order', () => {
     expect(referenceTags([{ role: 'image' }, { role: 'video' }, { role: 'image' }, { role: 'audio' }]))

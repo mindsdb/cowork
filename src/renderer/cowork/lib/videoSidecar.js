@@ -98,10 +98,15 @@ export function normalizeVideoSidecar(raw) {
     })
     .filter(Boolean);
   const fps = Number(raw.fps);
+  const width = Number(raw.size?.width);
+  const height = Number(raw.size?.height);
+  const size = Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0 ? { width, height } : null;
   return {
     version: raw.version ?? null,
     duration,
     fps: Number.isFinite(fps) && fps > 0 && fps <= 240 ? fps : null,
+    // The frame size in pixels, `{ width, height }`, or null.
+    size,
     aspect: text(raw.aspect, 20),
     style: text(raw.style),
     // A still to show before the video plays, a file beside it (a plain name only).

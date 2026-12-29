@@ -46,12 +46,39 @@ export const MAX_REFERENCES = { image: 20, video: 5, audio: 5 };
 const UPLOAD_PURPOSE = 'video_reference';
 
 // What a reference may be, by extension: the server checks the bytes are that
-// container's (mp4/mov/m4a, webm, mp3, wav, aac, ogg; png, jpeg, webp).
+// container's: mp4/mov/m4v video, mp3/wav/m4a/ogg audio, png/jpeg/webp images.
 const REFERENCE_EXTS = {
   image: ['.png', '.jpg', '.jpeg', '.webp'],
-  video: ['.mp4', '.m4v', '.mov', '.webm'],
-  audio: ['.mp3', '.wav', '.m4a', '.aac', '.ogg'],
+  video: ['.mp4', '.mov', '.m4v'],
+  audio: ['.mp3', '.wav', '.m4a', '.ogg'],
 };
+// The server's ceiling on one request's references together (422 `references_too_large`).
+export const MAX_REFERENCE_TOTAL_MB = 45;
+export const MAX_REFERENCE_TOTAL_BYTES = MAX_REFERENCE_TOTAL_MB * 1024 * 1024;
+
+/** The bytes of the references whose size is known here (uploads). */
+export function referencesBytes(references) {
+  return (references || []).reduce((total, ref) => total + (Number(ref?.bytes) || 0), 0);
+}
+
+// A 720p clip's frame per ratio (cowork-server OUTPUT_SIZES_720P), and the
+// rate references and clips come at.
+const OUTPUT_SIZES_720P = {
+  '16:9': [1280, 720], '9:16': [720, 1280], '4:3': [960, 720], '3:4': [720, 960], '1:1': [720, 720], '21:9': [1680, 720],
+};
+const CLIP_FPS = 24;
+
+/**
+ * Whether a video, by its sidecar, is already what a clip of `ratio` at
+ * `resolution` is made from: 24 fps at the output size. A cloud server
+ * doesn't conform a video (422 `reference_needs_conform`), so continuing or
+ * editing one there needs it.
+ */
+export function videoIsConformed(sidecar, { ratio, resolution = '720p' } = {}) {
+  const size = resolution === '720p' ? OUTPUT_SIZES_720P[ratio] : null;
+  return !!size && sidecar?.fps === CLIP_FPS
+    && sidecar?.size?.width === size[0] && sidecar?.size?.height === size[1];
+}
 /** The file picker's `accept`: only what the server takes as a reference. */
 export const REFERENCE_ACCEPT = Object.values(REFERENCE_EXTS).flat().join(',');
 

@@ -103,6 +103,8 @@ export function sceneAt(seconds, scenes) {
   return scenesForAnchor({ start: seconds }, scenes)[0] || null;
 }
 
+const MAX_SCOPE_LINE = 400;
+
 /**
  * The human line for a time scope: "At 0:12–0:15 (scene: Features)". It heads
  * a comment sent to Anton and a scoped request from the "Ask for a change" bar.
@@ -111,9 +113,12 @@ export function timeScopeLine(anchor, scenes = []) {
   if (!anchor) return '';
   const range = formatTimeRange(anchor);
   const labels = scenesForAnchor(anchor, scenes).map((scene) => scene.label).filter(Boolean);
-  return labels.length
+  const line = labels.length
     ? tr('scopeLineScenes', { range, count: labels.length, scenes: labels.join(', ') })
     : tr('scopeLine', { range });
+  // One line, as long as the server's (MAX_SCOPE_LINE), so a history entry fits its limit.
+  const flat = line.split(/\s+/).filter(Boolean).join(' ');
+  return flat.length <= MAX_SCOPE_LINE ? flat : `${flat.slice(0, MAX_SCOPE_LINE - 1)}…`;
 }
 
 // "At 0:12:" / "at 1:02–1:10 —" at the head of a request said on a call.

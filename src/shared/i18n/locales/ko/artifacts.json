@@ -1090,7 +1090,7 @@
       "needsPrompt": "먼저 클립을 설명하세요.",
       "needsVideo": "‘이어서’와 ‘편집’에는 동영상이 필요합니다. 동영상을 미리 보거나 동영상 참조 자료를 추가하세요.",
       "tooMany": "{kind, select, image {이미지가 너무 많습니다. 최대 {max}개까지 가능합니다.} video {동영상이 너무 많습니다. 최대 {max}개까지 가능합니다.} other {오디오 파일이 너무 많습니다. 최대 {max}개까지 가능합니다.}}",
-      "unsupportedFile": "“{name}”은(는) 이미지, 동영상, 오디오가 아닙니다.",
+      "unsupportedFile": "“{name}”은(는) 참조로 사용할 수 없습니다. PNG, JPEG, WebP 이미지, MP4, MOV, M4V 동영상, MP3, WAV, M4A, Ogg 오디오를 사용하세요.",
       "uploadFailed": "파일을 업로드할 수 없습니다.",
       "unavailable": "동영상을 생성하려면 동영상 모델이 필요합니다. 설정의 에이전트에서 선택하세요.",
       "errors": {
@@ -1105,10 +1105,15 @@
         "rateLimited": "한 번에 생성하는 클립이 너무 많습니다. 잠시 후 다시 시도하세요.",
         "failed": "클립을 생성할 수 없습니다.",
         "projectRequired": "클립을 보관하려면 프로젝트가 필요합니다. 프로젝트를 여세요.",
-        "notFoundAfterStart": "최근 클립에 나타나지 않았습니다. 다시 보낼 수 있습니다."
+        "notFoundAfterStart": "최근 클립에 나타나지 않았습니다. 다시 보낼 수 있습니다.",
+        "referencesTooLarge": "참조 합계가 클립 하나의 한도인 45MB를 넘습니다. 일부를 제거하거나 더 짧거나 작은 파일을 사용하세요.",
+        "needsConform": "여기서 이 동영상을 이어 가거나 편집하려면 클립 크기의 24fps여야 합니다. Anton에게 그렇게 다시 내보내 달라고 요청하거나 데스크톱 앱을 사용하세요."
       },
       "mayHaveStarted": "요청에 응답이 없었지만 클립이 아직 생성 중일 수 있습니다. 최근 클립을 확인하는 중…",
-      "keepNeedsProject": "클립을 보관하려면 프로젝트를 여세요. 이 클립은 여기에서 볼 수 있습니다."
+      "keepNeedsProject": "클립을 보관하려면 프로젝트를 여세요. 이 클립은 여기에서 볼 수 있습니다.",
+      "referencesTooLarge": "“{name}”을(를) 추가하면 참조 합계가 한도인 {mb}MB를 넘습니다.",
+      "referencesLimit": "참조는 합계 최대 {mb}MB입니다.",
+      "needsConformHint": "‘이어서’와 ‘편집’에는 이 동영상이 클립 크기의 24fps여야 합니다. Anton에게 다시 내보내 달라고 요청하거나 데스크톱 앱을 사용하세요."
     }
   }
 }

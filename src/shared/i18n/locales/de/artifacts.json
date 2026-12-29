@@ -1090,7 +1090,7 @@
       "needsPrompt": "Beschreiben Sie zuerst den Clip.",
       "needsVideo": "Fortsetzen und Bearbeiten brauchen ein Video: Öffnen Sie eines in der Vorschau oder fügen Sie eine Videoreferenz hinzu.",
       "tooMany": "{kind, select, image {Zu viele Bilder: höchstens {max}.} video {Zu viele Videos: höchstens {max}.} other {Zu viele Audiodateien: höchstens {max}.}}",
-      "unsupportedFile": "„{name}“ ist weder ein Bild noch ein Video noch eine Audiodatei.",
+      "unsupportedFile": "„{name}“ kann keine Referenz sein. Verwenden Sie PNG-, JPEG- oder WebP-Bilder, MP4-, MOV- oder M4V-Video oder MP3-, WAV-, M4A- oder Ogg-Audio.",
       "uploadFailed": "Die Datei konnte nicht hochgeladen werden.",
       "unavailable": "Für die Videogenerierung ist ein Videomodell nötig. Wählen Sie eines in den Einstellungen unter „Agent“.",
       "errors": {
@@ -1105,10 +1105,15 @@
         "rateLimited": "Zu viele Clips gleichzeitig. Versuchen Sie es in einer Minute erneut.",
         "failed": "Der Clip konnte nicht generiert werden.",
         "projectRequired": "Zum Behalten eines Clips ist ein Projekt nötig. Öffnen Sie ein Projekt, um Clips zu behalten.",
-        "notFoundAfterStart": "Der Clip ist nicht unter Ihren letzten Clips aufgetaucht. Sie können ihn erneut senden."
+        "notFoundAfterStart": "Der Clip ist nicht unter Ihren letzten Clips aufgetaucht. Sie können ihn erneut senden.",
+        "referencesTooLarge": "Die Referenzen sind zusammen größer als 45 MB, das Maximum für einen Clip. Entfernen Sie einige oder verwenden Sie kürzere oder kleinere Dateien.",
+        "needsConform": "Um dieses Video hier fortzusetzen oder zu bearbeiten, muss es 24 fps in der Größe des Clips haben. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App."
       },
       "mayHaveStarted": "Die Anfrage blieb ohne Antwort, aber der Clip wird möglicherweise noch erstellt. Ihre letzten Clips werden geprüft…",
-      "keepNeedsProject": "Öffnen Sie ein Projekt, um Clips zu behalten. Diesen können Sie sich hier ansehen."
+      "keepNeedsProject": "Öffnen Sie ein Projekt, um Clips zu behalten. Diesen können Sie sich hier ansehen.",
+      "referencesTooLarge": "Mit „{name}“ wären die Referenzen zusammen größer als {mb} MB, das Maximum für einen Clip.",
+      "referencesLimit": "Insgesamt bis zu {mb} MB an Referenzen.",
+      "needsConformHint": "Fortsetzen und Bearbeiten brauchen dieses Video mit 24 fps in der Größe des Clips. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App."
     }
   }
 }

@@ -89,6 +89,30 @@ describe('ClipDialog', () => {
     expect(screen.getByRole('list', { name: 'References' })).toHaveTextContent('@Video1');
   });
 
+  it('hides Continue and Edit in the cloud for a video not at 24 fps at the clip size', () => {
+    const { rerender } = render(<ClipDialog open orgMode source={{ ...SOURCE, sidecar: { fps: 30, size: { width: 1920, height: 1080 } } }} />);
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.getByText(/need this video at 24 fps/)).toBeInTheDocument();
+    rerender(<ClipDialog open orgMode source={{ ...SOURCE, sidecar: { fps: 24, size: { width: 1280, height: 720 } } }} />);
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    // The desktop conforms it itself.
+    rerender(<ClipDialog open source={{ ...SOURCE, sidecar: null }} />);
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  });
+
+  it('shows the references limit and refuses an upload over it before sending', async () => {
+    const { container } = render(<ClipDialog open />);
+    expect(screen.getByText('Up to 45 MB of references in all.')).toBeInTheDocument();
+    const big = new File(['x'], 'long-take.mp4', { type: 'video/mp4' });
+    Object.defineProperty(big, 'size', { value: 46 * 1024 * 1024 });
+    await act(async () => {
+      fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [big] } });
+    });
+    expect(uploadClipReference).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('over 45 MB in all');
+  });
+
   it('asks for a prompt first', () => {
     render(<ClipDialog open />);
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
@@ -206,6 +230,8 @@ describe('clipErrorMessage', () => {
     expect(clipErrorMessage({ status: 501, message: 'cut on desktop' })).toMatch(/desktop app/);
     expect(clipErrorMessage({ status: 422, detail: { code: 'project_required', message: 'Keeping a clip needs projectId' } }))
       .toMatch(/Open a project to keep clips/);
+    expect(clipErrorMessage({ status: 422, detail: { code: 'references_too_large' } })).toMatch(/more than 45 MB/);
+    expect(clipErrorMessage({ status: 422, detail: { code: 'reference_needs_conform' } })).toMatch(/24 fps/);
     expect(clipErrorMessage({ status: 'failed', error: { message: 'Bad prompt' } })).toBe('Bad prompt');
     expect(clipErrorMessage({})).toBe('The clip could not be generated.');
   });

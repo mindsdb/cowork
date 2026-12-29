@@ -33,8 +33,9 @@ import {
   normalizeVideoProfile, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_MODERATION, VIDEO_RATIOS,
 } from '../../../lib/settingsTransform';
 import {
-  artifactSource, CLIP_MODES, clipContentUrl, clipMediaLink, clipRequestBody, MAX_REFERENCES, REFERENCE_ACCEPT,
-  referenceRole, referencesOverLimit, referenceTags, saveClipArtifact, uploadClipReference,
+  artifactSource, CLIP_MODES, clipContentUrl, clipMediaLink, clipRequestBody, MAX_REFERENCE_TOTAL_BYTES,
+  MAX_REFERENCE_TOTAL_MB, MAX_REFERENCES, REFERENCE_ACCEPT, referenceRole, referencesBytes, referencesOverLimit,
+  referenceTags, saveClipArtifact, uploadClipReference, videoIsConformed,
 } from '../../../lib/videoGenerationApi';
 import { createDraftFileLink } from '../../../lib/artifactWorkspaceApi';
 import { useDraftLinks } from '../../../../lib/draftLinks';
@@ -89,8 +90,9 @@ export function ClipDialog({
   // The project whose artifacts can be references and clips to insert, and
   // where a finished clip is kept. Without one a clip can be watched, not kept.
   projectId = '',
-  // The video being previewed: `{ artifact, time, selection }`, for its frame,
-  // its range, and to continue or edit it. Null outside a preview.
+  // The video being previewed: `{ artifact, sidecar, time, selection }`, for
+  // its frame, its range, and to continue or edit it (the sidecar says whether
+  // a cloud server can). Null outside a preview.
   source = null,
   // `{ label, onInsert(clipArtifact) }`: insert a clip into the video previewed.
   insert = null,
@@ -163,6 +165,13 @@ export function ClipDialog({
       : artifactName(source.artifact),
   } : null;
   const hasVideoReference = references.some((ref) => ref.role === 'video');
+  // A cloud server doesn't conform a video: continuing or editing the one
+  // previewed needs it at 24 fps at the clip's size already (its sidecar says).
+  // Continuing the clip made here last needs nothing.
+  const sourceUsable = !orgMode || !sourceRef
+    || videoIsConformed(source?.sidecar, { ratio, resolution: defaults.resolution });
+  const modes = CLIP_MODES.filter((value) => sourceUsable || value === 'new' || (value === 'continue' && !!lastClip));
+  const activeMode = modes.includes(mode) ? mode : 'new';
 
   const add = (ref) => {
     const next = [...references, { id: refId(), ...ref }];
@@ -176,16 +185,23 @@ export function ClipDialog({
   };
 
   const onFiles = async (files) => {
+    let pending = referencesBytes(references);
     for (const file of Array.from(files || [])) {
       const role = referenceRole(file);
       if (!role) {
         setFormError(t('video.generate.unsupportedFile', { name: file.name }));
         continue;
       }
+      // The server refuses more than this in one request; say so before the upload.
+      if (pending + (file.size || 0) > MAX_REFERENCE_TOTAL_BYTES) {
+        setFormError(t('video.generate.referencesTooLarge', { name: file.name, mb: MAX_REFERENCE_TOTAL_MB }));
+        continue;
+      }
+      pending += file.size || 0;
       setUploading((n) => n + 1);
       try {
         const saved = await uploadClipReference(file);
-        add({ role, source: { type: 'file', fileId: saved.id }, name: file.name });
+        add({ role, source: { type: 'file', fileId: saved.id }, name: file.name, bytes: file.size || 0 });
       } catch (error) {
         setFormError(error?.message || t('video.generate.uploadFailed'));
       } finally {
@@ -199,9 +215,9 @@ export function ClipDialog({
       setFormError(t('video.generate.needsPrompt'));
       return;
     }
-    const continuesClip = mode === 'continue' && !!lastClip;
-    const addsSource = mode !== 'new' && !continuesClip && !!sourceVideo;
-    if (mode !== 'new' && !continuesClip && !addsSource && !hasVideoReference) {
+    const continuesClip = activeMode === 'continue' && !!lastClip;
+    const addsSource = activeMode !== 'new' && !continuesClip && !!sourceVideo && sourceUsable;
+    if (activeMode !== 'new' && !continuesClip && !addsSource && !hasVideoReference) {
       setFormError(t('video.generate.needsVideo'));
       return;
     }
@@ -309,18 +325,19 @@ export function ClipDialog({
           ) : (
             <>
               <BaseToggleGroup
-                value={[mode]}
-                onValueChange={(next) => { const pick = next.find((v) => v !== mode); if (pick) setMode(pick); }}
+                value={[activeMode]}
+                onValueChange={(next) => { const pick = next.find((v) => v !== activeMode); if (pick) setMode(pick); }}
                 aria-label={t('video.generate.mode')}
                 className="clip-dialog-segments"
               >
-                {CLIP_MODES.map((value) => (
+                {modes.map((value) => (
                   <BaseToggle key={value} value={value} className="clip-dialog-segment" disabled={busy}>
                     {t(`video.generate.modes.${value}`)}
                   </BaseToggle>
                 ))}
               </BaseToggleGroup>
-              <div className="text-sm text-ink-3">{t(`video.generate.modeHints.${mode}`)}</div>
+              <div className="text-sm text-ink-3">{t(`video.generate.modeHints.${activeMode}`)}</div>
+              {!sourceUsable && <div className="text-sm text-ink-3">{t('video.generate.needsConformHint')}</div>}
 
               <label className="grid gap-1" htmlFor={promptId}>
                 <span className="text-xs font-bold text-ink">{t('video.generate.prompt')}</span>
@@ -338,6 +355,7 @@ export function ClipDialog({
 
               <div className="grid gap-1.5">
                 <span className="text-xs font-bold text-ink">{t('video.generate.references')}</span>
+                <span className="text-sm text-ink-3">{t('video.generate.referencesLimit', { mb: MAX_REFERENCE_TOTAL_MB })}</span>
                 {references.length > 0 && (
                   <ul className="clip-dialog-refs" aria-label={t('video.generate.references')}>
                     {references.map((ref, index) => (

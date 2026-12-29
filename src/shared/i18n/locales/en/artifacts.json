@@ -1090,7 +1090,7 @@
       "needsPrompt": "Describe the clip first.",
       "needsVideo": "Continue and Edit need a video: preview one, or add a video reference.",
       "tooMany": "{kind, select, image {Too many images: at most {max}.} video {Too many videos: at most {max}.} other {Too many audio files: at most {max}.}}",
-      "unsupportedFile": "“{name}” isn't an image, a video or audio.",
+      "unsupportedFile": "“{name}” can't be a reference. Use PNG, JPEG or WebP images, MP4, MOV or M4V video, or MP3, WAV, M4A or Ogg audio.",
       "uploadFailed": "The file could not be uploaded.",
       "unavailable": "Video generation needs a video model. Choose one in Settings, under Agent.",
       "errors": {
@@ -1105,10 +1105,15 @@
         "rateLimited": "Too many clips at once. Try again in a minute.",
         "failed": "The clip could not be generated.",
         "projectRequired": "Keeping a clip needs a project. Open a project to keep clips.",
-        "notFoundAfterStart": "The clip didn't show up in your recent clips. You can send it again."
+        "notFoundAfterStart": "The clip didn't show up in your recent clips. You can send it again.",
+        "referencesTooLarge": "The references add up to more than 45 MB, the most one clip can take. Remove some, or use shorter or smaller files.",
+        "needsConform": "This video has to be 24 fps at the clip's size to continue or edit it here. Ask Anton to re-export it that way, or do it in the desktop app."
       },
       "mayHaveStarted": "The request didn't get an answer, but the clip may still be generating. Checking your recent clips…",
-      "keepNeedsProject": "Open a project to keep clips. You can watch this one here."
+      "keepNeedsProject": "Open a project to keep clips. You can watch this one here.",
+      "referencesTooLarge": "“{name}” would take the references over {mb} MB in all, the most one clip can take.",
+      "referencesLimit": "Up to {mb} MB of references in all.",
+      "needsConformHint": "Continue and Edit need this video at 24 fps at the clip's size. Ask Anton to re-export it that way, or use the desktop app."
     }
   }
 }

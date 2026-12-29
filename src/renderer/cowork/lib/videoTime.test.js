@@ -93,6 +93,13 @@ describe('timeScopeLine', () => {
     expect(timeScopeLine({ start: 40 }, scenes)).toBe('At 0:40');
     expect(timeScopeLine(null)).toBe('');
   });
+  it("stays one line of at most 400 characters, as the server's", () => {
+    const long = [{ id: 'x', start: 0, end: 10, label: `Long\n${'word '.repeat(200)}` }];
+    const line = timeScopeLine({ start: 1, end: 2 }, long);
+    expect(line).toHaveLength(400);
+    expect(line.endsWith('…')).toBe(true);
+    expect(line).not.toMatch(/\n/);
+  });
 });
 
 describe('leadingTimeAnchor', () => {

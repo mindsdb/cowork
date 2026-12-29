@@ -1090,7 +1090,7 @@
       "needsPrompt": "请先描述片段。",
       "needsVideo": "“续写”和“编辑”需要视频：请预览一个视频，或添加视频参考素材。",
       "tooMany": "{kind, select, image {图片过多：最多 {max} 张。} video {视频过多：最多 {max} 个。} other {音频文件过多：最多 {max} 个。}}",
-      "unsupportedFile": "“{name}”不是图片、视频或音频。",
+      "unsupportedFile": "“{name}”不能作为参考。请使用 PNG、JPEG 或 WebP 图片，MP4、MOV 或 M4V 视频，或 MP3、WAV、M4A 或 Ogg 音频。",
       "uploadFailed": "无法上传文件。",
       "unavailable": "生成视频需要视频模型。请在“设置”的智能体中选择一个。",
       "errors": {
@@ -1105,10 +1105,15 @@
         "rateLimited": "同时生成的片段过多。请一分钟后重试。",
         "failed": "无法生成片段。",
         "projectRequired": "保存片段需要项目。请打开一个项目来保存片段。",
-        "notFoundAfterStart": "最近的片段中没有找到它。你可以重新发送。"
+        "notFoundAfterStart": "最近的片段中没有找到它。你可以重新发送。",
+        "referencesTooLarge": "参考文件合计超过 45 MB，即一个片段的上限。请移除一些，或使用更短、更小的文件。",
+        "needsConform": "要在这里继续或编辑此视频，它必须是片段尺寸下的 24 fps。请让 Anton 按此重新导出，或使用桌面应用。"
       },
       "mayHaveStarted": "请求未得到响应，但片段可能仍在生成。正在检查你最近的片段…",
-      "keepNeedsProject": "打开一个项目即可保存片段。你可以在这里观看这个片段。"
+      "keepNeedsProject": "打开一个项目即可保存片段。你可以在这里观看这个片段。",
+      "referencesTooLarge": "加入“{name}”后，参考文件合计将超过 {mb} MB 的上限。",
+      "referencesLimit": "参考文件合计最多 {mb} MB。",
+      "needsConformHint": "“续写”和“编辑”需要此视频为片段尺寸下的 24 fps。请让 Anton 重新导出，或使用桌面应用。"
     }
   }
 }
