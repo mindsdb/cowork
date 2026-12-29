@@ -518,6 +518,47 @@ describe('ElectronTab', () => {
   });
 });
 
+describe('inspect', () => {
+  const FRAGMENT = { ok: true, url: 'https://a.test/', html: '<div n="7">Compose</div>', elements: [{ id: 7, role: 'clickable', name: 'Compose' }], truncated: false };
+  function answering(contents: Contents, viewportWidth: number, inspected: unknown): void {
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) => {
+      const code = scripts[0].code;
+      if (code.includes('"kind":"viewport"')) return Promise.resolve({ width: viewportWidth, height: 1000 });
+      if (code.includes('"kind":"inspect"')) return Promise.resolve(inspected) as ReturnType<typeof original>;
+      return original(world, scripts);
+    });
+  }
+  const sentTarget = (contents: Contents) => {
+    const code = worldCalls(contents, 'inspect')[0][1][0].code;
+    return JSON.parse(code.slice(code.lastIndexOf('{"kind":"inspect"'), -1)) as { target: unknown; maxChars: number; maxLevels: number };
+  };
+
+  it('scales a screenshot point back to the page and answers the fragment', async () => {
+    const { tab, contents } = setup();
+    answering(contents, 2048, FRAGMENT);
+    const answer = await tab.inspect({ target: { x: 100, y: 50 }, coords: 'screenshot' });
+    expect(answer).toEqual({ url: 'https://a.test/', html: FRAGMENT.html, elements: FRAGMENT.elements, truncated: false });
+    expect(sentTarget(contents)).toEqual({ kind: 'inspect', target: { x: 200, y: 100 }, maxChars: 2000, maxLevels: 4 });
+  });
+
+  it('refuses a point outside the view before it reads the page', async () => {
+    const { tab, contents } = setup();
+    answering(contents, 800, FRAGMENT);
+    await expect(tab.inspect({ target: { x: 900, y: 10 }, coords: 'page' })).rejects.toMatchObject({ code: 'bad_request' });
+    expect(worldCalls(contents, 'inspect')).toEqual([]);
+  });
+
+  it('answers stale_element for a gone element and bad_request for a point on nothing', async () => {
+    const { tab, contents } = setup();
+    answering(contents, 800, { ok: false, reason: 'not_found' });
+    await expect(tab.inspect({ target: { element: 7 }, coords: 'page' })).rejects.toMatchObject({ code: 'stale_element' });
+    expect(sentTarget(contents).target).toEqual({ id: 7 });
+    answering(contents, 800, { ok: false, reason: 'nothing' });
+    await expect(tab.inspect({ target: { x: 5, y: 5 }, coords: 'page' })).rejects.toMatchObject({ code: 'bad_request' });
+  });
+});
+
 describe('a read Electron holds behind a loading page', () => {
   afterEach(() => {
     vi.useRealTimers();

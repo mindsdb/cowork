@@ -29,7 +29,9 @@
 
 import { type BrowserWindow, type Certificate, type HandlerDetails, type Input, nativeImage, type Session, type WebContents, WebContentsView, type WindowOpenHandlerResponse } from 'electron';
 import { diagnostic } from '../shared/diagnostics';
-import { BridgeError, type PageSnapshot, type SliderStop, STEP_TIMEOUT_MS, type StepRequest } from '../shared/browser-contract';
+import {
+  BridgeError, FRAGMENT_CHARS, FRAGMENT_LEVELS, type InspectAnswer, type InspectRequest, type PageSnapshot, type SliderStop, STEP_TIMEOUT_MS, type StepRequest,
+} from '../shared/browser-contract';
 import { type AgentInput, type Pacing, type Point, realPacing, runStep, type StepHost, withAgentInput } from './browser-input';
 import {
   challengesFrom,
@@ -37,6 +39,7 @@ import {
   type FieldMark,
   type FocusFieldResult,
   type FocusResult,
+  type InspectResult,
   type LocateResult,
   PAGE_READ_TIMEOUT_MS,
   PAGE_WORLD_ID,
@@ -55,7 +58,7 @@ import {
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
 import type { PageRequests } from './browser-requests';
-import { CLOSE_UP_SCROLL_QUIET_MS, closeUpTarget, renderCloseUp, renderScreenshot, type Screenshot } from './browser-screenshot';
+import { CLOSE_UP_SCROLL_QUIET_MS, closeUpTarget, renderCloseUp, renderScreenshot, type Screenshot, screenshotScale } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
 import { takeUserTerminalChord } from './factory/user-terminal-keys';
 
@@ -587,6 +590,27 @@ export class ElectronTab implements TabView {
     const viewport = raw?.viewport ?? await this.inWorld<{ width: number; height: number }>({ kind: 'viewport' });
     const image = await this.contents.capturePage(undefined, { stayHidden: true });
     return renderScreenshot(image, viewport.width, raw?.boxes ?? null, quality, (data, size) => nativeImage.createFromBitmap(data, size));
+  }
+
+  async inspect(request: InspectRequest): Promise<InspectAnswer> {
+    let target: { id: number } | { x: number; y: number };
+    if ('element' in request.target) {
+      target = { id: request.target.element };
+    } else {
+      const viewport = await this.inWorld<{ width: number; height: number }>({ kind: 'viewport' });
+      const scale = request.coords === 'screenshot' ? screenshotScale(viewport.width) : 1;
+      const { x, y } = request.target;
+      target = { x: x * scale, y: y * scale };
+      if (target.x >= viewport.width || target.y >= viewport.height) {
+        throw new BridgeError('bad_request', `the point (${x}, ${y}) is outside the page's view`);
+      }
+    }
+    const result = await this.inWorld<InspectResult>({ kind: 'inspect', target, maxChars: FRAGMENT_CHARS, maxLevels: FRAGMENT_LEVELS });
+    if (!result.ok) {
+      if ('element' in request.target) throw new BridgeError('stale_element', `element ${request.target.element} is no longer on the page`);
+      throw new BridgeError('bad_request', 'nothing on the page is at that point');
+    }
+    return { url: result.url, html: result.html, elements: result.elements, truncated: result.truncated };
   }
 
   async load(url: string): Promise<void> {
