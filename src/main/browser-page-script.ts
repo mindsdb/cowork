@@ -1422,6 +1422,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     };
     const write = (node: Node, budget: number): Fragment => {
       if (node.nodeType === 3) {
+        // Under a visibility:hidden node only a child that shows again is written.
+        const holder = node.parentElement;
+        if (holder && win.getComputedStyle(holder).visibility === 'hidden') return { html: '', cut: false, numbered: [] };
         const text = clean(node.textContent, FRAGMENT_TEXT_CHARS);
         const html = text ? escapeHtml(text) : '';
         return html.length <= budget ? { html, cut: false, numbered: [] } : { html: '', cut: true, numbered: [] };
@@ -1467,7 +1470,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const at = 'id' in target ? null : deepAt(target.x, target.y);
     const hit = at === doc.body || at === doc.documentElement ? null : at;
     const root = 'id' in target ? world.ids.get(target.id) : hit;
-    if (!root || !root.isConnected || !fragmentShows(root)) return { ok: false, reason: 'id' in target ? 'not_found' : 'nothing' };
+    if (!root || !root.isConnected || !fragmentShows(root) || fragmentDrops(root)) return { ok: false, reason: 'id' in target ? 'not_found' : 'nothing' };
     const found: Array<{ el: Element; role: string; box: Box }> = [];
     const body = doc.body || doc.documentElement;
     for (const el of body ? elementsIn(body) : []) {

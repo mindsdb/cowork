@@ -2160,8 +2160,11 @@ describe('inspect', () => {
   it('writes what is inside a node with no box of its own, and drops all inside one hidden by style', () => {
     document.body.innerHTML = `
       <div id="card" style="cursor: pointer"><div id="contents" style="display: contents"><span id="to">Lisbon</span><button id="save">Save</button></div></div>
-      <div id="faded" style="opacity: 0"><input id="code" value="faded-value"></div>`;
-    for (const [id, y] of [['card', 10], ['to', 20], ['save', 50], ['faded', 200], ['code', 210]] as const) place(document.getElementById(id)!, 10, y, 100, 20);
+      <div id="faded" style="opacity: 0"><input id="code" value="faded-value"></div>
+      <div id="box"><span id="shown">Visible</span><div id="veil" style="visibility: hidden">Recovery code 4821<span id="again" style="visibility: visible">Shown again</span></div></div>`;
+    for (const [id, y] of [['card', 10], ['to', 20], ['save', 50], ['faded', 200], ['code', 210], ['box', 300], ['shown', 300], ['veil', 330], ['again', 330]] as const) {
+      place(document.getElementById(id)!, 10, y, 100, 20);
+    }
     const world = freshWorld();
     const page = snapshot(world);
     const card = page.elements.find((e) => e.role === 'clickable')!;
@@ -2170,6 +2173,11 @@ describe('inspect', () => {
     expect(result.html).toContain(`<div n="${card.id}"><span>Lisbon</span><button n="${save.id}">Save</button></div>`);
     expect(result.elements.map((e) => e.id)).toEqual([card.id, save.id]);
     expect(result.html).not.toContain('faded-value');
+    hitsOn(document.getElementById('shown')!);
+    const veiled = found(inspect(world, { x: 20, y: 310 }));
+    expect(veiled.html).toContain('Visible');
+    expect(veiled.html).toContain('Shown again');
+    expect(veiled.html).not.toContain('Recovery code');
   });
 
   it('cuts a fragment too long for the limit at node boundaries, its elements matching its HTML', () => {
@@ -2231,6 +2239,9 @@ describe('inspect', () => {
     const world = freshWorld();
     const [id, menu] = snapshot(world).elements.map((e) => e.id);
     expect(inspect(world, { id: 999 })).toEqual({ ok: false, reason: 'not_found' });
+    document.getElementById('menu')!.setAttribute('aria-hidden', 'true');
+    expect(inspect(world, { id: menu })).toEqual({ ok: false, reason: 'not_found' });
+    document.getElementById('menu')!.removeAttribute('aria-hidden');
     document.getElementById('menu')!.style.display = 'none';
     expect(inspect(world, { id: menu })).toEqual({ ok: false, reason: 'not_found' });
     document.getElementById('b')!.remove();
