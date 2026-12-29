@@ -43,6 +43,12 @@
     "dropHelp": "Se descarta el elemento de trabajo. Puedes deshacer esta acción.",
     "closeWaits": "Podrás cerrar cuando Cowork vuelva a conectarse.",
     "dropWaits": "Podrás descartar cuando Cowork vuelva a conectarse.",
+    "missing": {
+      "lead": "{count, plural, one {El proyecto se eliminó y Cowork no puede encontrar ni verificar esta copia local del repositorio, así que no puede mostrar el trabajo sin guardar que contenga. Cowork no elimina nada en ella.} other {El proyecto se eliminó y Cowork no puede encontrar ni verificar estas copias locales de los repositorios, así que no puede mostrar el trabajo sin guardar que contengan. Cowork no elimina nada en ellas.}}",
+      "path": "Última ruta conocida: {path}",
+      "noPath": "Cowork no tiene registrada su ruta.",
+      "folder": "Carpeta del árbol de trabajo que se conserva en el disco: {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {¿Conservar la rama sin enviar?} other {¿Conservar las ramas sin enviar?}}",
       "closeLead": "{count, plural, one {Estos commits solo están en este equipo. Al cerrar, se conserva la rama y se elimina su árbol de trabajo.} other {Estos commits solo están en este equipo. Al cerrar, se conservan las ramas y se eliminan sus árboles de trabajo.}}",
