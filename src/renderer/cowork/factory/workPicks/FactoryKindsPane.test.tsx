@@ -89,10 +89,10 @@ beforeEach(() => {
 
 /* The project's Mode pick in New work item comes before a kind's mode
    (project_modes in cowork-server), so the intro says so. */
-it('says a kind’s row sets the mode a new work item starts in unless New work item kept a Mode pick for the project', async () => {
+it('says a kind’s row sets the mode a new work item starts in unless New work item kept a Mode pick for the project or the setting is Auto', async () => {
   await renderPane();
   expect(screen.getByText('Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work '
-    + 'item starts in, unless New work item kept a Mode pick for the project.')).toBeVisible();
+    + 'item starts in, unless New work item kept a Mode pick for the project or Mode for new work items is Auto.')).toBeVisible();
 });
 
 it('focuses the requested project’s kind harness when its settings load', async () => {

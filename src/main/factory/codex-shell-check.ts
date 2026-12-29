@@ -56,7 +56,7 @@
  * Still unread: what a program runs for itself (a script file, a script a
  * shell reads from a pipe, `make`, an interpreter's code, `find -exec`, a
  * wrapper COMMAND_WRAPPER_FORMS doesn't list, a git or gh alias from a
- * config file, a gh extension), the words xargs reads from its input, a
+ * config file, a gh extension other than `gh stack`), the words xargs reads from its input, a
  * command held whole in a variable (`$CMD`) or set in zsh's `functions` or
  * `aliases` table by an array (`functions+=( ... )`), code a shell runs from
  * a string the check doesn't read as a command (zsh's `e` and `+` glob

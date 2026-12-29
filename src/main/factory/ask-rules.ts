@@ -56,15 +56,22 @@ export const COWORK_WRITE_TOOL_RULES: readonly string[] = COWORK_WRITE_TOOLS.map
    `claude.ai <connector>` and turns into `claude_ai_<connector>` in tool
    names. */
 export const CLAUDE_AI_CONNECTOR_SERVERS: readonly string[] = ['claude_ai_Linear', 'claude_ai_GitHub'];
-export const CLAUDE_AI_CONNECTOR_RULES: readonly string[] = CLAUDE_AI_CONNECTOR_SERVERS.map((server) => `mcp__${server}__*`);
 
-/* The same connectors whatever name the user gave them, such as `Linear work`,
-   since Cowork can't read claude.ai's connector list: as the server part of
-   an ask rule, whose `*` also matches nothing, and as the read gate's
-   regular expression, which takes `linear` and `github` in any case and
-   stops at the `__` before the tool's name. */
-export const CLAUDE_AI_CONNECTOR_PATTERNS: readonly string[] = ['claude_ai_*Linear*', 'claude_ai_*GitHub*'];
+/* The same connectors whatever name the user gave them, such as `Linear work`
+   or `github`, since Cowork can't read claude.ai's connector list: as the
+   server part of an ask rule, whose `*` also matches nothing, and as the read
+   gate's regular expression, which stops at the `__` before the tool's name.
+   Rules match upper and lower case apart, so each pattern leaves out the
+   letters people write either way. A name in capitals alone, such as
+   `LINEAR`, is the gate's only. */
+export const CLAUDE_AI_CONNECTOR_PATTERNS: readonly string[] = ['claude_ai_*inear*', 'claude_ai_*itHub*', 'claude_ai_*ithub*'];
 const CLAUDE_AI_CONNECTOR_NAME = 'claude_ai_(?:(?!__)[A-Za-z0-9_-])*(?:[Ll][Ii][Nn][Ee][Aa][Rr]|[Gg][Ii][Tt][Hh][Uu][Bb])(?:(?!__)[A-Za-z0-9_-])*';
+
+/* Every tool of those connectors. The exact names stay beside the patterns:
+   an older Claude Code gets these rules too, and a `*` inside a server's name
+   was only seen to work on 2.1.358. */
+export const CLAUDE_AI_CONNECTOR_RULES: readonly string[] = [...CLAUDE_AI_CONNECTOR_SERVERS, ...CLAUDE_AI_CONNECTOR_PATTERNS]
+  .map((server) => `mcp__${server}__*`);
 
 /* The read tools of Linear's MCP server, which claude.ai's Linear connector
    serves too, under both sets of names it has used: the snake_case ones of 17
@@ -174,9 +181,9 @@ export const LINEAR_GITHUB_WRITE_TOOLS: readonly string[] = [...new Set([...LINE
 /* The oldest Claude Code that takes a hook's onFailure, which the read gate
    and the send gate need so that a gate that fails or times out blocks the
    call (code.claude.com/docs/en/hooks, "Block the action when a hook
-   fails"). An agent on an older or unread version gets the rules of every
-   other start mode in place of the read gate, and a deny rule in place of
-   the send gate. */
+   fails"). An agent on an older or unread version gets a rule for every tool
+   of those servers, as a bypassPermissions start does, in place of the read
+   gate, and a deny rule in place of the send gate. */
 export const READ_GATE_CLAUDE_VERSION = '2.1.295';
 
 /* The read gate's own command does no work beyond printing its answer. */
@@ -235,7 +242,7 @@ export const GH_WRITE_COMMANDS: readonly (readonly string[])[] = [
   ['workflow', 'disable'], ['workflow', 'enable'], ['workflow', 'run'],
   ['run', 'cancel'], ['run', 'delete'], ['run', 'rerun'],
   ['event', 'subscription', 'create'], ['event', 'subscription', 'delete'],
-  ['stack', 'submit'], ['stack', 'push'], ['stack', 'sync'], ['stack', 'merge'], ['stack', 'link'], ['stack', 'unstack'],
+  ['stack', 'submit'], ['stack', 'push'], ['stack', 'sync'], ['stack', 'merge'], ['stack', 'link'], ['stack', 'unstack'], ['stack', 'delete'],
 ];
 
 /* A server's name as Claude Code writes it in tool names, which holds only

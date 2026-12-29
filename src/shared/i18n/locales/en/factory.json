@@ -2022,7 +2022,7 @@
     "for": "For",
     "allProjects": "all your projects",
     "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project.",
+    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project or Mode for new work items is Auto.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
     "kind": "Kind",

@@ -66,7 +66,10 @@ const REFERENCE = ghReference();
 const PATHS = REFERENCE.flatMap((command) => [command.path, ...command.aliases]);
 
 /* The gh commands that only read GitHub or change only this machine, which
-   run with no ask. Every other path in the reference asks. */
+   run with no ask. `gh event listen` also makes a subscription, the user's
+   own, which reaches nobody else and ends after 24 hours, so an agent that
+   waits on a pull request doesn't ask. Every other path in the reference
+   asks. */
 const EXPECTED_READS = [
   'attestation', 'at', 'attestation download', 'attestation trusted-root', 'attestation verify',
   'browse',
@@ -160,7 +163,7 @@ describe('the gh ask rules against gh 2.108.0', () => {
   });
 
   it('asks for the stack extension\'s writes, and for none of its local commands', () => {
-    for (const path of ['stack submit', 'stack push', 'stack sync', 'stack merge', 'stack link', 'stack unstack']) {
+    for (const path of ['stack submit', 'stack push', 'stack sync', 'stack merge', 'stack link', 'stack unstack', 'stack delete']) {
       for (const command of forms(path)) expect({ command, asks: asks(command) }).toEqual({ command, asks: true });
     }
     for (const command of ['view', 'init', 'add branch', 'checkout 12', 'rebase', 'up', 'down']) {
@@ -219,7 +222,7 @@ describe('buildAskRules', () => {
 
   it('starts with the fixed entries and then each Linear or GitHub server, sorted and once', () => {
     const rules = buildAskRules(['linear', 'github-enterprise', 'linear', 'plugin_tools_linear']);
-    expect(rules.slice(0, 9)).toEqual([
+    expect(rules.slice(0, 12)).toEqual([
       ...COWORK_WRITE_TOOL_RULES,
       ...CLAUDE_AI_CONNECTOR_RULES,
       'mcp__github-enterprise__*',
@@ -233,6 +236,9 @@ describe('buildAskRules', () => {
       'mcp__cowork__linear_issue_update',
       'mcp__claude_ai_Linear__*',
       'mcp__claude_ai_GitHub__*',
+      'mcp__claude_ai_*inear*__*',
+      'mcp__claude_ai_*itHub*__*',
+      'mcp__claude_ai_*ithub*__*',
       'mcp__github-enterprise__*',
       'mcp__linear__*',
       'mcp__plugin_tools_linear__*',
@@ -301,7 +307,9 @@ function gated(servers: readonly string[], tool: string): boolean {
 
 const SERVERS = ['github', 'linear', 'plugin_tools_linear'];
 /* claude.ai's connectors, under their own names and under a user's. */
-const CONNECTORS = [...CLAUDE_AI_CONNECTOR_SERVERS, 'claude_ai_My_Linear_work', 'claude_ai_GitHub_2'];
+const CONNECTORS = [
+  ...CLAUDE_AI_CONNECTOR_SERVERS, 'claude_ai_My_Linear_work', 'claude_ai_GitHub_2', 'claude_ai_linear', 'claude_ai_Github', 'claude_ai_my_github',
+];
 const START = { mode: 'default', claudeVersion: '2.1.358', hooksMayBeOff: false } as const;
 const GATED_MODES = [null, 'default', 'plan', 'acceptEdits', 'auto', 'dontAsk'] as const;
 
@@ -456,7 +464,13 @@ describe('the asks by start mode', () => {
       { ...START, mode: 'bypassPermissions' }, { ...START, claudeVersion: '2.1.294' }, { ...START, claudeVersion: null },
       { ...START, mode: 'auto', hooksMayBeOff: true },
     ]) {
-      expect(claudeAsks(SERVERS, start), JSON.stringify(start)).toEqual({ rules: buildAskRules(SERVERS), readGate: null });
+      const { rules, readGate: gate } = claudeAsks(SERVERS, start);
+      expect({ rules, gate }, JSON.stringify(start)).toEqual({ rules: buildAskRules(SERVERS), gate: null });
+      for (const server of [...SERVERS, ...CONNECTORS]) {
+        for (const tool of [...WRITES, ...LINEAR_GITHUB_READ_TOOLS]) {
+          expect(rules.some((rule) => mcpRuleMatches(rule, `mcp__${server}__${tool}`)), `${server} ${tool}`).toBe(true);
+        }
+      }
     }
   });
 });

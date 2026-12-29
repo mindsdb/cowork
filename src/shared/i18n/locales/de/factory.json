@@ -2022,7 +2022,7 @@
     "for": "Für",
     "allProjects": "alle Ihre Projekte",
     "editSkills": "In Skills bearbeiten",
-    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie unter „Neues Arbeitselement“ die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern unter „Neues Arbeitselement“ keine Modusauswahl für das Projekt beibehalten wurde.",
+    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie unter „Neues Arbeitselement“ die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern unter „Neues Arbeitselement“ keine Modusauswahl für das Projekt beibehalten wurde und „Modus für neue Arbeitselemente“ nicht auf Automatisch steht.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
     "kind": "Art",

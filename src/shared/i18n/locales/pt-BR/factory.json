@@ -2022,7 +2022,7 @@
     "for": "Para",
     "allProjects": "todos os seus projetos",
     "editSkills": "Editar em Habilidades",
-    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus de Novo item de trabalho e o modo em que um novo item de trabalho começa, a menos que Novo item de trabalho tenha guardado uma escolha de modo para o projeto.",
+    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus de Novo item de trabalho e o modo em que um novo item de trabalho começa, a menos que Novo item de trabalho tenha guardado uma escolha de modo para o projeto ou que “Modo para novos itens de trabalho” esteja em Automático.",
     "projectPriority": "A linha deste projeto tem prioridade sobre sua linha para todos os projetos.",
     "enginePriority": "Esta linha tem prioridade sobre o padrão do modo Código do projeto.",
     "kind": "Tipo",

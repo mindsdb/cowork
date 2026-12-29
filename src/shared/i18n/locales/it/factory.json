@@ -2022,7 +2022,7 @@
     "for": "Per",
     "allProjects": "tutti i tuoi progetti",
     "editSkills": "Modifica in Competenze",
-    "intro": "Ogni tipo di lavoro corrisponde a una competenza. La sua riga imposta le scelte di «Pianificazione» con gli stessi menu di «Nuovo elemento di lavoro» e la modalità iniziale dei nuovi elementi di lavoro, a meno che «Nuovo elemento di lavoro» non abbia conservato una scelta di modalità per il progetto.",
+    "intro": "Ogni tipo di lavoro corrisponde a una competenza. La sua riga imposta le scelte di «Pianificazione» con gli stessi menu di «Nuovo elemento di lavoro» e la modalità iniziale dei nuovi elementi di lavoro, a meno che «Nuovo elemento di lavoro» non abbia conservato una scelta di modalità per il progetto o che «Modalità per i nuovi elementi di lavoro» non sia su Automatica.",
     "projectPriority": "La riga specifica di questo progetto ha la precedenza sulla tua riga valida per tutti i progetti.",
     "enginePriority": "Una riga di questa tabella ha la precedenza sulle impostazioni predefinite della modalità Codice del progetto.",
     "kind": "Tipo",

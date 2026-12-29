@@ -2022,7 +2022,7 @@
     "for": "Pour",
     "allProjects": "tous vos projets",
     "editSkills": "Modifier dans Compétences",
-    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que « Nouvel élément de travail », ainsi que le mode initial des nouveaux éléments de travail, sauf si « Nouvel élément de travail » a conservé un choix de mode pour le projet.",
+    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que « Nouvel élément de travail », ainsi que le mode initial des nouveaux éléments de travail, sauf si « Nouvel élément de travail » a conservé un choix de mode pour le projet ou si « Mode des nouveaux éléments de travail » est sur Automatique.",
     "projectPriority": "La ligne propre à ce projet a priorité sur votre ligne commune à tous les projets.",
     "enginePriority": "Une ligne de ce tableau a priorité sur les réglages par défaut du mode Code du projet.",
     "kind": "Type",

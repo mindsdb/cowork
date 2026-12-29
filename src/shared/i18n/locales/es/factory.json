@@ -2022,7 +2022,7 @@
     "for": "Para",
     "allProjects": "todos tus proyectos",
     "editSkills": "Editar en Habilidades",
-    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que Nuevo elemento de trabajo, y el modo en que comienza un nuevo elemento de trabajo, salvo que Nuevo elemento de trabajo haya guardado una elección de modo para el proyecto.",
+    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que Nuevo elemento de trabajo, y el modo en que comienza un nuevo elemento de trabajo, salvo que Nuevo elemento de trabajo haya guardado una elección de modo para el proyecto o que «Modo para nuevos elementos de trabajo» sea Automático.",
     "projectPriority": "La fila de este proyecto tiene prioridad sobre tu fila para todos los proyectos.",
     "enginePriority": "Esta fila tiene prioridad sobre la configuración predeterminada del modo Código del proyecto.",
     "kind": "Tipo",
