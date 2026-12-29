@@ -1454,10 +1454,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return kept;
   };
   const inspect = (target: { id: number } | { x: number; y: number }, maxChars: number, maxLevels: number): InspectResult => {
-    const hit = 'id' in target ? null : deepAt(target.x, target.y);
+    /* The page's background is nothing to inspect, and an element no longer
+       shown is gone from what the agent can act on. */
+    const at = 'id' in target ? null : deepAt(target.x, target.y);
+    const hit = at === doc.body || at === doc.documentElement ? null : at;
     const root = 'id' in target ? world.ids.get(target.id) : hit;
-    if (!root) return { ok: false, reason: 'id' in target ? 'not_found' : 'nothing' };
-    if (!root.isConnected) return { ok: false, reason: 'not_found' };
+    if (!root || !root.isConnected || !fragmentShows(root)) return { ok: false, reason: 'id' in target ? 'not_found' : 'nothing' };
     const found: Array<{ el: Element; role: string; box: Box }> = [];
     const body = doc.body || doc.documentElement;
     for (const el of body ? elementsIn(body) : []) {

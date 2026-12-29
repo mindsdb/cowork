@@ -2196,12 +2196,21 @@ describe('inspect', () => {
       .toBe(`<p><button n="${id}">Buy</button></p>`);
   });
 
-  it('answers not_found for an unknown or detached element', () => {
+  it('answers nothing for a point on the page\'s background', () => {
     document.body.innerHTML = '<button id="b">Buy</button>';
     placeAll();
+    hitsOn(document.body);
+    expect(inspect(freshWorld(), { x: 500, y: 500 })).toEqual({ ok: false, reason: 'nothing' });
+  });
+
+  it('answers not_found for an unknown, hidden or detached element', () => {
+    document.body.innerHTML = '<button id="b">Buy</button><button id="menu">Menu</button>';
+    placeAll();
     const world = freshWorld();
-    const id = snapshot(world).elements[0].id;
+    const [id, menu] = snapshot(world).elements.map((e) => e.id);
     expect(inspect(world, { id: 999 })).toEqual({ ok: false, reason: 'not_found' });
+    document.getElementById('menu')!.style.display = 'none';
+    expect(inspect(world, { id: menu })).toEqual({ ok: false, reason: 'not_found' });
     document.getElementById('b')!.remove();
     expect(inspect(world, { id })).toEqual({ ok: false, reason: 'not_found' });
   });
