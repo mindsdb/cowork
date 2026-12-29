@@ -901,6 +901,7 @@
       "thisTask": "Questa attività",
       "held": "Hai tu questo browser: le sue schede compaiono quando lo restituisci.",
       "showing": "Visibile",
+      "closeTab": "Chiudi una scheda",
       "closeOthers": "{count, plural, one {Chiudi l’altra scheda (salvata per dopo)} other {Chiudi le altre # schede (salvate per dopo)}}",
       "noneMine": "Nessun browser aperto per questa attività.",
       "reopen": "Riapri {tab}",

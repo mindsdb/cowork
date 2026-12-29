@@ -901,6 +901,7 @@
       "thisTask": "Esta tarefa",
       "held": "Você está com este navegador: as abas aparecem quando você devolvê-lo.",
       "showing": "Exibindo",
+      "closeTab": "Fechar uma aba",
       "closeOthers": "{count, plural, one {Fechar a outra aba (salva para depois)} other {Fechar as outras # abas (salvas para depois)}}",
       "noneMine": "Nenhum navegador aberto para esta tarefa.",
       "reopen": "Reabrir {tab}",

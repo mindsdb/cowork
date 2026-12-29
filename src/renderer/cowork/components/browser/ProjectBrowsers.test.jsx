@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 vi.mock('../../api', () => ({
   fetchTaskBrowsers: vi.fn(),
@@ -56,5 +57,34 @@ describe('ProjectBrowsers', () => {
     await open();
     await act(async () => { fireEvent.click(screen.getByText('Close the other tab (saved for later)')); });
     expect(closeTaskTab).toHaveBeenCalledWith('c1', 't2');
+  });
+
+  it('closes any one tab, the shown one included, from "Close a tab"', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await open();
+    await user.hover(screen.getByRole('menuitem', { name: 'Close a tab' }));
+    const entries = await screen.findAllByRole('menuitem', { name: 'Kayak · kayak.com' });
+    await act(async () => { fireEvent.click(entries.at(-1)); });
+    expect(closeTaskTab).toHaveBeenCalledWith('c1', 't1');
+    expect(switchTaskTab).not.toHaveBeenCalled();
+  });
+
+  it('offers no "Close a tab" for a single tab', async () => {
+    fetchTaskBrowsers.mockResolvedValue({
+      browsers: [{
+        conversation_id: 'c1', session_id: 't-1', url: 'https://kayak.com/', viewers: 1, holder: 'agent',
+        tabs: [{ id: 't1', url: 'https://kayak.com/', title: 'Kayak', active: true }], parked_tabs: [],
+      }],
+    });
+    await open();
+    expect(screen.getByText('Kayak · kayak.com')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Close a tab' })).not.toBeInTheDocument();
+  });
+
+  it('disables "Close a tab" while the person holds the browser', async () => {
+    const { browsers } = await fetchTaskBrowsers();
+    fetchTaskBrowsers.mockResolvedValue({ browsers: [{ ...browsers[0], holder: 'human' }] });
+    await open();
+    expect(screen.getByRole('menuitem', { name: 'Close a tab' })).toHaveAttribute('aria-disabled', 'true');
   });
 });
