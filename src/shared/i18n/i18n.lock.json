@@ -140963,40 +140963,6 @@
       "text": "07885e82b57b"
     }
   },
-  "factory:branch.gitFailedAnywhere": {
-    "de": {
-      "from": "a987e188da12",
-      "text": "5c2f162d6311"
-    },
-    "es": {
-      "from": "a987e188da12",
-      "text": "5c74f53ac8bb"
-    },
-    "fr": {
-      "from": "a987e188da12",
-      "text": "12a98845413c"
-    },
-    "it": {
-      "from": "a987e188da12",
-      "text": "d7b340e6ebc5"
-    },
-    "ja": {
-      "from": "a987e188da12",
-      "text": "77b623735908"
-    },
-    "ko": {
-      "from": "a987e188da12",
-      "text": "200f7cada212"
-    },
-    "pt-BR": {
-      "from": "a987e188da12",
-      "text": "dad487aa8186"
-    },
-    "zh-CN": {
-      "from": "a987e188da12",
-      "text": "7e1fddc5552d"
-    }
-  },
   "factory:branch.invalid": {
     "de": {
       "from": "4c6301e86beb",

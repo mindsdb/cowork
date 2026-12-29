@@ -10,6 +10,7 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
+import { heldAnswer } from '../asks/useFactoryAsks';
 import {
   refreshHostedChecks, setHostedChecks, shownStartChecks, startCheckContext, useHostedPreflight, type ShownChecks, type StartRepositories,
 } from './useHostedPreflight';
@@ -23,6 +24,7 @@ import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProject
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 import { shellRunsHarness, shellRunsLaunchMode } from './startGate';
+import type { HeldBy, StartRun } from './startRecord';
 import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
@@ -231,6 +233,11 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
      again, so the refusal no longer shows. */
   settingsFixed?: boolean;
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
+  /* Records the click's start on the pick it sends before the click waits on
+     anything, for a surface that starts a hand-off's agent (beginStart in
+     startRecord.ts). Null while another start of the ask runs, and the click
+     then sends nothing. The composer reports how the start ended. */
+  onBegin?: (pick: FactoryStartPick) => StartRun | null;
   /* Takes the pick the click sends, and the checks it showed, which the
      caller puts in its launch options. null when the caller has nothing to
      show for the click, such as a start that found the agent already
@@ -278,7 +285,7 @@ export interface HostedStart {
 }
 
 export function useHostedStart({ projectId, flowAgent, workKind = null, repositories, includeCopy = true, pick, modelMeta, approvedPick = false, ready, startOff, startable = true, startLine, agentFolder = null,
-  failureMessage, heldRefusal, onReread, settingsFixed = false, onPendingConfirmed, onStart }: HostedStartOptions): HostedStart {
+  failureMessage, heldRefusal, onReread, settingsFixed = false, onPendingConfirmed, onBegin, onStart }: HostedStartOptions): HostedStart {
   const { t } = useTranslation('factory');
   const supported = factoryLaunch.supportsHostedClaude();
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
@@ -366,6 +373,10 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
     const recoveringSetup = !!action && canLaunch && refusal?.code === 'setup_failed';
     if (!signal || signal.aborted || inFlight.current || (!canStart && !recoveringSetup && !(retry && startReady && hostedRefused))
       || (!action && refusal?.code === 'setup_failed')) return;
+    const run = onBegin?.(shownPick);
+    if (run === null) return;
+    /* What the record names when the click ends with no launch's result. */
+    let held: HeldBy = { by: 'not_sent' };
     inFlight.current = true;
     setBusy(true);
     setError('');
@@ -374,6 +385,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
     try {
       if (!shellRunsLaunchMode(shownPick.launch_mode)) {
         setRefusal({ code: 'mindshub_unavailable', reason: t('mindsHubLaunch.updateDesktop') });
+        held = { by: 'gate', hold: 'shell' };
         return;
       }
       let skillWarningRevision: string | null | undefined;
@@ -382,11 +394,16 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         try {
           fresh = await preview.readNow(signal);
         } catch {
-          if (!signal.aborted) { setError(t('view.loadFailed', { ns: 'factorySkills' })); preview.reload(); }
+          if (!signal.aborted) {
+            held = { by: 'read_failed' };
+            setError(t('view.loadFailed', { ns: 'factorySkills' }));
+            preview.reload();
+          }
           return;
         }
         if (signal.aborted) return;
         if (fresh.refusal || holdsUnseenWarning(preview.read.value, fresh)) {
+          held = { by: 'skills', gate: fresh.refusal ? 'refused' : 'warned' };
           setRevision(value => value + 1);
           return;
         }
@@ -400,6 +417,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
       const result = await onStart(shownPick, sample?.level ?? null, signal, action, launchChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));
+      run?.ended(result ?? undefined);
       if (signal.aborted) return;
       if (result && !result.ok) {
         if (preview.supported && result.refusal.code === 'go_refused' && result.refusal.go === 'skill_warnings_changed') {
@@ -412,6 +430,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts, checkContext);
       }
     } catch (cause) {
+      held = heldAnswer(cause);
       if (signal.aborted) return;
       if (cause instanceof MindsHubCostRecordsPending) setRefusal({ code: 'go_refused', go: 'mindshub_cost_records_pending' });
       else if (cause instanceof StartSignInRequired && shownPick.launch_mode === 'mindshub') setRefusal({ code: 'mindshub_unavailable', reason: cause.message });
@@ -420,6 +439,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         setRevision(value => value + 1);
       } else setError(cause instanceof StartRequestError ? cause.message : failureMessage);
     } finally {
+      run?.held(held);
       inFlight.current = false;
       if (!signal.aborted) setBusy(false);
     }
@@ -521,6 +541,7 @@ interface HostedStartProps extends StartCatalog {
   heldRefusal?: RecoveredRefusal | null;
   onReread?: () => void;
   settingsFixed?: boolean;
+  onBegin?: (pick: FactoryStartPick) => StartRun | null;
   onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
   /* A hand-off's card in Details: the checks sit in the Before tab, and the
@@ -581,13 +602,13 @@ function refusalFixes(refusals: ReadonlyMap<string, RefusalAction | null>): Refu
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false,
   freezePick, approvedPick, children, summary, handoff, underStart, startLine, models, modelMeta,
-  failureMessage, onStart, onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
+  failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
   const { t } = useTranslation('factory');
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
   const start = useHostedStart({
     projectId, flowAgent, workKind, repositories, agentFolder, pick, modelMeta, approvedPick, ready, startOff: startOff || switching, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
-    onReread, settingsFixed, onPendingConfirmed, onStart,
+    onReread, settingsFixed, onPendingConfirmed, onBegin, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, error, submit } = start;
   const confirms = start.skillRead.status === 'ready' && holdsStart(start.skillRead.value);

@@ -17,11 +17,24 @@
  * holder stays busy. A launch that starts no agent is kept as a card's own
  * Start keeps it (launchAnswered).
  *
+ * Each Start of a hand-off's agent writes the ask's start record, and what
+ * became of it after (startRecord.ts), so every copy of the ask's card shows
+ * the start this window makes. A start the person's click asked for, on a
+ * sign-off or a Send back, writes it before it reads anything. Auto's writes
+ * it as it asks the sidecar, and so does the redo's try after its first, so
+ * the card stays the person's to pick on and to start while such a try reads
+ * its checks. Where the person's own Start began meanwhile, or chose another
+ * pick, the try sends nothing. A Start whose reads don't answer in time
+ * (readInTime) holds as one whose read failed.
+ *
  * The sidecar checks each answer again when it lands, and refuses one that no
  * longer holds with 409 `auto_declined`. An opening is done once the sidecar
  * answered it: a receipt, a refusal with a status, or a launch's result. A
  * refusal is silent: the ask stays open and waits on the user, and a Start
- * the sidecar declined keeps nothing (startDeclined). A send that reached no
+ * the sidecar declined keeps nothing (startDeclined). A launch that was
+ * refused is done too, also one that left its ask open, as when the branch
+ * route could make no branch: Auto tries that opening once, and the ask waits
+ * on the user's own Start or on a newer opening. A send that reached no
  * sidecar goes again: after a network failure at most AUTO_RETRIES times in a
  * row, and for any send this window didn't make or finish, on a timer, after
  * each wait of AUTO_LOCAL_RETRY_MS in turn. A Start a busy holder's folder
@@ -43,9 +56,12 @@
  * pill, or the ask's own pick when they chose none. The person's click is
  * the go, as on a card's Start, so that Start carries neither `by_auto` nor
  * `by_send_back`, and its pick carries no ask_first, as a Send back's does.
- * It gets one try: an Auto answer on the same ask goes instead, and a check
- * or hold that needs the person, or a refusal, leaves the card open for the
- * person's own Start.
+ * It goes past a warning the sign-off's card showed the person, and past no
+ * other. It gets one try: a check or hold that needs the person, or a refusal,
+ * leaves the card open on the person's pick for their own Start, and Auto
+ * sends nothing for that ask while its start record keeps the pick. A pill the
+ * person left as it was names the ask's own pick, so it keeps none, and Auto
+ * answers the ask as it says.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
@@ -54,18 +70,24 @@ import { isServiceHarness, type FactoryStartPick, type HostedHarness, type Memor
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { startWorktreeTarget, writesCode, type WorktreePreview, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
-import { launchGate, type LaunchGate } from '../launch/LaunchChecks';
-import { skillPreviewGate } from '../skills/DependencyChecks';
+import { launchGate } from '../launch/LaunchChecks';
+import { holdsUnseenWarning, skillPreviewGate } from '../skills/DependencyChecks';
 import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
-import { menuPick, proposalPick } from '../start/firstStart';
+import { isOwnPick, menuPick, proposalPick } from '../start/firstStart';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
-import { readStartChecks, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks } from '../start/useHostedPreflight';
+import {
+  beginStart, beginUnattendedStart, followStarts, holdUnattendedStart, keptStartPick, readInTime, startRecordOf, startRuns, type HeldBy, type StartOf,
+  type StartRun,
+} from '../start/startRecord';
+import {
+  readStartChecks, seenWarnings, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks,
+} from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
-import { dropSignOffStart, heldNextPick, holdNextPick, signOffStartFor } from './signOffStarts';
+import { dropSignOffStart, NO_SIGN_OFF_CHECKS, signOffStartFor, type SignOffChecks } from './signOffStarts';
 import { hasOpeningSequence, type AutoAnswer, type FactoryAnswerBody, type FactoryAsk } from './types';
-import { AnswerNotSent, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
+import { answerNotSent, heldAnswer, networkFailure, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
 const LOGGER = 'renderer.factory.auto-answers';
 
@@ -99,7 +121,10 @@ export type AnswerPath = (askId: string, body: FactoryAnswerBody, shownChecks?: 
   worktree?: WorktreeTarget, codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
 /* What became of one try at an ask's Auto answer. The sidecar answered
-   `sent` and `refused`, so the opening is done. `waits` is a Start that only
+   `sent` and `refused`, so the opening is done. `launch_refused` is a Start
+   whose launch started no agent, such as one whose branch couldn't be made:
+   the opening is done too, whether or not the ask is still open, so no try
+   repeats what refused it. `waits` is a Start that only
    the user can make, such as one whose repository needs a clone: the opening
    waits on the user's own Start, and no try is spent on it. `unsendable` and
    `not_sent` are this window's own: it couldn't make the answer now, such as
@@ -108,12 +133,20 @@ export type AnswerPath = (askId: string, body: FactoryAnswerBody, shownChecks?: 
    those. `busy` is a Start whose writer's folder a busy agent holds: a later
    try sends it once the holder frees the folder, so the tries go on for as
    long as the holder stays busy. */
-export type AutoSendOutcome = 'sent' | 'refused' | 'waits' | 'unsendable' | 'busy' | 'not_sent';
+export type AutoSendOutcome = 'sent' | 'refused' | 'launch_refused' | NoCallOutcome | 'not_sent';
 
-/* No answer this window can send now: `waits` for one only the user can
-   make, `unsendable` for one a later try may make, and `busy` for a Start a
-   busy holder's folder keeps back. */
-type NoCall = 'waits' | 'unsendable' | 'busy';
+type NoCallOutcome = 'waits' | 'unsendable' | 'busy';
+
+/* No answer this window can send now, and what holds it. The outcome is
+   `waits` for one only the user can make, `unsendable` for one a later try
+   may make, and `busy` for a Start a busy holder's folder keeps back. */
+interface NoCall {
+  readonly outcome: NoCallOutcome;
+  readonly held: HeldBy;
+}
+
+/* The ask lacks what its Start sends. */
+const UNREADABLE: NoCall = { outcome: 'unsendable', held: { by: 'read_failed' } };
 
 /* What a try makes of each hold of the start gate. This desktop's shell
    doesn't change while it runs, so only the user's own pick or update starts
@@ -121,15 +154,17 @@ type NoCall = 'waits' | 'unsendable' | 'busy';
    the other holds may read clear on a later try. */
 const HOLD_OUTCOMES = {
   shell: 'waits', folder_unread: 'unsendable', holder_busy: 'busy', settings_unknown: 'unsendable',
-} as const satisfies Record<StartHold, NoCall>;
+} as const satisfies Record<StartHold, NoCallOutcome>;
 
 /* The Start of the next-agent ask a Sign off opened, which the person's click
    on the sign-off asked for (signOffStarts.ts): the sign-off it came from,
-   and the pick the person chose, or null for the ask's own. */
+   the pick the person chose, or null for the ask's own, and the checks the
+   sign-off's card showed. */
 export interface SignOffStartAnswer {
   readonly decision: 'sign_off_start';
   readonly signOffAskId: string;
   readonly pick: FactoryStartPick | null;
+  readonly shown: SignOffChecks;
 }
 
 /* What the sender sends for one opening: the sidecar's Auto answer, the
@@ -142,31 +177,40 @@ const SEND_BACK_START: SenderAnswer = { decision: 'send_back_start' };
 /* What the sender sends for `ask`, or null when the ask waits on the user.
    The start a sign-off's click asked for goes first, on the pick its pill
    showed, even where Auto would start the ask on the proposal's own pick:
-   the button the person clicked named that pick. Once that start's one try
-   held its pick for the ask's Start card (holdNextPick), Auto sends nothing
-   for the opening either, so the agent never starts on a pick the person
-   didn't choose. */
+   the button the person clicked named that pick. While the ask's start
+   record keeps a pick the person chose (keptStartPick), from that start's one
+   try or from a card's Start, the sender sends nothing for the ask, also once
+   it opened again on other repositories, so the agent never starts on a pick
+   the person didn't choose. */
 export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
   if (ask.state !== 'open' || ask.kind === 'skill_stop') return null;
   const signedOff = signOffStartFor(ask);
-  if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick };
-  if (ask.auto) return heldNextPick(ask) ? null : ask.auto;
+  if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick, shown: signedOff.shown };
+  if (keptStartPick(ask)) return null;
+  if (ask.auto) return ask.auto;
   return ask.handoff?.sent_back === 'starts' ? SEND_BACK_START : null;
 }
 
 /* Whose go a Start the sender makes is: Auto's, a Send back's, or the
    click on a sign-off's button, with the pick that click chose, or null for
-   the ask's own. */
+   the ask's own, and the checks its card showed. */
 type StartGo =
   | { readonly by: 'auto' }
   | { readonly by: 'send_back' }
-  | { readonly by: 'sign_off'; readonly pick: FactoryStartPick | null };
+  | { readonly by: 'sign_off'; readonly pick: FactoryStartPick | null; readonly shown: SignOffChecks };
 
 /* What a Start's body says of its go. The sidecar takes a body with neither
    mark as the person's own click, as a sign-off's button is. */
 const GO_MARKS = {
   auto: { by_auto: true }, send_back: { by_send_back: true }, sign_off: {},
 } as const satisfies Record<StartGo['by'], Pick<LaunchAnswer, 'by_auto' | 'by_send_back'>>;
+
+/* The pick a sign-off's Start sends: the menus' picks alone of the one the
+   person chose, or the ask's own. A Start sends no ask_first, and the engine
+   mode it sends comes from the ask's permission line, never from the pill. */
+function sentPick(proposal: NonNullable<FactoryAsk['proposal']>, pick: FactoryStartPick | null): FactoryStartPick {
+  return pick ? menuPick(pick) : proposalPick(proposal);
+}
 
 /* The key Auto sends once for: the ask and the opening it answers. */
 export function autoKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string {
@@ -192,7 +236,9 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    Start off until the user acts. `unsendable` while the Project can't be
    read, which a later read may, and while the checks or the skill preview
    the card's Start reads hold a check: a warning is the user's to start past,
-   and a refusal or a wait keeps the card's Start off too. While the start
+   and a refusal or a wait keeps the card's Start off too. A warning the
+   sign-off's card showed the person (`go.shown`) holds nothing, and the Start
+   acknowledges it as a card's Start anyway does (useHostedStart). While the start
    gate the card's Start reads holds (startHold), the try answers by the hold
    (HOLD_OUTCOMES): `waits` while this desktop can't launch the pick's
    harness, or a MindsHub pick on a shell without the MindsHub launch, which a
@@ -205,19 +251,20 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    of the proposal's. */
 async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
-  if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
-  /* The menus' picks alone: a Start sends no ask_first, and the engine mode
-     it sends comes from the ask's permission line, never from the pill. */
-  const chosen = go.by === 'sign_off' && go.pick ? menuPick(go.pick) : proposalPick(proposal);
+  if (!proposal || !hasOpeningSequence(ask.opened_seq)) return UNREADABLE;
+  const chosen = go.by === 'sign_off' ? sentPick(proposal, go.pick) : proposalPick(proposal);
   const engine = chosen.harness === 'codex_engine';
-  if (engine && !ask.permission) return 'unsendable';
+  if (engine && !ask.permission) return UNREADABLE;
   const pick = { ...chosen, ...(engine && ask.permission && { engine_permission_mode: ask.permission.engine_mode }) };
   /* The card's Start reads the opening's repositories first, for every
      harness (HostedStartComposer's useRepositoryCheck). */
   const repositories = await readRepositoryCheck(ask.project_id, proposal.repositories);
   if (repositories.status !== 'ready') {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_repositories', { status: repositories.status, go: go.by });
-    return repositories.status === 'remote' ? 'waits' : 'unsendable';
+    /* The Project read, or its read failed: readRepositoryCheck answers
+       nothing else here. */
+    const status = repositories.status === 'remote' ? 'remote' : 'failed';
+    return { outcome: status === 'remote' ? 'waits' : 'unsendable', held: { by: 'repositories', status } };
   }
   const workKind = proposal.work_kind ?? null;
   const skillDependencies = await skillDependenciesServed();
@@ -230,14 +277,24 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
      every harness too. */
   const hosted: HostedHarness | undefined = isServiceHarness(chosen.harness) ? undefined : chosen.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
   const codexCheckouts = hosted === 'codex_tab' ? codexTrustCheckouts(repositories.checkouts, ask.agent_folder ?? null) ?? [] : [];
-  let gate: LaunchGate = hosted ? launchGate(await readStartChecks(hosted, codexCheckouts, context)) : 'clear';
+  const shown = go.by === 'sign_off' ? go.shown : NO_SIGN_OFF_CHECKS;
+  const checks = hosted ? await readStartChecks(hosted, codexCheckouts, context) : [];
+  const accepted = seenWarnings(shown.checks, checks);
+  const waiting = checks.filter(check => !accepted.includes(check));
+  let gate = launchGate(waiting);
+  let held: HeldBy = { by: 'checks', checks: waiting };
+  let skillWarningRevision: string | null | undefined;
   if (skillDependencies) {
     const skills = await readSkillPreview(ask.project_id, workKind, proposal.flow_agent, chosen.harness ?? 'claude_code');
-    gate = skillPreviewGate(gate, { status: 'ready', value: skills });
+    const checksGate = gate;
+    if (shown.skills && !skills.refusal && !holdsUnseenWarning(shown.skills, skills)) skillWarningRevision = skills.warning_revision;
+    else gate = skillPreviewGate(checksGate, { status: 'ready', value: skills });
+    /* The checks' own hold is the one to name while they hold too. */
+    if (checksGate === 'clear' && gate !== 'clear') held = { by: 'skills', gate: gate === 'refused' ? 'refused' : 'warned' };
   }
   if (gate !== 'clear') {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_checks', { gate, go: go.by });
-    return 'unsendable';
+    return { outcome: 'unsendable', held };
   }
   const workItemId = ask.work_item_id;
   const branch: BranchTarget | undefined = workItemId && makesBranch(proposal.flow_agent, workKind)
@@ -264,12 +321,12 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
   const hold = startHold({ pick: chosen, writer, preview, reading }) ?? (shellRunsLaunchMode(chosen.launch_mode) ? null : 'shell');
   if (hold !== null) {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold, go: go.by });
-    return HOLD_OUTCOMES[hold];
+    return { outcome: HOLD_OUTCOMES[hold], held: { by: 'gate', hold } };
   }
   const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick,
     memory_level: await memoryLevel(), ...GO_MARKS[go.by] };
-  /* No check is left to start past, so the Start acknowledges none. */
-  const shownChecks = shownStartChecks(context, chosen.launch_mode, []);
+  /* The warnings the person saw on the sign-off, and no other. */
+  const shownChecks: ShownChecks = { ...shownStartChecks(context, chosen.launch_mode, accepted), ...(skillWarningRevision && { skillWarningRevision }) };
   return { body, shownChecks, ...(hosted && { hosted }), ...(codexCheckouts.length > 0 && { codexCheckouts }),
     ...(branch && { branch }), ...(worktree && { worktree }) };
 }
@@ -283,26 +340,15 @@ export async function autoAnswerCall(ask: FactoryAsk, auto: SenderAnswer): Promi
     case 'send_back_start':
       return startCall(ask, { by: 'send_back' });
     case 'sign_off_start':
-      return startCall(ask, { by: 'sign_off', pick: auto.pick });
+      return startCall(ask, { by: 'sign_off', pick: auto.pick, shown: auto.shown });
     case 'sign_off':
     case 'approve_review_edits':
-      return hasOpeningSequence(ask.opened_seq) ? { body: { decision: auto.decision, opened_seq: ask.opened_seq, by_auto: true } } : 'unsendable';
+      return hasOpeningSequence(ask.opened_seq) ? { body: { decision: auto.decision, opened_seq: ask.opened_seq, by_auto: true } } : UNREADABLE;
     case 'plan_accepted':
       return { body: { decision: 'plan_accepted', by_auto: true } };
     case 'answer':
       return { body: { answers: [{ index: 0, values: [auto.option], text: null }], by_auto: true } };
   }
-}
-
-/* A send whose request never reached the sidecar: fetch's own failure. */
-function networkFailure(cause: unknown): boolean {
-  return cause instanceof TypeError;
-}
-
-/* The click path sent nothing: it refused the answer itself (AnswerNotSent),
-   or the store changed under the request and ended it. */
-function notSent(cause: unknown): boolean {
-  return cause instanceof AnswerNotSent || (cause instanceof DOMException && cause.name === 'AbortError');
 }
 
 /* The sidecar holds no go of Auto's Start: it refused the Start's answer
@@ -343,48 +389,96 @@ function launchAnswered(ask: FactoryAsk, call: AutoAnswerCall, result: LaunchRes
   keep?.(current => startAnswered(startSent(current, ask), ask, result));
 }
 
+/* Whether the sender's answer is a Start. */
+function isStart(auto: SenderAnswer): boolean {
+  return auto.decision === 'start' || auto.decision === 'send_back_start' || auto.decision === 'sign_off_start';
+}
+
+/* A hand-off's Start as its start record names it, or null for any other ask,
+   which keeps no record. A hand-off's open ask takes no answer from the sender
+   but a Start. */
+function handoffStart(ask: FactoryAsk, auto: SenderAnswer): StartOf | null {
+  if (ask.handoff?.kind !== 'next' || !ask.proposal || !hasOpeningSequence(ask.opened_seq)) return null;
+  const pick = sentPick(ask.proposal, auto.decision === 'sign_off_start' ? auto.pick : null);
+  return { ask_id: ask.ask_id, opened_seq: ask.opened_seq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id, agent: ask.proposal.flow_agent,
+    pick, own_pick: isOwnPick(pick, ask.proposal) };
+}
+
+/* Whether the person's click asked for this try, so the card shows it from its
+   first read: a sign-off's one try, and a Send back's redo until a start of
+   its opening ended without the agent. */
+function clickedFor(ask: FactoryAsk, auto: SenderAnswer): boolean {
+  return auto.decision === 'sign_off_start' || (auto.decision === 'send_back_start' && startRecordOf(ask) === null);
+}
+
 /* Sends `ask`'s Auto answer through the click path, again after a network
    failure, at most AUTO_RETRIES times. Each send reads the Start's checks and
    folder anew. It answers what became of the try and never throws. A
-   sign-off's click gets this one try: its start is spent whatever the try
-   became, so a later try or a reopened ask waits on the person's own Start.
-   A start the try didn't send, as one a check held, leaves the pill's pick
-   to the ask's Start card, which opens on it and shows its checks for it. */
+   sign-off's click gets this one try: its start is spent as the try begins,
+   so a later try, or an ask that opens again during it, waits on the person's
+   own Start. A start the try didn't make leaves the pill's pick in the ask's
+   start record, and the ask's Start card shows it and its checks for it. */
 export async function sendAutoAnswer(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
-  const outcome = await sendWithRetries(ask, auto, deps);
-  if (auto.decision === 'sign_off_start') {
-    dropSignOffStart(auto.signOffAskId);
-    if (outcome !== 'sent') {
-      if (auto.pick) holdNextPick(ask, menuPick(auto.pick));
-      diagnostic(LOGGER, 'INFO', 'factory_sign_off_start_left_to_user', { outcome });
-    }
+  const handoff = handoffStart(ask, auto);
+  /* Another start of the ask runs, and what it becomes decides the ask. */
+  const elsewhere = handoff !== null && startRuns(handoff.ask_id);
+  const clicked = handoff && clickedFor(ask, auto) ? beginStart(handoff) : null;
+  if (auto.decision === 'sign_off_start') dropSignOffStart(auto.signOffAskId);
+  const outcome = elsewhere ? 'not_sent' : await sendWithRetries(ask, auto, deps, handoff, clicked);
+  if (auto.decision === 'sign_off_start' && outcome !== 'sent') {
+    diagnostic(LOGGER, 'INFO', 'factory_sign_off_start_left_to_user', { outcome });
   }
   return outcome;
 }
 
-async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
+/* `handoff` is the Start as its start record names it, or null for an ask that
+   keeps none. `clicked` is its run where the person's click began it. Any other
+   hand-off's run begins as the first send asks the sidecar. */
+async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps, handoff: StartOf | null,
+  clicked: StartRun | null): Promise<AutoSendOutcome> {
+  let run = clicked;
+  const hold = (held: HeldBy) => {
+    if (run) run.held(held);
+    else if (handoff) holdUnattendedStart(handoff, held);
+  };
   for (let attempt = 0; ; attempt += 1) {
     let call: AutoAnswerCall | NoCall;
     try {
-      call = await autoAnswerCall(ask, auto);
+      call = await readInTime(autoAnswerCall(ask, auto));
     } catch {
-      /* A read the answer needs failed, so nothing went out. */
+      /* A read the answer needs failed, or didn't answer in time, so nothing
+         went out. */
       diagnostic(LOGGER, 'INFO', 'factory_auto_answer_not_sent', { decision: auto.decision, reason: 'read_failed' });
+      hold({ by: 'read_failed' });
       return 'unsendable';
     }
-    if (call === 'waits' || call === 'unsendable' || call === 'busy') return call;
-    const start = auto.decision === 'start' || auto.decision === 'send_back_start' || auto.decision === 'sign_off_start';
+    if ('outcome' in call) {
+      hold(call.held);
+      return call.outcome;
+    }
+    const start = isStart(auto);
+    if (handoff && !run) {
+      run = beginUnattendedStart(handoff);
+      if (!run) return 'not_sent';
+    }
+    run?.asks(call.body);
     try {
       const result = await deps.answer(ask.ask_id, call.body, call.shownChecks, call.branch, call.worktree,
         ...(call.codexCheckouts ? [call.codexCheckouts] as const : []));
+      run?.ended(result);
       if (start && result && launchDeclined(result)) {
         diagnostic(LOGGER, 'INFO', 'factory_auto_start_declined', { path: 'branch' });
         return 'refused';
       }
       if (start && result) launchAnswered(ask, call, result, deps.keep);
-      return 'sent';
+      if (!result || result.ok) return 'sent';
+      diagnostic(LOGGER, 'INFO', 'factory_auto_start_refused', { refusal_code: result.refusal.code });
+      return 'launch_refused';
     } catch (cause) {
-      if (notSent(cause)) {
+      const network = networkFailure(cause);
+      const again = network && attempt < AUTO_RETRIES;
+      if (!again) run?.held(heldAnswer(cause));
+      if (answerNotSent(cause)) {
         diagnostic(LOGGER, 'INFO', 'factory_auto_answer_not_sent', { decision: auto.decision, reason: 'window' });
         return 'not_sent';
       }
@@ -392,8 +486,7 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
         diagnostic(LOGGER, 'INFO', 'factory_auto_start_declined', { path: 'answer' });
         return 'refused';
       }
-      const network = networkFailure(cause);
-      if (network && attempt < AUTO_RETRIES) {
+      if (again) {
         await deps.wait(AUTO_RETRY_MS);
         continue;
       }
@@ -467,6 +560,7 @@ export function useAutoAnswers(asks: readonly FactoryAsk[], answer: AnswerPath, 
   }, []);
   useEffect(() => {
     if (!live) return;
+    followStarts(asks);
     const listed = new Set(asks.map(autoKey));
     for (const [key, opening] of openings.current) {
       if (listed.has(key) || opening.sending) continue;

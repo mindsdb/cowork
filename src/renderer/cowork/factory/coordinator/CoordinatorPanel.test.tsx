@@ -68,7 +68,9 @@ vi.mock('./coordinatorApi', async importActual => ({
 }));
 vi.mock('../../lib/clipboard', async actual => ({ ...await actual<typeof import('../../lib/clipboard')>(), copyText: vi.fn() }));
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
-vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
+vi.mock('../asks/useFactoryAsks', async actual => ({
+  ...await actual<typeof import('../asks/useFactoryAsks')>(), useFactoryAsks: vi.fn(), useFollowPart: vi.fn(),
+}));
 vi.mock('../agent/agentPage', async actual => ({
   ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn(),
 }));

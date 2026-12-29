@@ -1920,7 +1920,6 @@
     "diverged": "Votre {branch} a des commits que la PR n’a pas. Poussez-les ou supprimez-les d’abord.",
     "invalid": "Git ne peut pas utiliser ce nom de branche. Modifiez-le pour activer Démarrer.",
     "gitFailed": "Cowork n’a pas pu créer la branche dans {repo}. Corrigez ce que Git signale, puis cliquez à nouveau sur Démarrer.",
-    "gitFailedAnywhere": "Cowork n’a pas pu créer la branche. Corrigez ce que Git signale, puis cliquez à nouveau sur Démarrer.",
     "unanswered": "Cowork n’a pas pu créer la branche. Cliquez à nouveau sur Démarrer.",
     "uncheckable": "Cowork n’a pas pu vérifier le nom. Démarrer le vérifie à nouveau.",
     "noRepository": {

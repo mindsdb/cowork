@@ -1920,7 +1920,6 @@
     "diverged": "Ihr {branch} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst.",
     "invalid": "Git kann das nicht als Branch-Namen verwenden. Ändern Sie ihn, um „Starten“ einzuschalten.",
     "gitFailed": "Cowork konnte den Branch in {repo} nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
-    "gitFailedAnywhere": "Cowork konnte den Branch nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
     "unanswered": "Cowork konnte den Branch nicht anlegen. Klicken Sie erneut auf „Starten“.",
     "uncheckable": "Cowork konnte den Namen nicht prüfen. „Starten“ prüft ihn erneut.",
     "noRepository": {

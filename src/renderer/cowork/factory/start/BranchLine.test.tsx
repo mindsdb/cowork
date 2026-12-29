@@ -356,6 +356,26 @@ describe('a Project with no repository', () => {
     await waitFor(() => expect(start()).toBeDisabled());
   });
 
+  it('asks for a repository when the work item names none, from the check and from a Start, and never says the project needs one', async () => {
+    const pick = 'Select a repository for this work item first.';
+    host.checkBranch.mockResolvedValue(checked({ refusal: 'no_repository_selected', startable: false, repositories: [] }));
+    renderAsk();
+    expect(await screen.findByText(pick)).toBeInTheDocument();
+    expect(screen.queryByText('Add a repository to this project')).toBeNull();
+    expect(start()).toBeDisabled();
+    cleanup();
+    host.checkBranch.mockResolvedValue(checked());
+    renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockImplementation(() => new Promise(() => {}));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'no_repository_selected' } } };
+    }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText(pick)).toBeInTheDocument();
+    expect(screen.queryByText('Add a repository to this project')).toBeNull();
+    await waitFor(() => expect(start()).toBeDisabled());
+  });
+
   it.each([
     ['the window gets focus', 'focus'],
     ['a Project changes', 'anton:projects-changed'],
@@ -430,7 +450,7 @@ describe('Start on a Build ask', () => {
   it('shows the branch a refused Start made in some repositories as the work item’s own, read only', async () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => {
       host.checkBranch.mockResolvedValue(checked({ own: true, repositories: [{ ...FREE, state: 'own' }] }));
-      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: cannot lock ref' } } };
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: cannot lock ref' }] } } };
     });
     renderAsk(ask(), onAnswer);
     await waitFor(() => expect(start()).toBeEnabled());
@@ -448,7 +468,7 @@ describe('Start on a Build ask', () => {
   it('shows Git’s words when Start couldn’t make the branch, and leaves Start on to try again', async () => {
     const git = 'fatal: couldn’t find remote ref staging';
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git }] } },
     }));
     renderAsk(ask(), onAnswer);
     await waitFor(() => expect(start()).toBeEnabled());
@@ -458,12 +478,23 @@ describe('Start on a Build ask', () => {
     await waitFor(() => expect(start()).toBeEnabled());
   });
 
+  it('names the first repository, in the work item’s order, when Git failed in several', async () => {
+    renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => ({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [
+      { resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: first' }, { resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: second' },
+    ] } } })));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText(/Cowork couldn’t make the branch in alpha-api/)).toBeInTheDocument();
+    expect(screen.getByText('fatal: first')).toBeInTheDocument();
+    expect(screen.queryByText('fatal: second')).toBeNull();
+  });
+
   it('keeps the hand-off and its edits available after Git refuses the first Start', async () => {
     const fixture = ask();
     fixture.handoff = { kind: 'next', flow_agent: 'start_work', report_written: true };
     fixture.proposal = { ...fixture.proposal!, start_line: 'Build the first version' };
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fetch failed' } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fetch failed' }] } },
     }));
     renderAsk(fixture, onAnswer);
     await screen.findByDisplayValue(NAME);
@@ -483,7 +514,7 @@ describe('Start on a Build ask', () => {
 
   it('tries the held go again on a second Start after Git failed, with the same name', async () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' }] } },
     }));
     host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     renderAsk(ask(), onAnswer);
@@ -522,7 +553,7 @@ describe('Start on a Build ask', () => {
 
   it('drops the last Start’s Git failure when a new Start begins', async () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' }] } },
     }));
     host.launch.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
     renderAsk(ask(), onAnswer);
@@ -559,7 +590,7 @@ describe('a Build card after its answer', () => {
   });
 
   it('shows the branch refusal desktop main still holds when the card remounts, and offers Start again', async () => {
-    host.heldSetup.mockResolvedValue({ code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } });
+    host.heldSetup.mockResolvedValue({ code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' }] } });
     host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     const onAnswer = vi.fn();
     render(<ProposalStart ask={ask('build', 'answered')} proposal={ask().proposal!} startable projectId="project-1" ready onAnswer={onAnswer} />);

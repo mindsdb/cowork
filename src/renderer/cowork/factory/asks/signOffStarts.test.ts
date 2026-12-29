@@ -2,8 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from '../inbox/inboxFixtures';
 import {
-  chooseNextPick, dropSignOffStart, forgetSignOffStarts, heldNextPick, holdNextPick, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS,
-  signOffStartFor, useChosenNextPick, useHeldNextPick, type SignOffStartRequest,
+  chooseNextPick, dropSignOffStart, forgetSignOffStarts, NO_SIGN_OFF_CHECKS, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS,
+  signOffStartFor, useChosenNextPick, useSignOffStartPick, type SignOffStartRequest,
 } from './signOffStarts';
 import type { AskProposal, FactoryAsk } from './types';
 
@@ -15,7 +15,7 @@ const SUBJECT = 'sess-start-work';
 /* The click on "Start build" on Plan's sign-off. */
 const REQUEST: SignOffStartRequest = {
   ask_id: 'sign-1', project_id: 'p1', work_item_id: WORK_ITEM, session_id: SUBJECT, next_agent: 'build',
-  pick: { model: 'claude-opus-5-5', effort: 'max', ultracode: false },
+  pick: { model: 'claude-opus-5-5', effort: 'max', ultracode: false }, shown: NO_SIGN_OFF_CHECKS,
 };
 
 const proposal: AskProposal = {
@@ -103,14 +103,26 @@ describe('the start a sign-off click asked for', () => {
     expect(reopened.result.current).toBeNull();
   });
 
-  it("keeps a held start's pick for the opened ask's opening, as every copy of its Start card reads it", () => {
-    const next = opened();
-    const card = renderHook(() => useHeldNextPick(next));
-    expect(card.result.current).toBeNull();
-    act(() => { holdNextPick(next, REQUEST.pick!); });
+  it("gives the opened ask's Start card the pick from its first render, and drops nothing by the read", () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    requestSignOffStart(REQUEST);
+    const read = (row: FactoryAsk | null) => renderHook(() => useSignOffStartPick(row)).result.current;
+    expect(read(opened())).toEqual(REQUEST.pick);
+    expect(read(null)).toBeNull();
+    expect(read(opened({ session_id: 'sess-other' }))).toBeNull();
+    /* The asks no button named: the sender drops the start for those. */
+    expect(read(opened({ proposal: { ...proposal, flow_agent: 'debug' } }))).toBeNull();
+    expect(read(opened({ handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, sent_back: 'starts' } }))).toBeNull();
+    expect(signOffStartFor(opened())?.ask_id).toBe('sign-1');
+    vi.advanceTimersByTime(SIGN_OFF_START_MAX_AGE_MS + 1);
+    expect(read(opened())).toBeNull();
+  });
+
+  it("takes the pick off every copy of the opened ask's card once the start is spent", () => {
+    requestSignOffStart(REQUEST);
+    const card = renderHook(() => useSignOffStartPick(opened()));
     expect(card.result.current).toEqual(REQUEST.pick);
-    expect(heldNextPick(next)).toEqual(REQUEST.pick);
-    expect(heldNextPick(opened({ opened_seq: 13 }))).toBeNull();
-    expect(renderHook(() => useHeldNextPick(undefined)).result.current).toBeNull();
+    act(() => { dropSignOffStart('sign-1'); });
+    expect(card.result.current).toBeNull();
   });
 });

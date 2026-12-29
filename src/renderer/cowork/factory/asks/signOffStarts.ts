@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { FactoryStartPick, FlowAgent } from '../../../../shared/factory-contract';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { SkillPreview } from '../skills/skillDependencies';
 import type { FactoryAsk } from './types';
 
 /*
@@ -13,12 +15,12 @@ import type { FactoryAsk } from './types';
  * once.
  *
  * The store also keeps the pick the user chose in a sign-off's picks pill,
- * which every copy of the sign-off's card shows, and the pick of a start the
- * sender held rather than sent, which the opened ask's Start card opens on
- * (ProposalStart). Window-wide, so every copy of a card and the sender read
- * the same records. An account switch reloads the window
- * (shouldReloadForAccountChange in lib/accountLocalState.ts), which empties
- * the store.
+ * which every copy of the sign-off's card shows. Once the sender begins the
+ * start, the opened ask's own record keeps its pick (startRecord.ts), and
+ * until then the ask's Start card reads it here (useSignOffStartPick).
+ * Window-wide, so every copy of a card and the sender read the same records.
+ * An account switch reloads the window (shouldReloadForAccountChange in
+ * lib/accountLocalState.ts), which empties the store.
  */
 
 /* How long after the click a next-agent ask may still start by it, in ms.
@@ -30,11 +32,23 @@ import type { FactoryAsk } from './types';
    Start instead. */
 export const SIGN_OFF_START_MAX_AGE_MS = 2 * 60_000;
 
+/* What a sign-off's card showed of the next agent's start when the user
+   clicked: its launch checks, and its skill preview, or null for none. The
+   start goes past a warning the user saw there, as a Start card's Start
+   anyway does, and waits on the user for any other. */
+export interface SignOffChecks {
+  readonly checks: readonly LaunchCheck[];
+  readonly skills: SkillPreview | null;
+}
+
+/* A sign-off's card that shows none of the next agent's checks. */
+export const NO_SIGN_OFF_CHECKS: SignOffChecks = { checks: [], skills: null };
+
 /* What the button records when the user signs off by it: the sign-off's own
    ask, project, work item and session (the agent signed off, which the ask
-   its Sign off opens names too), the next agent the button named, and the
-   pick the user chose in the next stage's picks pill, or null for the pick
-   the opened ask proposes. */
+   its Sign off opens names too), the next agent the button named, the pick
+   the user chose in the next stage's picks pill, or null for the pick the
+   opened ask proposes, and the checks the card showed. */
 export interface SignOffStartRequest {
   readonly ask_id: string;
   readonly project_id: string;
@@ -42,6 +56,7 @@ export interface SignOffStartRequest {
   readonly session_id: string;
   readonly next_agent: FlowAgent;
   readonly pick: FactoryStartPick | null;
+  readonly shown: SignOffChecks;
 }
 
 /* One recorded start, with when the click asked for it, by this window's
@@ -56,9 +71,6 @@ const starts = new Map<string, SignOffStart>();
    sidecar opens again, as with a new `then`, opens its pill on the new
    `next_pick`. */
 const chosenPicks = new Map<string, FactoryStartPick>();
-/* The picks of the starts the sender held, by the opened next-agent ask's
-   opening (openingKey). */
-const heldPicks = new Map<string, FactoryStartPick>();
 const listeners = new Set<() => void>();
 
 /* An ask's opening: its id and the opening it shows. */
@@ -99,10 +111,25 @@ export function requestSignOffStart(request: SignOffStartRequest): void {
 }
 
 /* Drops the start recorded for the sign-off `signOffAskId`: the button
-   calls it when the Sign off answer fails, and the sender once its one try
-   ended. */
+   calls it when the Sign off answer fails, and the sender as its one try
+   begins. */
 export function dropSignOffStart(signOffAskId: string): void {
   if (starts.delete(signOffAskId)) changed();
+}
+
+/* The recorded start for the hand-off that opened the next-agent ask `ask`,
+   whichever agent the ask proposes. */
+function startOfHandoff(ask: FactoryAsk): SignOffStart | undefined {
+  return ask.state === 'open' && ask.kind === 'next_agent' && ask.handoff?.kind === 'next'
+    ? [...starts.values()].find(row => row.project_id === ask.project_id && row.work_item_id === ask.work_item_id
+      && row.session_id === ask.session_id)
+    : undefined;
+}
+
+/* Whether `ask` opens the stage the button of `start` named, on its first
+   try rather than as a Send back's redo. */
+function opensNamedStage(ask: FactoryAsk, start: SignOffStart): boolean {
+  return !ask.handoff?.sent_back && ask.proposal?.flow_agent === start.next_agent;
 }
 
 /* The recorded start that the open next-agent ask `ask` fulfills, or null.
@@ -116,16 +143,22 @@ export function dropSignOffStart(signOffAskId: string): void {
    past SIGN_OFF_START_MAX_AGE_MS never matches and is dropped. */
 export function signOffStartFor(ask: FactoryAsk): SignOffStart | null {
   let dropped = dropExpired(performance.now());
-  const handoff = ask.handoff;
-  const start = ask.state === 'open' && ask.kind === 'next_agent' && handoff?.kind === 'next'
-    ? [...starts.values()].find(row => row.project_id === ask.project_id && row.work_item_id === ask.work_item_id
-      && row.session_id === ask.session_id)
-    : undefined;
+  const start = startOfHandoff(ask);
   let found: SignOffStart | null = null;
-  if (start && !handoff?.sent_back && ask.proposal?.flow_agent === start.next_agent) found = start;
+  if (start && opensNamedStage(ask, start)) found = start;
   else if (start) dropped = starts.delete(start.ask_id) || dropped;
   if (dropped) changed();
   return found;
+}
+
+/* The pick of the recorded start that `ask` fulfills, or null, as every copy
+   of the ask's Start card reads it before the sender begins that start. It
+   drops nothing. */
+export function useSignOffStartPick(ask: FactoryAsk | null): FactoryStartPick | null {
+  return useSyncExternalStore(subscribe, () => {
+    const start = ask ? startOfHandoff(ask) : undefined;
+    return ask && start && performance.now() - start.asked_at <= SIGN_OFF_START_MAX_AGE_MS && opensNamedStage(ask, start) ? start.pick : null;
+  });
 }
 
 /* Keeps the pick the user chose in the picks pill of the sign-off
@@ -142,28 +175,8 @@ export function useChosenNextPick(signOff: Pick<FactoryAsk, 'ask_id' | 'opened_s
   return useSyncExternalStore(subscribe, () => chosenPicks.get(key)) ?? null;
 }
 
-/* Keeps the pick of a sign-off's start the sender held rather than sent,
-   as when a check held it, for the opened next-agent ask `ask`, so the
-   ask's Start card opens on that pick and its checks read it. */
-export function holdNextPick(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>, pick: FactoryStartPick): void {
-  heldPicks.set(openingKey(ask), pick);
-  changed();
-}
-
-/* The pick a held start kept for the next-agent ask `ask` at its current
-   opening, or null. */
-export function heldNextPick(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): FactoryStartPick | null {
-  return heldPicks.get(openingKey(ask)) ?? null;
-}
-
-/* The same, as every copy of the ask's Start card reads it. */
-export function useHeldNextPick(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'> | undefined): FactoryStartPick | null {
-  return useSyncExternalStore(subscribe, () => (ask ? heldNextPick(ask) : null));
-}
-
 /* Forgets every record, so each test starts with none. */
 export function forgetSignOffStarts(): void {
   starts.clear();
   chosenPicks.clear();
-  heldPicks.clear();
 }

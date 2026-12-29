@@ -3,16 +3,22 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_DECLINED, type FactorySkillPreview, type FactoryStartPick } from '../../../../shared/factory-contract';
-import type { FactoryMemoryReading, LaunchResult } from '../../../../shared/factory-launch';
+import { diagnostic } from '../../../../shared/diagnostics';
+import type { FactoryMemoryReading, LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
 import { ask } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
+import { RepositoryNotCloned } from '../start/startRequest';
+import { beginStart, forgetStartRecords, keptStartPick, START_READS_DEADLINE_MS, startRecordOf, startSends, type HeldBy, type StartRun } from '../start/startRecord';
 import { useHostedPreflight } from '../start/useHostedPreflight';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { NO_KEPT_STARTS, type KeptStarts } from './keptStarts';
-import { dropSignOffStart, forgetSignOffStarts, heldNextPick, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS, signOffStartFor } from './signOffStarts';
+import {
+  dropSignOffStart, forgetSignOffStarts, NO_SIGN_OFF_CHECKS, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS, signOffStartFor, type SignOffChecks,
+  type SignOffStartRequest,
+} from './signOffStarts';
 import { askProjectionKey, parseAutoAnswer, type AskProposal, type AutoAnswer, type FactoryAsk, type NextStagePick } from './types';
 import { AUTO_LOCAL_RETRY_MS, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, senderAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
 import { AnswerNotSent, AskAnswerRefused, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
@@ -22,6 +28,8 @@ const host = vi.hoisted(() => ({
   readPermission: vi.fn(), readMemory: vi.fn(),
   /* The branch line a card's Start reads, which this shell can't check. */
   checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' })),
+  /* The branch refusal desktop main holds for an open hand-off. */
+  heldSetup: vi.fn(async () => null),
   /* Absent on an older shell, which has no MindsHub launch. */
   mindshubNotices: undefined as (() => Promise<readonly never[]>) | undefined,
 }));
@@ -75,7 +83,7 @@ beforeEach(() => {
   skills.served.mockResolvedValue(false);
   skills.preview.mockResolvedValue(CLEAR_SKILLS);
 });
-afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); forgetSignOffStarts(); vi.useRealTimers(); });
+afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); forgetSignOffStarts(); forgetStartRecords(); vi.useRealTimers(); });
 
 const WORK_ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
 const HOLDER = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
@@ -510,7 +518,7 @@ describe("what Auto does with its Start's launch, as the card's own Start does",
 
   it.each([['a failed setup', setupFailed], ['a busy folder', busy]])("keeps a Start whose launch ended on %s, with the launch's refusal", async (_case, result) => {
     const { outcome, row, kept } = await start(result);
-    expect(outcome).toBe('sent');
+    expect(outcome).toBe('launch_refused');
     expect(kept).toEqual({ ask: row, refusal: result.ok ? undefined : result.refusal });
   });
 
@@ -922,13 +930,13 @@ describe("a sign-off's click that starts the next agent, through the same sender
   /* The pick the person chose in Build's picks pill. */
   const CHOSEN: FactoryStartPick = { model: 'claude-opus-5-5', effort: 'max', ultracode: false, launch_mode: 'mindshub' };
   const PROPOSED = { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' };
-  const request = (pick: FactoryStartPick | null = CHOSEN) => requestSignOffStart({
-    ask_id: 'sign-1', project_id: 'p1', work_item_id: WORK_ITEM, session_id: SUBJECT, next_agent: 'build', pick,
+  const request = (pick: FactoryStartPick | null = CHOSEN, shown: SignOffChecks = NO_SIGN_OFF_CHECKS) => requestSignOffStart({
+    ask_id: 'sign-1', project_id: 'p1', work_item_id: WORK_ITEM, session_id: SUBJECT, next_agent: 'build', pick, shown,
   });
   /* The next-agent ask that Sign off opened: no Auto answer, on the
      signed-off agent's session (open_next_in_transaction's `_open`). */
   const opened = (fields: Partial<FactoryAsk> = {}) => nextAgent({ auto: undefined, session_id: SUBJECT, ...fields });
-  const SIGN_OFF_START = { decision: 'sign_off_start', signOffAskId: 'sign-1', pick: CHOSEN } as const;
+  const SIGN_OFF_START = { decision: 'sign_off_start', signOffAskId: 'sign-1', pick: CHOSEN, shown: NO_SIGN_OFF_CHECKS } as const;
 
   function sender(asks: FactoryAsk[], answer: AnswerPath = vi.fn<AnswerPath>(async () => undefined)) {
     const view = renderHook(({ rows }) => useAutoAnswers(rows, answer, true), { initialProps: { rows: asks } });
@@ -1088,7 +1096,7 @@ describe("a sign-off's click that starts the next agent, through the same sender
     expect(answer).not.toHaveBeenCalled();
     expect(signOffStartFor(opened())).toBeNull();
     /* The card's own Start opens on the pill's pick. */
-    expect(heldNextPick(opened())).toEqual(CHOSEN);
+    expect(keptStartPick(opened())).toEqual(CHOSEN);
   });
 
   /* Auto's Start would try again on its timer, on the proposal's own pick. */
@@ -1101,7 +1109,7 @@ describe("a sign-off's click that starts the next agent, through the same sender
     const { view, answer } = sender([auto()]);
     await pass();
     expect(answer).not.toHaveBeenCalled();
-    expect(heldNextPick(auto())).toEqual(CHOSEN);
+    expect(keptStartPick(auto())).toEqual(CHOSEN);
     expect(senderAnswer(auto())).toBeNull();
     host.preflight.mockResolvedValue([]);
     for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
@@ -1117,7 +1125,8 @@ describe("a sign-off's click that starts the next agent, through the same sender
     previewWorktree.mockResolvedValue(preview(null));
     request();
     await expect(sendAutoAnswer(opened(), SIGN_OFF_START, deps())).resolves.toBe('sent');
-    expect(heldNextPick(opened())).toBeNull();
+    expect(startRecordOf(opened())).toBeNull();
+    expect(keptStartPick(opened())).toBeNull();
   });
 
   it('sends again after a network failure, within its one try', async () => {
@@ -1137,7 +1146,7 @@ describe("a sign-off's click that starts the next agent, through the same sender
     const refusal = { code: 'setup_failed', output: 'npm ci failed', timedOut: false } as const;
     const starts = keeper();
     const row = opened();
-    await expect(sendAutoAnswer(row, SIGN_OFF_START, deps(vi.fn<AnswerPath>(async () => ({ ok: false, refusal })), starts.keep))).resolves.toBe('sent');
+    await expect(sendAutoAnswer(row, SIGN_OFF_START, deps(vi.fn<AnswerPath>(async () => ({ ok: false, refusal })), starts.keep))).resolves.toBe('launch_refused');
     expect(starts.kept().get(askProjectionKey(row))).toEqual({ ask: row, refusal });
   });
 
@@ -1150,6 +1159,371 @@ describe("a sign-off's click that starts the next agent, through the same sender
     expect(answer).toHaveBeenCalledOnce();
     expect(starts.kept()).toBe(NO_KEPT_STARTS);
     expect(signOffStartFor(opened())).toBeNull();
+  });
+});
+
+/* What every copy of a hand-off's card reads of the start this window's
+   sender makes (startRecord.ts). */
+describe("the start record, as the sender's Starts write it", () => {
+  const SUBJECT = 'sess-start-work';
+  const CHOSEN: FactoryStartPick = { model: 'claude-opus-5-5', effort: 'max', ultracode: false };
+  const request = (shown: SignOffChecks = NO_SIGN_OFF_CHECKS, fields: Partial<SignOffStartRequest> = {}) => requestSignOffStart({
+    ask_id: 'sign-1', project_id: 'p1', work_item_id: WORK_ITEM, session_id: SUBJECT, next_agent: 'build', pick: CHOSEN, shown, ...fields,
+  });
+  const opened = (fields: Partial<FactoryAsk> = {}) => nextAgent({ auto: undefined, session_id: SUBJECT, ...fields });
+  const AUTO = { auto: { decision: 'start' } } as const;
+  const REDO = { handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'sign-1', sent_back: 'starts' } } as const;
+  const BRANCH_REFUSED: LaunchRefusal = { code: 'branch_refused', refusal: { error: 'git_failed',
+    failures: [{ resource_id: 'r1', repo: 'app', git: 'fatal: unable to access the remote' }] } };
+  const stateOf = (row: FactoryAsk) => startRecordOf(row)?.state;
+  const window = (rows: FactoryAsk[], answer: AnswerPath = vi.fn<AnswerPath>(async () => undefined)) => ({
+    view: renderHook(props => useAutoAnswers(props.rows, answer, true), { initialProps: { rows } }), answer: vi.mocked(answer),
+  });
+
+  beforeEach(() => { previewWorktree.mockResolvedValue(preview(null)); });
+
+  it.each<[string, Partial<FactoryAsk>, boolean]>([
+    ["a sign-off's click", {}, true], ["a Send back's redo", REDO, false],
+  ])('begins %s before it reads anything, says when it asked the sidecar, and leaves once the agent started', async (_case, fields, clicked) => {
+    let finishRead!: () => void;
+    fetchProject.mockReturnValue(new Promise(resolve => { finishRead = () => resolve(CLONED); }));
+    let finishLaunch!: () => void;
+    const answer = vi.fn<AnswerPath>(() => new Promise<void>(resolve => { finishLaunch = resolve; }));
+    if (clicked) request();
+    const row = opened({ ...fields, storeEpoch: 4 });
+    window([row], answer);
+    expect(startRecordOf(row)).toEqual({ ask_id: 'next', opened_seq: 12, store_epoch: 4, work_item_id: WORK_ITEM, agent: 'build', own_pick: clicked,
+      pick: clicked ? CHOSEN : { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' },
+      state: { kind: 'running', since: expect.any(Number), stage: 'checking' } });
+    expect(answer).not.toHaveBeenCalled();
+    finishRead();
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(stateOf(row)).toMatchObject({ kind: 'running', stage: 'asked' });
+    expect(startSends('next', answer.mock.calls[0][1])).toBe(true);
+    finishLaunch();
+    await vi.waitFor(() => expect(startRecordOf(row)).toBeNull());
+  });
+
+  it("begins Auto's Start only as it asks the sidecar, so the card stays the person's while it reads", async () => {
+    let finishRead!: () => void;
+    fetchProject.mockReturnValue(new Promise(resolve => { finishRead = () => resolve(CLONED); }));
+    let finishLaunch!: () => void;
+    const answer = vi.fn<AnswerPath>(() => new Promise<void>(resolve => { finishLaunch = resolve; }));
+    const row = opened(AUTO);
+    window([row], answer);
+    await settle();
+    expect(startRecordOf(row)).toBeNull();
+    finishRead();
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(startRecordOf(row)).toMatchObject({ own_pick: false, state: { kind: 'running', stage: 'asked' } });
+    expect(startSends('next', answer.mock.calls[0][1])).toBe(true);
+    finishLaunch();
+    await vi.waitFor(() => expect(startRecordOf(row)).toBeNull());
+  });
+
+  it("begins a redo's later try only as it asks the sidecar, like Auto's", async () => {
+    vi.useFakeTimers();
+    host.preflight.mockResolvedValueOnce([WARNING]);
+    const { answer } = window([opened(REDO)]);
+    await pass();
+    expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'checks', checks: [WARNING] } });
+    let finishRead!: () => void;
+    host.preflight.mockReturnValueOnce(new Promise(resolve => { finishRead = () => resolve([]); }));
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(host.preflight).toHaveBeenCalledTimes(2);
+    expect(stateOf(opened())?.kind).toBe('held');
+    await act(async () => { finishRead(); });
+    await pass();
+    expect(answer).toHaveBeenCalledOnce();
+    expect(startRecordOf(opened())).toBeNull();
+  });
+
+  /* The card's Start is on while Auto reads, so a click can come first. */
+  it.each<[string, FactoryStartPick, boolean, (run: StartRun) => void, string]>([
+    ['runs', CHOSEN, true, () => {}, 'running'],
+    ['ended on a pick of their own', CHOSEN, true, run => run.ended({ ok: false, refusal: BRANCH_REFUSED }), 'refused'],
+  ])("sends nothing of Auto's once the person's own Start %s", async (_case, pick, own_pick, end, kind) => {
+    let finishRead!: () => void;
+    host.readMemory.mockReturnValue(new Promise(resolve => { finishRead = () => resolve(null); }));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    const sending = sendAutoAnswer(opened(AUTO), { decision: 'start' }, deps(answer));
+    await vi.waitFor(() => expect(host.readMemory).toHaveBeenCalledOnce());
+    end(beginStart({ ask_id: 'next', opened_seq: 12, store_epoch: undefined, work_item_id: WORK_ITEM, agent: 'build', pick, own_pick })!);
+    finishRead();
+    await expect(sending).resolves.toBe('not_sent');
+    expect(answer).not.toHaveBeenCalled();
+    expect(startRecordOf(opened())).toMatchObject({ pick, state: { kind } });
+  });
+
+  /* A sidecar that holds the socket open answers no read and fails none. */
+  it("holds a start one of whose reads never answers, so the person's Start comes back, and sends nothing if it answers late", async () => {
+    vi.useFakeTimers();
+    let answerLate!: () => void;
+    fetchProject.mockReturnValueOnce(new Promise(resolve => { answerLate = () => resolve(CLONED); }));
+    request();
+    const { answer } = window([opened()]);
+    await pass(START_READS_DEADLINE_MS - 1);
+    expect(stateOf(opened())?.kind).toBe('running');
+    await pass(1);
+    expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'read_failed' } });
+    await act(async () => { answerLate(); });
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    expect(keptStartPick(opened())).toEqual(CHOSEN);
+  });
+
+  it("tries Auto's Start again after a read that never answered", async () => {
+    vi.useFakeTimers();
+    fetchProject.mockReturnValueOnce(new Promise(() => {}));
+    const { answer } = window([opened(AUTO)]);
+    await pass(START_READS_DEADLINE_MS);
+    expect(answer).not.toHaveBeenCalled();
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  it('keeps no record of an answer that starts no agent, nor of an ask that is no hand-off', async () => {
+    const seen: unknown[] = [];
+    const answer = vi.fn<AnswerPath>(async () => { seen.push(startRecordOf({ ask_id: 'a', opened_seq: 12 })); });
+    await sendAutoAnswer(ask('a', { kind: 'sign_off', opened_seq: 12, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }),
+      { decision: 'sign_off' }, deps(answer));
+    await sendAutoAnswer(nextAgent({ ask_id: 'a', handoff: undefined }), { decision: 'start' }, deps(answer));
+    expect(seen).toEqual([null, null]);
+  });
+
+  /* Each reason startCall tells apart, as the record names it. */
+  it.each<[string, () => void, HeldBy]>([
+    ['a repository that needs a clone', () => { fetchProject.mockResolvedValue(NOT_CLONED); }, { by: 'repositories', status: 'remote' }],
+    ["a Project that didn't read", () => { fetchProject.mockRejectedValue(new Error('no answer')); }, { by: 'repositories', status: 'failed' }],
+    ['a check that warns', () => { host.preflight.mockResolvedValue([WARNING]); }, { by: 'checks', checks: [WARNING] }],
+    ['a check that refuses', () => { host.preflight.mockResolvedValue([REFUSAL]); }, { by: 'checks', checks: [REFUSAL] }],
+    ['a check that waits', () => { host.preflight.mockResolvedValue([WAIT]); }, { by: 'checks', checks: [WAIT] }],
+    ['a skill that warns', () => { skills.served.mockResolvedValue(true); skills.preview.mockResolvedValue(UNREADABLE_STEPS); }, { by: 'skills', gate: 'warned' }],
+    ['a skill the sidecar refuses', () => {
+      skills.served.mockResolvedValue(true);
+      skills.preview.mockResolvedValue({ ...CLEAR_SKILLS, refusal: { code: 'skill_missing', name: 'feature', chain: [] } });
+    }, { by: 'skills', gate: 'refused' }],
+    ['a check and a skill', () => {
+      host.preflight.mockResolvedValue([WARNING]);
+      skills.served.mockResolvedValue(true);
+      skills.preview.mockResolvedValue(UNREADABLE_STEPS);
+    }, { by: 'checks', checks: [WARNING] }],
+    ["a harness this desktop can't launch", () => { host.supportsHostedClaude.mockReturnValue(false); }, { by: 'gate', hold: 'shell' }],
+    ["a folder that didn't read", () => { previewWorktree.mockResolvedValue({ kind: 'unreachable' }); }, { by: 'gate', hold: 'folder_unread' }],
+    ['a busy holder', () => { previewWorktree.mockResolvedValue(preview(HOLDER, true)); }, { by: 'gate', hold: 'holder_busy' }],
+    ['settings that read as unknown', () => { host.readPermission.mockResolvedValue(UNKNOWN_SETTINGS); }, { by: 'gate', hold: 'settings_unknown' }],
+    ['a read that failed', () => { host.preflight.mockRejectedValue(new Error('no answer')); }, { by: 'read_failed' }],
+  ])("names what held a sign-off's start: %s", async (_case, hold, held) => {
+    hold();
+    request();
+    const { view, answer } = window([opened()]);
+    await vi.waitFor(() => expect(stateOf(opened())).toEqual({ kind: 'held', held }));
+    expect(answer).not.toHaveBeenCalled();
+    expect(keptStartPick(opened())).toEqual(CHOSEN);
+    view.unmount();
+  });
+
+  it.each<[string, Error, HeldBy]>([
+    ['this window sent nothing', new AnswerNotSent('Factory is reconnecting'), { by: 'not_sent' }],
+    ['the request ended with the store', new DOMException('gone', 'AbortError'), { by: 'not_sent' }],
+    ['no request reached the sidecar', new TypeError('Failed to fetch'), { by: 'not_sent' }],
+    ['the sidecar refused the answer', new StartAnswerRefused(409, 'ask_closed'), { by: 'answer_refused' }],
+    ['a repository has no checkout here', new RepositoryNotCloned(['app']), { by: 'repositories', status: 'remote' }],
+  ])('names why a start it sent got no launch: %s', async (_case, cause, held) => {
+    request();
+    await sendAutoAnswer(opened(), senderAnswer(opened())!, deps(vi.fn<AnswerPath>(async () => { throw cause; })));
+    expect(stateOf(opened())).toEqual({ kind: 'held', held });
+    expect(keptStartPick(opened())).toEqual(CHOSEN);
+  });
+
+  it('stays running between the sends of one try', async () => {
+    request();
+    const states: unknown[] = [];
+    const answer = vi.fn<AnswerPath>().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(undefined);
+    await sendAutoAnswer(opened(), senderAnswer(opened())!, { answer, wait: async () => { states.push(stateOf(opened())?.kind); } });
+    expect(states).toEqual(['running']);
+    expect(startRecordOf(opened())).toBeNull();
+  });
+
+  /* The branch route's refusal leaves the ask open, so the ask isn't sent:
+     the record holds the refusal and the person's pick. */
+  const HARNESSES: [string, Pick<FactoryStartPick, 'harness'>][] = [
+    ['Claude Code', {}], ['a Codex tab', { harness: 'codex_tab' }], ['the Codex engine', { harness: 'codex_engine' }], ['Anton', { harness: 'anton' }],
+  ];
+  const AGENTS = [['build', 'feature'], ['debug', 'debug'], ['review', 'pr_fix']] as const;
+  it.each(HARNESSES.flatMap(([name, harness]) => AGENTS.map(([agent, kind]) => [agent, name, harness, kind] as const)))(
+    "keeps %s's branch refusal on %s, with the pick, and tries no more", async (agent, _name, harness, kind) => {
+      vi.useFakeTimers();
+      const row = opened({ ...AUTO, proposal: { ...proposal, flow_agent: agent, work_kind: kind }, permission: { engine_mode: 'workspace', skips_asks: false } });
+      const pick = { model: null, effort: null, ultracode: false, ...harness };
+      request(NO_SIGN_OFF_CHECKS, { next_agent: agent, pick });
+      const { view, answer } = window([row], vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED })));
+      await pass();
+      expect(answer).toHaveBeenCalledOnce();
+      expect(answer.mock.calls[0][3]).toEqual({ workItemId: WORK_ITEM, flowAgent: agent, workKind: kind, name: null });
+      expect(startRecordOf(row)).toMatchObject({ agent, pick, state: { kind: 'refused', refusal: BRANCH_REFUSED } });
+      for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+      view.rerender({ rows: [{ ...row }] });
+      await pass();
+      expect(answer).toHaveBeenCalledOnce();
+      expect(vi.mocked(diagnostic).mock.calls.filter(([, , event]) => event === 'factory_auto_start_refused'))
+        .toEqual([[expect.any(String), 'INFO', 'factory_auto_start_refused', { refusal_code: 'branch_refused' }]]);
+    });
+
+  it("tries Auto's own Start once after a branch refusal, and again for a newer opening", async () => {
+    vi.useFakeTimers();
+    const { view, answer } = window([opened(AUTO)], vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED })));
+    await pass();
+    for (const delay of [...AUTO_LOCAL_RETRY_MS, 10 * 60_000]) await pass(delay);
+    expect(answer).toHaveBeenCalledOnce();
+    expect(stateOf(opened())).toEqual({ kind: 'refused', refusal: BRANCH_REFUSED });
+    const again = opened({ ...AUTO, opened_seq: 13, launch_failure_reason: 'repositories_changed' });
+    view.rerender({ rows: [again] });
+    await pass();
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(answer.mock.calls[1][1]).toMatchObject({ opened_seq: 13, by_auto: true });
+  });
+
+  it("clears a refused start once the ask is answered, as when the sidecar finished a start desktop main gave up on", async () => {
+    request();
+    const { view } = window([opened()], vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED })));
+    await vi.waitFor(() => expect(stateOf(opened())?.kind).toBe('refused'));
+    view.rerender({ rows: [opened({ state: 'answered' })] });
+    expect(startRecordOf(opened())).toBeNull();
+  });
+
+  it('follows no asks while the window reads them again', async () => {
+    request();
+    const answer = vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED }));
+    const view = renderHook(({ rows, live }) => useAutoAnswers(rows, answer, live), { initialProps: { rows: [opened()], live: true } });
+    await vi.waitFor(() => expect(stateOf(opened())?.kind).toBe('refused'));
+    view.rerender({ rows: [opened()], live: true });
+    view.rerender({ rows: [], live: false });
+    expect(stateOf(opened())?.kind).toBe('refused');
+    view.rerender({ rows: [], live: true });
+    expect(startRecordOf(opened())).toBeNull();
+  });
+
+  /* The person took out the repository that refused the branch, so the sidecar
+     closed the ask and opened it again on the proposal's own pick. */
+  it('keeps the pick across a repositories reopen, in Manual and Auto, and Auto starts nothing on the proposal’s', async () => {
+    vi.useFakeTimers();
+    request();
+    const { view, answer } = window([opened(AUTO)], vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED })));
+    await pass();
+    const closed = opened({ ...AUTO, state: 'withdrawn', withdrawal_reason: 'repositories_changed' });
+    view.rerender({ rows: [closed] });
+    await pass();
+    const again = opened({ ...AUTO, opened_seq: 13, launch_failure_reason: 'repositories_changed' });
+    expect(senderAnswer(again)).toBeNull();
+    view.rerender({ rows: [closed, again] });
+    for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
+    expect(startRecordOf(again)).toMatchObject({ opened_seq: 13, pick: CHOSEN, state: { kind: 'held', held: { by: 'reopened' } } });
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  /* The pill names the ask's own pick until the person changes it. */
+  it("lets Auto start the ask it opens again as, when the person left the pill on the ask's own pick", async () => {
+    vi.useFakeTimers();
+    request(NO_SIGN_OFF_CHECKS, { pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' } });
+    const { view, answer } = window([opened(AUTO)], vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED })));
+    await pass();
+    expect(answer).toHaveBeenCalledOnce();
+    expect(startRecordOf(opened())).toMatchObject({ own_pick: false, state: { kind: 'refused', refusal: BRANCH_REFUSED } });
+    const again = opened({ ...AUTO, opened_seq: 13, launch_failure_reason: 'repositories_changed' });
+    view.rerender({ rows: [again] });
+    await pass();
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(answer.mock.calls[1][1]).toMatchObject({ opened_seq: 13, by_auto: true });
+  });
+
+  it("starts no second try, and keeps the pick, when the ask opens again during a sign-off's one try", async () => {
+    vi.useFakeTimers();
+    let finish!: (result: LaunchResult) => void;
+    request();
+    const { view, answer } = window([opened(AUTO)], vi.fn<AnswerPath>(() => new Promise(resolve => { finish = resolve; })));
+    await pass();
+    expect(answer).toHaveBeenCalledOnce();
+    const again = opened({ ...AUTO, opened_seq: 13, launch_failure_reason: 'repositories_changed' });
+    view.rerender({ rows: [again] });
+    for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
+    expect(signOffStartFor(again)).toBeNull();
+    expect(stateOf(again)?.kind).toBe('running');
+    await act(async () => { finish({ ok: false, refusal: { code: 'start_answer_refused', reason: 'ask_changed' } }); });
+    for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
+    expect(answer).toHaveBeenCalledOnce();
+    expect(keptStartPick(again)).toEqual(CHOSEN);
+  });
+
+  it("sends nothing, and spends the click, while another start of the ask runs", async () => {
+    const card = beginStart({ ask_id: 'next', opened_seq: 12, store_epoch: undefined, work_item_id: WORK_ITEM, agent: 'build', pick: CHOSEN, own_pick: true })!;
+    request();
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    await expect(sendAutoAnswer(opened(), senderAnswer(opened())!, deps(answer))).resolves.toBe('not_sent');
+    await expect(sendAutoAnswer(opened(AUTO), { decision: 'start' }, deps(answer))).resolves.toBe('not_sent');
+    expect(answer).not.toHaveBeenCalled();
+    expect(fetchProject).not.toHaveBeenCalled();
+    expect(signOffStartFor(opened())).toBeNull();
+    expect(stateOf(opened())?.kind).toBe('running');
+    card.held({ by: 'not_sent' });
+  });
+
+  /* The warnings the sign-off's card showed are the person's to start past. */
+  describe('past the checks the sign-off showed', () => {
+    const OTHER: LaunchCheck = { code: 'claude_version_unread', level: 'warning', detail: { reason: 'failed' } } as LaunchCheck;
+
+    it('acknowledges a warning it showed, as Start anyway does', async () => {
+      host.preflight.mockResolvedValue([WARNING]);
+      host.projectChecks.mockResolvedValue([OWN_WARNING]);
+      request({ checks: [OWN_WARNING, WARNING], skills: null });
+      const { answer } = window([opened()]);
+      await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][2]).toEqual({ checkContext: CONTEXT, acknowledgedWarnings: [WARNING, OWN_WARNING] });
+    });
+
+    it.each<[string, LaunchCheck[], LaunchCheck[]]>([
+      ['a warning it did not show', [WARNING, OWN_WARNING], [OWN_WARNING]],
+      ['a warning whose detail changed', [OTHER], [OTHER]],
+      ['a refusal, also one it showed', [WARNING, REFUSAL], [REFUSAL]],
+      ['a wait', [WARNING, WAIT], [WAIT]],
+    ])('holds on %s', async (_case, checks, waiting) => {
+      host.preflight.mockResolvedValue(checks);
+      request({ checks: [WARNING, REFUSAL], skills: null });
+      const { view, answer } = window([opened()]);
+      await vi.waitFor(() => expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'checks', checks: waiting } }));
+      expect(answer).not.toHaveBeenCalled();
+      view.unmount();
+    });
+
+    it('acknowledges the skill warnings it showed, and holds on any other', async () => {
+      skills.served.mockResolvedValue(true);
+      skills.preview.mockResolvedValue(UNREADABLE_STEPS);
+      request({ checks: [], skills: UNREADABLE_STEPS });
+      const { answer } = window([opened()]);
+      await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][2]).toMatchObject({ skillWarningRevision: UNREADABLE_STEPS.warning_revision });
+      const other = opened({ ask_id: 'other' });
+      request({ checks: [], skills: CLEAR_SKILLS });
+      await sendAutoAnswer(other, senderAnswer(other)!, deps());
+      expect(stateOf(other)).toEqual({ kind: 'held', held: { by: 'skills', gate: 'warned' } });
+    });
+
+    it('holds on a skill the sidecar refuses, whatever it showed', async () => {
+      const refused: FactorySkillPreview = { ...UNREADABLE_STEPS, refusal: { code: 'skill_missing', name: 'feature', chain: [] } };
+      skills.served.mockResolvedValue(true);
+      skills.preview.mockResolvedValue(refused);
+      request({ checks: [], skills: refused });
+      await sendAutoAnswer(opened(), senderAnswer(opened())!, deps());
+      expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'skills', gate: 'refused' } });
+    });
+
+    it("holds Auto's Start and a Send back's redo on every warning, as before", async () => {
+      host.preflight.mockResolvedValue([WARNING]);
+      const answer = vi.fn<AnswerPath>(async () => undefined);
+      await expect(sendAutoAnswer(opened(AUTO), { decision: 'start' }, deps(answer))).resolves.toBe('unsendable');
+      await expect(sendAutoAnswer(opened(REDO), { decision: 'send_back_start' }, deps(answer))).resolves.toBe('unsendable');
+      expect(answer).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -1227,6 +1601,18 @@ describe('the hand-off from the click through the sender', () => {
     await settle();
     expect(start).not.toHaveBeenCalled();
     request.mockRestore();
+  });
+
+  it("shows the branch refusal of the click's start on Build's Start card, on the pill's pick, with Start on again", async () => {
+    const start = vi.fn<AnswerPath>(async () => ({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed',
+      failures: [{ resource_id: 'r1', repo: 'app', git: 'fatal: unable to access the remote' }] } } }));
+    render(<Window first={planSignOff} after={() => [opened({ decision: 'start' })]} start={start} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+    const refused = await screen.findByText('Cowork couldn’t make the branch in app. Fix what Git says, then click Start to try again.');
+    expect(refused.closest('[role="alert"]')).toHaveTextContent('fatal: unable to access the remote');
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Start/ })).toBeEnabled());
+    expect(start).toHaveBeenCalledOnce();
   });
 
   /* Done-when 4: a check holds the click's start, so Build's Start card

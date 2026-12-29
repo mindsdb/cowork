@@ -1920,7 +1920,6 @@
     "diverged": "Il tuo {branch} ha commit che la PR non ha. Fai push o rimuovili prima.",
     "invalid": "Git non può usare questo come nome di branch. Modificalo per attivare Avvia.",
     "gitFailed": "Cowork non è riuscito a creare il branch in {repo}. Correggi ciò che segnala Git, poi fai di nuovo clic su Avvia.",
-    "gitFailedAnywhere": "Cowork non è riuscito a creare il branch. Correggi ciò che segnala Git, poi fai di nuovo clic su Avvia.",
     "unanswered": "Cowork non è riuscito a creare il branch. Fai di nuovo clic su Avvia.",
     "uncheckable": "Cowork non è riuscito a controllare il nome. Avvia lo controlla di nuovo.",
     "noRepository": {

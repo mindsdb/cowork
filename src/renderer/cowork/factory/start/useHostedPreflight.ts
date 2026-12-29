@@ -53,6 +53,14 @@ export function shownStartChecks(checkContext: LaunchCheckContext | undefined, l
   };
 }
 
+/* The warnings of `fresh` that the person saw in `shown`, as the checks say
+   them: a start past them acknowledges each as desktop main reads it now. A
+   warning whose detail changed is another one. */
+export function seenWarnings(shown: readonly LaunchCheck[], fresh: readonly LaunchCheck[]): readonly LaunchCheck[] {
+  const seen = new Set(shown.map(check => JSON.stringify(check)));
+  return fresh.filter(check => check.level === 'warning' && seen.has(JSON.stringify(check)));
+}
+
 /* One read that cards share, and the answer it keeps. */
 interface Read {
   readonly ask: () => Promise<readonly LaunchCheck[]>;

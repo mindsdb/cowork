@@ -1920,7 +1920,6 @@
     "diverged": "你的 {branch} 有 PR 中没有的提交。请先推送或删除这些提交。",
     "invalid": "Git 无法使用此分支名称。修改后即可开始。",
     "gitFailed": "Cowork 无法在 {repo} 中创建分支。请按 Git 的提示修复，然后再次点击开始。",
-    "gitFailedAnywhere": "Cowork 无法创建分支。请按 Git 的提示修复，然后再次点击开始。",
     "unanswered": "Cowork 无法创建分支。请再次点击开始。",
     "uncheckable": "Cowork 无法检查名称。点击开始时会再次检查。",
     "noRepository": {

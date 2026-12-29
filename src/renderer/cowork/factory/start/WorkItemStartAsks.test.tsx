@@ -22,6 +22,7 @@ import type { FactoryAsk } from '../asks/types';
 import { PanelLookProvider } from '../workspace/panelVisible';
 import { forgetSettingsCauses } from './PermissionLine';
 import type { AnswerAsk } from './ProposalStart';
+import { forgetStartRecords } from './startRecord';
 import { WorkItemStartAsks } from './WorkItemStartAsks';
 import { askRow, checksTab, closeDetails, openDetails } from '../asks/askRowsTesting';
 
@@ -50,6 +51,7 @@ vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firs
 const shown = { checkContext: { projectId: 'p1', flowAgent: expect.any(String) } };
 beforeEach(() => {
   forgetSettingsCauses();
+  forgetStartRecords();
   vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
   vi.mocked(readFirstStart).mockReset().mockResolvedValue(null);
   host.heldSetup.mockReset().mockResolvedValue(null);
@@ -1443,6 +1445,8 @@ function goRecord(flow_agent: 'answer' | 'build', fields: Pick<FactoryLaunchOpen
 const setupFailed = { code: 'setup_failed', output: 'Fix the checkout.', timedOut: false } as const;
 
 async function showCell(cell: MatrixCell): Promise<CardView> {
+  /* Every cell draws the same ask, and one cell's start never ends. */
+  forgetStartRecords();
   vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
   host.heldSetup.mockReset().mockResolvedValue(cell.state === 'held' || cell.state === 'claimed_held' ? setupFailed : null);
   host.readPermission.mockReset().mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());

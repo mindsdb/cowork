@@ -62,7 +62,7 @@ import { isOneOf } from '../../../../shared/factory-contract';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { workWordKey } from '../inbox/stageState';
 import { useWorkItemActions } from '../keys/workItemActions';
-import { chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
+import { chooseNextPick, dropSignOffStart, NO_SIGN_OFF_CHECKS, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
 import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
 import { folderStoppedRedo, SentBackCards } from './SentBackCards';
 import { dropStopHereFailure, recordStopHereFailure, type StopHereFailureCause } from './stopHereFailures';
@@ -929,7 +929,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     if (!sendable()) return;
     const { work_item_id: workItemId, session_id: sessionId } = ask;
     const start: SignOffStartRequest | null = nextAgent !== null && workItemId !== null && sessionId !== null
-      ? { ask_id: ask.ask_id, project_id: ask.project_id, work_item_id: workItemId, session_id: sessionId, next_agent: nextAgent, pick: shownNextPick }
+      ? { ask_id: ask.ask_id, project_id: ask.project_id, work_item_id: workItemId, session_id: sessionId, next_agent: nextAgent, pick: shownNextPick, shown: NO_SIGN_OFF_CHECKS }
       : null;
     if (start) requestSignOffStart(start);
     if (!await send(body, 'sign_off') && start) dropSignOffStart(start.ask_id);

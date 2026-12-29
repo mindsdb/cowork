@@ -1,19 +1,19 @@
-import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { makesBranch, type BranchRefusal, type BranchTarget } from '../../../../shared/factory-branch';
 import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel, StartHarness, WorkItemMode, WorkKind } from '../../../../shared/factory-contract';
 import { startLineForHarness, type StartLineHeads } from '../../../../shared/factory-start-line';
 import {
-  isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
+  isHeldRefusal, type CodexCheckout, type HeldBranch, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
 } from '../../../../shared/factory-launch';
 import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
-import { useHeldNextPick } from '../asks/signOffStarts';
+import { useSignOffStartPick } from '../asks/signOffStarts';
 import { AskAnswerRefused, type AnswerOptions } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
-import { launchHarness, menuPick, proposalPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
+import { isOwnPick, launchHarness, menuPick, proposalPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
 import { launchSavedStart } from './savedStartLaunch';
 import { StartRequestError } from './startRequest';
 import { startWorktreeTarget, writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
@@ -28,6 +28,7 @@ import {
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { startHold } from './startGate';
+import { beginStart, readInTime, restoreRefusedStart, useKeptStartPick, useStartRecord, type StartOf, type StartRun } from './startRecord';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
@@ -116,11 +117,24 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /* The harness the proposal's line is for, which the card opens on. */
   const opened = proposalPick(proposal);
   const proposedHarness: StartHarness = opened.harness ?? 'claude_code';
-  /* A hand-off whose sign-off's click asked to start it on the picks pill's
-     pick, and whose start a check held (holdNextPick), opens on that pick,
-     so its checks and its Start read the pick the person chose. */
-  const heldPick = useHeldNextPick(later ? ask : undefined);
-  const picked: FactoryStartPick = edited ?? heldPick ?? opened;
+  /* The opening whose go this card's Start is: a saved go's, the hand-off's a
+     coordinator's proposal starts, or the ask's own. */
+  const openingId = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
+  const openingSeq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
+  const handoffOpening = handoffGo && openingId && openingSeq ? { ask_id: openingId, opened_seq: openingSeq, storeEpoch: ask?.storeEpoch } : null;
+  /* What became of the hand-off's last start, whichever copy of its card, or
+     the window's sender, began it (startRecord.ts). */
+  const startRecord = useStartRecord(handoffOpening);
+  const running = startRecord?.state.kind === 'running' ? startRecord : null;
+  /* A hand-off opens on the pick the person chose for its start, on a card or
+     in the sign-off's picks pill, from its first render and after that start
+     ended without the agent, and shows that pick while the start runs, so its
+     checks and its Start read it. A start on the pick the ask proposes, such as
+     Auto's, leaves the picks the person set on this card since. */
+  const handoffAsk = later && ask ? ask : null;
+  const requestedPick = useSignOffStartPick(handoffAsk);
+  const keptPick = useKeptStartPick(handoffAsk) ?? requestedPick;
+  const picked: FactoryStartPick = (handoffAsk && running?.own_pick ? running.pick : edited ?? keptPick) ?? opened;
   const pickedHarness = picked.harness ?? 'claude_code';
   /* The line as the go records it on the picked harness: one that still
      opens with the words for the proposal's harness gets the picked
@@ -171,7 +185,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      branch: Fix my PR's Review takes the PR's. */
   const workKind = approved?.work_kind ?? proposal.work_kind ?? null;
   const takesBranch = makesBranch(proposal.flow_agent, workKind);
-  const branch = useBranchLine(approved?.work_item_id ?? ask?.work_item_id, proposal.flow_agent, workKind, shown && startable);
+  const branch = useBranchLine(approved?.work_item_id ?? ask?.work_item_id, proposal.flow_agent, workKind, shown && startable, running !== null);
   /* A hand-off's skill lines: one for each of the agent's skills, the work
      item's kind's and then its own, that isn't the built-in in the ask's
      Project. None on a harness the skills don't reach, such as a Codex tab,
@@ -192,8 +206,6 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const { view: permission, settingsFixed } = usePermissionView(shown ? permissionFor : null,
     target ? target.agent_folder : ask?.agent_folder, settingsRefusal);
   /* A writer's opening is the go's: a routed Start's go is the hand-off's. */
-  const openingId = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
-  const openingSeq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
   const openingItem = approved?.work_item_id ?? ask?.work_item_id;
   const openingPart = routed ? target?.part_label : proposal.part_label;
   const opening = shown && startable && openingId && openingSeq && openingItem && writesCode(proposal.flow_agent)
@@ -226,10 +238,46 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }, () => undefined);
     return () => { live = false; };
   }, [startable, askId, answered, handoffGo, takesBranch]);
+  /* The open hand-off's branch refusal, which every copy of its card shows on
+     its branch line, one that mounts after the start ended included. A saved
+     go's card shows its own launch's: its ask closed, which ends the record. */
+  const recordedRefusal = !approved && startRecord?.state.kind === 'refused' && startRecord.state.refusal.code === 'branch_refused'
+    ? startRecord.state.refusal.refusal : null;
+  const showRecordedRefusal = useEffectEvent((refusal: BranchRefusal | null) => {
+    if (refusal) branch.refused(refusal);
+    else branch.clearRefusal();
+  });
+  useEffect(() => { showRecordedRefusal(recordedRefusal); }, [recordedRefusal]);
+  /* A reload of the window empties the record while desktop main still holds
+     the branch refusal. An open hand-off's card takes it back, for the opening
+     it refused alone: a newer opening is a new start. */
+  const recordedStart = ({ storeEpoch, ...of }: NonNullable<typeof handoffOpening>, onPick: FactoryStartPick, ownPick: boolean): StartOf => ({
+    ...of, store_epoch: storeEpoch, work_item_id: approved?.work_item_id ?? ask?.work_item_id ?? null, agent: proposal.flow_agent, pick: menuPick(onPick),
+    own_pick: ownPick });
+  const restoreRefusal = useEffectEvent((refusal: HeldBranch) => {
+    if (handoffOpening && refusal.openedSeq === handoffOpening.opened_seq) {
+      restoreRefusedStart(recordedStart(handoffOpening, opened, false), { code: 'branch_refused', refusal: refusal.refusal });
+    }
+  });
+  const lostRefusalOf = startable && takesBranch && !approved && !answered ? handoffOpening?.ask_id ?? null : null;
+  useEffect(() => {
+    if (!lostRefusalOf) return;
+    let live = true;
+    factoryLaunch.heldSetup(lostRefusalOf).then((refusal) => {
+      if (live && refusal?.code === 'branch_refused') restoreRefusal(refusal);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [lostRefusalOf]);
+  /* The run of this card's Start, which names the answer it sends. */
+  const run = useRef<StartRun | null>(null);
+  const beginHandoff = handoffOpening ? (finalPick: FactoryStartPick) => {
+    run.current = beginStart(recordedStart(handoffOpening, finalPick, routed || isOwnPick(finalPick, proposal)));
+    return run.current;
+  } : undefined;
   async function start(finalPick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) {
-    const id = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
-    const seq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
+    const id = openingId;
+    const seq = openingSeq;
     if (!startable || !id || !seq) throw new StartRequestError(t('startBox.answerFailed'));
     setLaunching(true);
     branch.clearRefusal();
@@ -248,7 +296,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
            to re-read. */
         const workItemId = approved?.work_item_id ?? ask?.work_item_id;
         if (handoffGo || (recovery && (approved || !takesBranch))) {
-          const actual = workItemId && (handoffGo ? await readLaunchOpening(workItemId, signal, id) : await readFirstStart(workItemId, signal));
+          const actual = workItemId && await readInTime<LaunchOpening | null>(handoffGo ? readLaunchOpening(workItemId, signal, id)
+            : readFirstStart(workItemId, signal));
           if (!actual || actual.ask_id !== id || actual.opened_seq !== seq || actual.state === 'open' || !samePick(actual.pick, finalPick)
             || (handoffGo && (!('start_line' in actual) || actual.start_line !== line))) {
             throw new StartRequestError(t('startBox.proposalChanged'));
@@ -256,6 +305,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
+        run.current?.asks();
         result = await launchSavedStart(workItemId, proposal.flow_agent, () => factoryLaunch.launch(id, action, {
           expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }),
@@ -266,6 +316,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         const body: LaunchAnswer = { decision: 'start', opened_seq: seq, pick: finalPick, memory_level, ...(handoffGo && { start_line: line }),
           ...(routed && { coordinator_proposal: { ask_id: ask.ask_id, opened_seq: ask.opened_seq! } }) };
         setSentRoute(target);
+        run.current?.asks(body);
         try {
           /* The trailing arguments go only when set. */
           result = await (codexCheckouts ? onAnswer(id, body, shownChecks, branch.target, worktree, codexCheckouts)
@@ -288,7 +339,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
          Anton's refusal. */
       keepSpawnChecks(id, result);
       onOutcome?.(result);
-      if (!result.ok && result.refusal.code === 'branch_refused') branch.refused(result.refusal.refusal);
+      /* An open hand-off's comes from its start record, as on every copy. */
+      if (!(handoffGo && !approved) && !result.ok && result.refusal.code === 'branch_refused') branch.refused(result.refusal.refusal);
       if (!result.ok && result.refusal.code === 'worktree_busy') preview.refresh();
       if (!signal.aborted) {
         if (!result.ok && result.refusal.code === 'launch_failed' && result.refusal.reason === 'config_unreadable') {
@@ -310,6 +362,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
          refusal of a proposal that changed reads the same. */
       if (!later && ask?.proposal?.proposed_by_session_id && !result.ok
         && ((result.refusal.code === 'go_refused' && result.refusal.go === 'go_changed') || result.refusal.code === 'start_answer_refused')) {
+        run.current?.ended(result);
         throw new StartRequestError(t('asks.states.workItemChanged'));
       }
       return result;
@@ -351,9 +404,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       claudeOnly={!later && Boolean(offered?.proposed_by_session_id)}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}
-      startOff={startOff || branch.startOff || claimed || gated}
+      startOff={startOff || branch.startOff || claimed || gated || running !== null}
       settingsFixed={settingsFixed}
-      pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} approvedPick={held || Boolean(approved)} onStart={start}
+      pick={pick} onPick={choosePick} freezePick={held || Boolean(approved) || running !== null} approvedPick={held || Boolean(approved)}
+      onBegin={beginHandoff} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, deferWaits: waits, suggested } : undefined}
       underStart={underStart} details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
@@ -363,7 +417,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         {durable?.opening && <p className="text-sm text-ink-3">{t('startBox.prefillSource.' + durable.opening.prefill_source)}</p>}
         {/* A hand-off's card heads its checks itself (HostedStartComposer). */}
         {!later && permission && !details && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
-        {branch.active && <BranchLine line={branch} agent={agent} projectId={projectId} launching={launching} />}
+        {branch.active && <BranchLine line={branch} agent={agent} projectId={projectId} launching={launching || running !== null} />}
         {shown && antonGap && <AntonWriteApprovalLine gap={antonGap} />}
         {permission && <PermissionLine view={permission} flowAgent={proposal.flow_agent} agent={agent} workItemMode={workItemMode}
           model={pick.model} />}

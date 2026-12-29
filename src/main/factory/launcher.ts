@@ -1290,9 +1290,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     resume(action: SetupAction, skillWarningRevision?: string): Promise<LaunchResult>;
     cancel(): Promise<void>;
   }>();
-  /* The last branch refusal of each ask's start, so a card that remounts
-     after the answer still shows it and offers Start. The next launch of the
-     ask replaces it. */
+  /* The last branch refusal of each ask's start, with the opening it
+     refused, so a card that remounts after the answer, or after the window
+     reloads, still shows it and offers Start. The next launch of the ask
+     replaces it. */
   const heldBranches = new Map<string, HeldBranch>();
   const registrations = new Map<string, Registration>();
   const writes = new Map<string, PendingWrite>();
@@ -3104,7 +3105,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          as the window refuses it first. */
       if (made.refusal.error === CODEX_START_LINE_SHELL) return { ok: false, refusal: { code: 'launch_failed', reason: 'start_line_refused' } };
       const refusal: HeldBranch = { code: 'branch_refused', refusal: made.refusal };
-      heldBranches.set(key, refusal);
+      const openedSeq = expected ?? (typeof options.branchApproval === 'object' ? options.branchApproval.opened_seq : undefined);
+      heldBranches.set(key, { ...refusal, ...(openedSeq !== undefined && { openedSeq }) });
       return { ok: false, refusal };
     }
     const uiLocale = normalizeLocale(options.uiLocale);

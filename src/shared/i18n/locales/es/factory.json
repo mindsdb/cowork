@@ -1920,7 +1920,6 @@
     "diverged": "Tu {branch} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero.",
     "invalid": "Git no puede usar esto como nombre de rama. Cámbialo para activar Iniciar.",
     "gitFailed": "Cowork no pudo crear la rama en {repo}. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",
-    "gitFailedAnywhere": "Cowork no pudo crear la rama. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",
     "unanswered": "Cowork no pudo crear la rama. Vuelve a hacer clic en Iniciar.",
     "uncheckable": "Cowork no pudo comprobar el nombre. Iniciar lo comprueba de nuevo.",
     "noRepository": {

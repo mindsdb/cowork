@@ -19,7 +19,7 @@ import {
   type GoCheckPick, type HostedTraySendAnswer, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
   type TrayReopenRequest, type WorktreeResource,
 } from '../../shared/factory-contract';
-import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type ResumeResult } from '../../shared/factory-launch';
+import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type LaunchOptions, type ResumeResult } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
 import { CLAUDE_AI_CONNECTOR_RULES, buildAskRules, readGate, writeAskRules } from './ask-rules';
@@ -3586,6 +3586,19 @@ describe('the work item\u2019s branch before the go check', () => {
     expect(await launcher.heldSetup('ask_1')).toBeNull();
   });
 
+  /* The window reads the opening to tell a refusal of the ask it shows from
+     one of an earlier opening. */
+  it.each<[string, LaunchOptions]>([
+    ['the opening the launch expects', { expectedOpenedSeq: 12 }],
+    ['the opening the click answers', { branchApproval: { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null } }],
+  ])('stamps the branch refusal it keeps with %s', async (_case, options) => {
+    const refusal = { error: 'no_repository_selected' as const };
+    const h = harness({ made: () => ({ ok: false, refusal }), overrides: LAUNCHES });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.launch('ask_1', undefined, { branch: BUILD, ...options })).toEqual({ ok: false, refusal: { code: 'branch_refused', refusal } });
+    expect(await launcher.heldSetup('ask_1')).toEqual({ code: 'branch_refused', refusal, openedSeq: 12 });
+  });
+
   /* The branch route refused the Start's answer, so it recorded no go: the
      launch says why, and Auto's sender keeps nothing for it. */
   it.each(['ask_changed', 'auto_declined'] as const)("answers a start whose answer the branch route refused with %s as that refusal, and uses no go", async (error) => {
@@ -3598,7 +3611,7 @@ describe('the work item\u2019s branch before the go check', () => {
 
   it('shows Git\u2019s words for an unreachable remote, and a plain Start tries again', async () => {
     const failed: BranchCreateAnswer = {
-      ok: false, refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access: Could not resolve host: github.com' },
+      ok: false, refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access: Could not resolve host: github.com' }] },
     };
     const made = vi.fn((target: BranchTarget): BranchCreateAnswer => ({ ok: true, result: { branch: target.name, repositories: [] } }))
       .mockReturnValueOnce(failed);

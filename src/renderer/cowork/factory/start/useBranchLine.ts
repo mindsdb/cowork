@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   branchRefusalHoldsStart,
   makesBranch,
@@ -64,9 +64,15 @@ export interface BranchLine {
  * since Start checks again; so does a check that got no answer. With
  * `checking` false, as on a card that shows nothing, the line checks nothing:
  * no Git, and no GitHub call for the prefix.
+ *
+ * With `starting`, a start of the ask runs, and the branch route checks each
+ * remote itself. A line that holds no answer yet, as on a card that opens then,
+ * makes its one check, so it shows the name the branch gets. Any other check
+ * waits for the start to end, and a check made while it ran goes again then,
+ * as the start may have changed what it read.
  */
 export function useBranchLine(workItemId: string | null | undefined, flowAgent: FlowAgent, workKind: WorkKind | null | undefined,
-  checking = true): BranchLine {
+  checking = true, starting = false): BranchLine {
   const kind = workKind ?? null;
   const active = Boolean(workItemId) && makesBranch(flowAgent, kind);
   const [typed, setTyped] = useState<string | null>(null);
@@ -80,6 +86,8 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
   const running = useRef<object | null>(null);
   /* An edit rested while a check ran: check again once it answers. */
   const queued = useRef(false);
+  /* A check came due while a start ran: check again once the start ends. */
+  const dueAfterStart = useRef(false);
   const requested = typed === null ? null : typed.trim();
   const inboxSnapshot = useInboxSnapshot();
   const title = inboxSnapshot?.work_items.find(item => item.id === workItemId)?.title ?? null;
@@ -104,6 +112,18 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
     };
   }, []);
 
+  /* Whether the running start holds a check back, which then goes once the
+     start ends. */
+  const heldByStart = useEffectEvent(() => {
+    if (starting) dueAfterStart.current = true;
+    return starting && checked?.key === key;
+  });
+  useEffect(() => {
+    if (starting || !dueAfterStart.current) return;
+    dueAfterStart.current = false;
+    setRefresh(value => value + 1);
+  }, [starting]);
+
   useEffect(() => {
     if (!checking || !active || !workItemId || empty) return;
     let live = true;
@@ -113,6 +133,7 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
         queued.current = true;
         return;
       }
+      if (heldByStart()) return;
       const run = {};
       running.current = run;
       const stamp = ++order.current;

@@ -149,8 +149,10 @@ export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string
 
 /* The branch route made no branch, so the go stays unused and the ask shows
    why. Start stays off while the refusal holds it (branchRefusalHoldsStart);
-   otherwise Start tries again. */
-export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal };
+   otherwise Start tries again. `openedSeq` is the opening whose Start it
+   refused, which desktop main names where it keeps the refusal
+   (heldSetup). */
+export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal; readonly openedSeq?: number };
 
 /* The branch route refused the Start's answer, so the sidecar made no branch
    and recorded no go: `ask_changed`, the ask no longer proposes this agent
@@ -214,6 +216,15 @@ export type LaunchRefusal =
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
+
+/* Each LaunchRefusal's code, which a diagnostic may name (refusal_code in
+   diagnostics.ts). The record's type holds every code. */
+export const LAUNCH_REFUSAL_CODES = Object.keys({
+  setup_failed: true, start_answer_refused: true, mindshub_unavailable: true, branch_refused: true, anton_too_old: true,
+  anton_port_name_not_supported: true, row_pending: true, not_main_frame: true, launch_running: true, checks: true, go_refused: true,
+  go_unanswered: true, anton_start_unconfirmed: true, sidecar_outdated: true, launch_failed: true, spawn_checks: true,
+  extra_folder_unavailable: true, library_folder_overlaps_config: true, skill_unavailable: true, worktree_busy: true,
+} satisfies Record<LaunchRefusal['code'], true>);
 
 /* A refusal of an Anton go for the sidecar's Anton or the Project, which the
    same go meets again (ANTON_REOPEN_REASONS): the sidecar reopens the go's

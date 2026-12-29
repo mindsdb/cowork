@@ -123,6 +123,20 @@ describe("safe diagnostic events", () => {
       expect(dropped).not.toHaveProperty(field);
     expect(JSON.stringify(dropped)).not.toContain("private-");
   });
+  it("keeps a refused launch's code, and drops any other text there", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    diagnostic("test", "WARNING", "factory_auto_start_refused", {
+      refusal_code: "branch_refused",
+    });
+    diagnostic("test", "WARNING", "factory_auto_start_refused", {
+      refusal_code: "fatal: private-remote",
+    });
+    const [kept, dropped] = output.mock.calls.map((call) =>
+      JSON.parse(String(call[0])),
+    );
+    expect(kept).toMatchObject({ refusal_code: "branch_refused" });
+    expect(dropped).not.toHaveProperty("refusal_code");
+  });
   it("keeps a coordinator bring's trigger, project id and step, and drops anything else in those fields", () => {
     const output = vi.spyOn(console, "warn").mockImplementation(() => {});
     const project = "3b2f6a9e-1c44-4d5e-9e8a-000000000002";

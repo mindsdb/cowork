@@ -39,7 +39,8 @@ function RepositoryNote({ repository, name }: { repository: BranchRepository; na
  * whose first start makes the work item's branch: a checked line that says
  * the agent gets its own branch, the field with the name the branch gets,
  * which the user can edit until Start and not while it runs, and what the
- * last check or Start found. A Project with no repository shows its own notice instead.
+ * last check or Start found. A Project with no repository, and a work item
+ * that names none of its Project's, show their own notice instead.
  */
 export function BranchLine({ line, agent, projectId, launching, readOnly = false }: {
   line: BranchLineState;
@@ -53,10 +54,13 @@ export function BranchLine({ line, agent, projectId, launching, readOnly = false
   const { t } = useTranslation('factory');
   const { check, refusal } = line;
   const missing = check?.ok && check.check.refusal ? check.check.refusal : refusal && isNoRepositoryReason(refusal.error) ? refusal.error : null;
+  /* The Project has repositories, and the work item names none of them. */
+  if (missing === 'no_repository_selected') return <p className="factory-launch-checks__check" data-level="refusal" role="alert">{t('worktree.refused.noRepository')}</p>;
   if (missing) return <NoRepositoryNotice agent={agent} projectId={projectId} reason={missing} />;
   /* Only a blocked refusal (BranchBlockedError) names its repositories. */
   const repositories = refusal && 'repositories' in refusal ? refusal.repositories : check?.ok ? check.check.repositories : [];
   const notes = repositories.filter(repository => NOTED_STATES.has(repository.state));
+  const failure = refusal?.error === 'git_failed' ? refusal.failures[0] : null;
   const invalid = line.empty || refusal?.error === 'invalid_branch_name' || (check?.ok === false && check.error === 'invalid_branch_name');
   const name = line.name.trim();
   const taken = notes.filter(repository => repository.state === 'taken').map(repository => t('branch.taken', { repo: repository.repo, name }));
@@ -73,9 +77,9 @@ export function BranchLine({ line, agent, projectId, launching, readOnly = false
     {check?.ok && check.check.own && <p className="factory-launch-checks__check" role="status">{t('branch.own', { agent })}</p>}
     {check?.ok === false && check.error === 'unavailable' && <p className="factory-launch-checks__check" role="status">{t('branch.uncheckable')}</p>}
     {notes.map(repository => <RepositoryNote key={repository.resource_id} repository={repository} name={name} />)}
-    {refusal?.error === 'git_failed' && <div className="factory-launch-checks__check" data-level="refusal" role="alert">
-      <p className="m-0">{refusal.repo ? t('branch.gitFailed', { repo: refusal.repo }) : t('branch.gitFailedAnywhere')}</p>
-      <GitWords git={refusal.git} />
+    {failure && <div className="factory-launch-checks__check" data-level="refusal" role="alert">
+      <p className="m-0">{t('branch.gitFailed', { repo: failure.repo })}</p>
+      <GitWords git={failure.git} />
     </div>}
     {refusal?.error === 'unavailable' && <p className="factory-launch-checks__check" data-level="refusal" role="alert">{t('branch.unanswered')}</p>}
   </div>;
