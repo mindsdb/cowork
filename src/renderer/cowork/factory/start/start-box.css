@@ -19,6 +19,12 @@
   line-height: 1.45;
 }
 
+/* Rounding each letter to whole pixels on Linux pushes General and More
+   onto a second line at 680px. Keep Inter's fractional widths. */
+.factory-start__kind-choice {
+  text-rendering: geometricPrecision;
+}
+
 /* More is an available choice even when Select shows its placeholder. */
 .factory-start__kinds .factory-start__kind-choice > span {
   color: inherit;

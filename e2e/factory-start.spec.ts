@@ -115,6 +115,7 @@ async function expectKindLayout(page: Page, frame: Locator, width: number, selec
   const more = selected === 'Dependency update' ? selected : 'More';
   await expect(chips).toHaveText(['Plan decides', 'Feature', 'Small fix', 'Debug', 'PR review', 'Security', 'General', more]);
   await expect(group.locator('[aria-pressed="true"], [aria-current="true"]')).toHaveText(selected);
+  await page.evaluate(() => document.fonts.ready);
   const trigger = group.getByRole('combobox');
   await expect(trigger).toHaveAccessibleName(more);
   if (more === 'More') {
