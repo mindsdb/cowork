@@ -62,8 +62,12 @@ export function mermaidPalette(theme) {
   };
 }
 
+// Where a source holds settings: its front matter and its `%%{init: …}%%` lines.
+const SETTINGS = /^\s*---[\s\S]*?\n\s*---|%%\{[\s\S]*?\}%%/g;
+
 /** Whether a source chooses its own Mermaid theme, from which Mermaid derives its palettes. */
-export const setsOwnTheme = (source) => /\btheme(?:Variables)?["']?\s*:/.test(source);
+export const setsOwnTheme = (source) => (
+  (source.match(SETTINGS) ?? []).some((settings) => /\btheme(?:Variables)?["']?\s*:/.test(settings)));
 
 const OWN_CLASSES = /(?:^|;)[ \t]*classdef[ \t]+([\w-]+(?:[ \t]*,[ \t]*[\w-]+)*)/gim;
 

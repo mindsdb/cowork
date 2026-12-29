@@ -82,6 +82,10 @@ describe('drawMermaid', () => {
     ['pie\n "A" : 1', true],
     ['---\nconfig:\n  theme: forest\n---\npie\n "A" : 1', false],
     ['%%{init: {"themeVariables": {"primaryColor": "#f00"}}}%%\npie\n "A" : 1', false],
+    ['%%{init: {"theme": "dark"}}%%\r\npie\r\n "A" : 1', false],
+    ['pie\n "Dark theme" : 1', true],
+    ['timeline\n 2024 : New theme : Out', true],
+    ['---\ntitle: Year\n---\njourney\n Pick a theme: 5: Me', true],
   ])('gives chat our palettes unless the source has its own theme: %j', async (source, ours) => {
     await drawMermaid(source, { theme });
     await drawMermaid(source, { theme, forDoc: true });
