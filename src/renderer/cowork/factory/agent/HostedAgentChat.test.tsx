@@ -889,7 +889,7 @@ describe("a hosted agent's Chat in runs by step", () => {
     expect(headers().every(header => header.parentElement?.classList.contains('factory-chat__group'))).toBe(true);
     const sticky = rule('.factory-chat__step-head');
     expect(sticky).toMatch(/position: sticky;\s+top: 0;\s+z-index: 1;/);
-    expect(sticky).toMatch(/background: var\(--factory-chat-step-head-surface, var\(--bg\)\);/);
+    expect(sticky).toMatch(/background: var\(--page-bg, var\(--bg\)\);/);
   });
 
   it('shows no Prompts rail where its page says the step headers do its job', () => {

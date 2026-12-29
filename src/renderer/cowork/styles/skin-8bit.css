@@ -39,6 +39,7 @@ body[data-skin="8bit"].gf-theme-light { background: var(--bg); }
    every transparent surface above it — main app AND welcome/loading — shares
    the identical color and CRT effect (the scanline + vignette is in ::after). */
 body[data-skin="8bit"].gf-theme-dark {
+  --page-bg: var(--bg);
   background-color: #0a0a13;
   background-image: radial-gradient(120% 90% at 50% 10%, rgba(61, 79, 134, 0.10), transparent 60%);
 }

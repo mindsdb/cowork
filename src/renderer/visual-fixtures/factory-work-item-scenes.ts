@@ -38,7 +38,7 @@ import type { FindingsSyncState } from '../../shared/factory-contract';
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. No board draws wi-long-steps, whose steps run past the
    row. */
-const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back',
+const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-no-terminal-handoff', 'wi-no-terminal-handoff-long', 'wi-no-terminal-next-long', 'wi-anton', 'wi-anton-build', 'wi-sent-back',
   'wi-signed-off', 'wi-review-sign-off'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
@@ -76,6 +76,8 @@ export interface Scene {
   chatEvents: SessionEvent[];
   /* An engine agent's Code task and its events, as the coding routes serve them. */
   coding: SceneCoding | null;
+  /* An Anton agent's conversation, as the conversation routes serve it. */
+  conversation?: SceneConversation;
   /* The work item's closed asks, newest first, as the answers route serves
      them; none where the scene leaves it out. */
   answers?: FactoryAsk[];
@@ -93,6 +95,11 @@ export interface SceneTerminal {
 export interface SceneCoding {
   session: CodingSession;
   events: CodingEvent[];
+}
+
+export interface SceneConversation {
+  id: string;
+  messages: { id: string; role: 'user' | 'assistant'; content: string }[];
 }
 
 /* What a scene without a hosted agent or an engine agent serves. */
@@ -1116,6 +1123,37 @@ const REVIEW_CODING: SceneCoding = {
   ],
 };
 
+/* Plan on Codex through MindsHub at its sign-off: its turn is over, and its
+   last reply says what the hand-off holds. */
+const PLAN_CODING: SceneCoding = {
+  session: { ...REVIEW_CODING.session, id: flakyPlan.session_id, title: 'Plan', permission_mode: 'read_only', status: 'completed', active_turn_id: null,
+    engine_session_id: 'codex-thread-plan', event_count: 6, created_at: tue(9, 46), updated_at: tue(11, 0) } as CodingSession,
+  events: [
+    reviewEvent(1, 46, 'user_message', 'You', 'Plan the fix for the flaky login test.'),
+    reviewEvent(2, 47, 'command', 'Read src/auth/cookie.ts and tests/auth/login.spec.ts', 'cat src/auth/cookie.ts tests/auth/login.spec.ts',
+      { data: { command: 'cat src/auth/cookie.ts tests/auth/login.spec.ts' } }),
+    reviewEvent(3, 49, 'command', 'Ran pnpm test login --repeat 20', 'pnpm test login --repeat 20',
+      { data: { command: 'pnpm test login --repeat 20', exit_code: 1 } }),
+    reviewEvent(4, 50, 'agent_message', 'Agent', 'I ran the login test 20 times: 17 passed and 3 failed, each after an empty `Set-Cookie` header.'),
+    reviewEvent(5, 58, 'command', 'Read src/auth/session.ts', 'cat src/auth/session.ts', { data: { command: 'cat src/auth/session.ts' } }),
+    reviewEvent(6, 59, 'agent_message', 'Agent', 'The cookie parser throws on an empty header, and the test is right. The plan is ready for your sign-off.'),
+  ],
+};
+
+/* An Anton Plan's conversation, longer than its Chat is tall. */
+const PLAN_CONVERSATION: SceneConversation = {
+  id: flakyPlan.session_id,
+  messages: [
+    { id: 'plan-ask', role: 'user', content: 'Plan the fix for the flaky login test.' },
+    { id: 'plan-reply', role: 'assistant', content: [
+      ...Array.from({ length: 30 }, (_, run) => `- Run ${run + 1} of the login test read the session cookie.`),
+      '', 'The plan is ready for your sign-off.'].join('\n') },
+  ],
+};
+
+/* A hand-off summary of 200 lines. */
+const LONG_SUMMARY = Array.from({ length: 200 }, (_, line) => `- Line ${line + 1} of the plan`).join('\n');
+
 /* What the long Plan skill does between its Design stop and Sign-off, with a second stop among the work. */
 const STEPS_AFTER_DESIGN: NonNullable<InboxAgent['stage_steps']> = [
   { id: 'risks', label: 'List the risks', kind: 'work' }, { id: 'api', label: 'Draft the API', kind: 'work' },
@@ -1196,6 +1234,7 @@ function flakyScene(name: FlakySceneName): Scene {
   let asks: FactoryAsk[] = [];
   let terminal: SceneTerminal | null = flakyTerminal('working');
   let coding: SceneCoding | null = null;
+  let conversation: SceneConversation | undefined;
   let answers: FactoryAsk[] | undefined;
   switch (name) {
     /* Plan at the Design stop its skill declares. The long one declares ten
@@ -1227,8 +1266,16 @@ function flakyScene(name: FlakySceneName): Scene {
     /* Plan at its sign-off, before Build starts, as WI-A5-HandOff draws it:
        the sign-off leads to Build, its Revise runs Plan again, and Plan
        suggested Build's effort, which the picks panel tags. */
-    case 'wi-handoff': {
-      const planWaits = { ...flakyPlan, group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const,
+    case 'wi-handoff':
+    case 'wi-no-terminal-handoff':
+    case 'wi-no-terminal-handoff-long':
+    case 'wi-no-terminal-next-long':
+    case 'wi-anton':
+    case 'wi-anton-build': {
+      const anton = name === 'wi-anton' || name === 'wi-anton-build';
+      const engine = !anton && name !== 'wi-handoff';
+      const planWaits = { ...flakyPlan, ...(engine && { harness: 'codex_engine' as const, pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
+        ...(anton && { harness: 'anton' as const, pick: { model: 'claude-opus-5-5', effort: 'high' } }), group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const,
         state_since: tue(11, 0), last_signal_at: tue(11, 0) };
       item = { ...flaky, flow_step: 'start_work', agent_step: 'sign_off' };
       agents = [planWaits];
@@ -1244,7 +1291,23 @@ function flakyScene(name: FlakySceneName): Scene {
          before any answer. The board's Plan runs no Ticket draft. */
       events = [events[0], ...[stepMoved(11, tue(10, 5), 'draft', 'ticket_draft'), stepMoved(12, tue(10, 8), 'ticket_draft', 'sign_off')]
         .map(row => ({ ...row, work_item_id: flaky.id })), { ...events[1], seq: 13 }];
-      terminal = flakyTerminal('plan', planWaits);
+      terminal = engine || anton ? null : flakyTerminal('plan', planWaits);
+      if (anton) conversation = PLAN_CONVERSATION;
+      if (engine) coding = PLAN_CODING;
+      if (name === 'wi-no-terminal-handoff-long') asks = asks.map(ask => ({ ...ask, summary: LONG_SUMMARY }));
+      /* Plan's draft is signed, and the card that starts Build holds its summary in a Hand-off fold. */
+      if (name === 'wi-no-terminal-next-long') asks = [ask('next-build', {
+        kind: 'next_agent', source: 'sidecar', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan',
+        handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+        proposal: { flow_agent: 'build', ...nextPick, start_line: 'Build work item 1.', proposed_by_session_id: null, proposed_by_name: null },
+        answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 14, summary: LONG_SUMMARY,
+      })];
+      /* Build at work on Anton: a writer, whose Chat says when it may not use its branch's folder. */
+      if (name === 'wi-anton-build') {
+        item = flaky;
+        agents = [{ ...planWaits, flow_agent: 'build', name: 'Build', group: 'working', state: 'working', line_code: 'working' }];
+        asks = [];
+      }
       break;
     }
     /* The team's Build skill adds five work steps around Code. The hand-off
@@ -1374,6 +1437,7 @@ function flakyScene(name: FlakySceneName): Scene {
     terminal,
     chatEvents: terminal ? FLAKY_CHAT : [],
     coding,
+    conversation,
     answers,
   };
 }
@@ -1415,6 +1479,11 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-handoff-long':
     case 'wi-stopped':
     case 'wi-no-terminal':
+    case 'wi-no-terminal-handoff':
+    case 'wi-no-terminal-handoff-long':
+    case 'wi-no-terminal-next-long':
+    case 'wi-anton':
+    case 'wi-anton-build':
     case 'wi-sent-back':
     case 'wi-signed-off':
     case 'wi-review-sign-off': return flakyScene(name);

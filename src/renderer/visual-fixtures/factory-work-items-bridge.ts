@@ -22,7 +22,10 @@ import type { FactoryLaunchBridge, TerminalChunk } from '../../shared/factory-la
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 import { isScene, sceneOf, type SceneTerminal } from './factory-work-item-scenes';
 
-const sceneName = new URLSearchParams(window.location.search).get('scene');
+const params = new URLSearchParams(window.location.search);
+const sceneName = params.get('scene');
+/* `folder=taken`: another agent took the branch's folder, so a writer's page offers Resume. */
+const folderTaken = params.get('folder') === 'taken';
 const scene = isScene(sceneName) ? sceneOf(sceneName) : null;
 const terminal = scene?.terminal ?? null;
 /* The next-agent fixture's checked launcher: hosted Claude Code is on and
@@ -65,7 +68,7 @@ function sessionLaunch(shown: SceneTerminal | null): FactoryLaunchBridge {
       return () => { listeners.delete(callback); };
     },
     worktreeAuthority: async () => ({ kind: 'ok', value: {
-      authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
+      authorized: !folderTaken, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
     } }),
     onRelaunched: () => () => {},
     resumeAgent: async () => ({ ok: true }),
@@ -98,7 +101,7 @@ const factoryChatDrafts: FactoryChatDraftsBridge = {
 
 /* Plan's open Start Build uses the same checked desktop launch as the
    next-agent fixture. Other work-item scenes only need the account. */
-const launch = terminal || scene?.coding || sceneName === 'wi-starting' ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
+const launch = terminal || scene?.coding || scene?.conversation || sceneName === 'wi-starting' ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
 const handOff = sceneName === 'wi-handoff' || sceneName === 'wi-handoff-long';
 
 function base64Url(value: object): string {

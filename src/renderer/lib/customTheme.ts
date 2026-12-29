@@ -287,7 +287,7 @@ export function deriveCustomColors(t: CustomTheme, theme: ThemeName): Record<str
 const MANAGED_PROPS = [
   '--accent', '--accent-2', '--accent-3', '--accent-bg', '--accent-glow', '--ring',
   '--accent-solid', '--accent-solid-ink',
-  '--bg', '--surface', '--surface-2', '--surface-3', '--line', '--line-2', '--sidebar-bg', '--surface-glass',
+  '--bg', '--page-bg', '--surface', '--surface-2', '--surface-3', '--line', '--line-2', '--sidebar-bg', '--surface-glass',
   '--ink', '--ink-2', '--ink-3', '--ink-4', '--ink-5',
   '--r-sm', '--r', '--r-lg', '--r-xl',
   '--font-sans', '--font-body', '--font-display',
@@ -323,7 +323,9 @@ export function applyCustomTheme(t: CustomTheme | null, theme: ThemeName = 'dark
     // hardcoded per stock theme by .gf-theme-light/.gf-theme-dark
     // (styles.css), which never look at --bg. An inline `background` beats
     // them, a shade below the base so the sidebar keeps some depth.
-    body.style.setProperty('background', rgbToHex(pageBackground(hexToRgb(colors['--bg'])!, theme)));
+    const page = rgbToHex(pageBackground(hexToRgb(colors['--bg'])!, theme));
+    body.style.setProperty('background', page);
+    body.style.setProperty('--page-bg', page);
   }
 
   const r = Math.max(0, Math.min(16, t.radius));

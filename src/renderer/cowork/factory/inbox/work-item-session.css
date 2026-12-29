@@ -1,8 +1,8 @@
 /* A work item's session window (WorkItemSession.tsx): the info line, the
    window's box and, on the Terminal view, the parts under it. The window
    fills the room its container gives it, on the Terminal and Chat tabs and
-   on Overview's left half alike, and both views draw in the same box at the
-   same size, so a switch changes only what the box shows. */
+   on Overview's left half alike, and both views take the same place at the
+   same size, so a switch moves nothing around the window. */
 .factory-wi-session {
   display: flex;
   flex-direction: column;
@@ -22,15 +22,16 @@
   margin: 0 0 8px;
 }
 
-/* The box holds the terminal's fill in both views, and its header surface
-   for the chat's sticky step headers (hosted-chat.css). */
 .factory-wi-session__window {
-  --factory-chat-step-head-surface: var(--terminal-surface);
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-height: var(--factory-agent-terminal-min);
   overflow: hidden;
+}
+
+/* The Terminal's screen has an edge and a fill. The Chat draws on the page. */
+.factory-wi-session__window[data-view="terminal"] {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--terminal-surface);
@@ -42,26 +43,16 @@
   background: transparent;
 }
 
-/* In Dark the Chat view's box, and its sticky step heads, sit between the
-   page and the panels, apart from the Terminal's screen fill: Normal Dark
-   takes the boards' `.chv` (#0B1220), and every other dark style mixes it
-   from its own tokens. Light keeps --terminal-surface for both views, which
-   it resolves to --surface. */
-body[data-theme="dark"] .factory-wi-session__window[data-view="chat"] {
-  --factory-chat-step-head-surface: color-mix(in srgb, var(--bg) 50%, var(--surface));
-  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
-}
-
-body[data-skin="normal"][data-theme="dark"] .factory-wi-session__window[data-view="chat"] {
-  --factory-chat-step-head-surface: #0B1220;
-  background: #0B1220;
-}
-
 .factory-wi-session__pane {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
+}
+
+/* The column pads 18px under the window (work-item-page.css). */
+.factory-wi-session__chat .factory-chat {
+  --factory-chat-foot: 4px;
 }
 
 /* A pane's display would otherwise show the view the window hides. */

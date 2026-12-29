@@ -58,6 +58,7 @@ import { chatModel, type ChatItem, type ChatNote, type ChatStep } from './chatMo
 import { ChatOutline } from './ChatOutline';
 import { CoworkLine } from './CoworkLine';
 import { useSessionEvents, type StorePosition } from './useSessionEvents';
+import './factory-chat.css';
 import './hosted-chat.css';
 
 export interface HostedAgentChatProps {
@@ -309,19 +310,9 @@ export function HostedAgentChat({
   const lastReply = useMemo(() => items.filter(item => item.kind === 'reply').at(-1), [items]);
   const now = useNow();
   const stick = useStickToBottom();
-  const { follow, pause, scrollRef } = stick;
+  const { follow, pause } = stick;
   const lastSeq = history.events.at(-1)?.seq ?? 0;
   useEffect(() => { follow(); }, [lastSeq, follow]);
-  /* The box shrinks when an ask opens above Chat or the queue grows under
-     its composer, with no scroll, so a reader at the end stays there. The
-     box mounts once the history loads. */
-  useEffect(() => {
-    const box = scrollRef.current;
-    if (!box || typeof ResizeObserver === 'undefined') return undefined;
-    const resize = new ResizeObserver(() => follow());
-    resize.observe(box);
-    return () => resize.disconnect();
-  }, [scrollRef, follow, history.loaded]);
   /* A prompt waiting in the Terminal says what to do, where the degraded
      line would say only what Cowork can't see while it waits. */
   const degraded = !terminalMissing && terminalPrompt === null ? degradedLine(t, harness, watchLevel, watchCause) : null;
@@ -367,12 +358,12 @@ export function HostedAgentChat({
   /* Keep the same slot as the first history arrives. A card may already
      hold a revision note or be waiting for an answer to finish sending. */
   if (draftSlot || (history.loaded && !history.unavailable)) {
-    body = <ChatScroller stick={stick} minimap={false} className="code-timeline scroll-clean" contentClassName="code-timeline__inner chat-column">
+    body = <ChatScroller stick={stick} minimap={false} className="code-timeline scroll-clean" contentClassName="code-timeline__inner chat-column"
+      end={draftSlot && <div ref={draftSlot} className="factory-chat__drafts" />}>
       {body}
-      {draftSlot && <div ref={draftSlot} className="factory-chat__drafts" />}
     </ChatScroller>;
   }
-  return <section className="factory-agent factory-hosted-chat code-page">
+  return <section className="factory-agent factory-chat factory-hosted-chat code-page">
     <div className="factory-hosted-chat__main">
       {((!terminalMissing && terminalPrompt !== null) || degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
         {!terminalMissing && terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
