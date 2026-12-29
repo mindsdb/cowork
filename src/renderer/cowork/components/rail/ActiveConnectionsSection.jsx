@@ -47,8 +47,8 @@ function isMcpConnection(connection) {
  * The chat's MCP tool context, fetched when the section mounts (the chat opens),
  * when the turned-off list changes and when connections change elsewhere. One
  * request runs at a time; a change while it runs asks again when it ends, and
- * only the newest answer is shown. A refusal, an older server or org mode
- * leaves `rows` null, so the panel shows no size and no error.
+ * only the newest answer is shown. A refusal or an older server leaves
+ * `rows` null, so the panel shows no size and no error.
  *
  * @returns {{ loading: boolean, rows: object[] | null }}
  */

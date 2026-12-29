@@ -177,7 +177,7 @@ describe("an MCP connection's tool context", () => {
 
   it.each([
     ['a refused or missing route', () => Promise.reject(new Error('API /connectors/connections/tool-context returned 404'))],
-    ['org mode, which lists none', () => Promise.resolve(null)],
+    ['an older server, which lists none', () => Promise.resolve([])],
   ])('shows no size and no error for %s', async (_name, answer) => {
     api.fetchConnectionToolContext.mockImplementation(answer);
     render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);

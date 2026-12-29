@@ -793,7 +793,7 @@ export interface ConnectionToolContext {
 }
 export function fetchConnectionToolContext(
   disabledConnections?: { engine: string; name: string; datasource_id?: number }[],
-): Promise<ConnectionToolContext[] | null>;
+): Promise<ConnectionToolContext[]>;
 /**
  * Never rejects: a failed read is an empty list. `includeUnavailable` also
  * lists connectors the hosted build can't run, flagged `cloud_available: false`.
