@@ -87,6 +87,44 @@ describe('usePreviewReloadTransition', () => {
     expect(phase(view)).toBe('idle');
   });
 
+  it('does not reload after an unmount under the cover, and tells the caller instead', async () => {
+    const trigger = vi.fn();
+    const unmounted = vi.fn();
+    const view = render(<Probe iframeReady />);
+    let done = false;
+    act(() => { api.reload(trigger, unmounted).then(() => { done = true; }); });
+    await advance(COVER_MS - 1);
+    view.unmount();
+    expect(unmounted).not.toHaveBeenCalled();
+
+    await advance(1);
+    expect(unmounted).toHaveBeenCalledTimes(1);
+    expect(done).toBe(true);
+    await advance(MAX_WAIT_MS + REVEAL_MS);
+    expect(trigger).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([[false], [true]])('does not reload when asked after the unmount (reduced motion: %s)', async (reduced) => {
+    reducedMotion(reduced);
+    const trigger = vi.fn();
+    const unmounted = vi.fn();
+    render(<Probe iframeReady />).unmount();
+    await api.reload(trigger, unmounted);
+    expect(trigger).not.toHaveBeenCalled();
+    expect(unmounted).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves `unmounted` alone when the reload ran', async () => {
+    const unmounted = vi.fn();
+    const view = render(<Probe iframeReady />);
+    act(() => { void api.reload(vi.fn(), unmounted); });
+    await advance(COVER_MS);
+    view.unmount();
+    await advance(MAX_WAIT_MS + REVEAL_MS);
+    expect(unmounted).not.toHaveBeenCalled();
+  });
+
   it('shows the cover under StrictMode, which mounts twice', async () => {
     const view = render(<StrictMode><Probe iframeReady /></StrictMode>);
     act(() => { void api.reload(vi.fn()); });

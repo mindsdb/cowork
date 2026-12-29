@@ -72,6 +72,7 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
 }));
 vi.mock('../../lib/artifactsStore', () => ({
   deleteArtifactAndSync: vi.fn(),
+  noteArtifactChanged: vi.fn(),
   noteArtifactRenamed: vi.fn(),
   onArtifactRenamed: () => () => {},
 }));
