@@ -8,6 +8,7 @@ import {
   type FieldMark,
   type FocusFieldResult,
   type FocusResult,
+  type InspectResult,
   type LocateResult,
   pageAnswer,
   pageWorld,
@@ -2042,5 +2043,393 @@ describe('challenges', () => {
     const frames = [CF, `${CF}/2`, 'https://ads.example.test/', 'about:blank'];
     expect(challengesFrom(frames, [{ url: CF, visible: true }])).toHaveLength(1);
     expect(challengesFrom(['https://ads.example.test/'], [])).toEqual([]);
+  });
+});
+
+describe('hand cursor blocks', () => {
+  const byId = (id: string) => document.getElementById(id)!;
+  const read = (maxElements = 300) => pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 3000, maxElements }) as RawSnapshot;
+  const roles = (page: RawSnapshot) => page.elements.map((e) => e.role);
+  let restore: (() => void) | null = null;
+  /* The hit test is faked: the point lands on `top` wherever it is. */
+  function hitsOn(top: Element): void {
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => top });
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+  }
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  it('lists a card with a hand cursor once, and not the parts inside it', () => {
+    document.body.innerHTML = '<div id="card" style="cursor: pointer"><span id="to">Lisbon</span> <span id="price">€89</span></div>';
+    place(byId('card'), 10, 10, 300, 100);
+    place(byId('to'), 20, 20, 60, 20);
+    place(byId('price'), 20, 50, 40, 20);
+    const page = read();
+    expect(page.elements).toHaveLength(1);
+    expect(page.elements[0]).toMatchObject({ role: 'clickable' });
+    expect(page.elements[0].name).toContain('Lisbon');
+    expect(page.boxes.map((b) => b.id)).toEqual([page.elements[0].id]);
+  });
+
+  it('leaves out a label and a row around a check box, which the box itself stands for', () => {
+    document.body.innerHTML = `
+      <label id="direct" style="cursor: pointer"><input id="d" type="checkbox"> Direct only</label>
+      <div id="row" style="cursor: pointer"><input id="n" type="checkbox" aria-label="Nonstop"><span id="t">Nonstop</span></div>`;
+    place(byId('direct'), 10, 10, 200, 30);
+    place(byId('d'), 10, 15, 16, 16);
+    place(byId('row'), 10, 60, 200, 30);
+    place(byId('n'), 10, 65, 16, 16);
+    place(byId('t'), 30, 65, 80, 16);
+    expect(roles(read())).toEqual(['checkbox', 'checkbox']);
+  });
+
+  it('leaves out a card that holds its own link', () => {
+    document.body.innerHTML = '<div id="tile" style="cursor: pointer"><a id="title" href="/watch">Video</a><span id="views">3M views</span></div>';
+    place(byId('tile'), 10, 10, 300, 200);
+    place(byId('title'), 10, 180, 100, 20);
+    place(byId('views'), 120, 180, 100, 20);
+    expect(roles(read())).toEqual(['link']);
+  });
+
+  it('leaves out a card whose link sits in its shadow root', () => {
+    document.body.innerHTML = '<div id="tile" style="cursor: pointer"></div>';
+    byId('tile').attachShadow({ mode: 'open' }).innerHTML = '<a id="title" href="/watch">Video</a>';
+    place(byId('tile'), 10, 10, 300, 200);
+    place(byId('tile').shadowRoot!.getElementById('title')!, 10, 180, 100, 20);
+    expect(roles(read())).toEqual(['link']);
+  });
+
+  it('leaves out a card under an overlay link, on the screen by the hit test', () => {
+    document.body.innerHTML = '<div><div id="card" style="cursor: pointer">Pizza place</div><a id="over" href="/place" aria-label="Pizza place"></a></div>';
+    place(byId('card'), 10, 10, 300, 100);
+    place(byId('over'), 10, 10, 300, 100);
+    hitsOn(byId('over'));
+    expect(roles(read())).toEqual(['link']);
+  });
+
+  it('leaves out a card under an overlay link off the screen, by the boxes', () => {
+    document.body.innerHTML = '<div><div id="card" style="cursor: pointer">Pizza place</div><a id="over" href="/place" aria-label="Pizza place"></a></div>';
+    place(byId('card'), 10, window.innerHeight + 200, 300, 100);
+    place(byId('over'), 10, window.innerHeight + 200, 300, 100);
+    expect(roles(read())).toEqual(['link']);
+  });
+
+  it('leaves out a wrapper a listed button mostly covers', () => {
+    document.body.innerHTML = '<div id="wrap" style="cursor: pointer"><button id="go">Search</button></div>';
+    place(byId('wrap'), 10, 10, 100, 40);
+    place(byId('go'), 12, 12, 96, 36);
+    expect(roles(read())).toEqual(['button']);
+  });
+
+  it('lists a card around two small buttons, the screen first', () => {
+    document.body.innerHTML = `
+      <button id="far">More results</button>
+      <div id="ticket" style="cursor: pointer"><span id="fare">€140 Ryanair</span><button id="fav" aria-label="Save"></button><button id="share" aria-label="Share"></button></div>`;
+    place(byId('far'), 10, window.innerHeight + 400, 100, 30);
+    place(byId('ticket'), 10, 10, 400, 120);
+    place(byId('fare'), 20, 20, 120, 20);
+    place(byId('fav'), 360, 20, 20, 20);
+    place(byId('share'), 380, 20, 20, 20);
+    const page = read();
+    expect(page.elements.map((e) => [e.role, e.name])).toEqual([
+      ['clickable', expect.stringContaining('€140 Ryanair')],
+      ['button', 'Save'],
+      ['button', 'Share'],
+      ['button', 'More results'],
+    ]);
+    expect(page.elements[3].offscreen).toBe(true);
+  });
+
+  it('gives hand cursor blocks only the places the role pass leaves', () => {
+    document.body.innerHTML = `
+      <button id="a">One</button><button id="b">Two</button><button id="c">Three</button>
+      <div id="card" style="cursor: pointer">Hotel Sol</div><div id="other" style="cursor: pointer">Casa Luna</div>`;
+    place(byId('a'), 10, 10, 60, 20);
+    place(byId('b'), 80, 10, 60, 20);
+    place(byId('c'), 150, 10, 60, 20);
+    place(byId('card'), 10, 100, 300, 100);
+    place(byId('other'), 10, 220, 300, 100);
+    expect(read(3).elements.map((e) => e.name)).toEqual(['One', 'Two', 'Three']);
+    const one = read(4);
+    expect(one.elements.map((e) => e.name)).toEqual(['One', 'Two', 'Three', 'Hotel Sol']);
+    expect(one.truncated).toBe(true);
+    const room = read(5);
+    expect(room.elements.map((e) => e.name)).toEqual(['One', 'Two', 'Three', 'Hotel Sol', 'Casa Luna']);
+    expect(room.truncated).toBe(false);
+  });
+});
+
+describe('inspect', () => {
+  type Found = Extract<InspectResult, { ok: true }>;
+  const inspect = (world: PageWorldState, target: { id: number } | { x: number; y: number }, maxChars = 2000) =>
+    pageWorld(document, world, { kind: 'inspect', target, maxChars, maxLevels: 4 }) as InspectResult;
+  const found = (result: InspectResult): Found => {
+    expect(result.ok).toBe(true);
+    return result as Found;
+  };
+  const numbers = (html: string) => Array.from(html.matchAll(/ n="(\d+)"/g), (m) => Number(m[1]));
+  let restore: (() => void) | null = null;
+  function hitsOn(top: Element): void {
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => top });
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+  }
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  it('keeps the allow list and numbers what the page list would list', () => {
+    document.body.innerHTML = `
+      <form id="f" class="signin" data-track="x" onsubmit="go()">
+        <!-- a comment -->
+        <script>var token = "s3cret";</script><style>.a{}</style><noscript>enable js</noscript><template><b>t</b></template>
+        <input type="hidden" name="csrf" value="csrf-token">
+        <label>Email <input id="email" type="email" name="email" value="ada@example.test" data-x="1" style="color:red"></label>
+        <label>Password <input id="pw" type="password" name="password" value="hunter2"></label>
+        <input id="otp" autocomplete="one-time-code" value="123456" aria-label="Code">
+        <img alt="Logo" src="/logo.png">
+        <svg aria-label="Star"><path d="M0 0"></path><text>inner</text></svg>
+        <a id="help" href="https://shop.example.test/help/faq?ref=abc#top">Help</a>
+        <a id="js" href="javascript:alert(1)">Run</a>
+        <input id="range" type="range" min="0" max="900" step="10" value="420" aria-label="Max price">
+        <input id="file" type="file" aria-label="Attach">
+        <input id="submit" type="submit" value="Send it">
+        <button id="go" aria-label="Sign in">Go</button>
+      </form>`;
+    Object.defineProperty(document.getElementById('file')!, 'value', { value: 'C:\\fakepath\\salary.pdf' });
+    placeAll();
+    const world = freshWorld();
+    const result = found(inspect(world, { id: 0 + snapshot(world).elements.find((e) => e.name === 'Sign in')!.id }));
+    const html = result.html;
+    for (const gone of ['s3cret', 'csrf-token', 'hunter2', '123456', 'comment', 'enable js', '<template', 'signin', 'data-', 'onsubmit',
+      'style=', 'src=', 'id=', '?ref', '#top', 'javascript', '<path', 'inner', 'fakepath', 'Send it']) {
+      expect(html, gone).not.toContain(gone);
+    }
+    for (const kept of ['<form>', 'value="ada@example.test"', 'type="password"', 'name="password"', 'alt="Logo"',
+      '<svg aria-label="Star"></svg>', 'href="/help/faq"', 'min="0" max="900" step="10"', 'aria-label="Max price"', '>Go</button>']) {
+      expect(html, kept).toContain(kept);
+    }
+    expect(numbers(html)).toEqual(result.elements.map((e) => e.id));
+    const byName = Object.fromEntries(result.elements.map((e) => [e.name, e]));
+    const password = result.elements.find((e) => e.type === 'password')!;
+    expect(password).toMatchObject({ role: 'textbox', value_hidden: true });
+    expect(password.value).toBeUndefined();
+    expect(byName.Code).toMatchObject({ value_hidden: true });
+    expect(byName['Max price']).toMatchObject({ role: 'slider', range: { now: 420, min: 0, max: 900 } });
+    expect(result.truncated).toBe(false);
+  });
+
+  it('drops a field hidden from view with its value, and keeps a transparent range input', () => {
+    document.body.innerHTML = `
+      <div id="box">
+        <input id="vis" style="visibility: hidden" value="hidden-by-visibility">
+        <input id="clear" style="opacity: 0" value="hidden-by-opacity">
+        <div hidden>hidden-attr</div><div aria-hidden="true">aria-hidden-text</div><div inert>inert-text</div>
+        <input id="slider" type="range" style="opacity: 0" aria-label="Stops" min="0" max="2" value="1">
+        <span id="label">Filters</span>
+      </div>`;
+    placeAll();
+    const world = freshWorld();
+    const result = found(inspect(world, { id: 0 + snapshot(world).elements.find((e) => e.name === 'Stops')!.id }));
+    for (const gone of ['hidden-by-visibility', 'hidden-by-opacity', 'hidden-attr', 'aria-hidden-text', 'inert-text']) {
+      expect(result.html).not.toContain(gone);
+    }
+    expect(result.html).toContain('aria-label="Stops"');
+    expect(result.html).toContain('Filters');
+    expect(result.elements.map((e) => e.name)).toEqual(['Stops']);
+  });
+
+  it('numbers the node under a point when nothing around it is listed, and keeps the numbers for the next page read', () => {
+    document.body.innerHTML = '<nav id="nav"><div id="compose"><span id="word">Compose</span></div><a id="inbox" href="https://mail.example.test/inbox">Inbox</a></nav>';
+    placeAll();
+    const world = freshWorld();
+    hitsOn(document.getElementById('word')!);
+    const result = found(inspect(world, { x: 20, y: 20 }));
+    expect(result.html).toMatch(/^<nav><div><span n="\d+">Compose<\/span><\/div><a n="\d+" href="\/inbox">Inbox<\/a><\/nav>$/);
+    expect(result.elements.map((e) => [e.role, e.name])).toEqual([['clickable', 'Compose'], ['link', 'Inbox']]);
+    const compose = result.elements[0].id;
+    expect(pageWorld(document, world, { kind: 'locate', id: compose, reveal: false })).toMatchObject({ found: true });
+    const inbox = snapshot(world).elements.find((e) => e.name === 'Inbox')!;
+    expect(inbox.id).toBe(result.elements[1].id);
+    // By element, the node keeps its number though the page list doesn't list it.
+    expect(found(inspect(world, { id: compose })).elements.map((e) => e.id)).toContain(compose);
+  });
+
+  it('writes what is inside a node with no box of its own, and drops all inside one hidden by style', () => {
+    document.body.innerHTML = `
+      <div id="card" style="cursor: pointer"><div id="contents" style="display: contents"><span id="to">Lisbon</span><button id="save">Save</button></div></div>
+      <div id="faded" style="opacity: 0"><input id="code" value="faded-value"></div>
+      <div id="box"><span id="shown">Visible</span><div id="veil" style="visibility: hidden">Recovery code 4821<span id="again" style="visibility: visible">Shown again</span></div></div>`;
+    for (const [id, y] of [['card', 10], ['to', 20], ['save', 50], ['faded', 200], ['code', 210], ['box', 300], ['shown', 300], ['veil', 330], ['again', 330]] as const) {
+      place(document.getElementById(id)!, 10, y, 100, 20);
+    }
+    const world = freshWorld();
+    const page = snapshot(world);
+    const card = page.elements.find((e) => e.role === 'clickable')!;
+    const save = page.elements.find((e) => e.name === 'Save')!;
+    const result = found(inspect(world, { id: card.id }));
+    expect(result.html).toContain(`<div n="${card.id}"><span>Lisbon</span><button n="${save.id}">Save</button></div>`);
+    expect(result.elements.map((e) => e.id)).toEqual([card.id, save.id]);
+    expect(result.html).not.toContain('faded-value');
+    hitsOn(document.getElementById('shown')!);
+    const veiled = found(inspect(world, { x: 20, y: 310 }));
+    expect(veiled.html).toContain('Visible');
+    expect(veiled.html).toContain('Shown again');
+    expect(veiled.html).not.toContain('Recovery code');
+  });
+
+  it('cuts a fragment too long for the limit at node boundaries, its elements matching its HTML', () => {
+    const items = Array.from({ length: 40 }, (_, i) => `<li><button>Result number ${i}</button></li>`).join('');
+    document.body.innerHTML = `<div id="wrap"><ul id="list">${items}</ul></div>`;
+    placeAll();
+    const world = freshWorld();
+    snapshot(world);
+    hitsOn(document.getElementById('list')!);
+    const cut = found(inspect(world, { x: 20, y: 20 }, 300));
+    expect(cut.truncated).toBe(true);
+    expect(cut.html.length).toBeLessThanOrEqual(300);
+    expect(cut.html).toMatch(/^<ul n="\d+"><li><button n="\d+">Result number 0<\/button><\/li>/);
+    expect(cut.html.endsWith('</ul>')).toBe(true);
+    expect(numbers(cut.html)).toEqual(cut.elements.map((e) => e.id));
+    expect(cut.elements.length).toBeGreaterThan(2);
+    expect(cut.elements.length).toBeLessThan(40);
+  });
+
+  it('climbs parents while the fragment fits', () => {
+    document.body.innerHTML = '<section><div><p><button id="b">Buy</button></p></div></section>';
+    placeAll();
+    const world = freshWorld();
+    const id = snapshot(world).elements[0].id;
+    expect(found(inspect(world, { id })).html).toBe(`<section><div><p><button n="${id}">Buy</button></p></div></section>`);
+    expect(found(pageWorld(document, world, { kind: 'inspect', target: { id }, maxChars: 2000, maxLevels: 1 }) as InspectResult).html)
+      .toBe(`<p><button n="${id}">Buy</button></p>`);
+  });
+
+  it('writes a shadow root with what is slotted into it, and a slot\'s own fallback when nothing is', () => {
+    document.body.innerHTML = '<div id="host"><b id="light">Pay now</b></div><div id="empty"></div>';
+    const host = document.getElementById('host')!;
+    host.attachShadow({ mode: 'open' }).innerHTML = '<button id="inner"><slot></slot></button>';
+    // happy-dom leaves assignedSlot out; Chrome sets it on a slotted node.
+    Object.defineProperty(document.getElementById('light')!, 'assignedSlot', { value: host.shadowRoot!.querySelector('slot') });
+    document.getElementById('empty')!.attachShadow({ mode: 'open' }).innerHTML = '<span id="fallback"><slot>Default label</slot></span>';
+    placeAll();
+    for (const root of [host.shadowRoot!, document.getElementById('empty')!.shadowRoot!]) {
+      for (const el of Array.from(root.querySelectorAll('*'))) place(el, 10, 10, 30, 20);
+    }
+    const world = freshWorld();
+    snapshot(world);
+    hitsOn(document.getElementById('light')!);
+    expect(found(inspect(world, { x: 20, y: 20 })).html).toMatch(/<button n="\d+"><b>Pay now<\/b><\/button>/);
+    hitsOn(document.getElementById('empty')!.shadowRoot!.getElementById('fallback')!);
+    expect(found(inspect(world, { x: 20, y: 20 })).html).toContain('Default label');
+  });
+
+  it('starts a point on an icon the page list hides from the shown node around it', () => {
+    document.body.innerHTML = `
+      <div id="add"><svg id="icon" aria-hidden="true"><path d="M0 0"></path></svg></div>
+      <div id="compose" style="cursor: pointer"><span aria-hidden="true"><i id="plus">+</i></span><span>Compose</span></div>`;
+    placeAll();
+    place(document.getElementById('compose')!, 10, 100, 120, 40);
+    const world = freshWorld();
+    snapshot(world);
+    hitsOn(document.getElementById('icon')!);
+    const add = found(inspect(world, { x: 20, y: 20 }));
+    expect(add.html).toMatch(/^<div n="\d+"><\/div>$/);
+    expect(add.elements.map((e) => e.role)).toEqual(['clickable']);
+    hitsOn(document.getElementById('plus')!);
+    const compose = found(inspect(world, { x: 20, y: 110 }));
+    expect(compose.html).toMatch(/^<div n="\d+"><span>Compose<\/span><\/div>$/);
+    expect(compose.elements.map((e) => [e.role, e.name])).toEqual([['clickable', expect.stringContaining('Compose')]]);
+  });
+
+  it('starts a point inside a listed element from that element, so a link larger than the fragment keeps its number', () => {
+    const parts = Array.from({ length: 60 }, (_, i) => `<span id="s${i}">Part ${i} of a long deal description</span>`).join('');
+    document.body.innerHTML = `<div><a id="deal" href="https://shop.example.test/deal">${parts}</a></div>`;
+    placeAll();
+    const world = freshWorld();
+    const deal = snapshot(world).elements.find((e) => e.role === 'link')!;
+    hitsOn(document.getElementById('s30')!);
+    const result = found(inspect(world, { x: 20, y: 20 }));
+    expect(result.truncated).toBe(true);
+    expect(result.html.startsWith(`<a n="${deal.id}" href="/deal">`)).toBe(true);
+    expect(result.elements.map((e) => e.id)).toEqual([deal.id]);
+  });
+
+  it('starts a point inside a scrolling list with a tabindex from the row under it, not the whole list', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => `<div id="r${i}"><span id="t${i}">Row ${i} of the long result list</span></div>`).join('');
+    document.body.innerHTML = `<div id="list" tabindex="0">${rows}</div>`;
+    placeAll();
+    const world = freshWorld();
+    const list = snapshot(world).elements.find((e) => e.name.includes('Row 0'))!;
+    hitsOn(document.getElementById('t35')!);
+    const result = found(inspect(world, { x: 20, y: 20 }, 300));
+    expect(result.html).toContain('Row 35');
+    expect(result.html).not.toContain('Row 0 ');
+    expect(result.html).toMatch(/<span n="\d+">Row 35 of the long result list<\/span>/);
+    expect(result.elements.map((e) => [e.role, e.name])).toEqual([['clickable', 'Row 35 of the long result list']]);
+    expect(result.elements.map((e) => e.id)).not.toContain(list.id);
+  });
+
+  it('starts a point inside a large menu item from that item', () => {
+    const parts = Array.from({ length: 60 }, (_, i) => `<span id="m${i}">Part ${i} of a long menu entry</span>`).join('');
+    document.body.innerHTML = `<div role="menu"><div role="menuitem" id="item" tabindex="0">${parts}</div></div>`;
+    placeAll();
+    const world = freshWorld();
+    const item = snapshot(world).elements.find((e) => e.role === 'menuitem')!;
+    hitsOn(document.getElementById('m30')!);
+    const result = found(inspect(world, { x: 20, y: 20 }));
+    expect(result.html.startsWith(`<div n="${item.id}" role="menuitem">`)).toBe(true);
+    expect(result.elements.map((e) => e.id)).toEqual([item.id]);
+  });
+
+  it('writes a void tag with no closing tag', () => {
+    document.body.innerHTML = '<form><input id="q" aria-label="Search"><img alt="Logo"><br></form>';
+    placeAll();
+    const world = freshWorld();
+    const id = snapshot(world).elements.find((e) => e.name === 'Search')!.id;
+    expect(found(inspect(world, { id })).html).toBe(`<form><input n="${id}" aria-label="Search"><img alt="Logo"><br></form>`);
+  });
+
+  it('drops what a collapsed panel hides', () => {
+    document.body.innerHTML = '<div><button id="toggle">Details</button><div id="panel" style="overflow: hidden"><p>Hidden answer</p></div></div>';
+    placeAll();
+    place(document.getElementById('panel')!, 10, 40, 300, 0);
+    const world = freshWorld();
+    const id = snapshot(world).elements.find((e) => e.name === 'Details')!.id;
+    const result = found(inspect(world, { id }));
+    expect(result.html).toContain('Details');
+    expect(result.html).not.toContain('Hidden answer');
+  });
+
+  it('answers nothing for a point on the page\'s background', () => {
+    document.body.innerHTML = '<button id="b">Buy</button>';
+    placeAll();
+    hitsOn(document.body);
+    expect(inspect(freshWorld(), { x: 500, y: 500 })).toEqual({ ok: false, reason: 'nothing' });
+  });
+
+  it('answers not_found for an unknown, hidden or detached element', () => {
+    document.body.innerHTML = '<button id="b">Buy</button><button id="menu">Menu</button>';
+    placeAll();
+    const world = freshWorld();
+    const [id, menu] = snapshot(world).elements.map((e) => e.id);
+    expect(inspect(world, { id: 999 })).toEqual({ ok: false, reason: 'not_found' });
+    document.getElementById('menu')!.setAttribute('aria-hidden', 'true');
+    expect(inspect(world, { id: menu })).toEqual({ ok: false, reason: 'not_found' });
+    document.getElementById('menu')!.removeAttribute('aria-hidden');
+    document.getElementById('menu')!.style.display = 'none';
+    expect(inspect(world, { id: menu })).toEqual({ ok: false, reason: 'not_found' });
+    document.getElementById('b')!.remove();
+    expect(inspect(world, { id })).toEqual({ ok: false, reason: 'not_found' });
   });
 });
