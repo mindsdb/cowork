@@ -477,6 +477,9 @@ const REWIND_LIST = /^ {2}Rewind$/u;
 /* Ctrl+R's history search, which Claude Code 2.1.337 shows in the footer,
    and its words when no prompt matches what the user typed. */
 const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
+/* The bullet of a reply, a tool call and the lead agent: ⏺ on macOS and ●
+   elsewhere. The patterns below spell both. */
+const BULLETS = ['⏺', '●'] as const;
 /* A teammate list under the footer: the footer offers "↓ to manage" (a
    draft hides the offer), the list's first row is the lead's ("⏺ main"),
    and each row is the lead or a teammate under its status glyph. Focused,
@@ -484,14 +487,14 @@ const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
    row. */
 const TEAMMATE_LIST = {
   offer: /↓ to manage/u,
-  lead: /^ {2}⏺ main(?:\s|$)/u,
-  row: /^ {2}[⏺◯] \S/u,
+  lead: /^ {2}[⏺●] main(?:\s|$)/u,
+  row: /^ {2}[⏺●◯] \S/u,
   focused: [/^❯/u, /to select/iu, /enter to view/iu],
 } as const;
 /* Claude Code's running-turn status row over the box: a spinner glyph, a
    blank, then words that end in an ellipsis, with the time and tokens after
    it in parentheses. */
-const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺!>] \p{L}[^…]*…(?: \(.*\))?$/u;
+const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺●!>] \p{L}[^…]*…(?: \(.*\))?$/u;
 /* Footer words that show a turn runs. */
 const RUNNING_FOOTER = /esc to interrupt|Waiting for permission…/iu;
 /* The running-turn status row's words while Claude Code runs a prompt's
@@ -527,7 +530,7 @@ const RUNNING_ROW_REACH = 12;
 const WAITING_TOOL_ROW = /^\s+⎿\s+Waiting…/u;
 const PRE_TOOL_HOOKS_ROW = /\(running PreToolUse hooks?\b/u;
 /* The glyph at the start of a tool call's line, which blinks. */
-const TOOL_GLYPH = /^\s*⏺/u;
+const TOOL_GLYPH = /^\s*[⏺●]/u;
 /* Claude Code 2.1.337's agents view: its box's placeholder, the notice and
    the header line over its list, and its footer's hints, as for a session
    row (enter to return) or for words in its box (enter to create). */
@@ -1639,7 +1642,7 @@ function runningRowOf(above: readonly string[]): string | null {
     if (row === '') continue;
     seen += 1;
     if (RUNNING_ROW.test(row)) return row;
-    if (row.startsWith(PROMPT_GLYPH) || row.startsWith('⏺')) return null;
+    if (row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet))) return null;
   }
   return null;
 }
@@ -1740,7 +1743,7 @@ const QUEUED_HINT = /\bPress up to edit queued messages\b/u;
 const TIP_ROW = /^\s+⎿\s+Tip:/u;
 /* Rows that show the turn showed something: a ⏺ entry, a ⎿ row under one,
    and the "Interrupted" row a stop leaves. */
-const OUTPUT_ROW = /^(?:⏺|\s+⎿\s)|Interrupted · /u;
+const OUTPUT_ROW = /^(?:[⏺●]|\s+⎿\s)|Interrupted · /u;
 /* The fewest letters and digits a typed line of the message needs to mark an
    input box that holds the message. */
 const MARK_MIN_CHARS = 16;

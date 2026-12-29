@@ -826,6 +826,24 @@ describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => 
   });
 });
 
+/* Off macOS, Claude Code draws a reply's bullet, a tool call's and the lead's
+   in a teammate list as ● where macOS draws ⏺. */
+describe('the bullet Claude Code draws off macOS', () => {
+  const redrawn = (screen: ScreenSnapshot): ScreenSnapshot => ({
+    ...screen, rows: screen.rows.map((row) => row.map((run) => ({ ...run, text: run.text.replaceAll('⏺', '●') }))),
+  });
+
+  it('gives every recorded state the reads its macOS bullet gives', async () => {
+    const states = [...await REPLAYED, ...await REPLAYED_348].filter(({ screen }) => screen.rows.some((row) => row.some((run) => run.text.includes('⏺'))));
+    expect(states.length).toBeGreaterThan(50);
+    const reads = (screen: ScreenSnapshot, mode: EditorMode) => ({
+      verdict: readScreenVerdict(screen, mode), ready: screenReadyForEnter(screen, mode), turn: readScreenTurn(screen, mode),
+      dialog: readScreenDialog(screen), asks: toolMayAsk(screen), calls: waitingCalls(screen),
+    });
+    for (const { label, screen, editorMode } of states) expect(reads(redrawn(screen), editorMode), label).toEqual(reads(screen, editorMode));
+  });
+});
+
 /*
  * The screen check against Claude Code 2.1.348's recordings
  * (claude-screens-2.1.348.json), which tests/helpers/claudeScreens.ts
