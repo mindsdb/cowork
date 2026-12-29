@@ -4,30 +4,14 @@
   gap: 5px;
 }
 .work-picks-pane > header { flex-wrap: wrap; gap: 10px; }
-.work-picks-pane > header [role="combobox"] { height: 29px; padding-block: 0; }
-.work-picks-pane { min-width: 0; }
-.work-picks-pane > header h2 { margin: 0 auto 0 0; color: var(--ink); font-size: 21px; font-weight: 600; }
-.work-picks-intro { margin: 10px 0 15px; color: var(--ink-3); font-size: 13px; }
-.work-picks-table-wrap { overflow-x: auto; padding: 4px 8px; border: 1px solid var(--line-2); border-radius: 12px; }
-.work-picks-table { width: 100%; min-width: 610px; border-collapse: collapse; font-size: 13px; }
-.work-picks-table td, .work-picks-table th { padding: 5px 7px; text-align: start; vertical-align: middle; }
-.work-picks-table thead th { height: 32px; color: var(--ink-3); font-size: 12px; font-weight: 600; }
-.work-picks-table tbody th { font-weight: 400; }
-.work-picks-table tbody tr { height: 38px; border-top: 1px solid var(--line); }
-.work-picks-table tbody tr:first-child { border-color: var(--line-2); }
-.work-picks-table [role="combobox"] { height: 26px; padding-block: 0; }
-.work-picks-table code { color: var(--accent); font: 12px var(--font-mono, monospace); }
-/* The layer sits under the skill's name, so the picks column keeps its
-   three pickers on one line at the pane's width. */
-.work-picks-skill { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; line-height: normal; white-space: nowrap; }
-.work-picks-engine-hint { display: none; color: var(--ink-3); font-size: 12px; }
-.work-picks-table tr:focus-within .work-picks-engine-hint { display: block; }
+.work-picks-pane > header [role="combobox"] { height: 29px; max-width: 220px; padding-block: 0; }
+.work-picks-pane { min-width: 0; container-type: inline-size; }
+.work-picks-pane > header h2 { flex: 1; min-width: 0; margin: 0; line-height: 32px; color: var(--ink); font-size: 21px; font-weight: 600; }
 .work-picks-controls { flex-wrap: wrap; }
 .work-picks-controls .meta-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 26px; padding: 0 7px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; }
 .work-picks-controls .meta-pill:hover { background: var(--ghost-hover); }
 .work-picks-controls .meta-pill:disabled { cursor: default; opacity: 0.55; }
 .work-picks-harness-menu { width: min(320px, var(--available-width)); }
-.work-picks-actions { width: 30px; }
 .work-picks-muted, .work-picks-action small, .work-picks-default-row p { color: var(--ink-3); font-size: 12px; }
 .work-picks-action { display: grid; width: min(228px, 65vw); gap: 2px; white-space: normal; line-height: 1.3; }
 .work-picks-action small { font-weight: 400; }
@@ -55,9 +39,83 @@
 .work-picks-review .code-diff-line { font-size: 12px; }
 .work-picks-review-current { max-height: 320px; margin: 0; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font: 12px/1.5 var(--font-mono, monospace); white-space: pre-wrap; }
 
-.factory-kind-skills > ul { margin: 10px 0 16px; }
-.factory-kind-skills ul { list-style: none; }
-.factory-kind-skills > ul { padding-inline-start: 0; }
-.factory-kind-skills ul ul { padding-inline-start: 18px; }
-.factory-kind-skills li { font-size: 13px; line-height: 1.6; }
-.factory-kind-skills li span { color: var(--ink-3); font-size: 12px; }
+
+/* Kinds of work: the list. The caption stands over the mode's column, whose
+   width it shares, with the chevron and the row's padding beside it. */
+.work-picks-pane { --kind-mode-width: 64px; }
+.kind-list-caption { display: flex; justify-content: flex-end; margin: 12px 0 0; padding: 0 47px 6px 17px; color: var(--ink-3); font-size: 12px; line-height: 16px; }
+.kind-list-caption span { min-width: var(--kind-mode-width); }
+.kind-list { margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); list-style: none; }
+.kind-list li + li { border-top: 1px solid var(--surface-2); }
+.kind-row { box-sizing: border-box; display: grid; grid-template-columns: 168px minmax(0, 1fr) auto var(--kind-mode-width) 14px; align-items: center; column-gap: 16px; width: 100%; min-height: 42px; margin: 0; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; text-align: start; cursor: pointer; }
+.kind-row:hover { background: var(--ghost-hover); }
+.kind-row b { color: var(--ink); font-size: 13.5px; font-weight: 500; line-height: 20px; }
+.kind-row > svg { color: var(--ink-3); }
+.kind-row__flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; color: var(--ink-3); font-size: 12.5px; line-height: 18px; }
+.kind-row__flow > span { display: inline-flex; align-items: center; gap: 7px; }
+.kind-row__flow svg { color: var(--ink-4); }
+.kind-row__tag { display: inline-flex; }
+.kind-row__mode { font-size: 12.5px; line-height: 18px; }
+
+/* A kind's own page. */
+.kind-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 6px -3px; font-size: 12.5px; line-height: 19px; }
+.work-picks-pane > header h2:focus { outline: none; }
+.kind-card { box-sizing: border-box; margin: 12px 0 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.kind-card h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 22px; }
+.kind-picks { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 14px; }
+.kind-picks > div { min-width: 0; }
+.kind-picks h3 { margin: 0 0 6px; color: var(--ink-2); font-size: 12.5px; font-weight: 500; line-height: 19px; }
+.kind-picks .work-picks-controls { gap: 6px; }
+.kind-picks .work-picks-controls .meta-pill { height: 30px; border-radius: 7px; font-size: 12.5px; font-weight: 400; }
+.kind-picks [role="combobox"] { height: 30px; padding-block: 0; border-radius: 7px; font-size: 12.5px; }
+.kind-picks__hint { margin: 6px 0 0; color: var(--ink-3); font-size: 12px; }
+.kind-note { margin: 14px 0 0; color: var(--ink-3); font-size: 12.5px; line-height: 19px; }
+.kind-lock { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; line-height: 19px; }
+.kind-lock svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+.kind-lock b { color: var(--ink); font-weight: 500; }
+.kind-stage__head { display: flex; align-items: flex-start; gap: 12px; }
+.kind-stage__head > div { flex: 1; min-width: 0; }
+.kind-stage__runs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; margin: 2px 0 0; color: var(--ink-3); font-size: 12.5px; line-height: 20px; }
+.kind-stage__runs > button { font-size: 12.5px; line-height: 20px; }
+.kind-stage__source { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 12px 0 4px; color: var(--ink-3); font-size: 12.5px; line-height: 20px; }
+.kind-stage__source > button { margin-inline-start: auto; font-size: 12.5px; }
+.kind-stage__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 16px; margin-top: 8px; color: var(--ink-3); font-size: 12.5px; line-height: 20px; }
+.kind-stage__foot p { margin: 0; }
+.kind-stage__loads { grid-column: 2; }
+.kind-stage__loads-toggle { font-size: 12.5px; line-height: 20px; }
+.kind-stage__loads-toggle > span { display: inline-flex; align-items: center; gap: 5px; }
+/* Open, the list takes the card's width under the Send back line. */
+.kind-stage__loads[data-open] { grid-column: 1 / -1; }
+.kind-stage__loads ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.kind-stage__loads li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
+.kind-stage__loads code { font: 12px var(--font-mono, monospace); }
+
+/* A stage's steps, in order, and the places a new one can go. */
+.kind-steps { margin: 0; padding: 0; list-style: none; }
+.kind-step { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; min-height: 32px; color: var(--ink); font-size: 13px; }
+.kind-step__number { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.kind-step__text { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+.kind-step__text > span:first-child { overflow-wrap: anywhere; }
+.kind-step__note { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.kind-step__lock { display: inline-flex; color: var(--ink-4); }
+/* The button's own padding sits outside the column its text lines up with. */
+.kind-step > button { margin-inline-end: -8px; }
+.kind-step-add { margin-inline-start: -9px; }
+.kind-steps .kind-step-add > button { gap: 10px; font-weight: 400; }
+.kind-step-form { margin: 4px 0 6px; padding: 12px 14px; border-radius: 8px; background: var(--surface-2); }
+.kind-step-form__wait { display: flex; align-items: center; gap: 9px; margin-top: 12px; color: var(--ink-2); font-size: 13px; }
+.kind-step-form__actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.kind-step-form__actions > span { flex: 1; }
+
+/* At the narrowest window the pane has about 440px, so a row's stages go
+   under its name. */
+@container (max-width: 560px) {
+  .kind-row { grid-template: "name tag mode go" auto "flow tag mode go" auto / minmax(0, 1fr) auto var(--kind-mode-width) 14px; column-gap: 12px; min-height: 48px; padding: 5px 10px; }
+  .kind-row b { grid-area: name; }
+  .kind-row__flow { grid-area: flow; }
+  .kind-row__tag { grid-area: tag; }
+  .kind-row__mode { grid-area: mode; }
+  .kind-row > svg { grid-area: go; }
+  .kind-list-caption { padding-inline-end: 41px; }
+  .kind-card { padding: 14px 16px; }
+}

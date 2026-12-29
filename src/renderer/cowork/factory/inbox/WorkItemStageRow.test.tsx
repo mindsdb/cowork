@@ -101,7 +101,7 @@ describe('steps declared by the launched skill', () => {
     const onAnswer = vi.fn(async () => {});
     show({ entry: { ...entryOf(plan, item), asks: [stop] }, agent: plan, answers: cards([stop], onAnswer) });
     expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Plan·Design·Needs you');
-    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Draft', 'DesignNeeds you', 'Sign-off']);
+    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Research', 'DesignNeeds you', 'Sign-off']);
     await userEvent.click(within(region()).getByRole('button', { name: 'Answer' }));
     const popup = within(await screen.findByRole('dialog', { name: 'What Plan asks' }));
     expect(popup.getByText('Approve the proposed parser change?')).toBeVisible();
@@ -127,7 +127,7 @@ describe('steps declared by the launched skill', () => {
     expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
     await userEvent.click(within(region()).getByRole('button', { name: 'Plan’s steps' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Plan’s steps' }));
-    expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual(['DraftDone', 'DesignDone', 'Sign-off']);
+    expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual(['ResearchDone', 'DesignDone', 'Sign-off']);
     expect(dialog.getAllByRole('listitem').every(row => !row.hasAttribute('aria-current'))).toBe(true);
   });
 
@@ -140,7 +140,7 @@ describe('steps declared by the launched skill', () => {
     expect(stepsOf('Plan').every(step => !step.hasAttribute('aria-current'))).toBe(true);
     await userEvent.click(within(region()).getByRole('button', { name: '2 steps done' }));
     const done = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
-    expect(done.map(step => step.querySelector('.factory-stage-row__fold-name')?.textContent)).toEqual(['Draft', 'Design']);
+    expect(done.map(step => step.querySelector('.factory-stage-row__fold-name')?.textContent)).toEqual(['Research', 'Design']);
   });
 
   it('leaves the current work unnamed after the user approved the stop, before the history loads', () => {
@@ -164,14 +164,14 @@ describe('steps declared by the launched skill', () => {
     /* The name starts with the words the button shows, so a voice command that says them presses it. */
     await userEvent.click(within(region()).getByRole('button', { name: 'Design, Plan’s steps' }));
     const list = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
-    expect(list.map(row => row.textContent)).toEqual(['DraftDone', 'DesignWorking', 'Sign-off']);
+    expect(list.map(row => row.textContent)).toEqual(['ResearchDone', 'DesignWorking', 'Sign-off']);
   });
 
   it('reads a stop the user never approved Stopped in a closed work item, beside the stage’s Done', () => {
     const over = { ...plan, state: 'done', group: 'ended' } as const;
     show({ entry: entryOf(over, { ...item, state: 'done' }), agent: over });
     expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Done/);
-    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Draft', 'DesignStopped', 'Sign-off']);
+    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Research', 'DesignStopped', 'Sign-off']);
   });
 
   describe('more steps than the row has room for', () => {

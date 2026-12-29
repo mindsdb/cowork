@@ -6,7 +6,6 @@ import {
 import { refusedSkill } from '../../../../shared/factory-launch';
 import type { RefusedSkill } from '../../../../shared/factory-contract';
 import { builtinSkillName } from '../../lib/skillAdaptContract';
-import { flowFor } from '../flow';
 import { underBase } from '../contractRoute';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { servesFactoryApiMarker } from '../factoryVersion';
@@ -47,7 +46,7 @@ type SkillWarning = FactorySkillPreview['warnings'][number];
 
 const SKILL_WARNING_CODES = [
   'skill_disabled', 'skill_depth', 'skill_entry_budget', 'skill_catalog_budget', 'skill_step_invalid', 'skill_stop_reserved',
-  'skill_step_reserved', 'skill_steps_unused',
+  'skill_step_reserved', 'skill_steps_unused', 'stage_skill_disabled',
 ] as const satisfies readonly SkillWarning['code'][];
 
 function isKnownWarning(warning: SentSkillWarning): warning is SkillWarning {
@@ -78,7 +77,7 @@ export function parseSkillPreview(value: unknown): SkillPreview {
 
 /* The codes of StepsError in cowork-server's cowork/factory/stage_steps.py: why a skill's step declaration can't be
    used. A launch's warning carries one as its `reason`, and a refused save as its detail's `type`. */
-const STEPS_ERROR_CODES = ['id', 'label', 'marker', 'repeated', 'too_long', 'too_many', 'one_line', 'order', 'reserved'] as const;
+const STEPS_ERROR_CODES = ['id', 'label', 'marker', 'repeated', 'too_long', 'too_many', 'one_line', 'order', 'reserved', 'comma'] as const;
 const STEPS_REFUSAL_PREFIX = 'stage_steps_';
 
 /* The factorySkills key of the sentence for a StepsError code, or null for a code this build doesn't know. */
@@ -200,13 +199,6 @@ export async function skillDependenciesServed(): Promise<boolean> {
 export function readSkillPreview(projectId: string | null, kind: WorkKind | null, agent: FlowAgent, harness: StartHarness | 'anton',
   signal: AbortSignal = new AbortController().signal): Promise<SkillPreview> {
   return readRoute(previewRoute(projectId, kind, agent, harness), parseSkillPreview, signal);
-}
-
-export function useKindSkillTree(projectId: string | null, kind: WorkKind, revision: number) {
-  const read = useCallback((signal: AbortSignal) => Promise.all(flowFor(kind).map(async agent => ({
-    agent, preview: await readRoute(previewRoute(projectId, kind, agent, 'claude_code'), parseSkillPreview, signal),
-  }))), [projectId, kind]);
-  return useSkillRead(JSON.stringify([projectId, kind]), read, true, revision);
 }
 
 export function usePinnedSkills(sessionId: string, ended: boolean, launchSeq?: number) {

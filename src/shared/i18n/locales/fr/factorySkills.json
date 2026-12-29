@@ -29,8 +29,9 @@
     "skill_step_invalid": "{name} contient une déclaration d’étapes que Factory ne peut pas lire : {agent} s’exécuterait donc sans les étapes ni les points d’arrêt de la compétence.",
     "skill_stop_reserved": "Factory réserve l’identifiant {parent} à l’une de ses propres étapes : {agent} omet donc le point d’arrêt que {name} déclare sous cet identifiant.",
     "skill_step_reserved": "{name} déclare une étape avec l’identifiant {parent}, que Factory réserve à ses propres étapes : {agent} ignore donc l’étape déclarée.",
-    "skill_steps_unused": "{name} déclare des étapes que {agent} n’utilise pas. Seule la compétence qu’exécute « Planification », « Réalisation » ou « Révision » peut ajouter des étapes.",
+    "skill_steps_unused": "{name} déclare des étapes que « {agent} » n’utilise pas. Les étapes viennent de la compétence qu’exécute « Planification », « Réalisation » ou « Révision », ou des étapes propres au type de travail.",
     "skill_disabled": "{parent} : {name} est désactivée dans ce projet.",
+    "stage_skill_disabled": "{name}, la compétence qu’exécute « {agent} », est désactivée dans ce projet : « {agent} » s’exécuterait donc sans les étapes ni les points d’arrêt de la compétence.",
     "skill_depth": "{parent} : {name} se trouve à plus de quatre niveaux et ne sera pas chargée.",
     "skill_entry_budget": "L’entrée de catalogue de {name} dépasse 1 536 caractères. L’environnement peut raccourcir sa description.",
     "skill_catalog_budget": "La liste des compétences de {name} dépasse la limite du catalogue. L’environnement peut raccourcir les descriptions.",
@@ -38,9 +39,6 @@
     "pinnedFailed": "Impossible de lire les compétences fixées au démarrage.",
     "pinned": "Compétences chargées au démarrage",
     "more": "+ {count} autres",
-    "shared": "partagée, chargée une fois",
-    "tree": "{kind} : compétences chargées",
-    "replacesTeam": "{winner} · remplace celle de l’équipe",
     "stepsReasons": {
       "id": "Commencez chaque identifiant d’étape par une lettre minuscule et utilisez au plus 48 caractères parmi les lettres minuscules, les chiffres, les traits d’union et les tirets bas.",
       "label": "Donnez à chacune de vos étapes un libellé de 1 à 80 caractères, après son identifiant et un deux-points.",
@@ -50,7 +48,8 @@
       "too_many": "La déclaration compte plus de 24 entrées.",
       "one_line": "Écrivez les étapes sur une seule ligne, sans caractères masqués.",
       "order": "Indiquez les étapes propres à Factory dans l’ordre où Factory les exécute.",
-      "reserved": "Factory réserve l’un de ces identifiants à ses propres étapes. Donnez un autre identifiant à votre étape."
+      "reserved": "Factory réserve l’un de ces identifiants à ses propres étapes. Donnez un autre identifiant à votre étape.",
+      "comma": "N’utilisez pas de virgule dans le libellé d’une étape."
     }
   }
 }

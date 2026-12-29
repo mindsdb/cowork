@@ -517,7 +517,8 @@ describe('the factory contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, refusal codes, forms, states and fields", () => {
     const adaptationFields = ['adaptedFrom', 'current', 'form', 'state'] as const satisfies readonly (keyof SkillAdaptation)[];
     const updateFields = ['current', 'diff'] as const satisfies readonly (keyof SkillUpdate)[];
-    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'factorySteps', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
+    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'factorySteps', 'factoryStepsBuild',
+      'factoryStepsReview', 'factoryStepsStartWork', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<(typeof adaptationFields)[number]>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<(typeof updateFields)[number]>();
     expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<(typeof requestFields)[number]>();
@@ -1086,7 +1087,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'at = "2026-12-01T12:00:00Z"',
       'common = dict(project_id="p1", work_item_id="w1", harness="claude_code")',
       'def attempt(session_id, declaration):',
-      '    steps, _ = resolve_steps(flow_agent="start_work", work_kind="feature", declaration=declaration)',
+      '    steps, _ = resolve_steps(flow_agent="start_work", work_kind="feature", declaration=declaration, edits=False)',
       '    return SnapshotSessionRow(**common, session_id=session_id, name="Plan", flow_agent="start_work",',
       '        pick={"harness": "claude_code", "mode": "manual"}, stage_steps=steps, state="needs_you",',
       '        state_since=at, last_signal_at=at, watch_level="full", line_code="needs_you", owes_start_line=False, latest_page=None)',
@@ -1656,8 +1657,8 @@ describe('the factory launch contract with the sidecar', () => {
     const fields = {
       StageSkill: ['name', 'state', 'layer', 'source_name', 'replaced'] as const satisfies readonly (keyof StageSkill)[],
       KindStage: [
-        'flow_agent', 'skill', 'factory_skill', 'steps', 'slots', 'steps_from_kind', 'steps_are_mine', 'steps_below', 'shared_kinds',
-        'steps_invalid', 'steps_lock', 'skill_lock', 'send_back_to',
+        'flow_agent', 'skill', 'factory_skill', 'steps', 'slots', 'rename_steps', 'remove_steps', 'steps_from_kind', 'steps_are_mine',
+        'steps_below', 'shared_kinds', 'steps_invalid', 'steps_lock', 'skill_lock', 'send_back_to',
       ] as const satisfies readonly (keyof KindStage)[],
       KindVersion: ['form', 'has_text', 'applies'] as const satisfies readonly (keyof KindVersion)[],
       KindStages: ['work_kind', 'skill', 'version', 'lock', 'stages'] as const satisfies readonly (keyof KindStages)[],
@@ -1667,6 +1668,7 @@ describe('the factory launch contract with the sidecar', () => {
     const writes: readonly KindStageWrite[] = [
       { skill: 'my-review' }, { skill: null }, { steps: null },
       { steps: [{ label: 'Design spec', waits: true }, { id: 'risks', label: 'Risks', waits: false }, { id: 'draft' }] },
+      { steps: [{ id: 'draft', label: 'Read the logs', waits: false }, { id: 'ticket_draft' }] },
     ];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',

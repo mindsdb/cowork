@@ -58,7 +58,7 @@ import {
 import i18n, { useTranslation } from '../../lib/i18n';
 import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
-import { SKILL_DEPENDENCIES_MARKER, SKILL_STAGE_STEPS_MARKER } from '../../../shared/factory-contract';
+import { KIND_STAGES_MARKER, SKILL_DEPENDENCIES_MARKER, SKILL_STAGE_STEPS_MARKER } from '../../../shared/factory-contract';
 import { servesFactoryApiMarker } from '../factory/factoryVersion';
 import { useFactoryVersion } from '../factory/useFactoryVersion';
 import {
@@ -598,7 +598,7 @@ export default function SkillsView({ skillScopeKey = null, ...props }) {
   );
 }
 
-function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, pickedProjectId = null, teamReadable }) {
+function SkillsPage({ onCreateWithCowork, onTryInChat, onOpenKind = null, factoryEnabled = false, pickedProjectId = null, teamReadable }) {
   const { t } = useTranslation('library');
   const sortOptions = [
     { id: 'name',   label: t('skills.sort.name') },
@@ -1424,6 +1424,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
         adaptTeamItemId={adaptTeamItemId}
         factoryReferences={factoryReferences}
         supportsStageSteps={supportsStageSteps}
+        onOpenKind={servesFactoryApiMarker(factoryVersion, KIND_STAGES_MARKER) ? onOpenKind : null}
         // A saved adapt moves focus itself, to the Edit button above.
         finalFocus={() => focusEditFor.current === null}
         projects={projects}

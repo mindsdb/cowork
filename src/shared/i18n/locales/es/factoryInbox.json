@@ -185,6 +185,7 @@
     "needsYouFor": "Te necesita · {time}",
     "inProgressFor": "En curso · {time}",
     "todo": "Pendiente",
+    "todoDraft": "Borrador",
     "done": "Hecho",
     "markedDone": "Hecho · marcado como hecho",
     "dropped": "Descartado",
@@ -270,8 +271,8 @@
     "coordinator": "Coordinación"
   },
   "steps": {
-    "draft": "Borrador",
-    "ticket_draft": "Borrador del ticket",
+    "draft": "Investigar",
+    "ticket_draft": "Escribir el plan",
     "sign_off": "Visto bueno",
     "create_ticket": "Crear el ticket",
     "plan": "Plan de implementación",

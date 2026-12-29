@@ -185,6 +185,7 @@
     "needsYouFor": "Braucht Sie · {time}",
     "inProgressFor": "In Bearbeitung · {time}",
     "todo": "To-do",
+    "todoDraft": "Entwurf",
     "done": "Erledigt",
     "markedDone": "Erledigt · als erledigt markiert",
     "dropped": "Verworfen",
@@ -270,8 +271,8 @@
     "coordinator": "Koordination"
   },
   "steps": {
-    "draft": "Entwurf",
-    "ticket_draft": "Ticketentwurf",
+    "draft": "Recherche",
+    "ticket_draft": "Plan schreiben",
     "sign_off": "Freigabe",
     "create_ticket": "Ticket erstellen",
     "plan": "Umsetzungsplan",

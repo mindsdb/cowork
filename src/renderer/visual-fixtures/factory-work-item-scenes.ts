@@ -1206,9 +1206,9 @@ function flakyScene(name: FlakySceneName): Scene {
           suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
         answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 11, summary: PLAN_DRAFT,
       })];
-      /* Plan's launch, its Draft and Ticket draft, the last done at
+      /* Plan's launch, its Research and Write the plan, the last done at
          10:08 AM as the board's last done step, and its sign-off's opening,
-         before any answer. The board's Plan runs no Ticket draft. */
+         before any answer. The board's Plan runs no Write the plan. */
       events = [events[0], ...[stepMoved(11, tue(10, 5), 'draft', 'ticket_draft'), stepMoved(12, tue(10, 8), 'ticket_draft', 'sign_off')]
         .map(row => ({ ...row, work_item_id: flaky.id })), { ...events[1], seq: 13 }];
       terminal = flakyTerminal('plan', planWaits);

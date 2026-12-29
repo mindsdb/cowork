@@ -29,9 +29,11 @@ type PickScope = string | null | typeof PERSONAL_DEFAULTS;
 // from the sidecar after outstanding edits to those rows have settled.
 const pendingWrites = new Map<Promise<void>, PickScope>();
 
+/* The rows of one scope. Another scope shows none until its own read
+   answers, and a write that ends after the scope changed leaves it alone. */
 export function usePickRows<Row>(scope: PickScope, load: (signal: AbortSignal) => Promise<Row[]>) {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [held, setHeld] = useState<{ scope: PickScope; rows: Row[] } | null>(null);
+  const [failed, setFailed] = useState<{ scope: PickScope; error: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -44,12 +46,16 @@ export function usePickRows<Row>(scope: PickScope, load: (signal: AbortSignal) =
       }
     }
     void read().then(
-      result => { if (result && !controller.signal.aborted) { setRows(result); setError(null); } },
-      cause => { if (!controller.signal.aborted) setError(errorKey(cause, 'read')); },
+      result => { if (result && !controller.signal.aborted) { setHeld({ scope, rows: result }); setFailed(null); } },
+      cause => { if (!controller.signal.aborted) setFailed({ scope, error: errorKey(cause, 'read') }); },
     );
     return () => controller.abort();
   }, [scope, load, attempt]);
-  return { rows, setRows, error, retry: () => setAttempt(count => count + 1) };
+  const setRows = (change: (rows: Row[]) => Row[]) => setHeld(current => (current?.scope === scope ? { scope, rows: change(current.rows) } : current));
+  return {
+    rows: held?.scope === scope ? held.rows : null, setRows,
+    error: failed?.scope === scope ? failed.error : null, retry: () => setAttempt(count => count + 1),
+  };
 }
 
 function errorKey(cause: unknown, action: 'read' | 'save'): string {

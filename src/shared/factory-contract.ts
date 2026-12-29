@@ -2119,7 +2119,7 @@ export interface FactorySkillPreview {
   })[];
   readonly warnings: readonly {
     readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved'
-      | 'skill_stop_reserved' | 'skill_steps_unused';
+      | 'skill_stop_reserved' | 'skill_steps_unused' | 'stage_skill_disabled';
     /* On `skill_steps_unused`, the skill whose step declaration this launch's agent doesn't read. */
     readonly name: string;
     /* On `skill_step_reserved` and `skill_stop_reserved`, the id of the
@@ -2181,6 +2181,10 @@ export interface KindStage {
   readonly steps: readonly KindStageStep[];
   /* The places a new step can go, each as the index in `steps` it takes. */
   readonly slots: readonly number[];
+  /* The ids of Factory's steps the person can rename or remove, in order.
+     Both are empty where the stage doesn't run the person's own text. */
+  readonly rename_steps: readonly string[];
+  readonly remove_steps: readonly string[];
   /* The kind's skill declares the steps, in place of the stage's skill. */
   readonly steps_from_kind: boolean;
   /* The person's own version declares them, so a save of null steps brings

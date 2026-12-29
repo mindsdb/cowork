@@ -185,6 +185,7 @@
     "needsYouFor": "응답 필요 · {time}",
     "inProgressFor": "진행 중 · {time}",
     "todo": "할 일",
+    "todoDraft": "초안",
     "done": "완료",
     "markedDone": "완료 · 완료로 표시됨",
     "dropped": "폐기됨",
@@ -270,8 +271,8 @@
     "coordinator": "코디네이터"
   },
   "steps": {
-    "draft": "초안",
-    "ticket_draft": "티켓 초안",
+    "draft": "조사",
+    "ticket_draft": "계획 작성",
     "sign_off": "최종 승인",
     "create_ticket": "티켓 만들기",
     "plan": "구현 계획",

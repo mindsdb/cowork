@@ -4841,6 +4841,7 @@ function AppCore() {
     setSettingsSection('factoryKinds');
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
+  const openKindPage = useCallback((kind) => openProjectKinds(null, kind), [openProjectKinds]);
   const projectMergeContext = useMemo(() => ({
     enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
@@ -9785,7 +9786,7 @@ function AppCore() {
 
         {/* The Skills page shows the team skills of Factory's picked project,
             while Cowork can still run it, as Factory's own views take it. */}
-        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
+        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onOpenKind={factoryAvailable ? openKindPage : null} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
           skillScopeKey={codeSkillScopeKey}
           pickedProjectId={factoryPickedProjectId && canRunProjectId(factoryPickedProjectId) ? factoryPickedProjectId : null} />}
         {/* A link to Compare where it isn't offered: the operator picks every
@@ -9961,7 +9962,6 @@ function AppCore() {
               factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
               factoryModels={factoryModels}
               factoryModelMeta={factoryModelMeta}
-              onOpenFactorySkills={() => openFactorySkills()}
               factoryProjects={projects}
               onOpenFactoryProject={openFactoryProject}
             />
@@ -10024,7 +10024,6 @@ function AppCore() {
                 factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
                 factoryModels={factoryModels}
                 factoryModelMeta={factoryModelMeta}
-                onOpenFactorySkills={() => openFactorySkills()}
                 factoryProjects={projects}
                 onOpenFactoryProject={openFactoryProject}
               />

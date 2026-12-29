@@ -145,11 +145,15 @@ const NOT_SPACE = new RegExp(`[^${PYTHON_SPACE}]`);
 /** cowork-server's thin rule: after a leading byte-order mark and leading
  *  whitespace, the first line, without its trailing whitespace or CR, is
  *  the origin's header (adaptThinHeader), and at least one line after it
- *  holds more than whitespace. */
-export function thinBodyProblem(body: string, origin: SkillAdaptOrigin = 'built-in'): ThinBodyProblem | null {
+ *  holds more than whitespace, unless the version changes one of Factory's
+ *  settings (`changesSettings`). The server compares those with the shipped
+ *  skill's and has the last word. */
+export function thinBodyProblem(
+  body: string, origin: SkillAdaptOrigin = 'built-in', { changesSettings = false }: { changesSettings?: boolean } = {},
+): ThinBodyProblem | null {
   const text = body.replace(/^\ufeff/, '').replace(LEADING_SPACE, '');
   const newline = text.indexOf('\n');
   const first = newline === -1 ? text : text.slice(0, newline);
   if (first.replace(TRAILING_SPACE, '') !== adaptThinHeader(origin)) return 'missing_header';
-  return newline !== -1 && NOT_SPACE.test(text.slice(newline + 1)) ? null : 'nothing_after_header';
+  return changesSettings || newline !== -1 && NOT_SPACE.test(text.slice(newline + 1)) ? null : 'nothing_after_header';
 }

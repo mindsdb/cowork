@@ -185,6 +185,7 @@
     "needsYouFor": "需要你处理 · {time}",
     "inProgressFor": "进行中 · {time}",
     "todo": "待办事项",
+    "todoDraft": "草稿",
     "done": "已完成",
     "markedDone": "已完成 · 已标记为完成",
     "dropped": "已放弃",
@@ -270,8 +271,8 @@
     "coordinator": "协调员"
   },
   "steps": {
-    "draft": "草稿",
-    "ticket_draft": "工单草稿",
+    "draft": "调研",
+    "ticket_draft": "撰写计划",
     "sign_off": "签核",
     "create_ticket": "创建工单",
     "plan": "构建计划",

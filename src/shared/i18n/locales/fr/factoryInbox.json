@@ -185,6 +185,7 @@
     "needsYouFor": "A besoin de vous · {time}",
     "inProgressFor": "En cours · {time}",
     "todo": "À faire",
+    "todoDraft": "Brouillon",
     "done": "Terminé",
     "markedDone": "Terminé · marqué comme terminé",
     "dropped": "Abandonné",
@@ -270,8 +271,8 @@
     "coordinator": "Coordination"
   },
   "steps": {
-    "draft": "Brouillon",
-    "ticket_draft": "Brouillon du ticket",
+    "draft": "Recherche",
+    "ticket_draft": "Rédiger le plan",
     "sign_off": "Validation",
     "create_ticket": "Créer le ticket",
     "plan": "Plan de réalisation",

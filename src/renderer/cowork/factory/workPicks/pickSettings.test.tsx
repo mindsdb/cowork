@@ -24,7 +24,8 @@ vi.mock('../../code/api', () => ({ codingApi: { models: async () => ({ items: ['
 vi.mock('../start/startRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../start/startRequest')>(), readStartPrefill: vi.fn(),
 }));
-/* Without the skill layer read the Skill column keeps its plain slugs; FactoryKindsPane.test.tsx covers the read. */
+/* A sidecar without the kind-stages routes, so a page shows the kind's picks alone; KindPage.test.tsx covers the stages. */
+vi.mock('../useFactoryVersion', () => ({ useFactoryVersion: () => ({ result: { kind: 'version', version: 'a', markers: [] }, retry: () => {} }) }));
 vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: () => ({ load: { status: 'unavailable' }, reload: () => {} }) }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({
   useOpenFactorySkill: () => () => {},
@@ -38,7 +39,7 @@ const shipped: KindPickRow = {
   model: 'claude-opus-5-5', effort: 'high', ultracode: false, mode: 'manual',
 };
 const override: KindPickRow = { ...shipped, id: 'project-row', project_id: 'alpha', mode: 'auto', model: 'claude-sonnet-5-5' };
-const kindsProps = { projects, models, onOpenSkills: vi.fn() };
+const kindsProps = { projects, models };
 
 /* The pick the sidecar recommends for each harness. */
 const RECOMMENDED: Record<StartHarness, { model: string; effort: string }> = {
@@ -56,8 +57,16 @@ function recommends() {
   vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness = 'claude_code') => opening(harness, 'recommended', RECOMMENDED[harness]));
 }
 
-function kindRow(label: string) {
-  return within(screen.getByRole('rowheader', { name: label }).closest('tr')!);
+/* A kind's page, once it is open. */
+function kindPage(label: string) {
+  return within(screen.getByRole('region', { name: label }));
+}
+
+/* The kind's page, opened from the list. */
+async function openKind(label: string) {
+  const list = await screen.findByRole('list', { name: 'Kinds of work' });
+  await userEvent.click(within(list).getByRole('button', { name: new RegExp('^' + label) }));
+  return kindPage(label);
 }
 
 beforeEach(() => {
@@ -77,24 +86,27 @@ beforeEach(() => {
   }));
 });
 
-it('keeps all twelve kinds after removing a user row and offers only its shipped reset', async () => {
+it('keeps every kind after a user row goes, and then offers only its reset, which asks first', async () => {
   const user = userEvent.setup();
   render(<FactoryKindsPane {...kindsProps} />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const list = await screen.findByRole('list', { name: 'Kinds of work' });
+  expect(within(list).getAllByRole('button')).toHaveLength(WORK_KINDS.length);
   expect(screen.getByRole('combobox', { name: 'For' })).toHaveTextContent('all your projects');
-  expect(screen.getAllByRole('rowheader')).toHaveLength(WORK_KINDS.length);
-  const refactor = kindRow('Refactor');
+  const refactor = await openKind('Refactor');
   await user.click(refactor.getByRole('button', { name: 'Actions for Refactor' }));
   await user.click(await screen.findByRole('menuitem', { name: /Remove Refactor/ }));
   expect(await refactor.findByText('Your defaults')).toBeVisible();
   expect(api.removeKindPick).toHaveBeenCalledWith('refactor', null);
   await user.click(refactor.getByRole('button', { name: 'Actions for Refactor' }));
   expect(screen.queryByRole('menuitem', { name: /Remove/ })).toBeNull();
-  await user.click(await screen.findByRole('menuitem', { name: /Reset to the shipped picks/ }));
+  await user.click(await screen.findByRole('menuitem', { name: /Reset Refactor to Factory’s/ }));
+  const confirm = within(await screen.findByRole('dialog', { name: 'Reset Refactor to Factory’s?' }));
+  expect(confirm.getByText('Plan’s picks go back to Factory’s.')).toBeVisible();
+  expect(api.resetKindPick).not.toHaveBeenCalled();
+  await user.click(confirm.getByRole('button', { name: 'Reset' }));
   expect(await refactor.findByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
-  await user.click(screen.getByRole('button', { name: 'Edit in Skills' }));
-  expect(kindsProps.onOpenSkills).toHaveBeenCalledOnce();
-  expect(screen.queryByRole('button', { name: /Add a kind/ })).toBeNull();
+  expect(api.resetKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reset Refactor to Factory’s?' })).toBeNull());
   expect(host.launch).not.toHaveBeenCalled();
 });
 
@@ -102,8 +114,7 @@ it('removes only the project override and creates one again by editing the inher
   const user = userEvent.setup();
   vi.mocked(api.listKindPicks).mockResolvedValue([shipped, override]);
   render(<FactoryKindsPane {...kindsProps} initialProjectId="alpha" />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
-  const refactor = kindRow('Refactor');
+  const refactor = await openKind('Refactor');
   expect(refactor.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
   await user.click(refactor.getByRole('button', { name: 'Actions for Refactor' }));
   await user.click(await screen.findByRole('menuitem', { name: /Remove project override/ }));
@@ -125,10 +136,11 @@ it('ignores a late project read and lets General switch from Anton to the Codex 
     : [{ ...shipped, work_kind: 'general', harness: 'anton', launch_mode: null }]);
   const view = render(<FactoryKindsPane {...kindsProps} initialProjectId="alpha" />);
   view.rerender(<FactoryKindsPane {...kindsProps} initialProjectId="beta" />);
-  expect(await screen.findByRole('button', { name: 'Anton' })).toBeVisible();
+  const refactor = await openKind('Refactor');
   await act(() => finish([override]));
-  expect(kindRow('Refactor').getByText('Your defaults')).toBeVisible();
-  const general = kindRow('General');
+  expect(refactor.getByText('Your defaults')).toBeVisible();
+  await user.click(refactor.getByRole('button', { name: 'Kinds of work' }));
+  const general = await openKind('General');
   await user.click(general.getByRole('button', { name: 'Anton' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
   expect(api.saveKindPick).toHaveBeenCalledWith('general', 'beta', expect.objectContaining({
@@ -141,8 +153,8 @@ it('keeps a kind\u2019s model and effort on a harness that offers them, under th
   const user = userEvent.setup();
   render(<FactoryKindsPane {...kindsProps} modelMeta={{ modelEfforts: { 'opus-5-5': { efforts: ['low', 'high'] } },
     engineCatalog: { defaultModel: 'gpt-sol-6-1', models: [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }], source: 'live' } }} />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
-  await user.click(kindRow('Refactor').getByRole('button', { name: /^Claude/ }));
+  await openKind('Refactor');
+  await user.click(kindPage('Refactor').getByRole('button', { name: /^Claude/ }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
   await waitFor(() => expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, {
     harness: 'codex_engine', launch_mode: null, model: 'opus-5-5', effort: 'high', ultracode: false, mode: 'manual',
@@ -152,8 +164,7 @@ it('keeps a kind\u2019s model and effort on a harness that offers them, under th
 it("switches a kind to the user's own Codex, which takes Codex's efforts and no Ultracode", async () => {
   const user = userEvent.setup();
   render(<FactoryKindsPane {...kindsProps} />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
-  const refactor = kindRow('Refactor');
+  const refactor = await openKind('Refactor');
   await user.click(refactor.getByRole('button', { name: 'Claude · your sign-in' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
   expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, {
@@ -204,8 +215,7 @@ it('keeps the saved value on an invalid model or refused write; settings never l
   const user = userEvent.setup();
   vi.mocked(api.saveKindPick).mockRejectedValue(new Error('403'));
   render(<FactoryKindsPane {...kindsProps} />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
-  const refactor = kindRow('Refactor');
+  const refactor = await openKind('Refactor');
   await user.click(refactor.getByRole('combobox', { name: 'Model' }));
   await user.click(await screen.findByRole('option', { name: 'Other model…' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Model ID' }), { target: { value: '--invalid' } });
@@ -252,8 +262,7 @@ it('saves Ultra for a kind and the Codex default when its model advertises it', 
     modelEfforts: { [model]: { efforts: ['max', 'ultra'] } } };
   vi.mocked(api.listKindPicks).mockResolvedValue([{ ...shipped, harness: 'codex_engine', launch_mode: null, model, effort: 'max' }]);
   const table = render(<FactoryKindsPane {...kindsProps} modelMeta={meta} />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
-  const row = kindRow('Refactor');
+  const row = await openKind('Refactor');
   await user.click(row.getByRole('button', { name: 'Effort' }));
   await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
   expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, expect.objectContaining({ harness: 'codex_engine', model, effort: 'ultra' }));
@@ -311,18 +320,18 @@ it('waits for an outstanding project save before opening that scope again', asyn
     return committed;
   });
   const view = render(<FactoryKindsPane {...kindsProps} initialProjectId="alpha" />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
-  await user.click(kindRow('Refactor').getByRole('button', { name: 'Effort' }));
+  await openKind('Refactor');
+  await user.click(kindPage('Refactor').getByRole('button', { name: 'Effort' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
   view.rerender(<FactoryKindsPane {...kindsProps} initialProjectId="beta" />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
+  await screen.findByRole('list', { name: 'Kinds of work' });
   view.rerender(<FactoryKindsPane {...kindsProps} initialProjectId="alpha" />);
-  expect(screen.queryByRole('rowheader', { name: 'Refactor' })).toBeNull();
+  expect(screen.queryByRole('list', { name: 'Kinds of work' })).toBeNull();
   await act(async () => finish());
-  await screen.findByRole('rowheader', { name: 'Refactor' });
+  await openKind('Refactor');
   expect(committed.effort).toBe('low');
-  expect(kindRow('Refactor').getByRole('button', { name: 'Effort' })).toHaveTextContent('Low');
-  await user.click(kindRow('Refactor').getByRole('combobox', { name: 'Starts in' }));
+  expect(kindPage('Refactor').getByRole('button', { name: 'Effort' })).toHaveTextContent('Low');
+  await user.click(kindPage('Refactor').getByRole('combobox', { name: 'Starts in' }));
   await user.click(await screen.findByRole('option', { name: 'Auto' }));
   expect(api.saveKindPick).toHaveBeenLastCalledWith('refactor', 'alpha', expect.objectContaining({ mode: 'auto', effort: 'low' }));
 });
@@ -356,9 +365,9 @@ it('holds the row while a switch to the user’s own Codex waits for its models'
   codexModels.mockReturnValue(new Promise(resolve => { read = resolve; }));
   const user = userEvent.setup();
   render(<FactoryKindsPane {...kindsProps} />);
-  await screen.findByRole('rowheader', { name: 'Refactor' });
-  const startsIn = () => kindRow('Refactor').getByRole('combobox', { name: 'Starts in' });
-  await user.click(kindRow('Refactor').getByRole('button', { name: /^Claude/ }));
+  await openKind('Refactor');
+  const startsIn = () => kindPage('Refactor').getByRole('combobox', { name: 'Starts in' });
+  await user.click(kindPage('Refactor').getByRole('button', { name: /^Claude/ }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
   expect(startsIn()).toBeDisabled();
   expect(api.saveKindPick).not.toHaveBeenCalled();

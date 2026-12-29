@@ -10,7 +10,6 @@ import { ask, workItemUuid } from '../inbox/inboxFixtures';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
 import { RefusalCard } from '../launch/LaunchChecks';
 import { HostedStartComposer } from '../start/HostedStartComposer';
-import { KindSkillTree } from '../workPicks/KindSkillTree';
 import { FactoryProjectSkillList } from '../projectSettings/FactoryProjectSkillList';
 import { PinnedAgentSkills } from './PinnedAgentSkills';
 import { AGENT_SKILLS, KIND_SKILLS } from './skillLayerFixtures';
@@ -208,7 +207,7 @@ it.each([
   ['a work step on an id Factory keeps', { code: 'skill_step_reserved', name: 'build-lite', parent: 'code' },
     'build-lite declares a step with the id code, which Factory keeps for its own steps, so Build ignores the declared step.'],
   ['steps Build doesn’t read', { code: 'skill_steps_unused', name: 'feature', parent: null },
-    'feature declares steps that Build doesn’t use. Only the skill that Plan, Build or Review runs can add steps.'],
+    'feature declares steps that Build doesn’t use. Steps come from the skill that Plan, Build or Review runs, or from the kind of work’s own steps.'],
 ] as const)('says so for %s, and leaves Start as it was', async (_case, warning, line) => {
   serve(() => ({ ...base, warning_revision: null, warnings: [warning] }));
   const onStart = composer();
@@ -314,48 +313,6 @@ it.each(['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const)(
       expect.objectContaining({ skillWarningRevision: revision }));
   },
 );
-
-it('shows role edges, winning layers and shared requirements in the kind tree', async () => {
-  serve(url => {
-    const agent = url.searchParams.get('flow_agent');
-    const role = agent === 'build' ? 'build-lite' : agent === 'review' ? 'review-lite' : 'plan-lite';
-    return { ...base, roots: ['feature', role], skills: [node('feature'), node(role, ['shared-core']), node('shared-core')] };
-  });
-  render(<KindSkillTree projectId="auth" revision={0} />);
-  expect(await screen.findByText('build-lite')).toBeVisible();
-  expect(screen.getByText('review-lite')).toBeVisible();
-  expect(screen.getAllByText('shared, loaded once')).toHaveLength(2);
-  expect(screen.getAllByText(/Yours.*replaces the built-in/).length).toBeGreaterThan(1);
-});
-
-it('expands a shared helper reached closer to the Build root', async () => {
-  serve(url => {
-    const agent = url.searchParams.get('flow_agent');
-    const role = agent === 'build' ? 'build-lite' : agent === 'review' ? 'review-lite' : 'plan-lite';
-    const skills = agent === 'start_work'
-      ? [node(role, ['first']), node('first', ['second']), node('second', ['third']), node('third', ['shared-core']), node('shared-core', ['in-range'])]
-      : agent === 'build' ? [node(role, ['shared-core']), node('shared-core', ['in-range']), node('in-range')] : [node(role)];
-    return { ...base, roots: ['feature', role], skills: [node('feature'), ...skills] };
-  });
-  render(<KindSkillTree projectId="auth" revision={0} />);
-  const build = (await screen.findByText('build-lite')).closest('li')!;
-  expect(within(build).getByText('in-range')).toBeVisible();
-});
-
-it.each(['skill_cycle', 'skill_missing'] as const)('shows the %s under the affected agent in the kind tree', async code => {
-  serve(url => {
-    const agent = url.searchParams.get('flow_agent');
-    if (agent !== 'build') return { ...base, roots: ['feature', agent!], skills: [node('feature'), node(agent!)] };
-    const chain = code === 'skill_cycle' ? ['build-lite', 'helper', 'build-lite'] : ['build-lite', 'helper', 'missing-helper'];
-    return { ...base, skills: [node('feature'), node('build-lite', ['helper']), node('helper', [chain[2]])],
-      refusal: { code, name: chain[2], chain } };
-  });
-  render(<KindSkillTree projectId="auth" revision={0} />);
-  const row = within((await screen.findByText('build-lite')).closest('li')!);
-  expect(row.getByText(code === 'skill_cycle' ? /build-lite → helper → build-lite/ : /A required skill is missing: missing-helper/)).toBeVisible();
-  expect(row.queryByText('shared, loaded once')).toBeNull();
-  expect(row.getByRole('button', { name: 'Open the Skills library' })).toBeVisible();
-});
 
 it('opens the expanded project skill in the reader and excludes disabled and other-project entries', async () => {
   library.mockReturnValue({ catalogueStatus: 'loaded', skills: [

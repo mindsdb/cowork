@@ -69,12 +69,10 @@ vi.mock('../../lib/analytics', () => ({
   resetDeviceIdentity: vi.fn(), trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
 }));
 vi.mock('../../factory/workPicks/FactoryKindsPane', () => ({
-  FactoryKindsPane: ({ projects, initialProjectId, onOpenSkills }) => (
-    <section aria-label="Kinds of work">
-      <span>{projects.find(project => project.id === initialProjectId)?.name}</span>
-      <button onClick={onOpenSkills}>Edit in Skills</button>
-    </section>
-  ),
+  FactoryKindsPane: ({ projects, initialProjectId, initialFocusKind }) => {
+    const project = projects.find(item => item.id === initialProjectId);
+    return <section aria-label="Kinds of work"><span>{project?.name}</span> <span>{project?.slug}</span> <span>{initialFocusKind}</span></section>;
+  },
 }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
@@ -193,15 +191,12 @@ describe('SettingsView — the Factory group', () => {
     expect(onOpenFactoryProject).toHaveBeenCalledWith(beta);
   });
 
-  it('opens Kinds of work on the requested project and routes its Skills action', async () => {
+  it('opens Kinds of work on the requested project and kind, with the name a skill lists the project under', async () => {
     routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
-    const onOpenFactorySkills = vi.fn();
-    renderSettings({ section: 'factoryKinds', factoryKindsEntry: { projectId: alpha.id }, onOpenFactorySkills });
+    renderSettings({ section: 'factoryKinds', factoryKindsEntry: { projectId: alpha.id, focusKind: 'debug' } });
     const pane = await screen.findByRole('region', { name: 'Kinds of work' });
-    expect(within(pane).getByText('alpha')).toBeVisible();
+    expect(pane).toHaveTextContent(/^alpha alpha debug$/i);
     expect(within(nav()).getByRole('button', { name: 'Kinds of work' })).toHaveAttribute('aria-current', 'page');
-    await userEvent.click(within(pane).getByRole('button', { name: 'Edit in Skills' }));
-    expect(onOpenFactorySkills).toHaveBeenCalledOnce();
   });
 
   it('opens the Notifications pane from Factory and reads the saved switches', async () => {

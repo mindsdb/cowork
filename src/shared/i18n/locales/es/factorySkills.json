@@ -29,8 +29,9 @@
     "skill_step_invalid": "{name} tiene una declaración de pasos que Factory no puede leer, así que {agent} se ejecutaría sin los pasos ni las paradas propios de la habilidad.",
     "skill_stop_reserved": "Factory reserva el id {parent} para un paso propio, así que {agent} omite la parada que {name} declara con ese id.",
     "skill_step_reserved": "{name} declara un paso con el id {parent}, que Factory reserva para sus propios pasos, así que {agent} ignora el paso declarado.",
-    "skill_steps_unused": "{name} declara pasos que {agent} no usa. Solo la habilidad que ejecuta Planificación, Implementación o Revisión puede añadir pasos.",
+    "skill_steps_unused": "{name} declara pasos que {agent} no usa. Los pasos vienen de la habilidad que ejecuta Planificación, Implementación o Revisión, o de los pasos propios del tipo de trabajo.",
     "skill_disabled": "{parent}: {name} está desactivada en este proyecto.",
+    "stage_skill_disabled": "{name}, la habilidad que ejecuta {agent}, está desactivada en este proyecto, así que {agent} se ejecutaría sin sus pasos ni sus paradas.",
     "skill_depth": "{parent}: {name} está a más de cuatro pasos y no se cargará.",
     "skill_entry_budget": "La entrada de {name} supera los 1536 caracteres. El entorno puede acortar su descripción.",
     "skill_catalog_budget": "La lista de habilidades de {name} supera el límite del catálogo del entorno. El entorno puede acortar las descripciones.",
@@ -38,9 +39,6 @@
     "pinnedFailed": "No se pudieron leer las habilidades fijadas al inicio.",
     "pinned": "Habilidades cargadas al inicio",
     "more": "+ {count} más",
-    "shared": "compartida, cargada una vez",
-    "tree": "{kind}: habilidades que carga",
-    "replacesTeam": "{winner} · reemplaza la del equipo",
     "stepsReasons": {
       "id": "Empieza cada id de paso con una letra minúscula y usa hasta 48 caracteres entre letras minúsculas, dígitos, guiones y guiones bajos.",
       "label": "Da a cada paso propio una etiqueta de 1 a 80 caracteres, después de su id y dos puntos.",
@@ -50,7 +48,8 @@
       "too_many": "La declaración tiene más de 24 entradas.",
       "one_line": "Escribe los pasos en una sola línea, sin caracteres ocultos.",
       "order": "Enumera los pasos propios de Factory en el orden en que Factory los ejecuta.",
-      "reserved": "Factory reserva uno de estos ids para sus propios pasos. Dale otro id a tu paso."
+      "reserved": "Factory reserva uno de estos ids para sus propios pasos. Dale otro id a tu paso.",
+      "comma": "No uses comas en la etiqueta de un paso."
     }
   }
 }

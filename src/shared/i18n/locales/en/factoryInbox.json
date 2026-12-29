@@ -185,6 +185,7 @@
     "needsYouFor": "Needs you · {time}",
     "inProgressFor": "In progress · {time}",
     "todo": "To-do",
+    "todoDraft": "Draft",
     "done": "Done",
     "markedDone": "Done · marked done",
     "dropped": "Dropped",
@@ -270,8 +271,8 @@
     "coordinator": "Coordinator"
   },
   "steps": {
-    "draft": "Draft",
-    "ticket_draft": "Ticket draft",
+    "draft": "Research",
+    "ticket_draft": "Write the plan",
     "sign_off": "Sign-off",
     "create_ticket": "Create the ticket",
     "plan": "Build plan",
