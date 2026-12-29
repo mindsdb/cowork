@@ -49,12 +49,12 @@ import {
 import { canPreviewDocument } from '../../preview/kinds';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
 import {
-  ARTIFACT_PUBLISH_FIELDS, noteArtifactDeleted, onArtifactChanged, onArtifactDeleted, onArtifactRenamed, revalidate,
+  noteArtifactDeleted, onArtifactChanged, onArtifactDeleted, onArtifactRenamed, revalidate,
 } from '../../lib/artifactsStore';
 import { isSameArtifact } from '../artifact/artifactSameness';
 import { canRemoveFromProject } from '../../lib/orgSharing';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
-import { withArtifactTitle } from '../../lib/artifactList';
+import { withArtifactPublishChange, withArtifactTitle } from '../../lib/artifactList';
 
 // Map a file extension to a glyph from `Icons.tsx`. Buckets group
 // extensions that read the same at glance — code files all get the
@@ -214,16 +214,10 @@ export function WorkingFolderLive({
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     setArtifacts((prev) => withArtifactTitle(prev, id, title));
   }), []);
-  // A change made in the chat's column (a publish, an access change): only the
-  // publish fields, since the column may hold the chat card, which can name
-  // another file or a short id, and rows are keyed by path.
+  // A change made in the chat's column (a publish, an access change), or saved
+  // as a viewer closed.
   useEffect(() => onArtifactChanged((change) => {
-    const fields = Object.fromEntries(
-      ARTIFACT_PUBLISH_FIELDS.filter((key) => key in change).map((key) => [key, change[key]]),
-    );
-    setArtifacts((prev) => (prev.some((row) => isSameArtifact(row, change))
-      ? prev.map((row) => (isSameArtifact(row, change) ? { ...row, ...fields } : row))
-      : prev));
+    setArtifacts((prev) => withArtifactPublishChange(prev, change));
   }), []);
   // Deleted from any surface (the column, the library): the rail does not refetch.
   useEffect(() => onArtifactDeleted((card) => {
