@@ -8,8 +8,8 @@ The screenshots mark each control you use with an amber ring and a number, in th
 
 ## In short
 
-1. **Get the app.** Download the macOS installer from the [Installers built comment](https://github.com/mindsdb/cowork/pull/1714#issuecomment-7802972860) on cowork#1714, install it, and sign in to MindsHub.
-2. **Have your tools ready:** a Mac with Apple silicon, and Claude Code and the GitHub CLI, both signed in. [What you need](#what-you-need) says why.
+1. **Get the app.** Download the macOS or Linux installer from the [Installers built comment](https://github.com/mindsdb/cowork/pull/1714#issuecomment-7802972860) on cowork#1714, install it, and sign in to MindsHub.
+2. **Have your tools ready:** a Mac with Apple silicon or a 64-bit Linux desktop, and Claude Code and the GitHub CLI, both signed in. [What you need](#what-you-need) says why.
 3. **Run a first task.** Open **Factory**, connect GitHub, click **Try it**, and answer the asks in the Inbox. Steps [3](#3-open-factory) to [8](#8-see-the-result) walk through it.
 4. **Add your team's skills.** Your team keeps its skills in a Git repository, often with its standards. Ask a teammate for its URL, and add it as a team source in your project's **Project settings**, as [step 10](#10-add-your-teams-skills) shows.
 5. **Use your team's standards.** When the team source holds your team's coding standards, writing register or review rules, switch them on beside its skills. Import a file of your own in **Settings** only to use it in place of the team's. [Step 11](#11-use-your-teams-standards) shows both.
@@ -37,7 +37,7 @@ The screenshots mark each control you use with an amber ring and a number, in th
 
 ## What you need
 
-- **A Mac with Apple silicon.** Factory's agents run in terminal tabs that need one. On any other computer, Start stays off with "Terminal tabs need a Mac with Apple silicon".
+- **A Mac with Apple silicon, or a 64-bit Linux desktop** that installs `.deb` packages, such as Ubuntu 24.04. Factory's agents run in terminal tabs that need one of them. On any other computer, Start stays off with "Terminal tabs need a Mac with Apple silicon".
 - **Claude Code**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Use version 2.1.337 or later, since Cowork follows older versions less fully. Factory's Claude agents run your own Claude Code, on your own plan. Factory starts each one in Claude Code's default permission mode, so its permission asks come to Factory's Inbox, and your Claude Code settings stay as you set them.
 - **A MindsHub account.** The Preview build signs in to MindsHub's staging service.
 - **A GitHub account.** An agent can push a branch and open a draft pull request only on a repository where your account has write access.
@@ -51,7 +51,9 @@ Each build of the `factory-m0` branch updates one comment on [cowork#1714](https
 2. In the **macOS installer (.pkg)** row, click the link. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-cda5937.pkg`.
 3. Open the file, and follow the installer.
 
-The installer adds **MindsHub Cowork (Preview)** to your Applications. It keeps its data in `~/.cowork-preview`, apart from any other Cowork on your Mac.
+On Linux, click the link in the **Linux installer (.deb)** row for your computer's chip, **amd64** or **arm64**. Then install the file with `sudo apt install ./<file>.deb`, which also installs what the app needs.
+
+The installer adds **MindsHub Cowork (Preview)** to your applications. It keeps its data in `~/.cowork-preview`, apart from any other Cowork on your computer.
 
 ## 2. Sign in
 
@@ -324,7 +326,7 @@ So put a rule that every agent must follow in your team source's `AGENTS.md`, an
 
 | What you see | What to do |
 | :-- | :-- |
-| "Terminal tabs need a Mac with Apple silicon" | Factory's agents run only on a Mac with Apple silicon. |
+| "Terminal tabs need a Mac with Apple silicon" | Factory's Claude Code and Codex tabs run on a Mac with Apple silicon or on 64-bit Linux. On another computer, pick **Codex · MindsHub** or **Anton**. |
 | "Claude Code isn't installed on this computer" | Install Claude Code, check that `claude --version` works in a new terminal, then retry. |
 | "Finish Claude Code’s setup in its terminal" | A **Claude · MindsHub** agent runs Claude Code in Cowork's own config folder, so Claude Code's first-run setup waits there once. Open the agent's **Terminal**, and finish the setup. |
 | "Answer the trust prompt in its terminal" | Open the agent's **Terminal**, select **Yes, I trust this folder and its repository**, and press Return. |
