@@ -38657,6 +38657,40 @@
       "text": "7a28463e60b2"
     }
   },
+  "chat:browser.resize": {
+    "de": {
+      "from": "3b913a9e43b1",
+      "text": "2c75eede3cb4"
+    },
+    "es": {
+      "from": "3b913a9e43b1",
+      "text": "d7b3f1f0a539"
+    },
+    "fr": {
+      "from": "3b913a9e43b1",
+      "text": "98a953b08073"
+    },
+    "it": {
+      "from": "3b913a9e43b1",
+      "text": "10bd9da035ab"
+    },
+    "ja": {
+      "from": "3b913a9e43b1",
+      "text": "ee68f483a0d8"
+    },
+    "ko": {
+      "from": "3b913a9e43b1",
+      "text": "4d1a917794a7"
+    },
+    "pt-BR": {
+      "from": "3b913a9e43b1",
+      "text": "6933edf60c7d"
+    },
+    "zh-CN": {
+      "from": "3b913a9e43b1",
+      "text": "d6cf23e799b0"
+    }
+  },
   "chat:browser.shared": {
     "de": {
       "from": "3c7847f4b2e1",

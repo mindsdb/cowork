@@ -60,7 +60,9 @@ import DocCard from '../components/doc/DocCard';
 import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
 import { useDockedPanelOpen } from '../lib/dockedPanels';
-import { docGridColumns } from '../components/doc/docLayout';
+import { browserGridColumns, docGridColumns } from '../components/doc/docLayout';
+import { Resizer } from '../components/layout/SideColumn';
+import { useBrowserPaneShare } from '../lib/browserPaneWidth';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
 import { useSideColumnLayout } from '../components/layout/useSideColumnLayout';
 import SkillCard, { SkillModal } from '../components/SkillCard';
@@ -2951,6 +2953,7 @@ export default function ChatView({
   const sideOpen = !!(docSide.doc || artifactSide.item);
   const sideInGrid = sideOpen && !isNarrow;
   const sideLayout = useSideColumnLayout({ taskId: task?.id, renamedFrom: task?.renamedFrom, occupied: sideOpen });
+  const browserPane = useBrowserPaneShare();
   // Every doc and artifact open goes through these, so the shown artifact's
   // unsaved-text guard runs first, and the doc closes only once it lets go.
   // A floating rail closes too: it would cover what it put in the column.
@@ -3465,6 +3468,19 @@ export default function ChatView({
     message: browserWaitMessage,
     goLabel: browserWaitIsHandOver ? null : tc('browser.overlayGoToQuestion'),
   };
+  // The chat area, declared before the browser pane, whose divider measures it.
+  const chatRef = useRef(null);
+  const browserInGrid = browserPaneOpen && !paneFloats;
+  const browserResizer = browserInGrid && !browserDock ? (
+    <Resizer
+      areaRef={chatRef}
+      label={tc('browser.resize')}
+      share={browserPane.share}
+      resizing={browserPane.resizing}
+      onResizing={browserPane.setResizing}
+      onShare={browserPane.setShare}
+    />
+  ) : null;
   const browserNode = (
     <>
       {(browserOpen || openingBrowserOpen) && (
@@ -3482,6 +3498,7 @@ export default function ChatView({
           onDraft={(text) => setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }))}
           onOpenUrl={openUrlInTask}
           footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBrowserPanel(); scrollToBottom(); }} /> : null}
+          resizer={browserResizer}
         />
       )}
       {blankBrowserOpen && (
@@ -3494,6 +3511,7 @@ export default function ChatView({
           onClose={closeBlankBrowser}
           dock={browserDock}
           footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBlankBrowser(); scrollToBottom(); }} /> : null}
+          resizer={browserResizer}
         />
       )}
     </>
@@ -3758,7 +3776,6 @@ export default function ChatView({
   // column so the floating orb is naturally clipped to that area
   // (can't leak into the rail visually when a slot is near the right
   // edge). chatRef stays as the panel-level ancestor.
-  const chatRef = useRef(null);
   useEffect(() => {
     const el = chatRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
@@ -3875,9 +3892,11 @@ export default function ChatView({
       // row past the container — the scroll bar never appears. 1fr forces
       // the row to fill the container height so the inner overflowY can
       // create a real scroll context.
-      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
-      // A doc or an artifact beside the chat takes the right column (the rail steps aside).
-      style={sideInGrid ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) } : undefined}
+      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing || browserPane.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
+      // A doc, an artifact or the browser beside the chat takes the right column (the rail steps aside).
+      style={sideInGrid
+        ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) }
+        : browserInGrid ? { gridTemplateColumns: browserGridColumns(browserPane.share) } : undefined}
     >
       <OrbitProvider
         canvasRef={convRef}

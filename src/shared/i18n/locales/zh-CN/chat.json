@@ -804,6 +804,7 @@
   },
   "browser": {
     "close": "关闭浏览器",
+    "resize": "调整浏览器大小",
     "shared": "浏览器模式",
     "title": "浏览器",
     "unreachable": "无法访问浏览器",

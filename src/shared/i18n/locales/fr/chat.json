@@ -804,6 +804,7 @@
   },
   "browser": {
     "close": "Fermer le navigateur",
+    "resize": "Redimensionner le navigateur",
     "shared": "Mode navigateur",
     "title": "Navigateur",
     "unreachable": "Le navigateur est injoignable",

@@ -804,6 +804,7 @@
   },
   "browser": {
     "close": "브라우저 닫기",
+    "resize": "브라우저 크기 조정",
     "shared": "브라우저 모드",
     "title": "브라우저",
     "unreachable": "브라우저에 연결할 수 없습니다",

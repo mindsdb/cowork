@@ -206,6 +206,7 @@ describe('the Browser switch and pane through App', () => {
       return found;
     });
     expect(pane()).not.toHaveClass('is-floating');
+    expect(pane().querySelector('[role="separator"][aria-label="Resize the browser"]')).not.toBeNull();
     const win = { postMessage: vi.fn() };
     Object.defineProperty(frame, 'contentWindow', { configurable: true, get: () => win });
     await act(async () => {

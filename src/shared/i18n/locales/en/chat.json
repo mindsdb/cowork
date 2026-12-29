@@ -804,6 +804,7 @@
   },
   "browser": {
     "close": "Close browser",
+    "resize": "Resize the browser",
     "shared": "Browser mode",
     "title": "Browser",
     "unreachable": "The browser isn't reachable",

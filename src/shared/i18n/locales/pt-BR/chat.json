@@ -804,6 +804,7 @@
   },
   "browser": {
     "close": "Fechar navegador",
+    "resize": "Redimensionar o navegador",
     "shared": "Modo navegador",
     "title": "Navegador",
     "unreachable": "Não é possível acessar o navegador",
