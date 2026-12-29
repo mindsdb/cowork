@@ -30,7 +30,7 @@
 import { type BrowserWindow, type Certificate, type HandlerDetails, type Input, nativeImage, type Session, type WebContents, WebContentsView, type WindowOpenHandlerResponse } from 'electron';
 import { diagnostic } from '../shared/diagnostics';
 import {
-  BridgeError, FRAGMENT_CHARS, FRAGMENT_LEVELS, type InspectAnswer, type InspectRequest, type PageSnapshot, STEP_TIMEOUT_MS, type StepRequest,
+  BridgeError, FRAGMENT_CHARS, FRAGMENT_LEVELS, type InspectAnswer, type InspectRequest, type PageSnapshot, type SliderStop, STEP_TIMEOUT_MS, type StepRequest,
 } from '../shared/browser-contract';
 import { type AgentInput, type Pacing, type Point, realPacing, runStep, type StepHost, withAgentInput } from './browser-input';
 import {
@@ -470,13 +470,13 @@ export class ElectronTab implements TabView {
     };
   }
 
-  async act(request: StepRequest): Promise<void> {
+  async act(request: StepRequest): Promise<SliderStop | void> {
     const step = new AbortController();
     this.step = step;
     this.stepWatch = new StepWatch();
     const waitMs = request.step.action === 'wait' ? request.step.ms : 0;
     try {
-      await withTimeout(runStep(this.stepHost(step.signal), request), STEP_TIMEOUT_MS + waitMs, () => {
+      return await withTimeout(runStep(this.stepHost(step.signal), request), STEP_TIMEOUT_MS + waitMs, () => {
         this.abortInput();
         return new BridgeError('page_blocked', 'the page stopped answering during the step; a dialog may be open for the person to close');
       });

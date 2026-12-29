@@ -73,6 +73,7 @@ const elementShape = shape(
   {
     value: nullable(str),
     value_hidden: bool,
+    chosen: list(str),
     type: str,
     checked: nullable(bool),
     disabled: bool,
@@ -113,7 +114,7 @@ export const pageShape = shape(
 
 export const inspectAnswerShape = shape({ url: str, html: str, elements: list(elementShape), truncated: bool });
 
-export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape) });
+export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape), other_stop: shape({ value: num }, { text: str }) });
 
 const tabShape = shape({ id: str, url: str, title: str, active: bool });
 export const tabsAnswerShape = shape({ tabs: list(tabShape) });

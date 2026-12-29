@@ -25,7 +25,6 @@ vi.mock('../lib/artifactsStore', () => ({
   onArtifactRenamed: () => () => {},
   onArtifactChanged: () => () => {},
   onArtifactDeleted: () => () => {},
-  ARTIFACT_PUBLISH_FIELDS: [],
 }));
 
 vi.mock('../../platform/host', () => ({
