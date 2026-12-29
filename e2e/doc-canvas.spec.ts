@@ -680,3 +680,50 @@ test.describe('a Mermaid diagram', () => {
     await expect.poll(source).not.toContain('rgb(30, 31, 34)');
   });
 });
+
+test.describe('the colours of a Mermaid diagram', () => {
+  // The names' tones: __fixtures__/docs-diagram/contract.json.
+  const GREEN = { light: ['#e1f3e6', '#1c6236'], dark: ['#173826', '#9fdcb2'] };
+  const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
+  const svg = async (page: Page, id: string) => (
+    decodeURIComponent((await picture(page, id).getAttribute('src'))!).toLowerCase());
+  const open = async (page: Page, theme = 'light') => {
+    await page.goto(`/?doc=colors&theme=${theme}`);
+    await expect(picture(page, 'runaway')).toBeVisible();
+  };
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`a colour name and a pie's slices show in ${theme}`, async ({ page }) => {
+      await open(page, theme);
+      for (const color of GREEN[theme]) expect(await svg(page, 'named')).toContain(color);
+      const slices = [...(await svg(page, 'pie')).matchAll(/<path[^>]*?fill="([^"]+)"[^>]*?class="piecircle"/g)].map((m) => m[1]);
+      expect(new Set(slices).size).toBe(3);
+      await page.screenshot({ path: test.info().outputPath(`colors-${theme}.png`), fullPage: true });
+    });
+  }
+
+  test('a colour name follows the doc\'s theme', async ({ page }) => {
+    await open(page);
+    await page.evaluate((t) => (window as unknown as { setDocTheme: (theme: unknown) => void }).setDocTheme(t),
+      { name: 'Custom', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' });
+    await expect.poll(() => svg(page, 'named')).toContain(GREEN.dark[0]);
+  });
+
+  test('colours in the source win', async ({ page }) => {
+    await open(page);
+    for (const color of ['#2f6bff', '#ff8a3d', '#20a67a']) expect(await svg(page, 'pie_own')).toContain(color);
+    const own = await svg(page, 'own_class');
+    expect(own).toContain('#2f6bff');
+    expect(own).toContain('#ff8a3d');
+    expect(own).not.toContain(GREEN.light[0]);
+  });
+
+  test('an address among the colours is never asked for, and a runaway source draws at once', async ({ page }) => {
+    const outside: string[] = [];
+    await page.route('https://outside.test/**', (route) => { outside.push(route.request().url()); return route.abort(); });
+    await open(page);
+    await expect(picture(page, 'address')).toBeVisible();
+    expect(outside).toEqual([]);
+    expect((await svg(page, 'runaway')).length).toBeLessThan(100_000);
+  });
+});
