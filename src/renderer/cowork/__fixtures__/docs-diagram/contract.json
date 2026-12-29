@@ -22,12 +22,12 @@
       "maxTextSize",
       "suppressErrorRendering",
       "maxEdges",
+      "THEME_COLOR_LIMIT",
       "theme",
       "themeCSS",
       "fontFamily",
       "htmlLabels",
-      "flowchart",
-      "THEME_COLOR_LIMIT"
+      "flowchart"
     ]
   },
   "theme_variables": {

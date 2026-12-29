@@ -10,8 +10,7 @@ import { MERMAID_LIMITS, mermaidThemeVariables, svgDataUrl } from './utils';
 
 // Settings a source can't change, at any depth: Mermaid's own list, and a number
 // it loops up to while drawing, which would freeze the window.
-const SECURE = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges'];
-const LOOP_LIMIT = 'THEME_COLOR_LIMIT';
+const SECURE = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'THEME_COLOR_LIMIT'];
 
 // A doc's page draws with the same settings (cowork-server,
 // cowork/docs/diagram.py): __fixtures__/docs-diagram/contract.json pins both.
@@ -22,7 +21,7 @@ const DOC_CONFIG = {
   gantt: { useWidth: 648, axisFormat: '%m-%d' },
   // What a source could restyle, besides SECURE. `themeVariables` is left open:
   // a doc may set its own colors.
-  secure: [...SECURE, 'theme', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart', LOOP_LIMIT],
+  secure: [...SECURE, 'theme', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart'],
 };
 
 // Mermaid's configuration is global: one drawing sets it and finishes before
@@ -63,7 +62,7 @@ export function drawMermaid(source, { theme, forDoc = false, signal }) {
         flowchart: { htmlLabels: false },
         maxTextSize: MERMAID_LIMITS.maxBytes,
         suppressErrorRendering: true,
-        secure: [...SECURE, LOOP_LIMIT],
+        secure: SECURE,
         ...(forDoc ? DOC_CONFIG : {}),
       });
       return (await mermaid.render(id, forDoc ? named(mermaid, source, theme) : source)).svg;

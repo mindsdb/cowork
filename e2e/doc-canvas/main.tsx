@@ -115,7 +115,6 @@ const colors = {
       diagram('own_class', 'flowchart LR\n  A:::green --> B:::red\n  classDef green fill:#2F6BFF\n  style B fill:#FF8A3D'),
       diagram('address', withVariables('xyChart:\n      backgroundColor: "url(https://outside.test/variable)"', 'xychart-beta\n  x-axis [a]\n  bar [3]')),
       diagram('runaway', withVariables('THEME_COLOR_LIMIT: 1000000', 'gitGraph\n  commit')),
-      { id: 'b_2', type: 'paragraph', text: 'Tail paragraph' },
     ],
   }],
 };

@@ -15,7 +15,7 @@ import { readChartTheme } from './utils';
 
 const BYTES = readFileSync(resolve(__dirname, '../../__fixtures__/docs-diagram/contract.json'));
 // The same digest is pinned in cowork-server's tests/test_docs_diagram.py.
-const SHA256 = 'e09665c24785e15b0a16ac147a6686c78b3183d3cb5ec7d9a8d4f9c38667cf14';
+const SHA256 = '996771ab775ad24e2749af85baa0ed266231b3e5dbb335d42e92365415b47916';
 const contract = JSON.parse(BYTES);
 
 const theme = { ...readChartTheme(null), fontBody: 'System' };

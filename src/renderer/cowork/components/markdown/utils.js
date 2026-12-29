@@ -2,6 +2,7 @@
 // Ported from mdb-ai/src/components/Message/utils.js.
 
 import i18n from '../../../lib/i18n';
+import { cssHex } from '../doc/docTheme';
 
 export const CHART_TYPES = ['bar', 'line', 'pie', 'scatter'];
 
@@ -234,12 +235,6 @@ export function plainColor(color) {
   return m[4] === undefined ? `rgb(${rgb})` : `rgba(${rgb}, ${m[4]})`;
 }
 
-/** `rgb()` as hex, for the places where Mermaid splits a value at commas. */
-export function hexColor(color) {
-  const m = /^rgba?\((\d+), (\d+), (\d+)/.exec(color);
-  return m ? `#${m.slice(1).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}` : color;
-}
-
 function resolveColor(probe, css, fallback) {
   probe.style.color = '';
   probe.style.color = css;
@@ -257,12 +252,17 @@ const resolveToken = (probe, name, fallback) => resolveColor(probe, `var(${name}
 function readPalette(probe) {
   const mixed = (share) => DOC_SERIES.map((fallback, i) => (
     resolveColor(probe, `color-mix(in srgb, var(--series-${i + 1}) ${share}%, var(--surface))`, fallback)));
+  // Mermaid splits some values at commas, so no rgb() there.
+  const hex = (name, fallback) => {
+    const color = resolveToken(probe, name, fallback);
+    return cssHex(color) ?? color;
+  };
   return {
-    full: DOC_SERIES.map((fallback, i) => hexColor(resolveToken(probe, `--series-${i + 1}`, fallback))),
+    full: DOC_SERIES.map((fallback, i) => hex(`--series-${i + 1}`, fallback)),
     box: mixed(60),
     soft: mixed(40),
     names: Object.fromEntries(Object.entries(TONES).map(([name, [fill, ink]]) => [name, [
-      hexColor(resolveToken(probe, `--tone-${name}-bg`, fill)), hexColor(resolveToken(probe, `--tone-${name}-ink`, ink)),
+      hex(`--tone-${name}-bg`, fill), hex(`--tone-${name}-ink`, ink),
     ]])),
   };
 }

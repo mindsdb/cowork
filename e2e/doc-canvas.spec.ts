@@ -543,13 +543,13 @@ test.describe('a chart\'s data', () => {
   });
 });
 
+const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
 type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
 const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
   (t) => (window as unknown as Themes).setDocTheme(t), theme,
 );
 
 test.describe('a Mermaid diagram', () => {
-  const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
   const open = async (page: Page, theme = 'light') => {
     await page.goto(`/?doc=diagrams&theme=${theme}`);
     await expect(picture(page, 'er')).toBeVisible();
@@ -684,7 +684,6 @@ test.describe('a Mermaid diagram', () => {
 test.describe('the colours of a Mermaid diagram', () => {
   // The names' tones: __fixtures__/docs-diagram/contract.json.
   const GREEN = { light: ['#e1f3e6', '#1c6236'], dark: ['#173826', '#9fdcb2'] };
-  const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
   const svg = async (page: Page, id: string) => (
     decodeURIComponent((await picture(page, id).getAttribute('src'))!).toLowerCase());
   const open = async (page: Page, theme = 'light') => {
