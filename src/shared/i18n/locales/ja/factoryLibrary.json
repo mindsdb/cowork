@@ -505,7 +505,7 @@
     "reopenTeamSourcesUnreadable": "{agent} を再開できません: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、もう一度送信してください。",
     "coordinatorNotStarted": "コーディネーターが起動しなかったため、この送信はここに残ります。コーディネーターのページを開いて起動してください。",
     "coordinatorStarting": "コーディネーターはまだ起動中のため、この送信はここに残ります。準備ができたらもう一度お試しください。",
-    "coordinatorReplacing": "コーディネーターは交代中のため、この送信はここに残ります。コーディネーターのページで交代を終えてから、もう一度お試しください。"
+    "coordinatorReplacing": "コーディネーターは交代中のため、この送信はここに残っています。新しいコーディネーターが開始したら、もう一度お試しください。"
   },
   "trayDelivery": {
     "recipient": "送信先",
@@ -546,9 +546,9 @@
     "transfer": "コーディネーターに送信",
     "replaceAttachedDraft": "{agent} 宛ての未送信メッセージを置き換え、添付ファイルを削除しますか？",
     "coordinatorOffNotice": "{project} プロジェクトのコーディネーターは起動していません。送信するとコーディネーターが起動し、準備ができ次第メモが届きます。",
-    "coordinatorReplacingNotice": "{project} プロジェクトのコーディネーターは交代中です。コーディネーターのページで交代を終えてから送信してください。",
+    "coordinatorReplacingNotice": "{project} プロジェクトのコーディネーターは交代中です。新しいコーディネーターが開始したら送信してください。",
     "coordinatorOff": "起動していないため、送信すると先に起動します。",
-    "coordinatorReplacing": "交代中のため、そのページで交代を終えるまで送信は待機します。"
+    "coordinatorReplacing": "交代中のため、新しいコーディネーターが開始するまで送信は待機します。"
   },
   "margin": {
     "comment": "コメント",
@@ -576,7 +576,7 @@
     "startCoordinatorAndReply": "コーディネーターを起動して返信",
     "coordinatorNotStarted": "コーディネーターが起動しなかったため、返信は送信されませんでした。コーディネーターのページを開いて起動してください。",
     "coordinatorStarting": "コーディネーターはまだ起動中のため、返信は送信されませんでした。準備ができたらもう一度返信してください。",
-    "coordinatorReplacing": "コーディネーターは交代中です。コーディネーターのページで交代を終えてから返信してください。"
+    "coordinatorReplacing": "コーディネーターは交代中です。新しいコーディネーターが開始したら返信してください。"
   },
   "linearUpload": {
     "action": "Linear にアップロード…",

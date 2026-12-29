@@ -505,7 +505,7 @@
     "reopenTeamSourcesUnreadable": "{agent} ne peut pas être rouvert : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis envoyez à nouveau.",
     "coordinatorNotStarted": "Le coordinateur n’a pas démarré, donc cet envoi reste ici. Ouvrez la page du coordinateur pour le démarrer.",
     "coordinatorStarting": "Le coordinateur démarre encore, donc cet envoi reste ici. Réessayez dès qu’il est prêt.",
-    "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc cet envoi reste ici. Terminez le remplacement sur la page du coordinateur, puis réessayez."
+    "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc cet envoi reste ici. Réessayez une fois le nouveau coordinateur démarré."
   },
   "trayDelivery": {
     "recipient": "Destinataire",
@@ -546,9 +546,9 @@
     "transfer": "Envoyer au coordinateur",
     "replaceAttachedDraft": "Remplacer votre message non envoyé à {agent} et retirer ses pièces jointes ?",
     "coordinatorOffNotice": "Le coordinateur du projet {project} n’est pas actif. Envoyer le démarre, et vos notes lui parviennent dès qu’il est prêt.",
-    "coordinatorReplacingNotice": "Le coordinateur du projet {project} est en cours de remplacement. Terminez le remplacement sur la page du coordinateur, puis envoyez.",
+    "coordinatorReplacingNotice": "Le coordinateur du projet {project} est en cours de remplacement. Envoyez une fois le nouveau coordinateur démarré.",
     "coordinatorOff": "Il n’est pas actif, donc Envoyer le démarre d’abord.",
-    "coordinatorReplacing": "Il est en cours de remplacement, donc Envoyer attend que vous terminiez le remplacement sur sa page."
+    "coordinatorReplacing": "Il est en cours de remplacement, donc Envoyer attend que le nouveau coordinateur démarre."
   },
   "margin": {
     "comment": "Commenter",
@@ -576,7 +576,7 @@
     "startCoordinatorAndReply": "Démarrer le coordinateur et répondre",
     "coordinatorNotStarted": "Le coordinateur n’a pas démarré, donc votre réponse n’a pas été envoyée. Ouvrez la page du coordinateur pour le démarrer.",
     "coordinatorStarting": "Le coordinateur démarre encore, donc votre réponse n’a pas été envoyée. Répondez à nouveau dès qu’il est prêt.",
-    "coordinatorReplacing": "Le coordinateur est en cours de remplacement. Terminez le remplacement sur la page du coordinateur, puis répondez."
+    "coordinatorReplacing": "Le coordinateur est en cours de remplacement. Répondez une fois le nouveau coordinateur démarré."
   },
   "linearUpload": {
     "action": "Importer dans Linear…",

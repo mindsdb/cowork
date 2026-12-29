@@ -505,7 +505,7 @@
     "reopenTeamSourcesUnreadable": "无法重新打开 {agent}：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后重新发送。",
     "coordinatorNotStarted": "协调员没有启动，所以这次发送留在这里。打开协调员页面来启动它。",
     "coordinatorStarting": "协调员仍在启动，所以这次发送留在这里。协调员就绪后再试一次。",
-    "coordinatorReplacing": "协调员正在替换，所以这次发送留在这里。在协调员页面完成替换，然后再试一次。"
+    "coordinatorReplacing": "协调员正在替换，所以这次发送留在这里。新协调员启动后再试一次。"
   },
   "trayDelivery": {
     "recipient": "接收方",
@@ -546,9 +546,9 @@
     "transfer": "发送给协调员",
     "replaceAttachedDraft": "要替换你尚未发送给 {agent} 的消息并移除其附件吗？",
     "coordinatorOffNotice": "{project} 项目的协调员没有在运行。发送会先启动它，协调员就绪后你的笔记会送达。",
-    "coordinatorReplacingNotice": "{project} 项目的协调员正在替换。在协调员页面完成替换，然后再发送。",
+    "coordinatorReplacingNotice": "{project} 项目的协调员正在替换。新协调员启动后再发送。",
     "coordinatorOff": "它没有在运行，所以发送会先启动它。",
-    "coordinatorReplacing": "它正在替换，所以发送会等你在它的页面完成替换。"
+    "coordinatorReplacing": "它正在被替换，所以发送会等到新协调员启动。"
   },
   "margin": {
     "comment": "评论",
@@ -576,7 +576,7 @@
     "startCoordinatorAndReply": "启动协调员并回复",
     "coordinatorNotStarted": "协调员没有启动，所以你的回复没有发送。打开协调员页面来启动它。",
     "coordinatorStarting": "协调员仍在启动，所以你的回复没有发送。协调员就绪后再回复一次。",
-    "coordinatorReplacing": "协调员正在替换。在协调员页面完成替换，然后再回复。"
+    "coordinatorReplacing": "协调员正在替换。新协调员启动后再回复。"
   },
   "linearUpload": {
     "action": "上传到 Linear…",
