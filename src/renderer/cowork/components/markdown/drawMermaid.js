@@ -20,7 +20,8 @@ const DOC_CONFIG = {
   // and scaled down to the column its text is too small to read. At this width
   // Mermaid's full dates run into each other, so the axis shows month and day.
   gantt: { useWidth: 648, axisFormat: '%m-%d' },
-  // What an `init` in the source could restyle, besides SECURE.
+  // What a source could restyle, besides SECURE. `themeVariables` is left open:
+  // a doc may set its own colors.
   secure: [...SECURE, 'theme', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart', LOOP_LIMIT],
 };
 

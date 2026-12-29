@@ -543,6 +543,11 @@ test.describe('a chart\'s data', () => {
   });
 });
 
+type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
+const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
+  (t) => (window as unknown as Themes).setDocTheme(t), theme,
+);
+
 test.describe('a Mermaid diagram', () => {
   const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
   const open = async (page: Page, theme = 'light') => {
@@ -661,11 +666,6 @@ test.describe('a Mermaid diagram', () => {
     await page.screenshot({ path: test.info().outputPath('dark.png'), fullPage: true });
   });
 
-  type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
-  const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
-    (t) => (window as unknown as Themes).setDocTheme(t), theme,
-  );
-
   test('a theme given to the doc redraws its diagrams in the theme\'s colours', async ({ page }) => {
     await open(page);
     const source = async () => decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!);
@@ -689,6 +689,7 @@ test.describe('the colours of a Mermaid diagram', () => {
     decodeURIComponent((await picture(page, id).getAttribute('src'))!).toLowerCase());
   const open = async (page: Page, theme = 'light') => {
     await page.goto(`/?doc=colors&theme=${theme}`);
+    // The doc's last diagram: once it shows, all have been drawn.
     await expect(picture(page, 'runaway')).toBeVisible();
   };
 
@@ -704,7 +705,7 @@ test.describe('the colours of a Mermaid diagram', () => {
 
   test('a colour name follows the doc\'s theme', async ({ page }) => {
     await open(page);
-    await page.evaluate((t) => (window as unknown as { setDocTheme: (theme: unknown) => void }).setDocTheme(t),
+    await setDocTheme(page,
       { name: 'Custom', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' });
     await expect.poll(() => svg(page, 'named')).toContain(GREEN.dark[0]);
   });
