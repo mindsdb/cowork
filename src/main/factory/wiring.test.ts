@@ -307,6 +307,11 @@ describe('the factory hooks in app.ts', () => {
     );
   });
 
+  /* Off macOS, closing the main window stops the agents and quits. */
+  it('asks the quit question before the main window closes where that quits the app', () => {
+    expect(source).toContain("  mainWindow.on('close', (event) => {\n    if (shouldQuitWhenAllWindowsClosed(process.platform)) quitConfirm.intercept(event);\n  });\n");
+  });
+
   /* quit-confirm.test.ts runs the question itself. */
   it('asks before a quit as the first step of before-quit, ahead of the quitting flag and the drain', () => {
     const start = source.indexOf("app.on('before-quit', (event) => {");

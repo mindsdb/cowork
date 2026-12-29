@@ -1081,6 +1081,11 @@ function createWindow() {
     stopUserTerminals({ quitting: appQuitting });
   });
   bootRenderer.watch(mainWindow.webContents);
+  // Where closing the window quits the app, it stops the agents as a quit
+  // does, so it asks the quit's question first.
+  mainWindow.on('close', (event) => {
+    if (shouldQuitWhenAllWindowsClosed(process.platform)) quitConfirm.intercept(event);
+  });
   reopenMainWindow = installHideOnClose(mainWindow, process.platform, () => appQuitting).reopen;
 }
 
