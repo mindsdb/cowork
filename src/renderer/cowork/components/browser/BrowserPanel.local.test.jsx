@@ -661,6 +661,14 @@ describe('the desktop browser pane', () => {
       expect(bar()).toHaveAttribute('placeholder', 'Ask or type a URL');
     });
 
+    it("is read only while a site's sign-in form covers the page", async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state({ login: { host: 'intranet.test' }, control: { holder: 'human', reason: 'intranet.test asks for a username and password.', since: 2, seq: 1, by: 'agent' } }));
+      expect(bar()).toHaveAttribute('readonly');
+      emit(state());
+      expect(bar()).not.toHaveAttribute('readonly');
+    });
+
     it('is read only with no way to act on it', async () => {
       render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
       emit(state({ url: 'https://shop.example.test/cart?x=1' }));

@@ -382,7 +382,8 @@ export function LocalBrowserStage({
      pane at its narrowest. */
   const below = state && !closed && (
     <>
-    <AddressBar url={state.url} loading={state.loading} onSend={onSend} onOpenUrl={onOpenUrl} />
+    {/* Read only while a sign-in form covers the page, as the tab X hides then. */}
+    <AddressBar url={state.url} loading={state.loading} onSend={signIn ? undefined : onSend} onOpenUrl={signIn ? undefined : onOpenUrl} />
     <BrowserNote agentLabel={agentLabel}>{note}</BrowserNote>
     {(tabs.length > 1 || (latestDownload && !waitingId)) && (
     <div className="browser-panel__status" role="status">
