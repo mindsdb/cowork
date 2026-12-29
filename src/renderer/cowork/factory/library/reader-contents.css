@@ -209,4 +209,6 @@
   color: var(--warning-text);
   font-size: 13px;
   line-height: 1.5;
+  /* Keep fractional glyph widths so the short footer fits on Linux too. */
+  text-rendering: geometricPrecision;
 }

@@ -759,14 +759,21 @@ it('reads the page again after a restore, and moves focus to the Activity view',
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(trigger).toHaveFocus());
   fireEvent.click(trigger);
+  const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => new URL(url).pathname.endsWith('/pages/p1')).length;
+  const before = reads();
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore' }));
-  /* No state change arrives in this test, so only the page's own read shows version 2's text. */
-  expect(await screen.findByText('The cause is the NTP poll.')).toBeInTheDocument();
-  expect(screen.queryByText('The clock drifts by 2 s.')).not.toBeInTheDocument();
+  /* No event announces the restore. Check the page's own read while
+     Activity still has focus, before returning to the editor. */
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
   expect(state.restores).toEqual([{ pageId: 'p1', version: 2, base: 4 }]);
   await waitFor(() => expect(versions).toHaveFocus());
   await settle();
   expect(versions).toHaveFocus();
+
+  /* Apply the new text once the editor can measure the visible passage. */
+  fireEvent.click(screen.getByRole('tab', { name: 'Page' }));
+  await waitFor(() => expect(inPageEditor('The cause is the NTP poll.')).toBeVisible());
+  expect(screen.queryByText('The clock drifts by 2 s.')).not.toBeInTheDocument();
 });
 
 it('closes a diff when the page changes, so going back to its page shows the editor', async () => {
