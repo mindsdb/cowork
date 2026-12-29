@@ -307,7 +307,7 @@
     "mode": {
       "menu": "Mode de cet élément de travail",
       "pill": "Mode : {mode}",
-      "foot": "Votre choix est conservé pour ce projet.",
+      "foot": "Votre choix est conservé pour ce projet, sauf si les Paramètres démarrent les nouveaux éléments de travail en Automatique.",
       "notes": {
         "manual": "A besoin de vous à chaque demande.",
         "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push ont toujours besoin de vous."

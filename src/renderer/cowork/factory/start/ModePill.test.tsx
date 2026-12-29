@@ -65,7 +65,7 @@ afterEach(() => {
 
 const MANUAL_NOTE = 'Needs you at every ask.';
 const AUTO_NOTE = 'Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you.';
-const FOOT = 'Your pick stays for this project.';
+const FOOT = 'Your pick stays for this project, unless Settings starts new work items in Auto.';
 const pill = () => screen.getByRole('combobox', { name: 'Mode for this work item' });
 
 async function openMenu(mode: 'manual' | 'auto', onChange = vi.fn()) {

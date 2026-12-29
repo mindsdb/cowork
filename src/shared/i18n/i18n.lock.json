@@ -176461,36 +176461,36 @@
   },
   "factory:startBox.mode.foot": {
     "de": {
-      "from": "2365162b22d1",
-      "text": "0247a9b30f24"
+      "from": "60a989c9c6ff",
+      "text": "7da942a18314"
     },
     "es": {
-      "from": "2365162b22d1",
-      "text": "f74d4d8019ad"
+      "from": "60a989c9c6ff",
+      "text": "1516b943d9a0"
     },
     "fr": {
-      "from": "2365162b22d1",
-      "text": "d584ab9e1cec"
+      "from": "60a989c9c6ff",
+      "text": "cdb3e9ae55eb"
     },
     "it": {
-      "from": "2365162b22d1",
-      "text": "c71be31cb1d4"
+      "from": "60a989c9c6ff",
+      "text": "5d13cf052a87"
     },
     "ja": {
-      "from": "2365162b22d1",
-      "text": "a26c5bc93ad0"
+      "from": "60a989c9c6ff",
+      "text": "b1dcb344ab3e"
     },
     "ko": {
-      "from": "2365162b22d1",
-      "text": "804724f63e16"
+      "from": "60a989c9c6ff",
+      "text": "4c112c16bb31"
     },
     "pt-BR": {
-      "from": "2365162b22d1",
-      "text": "2df8d2b8bbbd"
+      "from": "60a989c9c6ff",
+      "text": "fe84ddbf31c9"
     },
     "zh-CN": {
-      "from": "2365162b22d1",
-      "text": "291e55237f2d"
+      "from": "60a989c9c6ff",
+      "text": "acbf08243627"
     }
   },
   "factory:startBox.mode.menu": {
@@ -309265,36 +309265,36 @@
   },
   "settings:factoryWork.howWorkRuns.mode.description": {
     "de": {
-      "from": "62bc0a88c5d0",
-      "text": "c9036d6b7803"
+      "from": "babd10fcf017",
+      "text": "398cb146bb3e"
     },
     "es": {
-      "from": "62bc0a88c5d0",
-      "text": "eaa9785cc958"
+      "from": "babd10fcf017",
+      "text": "2253869b615e"
     },
     "fr": {
-      "from": "62bc0a88c5d0",
-      "text": "3139ccc6499c"
+      "from": "babd10fcf017",
+      "text": "df3d349b1520"
     },
     "it": {
-      "from": "62bc0a88c5d0",
-      "text": "6e5debdcf5d4"
+      "from": "babd10fcf017",
+      "text": "da2b235b0afa"
     },
     "ja": {
-      "from": "62bc0a88c5d0",
-      "text": "e8793abbc8fa"
+      "from": "babd10fcf017",
+      "text": "5029178b6b34"
     },
     "ko": {
-      "from": "62bc0a88c5d0",
-      "text": "1d76b100ceb4"
+      "from": "babd10fcf017",
+      "text": "e48cfc52ea75"
     },
     "pt-BR": {
-      "from": "62bc0a88c5d0",
-      "text": "a99d44f56ed0"
+      "from": "babd10fcf017",
+      "text": "5e427192f5e4"
     },
     "zh-CN": {
-      "from": "62bc0a88c5d0",
-      "text": "37f035e50026"
+      "from": "babd10fcf017",
+      "text": "c78ec3a8d2ad"
     }
   },
   "settings:factoryWork.howWorkRuns.mode.label": {

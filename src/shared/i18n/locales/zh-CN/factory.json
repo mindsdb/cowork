@@ -307,7 +307,7 @@
     "mode": {
       "menu": "此工作项的模式",
       "pill": "模式：{mode}",
-      "foot": "你的选择会保留用于此项目。",
+      "foot": "你的选择会保留用于此项目，除非设置中让新工作项以自动模式启动。",
       "notes": {
         "manual": "每个请求都需要你处理。",
         "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。"

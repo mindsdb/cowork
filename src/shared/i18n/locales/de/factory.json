@@ -307,7 +307,7 @@
     "mode": {
       "menu": "Modus für dieses Arbeitselement",
       "pill": "Modus: {mode}",
-      "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
+      "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten, es sei denn, die Einstellungen starten neue Arbeitselemente auf Automatisch.",
       "notes": {
         "manual": "Braucht Sie bei jeder Anfrage.",
         "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push brauchen Sie weiterhin."
