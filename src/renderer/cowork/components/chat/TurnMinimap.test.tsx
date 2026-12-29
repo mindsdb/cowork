@@ -44,11 +44,13 @@ describe('the turn minimap', () => {
   });
 
   it('refits when the scroll box resizes without changing the reading column size', () => {
-    const observers = new Map<Element, () => void>();
+    // The scroller and the minimap both watch the box, as separate observers.
+    const observers = new Map<Element, (() => void)[]>();
+    const resize = (target: Element) => act(() => observers.get(target)?.forEach((callback) => callback()));
     const OriginalObserver = globalThis.ResizeObserver;
     class Observer {
       constructor(private callback: () => void) {}
-      observe(target: Element) { observers.set(target, this.callback); }
+      observe(target: Element) { observers.set(target, [...(observers.get(target) ?? []), this.callback]); }
       disconnect() {}
     }
     globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
@@ -63,13 +65,13 @@ describe('the turn minimap', () => {
       expect(nav()).toBeInTheDocument();
       // Only the viewport changes; the 720px column never resizes.
       margin = 40;
-      act(() => observers.get(box)?.());
+      resize(box);
       expect(nav()).toBeNull();
       margin = 56;
-      act(() => observers.get(box)?.());
+      resize(box);
       expect(nav()?.style.getPropertyValue('--minimap-inset')).toBe('8px');
       margin = 140;
-      act(() => observers.get(box)?.());
+      resize(box);
       expect(nav()?.style.getPropertyValue('--minimap-inset')).toBe('14px');
     } finally {
       globalThis.ResizeObserver = OriginalObserver;
