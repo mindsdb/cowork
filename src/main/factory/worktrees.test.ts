@@ -896,7 +896,7 @@ describe("the module's default calls", () => {
     homeState.kind = 'preview';
     await worktrees.initFactoryWorktrees(() => false);
     homeState.kind = 'dev';
-    Object.defineProperty(process, 'platform', { value: 'linux' });
+    Object.defineProperty(process, 'platform', { value: 'win32' });
     await worktrees.initFactoryWorktrees(() => false);
     expect(shellRead).not.toHaveBeenCalled();
   });

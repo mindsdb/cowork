@@ -288,6 +288,17 @@ jobs:
           # environments (e.g. preview baked against the prod API).
           COWORK_BUILD_KIND: ${{ inputs.build_kind }}
 
+      # The Factory preview's hooks start this app with no display and an empty
+      # environment, which only the installed package can prove.
+      - name: Check the installed Factory preview's hooks
+        if: inputs.build_kind == 'preview' && inputs.server_ref == 'factory-m0' && steps.channel.outputs.channel == 'git'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ./release/*_"${ARCH}".deb
+          # The link in /usr/bin leads to the executable in /opt.
+          node scripts/factory-preview-hook-smoke.mjs "$(readlink -e /usr/bin/mindshub-cowork-preview)"
+
       - name: Compute artifact name
         id: name
         run: |
