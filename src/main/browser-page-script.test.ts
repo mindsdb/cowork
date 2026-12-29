@@ -2154,6 +2154,21 @@ describe('inspect', () => {
     expect(found(inspect(world, { id: compose })).elements.map((e) => e.id)).toContain(compose);
   });
 
+  it('writes what is inside a node with no box of its own, and drops all inside one hidden by style', () => {
+    document.body.innerHTML = `
+      <div id="card" style="cursor: pointer"><div id="contents" style="display: contents"><span id="to">Lisbon</span><button id="save">Save</button></div></div>
+      <div id="faded" style="opacity: 0"><input id="code" value="faded-value"></div>`;
+    for (const [id, y] of [['card', 10], ['to', 20], ['save', 50], ['faded', 200], ['code', 210]] as const) place(document.getElementById(id)!, 10, y, 100, 20);
+    const world = freshWorld();
+    const page = snapshot(world);
+    const card = page.elements.find((e) => e.role === 'clickable')!;
+    const save = page.elements.find((e) => e.name === 'Save')!;
+    const result = found(inspect(world, { id: card.id }));
+    expect(result.html).toContain(`<div n="${card.id}"><span>Lisbon</span><button n="${save.id}">Save</button></div>`);
+    expect(result.elements.map((e) => e.id)).toEqual([card.id, save.id]);
+    expect(result.html).not.toContain('faded-value');
+  });
+
   it('cuts a fragment too long for the limit at node boundaries, its elements matching its HTML', () => {
     const items = Array.from({ length: 40 }, (_, i) => `<li><button>Result number ${i}</button></li>`).join('');
     document.body.innerHTML = `<div id="wrap"><ul id="list">${items}</ul></div>`;

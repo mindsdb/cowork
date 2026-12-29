@@ -1359,7 +1359,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
   /* The fragment `inspect` answers, by an allow list: the contract
      fixtures' README has the rules. A node shows by the page list's rule
-     (the box that draws it), and hidden, aria-hidden or inert drop it too. */
+     (the box that draws it). One hidden by style, hidden, aria-hidden or
+     inert drops with all inside it; one with no box of its own (display:
+     contents, a zero-height wrapper) leaves out only its own tag, since the
+     page list judges what is inside it on its own. */
   const FRAGMENT_TEXT_CHARS = 80;
   const FRAGMENT_ATTR_CHARS = 120;
   const FRAGMENT_KEPT_ATTRS = new Set(['role', 'type', 'min', 'max', 'step', 'name']);
@@ -1374,7 +1377,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
   const fragmentShows = (el: Element): boolean => {
     const drawn = drawnBy(el);
-    return shown(drawn, boxOf(drawn)) && (drawn !== el || !hiddenPart(el)) && !el.hasAttribute('inert');
+    return shown(drawn, boxOf(drawn));
+  };
+  const fragmentDrops = (el: Element): boolean => {
+    const drawn = drawnBy(el);
+    if (drawn !== el) return !shown(drawn, boxOf(drawn));
+    if (hiddenPart(el) || el.hasAttribute('inert')) return true;
+    return Number(win.getComputedStyle(el).opacity || '1') <= 0 && !(tagOf(el) === 'input' && inputType(el) === 'range');
   };
   type Fragment = { html: string; cut: boolean; numbered: Array<{ el: Element; role: string }> };
   const inspectFragment = (target: Element, numberOf: (el: Element) => string, maxChars: number, maxLevels: number) => {
@@ -1412,28 +1421,27 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (node.nodeType !== 1) return { html: '', cut: false, numbered: [] };
       const el = node as Element;
       const tag = tagOf(el);
-      if (NO_TEXT_TAGS.has(tag) || (tag === 'input' && inputType(el) === 'hidden') || !fragmentShows(el)) {
+      if (NO_TEXT_TAGS.has(tag) || (tag === 'input' && inputType(el) === 'hidden') || fragmentDrops(el)) {
         return { html: '', cut: false, numbered: [] };
       }
+      if (!fragmentShows(el)) return writeChildren(el, budget);
       const role = numberOf(el);
       const open = `<${tag}${attrsOf(el, role)}>`;
       const close = `</${tag}>`;
       if (open.length + close.length > budget) return { html: '', cut: true, numbered: [] };
-      const numbered = role ? [{ el, role }] : [];
-      let inner = '';
-      let cut = false;
-      if (tag !== 'svg' && tag !== 'textarea') {
-        for (const child of childrenOf(el)) {
-          const part = write(child, budget - open.length - close.length - inner.length);
-          inner += part.html;
-          numbered.push(...part.numbered);
-          if (part.cut) {
-            cut = true;
-            break;
-          }
-        }
+      const inside = tag !== 'svg' && tag !== 'textarea' ? writeChildren(el, budget - open.length - close.length) : { html: '', cut: false, numbered: [] };
+      return { html: open + inside.html + close, cut: inside.cut, numbered: [...(role ? [{ el, role }] : []), ...inside.numbered] };
+    };
+    const writeChildren = (el: Element, budget: number): Fragment => {
+      const numbered: Fragment['numbered'] = [];
+      let html = '';
+      for (const child of childrenOf(el)) {
+        const part = write(child, budget - html.length);
+        html += part.html;
+        numbered.push(...part.numbered);
+        if (part.cut) return { html, cut: true, numbered };
       }
-      return { html: open + inner + close, cut, numbered };
+      return { html, cut: false, numbered };
     };
     let kept = write(target, maxChars);
     for (let level = 0, at: Element | null = target; !kept.cut && level < maxLevels; level += 1) {
