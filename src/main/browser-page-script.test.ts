@@ -2094,14 +2094,17 @@ describe('inspect', () => {
         <a id="help" href="https://shop.example.test/help/faq?ref=abc#top">Help</a>
         <a id="js" href="javascript:alert(1)">Run</a>
         <input id="range" type="range" min="0" max="900" step="10" value="420" aria-label="Max price">
+        <input id="file" type="file" aria-label="Attach">
+        <input id="submit" type="submit" value="Send it">
         <button id="go" aria-label="Sign in">Go</button>
       </form>`;
+    Object.defineProperty(document.getElementById('file')!, 'value', { value: 'C:\\fakepath\\salary.pdf' });
     placeAll();
     const world = freshWorld();
     const result = found(inspect(world, { id: 0 + snapshot(world).elements.find((e) => e.name === 'Sign in')!.id }));
     const html = result.html;
     for (const gone of ['s3cret', 'csrf-token', 'hunter2', '123456', 'comment', 'enable js', '<template', 'signin', 'data-', 'onsubmit',
-      'style=', 'src=', 'id=', '?ref', '#top', 'javascript', '<path', 'inner']) {
+      'style=', 'src=', 'id=', '?ref', '#top', 'javascript', '<path', 'inner', 'fakepath', 'Send it']) {
       expect(html, gone).not.toContain(gone);
     }
     for (const kept of ['<form>', 'value="ada@example.test"', 'type="password"', 'name="password"', 'alt="Logo"',

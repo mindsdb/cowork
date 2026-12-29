@@ -1368,6 +1368,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const FRAGMENT_TEXT_CHARS = 80;
   const FRAGMENT_ATTR_CHARS = 120;
   const FRAGMENT_KEPT_ATTRS = new Set(['role', 'type', 'min', 'max', 'step', 'name']);
+  /* Inputs whose value is no text a person typed: a file's path, a button's label. */
+  const NO_FRAGMENT_VALUE = new Set(['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'image']);
   const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const pathOnly = (href: string): string | null => {
     try {
@@ -1401,7 +1403,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         const path = pathOnly(el.getAttribute('href') || '');
         if (path !== null) parts.push(`href="${escapeHtml(path)}"`);
       }
-      const field = tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !['checkbox', 'radio'].includes(inputType(el)));
+      const field = tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !NO_FRAGMENT_VALUE.has(inputType(el)));
       if (field && !isSecret(el)) {
         const value = (el as HTMLInputElement).value;
         if (value) parts.push(`value="${escapeHtml(value.slice(0, MAX_VALUE_CHARS))}"`);
