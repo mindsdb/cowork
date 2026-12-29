@@ -580,6 +580,29 @@ describe('the pane', () => {
     expect(second.shownAt).toEqual(BOUNDS);
   });
 
+  it('drops a popup whose page closed itself and shows the tab left, so no state read touches the dead page', () => {
+    const { sessions, tabs, factory, states } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    sessions.show('t-a', BOUNDS);
+    sessions.takeOver('t-a');
+    const popup = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(popup);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t2');
+    popup.url = () => { throw new TypeError("Cannot read properties of undefined (reading 'getURL')"); };
+    tabs[0].hooks.pageClosed(popup);
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', true]]);
+    expect(states.at(-1)).toMatchObject({ open: true, url: 'https://booking.test/' });
+    expect(tabs[0].shownAt).toEqual(BOUNDS);
+    expect(() => tabs[0].hooks.changed()).not.toThrow();
+  });
+
+  it('leaves a blank tab when the only tab\'s page closed itself', () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    tabs[0].hooks.pageClosed(tabs[0]);
+    expect(sessions.stateOf('t-a')!.tabs).toEqual([{ id: 't2', url: 'about:blank', title: 'Title', active: true }]);
+  });
+
   it('allows a popup only right after an agent step or the person\'s input', async () => {
     const { sessions, tabs, advance } = harness();
     sessions.open('t-a', null);

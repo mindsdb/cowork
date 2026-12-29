@@ -120,6 +120,8 @@ export interface TabHooks {
   personInput(): void;
   popupAllowed(): boolean;
   adopt(tab: TabView): void;
+  /** The tab's page is gone without the session closing it: a sign-in popup that closed itself. */
+  pageClosed(tab: TabView): void;
   login(request: LoginRequest): void;
   download(download: BrowserDownload): void;
   /** Whether the person took the browser themselves (Take over), not one the
@@ -315,6 +317,16 @@ export class BrowserSessions {
         if (session.control.holder === 'human') this.activate(session, entry.id);
         else entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
         this.emitState(session);
+      },
+      /* Not queued as closeTab is: until the dead tab leaves the list, every
+         state read of it throws. */
+      pageClosed: (view) => {
+        const entry = session.tabs.find((t) => t.view === view);
+        if (!this.sessions.has(session.id) || !entry) return;
+        session.tabs = session.tabs.filter((t) => t !== entry);
+        if (!session.tabs.length) this.addTab(session, null);
+        if (session.activeTabId === entry.id) this.activate(session, session.tabs[session.tabs.length - 1].id);
+        else this.emitState(session);
       },
       login: (request) => {
         session.login?.respond(null);

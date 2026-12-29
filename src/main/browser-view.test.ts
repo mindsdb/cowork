@@ -118,6 +118,7 @@ function setup(popupAllowed = false) {
     personInput: vi.fn(),
     popupAllowed: vi.fn(() => popupAllowed),
     adopt: vi.fn(),
+    pageClosed: vi.fn(),
     login: vi.fn(),
     download: vi.fn(),
     personHolds: vi.fn(() => false),
@@ -155,6 +156,21 @@ describe('ElectronTab', () => {
     expect(contents.loadURL).toHaveBeenCalledWith('https://a.test/');
     expect(ctx.register).toHaveBeenCalledWith(contents, expect.anything());
     expect(Object.keys(contents.listeners)).toEqual(expect.arrayContaining(['will-navigate', 'will-redirect', 'login', 'before-input-event']));
+  });
+
+  it('tells the session when the page closes itself, and not when the tab closes it', () => {
+    const selfClosed = setup();
+    selfClosed.view.webContents = undefined as unknown as Contents;
+    selfClosed.contents.listeners.destroyed[0]();
+    expect(selfClosed.hooks.pageClosed).toHaveBeenCalledWith(selfClosed.tab);
+    expect(selfClosed.window.contentView.removeChildView).toHaveBeenCalledWith(selfClosed.view);
+    selfClosed.tab.close();
+    expect(selfClosed.window.contentView.removeChildView).toHaveBeenCalledTimes(1);
+
+    const closedByTab = setup();
+    closedByTab.tab.close();
+    closedByTab.contents.listeners.destroyed[0]();
+    expect(closedByTab.hooks.pageClosed).not.toHaveBeenCalled();
   });
 
   it('refuses a popup without recent input, and makes a tab of one that follows input', () => {

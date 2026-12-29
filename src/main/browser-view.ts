@@ -234,6 +234,15 @@ export class ElectronTab implements TabView {
     contents.on('did-navigate-in-page', changed);
     contents.on('page-title-updated', changed);
     contents.on('render-process-gone', changed);
+    // The page closed itself (window.close()), and the view no longer holds it.
+    contents.once('destroyed', () => {
+      if (this.closed) return;
+      this.closed = true;
+      this.step?.abort();
+      this.settling?.abort();
+      ctx.window()?.contentView.removeChildView(this.view);
+      hooks.pageClosed(this);
+    });
     contents.on('did-navigate', () => {
       this.documentState = { ready: false, stopped: false };
     });
