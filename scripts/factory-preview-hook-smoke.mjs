@@ -100,15 +100,21 @@ try {
     expected.push('PermissionRequest');
   } else {
     assert.deepEqual(JSON.parse(await hook(['claude', session], { hook_event_name: 'PermissionRequest' })), permission);
-    const times = [];
-    for (let run = 0; run < 20; run++) {
+    const timed = async () => {
       const start = performance.now();
       await hook(['claude', session], { hook_event_name: 'UserPromptSubmit' });
-      times.push(Math.round(performance.now() - start));
       expected.push('UserPromptSubmit');
-    }
-    times.sort((a, b) => a - b);
-    console.log(`Each hook starts the app: ${times.length} runs took a median of ${times[times.length / 2]} ms and at most ${times.at(-1)} ms.`);
+      return Math.round(performance.now() - start);
+    };
+    const report = (times, how) => {
+      times.sort((a, b) => a - b);
+      console.log(`Each hook starts the app: ${times.length} ${how} took a median of ${times[times.length / 2]} ms and at most ${times.at(-1)} ms.`);
+    };
+    const inTurn = [];
+    for (let run = 0; run < 20; run++) inTurn.push(await timed());
+    report(inTurn, 'in turn');
+    // As when many agents work at once, on a computer with few cores.
+    report(await Promise.all(Array.from({ length: 20 }, timed)), 'at once');
   }
   assert.deepEqual(observed, expected);
   console.log(mac
