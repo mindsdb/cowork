@@ -852,6 +852,7 @@
     "done": "Fine",
     "takeOver": "Prendi il controllo",
     "newTab": "Nuova scheda",
+    "closeTab": "Chiudi {tab}",
     "closedTitle": "Il browser di questa attività è chiuso",
     "closedDescription": "{agent} lo riaprirà quando ne avrà bisogno.",
     "squeezed": "Allarga la finestra per vedere la pagina",

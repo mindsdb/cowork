@@ -852,6 +852,7 @@
     "done": "Fertig",
     "takeOver": "Übernehmen",
     "newTab": "Neuer Tab",
+    "closeTab": "{tab} schließen",
     "closedTitle": "Der Browser dieser Aufgabe ist geschlossen",
     "closedDescription": "{agent} öffnet ihn wieder, wenn er benötigt wird.",
     "squeezed": "Vergrößern Sie das Fenster, um die Seite zu sehen",

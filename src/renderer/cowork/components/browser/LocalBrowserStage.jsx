@@ -332,18 +332,32 @@ export function LocalBrowserStage({
       <span className="browser-panel__site">{site || t('browser.newTab')}</span>
       {tabs.length > 1 && (
         <span className="browser-panel__tabs">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`browser-panel__tab${tab.active ? ' is-active' : ''}`}
-              aria-pressed={tab.active}
-              title={tab.url}
-              onClick={() => report(browser.activateTab(sessionId, tab.id))}
-            >
-              {tab.title || hostOf(tab.url) || t('browser.newTab')}
-            </button>
-          ))}
+          {tabs.map((tab) => {
+            const label = tab.title || hostOf(tab.url) || t('browser.newTab');
+            return (
+              <span key={tab.id} className={`browser-panel__tab-item${tab.active ? ' is-active' : ''}`}>
+                <button
+                  type="button"
+                  className={`browser-panel__tab${tab.active ? ' is-active' : ''}`}
+                  aria-pressed={tab.active}
+                  title={tab.url}
+                  onClick={() => report(browser.activateTab(sessionId, tab.id))}
+                >
+                  {label}
+                </button>
+                {!signIn && (
+                  <button
+                    type="button"
+                    className="browser-panel__tab-close"
+                    aria-label={t('browser.closeTab', { tab: label })}
+                    onClick={() => report(browser.closeTab(sessionId, tab.id))}
+                  >
+                    {Ico.close(10)}
+                  </button>
+                )}
+              </span>
+            );
+          })}
         </span>
       )}
       {latestDownload && !waitingId && (

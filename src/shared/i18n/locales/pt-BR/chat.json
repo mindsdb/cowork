@@ -852,6 +852,7 @@
     "done": "Concluído",
     "takeOver": "Assumir o controle",
     "newTab": "Nova aba",
+    "closeTab": "Fechar {tab}",
     "closedTitle": "O navegador desta tarefa está fechado",
     "closedDescription": "{agent} o abre de novo quando precisar.",
     "squeezed": "Aumente a janela para ver a página",

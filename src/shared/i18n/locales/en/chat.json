@@ -852,6 +852,7 @@
     "done": "Done",
     "takeOver": "Take over",
     "newTab": "New tab",
+    "closeTab": "Close {tab}",
     "closedTitle": "This task's browser is closed",
     "closedDescription": "{agent} opens it again when it needs it.",
     "squeezed": "Make the window bigger to see the page",

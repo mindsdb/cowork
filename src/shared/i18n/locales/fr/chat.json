@@ -852,6 +852,7 @@
     "done": "Terminé",
     "takeOver": "Prendre la main",
     "newTab": "Nouvel onglet",
+    "closeTab": "Fermer {tab}",
     "closedTitle": "Le navigateur de cette tâche est fermé",
     "closedDescription": "{agent} le rouvrira quand il en aura besoin.",
     "squeezed": "Agrandissez la fenêtre pour voir la page",

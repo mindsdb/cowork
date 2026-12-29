@@ -852,6 +852,7 @@
     "done": "完了",
     "takeOver": "引き継ぐ",
     "newTab": "新しいタブ",
+    "closeTab": "{tab}を閉じる",
     "closedTitle": "このタスクのブラウザは閉じています",
     "closedDescription": "必要になると{agent}が再び開きます。",
     "squeezed": "ページを表示するにはウィンドウを大きくしてください",

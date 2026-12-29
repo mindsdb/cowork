@@ -39,6 +39,7 @@ vi.mock('../../../platform/host', () => {
         forward: record('forward'),
         reload: record('reload'),
         activateTab: record('activateTab'),
+        closeTab: record('closeTab'),
         takeOver: record('takeOver'),
         handBack: record('handBack'),
         answerLogin: record('answerLogin'),
@@ -654,6 +655,41 @@ describe('the desktop browser pane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'B' }));
     expect(calls('activateTab')).toEqual([['activateTab', 't-abc', 't2']]);
     expect(screen.getByText('report.pdf is in Downloads, in Cowork browser.')).toBeInTheDocument();
+  });
+
+  it('closes a tab from its X, any tab the row shows', async () => {
+    render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+    emit(state({
+      tabs: [
+        { id: 't1', url: 'https://a.test/', title: 'A', active: true },
+        { id: 't2', url: 'https://b.test/', title: 'B', active: false },
+      ],
+      control: { holder: 'human', reason: '', since: 2, seq: 1, by: 'person' },
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close B' }));
+    expect(calls('closeTab')).toEqual([['closeTab', 't-abc', 't1'], ['closeTab', 't-abc', 't2']]);
+  });
+
+  it('shows no X for a single tab', async () => {
+    render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+    emit(state());
+    expect(screen.queryByRole('button', { name: 'Close Cart' })).not.toBeInTheDocument();
+    expect(document.querySelector('.browser-panel__tab-close')).toBeNull();
+  });
+
+  it("hides the X while a site's sign-in form shows", async () => {
+    render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+    emit(state({
+      tabs: [
+        { id: 't1', url: 'https://a.test/', title: 'A', active: true },
+        { id: 't2', url: 'https://b.test/', title: 'B', active: false },
+      ],
+      login: { host: 'intranet.test' },
+      control: { holder: 'human', reason: 'intranet.test asks for a username and password.', since: 2, seq: 1, by: 'agent' },
+    }));
+    expect(screen.getByRole('button', { name: 'B' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close B' })).not.toBeInTheDocument();
   });
 
   it('asks before saving a download that started while the agent held the browser', async () => {
