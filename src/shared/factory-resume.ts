@@ -61,17 +61,6 @@ export interface ResumePreview {
   readonly coordinator: ResumeTarget | null;
 }
 
-export interface CoordinatorReplacement {
-  readonly ask_id: string;
-  readonly project_id: string;
-  readonly start_line: string;
-  readonly launch?: Pick<LaunchOptions, 'harness' | 'acknowledgedWarnings' | 'skillWarningRevision' | 'codexCheckouts'>;
-}
-export function isCoordinatorReplacement(value: unknown): value is CoordinatorReplacement {
-  return object(value) && typeof value.ask_id === 'string' && value.ask_id.length > 0
-    && typeof value.project_id === 'string' && value.project_id.length > 0
-    && typeof value.start_line === 'string' && value.start_line.trim().length > 0;
-}
 export interface ResumeEdit { readonly session_id: string; readonly markdown: string }
 /* Why Resume typed nothing into the agent's Terminal: `unsent_text` when its
    box holds text nobody sent, `prompt_unknown` when Cowork can't tell what

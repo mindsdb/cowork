@@ -91,10 +91,11 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
+import { createReplacementStarter } from './coordinator-replacement';
 import { createPicksRestart, type PicksRestartService } from './picks-restart';
 import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestartService } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
-import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
+import { isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
@@ -1466,14 +1467,6 @@ export function registerFactoryResumeHandlers(
     if (!validStopSessionId(id) || typeof revision !== 'string' || typeof prompt !== 'string') return { ok: false, reason: 'stale' };
     return resume.continueStoppedAgent(id, revision, [], prompt);
   });
-  ipcMain.handle(IPC.FACTORY_COORDINATOR_REPLACE, (event, id: unknown, revision: unknown, edits: unknown, replacement: unknown): Promise<ContinueResult> | ContinueResult => {
-    if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
-    if (!validStopSessionId(id) || typeof revision !== 'string' || !isResumeEdits(edits) || !isCoordinatorReplacement(replacement)
-      || (replacement.launch !== undefined && !isLaunchOptions(replacement.launch))) return { ok: false, reason: 'stale' };
-    const launch = replacement.launch;
-    return resume.replaceCoordinator(id, revision, edits, !launch?.codexCheckouts ? replacement
-      : { ...replacement, launch: { ...launch, codexCheckouts: expandCheckouts(launch.codexCheckouts, homedir()) } });
-  });
   ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown, reviewed: unknown = false): Promise<ContinueResult> | ContinueResult => {
     if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
     if (!validStopSessionId(sessionId) || typeof revision !== 'string' || !isResumeEdits(edits)) return { ok: false, reason: 'stale' };
@@ -1601,6 +1594,8 @@ let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
 /* The start again of a writer whose plan's approval the sidecar holds. */
 let planRestart: PlanRestartService | undefined;
+/* Starts the new coordinator of each Replace the user accepted. */
+let replacements: ReturnType<typeof createReplacementStarter> | undefined;
 /* The signed-in store's unsent Chat text. */
 const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
@@ -1677,8 +1672,14 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
       }, current);
     },
     deliverNonterminal: deliverNonterminalResume,
-    launchContinuation: (connection, target, preview, startLine, replacement) =>
-      launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
+    launchContinuation: (connection, target, preview, startLine) =>
+      launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch),
+  });
+  replacements = createReplacementStarter({
+    connect: () => connectFactorySidecar(mainWindow),
+    fetch: (url, init) => fetch(url, init),
+    launch: (connection, preview, replacement) => launchNoteContinuation(connection, preview.agent, currentLauncher, preview, undefined,
+      fetch, replacement, checkouts => expandCheckouts(checkouts, homedir())),
   });
   registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, stopsEndingResumes(wired.stops, resume.cancelForStopAll));
   registerFactoryResumeHandlers(resume, mainWindow);
@@ -1763,6 +1764,7 @@ export function factoryWorkItemClosed(): void {
    to end. */
 export function factoryCoordinatorStopped(): void {
   void agentStops?.ready();
+  void replacements?.ready();
 }
 
 /* The notifier stream read a new snapshot, as it does at Cowork's start and
@@ -1770,6 +1772,7 @@ export function factoryCoordinatorStopped(): void {
    coordinators it still has to end. */
 export function factorySnapshotRead(): void {
   void agentStops?.ready();
+  void replacements?.ready();
 }
 
 /* The newest agent-list read of a Claude Code agent this app launched, or

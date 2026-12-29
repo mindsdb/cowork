@@ -117,8 +117,6 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
     coordinatorLifecycle: action => ipc.invoke(IPC.FACTORY_COORDINATOR_LIFECYCLE, action),
     promptStoppedCoordinator: (sessionId, revision, prompt) => ipc.invoke(IPC.FACTORY_COORDINATOR_PROMPT, sessionId, revision, prompt),
-    replaceCoordinator: (sessionId, revision, edits, replacement) =>
-      ipc.invoke(IPC.FACTORY_COORDINATOR_REPLACE, sessionId, revision, edits, replacement),
     continueStoppedAgent: (sessionId, revision, edits = [], reviewed = false) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits, reviewed),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
     restartForPlan: (request) => ipc.invoke(IPC.FACTORY_PLAN_RESTART, request),

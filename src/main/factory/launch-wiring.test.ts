@@ -261,29 +261,17 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false), reopenTarget: vi.fn(async () => ({ kind: 'failed' as const })), cancelForStopAll: vi.fn() };
+    const resume = { previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false), reopenTarget: vi.fn(async () => ({ kind: 'failed' as const })), cancelForStopAll: vi.fn() };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
     const prompt = electron.handlers.get(IPC.FACTORY_COORDINATOR_PROMPT)!;
-    const replacement = electron.handlers.get(IPC.FACTORY_COORDINATOR_REPLACE)!;
-    const choice = { ask_id: 'a', project_id: 'p', start_line: 'Next step' };
     for (const senderFrame of [{ name: 'child' }, { name: 'preview' }, null]) {
       expect(await preview({ senderFrame }, 's')).toBeNull();
       expect(await prompt({ senderFrame }, 's', 'rev', 'Hello')).toEqual({ ok: false, reason: 'not_main_frame' });
-      expect(await replacement({ senderFrame }, 's', 'rev', [], choice)).toEqual({ ok: false, reason: 'not_main_frame' });
       expect(await confirm({ senderFrame }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
     }
-    expect(await replacement({ senderFrame: top }, 's', 'rev', [], { ...choice, ask_id: '' })).toEqual({ ok: false, reason: 'stale' });
-    const replace = (launch: unknown) => replacement({ senderFrame: top }, 's', 'rev', [], { ...choice, launch });
-    expect(await replace({ harness: 'codex_tab', acknowledgedWarnings: ['unseen'] })).toEqual({ ok: false, reason: 'stale' });
-    expect(await replace({ harness: 'claude_code', codexCheckouts: [] })).toEqual({ ok: false, reason: 'stale' });
-    expect(resume.replaceCoordinator).not.toHaveBeenCalled();
-    const checkout = { path: '~/repo', baseRef: null, includeCopy: false };
-    expect(await replace({ harness: 'codex_tab', codexCheckouts: [checkout] })).toEqual({ ok: true });
-    expect(resume.replaceCoordinator).toHaveBeenCalledWith('s', 'rev', [], { ...choice,
-      launch: { harness: 'codex_tab', codexCheckouts: [{ ...checkout, path: path.join(os.homedir(), 'repo') }] },
-    });
+    expect(electron.handlers.has('factory:coordinator-replace')).toBe(false);
     expect(await prompt({ senderFrame: top }, 's', 'rev', {})).toEqual({ ok: false, reason: 'stale' });
     current = false;
     expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });

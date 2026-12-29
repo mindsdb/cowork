@@ -31,48 +31,77 @@ function host(result: LaunchResult = { ok: true, agent: fresh }) {
 const answer = (value: unknown) => vi.fn<typeof fetch>().mockResolvedValue(Response.json(value));
 
 describe('fresh hosted continuation from the reviewed note', () => {
-  it('binds the replacement ask and editable line to a fresh coordinator launch', async () => {
-    const old = { ...coordinator, state: 'stopped' as const };
-    const { launcher, launch } = host({ ok: true, agent: { ...fresh, flowAgent: 'coordinator', workItemId: null } });
-    const request = answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness,
-      work_item_id: null, work_kind: null, expected_holder: null, part_label: null });
-    expect(await launchNoteContinuation(connection, old, launcher, { ...preview, agent: old, coordinator: null }, 'My line', request,
-      { ask_id: 'replace-1', project_id: old.project_id, start_line: 'My line' }))
+  const stoppedCoordinator = { ...coordinator, state: 'stopped' as const };
+  const bound = { ...preview, agent: stoppedCoordinator, coordinator: null };
+  const accepted = { acknowledged_warnings: [], skill_warning_revision: null, codex_checkouts: [] };
+  const replacement = { project_id: coordinator.project_id, ask_id: 'replace-1', session_id: coordinator.session_id, harness: 'codex_tab' as const,
+    page_id: 'page', version: 2, accepted };
+  const coordinatorOpening = (extra = {}) => answer({ ...opening, flow_agent: 'coordinator', harness: 'codex_tab', work_item_id: null,
+    work_kind: null, expected_holder: null, part_label: null, ...extra });
+
+  it('binds the replacement ask to the note version it lists and sends no start line', async () => {
+    const { launcher, launch } = host({ ok: true, agent: { ...fresh, harness: 'codex_tab', flowAgent: 'coordinator', workItemId: null } });
+    const request = coordinatorOpening();
+    expect(await launchNoteContinuation(connection, stoppedCoordinator, launcher, bound, undefined, request, replacement))
       .toMatchObject({ sessionId: fresh.sessionId });
-    expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({ revision: preview.revision,
-      target_session_id: old.session_id, missing_transcript: false, replacement_ask_id: 'replace-1', start_line: 'My line' });
-    expect(launch).toHaveBeenCalledExactlyOnceWith(opening.ask_id, undefined, { harness: old.harness, expectedOpenedSeq: opening.opened_seq }, connection.current);
+    expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({ revision: preview.revision, target_session_id: coordinator.session_id,
+      missing_transcript: false, replacement_ask_id: 'replace-1', note_page_id: 'page', note_version: 2 });
+    expect(launch).toHaveBeenCalledExactlyOnceWith(opening.ask_id, undefined,
+      { harness: 'codex_tab', expectedOpenedSeq: opening.opened_seq, acknowledgedWarnings: [] }, connection.current);
   });
 
-  it('surfaces a changed check for approval and launches a Codex trust step with the approved checkout', async () => {
-    const old = { ...coordinator, state: 'stopped' as const };
-    const approved = { ...preview, agent: old, coordinator: null };
+  it.each([
+    ['another page', { note: { ...writer.note!, page_id: 'other' } }],
+    ['a newer version', { note: { ...writer.note!, version: 3 } }],
+    ['another session', { session_id: 'coordinator-2' }],
+    ['another harness', { harness: 'claude_code' as const }],
+  ])('starts nothing when the preview holds %s', async (_case, change) => {
+    const { launcher, launch } = host();
+    const request = coordinatorOpening();
+    const agent = { ...stoppedCoordinator, ...change };
+    expect(await launchNoteContinuation(connection, agent, launcher, { ...bound, agent }, undefined, request, replacement)).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing for a replacement that carries a start line', async () => {
+    const { launcher, launch } = host();
+    const request = coordinatorOpening();
+    expect(await launchNoteContinuation(connection, stoppedCoordinator, launcher, bound, 'Typed text', request, replacement)).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('answers stale on the sidecar\'s 409, as while the same Replace\'s launch is pending', async () => {
+    const { launcher, launch } = host();
+    const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ detail: 'replacement_pending' }, { status: 409 }));
+    expect(await launchNoteContinuation(connection, stoppedCoordinator, launcher, bound, undefined, request, replacement))
+      .toEqual({ ok: false, reason: 'stale' });
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('launches with the accepted warnings it knows, the skill revision and the expanded checkouts', async () => {
     const warning = { code: 'codex_folder_trust_unknown' as const, level: 'warning' as const };
-    const checkouts = [{ path: '/project', baseRef: 'main', includeCopy: false }];
-    const replacement = { ask_id: 'replace', project_id: old.project_id, start_line: 'Start here',
-      launch: { harness: 'codex_tab' as const, acknowledgedWarnings: [warning], skillWarningRevision: 'a'.repeat(64), codexCheckouts: checkouts } };
-    const request = () => answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness, work_item_id: null,
-      work_kind: null, expected_holder: null, part_label: null });
+    const withChecks = { ...replacement, accepted: {
+      acknowledged_warnings: [warning, { code: 'a_newer_shells_warning', level: 'warning' as const }, { code: 'codex_missing', level: 'refusal' as const }],
+      skill_warning_revision: 'a'.repeat(64), codex_checkouts: [{ path: '~/project', base_ref: 'main', include_copy: false }] } };
     const { launcher, launch } = host({ ok: false, refusal: { code: 'checks', checks: [warning] } });
-    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request(), replacement))
+    const expand = vi.fn((checkouts: readonly { path: string; baseRef: string | null; includeCopy: boolean }[]) =>
+      checkouts.map(checkout => ({ ...checkout, path: checkout.path.replace('~', '/home/ada') })));
+    expect(await launchNoteContinuation(connection, stoppedCoordinator, launcher, bound, undefined, coordinatorOpening(), withChecks, expand))
       .toEqual({ ok: false, reason: 'launch_refused', refusal: { code: 'checks', checks: [warning] } });
-    launch.mockResolvedValueOnce({ ok: true, agent: { ...fresh, harness: 'codex_tab', flowAgent: 'coordinator', trustStep: true } });
-    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request(), replacement))
-      .toEqual({ ok: false, reason: 'open_terminal', session_id: fresh.sessionId });
-    expect(launch).toHaveBeenLastCalledWith(opening.ask_id, undefined, { expectedOpenedSeq: opening.opened_seq, ...replacement.launch }, connection.current);
+    expect(launch).toHaveBeenCalledExactlyOnceWith(opening.ask_id, undefined, { harness: 'codex_tab', expectedOpenedSeq: opening.opened_seq,
+      acknowledgedWarnings: [warning], skillWarningRevision: 'a'.repeat(64),
+      codexCheckouts: [{ path: '/home/ada/project', baseRef: 'main', includeCopy: false }] }, connection.current);
   });
 
-  it('reopens the existing trust terminal for the same reviewed Codex replacement without asking for another go', async () => {
-    const old = { ...coordinator, state: 'stopped' as const };
-    const approved = { ...preview, agent: old, coordinator: null };
-    const replacement = { ask_id: 'replace', project_id: old.project_id, start_line: 'Start here' };
+  it('answers open_terminal for the same Replace\'s open trust dialog without asking for another go', async () => {
     const trustSession = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
     const { launcher, launch } = host();
-    const request = (id: string) => answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness, work_item_id: null,
-      work_kind: null, expected_holder: null, part_label: null, trust_session_id: id });
-    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request(trustSession), replacement))
-      .toEqual({ ok: false, reason: 'open_terminal', session_id: trustSession });
-    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request('invalid'), replacement)).toBeNull();
+    expect(await launchNoteContinuation(connection, stoppedCoordinator, launcher, bound, undefined,
+      coordinatorOpening({ trust_session_id: trustSession }), replacement)).toEqual({ ok: false, reason: 'open_terminal', session_id: trustSession });
+    expect(await launchNoteContinuation(connection, stoppedCoordinator, launcher, bound, undefined,
+      coordinatorOpening({ trust_session_id: 'invalid' }), replacement)).toBeNull();
     expect(launch).not.toHaveBeenCalled();
   });
 
