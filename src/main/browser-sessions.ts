@@ -163,6 +163,8 @@ function every(tick: () => void, ms: number): () => void {
 interface TabEntry {
   id: string;
   view: TabView;
+  /** For a popup that came to the front: the tab shown before it, shown again when it closes itself. */
+  returnTo?: string;
 }
 
 interface TaskSession {
@@ -319,8 +321,12 @@ export class BrowserSessions {
         const personOpened = !session.stepRunning
           && session.lastPersonInputAt > session.lastAgentStepAt
           && this.now() - session.lastPersonInputAt <= POPUP_INPUT_WINDOW_MS;
-        if (session.control.holder === 'human' || personOpened) this.activate(session, entry.id);
-        else entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+        if (session.control.holder === 'human' || personOpened) {
+          entry.returnTo = session.activeTabId;
+          this.activate(session, entry.id);
+        } else {
+          entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+        }
         this.emitState(session);
       },
       /* Not queued as closeTab is: until the dead tab leaves the list, every
@@ -330,8 +336,12 @@ export class BrowserSessions {
         if (!this.sessions.has(session.id) || !entry) return;
         session.tabs = session.tabs.filter((t) => t !== entry);
         if (!session.tabs.length) this.addTab(session, null);
-        if (session.activeTabId === entry.id) this.activate(session, session.tabs[session.tabs.length - 1].id);
-        else this.emitState(session);
+        if (session.activeTabId === entry.id) {
+          const back = session.tabs.find((t) => t.id === entry.returnTo) ?? session.tabs[session.tabs.length - 1];
+          this.activate(session, back.id);
+        } else {
+          this.emitState(session);
+        }
       },
       login: (request) => {
         session.login?.respond(null);
