@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { useReportDockedPanel } from '../../lib/dockedPanels';
 import { SHARE_MAX, SHARE_MIN, docShare, docShareAt, docShareForKey } from '../doc/docLayout';
+import './side-column.css';
 
 const pct = (share) => Math.round(share * 100);
 
@@ -13,7 +14,7 @@ const pct = (share) => Math.round(share * 100);
  * (released, cancelled, or the capture lost) all arrive here, and nothing
  * outlives the column.
  */
-function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
+export function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
   const box = useRef(/** @type {DOMRect | null} */ (null)); // the chat area, measured when the drag starts
   const end = () => {
     if (!box.current) return;
