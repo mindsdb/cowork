@@ -2616,7 +2616,7 @@ function AppCore() {
       clearTimeout(recheck);
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
-  const { isMobile, isNarrow } = useBreakpoint();
+  const { isMobile, isNarrow, paneFloats } = useBreakpoint();
   const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -6448,7 +6448,8 @@ function AppCore() {
   const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
-    resizer: offTaskPaneFloats ? null : (
+    // The frame floats below paneFloats' width too, where a divider has no edge to move.
+    resizer: offTaskPaneFloats || paneFloats ? null : (
       <Resizer
         areaRef={offTaskAreaRef}
         label={i18n.t('browser.resize', { ns: 'chat' })}

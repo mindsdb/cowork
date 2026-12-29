@@ -228,6 +228,17 @@ describe('the Browser switch and pane through App', () => {
     await waitFor(() => expect(spies.openBrowserAt).toHaveBeenCalledWith(opts.conversationId, 'https://www.united.com/en/us?f=SFO&t=WAS'));
   });
 
+  it('gives the browser opened from Home no divider while it floats over a 1000 px web window', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    const user = userEvent.setup();
+    await openHomeComposer(user);
+    await user.click(screen.getByRole('button', { name: 'Show browser' }));
+    await waitFor(() => expect(pane()).not.toBeNull());
+    expect(pane()).toHaveClass('is-floating');
+    expect(pane().querySelector('[role="separator"]')).toBeNull();
+  });
+
   it("a question from the viewer's address bar lands in Home's composer, unsent", async () => {
     spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
     const user = userEvent.setup();
