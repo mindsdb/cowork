@@ -2772,7 +2772,7 @@ export default function ChatView({
   // project's browsers, and how to go to another task's browser.
   projectTasks = null,
   onOpenTaskBrowser = null,
-  // On a phone: the voice call's card, shown at the top of the chat.
+  // On a phone: the voice call's card, pinned under the top bar as on Home (hidden while the browser is expanded).
   phoneCallCard = null,
   // On a phone: the voice call itself (useVoiceCall's), for the speaking orb
   // shown in place of the card while the browser is expanded.
@@ -2798,6 +2798,8 @@ export default function ChatView({
   deletingTurnMessageId = null,
   onSubmitDataVaultForm,
   onNavigateToConnectors,
+  /** Opens a connection's settings in Connect Apps and Data (the side panel's Manage tools). */
+  onManageConnectionTools,
   // Opens a saved custom connector's connect form from its draft card.
   onConnectCustomConnector,
   onDismissConnectForm,
@@ -5263,6 +5265,10 @@ export default function ChatView({
           onAddNotionPages={onAddNotionProjectPages}
           onFetchNotionPages={onFetchNotionProjectPages}
           onRemoveNotionPage={onRemoveNotionProjectPage}
+          connections={connectors || []}
+          disabledConnections={disabledConnections}
+          onToggleConnection={onUpdateConnectorMute}
+          onManageTools={onManageConnectionTools}
         />
       </RailPanel>
       </>)}

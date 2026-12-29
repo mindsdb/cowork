@@ -78,7 +78,8 @@ import { useArtifactWorkspace } from './workspace/useArtifactWorkspace';
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 import { ArtifactViewerBody } from './ArtifactViewerBody';
 import { usePreviewDiagnostics } from './usePreviewDiagnostics';
-import { normalizePreviewView, usePreviewView } from './usePreviewView';
+import { normalizePreviewView, usePreviewTheme, usePreviewView } from './usePreviewView';
+import { useBodyTheme } from '../../hooks/useBodyTheme';
 import { useInlineArtifactState } from './useInlineArtifactState';
 import { usePreviewFit } from './usePreviewFit';
 import { loadHtmlPreview, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
@@ -531,6 +532,11 @@ export function ArtifactPane({
   // gate and reset as the diagnostics above, for the same reasons.
   // A reload the viewer makes after a change keeps the place
   // (`keepPlace`, below): the preview goes back to the same slide.
+  // A page the agent made follows the app's theme, as in the chat: told it, on a see-through frame (the frame's own
+  // color-scheme keeps a page that sets none on its usual white). Never a live app's or a published one's.
+  const frameTheme = useBodyTheme();
+  const themedPreview = shimmedPreview && previewKind === 'static';
+  usePreviewTheme(iframeRef, { enabled: themedPreview, theme: frameTheme, resetKey: `${previewFrameName}|${previewUrl || previewDoc}` });
   const previewView = usePreviewView(iframeRef, {
     enabled: shimmedPreview,
     resetKey: previewUrl || previewDoc,
@@ -2166,6 +2172,7 @@ export function ArtifactPane({
     url: previewUrl,
     doc: previewDoc,
     kind: previewKind,
+    frameTheme: themedPreview ? frameTheme : null,
     frameName: previewFrameName,
     // Only while the error on screen is still the one the load failed with.
     publishedFailure: publishedFailure && err === publishedFailure.message

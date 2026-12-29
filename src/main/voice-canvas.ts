@@ -136,9 +136,9 @@ export const createCanvasModel: CanvasFactory = (display) => {
 
 /** One goal's card in the voice feed, from the context store: what was asked and how it went. */
 /** `tier` (draft.12): who served the goal: act (the screen), think (an answer from the screen), agent (Anton). */
-export interface GoalCard extends FeedCard { text: string; status: 'working' | 'done' | 'failed' | 'asked'; steps: number; final?: boolean; tier?: 'act' | 'think' | 'agent' }
+export interface GoalCard extends FeedCard { text: string; status: 'working' | 'done' | 'failed' | 'asked'; steps: number; final?: boolean; tier?: 'act' | 'think' | 'agent'; after?: string }
 /** The call's goals as feed cards (one per goal, in order), from the store's goal, action and result events. */
-export function cardsFromStore(events: { id?: string; kind: string; at_ms: number; goal_id?: string; text?: string; result?: unknown; status?: unknown; feed?: unknown; tier?: unknown }[]): GoalCard[] {
+export function cardsFromStore(events: { id?: string; kind: string; at_ms: number; goal_id?: string; text?: string; result?: unknown; status?: unknown; feed?: unknown; tier?: unknown; after?: unknown }[]): GoalCard[] {
   const cards = new Map<string, GoalCard>();
   for (const e of events) {
     // What Anton told or showed the person with no call to say it on (voice-anton.ts): a card of its own.
@@ -161,7 +161,8 @@ export function cardsFromStore(events: { id?: string; kind: string; at_ms: numbe
       card.final = true;
       continue;
     }
-    if (e.kind === 'goal' && !cards.has(e.goal_id)) cards.set(e.goal_id, { id: `card-${e.goal_id}`, goal_id: e.goal_id, t: e.at_ms, kind: 'goal', text: String(e.text ?? ''), status: 'working', steps: 0 });
+    // A compound request's later part (draft.13) names the goal it follows: one group on the feed.
+    if (e.kind === 'goal' && !cards.has(e.goal_id)) cards.set(e.goal_id, { id: `card-${e.goal_id}`, goal_id: e.goal_id, t: e.at_ms, kind: 'goal', text: String(e.text ?? ''), status: 'working', steps: 0, ...(typeof e.after === 'string' && e.after ? { after: e.after } : {}) });
     const card = cards.get(e.goal_id);
     if (!card || e.kind !== 'result') continue;
     const status = String((e.result as { status?: unknown } | undefined)?.status ?? '');

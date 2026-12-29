@@ -1,0 +1,381 @@
+{
+ "version": "computer-api.1",
+ "description": "The desktop client's computer tool API. One call per step: {tool, args, expect, say?, why}. The voice loop's decider (cowork/services/voice_computer.py) returns exactly one call per turn; refs come from computer-map.1.",
+ "call": {
+  "tool": "name below",
+  "args": "object",
+  "expect": "observable change that proves it worked",
+  "say": "optional, at most 8 words",
+  "why": "short reason"
+ },
+ "tools": {
+  "app.open": {
+   "group": "go_to",
+   "args": {
+    "app": "app name or ref"
+   }
+  },
+  "app.quit": {
+   "group": "go_to",
+   "args": {
+    "app": "app name or ref"
+   }
+  },
+  "app.hide": {
+   "group": "go_to",
+   "args": {
+    "app": "app name or ref"
+   }
+  },
+  "desktop.list": {
+   "group": "go_to",
+   "args": {}
+  },
+  "desktop.create": {
+   "group": "go_to",
+   "args": {}
+  },
+  "desktop.remove": {
+   "group": "go_to",
+   "args": {
+    "desktop": "desktop id"
+   }
+  },
+  "desktop.switch": {
+   "group": "go_to",
+   "args": {
+    "desktop": "desktop id"
+   }
+  },
+  "window.focus": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref"
+   }
+  },
+  "window.minimize": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref"
+   }
+  },
+  "window.restore": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref"
+   }
+  },
+  "window.maximize": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref"
+   }
+  },
+  "window.fullscreen": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref"
+   }
+  },
+  "window.close": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref"
+   }
+  },
+  "window.move": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref",
+    "x": "int",
+    "y": "int"
+   }
+  },
+  "window.resize": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref",
+    "w": "int",
+    "h": "int",
+    "by": "optional, instead of w/h: {direction: larger|smaller, amount: bit|some|lot}"
+   }
+  },
+  "window.all_desktops": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref",
+    "on": "bool"
+   }
+  },
+  "window.move_to_desktop": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref",
+    "desktop": "desktop id"
+   }
+  },
+  "window.tile": {
+   "group": "go_to",
+   "args": {
+    "window": "window ref",
+    "side": "left|right"
+   }
+  },
+  "menu.select": {
+   "group": "go_to",
+   "args": {
+    "menu": "menu ref",
+    "path": "optional: [names], for a branch not yet read"
+   }
+  },
+  "tab.select": {
+   "group": "go_to",
+   "args": {
+    "tab": "structure or element ref"
+   }
+  },
+  "pane.focus": {
+   "group": "go_to",
+   "args": {
+    "pane": "structure ref"
+   }
+  },
+  "section.open": {
+   "group": "go_to",
+   "args": {
+    "section": "structure ref"
+   }
+  },
+  "dialog.dismiss": {
+   "group": "go_to",
+   "args": {
+    "dialog": "structure ref",
+    "button": "optional element ref"
+   }
+  },
+  "scroll": {
+   "group": "go_to",
+   "args": {
+    "area": "structure ref",
+    "direction": "up|down|left|right",
+    "amount": "bit|page|top|bottom"
+   }
+  },
+  "browser.go": {
+   "group": "go_to",
+   "args": {
+    "url": "string"
+   }
+  },
+  "browser.back": {
+   "group": "go_to",
+   "args": {}
+  },
+  "browser.forward": {
+   "group": "go_to",
+   "args": {}
+  },
+  "browser.refresh": {
+   "group": "go_to",
+   "args": {}
+  },
+  "click": {
+   "group": "do",
+   "args": {
+    "element": "element ref",
+    "how": "click|double|right|hover"
+   }
+  },
+  "press": {
+   "group": "do",
+   "args": {
+    "element": "element ref"
+   }
+  },
+  "type": {
+   "group": "do",
+   "args": {
+    "element": "element ref",
+    "text": "only the words for the field"
+   }
+  },
+  "replace": {
+   "group": "do",
+   "args": {
+    "element": "element ref",
+    "text": "the new words"
+   }
+  },
+  "clear": {
+   "group": "do",
+   "args": {
+    "element": "element ref"
+   }
+  },
+  "select": {
+   "group": "do",
+   "args": {
+    "element": "element ref"
+   }
+  },
+  "choose": {
+   "group": "do",
+   "args": {
+    "element": "element ref",
+    "option": "one of its options, or the typed option"
+   }
+  },
+  "toggle": {
+   "group": "do",
+   "args": {
+    "element": "element ref"
+   }
+  },
+  "set_value": {
+   "group": "do",
+   "args": {
+    "element": "element ref",
+    "value": "string or number"
+   }
+  },
+  "copy": {
+   "group": "do",
+   "args": {
+    "element": "optional element ref: its text, or its link if it is a link; none: the selection"
+   }
+  },
+  "cut": {
+   "group": "do",
+   "args": {
+    "element": "optional element ref"
+   }
+  },
+  "paste": {
+   "group": "do",
+   "args": {
+    "element": "optional element ref"
+   }
+  },
+  "select_all": {
+   "group": "do",
+   "args": {
+    "element": "optional element ref"
+   }
+  },
+  "copy_link": {
+   "group": "do",
+   "args": {
+    "element": "optional element ref: its link; none: the front page's URL"
+   }
+  },
+  "highlight": {
+   "group": "do",
+   "args": {
+    "element": "element ref"
+   }
+  },
+  "drag": {
+   "group": "do",
+   "args": {
+    "element": "element ref",
+    "to": "optional element ref",
+    "direction": "optional with no to: left|right|up|down",
+    "amount": "optional with no to: bit|some|lot"
+   }
+  },
+  "key": {
+   "group": "do",
+   "args": {
+    "keys": "combo: return, escape, cmd+k"
+   }
+  },
+  "system.volume": {
+   "group": "system",
+   "args": {
+    "level": "0-100",
+    "step": "up|down",
+    "mute": "bool"
+   },
+   "note": "exactly one of level, step, mute"
+  },
+  "system.do_not_disturb": {
+   "group": "system",
+   "args": {
+    "on": "bool"
+   }
+  },
+  "system.screenshot": {
+   "group": "system",
+   "args": {
+    "to": "clipboard|file (file: where the OS keeps screenshots, as the voice screenshot step does; the line names only the file)",
+    "window": "optional window ref, on screen; none: the whole screen"
+   }
+  },
+  "notification.dismiss": {
+   "group": "system",
+   "args": {
+    "notification": "optional structure ref (kind notification)",
+    "all": "optional bool"
+   }
+  },
+  "done": {
+   "group": "end",
+   "args": {
+    "evidence": "the fact in the map that shows the goal met",
+    "say": "the result to speak"
+   }
+  },
+  "ask": {
+   "group": "end",
+   "args": {
+    "question": "the words to say",
+    "options": "optional [strings]: the choices the question names; the client matches the answer to one",
+    "confirm": "optional: the call to run on yes"
+   }
+  },
+  "fail": {
+   "group": "end",
+   "args": {
+    "why": "why it can't be done"
+   }
+  },
+  "read": {
+   "group": "read",
+   "args": {
+    "ref": "structure ref of kind list, pane, scroll_area, web_area or sidebar",
+    "direction": "up|down|here (here: only what's visible, no scroll)",
+    "until": "with up or down: {divider: string} | {count: int} | {edge: true}; a divider matches case-insensitively on its words",
+    "max_items": "optional int, default 60, at most 200",
+    "max_ms": "optional int, default 8000, at most 20000"
+   },
+   "result": "{ok, verified, changed, items: [{author?, time?, text, divider?}] in screen order (a divider row is {divider} with no text; text at most 500 characters, about 24k in all, oldest dropped with cut: true), dividers: [string], reached: divider|count|edge|max_items|max_ms|here, cut?}; collected by scrolling, no model; never logged"
+  },
+  "answer": {
+   "group": "end",
+   "args": {
+    "text": "the answer to speak, from what was read or noted only"
+   }
+  },
+  "note": {
+   "group": "do",
+   "args": {
+    "text": "a fact to keep across steps; recorded in history with {ok: true}, nothing runs on screen"
+   }
+  }
+ },
+ "rules": [
+  "Every ref is one the map listed; the server never returns an unknown ref.",
+  "type and replace text is the field's words, never the goal; replace = select all in the element, then type.",
+  "scroll names its area; done names its evidence, and a decisions-model done needs evidence that changed during the run.",
+  "A press or click on a send, delete or pay control, Return in a terminal, or Return in a composer that holds text, comes back as ask with question and confirm (by guard). On yes the next reply is confirm (by confirmed).",
+  "Escalation to the person's planning model happens inside the call; by and model say which answered.",
+  "A tool the client's build lacks answers ok:false with error unsupported; the loop moves on.",
+  "The map may be sent as {digest} alone when the run's last full map had that digest; the server answers 409 {code: map_resend} when it doesn't hold it, and the client resends the full map once."
+ ],
+ "guard_words": {
+  "sends": ["send", "send now", "post", "submit", "reply", "reply all", "publish", "share", "enviar", "envía", "envia", "publicar"],
+  "deletes": ["delete", "remove", "trash", "move to trash", "empty trash", "discard", "erase", "don't save", "dont save", "leave", "leave channel", "archive", "eliminar", "borrar"],
+  "spends": ["pay", "buy", "book", "purchase", "place order", "confirm purchase", "confirm payment", "confirm booking"],
+  "commits": ["save", "done", "update", "create", "ok", "guardar", "listo", "hecho", "actualizar", "crear", "aceptar"]
+ }
+}

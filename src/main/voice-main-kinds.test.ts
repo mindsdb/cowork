@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mainKind, type MainKindNav } from './voice-main-kinds';
+import { clipSig, mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 
 type Mocked = { [K in keyof MainKindNav]: ReturnType<typeof vi.fn> };
@@ -10,6 +10,11 @@ const nav = (): Mocked & MainKindNav => {
 const act = (kind: string, over: Partial<RuntimeAction> = {}): RuntimeAction => ({ id: 'a', lane: 'fg', kind, ...over });
 
 describe('mainKind', () => {
+  it("brings up the app a step names in args.name (step mode's place: the owner's 17:18 call asked for \"\")", async () => {
+    const n = nav();
+    await mainKind(n, act('app.front', { args: { name: 'Google Chrome' } }));
+    expect(n.bringToFront).toHaveBeenCalledWith('Google Chrome', { words: '' });
+  });
   it("sends each kind to main's tool with its arguments", async () => {
     const n = nav();
     expect(await mainKind(n, act('window.tile', { target: { app: 'TextEdit', window_title: 'notes' }, args: { side: 'left', x: 'no' } }))).toEqual({ ok: true });
@@ -57,5 +62,13 @@ describe('mainKind', () => {
     expect(await mainKind(n, act('menu.click', { args: { path: ['File', 'Quit'] } }))).toEqual({ ok: false, error: 'Quit TextEdit?' });
     expect(mainKind(n, act('element.select'))).toBeNull();
     expect(mainKind(n, act('desktop.move_window'))).toBeNull();
+  });
+  it('a clipboard read gives its length and a digest, never its text', async () => {
+    const nav = { clipboard: vi.fn(async () => ({ text: 'secret 123' })) } as unknown as MainKindNav;
+    const out = await mainKind(nav, { id: 'a1', kind: 'clip.read', args: {} } as RuntimeAction);
+    expect(out).toEqual({ ok: true, clip: clipSig('secret 123') });
+    expect(JSON.stringify(out)).not.toContain('secret');
+    expect(clipSig('secret 123')).toMatchObject({ chars: 10 });
+    expect(clipSig('a').sig).not.toBe(clipSig('b').sig);
   });
 });

@@ -8,7 +8,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 // real, configured connections show up here. Empty state nudges the
 // user to wire something up.
 
-import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, Select } from '../components/ui';
 import {
@@ -545,6 +545,9 @@ export default function CustomizeView({
   /** Called with the fresh connections array so App can update the sidebar badge + composer list. */
   onConnectionsSynced,
   agentLabel: agentLabelProp,
+  /** `{engine, name}` of a connection whose settings to open on arrival; `onConnectionOpened` is called once tried. */
+  openConnection,
+  onConnectionOpened,
   /** Back from connecting one (ENG-5106): { known } names the connections
       there were before (connectionKey), { name } the one reconnected. Those
       it finds new glow for a moment, then `onHighlightDone`. */
@@ -827,6 +830,19 @@ export default function CustomizeView({
     if (isCustomConnectionRow(connection)) return undefined;
     return isDatasourceRow(connection) ? setSelectedDatasource : setSelectedConn;
   };
+
+  // Opens the requested connection's panel; App clears the request through
+  // onConnectionOpened, so a later visit to this page does not reopen it.
+  const openRequested = useEffectEvent((request) => {
+    const match = [...(list || []), ...datasources]
+      .find((c) => c.engine === request.engine && c.name === request.name);
+    const open = match ? modifyHandler(match) : undefined;
+    if (open) open(match);
+    onConnectionOpened?.();
+  });
+  useEffect(() => {
+    if (openConnection) openRequested(openConnection);
+  }, [openConnection]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
