@@ -2365,6 +2365,19 @@ describe('inspect', () => {
     expect(result.elements.map((e) => e.id)).toEqual([deal.id]);
   });
 
+  it('starts a point inside a scrolling list with a tabindex from the row under it, not the whole list', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => `<div id="r${i}"><span id="t${i}">Row ${i} of the long result list</span></div>`).join('');
+    document.body.innerHTML = `<div id="list" tabindex="0">${rows}</div>`;
+    placeAll();
+    const world = freshWorld();
+    const list = snapshot(world).elements.find((e) => e.name.includes('Row 0'))!;
+    hitsOn(document.getElementById('t35')!);
+    const result = found(inspect(world, { x: 20, y: 20 }, 300));
+    expect(result.html).toContain('Row 35');
+    expect(result.html).not.toContain('Row 0 ');
+    expect(result.elements.map((e) => e.id)).not.toContain(list.id);
+  });
+
   it('writes a void tag with no closing tag', () => {
     document.body.innerHTML = '<form><input id="q" aria-label="Search"><img alt="Logo"><br></form>';
     placeAll();

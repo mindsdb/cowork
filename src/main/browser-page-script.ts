@@ -1596,8 +1596,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
   const isPage = (el: Element | null): boolean => !el || el === doc.body || el === doc.documentElement;
   /* By point: a node the page list hides (an aria-hidden icon) stands for the
-     shown node around it, and a node inside a listed element starts from that
-     element, so a link larger than the fragment still carries its number. */
+     shown node around it, and a node inside a link or a button starts from it,
+     so a link larger than the fragment still carries its number. Any other
+     listed parent (a scrolling list with a tabindex) is no single target. */
+  const ONE_TARGET_ROLES = new Set(['link', 'button']);
   const pointRoot = (hit: Element, listRole: (el: Element) => string): Element | null => {
     let pick: Element | null = hit;
     for (let at: Element | null = hit; !isPage(at); at = parentOf(at as Element)) {
@@ -1605,7 +1607,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     while (!isPage(pick) && !fragmentShows(pick as Element)) pick = parentOf(pick as Element);
     if (isPage(pick)) return null;
-    for (let at: Element | null = pick; !isPage(at); at = drawnParent(at as Element)) if (listRole(at as Element)) return at;
+    for (let at: Element | null = pick; !isPage(at); at = drawnParent(at as Element)) {
+      if (ONE_TARGET_ROLES.has(listRole(at as Element))) return at;
+    }
     return pick;
   };
   const inspect = (target: { id: number } | { x: number; y: number }, maxChars: number, maxLevels: number): InspectResult => {
@@ -1629,9 +1633,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       ?? (isPointerBlock(el, boxOf(el), listed) ? 'clickable' : '');
     const root = byId ?? pointRoot(hit as Element, listRole);
     if (!root) return { ok: false, reason: 'nothing' };
-    /* The root always carries a number: by element the target keeps its own,
-       and by point a root nothing lists is numbered as clickable. */
-    const numberOf = (el: Element): string => listRole(el) || (el === root ? 'clickable' : '');
+    /* By element, the target keeps its number; by point, the root is
+       numbered when nothing around it would be. */
+    let alone = !byId;
+    for (let at: Element | null = root; alone && at; at = drawnParent(at)) if (listRole(at)) alone = false;
+    const numberOf = (el: Element): string => listRole(el) || (el === root && (byId || alone) ? 'clickable' : '');
     const fragment = inspectFragment(root, numberOf, maxChars, maxLevels);
     const elements = fragment.numbered.map(({ el, role }) => {
       const drawn = drawnBy(el);
