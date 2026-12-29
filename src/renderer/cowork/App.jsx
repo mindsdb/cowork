@@ -6706,8 +6706,9 @@ function AppCore() {
   // Folded to its icon rail, the sidebar holds the call's button above the
   // account avatar (ENG-4923), and the card floats just past the rail.
   const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
-  // On a phone, in a task, the card sits at the top of the chat, above the
-  // browser (ChatView's phone dock).
+  // On a phone, in a task, the card is Home's, pinned under the top bar
+  // (ENG-6038); ChatView's phone dock holds it so it hides while the browser
+  // is expanded.
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
 
   const drainNextQueuedMessage = (preferredTaskId) => {
@@ -8833,7 +8834,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
