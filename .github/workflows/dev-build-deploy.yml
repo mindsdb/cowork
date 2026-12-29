@@ -71,15 +71,16 @@ jobs:
         run: exit 1
 
   installers:
-    # A push or an installer label change rebuilds the labeled macOS and Linux
-    # platforms and revokes any outstanding Windows approval. Other labels skip
-    # this job, and their run-scoped group cancels nothing even if a skipped job
-    # joins it.
+    # A push or a macOS or Linux label change rebuilds the labeled macOS and Linux
+    # platforms. Windows builds only when `signed-windows-ev` is added, in a group of
+    # its own: a push leaves a build that waits for its reviewer alone, and removing
+    # the label or adding it again cancels it. Other labels skip this job, and their
+    # run-scoped group cancels nothing even if a skipped job joins it.
     if: >-
       github.event.action != 'labeled' && github.event.action != 'unlabeled' ||
       contains(fromJSON('["signed-macos-pkg","build-linux-deb","signed-windows-ev"]'), github.event.label.name)
     concurrency:
-      group: pr-installers-${{ github.event.pull_request.number }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["signed-macos-pkg","build-linux-deb","signed-windows-ev"]'), github.event.label.name) && format('-{0}', github.run_id) || '' }}
+      group: pr-installers-${{ github.event.pull_request.number }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && (github.event.label.name == 'signed-windows-ev' && '-windows' || !contains(fromJSON('["signed-macos-pkg","build-linux-deb","signed-windows-ev"]'), github.event.label.name) && format('-{0}', github.run_id)) || '' }}
       cancel-in-progress: true
     permissions:
       contents: read
