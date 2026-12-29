@@ -2812,7 +2812,7 @@ describe('a sign-off that says what it leads to', () => {
     expect(pill()).toHaveAccessibleName('Build’s picks: Claude · Sonnet 5.5 · Medium · Ultracode');
     await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
     expect(request).toHaveBeenCalledExactlyOnceWith({ ask_id: 'first', project_id: 'demo', work_item_id: '12', session_id: 'start-12',
-      next_agent: 'build', pick: mindsHub, shown: { checks: [], skills: null } });
+      next_agent: 'build', pick: mindsHub, shown: { checks: [], skills: null }, list: expect.any(String) });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'sign_off', opened_seq: 16 });
     expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
     expect(drop).not.toHaveBeenCalled();

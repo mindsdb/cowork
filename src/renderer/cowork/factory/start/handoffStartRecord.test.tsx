@@ -16,6 +16,7 @@ import { sendAutoAnswer, type AnswerPath } from '../asks/useAutoAnswers';
 import { ask } from '../inbox/inboxFixtures';
 import type { SkillPreview } from '../skills/skillDependencies';
 import { readLaunchOpening } from './firstStart';
+import { handoffStarts } from './handoffStart';
 import { ProposalStart, type AnswerAsk } from './ProposalStart';
 import { forgetSpawnChecks } from './spawnChecks';
 import {
@@ -83,13 +84,13 @@ const startBox = (row: FactoryAsk, onAnswer: OnAnswer, fields: Partial<Parameter
 function copy(row: FactoryAsk = next(), onAnswer?: OnAnswer, box?: ReactElement) {
   const view = render(box ?? cards(row, onAnswer));
   const card = within(view.container);
-  return { ...view, card, start: () => card.getByRole('button', { name: /^(Start|Preparing)/ }), model: () => card.getByRole('combobox', { name: 'Model' }) };
+  return { ...view, card, start: () => card.getByRole('button', { name: /^(Start|Preparing|Retry)/ }), model: () => card.getByRole('combobox', { name: 'Model' }) };
 }
 const BRANCH_FREE = { ok: true, check: { name: 'alex/wi-1-export', own: false, refusal: null, startable: true,
   repositories: [{ resource_id: 'r1', repo: 'app', state: 'free', git: null }] } };
 /* Long enough for a check that is due at once to go out. */
 const pause = () => act(async () => { await new Promise(resolve => { setTimeout(resolve, 20); }); });
-const gitFailed = 'Cowork couldn’t make the branch in app. Fix what Git says, then click Start to try again.';
+const gitFailed = 'Cowork couldn’t make the branch in app';
 const begin = (fields: Partial<StartOf> = {}): StartRun => {
   let run: StartRun | null = null;
   act(() => { run = beginStart({ ...START, ...fields }); });
@@ -162,7 +163,7 @@ describe('while a start of the hand-off runs', () => {
     await waitFor(() => { expect(first.start()).toBeEnabled(); expect(second.start()).toBeEnabled(); });
     const run = begin();
     for (const { start, model } of [first, second, copy()]) {
-      expect(start()).toBeDisabled();
+      expect(start()).toHaveAttribute('aria-disabled', 'true');
       expect(model()).toBeDisabled();
     }
     act(() => run.held({ by: 'not_sent' }));
@@ -262,7 +263,7 @@ describe("Auto's try", () => {
     let trying!: Promise<unknown>;
     await act(async () => { trying = auto(answer); });
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
-    expect(start()).toBeDisabled();
+    expect(start()).toHaveAttribute('aria-disabled', 'true');
     expect(model()).toHaveTextContent('Opus');
     await chooseLow();
     await act(async () => { finish(REFUSED); await trying; });
@@ -429,7 +430,7 @@ describe("a coordinator's proposal that starts the hand-off", () => {
     const { card, start, model } = routed(vi.fn<OnAnswer>());
     await waitFor(() => expect(start()).toBeEnabled());
     const run = begin();
-    expect(start()).toBeDisabled();
+    expect(start()).toHaveAttribute('aria-disabled', 'true');
     expect(model()).toHaveTextContent('Sonnet 5.5');
     act(() => run.ended(REFUSED));
     expect(card.getByText(gitFailed)).toBeVisible();
@@ -490,7 +491,7 @@ describe("a saved go's Start", () => {
     try {
       act(() => { start().click(); });
       await act(async () => { await vi.advanceTimersByTimeAsync(START_READS_DEADLINE_MS - 1); });
-      expect(start()).toBeDisabled();
+      expect(start()).toHaveAttribute('aria-disabled', 'true');
       await act(async () => { await vi.advanceTimersByTimeAsync(1); });
       expect(startRecordOf(answered)?.state).toEqual({ kind: 'held', held: { by: 'not_sent' } });
       expect(start()).toBeEnabled();
@@ -520,6 +521,50 @@ describe('after a reload of the window', () => {
     expect(host.heldSetup).toHaveBeenCalledOnce();
     expect(card.queryByText(gitFailed)).toBeNull();
     expect(startRecordOf(next())).toBeNull();
+  });
+
+  it('keeps the pick the person chose for the start, and starts again on it', async () => {
+    host.heldSetup.mockResolvedValue({ code: 'branch_refused', refusal: REFUSAL, openedSeq: 12, pick: CHOSEN });
+    const onAnswer = vi.fn<OnAnswer>(async () => STARTED);
+    const { card, start, model } = copy(next(), onAnswer);
+    expect(await card.findByText(gitFailed)).toBeVisible();
+    expect(model()).toHaveTextContent('Opus 5.5');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1]).toMatchObject({ pick: { model: 'claude-opus-5-5', effort: 'max' } });
+  });
+
+  describe('while desktop main still runs the start', () => {
+    const RUNS = { ok: false, refusal: { code: 'launch_running' } } as const satisfies LaunchResult;
+    const alreadyStarting = 'Build is already starting.';
+    async function startAgain() {
+      let end!: (held: unknown) => void;
+      host.heldSetup.mockReturnValue(new Promise(resolve => { end = resolve; }));
+      const first = copy(next(), vi.fn<OnAnswer>(async () => RUNS));
+      const second = copy();
+      await waitFor(() => expect(first.start()).toBeEnabled());
+      fireEvent.click(first.start());
+      for (const { card } of [first, second]) expect(await card.findByText(alreadyStarting)).toBeVisible();
+      expect(handoffStarts([next()], undefined, [startRecordOf(next())!], []).get(WORK_ITEM)).toMatchObject({ end: null });
+      return { first, second, end: (held: unknown) => act(async () => end(held)) };
+    }
+
+    it('shows on each copy what Git said once that start failed', async () => {
+      const { first, second, end } = await startAgain();
+      await end({ code: 'branch_refused', refusal: REFUSAL, openedSeq: 12 });
+      for (const { card } of [first, second]) {
+        expect(await card.findByText(gitFailed)).toBeVisible();
+        expect(card.queryByText(alreadyStarting)).toBeNull();
+      }
+    });
+
+    it('stops saying that it runs once it ended on anything else', async () => {
+      const { first, second, end } = await startAgain();
+      await end(null);
+      for (const { card } of [first, second]) await waitFor(() => expect(card.queryByText(alreadyStarting)).toBeNull());
+      expect(startRecordOf(next())).toBeNull();
+    });
   });
 
   it.each<[string, FactoryAsk]>([

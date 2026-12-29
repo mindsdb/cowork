@@ -184,8 +184,8 @@ export interface BranchRunRepository {
 
 /* One run of the branch route for a work item. The sidecar keeps the last run
    in memory after it ends, and `id` grows with each run, so a reader tells a
-   new Start's run from the one before it. A create refused before Git starts
-   no run. */
+   new Start's run from the one before it. A create refused for its ask, its
+   branch name or having no repository starts no run. */
 export interface BranchRun {
   readonly id: number;
   readonly ask_id: string;

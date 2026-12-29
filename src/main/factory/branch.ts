@@ -63,20 +63,21 @@ import type { SidecarAnswer, SidecarPost } from './worktrees';
    earlier branch's commits (20 seconds), and fetches (120 seconds): 180.5
    seconds.
 
-   The sidecar works in every checkout at once, but two repositories on one
-   checkout take turns, and an answer doesn't say which ones share it. So a
-   deadline allows the time each repository of the work item needs, one after
-   another, as the last answer for that work item counted them. That is the
-   longest a run can take, whichever checkouts the repositories share.
+   The sidecar works in at most eight checkouts at once (its
+   CHECKOUTS_AT_ONCE), two repositories on one checkout take turns, and an
+   answer doesn't say which ones share it. So a deadline allows the time each
+   repository of the work item needs, one after another, as the last answer for
+   that work item counted them. That is the longest a run can take, whichever
+   checkouts the repositories share.
 
    The fixed values are the floor, and the whole deadline for a work item with
-   no answer yet. They cover any number of repositories on separate checkouts,
-   and two that share one. The check's also covers Fix my PR, whose check
-   fetches the PR's branch, and the create's covers one repository whose earlier
-   commits don't fetch before its base does (300.5 seconds). A call that timed
-   out doubles the next one's deadline, to at most BRANCH_DEADLINE_MAX_GROWTH
-   times the usual one, which covers a work item with no answer yet and more
-   repositories on one checkout. */
+   no answer yet. They cover sixteen repositories on separate checkouts, and two
+   that share one. The check's also covers Fix my PR, whose check fetches the
+   PR's branch, and the create's covers one repository whose earlier commits
+   don't fetch before its base does (300.5 seconds). A call that timed out
+   doubles the next one's deadline, to at most BRANCH_DEADLINE_MAX_GROWTH times
+   the usual one, which covers a work item with no answer yet and more
+   repositories. */
 export const BRANCH_CHECK_MS_PER_REPOSITORY = 45_000;
 export const BRANCH_CREATE_MS_PER_REPOSITORY = 190_000;
 export const BRANCH_CHECK_DEADLINE_MS = 130_000;

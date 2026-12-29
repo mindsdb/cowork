@@ -220,13 +220,13 @@ export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
  * the pill's words shorten with an ellipsis down to its minimum, then
  * Revise's, and the primary is never cut (ask-cards.css). Where that leaves
  * Revise no room for its words, it goes in the ⋯ menu (useFolds). */
-export function HandOffActions({ handOff, className, overflow = [] }: { handOff: HandOff | null; className?: string; overflow?: MoreMenuItems }) {
+export function HandOffActions({ handOff, describedBy, className, overflow = [] }: HandOffButtonProps & { className?: string; overflow?: MoreMenuItems }) {
   const revise = handOff?.revise ?? null;
   const [row, folds] = useFolds(revise !== null);
   if (!handOff) return null;
   return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
     {!folds && <HandOffRevise handOff={handOff} />}
-    <HandOffForward handOff={handOff} />
+    <HandOffForward handOff={handOff} describedBy={describedBy} />
     <MoreMenu side="top" items={[folds && revise, overflow]} />
   </div>;
 }

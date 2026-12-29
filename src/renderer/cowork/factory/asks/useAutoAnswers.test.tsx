@@ -29,11 +29,11 @@ const host = vi.hoisted(() => ({
   /* The branch line a card's Start reads, which this shell can't check. */
   checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' })),
   /* The branch refusal desktop main holds for an open hand-off. */
-  heldSetup: vi.fn(async () => null),
+  heldSetup: vi.fn(async (): Promise<unknown> => null),
   /* Absent on an older shell, which has no MindsHub launch. */
   mindshubNotices: undefined as (() => Promise<readonly never[]>) | undefined,
 }));
-const { previewWorktree } = host;
+const { heldSetup, previewWorktree } = host;
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
   factoryLaunch: host,
@@ -258,8 +258,27 @@ describe("Auto's answers, through the click path", () => {
     await expect(sendAutoAnswer(selected([{ resource_id: 'r1', base_branch: null }]), { decision: 'start' }, deps())).resolves.toBe('sent');
     await expect(sendAutoAnswer(selected([{ resource_id: 'r2', base_branch: null }]), { decision: 'start' }, deps())).resolves.toBe('waits');
     fetchProject.mockClear();
-    await expect(sendAutoAnswer(selected([]), { decision: 'start' }, deps())).resolves.toBe('sent');
+    await expect(sendAutoAnswer(nextAgent({ proposal: { ...proposal, flow_agent: 'start_work', repositories: [] } }), { decision: 'start' }, deps())).resolves.toBe('sent');
     expect(fetchProject).not.toHaveBeenCalled();
+  });
+
+  /* The branch route takes a project's only repository by itself, and refuses to choose among several. */
+  it('leaves a start that needs a branch to the user while the work item names none of several repositories', async () => {
+    const remote = (id: string) => ({ ...CLONED.resources[0], id, repository: `mindsdb/${id}` });
+    const none = (flowAgent: 'build' | 'answer' = 'build') => nextAgent({ proposal: { ...proposal, flow_agent: flowAgent, repositories: [] } });
+    previewWorktree.mockResolvedValue(preview(null));
+    fetchProject.mockResolvedValue({ resources: [remote('r1'), remote('r2')] });
+    const send = deps();
+    await expect(sendAutoAnswer(none(), { decision: 'start' }, send)).resolves.toBe('waits');
+    expect(send.answer).not.toHaveBeenCalled();
+    expect(startRecordOf(none())?.state).toEqual({ kind: 'held', held: { by: 'repositories', status: 'unselected' } });
+    await expect(sendAutoAnswer(none('answer'), { decision: 'start' }, send)).resolves.toBe('sent');
+    /* A folder with no remote takes no branch. */
+    fetchProject.mockResolvedValue({ resources: [remote('r1'), CLONED.resources[0]] });
+    await expect(sendAutoAnswer(none(), { decision: 'start' }, send)).resolves.toBe('sent');
+    /* The branch route answers for a project that didn't read. */
+    fetchProject.mockRejectedValue(new Error('offline'));
+    await expect(sendAutoAnswer(none(), { decision: 'start' }, send)).resolves.toBe('sent');
   });
 
   it("sends no Start whose checks can't be read", async () => {
@@ -1404,6 +1423,39 @@ describe("the start record, as the sender's Starts write it", () => {
     expect(startRecordOf(opened())).toBeNull();
   });
 
+  it.each<[string, Partial<FactoryAsk>]>([
+    ["Auto's Start", AUTO], ["a Send back's redo", REDO],
+  ])("leaves %s to the person where desktop main still holds why the last one made no branch, on that start's pick", async (_case, fields) => {
+    vi.useFakeTimers();
+    const row = opened({ ...fields, storeEpoch: 4 });
+    heldSetup.mockResolvedValueOnce({ code: 'branch_refused', refusal: BRANCH_REFUSED.refusal, openedSeq: 12, pick: CHOSEN });
+    const { answer } = window([row]);
+    for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
+    expect(answer).not.toHaveBeenCalled();
+    expect(startRecordOf(row)).toMatchObject({ pick: CHOSEN, own_pick: true, state: { kind: 'refused', refusal: BRANCH_REFUSED } });
+  });
+
+  it("goes on with Auto's Start where desktop main holds a refusal of an older opening alone", async () => {
+    vi.useFakeTimers();
+    heldSetup.mockResolvedValueOnce({ code: 'branch_refused', refusal: BRANCH_REFUSED.refusal, openedSeq: 11, pick: CHOSEN });
+    const { answer } = window([opened(AUTO)]);
+    await pass();
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  /* Remove saves the list without the repository and starts nothing. */
+  it('starts nothing on the opening after a repository that Git failed in left the work item', async () => {
+    vi.useFakeTimers();
+    const { view, answer } = window([opened(AUTO)], vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED })));
+    await pass();
+    const again = opened({ ...AUTO, opened_seq: 13, launch_failure_reason: 'repositories_changed',
+      proposal: { ...opened().proposal!, repositories: [{ resource_id: 'r2', base_branch: 'main' }] } as FactoryAsk['proposal'] });
+    view.rerender({ rows: [again] });
+    for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
+    expect(stateOf(again)).toEqual({ kind: 'held', held: { by: 'removed' } });
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
   /* The person took out the repository that refused the branch, so the sidecar
      closed the ask and opened it again on the proposal's own pick. */
   it('keeps the pick across a repositories reopen, in Manual and Auto, and Auto starts nothing on the proposal’s', async () => {
@@ -1603,15 +1655,15 @@ describe('the hand-off from the click through the sender', () => {
     request.mockRestore();
   });
 
-  it("shows the branch refusal of the click's start on Build's Start card, on the pill's pick, with Start on again", async () => {
+  it("shows the branch refusal of the click's start on Build's Start card, on the pill's pick, with Retry on", async () => {
     const start = vi.fn<AnswerPath>(async () => ({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed',
       failures: [{ resource_id: 'r1', repo: 'app', git: 'fatal: unable to access the remote' }] } } }));
     render(<Window first={planSignOff} after={() => [opened({ decision: 'start' })]} start={start} />);
     await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
-    const refused = await screen.findByText('Cowork couldn’t make the branch in app. Fix what Git says, then click Start to try again.');
+    const refused = await screen.findByText('Cowork couldn’t make the branch in app');
     expect(refused.closest('[role="alert"]')).toHaveTextContent('fatal: unable to access the remote');
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Start/ })).toBeEnabled());
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled());
     expect(start).toHaveBeenCalledOnce();
   });
 

@@ -645,7 +645,11 @@
         "fixed": "{agent} bereitet die Ordner dieser Repositorys bereits vor, daher können sie jetzt nicht mehr geändert werden.",
         "failed": "Cowork konnte die Repositorys nicht speichern. Versuchen Sie es erneut.",
         "noReopen": "Die Karte wurde mit den neuen Repositorys nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut.",
-        "addToProject": "Repository hinzufügen…"
+        "addToProject": "Repository hinzufügen…",
+        "question": "Welche Repositorys braucht {agent}?",
+        "startOff": "Wählen Sie zuerst ein Repository für dieses Arbeitselement aus. Bis dahin bleibt „Starten“ aus.",
+        "signedOffNoBranch": "{agent} ist freigegeben, und Cowork hat keinen Branch erstellt.",
+        "saving": "Wird gespeichert…"
       },
       "does": {
         "start_work": "„Planung“ liest das Arbeitselement und entwirft einen Plan für Ihre Freigabe.",

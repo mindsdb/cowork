@@ -13,6 +13,7 @@ import type { LibraryWrites } from '../asks/useFactoryAsks';
 import { WorkItemDescription } from '../library/LibraryPage';
 import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
 import type { PageSave, PageSummary, PageVersion } from '../library/pages';
+import type { HandoffStart } from '../start/handoffStart';
 /* The Description's edit loads the editor as its own chunk. Loading it here
    first keeps that load out of the edit test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
@@ -197,6 +198,20 @@ it('says so when copying the ID fails, and copies it on the next click', async (
   await userEvent.click(id);
   expect(copyText).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(within(details).getByRole('status')).toHaveTextContent('Copied'));
+});
+
+it("reads Working beside the title, as the stage row does, while the next agent starts, and the work item's standing otherwise", () => {
+  const shown = (start: HandoffStart) => <WorkItemPage entry={{ ...entry(), start }} titleOf={() => undefined} models={undefined} />;
+  const start: HandoffStart = { id: 's', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: '2026-12-04T12:00:00Z', asked: true, end: null };
+  const view = render(shown(start));
+  const state = () => document.querySelector('.factory-wi-title__state');
+  expect(state()).toHaveTextContent(/^Working$/);
+  expect(state()).toHaveAttribute('data-standing', 'working');
+  view.rerender(shown({ ...start, end: { kind: 'held', held: { by: 'not_sent' } } }));
+  expect(state()).not.toHaveTextContent('Working');
+  /* Another agent's question waits meanwhile. */
+  view.rerender(<WorkItemPage entry={{ ...entry(), start, standing: 'needs_you' }} titleOf={() => undefined} models={undefined} />);
+  expect(state()).toHaveTextContent('Needs you');
 });
 
 it('drops "Copied" when the page shows another work item', async () => {

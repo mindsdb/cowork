@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { isEditReopenReason, REPOSITORIES_CHANGED_REOPEN, type FactoryStartPick, type FlowAgent } from '../../../../shared/factory-contract';
-import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
+import type { HeldBranch, LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { hasOpeningSequence, type FactoryAsk } from '../asks/types';
+import { isOwnPick, menuPick, proposalPick } from './firstStart';
 import type { StartHold } from './startGate';
 
 /*
@@ -33,28 +34,33 @@ import type { StartHold } from './startGate';
  * record whatever the start ended on. An ask its own start answered keeps no
  * refusal here either: the kept Start (keptStarts.ts) and desktop main's held
  * setup show that one. When the work item's repositories change, the ask opens
- * again, and the pick the person chose moves to that opening (followStarts).
+ * again, and two things move to that opening (followStarts): the pick the
+ * person chose, and Git's failures in the repositories the work item still
+ * holds, so each of them can leave in its turn.
  */
 
 /* Why a start sent nothing, or got no launch.
-   repositories: one needs a clone on this computer (`remote`), or the Project
-   didn't read. checks: the ones that wait on the person. skills: the skill
+   repositories: one needs a clone on this computer (`remote`), the Project
+   didn't read (`failed`), or the work item names none of the several its
+   Project has (`unselected`). checks: the ones that wait on the person. skills: the skill
    preview refuses, or warns of something the person didn't see. gate: what
    the start gate holds on (startHold). read_failed: another read the start
    needs failed, or its reads didn't answer in time (readInTime). not_sent:
    this window sent nothing, or the request reached no sidecar. answer_refused:
    the sidecar refused the answer, or the request failed after it went out.
    reopened: the ask opened again on other repositories since the start, which
-   kept the person's pick. */
+   kept the person's pick. removed: the same after a start that Git failed, once
+   the work item holds none of the repositories it failed in. */
 export type HeldBy =
-  | { readonly by: 'repositories'; readonly status: 'remote' | 'failed' }
+  | { readonly by: 'repositories'; readonly status: 'remote' | 'failed' | 'unselected' }
   | { readonly by: 'checks'; readonly checks: readonly LaunchCheck[] }
   | { readonly by: 'skills'; readonly gate: 'refused' | 'warned' }
   | { readonly by: 'gate'; readonly hold: StartHold }
   | { readonly by: 'read_failed' }
   | { readonly by: 'not_sent' }
   | { readonly by: 'answer_refused' }
-  | { readonly by: 'reopened' };
+  | { readonly by: 'reopened' }
+  | { readonly by: 'removed' };
 
 /* running: `since` is when the start began (Date.now()), and `stage` says
    whether it still reads its checks or already asked the sidecar. refused: the
@@ -112,6 +118,8 @@ interface Entry {
 
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
+/* Every record, as one list that stays the same until a record changes. */
+let records: readonly StartRecord[] = [];
 
 type Opening = Pick<FactoryAsk, 'ask_id' | 'opened_seq' | 'storeEpoch'>;
 
@@ -122,6 +130,7 @@ type Opening = Pick<FactoryAsk, 'ask_id' | 'opened_seq' | 'storeEpoch'>;
 export const START_READS_DEADLINE_MS = 60_000;
 
 function changed(): void {
+  records = [...entries.values()].map(entry => entry.record);
   listeners.forEach(notify => notify());
 }
 
@@ -239,12 +248,6 @@ function keepEnded(start: StartOf, state: Exclude<StartRecordState, { kind: 'run
   changed();
 }
 
-/* Keeps a refusal the window lost at a reload and desktop main still holds,
-   for the opening it refused. A record the ask has since the reload stays. */
-export function restoreRefusedStart(start: StartOf, refusal: LaunchRefusal): void {
-  if (!entries.has(start.ask_id)) keepEnded(start, { kind: 'refused', refusal });
-}
-
 /* Whether the ask comes from another store than the record's start, as after
    a restore. An ask that names no store counts as the record's. */
 function otherStore(opening: Opening, record: StartRecord): boolean {
@@ -255,10 +258,61 @@ function newerThan(opening: Opening, record: StartRecord): opening is Opening & 
   return hasOpeningSequence(opening.opened_seq) && opening.opened_seq > record.opened_seq;
 }
 
-/* Whether the pick a record keeps goes on to `ask`, a newer opening: the
-   person chose it, and only the work item's repositories changed. */
+/* Whether `ask`, a newer opening, is the record's hand-off with only the work
+   item's repositories changed. */
+function changedRepositories(record: StartRecord, ask: FactoryAsk): boolean {
+  return ask.launch_failure_reason === REPOSITORIES_CHANGED_REOPEN && ask.proposal?.flow_agent === record.agent;
+}
+
+/* Whether the pick a record keeps goes on to `ask`: the person chose it. */
 function carriesPick(record: StartRecord, ask: FactoryAsk): boolean {
-  return record.own_pick && ask.launch_failure_reason === REPOSITORIES_CHANGED_REOPEN && ask.proposal?.flow_agent === record.agent;
+  return record.own_pick && changedRepositories(record, ask);
+}
+
+/* What a start that Git failed reads as on `ask`, the opening after a change
+   of the repositories: the failures in the ones the work item still holds, or
+   that it holds none of them. Null for a start that ended on anything else. */
+function failureOn({ state }: Pick<StartRecord, 'state'>, ask: FactoryAsk): StartRecordState | null {
+  if (state.kind === 'held') return state.held.by === 'removed' ? state : null;
+  if (state.kind !== 'refused' || state.refusal.code !== 'branch_refused' || state.refusal.refusal.error !== 'git_failed') return null;
+  const { repositories } = ask.proposal ?? {};
+  if (!repositories) return null;
+  const [first, ...rest] = state.refusal.refusal.failures.filter(({ resource_id: id }) => repositories.some(({ resource_id }) => resource_id === id));
+  return first ? { kind: 'refused', refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [first, ...rest] } } }
+    : { kind: 'held', held: { by: 'removed' } };
+}
+
+/* Whether desktop main answered that it runs a start of the ask already, as
+   the one a reload took from this window. */
+export function runsElsewhere({ state }: Pick<StartRecord, 'state'>): boolean {
+  return state.kind === 'refused' && state.refusal.code === 'launch_running';
+}
+
+/* Keeps `held`, a refusal the window lost at a reload and desktop main still
+   holds, on the open hand-off ask `ask`, as followStarts would have. It counts
+   for the opening it refused, or for the next ones after a change of the
+   repositories alone. A record the ask has since the reload stays, unless it
+   only says that the start ran elsewhere, or `givesWay` owns it. Answers
+   whether the refusal shows now. */
+export function restoreRefusedStart(ask: FactoryAsk, held: HeldBranch, givesWay?: StartRun | null): boolean {
+  const last = entries.get(ask.ask_id);
+  if (last && !runsElsewhere(last.record) && !(givesWay && last.run === givesWay)) return false;
+  if (!ask.proposal || held.openedSeq === undefined || !hasOpeningSequence(ask.opened_seq)) return false;
+  const pick = held.pick ? menuPick(held.pick) : proposalPick(ask.proposal);
+  const refused: StartRecord = { ask_id: ask.ask_id, opened_seq: held.openedSeq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id,
+    agent: ask.proposal.flow_agent, pick, own_pick: isOwnPick(pick, ask.proposal), state: { kind: 'refused', refusal: { code: held.code, refusal: held.refusal } } };
+  const state = held.openedSeq === ask.opened_seq ? refused.state
+    : newerThan(ask, refused) && changedRepositories(refused, ask) ? failureOn(refused, ask) : null;
+  if (!state || state.kind === 'running') return false;
+  keepEnded({ ...refused, opened_seq: ask.opened_seq }, state);
+  return true;
+}
+
+/* Forgets that a start of the ask ran elsewhere, once it ended with no
+   refusal that desktop main holds. */
+export function forgetStartElsewhere(askId: string): void {
+  const record = entries.get(askId)?.record;
+  if (record && runsElsewhere(record)) drop(askId);
 }
 
 /* Brings the records up to date with the window's asks (useAutoAnswers), the
@@ -283,11 +337,13 @@ export function followStarts(asks: readonly FactoryAsk[]): void {
       if (running) entry.ask = 'over';
       else drop(askId);
     } else if (newerThan(latest, entry.record)) {
-      if (!running && !carriesPick(entry.record, latest)) drop(askId);
-      else if (!carriesPick(entry.record, latest)) entry.ask = 'over';
-      else {
+      const failure = changedRepositories(entry.record, latest) ? failureOn(entry.record, latest) : null;
+      if (!carriesPick(entry.record, latest) && !failure) {
+        if (running) entry.ask = 'over';
+        else drop(askId);
+      } else {
         entry.ask = 'moved';
-        entry.record = { ...entry.record, opened_seq: latest.opened_seq, ...(!running && { state: { kind: 'held', held: { by: 'reopened' } } }) };
+        entry.record = { ...entry.record, opened_seq: latest.opened_seq, ...(!running && { state: failure ?? { kind: 'held', held: { by: 'reopened' } } }) };
         changed();
       }
     }
@@ -304,6 +360,20 @@ export function startRecordOf(ask: Opening): StartRecord | null {
 /* The same, as every copy of the ask's card reads it. */
 export function useStartRecord(ask: Opening | null): StartRecord | null {
   return useSyncExternalStore(subscribe, () => (ask ? startRecordOf(ask) : null));
+}
+
+/* Every ask's record, for the lists that show each work item's start. */
+export function useStartRecords(): readonly StartRecord[] {
+  return useSyncExternalStore(subscribe, () => records);
+}
+
+/* Whether Git failed the ask's last start, in repositories the work item still
+   holds or has lost since (`removed`). The person takes one off or clicks
+   Retry, so nothing else starts the agent (senderAnswer). */
+export function failedInGit(record: StartRecord | null): boolean {
+  const state = record?.state;
+  return state?.kind === 'held' ? state.held.by === 'removed'
+    : state?.kind === 'refused' && state.refusal.code === 'branch_refused' && state.refusal.refusal.error === 'git_failed';
 }
 
 /* The pick the person chose for the start of `ask`, while it runs and after it
@@ -324,4 +394,5 @@ export function useKeptStartPick(ask: FactoryAsk | null): FactoryStartPick | nul
 /* Forgets every record, so each test starts with none. */
 export function forgetStartRecords(): void {
   entries.clear();
+  changed();
 }

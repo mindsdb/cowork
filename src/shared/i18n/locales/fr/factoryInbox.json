@@ -645,7 +645,11 @@
         "fixed": "{agent} prépare déjà les dossiers de ces dépôts, ils ne peuvent donc plus changer.",
         "failed": "Cowork n’a pas pu enregistrer les dépôts. Réessayez.",
         "noReopen": "La carte ne s’est pas rouverte avec les nouveaux dépôts, rien n’a donc démarré. Réessayez.",
-        "addToProject": "Ajouter un dépôt…"
+        "addToProject": "Ajouter un dépôt…",
+        "question": "De quels dépôts {agent} a-t-il besoin ?",
+        "startOff": "Sélectionnez d’abord un dépôt pour cet élément de travail. Démarrer reste désactivé en attendant.",
+        "signedOffNoBranch": "{agent} est validé, et Cowork n’a créé aucune branche.",
+        "saving": "Enregistrement…"
       },
       "does": {
         "start_work": "« Planification » lit l’élément de travail et rédige un plan pour votre validation.",

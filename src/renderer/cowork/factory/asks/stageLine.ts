@@ -13,6 +13,10 @@ export interface StageLine {
   ask: FactoryAsk;
   /* The line's end, where the sign-off's controls draw, once it mounts. */
   end: HTMLElement | null;
+  /* The place under the whole line, for what a sign-off says of the start it
+     leads to (NextAgentNotes), which has no room beside the steps. Null for
+     an ended card, and until it mounts. */
+  under: HTMLElement | null;
   /* Opens the sign-off's Details, which the line's Sign-off step does. The
      sign-off sets it while its controls show in the line. */
   openDetails: RefObject<(() => void) | null>;

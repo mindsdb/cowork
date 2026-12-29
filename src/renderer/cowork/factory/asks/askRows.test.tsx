@@ -9,6 +9,7 @@ import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { askProjectionKey, type FactoryAsk, type NextStagePick } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { forgetSpawnChecks } from '../start/spawnChecks';
+import { forgetStartRecords } from '../start/startRecord';
 import * as signOffStarts from './signOffStarts';
 import { forgetStopHereFailures } from './stopHereFailures';
 import type { CloseHandoff } from '../../../../shared/factory-contract';
@@ -32,6 +33,7 @@ const host = vi.hoisted(() => ({
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
 
 beforeEach(() => {
+  forgetStartRecords();
   project.mockReset().mockResolvedValue({ resources: [] });
   openSettings.mockReset();
 });
@@ -989,7 +991,7 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
     await userEvent.click(primary);
     expect(request).toHaveBeenCalledExactlyOnceWith({ ask_id: 'plan', project_id: 'p1', work_item_id: 'wi_1', session_id: 'start-1',
-      next_agent: 'build', pick: NEXT_PICK, shown: { checks: [], skills: null } });
+      next_agent: 'build', pick: NEXT_PICK, shown: { checks: [], skills: null }, list: expect.any(String) });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 });
     expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
   });

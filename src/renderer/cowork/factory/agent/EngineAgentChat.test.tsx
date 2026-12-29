@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -546,6 +546,19 @@ it('answers the hand-off from the Factory chat without sending a turn into the s
   await userEvent.click(screen.getByRole('button', { name: 'Sign off' }));
   expect(answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'sign_off', opened_seq: 16 });
   expect(codingApi.turn).not.toHaveBeenCalled();
+});
+
+it("keeps the next agent's card between the close and the reopen that a change of repositories makes", () => {
+  const next = ask('next', { session_id: agent.sessionId, work_item_id: agent.workItemId, kind: 'next_agent', opened_seq: 12, summary: 'Plan is done.',
+    handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: 'Answer it.',
+      proposed_by_session_id: null, proposed_by_name: null } });
+  const closed = (reason: string) => ({ ...next, state: 'withdrawn' as const, withdrawal_reason: reason });
+  show({ project_id: 'p1' }, agent, { asks: [closed('repositories_changed')], latest: [], answer: vi.fn() });
+  expect(document.querySelector('[data-factory-ask="next"]')).not.toBeNull();
+  cleanup();
+  show({ project_id: 'p1' }, agent, { asks: [closed('work_item_closed')], latest: [], answer: vi.fn() });
+  expect(document.querySelector('[data-factory-ask="next"]')).toBeNull();
 });
 
 it('approves its Codex · MindsHub plan from its own Chat, which offers no Open the agent', async () => {

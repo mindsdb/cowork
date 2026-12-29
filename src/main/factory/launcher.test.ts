@@ -3590,13 +3590,14 @@ describe('the work item\u2019s branch before the go check', () => {
      one of an earlier opening. */
   it.each<[string, LaunchOptions]>([
     ['the opening the launch expects', { expectedOpenedSeq: 12 }],
-    ['the opening the click answers', { branchApproval: { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null } }],
+    ['the opening and the pick the click names', { branchApproval: { decision: 'start', opened_seq: 12, pick: { model: 'claude-opus-5-5', effort: 'max', ultracode: false }, memory_level: null } }],
   ])('stamps the branch refusal it keeps with %s', async (_case, options) => {
     const refusal = { error: 'no_repository_selected' as const };
     const h = harness({ made: () => ({ ok: false, refusal }), overrides: LAUNCHES });
     const launcher = createFactoryLauncher(h.deps);
     expect(await launcher.launch('ask_1', undefined, { branch: BUILD, ...options })).toEqual({ ok: false, refusal: { code: 'branch_refused', refusal } });
-    expect(await launcher.heldSetup('ask_1')).toEqual({ code: 'branch_refused', refusal, openedSeq: 12 });
+    expect(await launcher.heldSetup('ask_1')).toEqual({ code: 'branch_refused', refusal, openedSeq: 12,
+      ...(typeof options.branchApproval === 'object' && { pick: options.branchApproval.pick }) });
   });
 
   /* The branch route refused the Start's answer, so it recorded no go: the

@@ -13,9 +13,10 @@
  * start gate that keeps the card's Start off holds nothing (startHold): a
  * repository that needs a clone, or a check or skill that needs the user's
  * review, leaves the ask to the user's own Start, on the card that shows it,
- * and a busy writer's folder waits for Auto's next try, for as long as its
- * holder stays busy. A launch that starts no agent is kept as a card's own
- * Start keeps it (launchAnswered).
+ * as does a work item that names none of its Project's several repositories
+ * where the agent needs a branch, and a busy writer's folder waits for Auto's
+ * next try, for as long as its holder stays busy. A launch that starts no
+ * agent is kept as a card's own Start keeps it (launchAnswered).
  *
  * Each Start of a hand-off's agent writes the ask's start record, and what
  * became of it after (startRecord.ts), so every copy of the ask's card shows
@@ -70,6 +71,8 @@ import { isServiceHarness, type FactoryStartPick, type HostedHarness, type Memor
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { startWorktreeTarget, writesCode, type WorktreePreview, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
+import { needsRepositoryPick } from '../inbox/StartCardRepositories';
+import { readProjectRepositories } from '../inbox/useProjectRepositories';
 import { launchGate } from '../launch/LaunchChecks';
 import { holdsUnseenWarning, skillPreviewGate } from '../skills/DependencyChecks';
 import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
@@ -78,14 +81,14 @@ import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartCo
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
 import {
-  beginStart, beginUnattendedStart, followStarts, holdUnattendedStart, keptStartPick, readInTime, startRecordOf, startRuns, type HeldBy, type StartOf,
-  type StartRun,
+  beginStart, beginUnattendedStart, failedInGit, followStarts, holdUnattendedStart, keptStartPick, readInTime, restoreRefusedStart, startRecordOf, startRuns,
+  type HeldBy, type StartOf, type StartRun,
 } from '../start/startRecord';
 import {
   readStartChecks, seenWarnings, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks,
 } from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
-import { dropSignOffStart, NO_SIGN_OFF_CHECKS, signOffStartFor, type SignOffChecks } from './signOffStarts';
+import { askForRepositories, dropSignOffStart, NO_SIGN_OFF_CHECKS, signOffStartFor, type SignOffChecks } from './signOffStarts';
 import { hasOpeningSequence, type AutoAnswer, type FactoryAnswerBody, type FactoryAsk } from './types';
 import { answerNotSent, heldAnswer, networkFailure, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
@@ -165,6 +168,9 @@ export interface SignOffStartAnswer {
   readonly signOffAskId: string;
   readonly pick: FactoryStartPick | null;
   readonly shown: SignOffChecks;
+  /* The list of cards the person clicked in, which opens the ask's card where
+     the start needs a repository first (askForRepositories). */
+  readonly list?: string;
 }
 
 /* What the sender sends for one opening: the sidecar's Auto answer, the
@@ -181,12 +187,14 @@ const SEND_BACK_START: SenderAnswer = { decision: 'send_back_start' };
    record keeps a pick the person chose (keptStartPick), from that start's one
    try or from a card's Start, the sender sends nothing for the ask, also once
    it opened again on other repositories, so the agent never starts on a pick
-   the person didn't choose. */
+   the person didn't choose. Nor does it after Git failed the start, also once
+   the person took a repository off: that saves the list and starts nothing. */
 export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
   if (ask.state !== 'open' || ask.kind === 'skill_stop') return null;
   const signedOff = signOffStartFor(ask);
-  if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick, shown: signedOff.shown };
-  if (keptStartPick(ask)) return null;
+  if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick, shown: signedOff.shown,
+    ...(signedOff.list !== undefined && { list: signedOff.list }) };
+  if (keptStartPick(ask) || failedInGit(startRecordOf(ask))) return null;
   if (ask.auto) return ask.auto;
   return ask.handoff?.sent_back === 'starts' ? SEND_BACK_START : null;
 }
@@ -232,8 +240,9 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    are, with no ask-first and no start line, which the sidecar compares to the
    pick it chose, and the memory reading the card's Start sends. An engine
    pick carries the Code Project's mode, as the card's does. `waits` while a
-   repository the card's Start reads needs a clone, which keeps the card's
-   Start off until the user acts. `unsendable` while the Project can't be
+   repository the card's Start reads needs a clone, or while the work item
+   of an agent that needs a branch names none of the several its Project has,
+   which keeps the card's Start off until the user acts. `unsendable` while the Project can't be
    read, which a later read may, and while the checks or the skill preview
    the card's Start reads hold a check: a warning is the user's to start past,
    and a refusal or a wait keeps the card's Start off too. A warning the
@@ -256,6 +265,17 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
   const engine = chosen.harness === 'codex_engine';
   if (engine && !ask.permission) return UNREADABLE;
   const pick = { ...chosen, ...(engine && ask.permission && { engine_permission_mode: ask.permission.engine_mode }) };
+  const workKind = proposal.work_kind ?? null;
+  const workItemId = ask.work_item_id;
+  const takesBranch = Boolean(workItemId) && makesBranch(proposal.flow_agent, workKind);
+  /* The branch route refuses this start before it runs Git, so nothing is
+     asked of it. It takes a Project's only repository by itself, and answers
+     for a Project that didn't read here. */
+  if (takesBranch && proposal.repositories?.length === 0
+    && needsRepositoryPick(await readProjectRepositories(ask.project_id).catch(() => []))) {
+    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_repositories', { status: 'unselected', go: go.by });
+    return { outcome: 'waits', held: { by: 'repositories', status: 'unselected' } };
+  }
   /* The card's Start reads the opening's repositories first, for every
      harness (HostedStartComposer's useRepositoryCheck). */
   const repositories = await readRepositoryCheck(ask.project_id, proposal.repositories);
@@ -266,7 +286,6 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
     const status = repositories.status === 'remote' ? 'remote' : 'failed';
     return { outcome: status === 'remote' ? 'waits' : 'unsendable', held: { by: 'repositories', status } };
   }
-  const workKind = proposal.work_kind ?? null;
   const skillDependencies = await skillDependenciesServed();
   const context = startCheckContext({ projectId: ask.project_id, flowAgent: proposal.flow_agent, harness: chosen.harness,
     launchMode: chosen.launch_mode, skillDependencies, repositories });
@@ -296,8 +315,7 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_checks', { gate, go: go.by });
     return { outcome: 'unsendable', held };
   }
-  const workItemId = ask.work_item_id;
-  const branch: BranchTarget | undefined = workItemId && makesBranch(proposal.flow_agent, workKind)
+  const branch: BranchTarget | undefined = workItemId && takesBranch
     ? { workItemId, flowAgent: proposal.flow_agent, ...(workKind && { workKind }), name: null }
     : undefined;
   const writer = Boolean(workItemId) && writesCode(proposal.flow_agent);
@@ -411,6 +429,16 @@ function clickedFor(ask: FactoryAsk, auto: SenderAnswer): boolean {
   return auto.decision === 'sign_off_start' || (auto.decision === 'send_back_start' && startRecordOf(ask) === null);
 }
 
+/* Whether desktop main still holds why it made no branch for the last start of
+   the hand-off, which a reload took from this window. The ask then waits on the
+   person, on the pick that start had. A start desktop main still runs ends
+   first. `clicked` is this try's own run, which gives way. */
+async function refusedBeforeReload(ask: FactoryAsk, clicked: StartRun | null): Promise<boolean> {
+  if (!ask.proposal || !makesBranch(ask.proposal.flow_agent, ask.proposal.work_kind ?? null)) return false;
+  const held = await factoryLaunch.heldSetup(ask.ask_id).catch(() => null);
+  return held?.code === 'branch_refused' && restoreRefusedStart(ask, held, clicked);
+}
+
 /* Sends `ask`'s Auto answer through the click path, again after a network
    failure, at most AUTO_RETRIES times. Each send reads the Start's checks and
    folder anew. It answers what became of the try and never throws. A
@@ -420,15 +448,25 @@ function clickedFor(ask: FactoryAsk, auto: SenderAnswer): boolean {
    start record, and the ask's Start card shows it and its checks for it. */
 export async function sendAutoAnswer(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
   const handoff = handoffStart(ask, auto);
+  /* A sign-off's click opened the ask, so no start of it came before. */
+  const first = handoff !== null && auto.decision !== 'sign_off_start' && startRecordOf(ask) === null;
   /* Another start of the ask runs, and what it becomes decides the ask. */
   const elsewhere = handoff !== null && startRuns(handoff.ask_id);
   const clicked = handoff && clickedFor(ask, auto) ? beginStart(handoff) : null;
+  if (first && await refusedBeforeReload(ask, clicked)) return 'launch_refused';
   if (auto.decision === 'sign_off_start') dropSignOffStart(auto.signOffAskId);
   const outcome = elsewhere ? 'not_sent' : await sendWithRetries(ask, auto, deps, handoff, clicked);
   if (auto.decision === 'sign_off_start' && outcome !== 'sent') {
     diagnostic(LOGGER, 'INFO', 'factory_sign_off_start_left_to_user', { outcome });
   }
   return outcome;
+}
+
+/* A sign-off's click whose start needs a repository first opens the ask's card
+   on that question, where the person clicked. Nobody clicked for any other
+   start here, so its card waits closed. */
+function openOnRepositories(ask: FactoryAsk, auto: SenderAnswer): void {
+  if (auto.decision === 'sign_off_start' && auto.list !== undefined) askForRepositories(ask, auto.list);
 }
 
 /* `handoff` is the Start as its start record names it, or null for an ask that
@@ -454,6 +492,7 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
     }
     if ('outcome' in call) {
       hold(call.held);
+      if (call.held.by === 'repositories' && call.held.status === 'unselected') openOnRepositories(ask, auto);
       return call.outcome;
     }
     const start = isStart(auto);
@@ -471,6 +510,7 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
         return 'refused';
       }
       if (start && result) launchAnswered(ask, call, result, deps.keep);
+      if (result && !result.ok && result.refusal.code === 'branch_refused' && result.refusal.refusal.error === 'no_repository_selected') openOnRepositories(ask, auto);
       if (!result || result.ok) return 'sent';
       diagnostic(LOGGER, 'INFO', 'factory_auto_start_refused', { refusal_code: result.refusal.code });
       return 'launch_refused';

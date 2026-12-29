@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 import type { FactoryStartPick, FlowAgent } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { SkillPreview } from '../skills/skillDependencies';
@@ -21,6 +21,10 @@ import type { FactoryAsk } from './types';
  * Window-wide, so every copy of a card and the sender read the same records.
  * An account switch reloads the window (shouldReloadForAccountChange in
  * lib/accountLocalState.ts), which empties the store.
+ *
+ * A start whose work item names no repository can't begin, so the opened
+ * ask's card asks for one, and the list the user clicked in opens it once
+ * (askForRepositories).
  */
 
 /* How long after the click a next-agent ask may still start by it, in ms.
@@ -57,6 +61,9 @@ export interface SignOffStartRequest {
   readonly next_agent: FlowAgent;
   readonly pick: FactoryStartPick | null;
   readonly shown: SignOffChecks;
+  /* The list of cards the user clicked in (FactoryAskCards), or none for a
+     card in no list. */
+  readonly list?: string;
 }
 
 /* One recorded start, with when the click asked for it, by this window's
@@ -71,7 +78,12 @@ const starts = new Map<string, SignOffStart>();
    sidecar opens again, as with a new `then`, opens its pill on the new
    `next_pick`. */
 const chosenPicks = new Map<string, FactoryStartPick>();
+/* The list that opens an ask's card on its question for a repository, by the
+   ask's opening (openingKey), until it did. */
+const questions = new Map<string, string>();
 const listeners = new Set<() => void>();
+/* Every recorded start, as one list that stays the same until one changes. */
+let recorded: readonly SignOffStart[] = [];
 
 /* An ask's opening: its id and the opening it shows. */
 function openingKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string {
@@ -79,6 +91,7 @@ function openingKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string {
 }
 
 function changed(): void {
+  recorded = [...starts.values()];
   listeners.forEach(notify => notify());
 }
 
@@ -107,6 +120,9 @@ export function requestSignOffStart(request: SignOffStartRequest): void {
   const now = performance.now();
   dropExpired(now);
   starts.set(request.ask_id, { ...request, asked_at: now });
+  /* The next agent's row reads as a start in progress until the start leaves,
+     so one that no ask arrives for leaves on time by itself. */
+  setTimeout(() => { if (dropExpired(performance.now())) changed(); }, SIGN_OFF_START_MAX_AGE_MS + 1);
   changed();
 }
 
@@ -151,6 +167,11 @@ export function signOffStartFor(ask: FactoryAsk): SignOffStart | null {
   return found;
 }
 
+/* Every recorded start, for the lists that show each work item's start. */
+export function useSignOffStarts(): readonly SignOffStart[] {
+  return useSyncExternalStore(subscribe, () => recorded);
+}
+
 /* The pick of the recorded start that `ask` fulfills, or null, as every copy
    of the ask's Start card reads it before the sender begins that start. It
    drops nothing. */
@@ -175,8 +196,32 @@ export function useChosenNextPick(signOff: Pick<FactoryAsk, 'ask_id' | 'opened_s
   return useSyncExternalStore(subscribe, () => chosenPicks.get(key)) ?? null;
 }
 
+/* The start that a sign-off's click asked for can't begin before the work item
+   of `ask`, the ask that Sign off opened, names a repository: the ask's card
+   opens on that question in `list`, where the user clicked. */
+export function askForRepositories(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>, list: string): void {
+  questions.set(openingKey(ask), list);
+  changed();
+}
+
+/* Calls `open` once in the card of `ask` that `list` draws, when a click there
+   led to the question (askForRepositories). A card the user closes after stays
+   closed. */
+export function useRepositoryQuestion(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>, list: string | undefined, open: () => void): void {
+  const key = openingKey(ask);
+  const asked = useSyncExternalStore(subscribe, () => list !== undefined && questions.get(key) === list);
+  const show = useEffectEvent(open);
+  useEffect(() => {
+    if (!asked || !questions.delete(key)) return;
+    changed();
+    show();
+  }, [asked, key]);
+}
+
 /* Forgets every record, so each test starts with none. */
 export function forgetSignOffStarts(): void {
   starts.clear();
   chosenPicks.clear();
+  questions.clear();
+  changed();
 }

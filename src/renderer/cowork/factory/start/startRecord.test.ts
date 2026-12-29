@@ -1,11 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BranchFailure } from '../../../../shared/factory-branch';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
-import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
+import type { HeldBranch, LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
 import type { FactoryAsk } from '../asks/types';
 import { ask } from '../inbox/inboxFixtures';
 import {
-  beginStart, beginUnattendedStart, endStart, followStarts, forgetStartRecords, holdUnattendedStart, keptStartPick, readInTime, restoreRefusedStart,
+  beginStart, beginUnattendedStart, endStart, followStarts, forgetStartElsewhere, forgetStartRecords, holdUnattendedStart, keptStartPick, readInTime, restoreRefusedStart,
   START_READS_DEADLINE_MS, startRecordOf, startRuns, startSends, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
 } from './startRecord';
 
@@ -13,6 +14,7 @@ const WORK_ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
 const PICK: FactoryStartPick = { model: 'claude-opus-5-5', effort: 'max', ultracode: false };
 const START: StartOf = { ask_id: 'next', opened_seq: 12, store_epoch: undefined, work_item_id: WORK_ITEM, agent: 'build', pick: PICK, own_pick: true };
 const REFUSAL: LaunchRefusal = { code: 'branch_refused', refusal: { error: 'no_repository' } };
+const HELD: HeldBranch = { code: 'branch_refused', refusal: { error: 'no_repository' }, openedSeq: 12 };
 const STARTED = { ok: true, agent: { sessionId: 's1' } } as unknown as LaunchResult;
 
 /* The hand-off as the window's asks hold it. */
@@ -304,16 +306,73 @@ describe("the person's pick when the work item's repositories change", () => {
   });
 });
 
+describe('Git’s failures when the work item’s repositories change', () => {
+  const failure = (name: string): BranchFailure => ({ resource_id: name, repo: 'mindsdb/' + name, git: 'fatal: ' + name });
+  const refusal = (first: BranchFailure, ...rest: BranchFailure[]): LaunchRefusal =>
+    ({ code: 'branch_refused', refusal: { error: 'git_failed', failures: [first, ...rest] } });
+  const on = (seq: number, ...names: string[]): FactoryAsk => {
+    const ask = reopened('repositories_changed', { opened_seq: seq });
+    return { ...ask, proposal: { ...ask.proposal!, repositories: names.map(name => ({ resource_id: name, repo: 'mindsdb/' + name, base_branch: 'main' })) } };
+  };
+
+  it.each([['the person chose', true], ['the ask proposed', false]])('stay for each repository the work item still holds, on the pick %s', (_whose, own_pick) => {
+    begin({ own_pick }).ended({ ok: false, refusal: refusal(failure('server'), failure('docs')) });
+    const first = on(13, 'app', 'docs');
+    followStarts([closedForEdit, first]);
+    expect(stateOf(first)).toEqual({ kind: 'refused', refusal: refusal(failure('docs')) });
+    expect(keptStartPick(first)).toBe(own_pick ? PICK : null);
+    const second = on(14, 'app');
+    followStarts([second]);
+    expect(stateOf(second)).toEqual({ kind: 'held', held: { by: 'removed' } });
+    /* A later change of the list leaves the start one to try again. */
+    const third = on(15, 'app', 'web');
+    followStarts([third]);
+    expect(stateOf(third)).toEqual({ kind: 'held', held: { by: 'removed' } });
+  });
+
+  it('leave with any other newer opening', () => {
+    begin({ own_pick: false }).ended({ ok: false, refusal: refusal(failure('server')) });
+    followStarts([{ ...on(13, 'server'), launch_failure_reason: 'work_kind_changed' }]);
+    expect(stateOf(on(13, 'server'))).toBeNull();
+  });
+});
+
 describe('a refusal desktop main still held after a reload', () => {
   it('comes back for its opening, and replaces no record the ask has', () => {
-    restoreRefusedStart({ ...START, own_pick: false }, REFUSAL);
+    restoreRefusedStart(next(), HELD);
     expect(stateOf()).toEqual({ kind: 'refused', refusal: REFUSAL });
     expect(keptStartPick(next())).toBeNull();
     const run = begin();
-    restoreRefusedStart(START, REFUSAL);
+    restoreRefusedStart(next(), HELD);
     expect(stateOf()?.kind).toBe('running');
     run.held({ by: 'not_sent' });
-    restoreRefusedStart(START, REFUSAL);
+    restoreRefusedStart(next(), HELD);
     expect(stateOf()).toEqual({ kind: 'held', held: { by: 'not_sent' } });
+  });
+
+  it('comes back on the pick its start had, in place of the answer that the start already ran', () => {
+    begin({ own_pick: false }).ended({ ok: false, refusal: { code: 'launch_running' } });
+    restoreRefusedStart(next(), { ...HELD, pick: { ...PICK, ask_first: true } });
+    expect(stateOf()).toEqual({ kind: 'refused', refusal: REFUSAL });
+    expect(keptStartPick(next())).toEqual(PICK);
+  });
+
+  it('follows the ask to its next opening after a change of the repositories, as a refusal the window kept does', () => {
+    const failed = (id: string) => ({ resource_id: id, repo: 'mindsdb/' + id, git: 'fatal' });
+    const held: HeldBranch = { ...HELD, refusal: { error: 'git_failed', failures: [failed('r1'), failed('r2')] } };
+    const left = reopened('repositories_changed', { proposal: { ...next().proposal!, repositories: [{ resource_id: 'r2', base_branch: 'main' }] } as FactoryAsk['proposal'] });
+    restoreRefusedStart({ ...left, launch_failure_reason: 'spawn_failed' }, held);
+    expect(startRecordOf(left)).toBeNull();
+    restoreRefusedStart(left, held);
+    expect(stateOf(left)).toEqual({ kind: 'refused', refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [failed('r2')] } } });
+  });
+
+  it('is forgotten only while it says that the start already ran', () => {
+    begin().ended({ ok: false, refusal: { code: 'launch_running' } });
+    forgetStartElsewhere('next');
+    expect(stateOf()).toBeNull();
+    begin().ended({ ok: false, refusal: REFUSAL });
+    forgetStartElsewhere('next');
+    expect(stateOf()?.kind).toBe('refused');
   });
 });

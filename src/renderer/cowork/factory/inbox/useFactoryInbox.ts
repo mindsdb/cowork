@@ -10,11 +10,14 @@ import {
   countOpenFactoryAsks, isCoordinatorRequest, remindedWorkItemIds, type FactoryNotificationTarget,
 } from '../../../../shared/factory-notifications';
 
+import { useSignOffStarts } from '../asks/signOffStarts';
 import type { FactoryAsk } from '../asks/types';
 import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
 import { useFactoryAsks, useFollowPart, type LibraryWrites, type WindowAsks } from '../asks/useFactoryAsks';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
+import { handoffStarts, NO_HANDOFF_STARTS, type HandoffStarts } from '../start/handoffStart';
+import { useStartRecords } from '../start/startRecord';
 import type { WorkItem } from '../workItems';
 import {
   agentPageAsks, buildEntries, countRequestUpdates, heldStops, isOpenSlotChange, withReadParts, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot,
@@ -269,13 +272,25 @@ export interface PendingMoveView {
   /* The agent launches whose Stop the window asked for and that still hold
      (heldStops), by stopKey. */
   stopping: ReadonlySet<string>;
+  /* The starts of next agents this window runs, or that ended without the
+     agent, by work item id. */
+  starts?: HandoffStarts;
 }
 
-/* The entries of `snapshot` with the window's moves and Stops laid over it,
+/* The entries of `snapshot` with the window's moves, Stops and starts laid over it,
    as the side bar, every list, the work item's page and the Agents list show
    them. */
 export function movedEntries(snapshot: InboxSnapshot, pending: PendingMoveView, now: number): InboxEntry[] {
-  return buildEntries(withMoves(snapshot, pending.moves), now, pending.stopping);
+  return buildEntries(withMoves(snapshot, pending.moves), now, pending.stopping, pending.starts);
+}
+
+/* The starts of `snapshot`'s work items, as this window's clicks and its
+   sender left them. */
+function useHandoffStarts(snapshot: InboxSnapshot | null): HandoffStarts {
+  const records = useStartRecords();
+  const signOffs = useSignOffStarts();
+  return useMemo(() => (snapshot ? handoffStarts(snapshot.open_asks, snapshot.epoch, records, signOffs) : NO_HANDOFF_STARTS),
+    [snapshot, records, signOffs]);
 }
 
 export interface PendingMoveLayer extends PendingMoveView {
@@ -478,7 +493,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   useLayoutEffect(() => { readsRef.current = reads; }, [reads]);
   /* The moves this window asked for, over the latest snapshot and the held one alike. */
   const { moves, stopping, moveItems, clearMoves } = usePendingMoves(store, latestSnapshot);
-  const pendingMoves: PendingMoveView = useMemo(() => ({ moves, stopping }), [moves, stopping]);
+  const starts = useHandoffStarts(latestSnapshot);
+  const pendingMoves: PendingMoveView = useMemo(() => ({ moves, stopping, starts }), [moves, stopping, starts]);
   /* The time a reminder counts against: it moves when the nearest reminder comes due. */
   const [clock, setClock] = useState(() => Date.now());
   const latest = useMemo(() => (latestSnapshot ? movedEntries(withReads(latestSnapshot, reads), pendingMoves, clock) : []),
@@ -588,9 +604,13 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'list', tab: 'open', notification: target });
     }
   }, [show, holdScope]);
-  /* The count leaves out the asks the rows leave out, against the same clock. */
-  const openAskCount = useMemo(() => countOpenFactoryAsks(
-    latestSnapshot?.open_asks ?? [], latestSnapshot?.sessions ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [], clock)), [latestSnapshot, clock]);
+  /* The count leaves out the asks the rows leave out, against the same clock,
+     and those that a running start answers. */
+  const openAskCount = useMemo(() => {
+    const answered = new Set([...starts.values()].flatMap(start => (start.end ? [] : start.answers)));
+    return countOpenFactoryAsks((latestSnapshot?.open_asks ?? []).filter(ask => !answered.has(ask.ask_id)), latestSnapshot?.sessions ?? [],
+      remindedWorkItemIds(latestSnapshot?.work_items ?? [], clock));
+  }, [latestSnapshot, starts, clock]);
 
   return {
     load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest,

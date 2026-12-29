@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from '../inbox/inboxFixtures';
 import {
   chooseNextPick, dropSignOffStart, forgetSignOffStarts, NO_SIGN_OFF_CHECKS, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS,
-  signOffStartFor, useChosenNextPick, useSignOffStartPick, type SignOffStartRequest,
+  signOffStartFor, useChosenNextPick, useSignOffStartPick, useSignOffStarts, type SignOffStartRequest,
 } from './signOffStarts';
 import type { AskProposal, FactoryAsk } from './types';
 
@@ -70,6 +70,15 @@ describe('the start a sign-off click asked for', () => {
     expect(signOffStartFor(opened())).not.toBeNull();
     vi.advanceTimersByTime(1);
     expect(signOffStartFor(opened())).toBeNull();
+  });
+
+  it('leaves the lists that show it once the bound passes, with no ask to look for it', () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout'] });
+    const { result } = renderHook(() => useSignOffStarts());
+    act(() => requestSignOffStart(REQUEST));
+    expect(result.current.map(start => start.ask_id)).toEqual(['sign-1']);
+    act(() => { vi.advanceTimersByTime(SIGN_OFF_START_MAX_AGE_MS + 1); });
+    expect(result.current).toEqual([]);
   });
 
   /* The bound reads the monotonic clock, so a system clock set back, as by

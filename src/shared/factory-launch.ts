@@ -15,7 +15,7 @@ import {
   ERROR_SKILL_HEADER, ERROR_SKILL_CHAIN_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER, PLUGIN_SKILL_NAME_PATTERN,
   REFUSED_SKILL_LAYERS, isOneOf,
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type AUTO_DECLINED,
-  type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
+  type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FactoryStartPick, type FlowAgent, type GoRefusal,
   type HostedHarness, type KeptOnQuit, type ServiceHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type PlanRestart, type RefusedSkill,
   type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
@@ -150,9 +150,9 @@ export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string
 /* The branch route made no branch, so the go stays unused and the ask shows
    why. Start stays off while the refusal holds it (branchRefusalHoldsStart);
    otherwise Start tries again. `openedSeq` is the opening whose Start it
-   refused, which desktop main names where it keeps the refusal
-   (heldSetup). */
-export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal; readonly openedSeq?: number };
+   refused, and `pick` the one that Start was on, which desktop main names
+   where it keeps the refusal (heldSetup). */
+export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal; readonly openedSeq?: number; readonly pick?: FactoryStartPick };
 
 /* The branch route refused the Start's answer, so the sidecar made no branch
    and recorded no go: `ask_changed`, the ask no longer proposes this agent

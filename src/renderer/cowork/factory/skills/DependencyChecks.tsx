@@ -52,11 +52,12 @@ function RoleLines({ preview, agent }: { preview: FactorySkillPreview; agent: st
   })}</>;
 }
 
-/* A step declaration that can't be read also says why, where the sidecar names a reason this build knows. */
+/* `data-confirm` marks a warning that waits for the person's confirmation.
+   A step declaration that can't be read also says why, where the sidecar names a reason this build knows. */
 function WarningLine({ warning, agent }: { warning: SkillWarning; agent: string }) {
   const { t } = useTranslation('factorySkills');
   const reason = stepsReasonKey(warning.reason);
-  return <p className="factory-launch-checks__check" role="note">
+  return <p className="factory-launch-checks__check" role="note" data-confirm={needsSkillWarningConfirmation(warning) ? '' : undefined}>
     {t('dependencies.' + warning.code, { name: warning.name, parent: warning.parent || agent, agent })}
     {reason && ' ' + t(reason)}
   </p>;
@@ -74,7 +75,7 @@ export function DependencyChecks({ read, agent, showRoleLines, retry }: { read: 
     {showRoleLines && <RoleLines preview={read.value} agent={agent} />}
     {refusal && <SkillRefusal {...refusal} agent={agent} />}
     {warnings.map(warning => <WarningLine key={JSON.stringify(warning)} warning={warning} agent={agent} />)}
-    {unknownWarnings.map(warning => <p key={JSON.stringify(warning)} className="factory-launch-checks__check" role="note">
+    {unknownWarnings.map(warning => <p key={JSON.stringify(warning)} className="factory-launch-checks__check" role="note" data-confirm={read.value.warning_revision != null ? '' : undefined}>
       {t('dependencies.unknownWarning', { name: warning.name })}
     </p>)}
   </>;

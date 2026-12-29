@@ -645,7 +645,11 @@
         "fixed": "{agent} 已在准备这些仓库的文件夹，因此现在无法更改。",
         "failed": "Cowork 无法保存仓库。请重试。",
         "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。",
-        "addToProject": "添加仓库…"
+        "addToProject": "添加仓库…",
+        "question": "{agent} 需要哪些仓库？",
+        "startOff": "请先为此工作项选择一个仓库。选择之前无法开始。",
+        "signedOffNoBranch": "{agent} 已签核，Cowork 没有创建分支。",
+        "saving": "正在保存…"
       },
       "does": {
         "start_work": "“规划”会阅读工作项，并起草一份计划供你签核。",

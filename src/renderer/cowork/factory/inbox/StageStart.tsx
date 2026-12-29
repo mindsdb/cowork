@@ -1,0 +1,114 @@
+import { useState } from 'react';
+import { makesBranch } from '../../../../shared/factory-branch';
+import type { FlowAgent } from '../../../../shared/factory-contract';
+import { useTranslation } from '../../../lib/i18n';
+import Meter from '../../components/ui/Meter';
+import { MoreMenu } from '../../components/ui/MoreMenu';
+import { repositoryName } from '../asks/repositoryName';
+import { StateDot } from '../parts';
+import type { BranchProgress, RepositoryProgress } from '../start/branchProgress';
+import { startFailed, type HandoffStart } from '../start/handoffStart';
+import { startEndLine } from '../start/startEndWords';
+import { useBranchProgress } from '../start/useBranchProgress';
+import type { InboxEntry } from './inboxModel';
+import { workDot, workWordKey } from './stageState';
+import './stage-start.css';
+
+/*
+ * The next agent's start on the work item page's stage row: "● Build ·
+ * Working · Checking 3 repositories" with one line for each repository, from
+ * the click to the launch, or "● Build · Needs you" and why, once the start
+ * ended without its agent.
+ */
+
+export interface StageStart {
+  readonly start: HandoffStart;
+  /* How far the branch step has got in each repository, or null before a
+     read says, and for a start that makes no branch. */
+  readonly progress: BranchProgress | null;
+  /* How many repositories get their branch in this start, or null while the
+     page has not read the work item's repositories. */
+  readonly branches: number | null;
+}
+
+/**
+ * The start the stage row shows, or null. `starting` is the agent whose
+ * launch answered and that joins with the next read (useStartingAgent), so
+ * the row keeps its last start until then.
+ */
+export function useStageStart({ item, start: current }: InboxEntry, starting: FlowAgent | null): StageStart | null {
+  const [last, setLast] = useState<HandoffStart | null>(null);
+  if (current && current !== last) setLast(current);
+  const start = current ?? (starting !== null && last?.end === null && last.agent === starting ? last : null);
+  const running = start !== null && start.end === null && makesBranch(start.agent, item.work_kind) ? start : null;
+  /* The count holds as the start began. The work item records the branches
+     while the agent still launches, and the lines stay until it joins. */
+  const without = item.repositories?.filter(repository => repository.branch_created_at === null).length ?? null;
+  const [counted, setCounted] = useState<{ id: string; branches: number } | null>(null);
+  if (running && without !== null && counted?.id !== running.id) setCounted({ id: running.id, branches: without });
+  const branches = running === null ? 0 : counted?.id === running.id ? counted.branches : without;
+  const progress = useBranchProgress(item.id, branches === 0 ? null : running);
+  return start && { start, progress, branches };
+}
+
+/* The first line of a running start: the furthest step any repository has
+   reached, and nothing for a start that makes no branch. */
+function useRunningLine({ progress, branches }: StageStart): string | null {
+  const { t } = useTranslation('factory');
+  if (progress) return t('agentStart.' + progress.step, { count: progress.count });
+  return branches ? t('agentStart.checking', { count: branches }) : null;
+}
+
+/** The row's words. */
+export function StartWords({ shown }: { shown: StageStart }) {
+  const { t } = useTranslation('factoryInbox');
+  const { t: factory } = useTranslation('factory');
+  const { agent, harness, end } = shown.start;
+  const name = t('agents.' + agent);
+  const running = useRunningLine(shown);
+  const line = end ? startEndLine(end, name, harness, factory) : running;
+  const state = end ? 'needs_you' : 'working';
+  return <p className="factory-stage-row__words">
+    <StateDot state={workDot(state)} />
+    <b className="factory-stage-row__stage">{name}</b>
+    <Separator /><span className="factory-stage-row__state">{t(workWordKey(state))}</span>
+    {line && <><Separator /><span key={end ? 'why' : 'step'} className="factory-stage-start__line" data-failed={end && startFailed(end) ? '' : undefined}
+      role={end ? 'alert' : undefined} title={line}>{line}</span></>}
+  </p>;
+}
+
+function Separator() {
+  return <span className="factory-stage-row__sep" aria-hidden="true">·</span>;
+}
+
+/** The ⋯ menu of a running start, whose Not now is off until the start ends. */
+export function StartMenu({ agent }: { agent: FlowAgent }) {
+  const { t } = useTranslation('factory');
+  const { t: inbox } = useTranslation('factoryInbox');
+  return <MoreMenu items={[{ id: 'not-now', label: t('handoff.notNow'), disabled: true, onClick: () => {},
+    offReason: t('agentStart.offWhile', { agent: inbox('agents.' + agent) }) }]} />;
+}
+
+/** One line for each repository of a running start: its name, a thin bar and
+ * the step it is at. The lines past the fifth scroll. */
+export function StartRepositories({ shown: { start, progress }, item }: { shown: StageStart; item: InboxEntry['item'] }) {
+  const { t } = useTranslation('factory');
+  const { t: inbox } = useTranslation('factoryInbox');
+  if (!progress) return null;
+  const names = progress.repositories.map(({ repo }) => repo);
+  const phaseWords = ({ phase, resource_id }: RepositoryProgress) => {
+    const branch = item.repositories?.find(repository => repository.resource_id === resource_id)?.base_branch;
+    return phase === 'fetching' ? t('agentStart.phase.fetching', { branch: branch ?? '' }) : t('agentStart.phase.' + phase);
+  };
+  return <ul className="factory-stage-start__repositories" aria-label={t('agentStart.repositories', { agent: inbox('agents.' + start.agent) })}>
+    {progress.repositories.map(repository => {
+      const name = repositoryName(repository.repo, names);
+      const words = phaseWords(repository);
+      return <li key={repository.resource_id}>
+        <span className="factory-stage-start__name" title={repository.repo}>{name}</span>
+        {repository.bar === null ? <span /> : <Meter value={repository.bar} label={t('agentStart.meter', { repo: name, phase: words })} className="h-1" />}
+        <span className="factory-stage-start__phase" title={words}>{words}</span>
+      </li>;
+    })}
+  </ul>;
+}

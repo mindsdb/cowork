@@ -3105,8 +3105,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          as the window refuses it first. */
       if (made.refusal.error === CODEX_START_LINE_SHELL) return { ok: false, refusal: { code: 'launch_failed', reason: 'start_line_refused' } };
       const refusal: HeldBranch = { code: 'branch_refused', refusal: made.refusal };
-      const openedSeq = expected ?? (typeof options.branchApproval === 'object' ? options.branchApproval.opened_seq : undefined);
-      heldBranches.set(key, { ...refusal, ...(openedSeq !== undefined && { openedSeq }) });
+      const click = typeof options.branchApproval === 'object' ? options.branchApproval : undefined;
+      const openedSeq = expected ?? click?.opened_seq;
+      heldBranches.set(key, { ...refusal, ...(openedSeq !== undefined && { openedSeq }), ...(click && { pick: click.pick }) });
       return { ok: false, refusal };
     }
     const uiLocale = normalizeLocale(options.uiLocale);

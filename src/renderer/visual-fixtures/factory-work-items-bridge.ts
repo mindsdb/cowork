@@ -19,7 +19,10 @@ import './factory-next-agent-bridge';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
 import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryLaunchBridge, TerminalChunk } from '../../shared/factory-launch';
+import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
+import { startLaunch } from './factory-build-start';
+import { startBranchCheck } from './factory-start-repositories';
 import { isScene, sceneOf, type SceneTerminal } from './factory-work-item-scenes';
 
 const params = new URLSearchParams(window.location.search);
@@ -31,6 +34,9 @@ const terminal = scene?.terminal ?? null;
 /* The next-agent fixture's checked launcher: hosted Claude Code is on and
    the worktree is free. */
 const nextAgentLaunch = window.antontron.factoryLaunch as FactoryLaunchBridge;
+
+/* A repository's name at its longest that a pane still has to hold, 60 characters. */
+const LONG_REPOSITORY = 'northwind-customer-billing-reconciliation-and-reporting-jobs';
 
 /* The width the terminal's first page is drawn at, before its first resize. */
 const FIRST_COLS = 80;
@@ -46,6 +52,10 @@ function sessionLaunch(shown: SceneTerminal | null): FactoryLaunchBridge {
   let seq = 1;
   return {
     ...nextAgentLaunch,
+    ...(scene?.startRepositories && {
+      checkBranch: async () => ({ ok: true, check: startBranchCheck() }),
+      readPermission: async () => ({ harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false }),
+    }),
     agents: async () => (shown ? [shown.agent] : []),
     ...(sceneName === 'wi-starting' && {
       agentStatus: async (id: string) => ({
@@ -87,6 +97,26 @@ function queueOf({ agent, queued }: SceneTerminal): SendQueueSnapshot {
   };
 }
 
+/* What holds the start the sign-off of wi-handoff-warning, or of
+   wi-start-build with a ?checks, leads to:
+   the project's skills are off on Claude Code (the default), `two` with a
+   shell that sets the effort too, `refused` a server in a project file at a
+   long path, `wait` Cowork's service, or `clear` nothing. */
+function nextStartChecks(): Pick<FactoryLaunchBridge, 'preflight' | 'projectChecks'> {
+  const state = new URLSearchParams(window.location.search).get('checks') ?? 'skills';
+  const shared: Record<string, readonly LaunchCheck[]> = {
+    two: [{ code: 'effort_env_exported', level: 'warning' }],
+    wait: [{ code: 'sidecar_waiting', level: 'wait' }],
+    refused: [{ code: 'codex_project_config_untrusted', level: 'refusal', detail: { name: 'linear',
+      file: '/Users/alex/Projects/' + LONG_REPOSITORY + '/.codex/config.toml' } }],
+  };
+  return {
+    preflight: async harness => state === 'refused' && harness !== 'codex_tab' ? [] : shared[state] ?? [],
+    projectChecks: async context => context.harness !== 'codex_tab' && (state === 'skills' || state === 'two')
+      ? [{ code: 'factory_plugin_disabled', level: 'warning' }] : [],
+  };
+}
+
 const factorySendQueue: FactorySendQueueBridge | undefined = terminal ? {
   type: async () => ({ kind: 'failed', failure: 'unavailable' }),
   act: async () => ({ kind: 'failed', failure: 'unavailable' }),
@@ -101,8 +131,11 @@ const factoryChatDrafts: FactoryChatDraftsBridge = {
 
 /* Plan's open Start Build uses the same checked desktop launch as the
    next-agent fixture. Other work-item scenes only need the account. */
-const launch = terminal || scene?.coding || scene?.conversation || sceneName === 'wi-starting' ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
-const handOff = sceneName === 'wi-handoff' || sceneName === 'wi-handoff-long';
+const launch = scene?.nextAsk ? { ...sessionLaunch(terminal), ...startLaunch, ...(params.has('checks') && nextStartChecks()) }
+  : sceneName === 'wi-handoff-warning' ? { ...sessionLaunch(terminal), ...nextStartChecks() }
+  : terminal || scene?.coding || scene?.conversation || sceneName === 'wi-starting' ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
+const HAND_OFFS: readonly (string | null)[] = ['wi-handoff', 'wi-handoff-warning', 'wi-handoff-long', 'wi-start-build'];
+const handOff = HAND_OFFS.includes(sceneName) || scene?.startRepositories === true;
 
 function base64Url(value: object): string {
   return btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');

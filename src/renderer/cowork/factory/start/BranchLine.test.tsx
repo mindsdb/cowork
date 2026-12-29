@@ -32,6 +32,7 @@ vi.mock('../projectSettings/FactoryProjectSettings', () => ({
 }));
 
 import { ProposalStart } from './ProposalStart';
+import { forgetStartRecords } from './startRecord';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { snapshot, workItem } from '../inbox/inboxFixtures';
 
@@ -62,7 +63,8 @@ function renderAsk(fixture = ask(), onAnswer = vi.fn(async (): Promise<void | La
   return onAnswer;
 }
 
-const start = () => screen.getByRole('button', { name: 'Start' });
+/* Reads Retry once Git failed. */
+const start = () => screen.getByRole('button', { name: /^(Start|Retry)$/ });
 /* What a Start click with no warnings carries: the project its checks ran with. */
 /* The project and agent the checks ran with; each test's own agent. */
 const shown = { checkContext: { projectId: 'project-1', flowAgent: expect.any(String) } };
@@ -73,6 +75,7 @@ const NO_HOLDER: WorktreePreview = {
 };
 
 beforeEach(() => {
+  forgetStartRecords();
   host.previewWorktree.mockReset().mockResolvedValue({ kind: 'ok', value: NO_HOLDER });
   host.checkBranch.mockReset().mockResolvedValue(checked());
   host.preflight.mockClear();
@@ -470,23 +473,39 @@ describe('Start on a Build ask', () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
       ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git }] } },
     }));
-    renderAsk(ask(), onAnswer);
+    const first = ask();
+    const repositories = ['alpha-api', 'alpha-web'].map((repo, index) => ({ resource_id: `res_${index + 1}`, repo, base_branch: 'main', branch_created_at: null, tier_key: null }));
+    renderAsk({ ...first, proposal: { ...first.proposal!, repositories } }, onAnswer);
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
-    const alert = (await screen.findByText('Cowork couldn’t make the branch in alpha-api. Fix what Git says, then click Start to try again.')).closest('[role="alert"]');
-    expect(alert).toHaveTextContent(git);
-    await waitFor(() => expect(start()).toBeEnabled());
+    const alert = (await screen.findByText('Cowork couldn’t make the branch in alpha-api')).closest<HTMLElement>('[role="alert"]')!;
+    /* A first agent's card holds the repositories in its own row, so it offers no removal here. */
+    expect(alert).toHaveTextContent('Build didn’t start. Fix what Git says, then click Retry.');
+    expect(within(alert).getByRole('group', { name: 'alpha-api failed' })).toHaveTextContent(git);
+    expect(within(alert).queryByRole('button')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled());
   });
 
-  it('names the first repository, in the work item’s order, when Git failed in several', async () => {
+  it('says once that a repository can’t be reached, in Git’s words of the failed start', async () => {
+    renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockResolvedValue(checked({ repositories: [FREE, UNREACHABLE] }));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: no route' }] } } };
+    }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await screen.findByText('fatal: no route');
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(UNREACHABLE.git!)).toBeNull();
+  });
+
+  it('names every repository Git failed in, in the work item’s order', async () => {
     renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => ({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [
       { resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: first' }, { resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: second' },
     ] } } })));
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
-    expect(await screen.findByText(/Cowork couldn’t make the branch in alpha-api/)).toBeInTheDocument();
-    expect(screen.getByText('fatal: first')).toBeInTheDocument();
-    expect(screen.queryByText('fatal: second')).toBeNull();
+    expect(await screen.findByText('Cowork couldn’t make the branch in 2 repositories')).toBeInTheDocument();
+    expect(screen.getAllByRole('group', { name: / failed$/ }).map(group => group.textContent)).toEqual(['alpha-apiFailedfatal: first', 'alpha-webFailedfatal: second']);
   });
 
   it('keeps the hand-off and its edits available after Git refuses the first Start', async () => {
@@ -594,7 +613,7 @@ describe('a Build card after its answer', () => {
     host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     const onAnswer = vi.fn();
     render(<ProposalStart ask={ask('build', 'answered')} proposal={ask().proposal!} startable projectId="project-1" ready onAnswer={onAnswer} />);
-    expect(await screen.findByText('Cowork couldn’t make the branch in alpha-api. Fix what Git says, then click Start to try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Cowork couldn’t make the branch in alpha-api')).toBeInTheDocument();
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());

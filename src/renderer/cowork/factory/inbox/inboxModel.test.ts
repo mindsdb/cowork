@@ -1304,6 +1304,18 @@ describe("the asks an agent's page shows above its Terminal", () => {
     expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
   });
 
+  /* The window can draw the close and the reopen of such an ask one at a time. */
+  it("keeps the next agent's hand-off between the close and the reopen that a change of repositories makes, and no longer", () => {
+    const next = own('next', { kind: 'next_agent', handoff: { ...handoff, kind: 'next' }, opened_seq: 12 });
+    const closed = { ...next, state: 'withdrawn' as const, withdrawal_reason: 'repositories_changed' };
+    const reopened = { ...next, opened_seq: 13 };
+    const shown = (...rows: Parameters<typeof agentPageAsks>[0]) => agentPageAsks(rows, scope).cards;
+    expect(shown(closed)).toEqual([closed]);
+    expect(shown(closed, reopened)).toEqual([reopened]);
+    expect(shown(closed, { ...reopened, state: 'answered' })).toEqual([]);
+    expect(shown({ ...closed, withdrawal_reason: 'work_item_closed' })).toEqual([]);
+  });
+
   it('keeps only open sign-offs of this agent, work item and project, even without a hand-off', () => {
     const signOff = own('waiting', { kind: 'sign_off', source: 'hook', handoff: null });
     const { cards, prompts } = agentPageAsks([

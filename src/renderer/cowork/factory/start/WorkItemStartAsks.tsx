@@ -78,10 +78,10 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   const cards = asks.filter(ask => {
     if (notification?.storeEpoch !== undefined && notification.storeEpoch !== ask.storeEpoch) return false;
     /* A newer opening of the notified ask is another ask to answer, except
-       the one an edit of a first start's card made, as a new kind or new
-       repositories. */
+       the one an edit of its own card made, as a new kind on a first start's
+       or new repositories on that or a hand-off's. */
     if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)
-      && !(isPreparedStart(ask) && isEditReopenReason(ask.launch_failure_reason))) return false;
+      && !((isPreparedStart(ask) || ask.handoff?.kind === 'next') && isEditReopenReason(ask.launch_failure_reason))) return false;
     return ask === notifiedAsk || nativePrompts.has(ask) || closing.has(ask) || (ask.work_item_id === workItemId
       && (projectId === undefined || ask.project_id === projectId) && isWorkItemCard(ask));
   });

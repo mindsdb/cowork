@@ -531,6 +531,24 @@ it('keeps a notified Claude permission in one card and excludes a later opening 
   expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
 });
 
+it("keeps a hand-off its notification opened through a change of repositories, and shows no other later opening of it", () => {
+  const next = ask('next', { kind: 'next_agent', session_id: 'plan-1', work_item_id: '00000001-0000-4000-8000-000000000001', storeEpoch: 2, opened_seq: 12,
+    summary: 'Plan is done.', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: 'Answer it.',
+      proposed_by_session_id: null, proposed_by_name: null } });
+  const page = (row: FactoryAsk) => <WorkItemStartAsks workItemMode="manual" asks={[row]} answer={vi.fn()} storeKey="owner"
+    workItemId="00000001-0000-4000-8000-000000000001" projectId="p1"
+    notification={{ kind: 'work-item', workItemId: '00000001-0000-4000-8000-000000000001', askId: 'next', storeEpoch: 2, openedSeq: 12 }} />;
+  const view = render(page(next));
+  const shown = () => document.querySelector('[data-factory-ask="next"]');
+  const card = shown();
+  expect(card).not.toBeNull();
+  view.rerender(page({ ...next, opened_seq: 13, launch_failure_reason: 'repositories_changed' }));
+  expect(shown()).toBe(card);
+  view.rerender(page({ ...next, opened_seq: 14, launch_failure_reason: 'spawn_failed' }));
+  expect(shown()).toBeNull();
+});
+
 it("reveals a coordinator's proposal that its notification opened, beside the work item's other proposal", async () => {
   const proposal = { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
     proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha' } as const;
@@ -1304,7 +1322,8 @@ it("drops this card's own settings refusal once the file it named reads again, b
   await waitFor(() => expect(start).toBeEnabled());
   await userEvent.click(start);
   expect(await screen.findByText(unknownUser)).toBeVisible();
-  expect(screen.getByText("Answer didn't start: Cowork couldn't read the agent's permission settings.")).toBeVisible();
+  /* On the card and on its row. */
+  expect(screen.getAllByText("Answer didn't start: Cowork couldn't read the agent's permission settings.")).toHaveLength(2);
   host.readPermission.mockResolvedValue(claudeReading());
   act(() => { window.dispatchEvent(new Event('focus')); });
   await waitFor(() => expect(screen.queryByText(/didn't start/)).toBeNull());
@@ -1429,7 +1448,7 @@ function cardView(askId: string): CardView {
   const card = document.querySelector<HTMLElement>(`[data-factory-ask="${askId}"]`);
   if (!card) return 'gone';
   if (card.classList.contains('factory-ask--answered-line')) return 'folded';
-  return within(card).queryAllByRole('button', { name: /^(Start|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
+  return within(card).queryAllByRole('button', { name: /^(Start|Preparing|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
 }
 
 function startedPick(harness: StartHarness): FactoryStartPick {
