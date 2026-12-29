@@ -47,6 +47,12 @@ function sessionLaunch(shown: SceneTerminal | null): FactoryLaunchBridge {
   return {
     ...nextAgentLaunch,
     agents: async () => (shown ? [shown.agent] : []),
+    ...(sceneName === 'wi-starting' && {
+      agentStatus: async (id: string) => ({
+        hosted: null, starting: scene?.snapshot.sessions.some(row => row.session_id === id && row.state === 'starting') ?? false,
+        restarted: false,
+      }),
+    }),
     page: async (sessionId: string, after: number) => (!shown || sessionId !== shown.agent.sessionId ? null : {
       items: after < 1 ? [{ seq: 1, data: shown.screen(FIRST_COLS) }] : [], firstSeq: 1, nextSeq: seq,
       status: shown.agent.running ? 'running' : 'exited', exitCode: shown.agent.exitCode,
@@ -95,7 +101,7 @@ const factoryChatDrafts: FactoryChatDraftsBridge = {
 
 /* Plan's open Start Build uses the same checked desktop launch as the
    next-agent fixture. Other work-item scenes only need the account. */
-const launch = terminal || scene?.coding || scene?.conversation ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
+const launch = terminal || scene?.coding || scene?.conversation || sceneName === 'wi-starting' ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
 const handOff = sceneName === 'wi-handoff' || sceneName === 'wi-handoff-long';
 
 function base64Url(value: object): string {

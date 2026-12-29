@@ -20,6 +20,7 @@ const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.l
    for the close and the agent that asked it, such as a sign-off's Stop here
    on its open sign-off and the agent that waits on it. */
 const foundOnly = (check: CloseCheck, confirmed: ConfirmedAsk) => !hasLocalChanges(check) && !check.unavailable.length
+  && !check.missing_checkouts.length
   && check.open_asks.every(ask => ask.ask_id === confirmed.ask_id)
   && check.running_agents.every(agent => confirmed.session_ids.includes(agent.session_id));
 

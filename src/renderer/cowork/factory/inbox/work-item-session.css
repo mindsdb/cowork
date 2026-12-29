@@ -37,6 +37,12 @@
   background: var(--terminal-surface);
 }
 
+/* The terminal frame appears with the terminal it holds. */
+.factory-wi-session__window[data-starting] {
+  border-color: transparent;
+  background: transparent;
+}
+
 .factory-wi-session__pane {
   display: flex;
   flex: 1 1 0;

@@ -10,7 +10,7 @@ import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries, type InboxEntry, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
-import { parseWorkItemCloseCheck, type CloseCheck, type UnpushedBranch } from './workItemLifecycle';
+import { parseWorkItemCloseCheck, type CloseCheck, type MissingCheckout, type UnpushedBranch } from './workItemLifecycle';
 import { usePendingMoves, withMoves } from './useFactoryInbox';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -33,7 +33,7 @@ type Answer = Omit<CloseCheck, 'results'> & { results: InboxWorkItem[] };
 const undoUntil = (seconds = 15) => new Date(Date.now() + seconds * 1000).toISOString();
 function response(fields: Partial<Answer> = {}) {
   const check: Answer = { kind: 'transition', closed: true, dropped: false, needs_confirm: false, results: items, open_asks: [], running_agents: [],
-    uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: null, undo_token: null,
+    uncommitted_files: [], unpushed_branches: [], missing_checkouts: [], unavailable: [], confirmation_token: null, undo_token: null,
     undo_until: fields.undo_token ? undoUntil() : null, ...fields };
   return Response.json(check);
 }
@@ -378,6 +378,70 @@ it('presents the merge checks restored from the store and leaves an unavailable 
   expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/' + ids[0] + '/done');
 });
 
+/* A deleted project's repository whose checkout Cowork can't find. */
+const missing = (fields: Partial<MissingCheckout> = {}): MissingCheckout => ({
+  work_item_id: ids[0], repo: 'acme/sync', branch: 'retry-sync', path: '/work/sync', folder: '/worktrees/bw_1/sync', ...fields,
+});
+
+it.each([['drop', 'Drop first', 'Drop anyway'], ['done', 'Finish hand-off', 'Close']] as const)(
+  "names a deleted project's missing checkout and the folder kept, and one confirm finishes the %s", async (action, open, proceed) => {
+    reply({ needs_confirm: true, confirmation_token: 'checked-1', results: [items[0]], missing_checkouts: [missing()] });
+    reply({ closed: action === 'done', dropped: action === 'drop', results: [items[0]] });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: open }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const alert = dialog.getByRole('alert');
+    expect(alert).toHaveTextContent('The project was deleted, and Cowork can’t find or verify this checkout');
+    expect(within(alert).getByRole('listitem')).toHaveTextContent(
+      'acme/sync · retry-syncLast known path: /work/syncWorktree folder that stays on disk: /worktrees/bw_1/sync');
+    expect(dialog.queryByRole('button', { name: 'Retry' })).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: proceed }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [preview, confirm] = sent();
+    expect(confirm).toEqual({ ...preview, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
+  });
+
+it('says when no record names a missing checkout, and names no folder where none stays', async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', missing_checkouts: [missing({ path: null, folder: null }), missing({ repo: 'acme/web' })] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('can’t find or verify these checkouts');
+  const [unknown, known] = within(alert).getAllByRole('listitem');
+  expect(unknown).toHaveTextContent(/^acme\/sync · retry-syncCowork has no record of its path\.$/);
+  expect(known).toHaveTextContent('/work/sync');
+});
+
+it('offers only Retry while another checkout has a problem, beside the missing one', async () => {
+  reply({ needs_confirm: true, missing_checkouts: [missing()], unavailable: [{ work_item_id: ids[0], reason: 'A different Git checkout is now at /work/api.' }] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getAllByRole('alert').map(row => row.textContent)).toEqual([
+    expect.stringContaining('A different Git checkout is now at /work/api.'), expect.stringContaining('/work/sync'),
+  ]);
+  expect(dialog.getByRole('button', { name: 'Retry' })).toBeVisible();
+  expect(dialog.queryByRole('button', { name: 'Drop anyway' })).toBeNull();
+});
+
+it('names a missing checkout beside the other repository’s uncommitted files', async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', missing_checkouts: [missing()],
+    uncommitted_files: [{ work_item_id: ids[0], repo: 'acme/api', branch: 'retry-sync', path: 'draft.txt' }] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Discard local changes?' });
+  expect(within(dialog).getByText('acme/api · retry-sync · draft.txt')).toBeVisible();
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('/work/sync');
+});
+
+it('reads missing checkouts, reads a sidecar without them as none, and refuses a malformed one', async () => {
+  const rows = [missing(), missing({ path: null, folder: null })];
+  const body = await response({ missing_checkouts: rows }).json() as Record<string, unknown>;
+  expect(parseWorkItemCloseCheck(body).missing_checkouts).toEqual(rows);
+  expect(parseWorkItemCloseCheck({ ...body, missing_checkouts: undefined }).missing_checkouts).toEqual([]);
+  expect(() => parseWorkItemCloseCheck({ ...body, missing_checkouts: [{ ...rows[0], path: 3 }] })).toThrow(MalformedBody);
+});
+
 it('keeps the agent running when the response does not confirm the requested transition', async () => {
   reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
   reply({ closed: false, dropped: false, running_agents: findings.running_agents });
@@ -703,6 +767,7 @@ it.each<[string, Partial<Answer>]>([
   ['another open ask', { open_asks: [signOffAsk, { work_item_id: ids[0], ask_id: 'permission-12', session_id: null, summary: 'Build asks to run make' }] }],
   ['uncommitted files', { uncommitted_files: findings.uncommitted_files }],
   ['an unpushed branch', { unpushed_branches: [{ work_item_id: ids[0], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }] }],
+  ["a deleted project's missing checkout", { missing_checkouts: [{ work_item_id: ids[0], repo: 'acme/sync', branch: 'retry-sync', path: null, folder: null }] }],
 ])("still shows a Stop here's checks for %s, with the sign-off among them", async (_label, more) => {
   reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]], ...more });
   mount();
