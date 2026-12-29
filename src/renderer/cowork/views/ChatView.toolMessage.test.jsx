@@ -175,3 +175,28 @@ describe("the page builder's plan", () => {
     expect(container.textContent).toContain('OTHER-TEXT');
   });
 });
+
+// The scratchpad's print_to_user(): the text stays open between the steps and
+// the reply that refers to it, live and after a reload.
+describe('the text a cell shows the user', () => {
+  const shown = (at) => ({
+    ...brief('step-2', '', at), data: { markdown: '```text\nTREE-TEXT/\n```', toolName: 'print_to_user' },
+  });
+
+  it.each([
+    ['live', { role: '_streaming', content: '', streamStatus: 'in_progress' }],
+    ['finished', { role: 'assistant', content: 'The tree is above.', startedAt: 1000 }],
+  ])('is an open card in a %s turn', (_name, message) => {
+    const { container } = render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'give me dir tree' },
+          { ...message, steps: [row('step-1', 'Listing the folders', 1000, 5000), shown(5000)] },
+        ])}
+        onSend={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('user-text-card').querySelector('pre')).toHaveTextContent('TREE-TEXT/');
+    expect(inOrder(container, ['TREE-TEXT/', message.content])).toBe(true);
+  });
+});
