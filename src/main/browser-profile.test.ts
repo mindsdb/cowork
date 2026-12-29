@@ -122,7 +122,7 @@ describe('view preferences', () => {
       allowRunningInsecureContent: false,
       webviewTag: false,
       devTools: false,
-      disableBlinkFeatures: 'AutomationControlled,SharedWorker',
+      disableBlinkFeatures: 'AutomationControlled,SharedWorker,WebAuth',
       backgroundThrottling: false,
       safeDialogs: true,
       navigateOnDragDrop: false,
