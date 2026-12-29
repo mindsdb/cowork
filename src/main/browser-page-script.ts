@@ -1582,13 +1582,27 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     return kept;
   };
+  const isPage = (el: Element | null): boolean => !el || el === doc.body || el === doc.documentElement;
+  /* By point: a node the page list hides (an aria-hidden icon) stands for the
+     shown node around it, and a node inside a listed element starts from that
+     element, so a link larger than the fragment still carries its number. */
+  const pointRoot = (hit: Element, listRole: (el: Element) => string): Element | null => {
+    let pick: Element | null = hit;
+    for (let at: Element | null = hit; !isPage(at); at = parentOf(at as Element)) {
+      if (fragmentDrops(at as Element)) pick = parentOf(at as Element);
+    }
+    while (!isPage(pick) && !fragmentShows(pick as Element)) pick = parentOf(pick as Element);
+    if (isPage(pick)) return null;
+    for (let at: Element | null = pick; !isPage(at); at = drawnParent(at as Element)) if (listRole(at as Element)) return at;
+    return pick;
+  };
   const inspect = (target: { id: number } | { x: number; y: number }, maxChars: number, maxLevels: number): InspectResult => {
     /* The page's background is nothing to inspect, and an element no longer
        shown is gone from what the agent can act on. */
-    const at = 'id' in target ? null : deepAt(target.x, target.y);
-    const hit = at === doc.body || at === doc.documentElement ? null : at;
-    const root = 'id' in target ? world.ids.get(target.id) : hit;
-    if (!root || !root.isConnected || !fragmentShows(root) || fragmentDrops(root)) return { ok: false, reason: 'id' in target ? 'not_found' : 'nothing' };
+    const hit = 'id' in target ? null : deepAt(target.x, target.y);
+    const byId = 'id' in target ? world.ids.get(target.id) : undefined;
+    if ('id' in target && (!byId || !byId.isConnected || !fragmentShows(byId) || fragmentDrops(byId))) return { ok: false, reason: 'not_found' };
+    if (!('id' in target) && (!hit || isPage(hit))) return { ok: false, reason: 'nothing' };
     const found: Array<{ el: Element; role: string; box: Box }> = [];
     const body = doc.body || doc.documentElement;
     for (const el of body ? elementsIn(body) : []) {
@@ -1601,20 +1615,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const roleOfListed = new Map(found.map((f) => [f.el, f.role]));
     const listRole = (el: Element): string => roleOfListed.get(el)
       ?? (isPointerBlock(el, boxOf(el), listed) ? 'clickable' : '');
-    /* By element, the target keeps its number; by point, the node under it is
-       numbered when nothing around it would be. */
-    let alone = false;
-    if (hit) {
-      alone = true;
-      for (let at: Element | null = hit; at; at = drawnParent(at)) {
-        if (listRole(at)) alone = false;
-      }
-    }
-    const numberOf = (el: Element): string => {
-      const role = listRole(el);
-      if (role) return role;
-      return ('id' in target && el === root) || (alone && el === hit) ? 'clickable' : '';
-    };
+    const root = byId ?? pointRoot(hit as Element, listRole);
+    if (!root) return { ok: false, reason: 'nothing' };
+    /* The root always carries a number: by element the target keeps its own,
+       and by point a root nothing lists is numbered as clickable. */
+    const numberOf = (el: Element): string => listRole(el) || (el === root ? 'clickable' : '');
     const fragment = inspectFragment(root, numberOf, maxChars, maxLevels);
     const elements = fragment.numbered.map(({ el, role }) => {
       const drawn = drawnBy(el);

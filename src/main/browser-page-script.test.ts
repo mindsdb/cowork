@@ -2326,6 +2326,37 @@ describe('inspect', () => {
     expect(found(inspect(world, { x: 20, y: 20 })).html).toContain('Default label');
   });
 
+  it('starts a point on an icon the page list hides from the shown node around it', () => {
+    document.body.innerHTML = `
+      <div id="add"><svg id="icon" aria-hidden="true"><path d="M0 0"></path></svg></div>
+      <div id="compose" style="cursor: pointer"><span aria-hidden="true"><i id="plus">+</i></span><span>Compose</span></div>`;
+    placeAll();
+    place(document.getElementById('compose')!, 10, 100, 120, 40);
+    const world = freshWorld();
+    snapshot(world);
+    hitsOn(document.getElementById('icon')!);
+    const add = found(inspect(world, { x: 20, y: 20 }));
+    expect(add.html).toMatch(/^<div n="\d+"><\/div>$/);
+    expect(add.elements.map((e) => e.role)).toEqual(['clickable']);
+    hitsOn(document.getElementById('plus')!);
+    const compose = found(inspect(world, { x: 20, y: 110 }));
+    expect(compose.html).toMatch(/^<div n="\d+"><span>Compose<\/span><\/div>$/);
+    expect(compose.elements.map((e) => [e.role, e.name])).toEqual([['clickable', expect.stringContaining('Compose')]]);
+  });
+
+  it('starts a point inside a listed element from that element, so a link larger than the fragment keeps its number', () => {
+    const parts = Array.from({ length: 60 }, (_, i) => `<span id="s${i}">Part ${i} of a long deal description</span>`).join('');
+    document.body.innerHTML = `<div><a id="deal" href="https://shop.example.test/deal">${parts}</a></div>`;
+    placeAll();
+    const world = freshWorld();
+    const deal = snapshot(world).elements.find((e) => e.role === 'link')!;
+    hitsOn(document.getElementById('s30')!);
+    const result = found(inspect(world, { x: 20, y: 20 }));
+    expect(result.truncated).toBe(true);
+    expect(result.html.startsWith(`<a n="${deal.id}" href="/deal">`)).toBe(true);
+    expect(result.elements.map((e) => e.id)).toEqual([deal.id]);
+  });
+
   it('answers nothing for a point on the page\'s background', () => {
     document.body.innerHTML = '<button id="b">Buy</button>';
     placeAll();
