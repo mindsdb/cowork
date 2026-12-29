@@ -34,7 +34,7 @@ vi.mock('../../../platform/host', () => ({
 vi.mock('../artifact', () => ({ ArtifactViewer: () => null }));
 vi.mock('../../lib/artifactsStore', () => ({
   deleteArtifactAndSync: vi.fn(), noteArtifactCreated: vi.fn(), onArtifactRenamed: () => () => {},
-  onArtifactChanged: () => () => {}, onArtifactDeleted: () => () => {}, ARTIFACT_PUBLISH_FIELDS: [],
+  onArtifactChanged: () => () => {}, onArtifactDeleted: () => () => {},
   revalidate: vi.fn(() => Promise.resolve()), noteArtifactDeleted: vi.fn(),
 }));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));

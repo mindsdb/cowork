@@ -168,6 +168,15 @@ describe('control', () => {
     expect(tabs[0].actions).toHaveLength(1);
   });
 
+  it('answers a select that left a slider beside the value asked with the stop on its other side', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    tabs[0].act.mockImplementationOnce(async () => ({ value: 12, text: 'Fri 10:21 AM' }));
+    await expect(sessions.action('t-a', step({ action: 'select', element: 9, value: '9:00' }))).resolves.toEqual({
+      ok: true, url: 'https://a.test/', other_stop: { value: 12, text: 'Fri 10:21 AM' },
+    });
+  });
+
   it("drops a step's page when the person takes over during its page read", async () => {
     const { sessions, tabs } = harness();
     sessions.open('t-a', 'https://a.test/');
