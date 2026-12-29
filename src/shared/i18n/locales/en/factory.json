@@ -220,11 +220,10 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
-    "kindPill": "Kind: {kind}",
+    "kindQuestion": "What kind of work?",
+    "moreKinds": "More",
     "noKind": "Plan decides",
-    "noKindName": "Kind: Plan decides",
     "noKindLead": "With no kind picked, Plan proposes one as it hands off, and you can change it on the work item’s page.",
-    "noKindShort": "Plan proposes one",
     "offReasons": {
       "project": "Pick a project to create the work item.",
       "text": "Describe the work to create it."

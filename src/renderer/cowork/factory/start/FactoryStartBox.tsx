@@ -12,14 +12,11 @@ import { useConfirm } from '../../components/ConfirmModal';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
-import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
-import Select from '../../components/ui/Select';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAskOnceMounted, focusOpenAsk } from '../asks/focusAsk';
 import { prepareWithCoordinator } from '../coordinator/askCoordinator';
-import { flowFor } from '../flow';
 import { markWorkItemRead } from '../workItems';
 import { imageWords } from '../library/imageIntake';
 import { onFactoryProjectPicked, pickFactoryProject, readFactoryProject } from '../factoryProject';
@@ -31,6 +28,7 @@ import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartModeChanged
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, StartPicks, startEffortLevels, supportedStartPick, useOpeningPick, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
+import { StartKindPicker } from './StartKindPicker';
 import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
 import { SampleStarts, type AfterSampleSetUp } from './SampleStarts';
@@ -294,9 +292,6 @@ export interface FactoryStartBoxProps extends StartCatalog {
 }
 
 export type StartFocusRequest = object;
-
-/* The kind menu's value for no kind: Plan picks one as it hands off. */
-const NO_KIND = 'no-kind';
 
 /* Create's tooltip as the board draws Start's: its foot 19 px over the
    button's top, and its right edge 19 px past the button's, 5 px past the
@@ -719,6 +714,7 @@ function StartDraftForm({
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
     {projectConfirmation}
     <div role="presentation" className="flex flex-col gap-3" onKeyDown={onKeyDown}>
+      <StartKindPicker kind={shownKind} onChange={kind => edit({ kind })} disabled={frozen} onOpenSkills={onOpenSkills} />
       <ComposerFrame key={generation} className="factory-start__frame factory-start__frame--box p-3">
         <fieldset className="m-0 min-w-0 border-0 p-0" disabled={frozen}>
           <textarea ref={description} className="factory-start__text"
@@ -740,39 +736,6 @@ function StartDraftForm({
               <ProjectPicker projects={projects} project={project}
                 onChange={(next: ProjectChoice | null) => { void pickProject(next?.id ?? null); }} />
             </span>
-            <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
-              ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
-              menuWidth={340} menuMaxHeight={380} menuItemClassName="py-[6px] data-[highlighted]:text-ink" menuAlign="start" menuKeepSide menuLabel={t('startBox.kind')} onValueChange={value => {
-                if (value === 'edit-in-skills') return onOpenSkills?.();
-                if (value === NO_KIND) return edit({ kind: null });
-                const kind = WORK_KINDS.find(entry => entry === value);
-                if (kind) edit({ kind });
-              }} options={[
-                /* One line per option: the name, then at the right the agents a
-                   kind runs, or for "Plan decides" a short note whose whole sentence
-                   is the row's tooltip. The pill reads "Kind: <name>", as the Mode
-                   pill beside it reads "Mode: <name>": no kind reads "Kind: Plan
-                   decides", its own name (noKindName), which its aria-label and
-                   title read too. Edit in Skills stays at the list's foot while the
-                   kinds scroll. */
-                { value: NO_KIND, label: t('startBox.noKind'), triggerLabel: t('startBox.noKindName'),
-                  title: t('startBox.noKindLead'), ...kindNote(t('startBox.noKindShort')) },
-                { separator: true },
-                ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind),
-                  triggerLabel: t('startBox.kindPill', { kind: t('startBox.kindLabels.' + kind) }),
-                  ...kindNote(flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')) })),
-                ...(onOpenSkills ? [
-                  { separator: true, pinned: true },
-                  {
-                    value: 'edit-in-skills',
-                    icon: <span className="inline-flex text-accent">{Ico.cube(14)}</span>,
-                    label: <span className="text-accent">{t('startBox.editInSkills')}</span>,
-                    meta: t('startBox.forThisProject'),
-                    metaClassName: 'text-ink-3',
-                    pinned: true,
-                  },
-                ] : []),
-              ]} />
             <ModePill mode={shownMode} onChange={mode => { if (!current.current.request) save({ ...current.current, mode }); }} />
           </fieldset>
         </div>
@@ -821,14 +784,4 @@ function StartDraftForm({
     {embedded && !isWeb && !draft.request && projectsLoaded && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
       onExample={fillExample} />}
   </Frame>;
-}
-
-/* A kind menu row's note at its right, such as a kind's flow. The name keeps
-   its width, and a long note ends in an ellipsis before it. */
-function kindNote(note: string) {
-  return {
-    meta: <span className="truncate">{note}</span>,
-    textClassName: 'flex-none',
-    metaClassName: 'flex-1 min-w-0 justify-end text-[11.5px] text-ink-3',
-  };
 }

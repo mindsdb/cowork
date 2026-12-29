@@ -1,6 +1,60 @@
-/* The Start box, as the canvas draws it (Main and C-StartBox): the description
-   sits in Cowork's composer frame with the project and the kind under it as
-   unfilled pills, and a foot holds the agent's picks and Create. */
+/* The chosen kind sits above the description, outside the composer frame.
+   The last chip and More wrap together while they fit on one line. */
+.factory-start__kinds,
+.factory-start__kind-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.factory-start__kind-question {
+  flex-basis: 100%;
+  margin-bottom: 2px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* More is an available choice even when Select shows its placeholder. */
+.factory-start__kinds .factory-start__kind-choice > span {
+  color: inherit;
+}
+
+.factory-start__kind-choice svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-3);
+}
+
+.factory-start__kind-choice:enabled:hover {
+  border-color: var(--factory-line-hover);
+  background: var(--ghost-hover);
+}
+
+.factory-start__kind-choice:is([aria-pressed="true"], [aria-current="true"]) {
+  color: var(--factory-link-ink);
+  border-color: var(--state-running);
+  background: color-mix(in srgb, var(--state-running) 12%, transparent);
+  font-weight: 600;
+}
+
+.factory-start__kind-choice:is([aria-pressed="true"], [aria-current="true"]) svg {
+  color: inherit;
+}
+
+.factory-start__kind-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.factory-start__kind-choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 
 .factory-start__text {
   display: block;
