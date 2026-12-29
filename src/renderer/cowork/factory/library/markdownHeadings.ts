@@ -1,3 +1,4 @@
+import GithubSlugger from 'github-slugger';
 import type { ReadingBand } from '../../components/markdown/MarkdownEditor';
 import { frontmatterExtent, type LineSeparator } from '../../components/markdown/markdownEditorText';
 
@@ -9,6 +10,19 @@ export interface MarkdownHeading {
   level: number;
   /* Its words without their inline marks, or '' for a heading with none. */
   label: string;
+}
+
+/* Match the reader's prefixed ids, including repeated headings. An exact
+   match later in the page takes precedence over a Markdown fallback. */
+export function headingLine(headings: readonly MarkdownHeading[], heading: string, fallbackHeading?: string): number | undefined {
+  const slugger = new GithubSlugger();
+  let fallback: number | undefined;
+  for (const { label, line } of headings) {
+    const id = 'doc-' + slugger.slug(label);
+    if (id === heading) return line;
+    if (id === fallbackHeading) fallback = line;
+  }
+  return fallback;
 }
 
 const SPACE = 0x20;

@@ -24,7 +24,7 @@ import { headingLines, markdownEditorStyleTags, markdownEditorTheme } from './ma
 import {
   frontmatterExtent, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator,
 } from './markdownEditorText';
-import { createWidgetHost, WidgetPortals, type LivePreview } from './livePreview/widgetHost';
+import { createWidgetHost, WidgetPortals, type LivePreview, type PreviewExtensions, type PreviewLinks } from './livePreview/widgetHost';
 
 /* One Markdown editor for text the user owns, such as a Library page. The
    file's text is the document, and the editor changes only what the user
@@ -85,7 +85,7 @@ import { createWidgetHost, WidgetPortals, type LivePreview } from './livePreview
      the file's text byte for byte, and a save writes what the file held
      plus what the user typed. */
 
-export interface MarkdownEditorProps {
+export interface MarkdownEditorProps extends PreviewLinks {
   /* The text to open, without the file's byte order mark (splitFileText's
      `text`). Read when the editor mounts and again only when docKey changes. */
   initialText: string;
@@ -100,6 +100,10 @@ export interface MarkdownEditorProps {
      before the first or past the last opens at that end. Read with
      initialText, so it applies again only when docKey changes. */
   initialLine?: number;
+  /* A link or a return to this page. A new visit can target the same place
+     again. Scrolling here never moves the selection or takes focus. */
+  navigationTarget?: { line?: number; top?: number; visit?: object };
+  onScrollPosition?: (top: number) => void;
   /* Called with the whole text after each change, its lines joined with the separator. */
   onChange: (text: string) => void;
   /* Called on Cmd-S, or Ctrl-S off macOS. The browser never sees the key. */
@@ -136,6 +140,8 @@ export interface MarkdownEditorProps {
      does, so the widgets and what they draw with load only for an editor
      that shows them. */
   livePreview?: LivePreview;
+  /* Show this live preview's underlying text, keeping the same document. */
+  sourceMode?: boolean;
   /* More CodeMirror extensions for the view, after the editor's own, such as
      a paste handler of the caller's, which takes a paste before the editor's
      own handler only at a higher precedence. Read with initialText. */
@@ -325,6 +331,7 @@ const markdownWithFrontmatter = /*@__PURE__*/ withFrontmatterReparse(/*@__PURE__
   extensions: markdownEditorStyleTags,
 }));
 
+const previewMode = /*@__PURE__*/ new Compartment();
 const readOnlyMode = /*@__PURE__*/ new Compartment();
 const accessibleName = /*@__PURE__*/ new Compartment();
 const localPhrases = /*@__PURE__*/ new Compartment();
@@ -564,10 +571,10 @@ function localWords(phrases: Record<string, string> | undefined): Extension {
   return phrases ? [EditorState.phrases.of(phrases), specialCharPlaceholders(phrases)] : specialCharPlaceholders();
 }
 
-/* `preview` is a live preview's extensions, or null for the plain editor. */
+/* `preview` holds a live preview's extensions and is absent for the plain editor. */
 function editorExtensions(
   separator: LineSeparator, phrases: Record<string, string> | undefined, events: EditorEvents,
-  extensions: readonly Extension[], frontmatter: boolean, preview: readonly Extension[] | null,
+  extensions: readonly Extension[], frontmatter: boolean, preview: PreviewExtensions | undefined, sourceMode: boolean,
 ): Extension {
   return [
     EditorState.lineSeparator.of(separator),
@@ -606,9 +613,9 @@ function editorExtensions(
        so live preview's theme comes before the editor's own and wins where
        both set one property with one specificity. Live preview sizes every
        heading level itself, so the plain editor's heading sizes stay out. */
-    preview ?? [],
+    preview?.base ?? [],
+    previewMode.of(preview && !sourceMode ? preview.drawing : headingLines),
     markdownEditorTheme,
-    preview ? [] : headingLines,
     readOnlyMode.of([]),
     toolbarPanel.of([]),
     accessibleName.of([]),
@@ -634,6 +641,7 @@ function resetUndoHistory(view: EditorView) {
 function MarkdownEditorBody({
   handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
   readOnly = false, className, extensions = [], onReadingBand, frontmatter = false, livePreview,
+  sourceMode = false, readerPageId, onLibraryLink, navigationTarget, onScrollPosition,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -643,7 +651,7 @@ function MarkdownEditorBody({
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
   const [opened] = useState(() => ({
-    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter, livePreview,
+    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter, livePreview, readerPageId, sourceMode,
   }));
   /* The text while no view holds it: the opening text before the view
      mounts, which replaceText() may change, so the view opens on it, and the
@@ -664,9 +672,10 @@ function MarkdownEditorBody({
      editor reach every widget. */
   const [widgets] = useState(createWidgetHost);
   /* The view reads the newest callbacks here, so a new one never rebuilds it. */
-  const callbacksRef = useRef({ onChange, onSave, onReadingBand });
+  const callbacksRef = useRef({ onChange, onSave, onReadingBand, onLibraryLink, onScrollPosition });
+  const previewRef = useRef<PreviewExtensions | undefined>(undefined);
   useLayoutEffect(() => {
-    callbacksRef.current = { onChange, onSave, onReadingBand };
+    callbacksRef.current = { onChange, onSave, onReadingBand, onLibraryLink, onScrollPosition };
   });
 
   useEffect(() => {
@@ -683,6 +692,11 @@ function MarkdownEditorBody({
         callbacksRef.current.onReadingBand?.(readingBand(view));
       });
     };
+    const preview = opened.livePreview?.(widgets, {
+      readerPageId: opened.readerPageId,
+      onLibraryLink: callbacksRef.current.onLibraryLink ? href => callbacksRef.current.onLibraryLink?.(href) : undefined,
+    });
+    previewRef.current = preview;
     const view = new EditorView({
       parent,
       state: EditorState.create({
@@ -691,7 +705,7 @@ function MarkdownEditorBody({
           changed: text => callbacksRef.current.onChange(text),
           save: () => callbacksRef.current.onSave(),
           geometryChanged: reportReadingBand,
-        }, opened.extensions, opened.frontmatter, opened.livePreview ? opened.livePreview(widgets) : null),
+        }, opened.extensions, opened.frontmatter, preview, opened.sourceMode),
       }),
     });
     viewRef.current = view;
@@ -701,16 +715,49 @@ function MarkdownEditorBody({
        as the Properties block that opens a page, moves out of it now. */
     else if (opened.livePreview) view.dispatch({ selection: view.state.selection });
     if (opened.focusOnOpen) view.focus();
-    view.scrollDOM.addEventListener('scroll', reportReadingBand, { passive: true });
+    const onScroll = () => {
+      callbacksRef.current.onScrollPosition?.(view.scrollDOM.scrollTop);
+      reportReadingBand();
+    };
+    view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     reportReadingBand();
     return () => {
       cancelAnimationFrame(frame);
-      view.scrollDOM.removeEventListener('scroll', reportReadingBand);
+      view.scrollDOM.removeEventListener('scroll', onScroll);
       detachedTextRef.current = view.state.sliceDoc();
       viewRef.current = null;
       view.destroy();
     };
   }, [opened, widgets]);
+
+  /* Reconfigure drawing alone. A remount or a text replacement would
+     discard the user's selection and history, or count as a change. */
+  useEffect(() => {
+    const view = viewRef.current;
+    const preview = previewRef.current;
+    if (!view || !preview) return;
+    const drawing = sourceMode ? headingLines : preview.drawing;
+    if (previewMode.get(view.state) !== drawing) {
+      view.dispatch({ effects: [previewMode.reconfigure(drawing), view.scrollSnapshot()] });
+    }
+  }, [sourceMode]);
+
+  const { line, top, visit } = navigationTarget ?? {};
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (line !== undefined) {
+      view.dispatch({ effects: EditorView.scrollIntoView(lineStart(view.state.doc, line), { y: 'start' }) });
+    } else if (top !== undefined) {
+      let cancelled = false;
+      view.requestMeasure({
+        key: view.scrollDOM,
+        read: () => top,
+        write: offset => { if (!cancelled) view.scrollDOM.scrollTop = offset; },
+      });
+      return () => { cancelled = true; };
+    }
+  }, [line, top, visit]);
 
   /* Declared after the view's effect, so each one fills its compartment right
      after the view is built, and again whenever its prop changes, keeping the
@@ -748,10 +795,12 @@ function MarkdownEditorBody({
         return;
       }
       const insert = view.state.toText(wellFormed(text));
+      const { anchor, head } = view.state.selection.main;
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert },
-        /* The caret keeps its offset, so it stays near where the user was. */
-        selection: { anchor: Math.min(view.state.selection.main.head, insert.length) },
+        /* A newer version can be shorter. Keep both ends and the direction
+           of the selection as far as the new text allows. */
+        selection: { anchor: Math.min(anchor, insert.length), head: Math.min(head, insert.length) },
         /* So does the scroll place. The change maps every position to the
            start, which would scroll the view to the first line. */
         effects: view.scrollSnapshot(),

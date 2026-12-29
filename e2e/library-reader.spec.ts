@@ -32,7 +32,7 @@ test('an open heading keeps its place, and the block under it copies its new lin
   const before = await offset();
 
   await page.evaluate(() => (window as unknown as { saveVersion(): void }).saveVersion());
-  await expect(page.getByRole('status')).toContainText('saved version 4');
+  await expect(page.getByRole('status').filter({ hasText: 'saved version 4' })).toBeVisible();
   await expect(entry).toHaveAttribute('aria-current', 'location');
   await expect.poll(async () => Math.abs(await offset() - before)).toBeLessThanOrEqual(1);
   const newLine = Number(await heading.getAttribute('data-line'));
@@ -182,7 +182,7 @@ async function highlight(page: Page, words: string) {
 async function openTray(page: Page): Promise<Locator> {
   await expect(page.locator('.library-page')).toBeVisible();
   const panel = page.locator('.library-panel');
-  if (!await panel.isVisible()) await page.locator('.library-page .factory-pills-row__actions button').click();
+  if (!await panel.isVisible()) await page.locator('.library-page .factory-pills-row__actions button[aria-expanded]').click();
   await expect(panel).toBeVisible();
   expect((await panel.boundingBox())!.width).toBe(360);
   return panel.locator('[data-tray]');

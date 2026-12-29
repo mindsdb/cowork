@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { currentHeading, markdownHeadings, sameHeadings, type MarkdownHeading } from './markdownHeadings';
+import { currentHeading, headingLine, markdownHeadings, sameHeadings, type MarkdownHeading } from './markdownHeadings';
 
 /* Each heading as `line level label`, for a short expectation. */
 const listed = (text: string, separator: '\n' | '\r\n' = '\n', frontmatter = false) =>
   markdownHeadings(text, separator, { frontmatter }).map(({ line, level, label }) => `${line} ${level} ${label}`);
 /* The same, for a page the editor draws with its front matter read as YAML. */
 const listedAsYaml = (text: string, separator: '\n' | '\r\n' = '\n') => listed(text, separator, true);
+
+it('finds a repeated heading and prefers an exact id over an earlier fallback', () => {
+  const headings = markdownHeadings('## Tools\n## Doc tools\n## Tools', '\n');
+  expect(headingLine(headings, 'doc-tools-1')).toBe(3);
+  expect(headingLine(headings, 'doc-doc-tools', 'doc-tools')).toBe(2);
+  expect(headingLine(headings.slice(0, 1), 'doc-doc-tools', 'doc-tools')).toBe(1);
+  expect(headingLine(headings, 'doc-unknown')).toBeUndefined();
+});
 
 describe('markdownHeadings', () => {
   it('lists ATX headings of levels 1 to 3, and leaves out a level-4 heading', () => {

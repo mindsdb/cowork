@@ -623,28 +623,29 @@ async function announceAfterOpening(state: ReturnType<typeof sidecar>, written: 
   return view;
 }
 
-/* The reader's copy of a text, which the diff's copy leaves out. */
-function inReader(text: string) {
-  return screen.getAllByText(text).find(element => !element.closest('.cm-editor'))!;
+/* The open page and the diff both use CodeMirror. Read the page's own
+   line even while the Activity tab or the diff hides the editor. */
+function inPageEditor(text: string) {
+  return screen.getByText(text, { selector: '.library-page-edit [role="textbox"] *' });
 }
 
 it.each([
   ['a session', BUILD, '2 versions were saved at once, 3 and 4. Both are kept.', 'Version 3 · Build'],
   ['an edit outside Cowork', EDITOR, 'Build saved version 4 after an edit outside Cowork, version 3. Both are kept.',
     'Version 3 · Your editor'],
-])('opens the diff of a save that raced %s from its line, in the reader’s place', async (_, actor, line, before) => {
+])('opens the diff of a save that raced %s from its line, in the editor’s place', async (_, actor, line, before) => {
   const state = sidecar();
   state.pages.p1[2] = { ...state.pages.p1[2], actor };
   await announceAfterOpening(state, { version: 4, concurrent_with: 3, concurrent_actor: actor.kind, actor_name: null });
   expect(await screen.findByText(line)).toBeInTheDocument();
-  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+  expect(inPageEditor('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show the diff' }));
   expect(await screen.findByRole('heading', { name: before })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
-  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).not.toBeNull();
+  expect(inPageEditor('The clock drifts by 2 s.').closest('.hidden')).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close the diff' }));
   expect(screen.queryByRole('heading', { name: before })).not.toBeInTheDocument();
-  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+  expect(inPageEditor('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
 });
 
 it('offers no diff on the line of a save that raced nothing', async () => {
@@ -707,26 +708,26 @@ it('lists the versions in the Activity view and compares a picked version with t
   expect(within(versions).getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Page' }));
   expect(screen.queryByRole('heading', { name: 'Version 3 · Your editor' })).not.toBeInTheDocument();
-  expect(inReader('The clock drifts by 2 s.')).toBeVisible();
+  expect(inPageEditor('The clock drifts by 2 s.')).toBeVisible();
 });
 
-it('keeps the reader mounted under the Activity view and its diff, and the right panel beside the column', async () => {
+it('keeps the editor mounted under the Activity view and its diff, and the right panel beside the column', async () => {
   sidecar();
   render(libraryPage());
-  const reader = await screen.findByText('The clock drifts by 2 s.');
+  const editorLine = await screen.findByText('The clock drifts by 2 s.');
   const versions = openActivity();
   const article = screen.getByRole('article');
   expect(article).toContainElement(versions);
   expect(article.nextElementSibling).toBe(screen.getByRole('complementary', { name: 'Details' }));
-  expect(inReader('The clock drifts by 2 s.')).toBe(reader);
-  expect(reader).not.toBeVisible();
+  expect(inPageEditor('The clock drifts by 2 s.')).toBe(editorLine);
+  expect(editorLine).not.toBeVisible();
   fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
   fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
   const diff = await screen.findByRole('heading', { name: 'Version 3 · Your editor' });
   expect(versions).toContainElement(diff);
-  expect(inReader('The clock drifts by 2 s.')).toBe(reader);
+  expect(inPageEditor('The clock drifts by 2 s.')).toBe(editorLine);
   fireEvent.click(screen.getByRole('tab', { name: 'Page' }));
-  expect(reader).toBeVisible();
+  expect(editorLine).toBeVisible();
 });
 
 it('shows the versions load error and the reconnecting list in the Activity view', async () => {
@@ -768,7 +769,7 @@ it('reads the page again after a restore, and moves focus to the Activity view',
   expect(versions).toHaveFocus();
 });
 
-it('closes a diff when the page changes, so going back to its page shows the reader', async () => {
+it('closes a diff when the page changes, so going back to its page shows the editor', async () => {
   sidecar({ p1: clockTest(), p2: [stored('p2', 1, BUILD, 'A plan.\n')] });
   const plan: PageSummary = { ...summary, page_id: 'p2', title: 'Plan', head_version: 1 };
   const view = render(libraryPage());
@@ -784,6 +785,6 @@ it('closes a diff when the page changes, so going back to its page shows the rea
   view.rerender(libraryPage());
   expect(await screen.findByText('The clock drifts by 2 s.')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Version 3 · Your editor' })).not.toBeInTheDocument();
-  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
-  expect(inReader('The clock drifts by 2 s.')).toBeVisible();
+  expect(inPageEditor('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+  expect(inPageEditor('The clock drifts by 2 s.')).toBeVisible();
 });

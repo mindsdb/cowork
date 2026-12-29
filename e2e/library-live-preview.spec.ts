@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import type { PageSave } from '../src/renderer/cowork/factory/library/pages';
 import { PREVIEW_FILE, PREVIEW_LINES, previewFile } from './library-reader/preview-page';
 
-/* The Library page's Edit view draws its Markdown live: marks hide away from
+/* The Library page draws its Markdown live. Its marks hide away from
    the user's caret, and closed blocks draw as widgets that open to source
    when the user's caret goes in. happy-dom lays nothing out and runs no
    input method, so where a click puts the caret, where typed and composed
@@ -11,13 +11,11 @@ import { PREVIEW_FILE, PREVIEW_LINES, previewFile } from './library-reader/previ
    byte order mark, and editor-pages.ts puts the hooks these tests call on
    `window`. Every test compares the saved body with the file's own bytes
    and only the characters the test meant to add. Set LIVE_PREVIEW_SHOTS to
-   a folder to keep captures of Read, Edit and Edit with the table open. */
+   a folder to capture the read-only page and live preview with the table drawn and open. */
 
 const shots = process.env.LIVE_PREVIEW_SHOTS;
 
 const editorBox = (page: Page) => page.getByRole('textbox', { name: 'Markdown', exact: true });
-const option = (page: Page, name: 'Read' | 'Edit') =>
-  page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
 const blocks = (page: Page) => editorBox(page).locator('.cm-lp-block');
 const block = (page: Page, kind: string) => editorBox(page).locator(`.cm-lp-block[data-lp-kind="${kind}"]`);
 const editorText = (page: Page) => page.evaluate(() => window.editorText());
@@ -87,11 +85,12 @@ async function clickText(page: Page, text: string, edge: 'start' | 'end', occurr
   await page.mouse.click(x, y);
 }
 
-/* Opens the page and switches it to Edit, where the editor takes focus. */
+/* Give keyboard focus to the editor without moving its initial caret. */
 async function edit(page: Page, query = '') {
   await page.goto(`/?editor=preview${query}`);
-  await expect(page.locator('.library-reader')).toBeVisible();
-  await option(page, 'Edit').click();
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
+  await editorBox(page).focus();
   await expect(editorBox(page)).toBeFocused();
   await expect(blocks(page)).toHaveCount(5);
 }
@@ -100,12 +99,12 @@ async function edit(page: Page, query = '') {
 async function saveBody(page: Page): Promise<string> {
   await page.keyboard.press('ControlOrMeta+s');
   await expect.poll(async () => (await posts(page)).length).toBe(1);
-  await expect(page.getByText('Saved, version 2', { exact: true })).toBeVisible();
+  await expect(page.locator('.library-page-title').getByText('Saved', { exact: true })).toBeVisible();
   const [save]: PageSave[] = await posts(page);
   return save.body_markdown;
 }
 
-test('Edit draws the blocks and hides the marks, and Cmd-S and Read right after opening post nothing', async ({ page }) => {
+test('live preview draws the blocks and hides the marks, and Cmd-S and switching views post nothing', async ({ page }) => {
   await edit(page);
   const editor = editorBox(page);
   expect(await blocks(page).evaluateAll(found => found.map(element => (element as HTMLElement).dataset.lpKind)))
@@ -127,8 +126,14 @@ test('Edit draws the blocks and hides the marks, and Cmd-S and Read right after 
   expect(await editorText(page)).toBe(PREVIEW_FILE.slice(1));
 
   await page.keyboard.press('ControlOrMeta+s');
-  await option(page, 'Read').click();
-  await expect(page.locator('.library-reader')).toContainText('Last line.');
+  const markdown = page.getByRole('button', { name: 'View Markdown', exact: true });
+  await markdown.click();
+  await expect(blocks(page)).toHaveCount(0);
+  await expect(editor).toContainText('| Attempt');
+  expect(await editorText(page)).toBe(PREVIEW_FILE.slice(1));
+  await markdown.click();
+  await expect(blocks(page)).toHaveCount(5);
+  await expect(editor).toContainText('Last line.');
   expect(await posts(page)).toEqual([]);
 });
 
@@ -166,10 +171,10 @@ test('typing lands where the caret shows: after a heading, after bold text, afte
   await expect(lineWith(page, /^\| Attempt/)).toHaveText(PREVIEW_LINES[TABLE]);
   await page.keyboard.type('T');
 
-  /* A click on the diagram opens its fence, with the caret at its start. */
+  /* The upper half opens the start of the fence. The midpoint can land
+     on either side as the diagram takes the place of its source. */
   const diagram = block(page, 'mermaid');
-  const area = await diagram.boundingBox();
-  await diagram.click({ position: { x: 8, y: area!.height / 2 } });
+  await diagram.click({ position: { x: 8, y: 8 } });
   await expect(diagram).toHaveCount(0);
   await expect(lineWith(page, /^```mermaid$/)).toBeVisible();
   expect(await caret(page)).toEqual({ line: MERMAID + 1, column: 0 });
@@ -263,8 +268,9 @@ for (const move of [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 1 }]) {
 
 test('a click at the middle of a block whose pointer moves down a pixel or two opens the block and selects nothing', async ({ page }) => {
   await edit(page);
-  for (const kind of ['table', 'image', 'needsWord']) {
+  for (const kind of ['table', 'mermaid', 'image', 'needsWord']) {
     await block(page, kind).scrollIntoViewIfNeeded();
+    if (kind === 'mermaid') await expect(block(page, kind).getByRole('button', { name: 'Zoom diagram' })).toBeVisible();
     const area = (await block(page, kind).boundingBox())!;
     await pressAndMove(page, { x: area.x + 6, y: area.y + area.height / 2 - 1 }, { x: 0, y: 2 });
     await expect(block(page, kind)).toHaveCount(0);
@@ -320,9 +326,7 @@ interface OpenRecord {
   openedUrls: string[];
 }
 
-/* A click on a link in prose places the caret in it, as a click on any
-   text does: the link's brackets and address show, and nothing opens. */
-test('a click on an inline link in prose puts the caret in the link, opens nothing and changes no text', async ({ page, context }) => {
+test('a click on an inline link opens its URL without moving the caret or changing any text', async ({ page, context }) => {
   await edit(page);
   const address = page.url();
   const opened: Page[] = [];
@@ -338,11 +342,12 @@ test('a click on an inline link in prose puts the caret in the link, opens nothi
   const inline = lineWith(page, /^Some /);
   await expect(inline).toHaveText('Some bold text, italic words, inline code and a link.');
 
-  await clickText(page, 'link', 'end');
-  expect(await caret(page)).toEqual({ line: INLINE + 1, column: PREVIEW_LINES[INLINE].indexOf('](') });
-  await expect(inline).toContainText('[link](https://example.test/docs)');
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  expect(await page.evaluate(() => (window as unknown as Window & OpenRecord).openedUrls)).toEqual([]);
+  const before = await caret(page);
+  await inline.getByRole('link', { name: 'link', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Window & OpenRecord).openedUrls))
+    .toEqual(['https://example.test/docs']);
+  expect(await caret(page)).toEqual(before);
+  await expect(inline).toHaveText('Some bold text, italic words, inline code and a link.');
   expect(opened).toEqual([]);
   expect(page.url()).toBe(address);
   await expect(editorBox(page)).toBeFocused();
@@ -365,28 +370,17 @@ test('a click on the empty line under a drawn table puts the caret there and lea
   /* A line of text further down lands on its own line, as it does now. */
   await clickText(page, 'Last line.', 'end');
   expect(await caret(page)).toEqual({ line: PREVIEW_LINES.length, column: 'Last line.'.length });
-  /* A click on the diagram puts the caret at its fence's start. */
-  const diagram = block(page, 'mermaid');
-  await diagram.click({ position: { x: 8, y: (await diagram.boundingBox())!.height / 2 } });
+  /* A click in the upper half puts the caret at the fence's start. */
+  await block(page, 'mermaid').click({ position: { x: 8, y: 8 } });
   expect(await caret(page)).toEqual({ line: MERMAID + 1, column: 0 });
 });
 
-test('Edit opened with the table at the reader\'s top puts the caret after the table, and typing lands there', async ({ page }) => {
-  await page.goto('/?editor=preview&frame=1280x480');
-  const reader = page.locator('.library-reader');
-  await expect(reader.locator('table')).toBeVisible();
-  /* Scrolls the reader so the table's block starts at its top edge. */
-  const top = await reader.evaluate((element, line) => {
-    const table = element.querySelector<HTMLElement>(`[data-reader-body] [data-line="${line}"]`);
-    if (!table) throw new Error('The reader has no block at the table\'s line');
-    element.scrollTop += table.getBoundingClientRect().top - element.getBoundingClientRect().top;
-    return Number(table.dataset.line);
-  }, TABLE + 1);
-  expect(top).toBe(TABLE + 1);
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await option(page, 'Edit').click();
+test('opening a link scrolls to the table without taking focus, and a click below it lets you type there', async ({ page }) => {
+  await page.goto(`/?editor=preview&frame=1280x480&line=${TABLE + 1}`);
+  await expect(block(page, 'table')).toBeInViewport();
+  await expect(editorBox(page)).not.toBeFocused();
+  await editorBox(page).locator('.cm-lp-block[data-lp-kind="table"] + .cm-line').click();
   await expect(editorBox(page)).toBeFocused();
-  /* The line after the table's last line, with the table still drawn. */
   expect(await caret(page)).toEqual({ line: TABLE_END + 2, column: 0 });
   await expect(blocks(page)).toHaveCount(5);
   await page.keyboard.type('A');
@@ -625,6 +619,10 @@ test.describe('the block menu', () => {
     };
     const blank = editorBox(page).locator('.cm-lp-block[data-lp-kind="mermaid"] + .cm-line');
     await blank.scrollIntoViewIfNeeded();
+    /* The diagram replaces a taller source block. Measure the line below
+       it only after CodeMirror has the rendered height. */
+    await expect(block(page, 'mermaid').getByRole('button', { name: 'Zoom diagram' })).toBeVisible({ timeout: 15_000 });
+    await frame(page);
     const area = await box(blank);
     await page.mouse.click(area.x + 4, area.y + area.height / 2);
     await lineTo(blank, 400);
@@ -687,7 +685,7 @@ test.describe('the block menu', () => {
   });
 });
 
-test('captures Read, Edit and Edit with the table open for review', async ({ page }) => {
+test('captures the read-only page and live preview with the table drawn and open', async ({ page }) => {
   test.skip(!shots, 'Set LIVE_PREVIEW_SHOTS to a folder to keep the captures');
   await page.setViewportSize({ width: 1280, height: 1100 });
   /* The main column alone, with nothing focused: the right panel's reads
@@ -697,15 +695,16 @@ test('captures Read, Edit and Edit with the table open for review', async ({ pag
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.locator('.library-page__col').screenshot({ path: `${shots}/${name}.png` });
   };
-  await page.goto('/?editor=preview');
+  await page.goto('/?editor=preview&readonly');
   const reader = page.locator('.library-reader');
   await expect(reader.getByRole('img', { name: 'CI trace', exact: true })).toBeVisible();
   await expect(reader.getByRole('button', { name: 'Zoom diagram' })).toBeVisible({ timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
   await capture('read');
 
-  await option(page, 'Edit').click();
-  await expect(editorBox(page)).toBeFocused();
+  await page.goto('/?editor=preview');
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
   await expect(block(page, 'image').getByRole('img', { name: 'CI trace', exact: true })).toBeVisible();
   await expect(block(page, 'mermaid').getByRole('button', { name: 'Zoom diagram' })).toBeVisible();
   await capture('edit-preview');

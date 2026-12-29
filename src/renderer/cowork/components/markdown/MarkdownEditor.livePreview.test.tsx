@@ -1,7 +1,7 @@
 import { createRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { deleteCharBackward } from '@codemirror/commands';
+import { deleteCharBackward, undo } from '@codemirror/commands';
 import { ensureSyntaxTree } from '@codemirror/language';
 import type { Transaction } from '@codemirror/state';
 import { EditorView, type DecorationSet } from '@codemirror/view';
@@ -196,6 +196,79 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe('changing the view of an open page', () => {
+  const props = {
+    initialText: '# Title\n\nBody', separator: '\n' as const, docKey: 'pg_1', ariaLabel: LABEL,
+    livePreview: libraryLivePreview, onSave: vi.fn(), onChange: vi.fn(),
+  };
+
+  function mounted() {
+    const dom = document.querySelector<HTMLElement>('.cm-editor');
+    const view = dom ? EditorView.findFromDOM(dom) : null;
+    if (!view) throw new Error('No editor view is mounted.');
+    return view;
+  }
+
+  it('keeps one editable document, selection, scroll anchor and undo history through source mode', () => {
+    const onChange = vi.fn();
+    const editor = (sourceMode: boolean) => <MarkdownEditor {...props} sourceMode={sourceMode} onChange={onChange} />;
+    const { rerender } = render(editor(false));
+    const view = mounted();
+    const snapshot = vi.spyOn(view, 'scrollSnapshot');
+    selectAt(view, view.state.doc.length);
+    typeText(view, '!');
+    const caret = view.state.selection;
+    rerender(editor(true));
+    expect(mounted()).toBe(view);
+    expect(view.dom.classList.contains('cm-live-preview')).toBe(false);
+    expect(view.contentDOM.textContent).toContain('# Title');
+    expect(view.state.selection.eq(caret)).toBe(true);
+    expect(view.state.sliceDoc()).toBe(props.initialText + '!');
+    act(() => view.dispatch({ selection: { anchor: 2, head: 7 }, userEvent: 'select' }));
+    const selection = view.state.selection;
+    rerender(editor(false));
+    expect(mounted()).toBe(view);
+    expect(view.dom.classList.contains('cm-live-preview')).toBe(true);
+    expect(view.state.selection.eq(selection)).toBe(true);
+    expect(snapshot).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(props.initialText + '!');
+    act(() => { undo(view); });
+    expect(view.state.sliceDoc()).toBe(props.initialText);
+  });
+
+  it('keeps a backward selection within a shorter replacement without focusing the editor', () => {
+    const { view, editor } = mountText('An earlier version.');
+    act(() => view.dispatch({ selection: { anchor: 16, head: 3 }, userEvent: 'select' }));
+    act(() => editor.replaceText('A new one.', { resetHistory: true }));
+    expect(view.state.selection.main).toMatchObject({ anchor: 10, head: 3 });
+    expect(focusEditor).not.toHaveBeenCalled();
+    expect(undo(view)).toBe(false);
+  });
+
+  it('scrolls on each visit without taking focus or resetting a selection, and reports the scroll position', () => {
+    const scroll = vi.spyOn(EditorView, 'scrollIntoView');
+    const onScrollPosition = vi.fn();
+    const editor = (visit: object) => (
+      <MarkdownEditor {...props} navigationTarget={{ line: 3, visit }} onScrollPosition={onScrollPosition} />
+    );
+    const first = {};
+    const { rerender } = render(editor(first));
+    const view = mounted();
+    expect(scroll).toHaveBeenCalledWith(view.state.doc.line(3).from, { y: 'start' });
+    selectAt(view, 4);
+    scroll.mockClear();
+    rerender(editor(first));
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(editor({}));
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(view.state.doc.line(3).from, { y: 'start' });
+    expect(view.state.selection.main.head).toBe(4);
+    expect(focusEditor).not.toHaveBeenCalled();
+    view.scrollDOM.scrollTop = 42;
+    fireEvent.scroll(view.scrollDOM);
+    expect(onScrollPosition).toHaveBeenCalledWith(42);
+  });
 });
 
 describe('the live preview fixtures', () => {

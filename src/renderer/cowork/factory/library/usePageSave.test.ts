@@ -150,6 +150,110 @@ it('saves after two idle minutes only when the draft changed, and each change re
   expect(posts()).toHaveLength(1);
 });
 
+it('keeps a newer version and the local draft through repeated pauses and closing the page', async () => {
+  let head = 5;
+  const { result, unmount } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'Mine');
+  await wait(1499);
+  head = 6;
+  await wait(1);
+  expect(posts()).toEqual([]);
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  edit(result, 'Mine again');
+  await wait(1500);
+  unmount();
+  await settledPageSaves(PAGE);
+  expect(posts()).toEqual([]);
+  expect(storedText(KEY + '5')).toBe('Mine again');
+});
+
+it('resumes automatic saves after Merge and keeps an explicit Cmd-S available for a conflict', async () => {
+  let head = 6;
+  answers = [created(7), created(9, 8)];
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'Mine');
+  await wait(1500);
+  expect(posts()).toEqual([]);
+  text = 'Merged';
+  act(() => {
+    result.current.rebase(6, 'Build');
+    result.current.noteChange();
+  });
+  await wait(1500);
+  expect(posts()).toEqual([{ base_version: 6, body_markdown: 'Merged' }]);
+  edit(result, 'More');
+  head = 8;
+  await act(() => result.current.save());
+  expect(result.current.race).toEqual({ first: 8, second: 9 });
+  expect(posts()[1]).toEqual({ base_version: 7, body_markdown: 'More' });
+});
+
+it('checks the version again when a previous save lands during a closing save', async () => {
+  let head = 5;
+  answers = ['hold'];
+  const { result, unmount } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'First');
+  await wait(1500);
+  edit(result, 'Second');
+  await wait(1500);
+  head = 7;
+  unmount();
+  held[0](created(6));
+  await settledPageSaves(PAGE);
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'First' }]);
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text: 'Second' });
+});
+
+it('checks the version after a timed-out save settles and before posting the newer typing', async () => {
+  let head = 5;
+  answers = [new TypeError('No answer'), 'hold'];
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'First');
+  await wait(1500);
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'unreachable' });
+  edit(result, 'Second');
+  await wait(1500);
+  head = 7;
+  await act(async () => { held[0](created(6)); });
+  await wait(1);
+  const attempts = sent();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text: 'Second' });
+});
+
+it('resets the idle pause after an image link lands instead of saving a partial draft', async () => {
+  let release!: () => void;
+  const paste = new Promise<void>(resolve => { release = resolve; });
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => 5, afterEdits: next => paste.then(next) });
+  answers = [created(6)];
+  edit(result, 'First');
+  await wait(1500);
+  expect(posts()).toEqual([]);
+  edit(result, 'First ![](images/plot.png)');
+  release();
+  await wait(1499);
+  expect(posts()).toEqual([]);
+  await wait(1);
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'First ![](images/plot.png)' }]);
+});
+
+it('keeps the last draft when a page becomes read-only, including a paste that finishes after close', async () => {
+  let release!: () => void;
+  const paste = new Promise<void>(resolve => { release = resolve; });
+  const { result, unmount } = render({ idleMs: 1500, getHeadVersion: () => 5, afterEdits: next => paste.then(next) });
+  edit(result, 'Keep');
+  result.current.suspendAutoSave();
+  unmount();
+  edit(result, 'Keep ![](images/plot.png)');
+  release();
+  await settledPageSaves(PAGE);
+  await wait(1500);
+  expect(posts()).toEqual([]);
+  expect(storedText(KEY + '5')).toBe('Keep ![](images/plot.png)');
+});
+
 it('queues exactly one more save when Cmd-S comes while a save is on its way', async () => {
   answers = ['hold', created(7)];
   const { result } = render();

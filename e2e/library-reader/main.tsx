@@ -152,7 +152,9 @@ window.fetch = async (input, init) => {
     if (readsFail) return Response.json({}, { status: 500 });
     const body = mermaidFixture(params, head)?.body ?? imagesFixture(params, head)?.body ?? needsWordFixture(params)?.body
       ?? tray?.body ?? BODIES[head];
-    return Response.json({ ...SUMMARY, writer_context: params.get('context') ?? (params.get('tray') === 'delivery' ? 'restarted' : undefined), head_version: head, version: head, body_markdown: body, file_state: 'ok' });
+    /* Reader scenarios display the most recent stored version of an unreadable file.
+       Writable pages use the editor and clock fixtures above. */
+    return Response.json({ ...SUMMARY, writer_context: params.get('context') ?? (params.get('tray') === 'delivery' ? 'restarted' : undefined), head_version: head, version: head, body_markdown: body, file_state: 'unreadable' });
   }
   return realFetch(input, init);
 };
@@ -188,10 +190,25 @@ function Harness() {
   const [state, setState] = useState<{ summary: PageSummary; written: WrittenVersion | null }>(
     { summary: clock?.summary ?? editor?.summary ?? SUMMARY, written: null });
   const [connected, setConnected] = useState(true);
+  const [closed, setClosed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    if (!editor) return;
+    window.closePage = () => setClosed(true);
+    window.openPage = (readOnly = false) => {
+      editor.setReadOnly(readOnly);
+      setClosed(false);
+    };
+    window.makeWritable = () => {
+      editor.setReadOnly(false);
+      setRefresh(value => value + 1);
+    };
+  }, []);
   /* A version an agent or an outside edit saved names itself as the list's
      stream would; the window's own save only moves the list's head. */
   useEffect(() => editor?.subscribe((summary, written) =>
-    setState(current => ({ summary, written: written ?? current.written }))), []);
+    setState(current => current.summary.page_id === summary.page_id
+      ? { summary, written: written ?? current.written } : current)), []);
   useEffect(() => {
     harness.disconnect = () => setConnected(false);
     harness.saveVersion = () => {
@@ -215,9 +232,13 @@ function Harness() {
   };
   if (params.get('panel') === '1') return <VersionsPanel pageId={state.summary.page_id} headVersion={state.summary.head_version} connected={connected}
     readOnlyReason={null} agent={null} writerSessionId={null} onCompare={() => {}} onRestored={() => {}} onFileRefused={() => {}} />;
-  return <LibraryPage summary={state.summary} written={state.written} listed connected={connected} onList={() => {}} onLinkedPage={() => {}} onDisplayed={displayed}
-    /* Mark unread shows enabled on a page the fixture marks read, as on the reader boards. */
-    onMarkUnread={() => {}} markDisabled={false} markError={null} />;
+  if (closed) return null;
+  return <LibraryPage key={state.summary.page_id} summary={state.summary} written={state.written} listed connected={connected}
+    line={params.has('line') ? Number(params.get('line')) : undefined} refreshRead={refresh}
+    onList={() => {}} onLinkedPage={summary => setState({ summary, written: null })} onDisplayed={displayed}
+    onRemind={editor ? summary => { document.body.dataset.reminded = summary.page_id; } : undefined}
+    onMoveToTrash={editor ? () => {} : undefined}
+    onMarkUnread={summary => { document.body.dataset.markedUnread = summary.page_id; }} markDisabled={false} markError={null} />;
 }
 
 function DeliveryHarness() {

@@ -5,10 +5,11 @@ import { normalizeUri } from 'micromark-util-sanitize-uri';
 
 import { sharedTranslator, useTranslation } from '../../../../lib/i18n';
 import { droppedImageFiles } from '../../../factory/library/imageIntake';
-import { LibraryImage } from '../../../factory/library/LibraryImage';
+import { InsideLinkContext, LibraryImage } from '../../../factory/library/LibraryImage';
 import { MarkdownContent } from '../MarkdownContent';
+import { ProjectFileLink } from '../markdownReader';
 import type { LiveBlockKind } from './blocks';
-import { widgetHost, type WidgetHostStore } from './widgetHost';
+import { previewLinks, widgetHost, type PreviewLinks, type WidgetHostStore } from './widgetHost';
 
 /* What a block widget draws. `source` is the block's text as written, from
    its first line's start to its last line's end. `definitions` holds the
@@ -24,8 +25,7 @@ export type BlockContent =
 const t = /*@__PURE__*/ sharedTranslator('factoryLibrary');
 
 /* A widget's own controls, where a press acts on the control and the editor
-   leaves it alone. A press anywhere else in a widget moves the caret. A
-   link's click moves the caret too and opens nothing (BlockWidget.toDOM). */
+   leaves it alone. A press anywhere else in a widget moves the caret. */
 const INTERACTIVE = 'a, button, summary, input, select, textarea, [role="button"]';
 /* The class every widget root carries, which INTERACTIVE matches stop at. */
 const WIDGET_ROOT = 'cm-lp-widget';
@@ -107,7 +107,7 @@ function widgetIgnores(event: Event): boolean {
    mdast-util-to-hast percent-encodes what a URL can't hold (normalizeUri),
    which LibraryImage's pageImageSource decodes again. So `100%.png`,
    `a&amp;b.png` and `my\_shot.png` load the files the reader loads. */
-function readerSource(written: string): string {
+export function readerSource(written: string): string {
   return normalizeUri(decodeString(written));
 }
 
@@ -136,7 +136,7 @@ function PropertiesRow({ fields }: { fields: number }) {
   );
 }
 
-function blockNode(content: BlockContent): ReactNode {
+function blockNode(content: BlockContent, links: PreviewLinks): ReactNode {
   switch (content.kind) {
     case 'properties':
       return <PropertiesRow fields={content.fields} />;
@@ -151,7 +151,7 @@ function blockNode(content: BlockContent): ReactNode {
          MarkdownTable and the "Needs your word" section through
          rehypeNeedsYourWord. The definitions draw nothing. They come first,
          as the first of two with the same label counts. */
-      return <MarkdownContent text={content.definitions ? `${content.definitions}\n\n${content.source}` : content.source} reader />;
+      return <MarkdownContent text={content.definitions ? `${content.definitions}\n\n${content.source}` : content.source} reader {...links} />;
   }
 }
 
@@ -166,7 +166,7 @@ function blockLabel(content: BlockContent): string {
 }
 
 /* A closed block drawn as the reader draws it, in place of its lines. A
-   click outside the block's own controls, or on a link in it, puts the
+   click outside the block's own controls and links puts the
    user's caret at the block's start, which opens the block as source, and
    changes no text. */
 export class BlockWidget extends WidgetType {
@@ -193,26 +193,17 @@ export class BlockWidget extends WidgetType {
     el.dataset.lpKind = this.content.kind;
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', blockLabel(this.content));
-    mount(view, el, blockNode(this.content), this.key);
+    mount(view, el, blockNode(this.content, view.state.facet(previewLinks)), this.key);
     el.addEventListener('click', (event) => {
       if (!onControl(event.target)) caretToBlock(view, el);
     });
-    /* A link in a table or in Needs your word opens its address on click
-       (MarkdownContent's `a`), and the browser opens it on a middle click
-       (auxclick), which Edit never does: both stop here, before they reach
-       the link. A click places the caret as a click on the rest of the
-       block does, and a middle click, which places no caret elsewhere in
-       the block, does nothing. A widget's buttons, such as a diagram's Zoom
-       and Show source, keep their clicks. */
-    const stopLink = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest('a') : null;
-      if (!link || !el.contains(link)) return;
+    /* A primary click goes through MarkdownContent and the host. Never let
+       a middle click open a second window behind the host's back. */
+    el.addEventListener('auxclick', event => {
+      if (!(event.target instanceof Element) || !event.target.closest('a')) return;
       event.preventDefault();
       event.stopPropagation();
-      if (event.type === 'click') caretToBlock(view, el);
-    };
-    el.addEventListener('click', stopLink, true);
-    el.addEventListener('auxclick', stopLink, true);
+    }, true);
     /* A drop that holds no image, such as a drag of text or a text file,
        would go in at the block's first line's start or last line's end,
        inline, and break the block, so the block refuses it. An image's drop
@@ -238,7 +229,7 @@ export class BlockWidget extends WidgetType {
   updateDOM(dom: HTMLElement, view: EditorView, from: BlockWidget): boolean {
     if (from.content.kind !== this.content.kind) return false;
     dom.setAttribute('aria-label', blockLabel(this.content));
-    mount(view, dom, blockNode(this.content), this.key);
+    mount(view, dom, blockNode(this.content, view.state.facet(previewLinks)), this.key);
     return true;
   }
 
@@ -306,12 +297,13 @@ export class CheckboxWidget extends WidgetType {
 /* An image inside a line of text, as the reader draws it there, from its
    source, alt text and title as written. */
 export class InlineImageWidget extends WidgetType {
-  constructor(readonly src: string, readonly alt: string, readonly title: string | null) {
+  constructor(readonly src: string, readonly alt: string, readonly title: string | null, readonly linked = false) {
     super();
   }
 
   private node(): ReactNode {
-    return pageImage(this.src, this.alt, this.title, false);
+    const image = pageImage(this.src, this.alt, this.title, false);
+    return this.linked ? <InsideLinkContext.Provider value>{image}</InsideLinkContext.Provider> : image;
   }
 
   private get key(): string {
@@ -319,7 +311,7 @@ export class InlineImageWidget extends WidgetType {
   }
 
   eq(other: InlineImageWidget): boolean {
-    return other.src === this.src && other.alt === this.alt && other.title === this.title;
+    return other.src === this.src && other.alt === this.alt && other.title === this.title && other.linked === this.linked;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -332,6 +324,35 @@ export class InlineImageWidget extends WidgetType {
   updateDOM(dom: HTMLElement, view: EditorView): boolean {
     mount(view, dom, this.node(), this.key);
     return true;
+  }
+
+  ignoreEvent(event: Event): boolean {
+    /* A linked image follows its label's click instead of opening zoom. */
+    if (this.linked && event.type === 'click') return false;
+    return widgetIgnores(event);
+  }
+
+  destroy(dom: HTMLElement): void {
+    unmount(dom);
+  }
+}
+
+/* ProjectFileLink checks the name with the page's attachment renderer.
+   An unknown file shows its label and has no action. */
+export class ProjectFileWidget extends WidgetType {
+  constructor(readonly href: string, readonly label: string) {
+    super();
+  }
+
+  eq(other: ProjectFileWidget): boolean {
+    return this.href === other.href && this.label === other.label;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement('span');
+    el.className = WIDGET_ROOT;
+    mount(view, el, <ProjectFileLink href={this.href}>{this.label}</ProjectFileLink>, this.href);
+    return el;
   }
 
   ignoreEvent(event: Event): boolean {
