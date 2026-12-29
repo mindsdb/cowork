@@ -2149,7 +2149,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     lastStartErrorKind = null;
     lastPortHolderPid = null;
     await settleStartedFactoryStart(factoryStart);
-    if (installHooks) {
+    // The relay's client is a macOS program, so Linux keeps the cold hooks.
+    if (installHooks && process.platform === 'darwin') {
       try {
         /* The relay tells the counter of each dialog the writer's hooks
            open and close, which a tray send reads (redirects.ts), and the

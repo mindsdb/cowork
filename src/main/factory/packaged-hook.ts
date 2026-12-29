@@ -32,8 +32,9 @@ export async function runPackagedHook(args: readonly string[]): Promise<void> {
     if (!factoryRunEnabled()) return;
     if (!validHookCommand(args, accountDataRoot())) return;
 
-    // A long-lived permission request can overlap the desktop and other hooks.
-    app.setActivationPolicy('prohibited');
+    // A long-lived permission request can overlap the desktop and other hooks,
+    // so on macOS, the only system with this call, it takes no place in the Dock.
+    if (process.platform === 'darwin') app.setActivationPolicy('prohibited');
     profile = mkdtempSync(join(app.getPath('temp'), 'cowork-factory-hook-'));
     app.setPath('userData', profile);
     app.setPath('sessionData', profile);

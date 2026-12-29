@@ -5,8 +5,9 @@ import { createServer, type Server } from 'node:net';
 import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LINUX_HOOK_SWITCHES } from '../../shared/factory-launch-checks';
 import { UNCHECKED_DENY } from './codex-shell-check';
-import { installCodexShellHelper, installHookShim, installOtelHeadersHelper, installSendGateHelper, packagedRelayClient } from './hook-shim';
+import { installCodexShellHelper, installHookShim, installOtelHeadersHelper, installSendGateHelper, linuxFactoryMarker, packagedRelayClient } from './hook-shim';
 import { SEND_UNCHECKED, sendDeny } from './send-gate';
 
 /* How a run of a hook command ended: its exit status, its output, and the
@@ -120,40 +121,50 @@ describe.skipIf(process.platform === 'win32')('the shim’s Codex branch', () =>
   });
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
-  it('runs the packaged command for Claude, Codex and the shell check with no Node mode or inherited environment', async () => {
-    const exe = join(home, "Factory's Preview.app", 'Contents', 'MacOS', 'Preview');
-    mkdirSync(dirname(exe), { recursive: true });
-    const relay = packagedRelayClient(exe);
-    mkdirSync(dirname(relay), { recursive: true });
-    writeFileSync(relay, '', { mode: 0o700 });
-    writeFileSync(exe, [
+  /* The packaged app and the file each system's hooks look for beside it. The
+     Linux marker is no program, so it has no executable bit. */
+  const PACKAGED = [
+    ['darwin', ["Factory's Preview.app", 'Contents', 'MacOS', 'Preview'], packagedRelayClient, 0o700, []],
+    ['linux', ["Factory's (Preview)", 'preview'], linuxFactoryMarker, 0o644, LINUX_HOOK_SWITCHES],
+  ] as const;
+  const platform = process.platform;
+  afterEach(() => { Object.defineProperty(process, 'platform', { value: platform }); });
+  function installPackaged(value: string, path: readonly string[], factoryFile: (exe: string) => string, mode: number, script: string) {
+    Object.defineProperty(process, 'platform', { value });
+    const exe = join(home, ...path);
+    const beside = factoryFile(exe);
+    for (const file of [exe, beside]) mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(beside, '', { mode });
+    writeFileSync(exe, script, { mode: 0o700 });
+    return { exe, beside };
+  }
+
+  it.each(PACKAGED)('runs the packaged command on %s for Claude, Codex and the shell check with no Node mode or inherited environment', async (value, path, factoryFile, mode, switches) => {
+    const { exe, beside } = installPackaged(value, path, factoryFile, mode, [
       '#!/bin/sh', 'test -z "$ELECTRON_RUN_AS_NODE$NODE_OPTIONS" || exit 10',
       '/bin/cat >/dev/null', 'printf "%s\\n" "$@"',
-    ].join('\n'), { mode: 0o700 });
+    ].join('\n'));
     const entry = '--cowork-factory-hook';
     installHookShim(home, exe, entry);
     installCodexShellHelper(home, exe, entry);
     const env = { COWORK_HOOK_TOKEN: 'fixture', NODE_OPTIONS: 'fixture' };
     const call = (name: string, args: string[]) => runHook(join(home, 'bin', name), args, '{}', env);
-    expect((await call('cowork-hook', ['claude', home])).stdout.trim().split('\n')).toEqual([entry, 'claude', home]);
-    expect((await call('cowork-hook', ['codex'])).stdout.trim().split('\n')).toEqual([entry, 'codex', join(home, 'factory')]);
-    expect((await call('cowork-codex-shell', [])).stdout.split('\n')).toEqual([entry, 'codex-shell']);
-    rmSync(relay); // A staging preview can replace the app at the same path.
+    expect((await call('cowork-hook', ['claude', home])).stdout.trim().split('\n')).toEqual([entry, ...switches, 'claude', home]);
+    expect((await call('cowork-hook', ['codex'])).stdout.trim().split('\n')).toEqual([entry, ...switches, 'codex', join(home, 'factory')]);
+    expect((await call('cowork-codex-shell', [])).stdout.split('\n')).toEqual([entry, ...switches, 'codex-shell']);
+    rmSync(beside); // A staging preview can replace the app at the same path.
     expect((await call('cowork-hook', ['claude', home])).stdout).toBe('');
     expect(JSON.parse((await call('cowork-codex-shell', [])).stdout)).toEqual(UNCHECKED_DENY);
   });
 
-  it("runs the packaged send gate with the app's switch and its three folders, and denies once the app is gone", async () => {
-    const exe = join(home, "Factory's Preview.app", 'Contents', 'MacOS', 'Preview');
-    const relay = packagedRelayClient(exe);
-    for (const file of [exe, relay]) mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(relay, '', { mode: 0o700 });
+  it.each(PACKAGED)("runs the packaged send gate on %s with the app's switches and its three folders, and denies once the app is gone", async (value, path, factoryFile, mode, switches) => {
     const folders = [join(home, "a session's folder"), join(home, 'tab config'), join(home, '.claude')];
     /* Prints the allow line only for the arguments the gate should pass. */
-    writeFileSync(exe, [
+    const expected = ['--cowork-factory-hook', ...switches, 'send-gate', ...folders];
+    const { exe } = installPackaged(value, path, factoryFile, mode, [
       '#!/bin/sh', 'test -z "$ELECTRON_RUN_AS_NODE$NODE_OPTIONS" || exit 10', '/bin/cat >/dev/null',
-      `test "$1|$2|$3|$4|$5|$#" = "--cowork-factory-hook|send-gate|${folders.join('|')}|5" && printf 'cowork-send-gate allow'`,
-    ].join('\n'), { mode: 0o700 });
+      `test "$(printf '%s|' "$@")" = "${expected.join('|')}|" && printf 'cowork-send-gate allow'`,
+    ].join('\n'));
     installSendGateHelper(home, exe, '--cowork-factory-hook');
     const call = () => runHook(join(home, 'bin', 'cowork-send-gate'), folders, large, { NODE_OPTIONS: 'fixture' });
     expect(await call()).toEqual({ status: 0, stdout: '', stderr: '', error: null });

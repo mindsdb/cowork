@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
+import { LINUX_FACTORY_MARKER, LINUX_HOOK_SWITCHES, PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
 import { UNCHECKED_DENY } from './codex-shell-check';
 import { CODEX_SHELL_HOOK_ARG, SEND_GATE_HOOK_ARG } from './cowork-hook';
 import { SEND_GATE_ALLOW, SEND_GATE_ANSWER, SEND_GATE_ANSWER_END, SEND_UNCHECKED, sendDeny } from './send-gate';
@@ -16,6 +16,11 @@ export function packagedRelayClient(electron: string): string {
   return join(dirname(electron), '..', 'Resources', 'factory', 'hook-relay-client');
 }
 
+/* The file only a Factory preview holds on Linux, which has no relay client. */
+export function linuxFactoryMarker(electron: string): string {
+  return join(dirname(electron), 'resources', 'factory', LINUX_FACTORY_MARKER);
+}
+
 function hookCommand(electron: string, helper: string) {
   const command = shellLiteral(electron) + ' ' + shellLiteral(helper);
   const executable = '[ -x ' + shellLiteral(electron) + ' ]';
@@ -24,6 +29,13 @@ function hookCommand(electron: string, helper: string) {
     // may run with another HOME. A different preview can replace the app at
     // the same path, so check its Factory-only resource before starting it.
     const environment = shellLiteral('HOME=' + homedir()) + ' ';
+    if (process.platform === 'linux') {
+      const headless = command + ' ' + LINUX_HOOK_SWITCHES.join(' ');
+      return {
+        command: headless, environment, cold: environment + headless,
+        available: executable + ' && [ -f ' + shellLiteral(linuxFactoryMarker(electron)) + ' ]',
+      };
+    }
     const available = executable + ' && [ -x ' + shellLiteral(packagedRelayClient(electron)) + ' ]';
     return { command, environment, cold: environment + command, available };
   }

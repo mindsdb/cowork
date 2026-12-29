@@ -193,5 +193,25 @@ export interface LaunchCheckContext {
   readonly launchMode?: 'mindshub' | 'own_login';
 }
 
-/** One built-in command of the signed Factory preview. */
+/** One built-in command of the packaged Factory preview. */
 export const PACKAGED_HOOK_SWITCH = '--cowork-factory-hook';
+
+/** The Chromium switches a packaged hook starts with on Linux, right after
+ * PACKAGED_HOOK_SWITCH. A hook runs in an empty environment, so it knows no
+ * display, and Electron exits without one unless it starts headless. The
+ * sandbox and its zygote only confine pages, and a hook opens none. */
+export const LINUX_HOOK_SWITCHES: readonly string[] = ['--ozone-platform=headless', '--no-sandbox', '--no-zygote', '--disable-gpu'];
+
+/** The file a Linux Factory preview holds in resources/factory, which
+ * scripts/after-pack.js writes. A hook starts the app only beside it. */
+export const LINUX_FACTORY_MARKER = 'factory-preview';
+
+/** The hook's own arguments when `argv` starts the app as a packaged hook, else
+ * null. A Linux command without exactly LINUX_HOOK_SWITCHES is no hook of
+ * Cowork's, so it gets no arguments, which runPackagedHook refuses. */
+export function packagedHookArgs(argv: readonly string[], platform: string): readonly string[] | null {
+  if (argv[1] !== PACKAGED_HOOK_SWITCH) return null;
+  const args = argv.slice(2);
+  if (platform !== 'linux') return args;
+  return LINUX_HOOK_SWITCHES.every((name, index) => args[index] === name) ? args.slice(LINUX_HOOK_SWITCHES.length) : [];
+}
