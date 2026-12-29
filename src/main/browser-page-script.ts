@@ -1279,6 +1279,74 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     };
   };
 
+  /* Blocks the page reacts to that no tag or role names (a result card, a
+     date cell with a price), found by the hand cursor it shows over them.
+     The contract fixtures' README lists the seven conditions; `listed` is the
+     role pass's shown elements. The pass looks at most MAX_POINTER_SCANNED
+     elements, since it reads each one's style. */
+  const MAX_POINTER_SCANNED = 20_000;
+  const TICKED_CONTROLS = 'input[type="checkbox"],input[type="radio"],[role="checkbox"],[role="radio"],[role="switch"]';
+  type Listed = { els: Set<Element>; boxes: Array<{ el: Element; box: Box }>; links: Element[] };
+  const listedFrom = (found: Array<{ el: Element; role: string; box: Box }>): Listed => ({
+    els: new Set(found.map((f) => f.el)),
+    boxes: found.map(({ el, box }) => ({ el, box })),
+    links: found.filter((f) => f.role === 'link').map((f) => f.el),
+  });
+  const cursorOf = new Map<Element, string>();
+  const pointer = (el: Element | null): boolean => {
+    if (!el) return false;
+    let cursor = cursorOf.get(el);
+    if (cursor === undefined) {
+      cursor = win.getComputedStyle(el).cursor;
+      cursorOf.set(el, cursor);
+    }
+    return cursor === 'pointer';
+  };
+  const underListed = new Map<Element, boolean>();
+  const aroundIsListed = (el: Element, listed: Listed): boolean => {
+    const up = parentOf(el);
+    if (!up) return false;
+    let known = underListed.get(up);
+    if (known === undefined) {
+      known = listed.els.has(up) || aroundIsListed(up, listed);
+      underListed.set(up, known);
+    }
+    return known;
+  };
+  const centreHitsListed = (box: Box, listed: Listed): boolean => {
+    const hit = deepAt(box.x + box.width / 2, box.y + box.height / 2);
+    for (let at: Node | null = hit; at; at = (at as Element).assignedSlot ?? parentAcross(at)) {
+      if (listed.els.has(at as Element)) return true;
+    }
+    return false;
+  };
+  const isPointerBlock = (el: Element, box: Box, listed: Listed): boolean => {
+    if (roleOf(el) || listed.els.has(el) || !pointer(el) || pointer(parentOf(el))) return false;
+    if (!shown(el, box) || aroundIsListed(el, listed)) return false;
+    if (tagOf(el) === 'label' || el.parentElement?.closest('label') || el.querySelector(TICKED_CONTROLS)) return false;
+    if (listed.links.some((link) => el.contains(link))) return false;
+    let inside = 0;
+    for (const { el: other, box: its } of listed.boxes) {
+      if (!el.contains(other)) continue;
+      const part = overlapOf(box, its);
+      inside += Math.max(part.width, 0) * Math.max(part.height, 0);
+    }
+    if (inside >= (box.width * box.height) / 2) return false;
+    if (inView(box) && !clippedAway(el, box)) return !centreHitsListed(box, listed);
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    return !listed.boxes.some(({ el: other, box: its }) => !el.contains(other)
+      && cx >= its.x && cx <= its.x + its.width && cy >= its.y && cy <= its.y + its.height);
+  };
+  const pointerBlocks = (scanned: Element[], listed: Listed): Array<{ el: Element; box: Box; order: number }> => {
+    const blocks: Array<{ el: Element; box: Box; order: number }> = [];
+    scanned.slice(0, MAX_POINTER_SCANNED).forEach((el, index) => {
+      const box = boxOf(el);
+      if (isPointerBlock(el, box, listed)) blocks.push({ el, box, order: index + 1 });
+    });
+    return blocks;
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     /* An on-screen element the page dropped since the last read keeps its
        number for a new node drawn in its place, as a person sees the same
@@ -1332,8 +1400,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const headings: Array<{ el: Element; order: number }> = [];
     const frames: DomFrame[] = [];
     const root = doc.body || doc.documentElement;
+    const scanned = root ? elementsIn(root) : [];
     let order = 0;
-    for (const el of root ? elementsIn(root) : []) {
+    for (const el of scanned) {
       order += 1;
       if (isHeading(el)) headings.push({ el, order });
       const role = roleOf(el);
@@ -1351,10 +1420,29 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       (seen ? onScreen : offScreen).push({ el, role, box, order, seen });
     }
     /* Off the screen, the nearest first; below before above at a tie. */
-    offScreen.sort((a, b) => distance(a.box) - distance(b.box) || Number(a.box.y < 0) - Number(b.box.y < 0) || a.order - b.order);
+    const nearer = (a: Found, b: Found) => distance(a.box) - distance(b.box) || Number(a.box.y < 0) - Number(b.box.y < 0) || a.order - b.order;
+    offScreen.sort(nearer);
     const byDistance = onScreen.concat(offScreen);
     const picked = byDistance.slice(0, maxElements);
     picked.push(...byDistance.slice(maxElements).filter((found) => CONTROL_ROLES.has(found.role)).slice(0, MAX_EXTRA_CONTROLS));
+    const cut = picked.length < byDistance.length;
+    /* Hand cursor blocks take only the places the role pass left, so no
+       element it lists drops out; the list stays on screen first. */
+    let blocksLeft = 0;
+    if (picked.length < maxElements) {
+      const blocks: Found[] = pointerBlocks(scanned, listedFrom(byDistance)).map(({ el, box, order: at }) => {
+        const seen = inView(box) && !clippedAway(el, box) && !covered(el, box);
+        return { el, role: 'clickable', box, order: at, seen };
+      });
+      const ranked = [...blocks.filter((b) => b.seen), ...blocks.filter((b) => !b.seen).sort(nearer)];
+      const added = ranked.slice(0, maxElements - picked.length);
+      blocksLeft = ranked.length - added.length;
+      if (added.length) {
+        const all = picked.concat(added);
+        const onTop = all.filter((f) => f.seen).sort((a, b) => a.order - b.order);
+        picked.splice(0, picked.length, ...onTop, ...all.filter((f) => !f.seen).sort(nearer));
+      }
+    }
     const elements: Record<string, unknown>[] = [];
     const dialog = pageDialog();
     const boxes: ElementBox[] = [];
@@ -1412,7 +1500,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       elements,
       text: fullText.slice(0, maxText),
       // The element list was cut; the text is cut at maxText without a flag.
-      truncated: picked.length < byDistance.length,
+      truncated: cut || blocksLeft > 0,
       frames,
       boxes,
       grids,

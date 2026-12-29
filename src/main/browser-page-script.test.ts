@@ -1944,3 +1944,114 @@ describe('challenges', () => {
     expect(challengesFrom(['https://ads.example.test/'], [])).toEqual([]);
   });
 });
+
+describe('hand cursor blocks', () => {
+  const byId = (id: string) => document.getElementById(id)!;
+  const read = (maxElements = 300) => pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 3000, maxElements }) as RawSnapshot;
+  const roles = (page: RawSnapshot) => page.elements.map((e) => e.role);
+  let restore: (() => void) | null = null;
+  /* The hit test is faked: the point lands on `top` wherever it is. */
+  function hitsOn(top: Element): void {
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => top });
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+  }
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  it('lists a card with a hand cursor once, and not the parts inside it', () => {
+    document.body.innerHTML = '<div id="card" style="cursor: pointer"><span id="to">Lisbon</span> <span id="price">€89</span></div>';
+    place(byId('card'), 10, 10, 300, 100);
+    place(byId('to'), 20, 20, 60, 20);
+    place(byId('price'), 20, 50, 40, 20);
+    const page = read();
+    expect(page.elements).toHaveLength(1);
+    expect(page.elements[0]).toMatchObject({ role: 'clickable' });
+    expect(page.elements[0].name).toContain('Lisbon');
+    expect(page.boxes.map((b) => b.id)).toEqual([page.elements[0].id]);
+  });
+
+  it('leaves out a label and a row around a check box, which the box itself stands for', () => {
+    document.body.innerHTML = `
+      <label id="direct" style="cursor: pointer"><input id="d" type="checkbox"> Direct only</label>
+      <div id="row" style="cursor: pointer"><input id="n" type="checkbox" aria-label="Nonstop"><span id="t">Nonstop</span></div>`;
+    place(byId('direct'), 10, 10, 200, 30);
+    place(byId('d'), 10, 15, 16, 16);
+    place(byId('row'), 10, 60, 200, 30);
+    place(byId('n'), 10, 65, 16, 16);
+    place(byId('t'), 30, 65, 80, 16);
+    expect(roles(read())).toEqual(['checkbox', 'checkbox']);
+  });
+
+  it('leaves out a card that holds its own link', () => {
+    document.body.innerHTML = '<div id="tile" style="cursor: pointer"><a id="title" href="/watch">Video</a><span id="views">3M views</span></div>';
+    place(byId('tile'), 10, 10, 300, 200);
+    place(byId('title'), 10, 180, 100, 20);
+    place(byId('views'), 120, 180, 100, 20);
+    expect(roles(read())).toEqual(['link']);
+  });
+
+  it('leaves out a card under an overlay link, on the screen by the hit test', () => {
+    document.body.innerHTML = '<div><div id="card" style="cursor: pointer">Pizza place</div><a id="over" href="/place" aria-label="Pizza place"></a></div>';
+    place(byId('card'), 10, 10, 300, 100);
+    place(byId('over'), 10, 10, 300, 100);
+    hitsOn(byId('over'));
+    expect(roles(read())).toEqual(['link']);
+  });
+
+  it('leaves out a card under an overlay link off the screen, by the boxes', () => {
+    document.body.innerHTML = '<div><div id="card" style="cursor: pointer">Pizza place</div><a id="over" href="/place" aria-label="Pizza place"></a></div>';
+    place(byId('card'), 10, window.innerHeight + 200, 300, 100);
+    place(byId('over'), 10, window.innerHeight + 200, 300, 100);
+    expect(roles(read())).toEqual(['link']);
+  });
+
+  it('leaves out a wrapper a listed button mostly covers', () => {
+    document.body.innerHTML = '<div id="wrap" style="cursor: pointer"><button id="go">Search</button></div>';
+    place(byId('wrap'), 10, 10, 100, 40);
+    place(byId('go'), 12, 12, 96, 36);
+    expect(roles(read())).toEqual(['button']);
+  });
+
+  it('lists a card around two small buttons, the screen first', () => {
+    document.body.innerHTML = `
+      <button id="far">More results</button>
+      <div id="ticket" style="cursor: pointer"><span id="fare">€140 Ryanair</span><button id="fav" aria-label="Save"></button><button id="share" aria-label="Share"></button></div>`;
+    place(byId('far'), 10, window.innerHeight + 400, 100, 30);
+    place(byId('ticket'), 10, 10, 400, 120);
+    place(byId('fare'), 20, 20, 120, 20);
+    place(byId('fav'), 360, 20, 20, 20);
+    place(byId('share'), 380, 20, 20, 20);
+    const page = read();
+    expect(page.elements.map((e) => [e.role, e.name])).toEqual([
+      ['clickable', expect.stringContaining('€140 Ryanair')],
+      ['button', 'Save'],
+      ['button', 'Share'],
+      ['button', 'More results'],
+    ]);
+    expect(page.elements[3].offscreen).toBe(true);
+  });
+
+  it('gives hand cursor blocks only the places the role pass leaves', () => {
+    document.body.innerHTML = `
+      <button id="a">One</button><button id="b">Two</button><button id="c">Three</button>
+      <div id="card" style="cursor: pointer">Hotel Sol</div><div id="other" style="cursor: pointer">Casa Luna</div>`;
+    place(byId('a'), 10, 10, 60, 20);
+    place(byId('b'), 80, 10, 60, 20);
+    place(byId('c'), 150, 10, 60, 20);
+    place(byId('card'), 10, 100, 300, 100);
+    place(byId('other'), 10, 220, 300, 100);
+    expect(read(3).elements.map((e) => e.name)).toEqual(['One', 'Two', 'Three']);
+    const one = read(4);
+    expect(one.elements.map((e) => e.name)).toEqual(['One', 'Two', 'Three', 'Hotel Sol']);
+    expect(one.truncated).toBe(true);
+    const room = read(5);
+    expect(room.elements.map((e) => e.name)).toEqual(['One', 'Two', 'Three', 'Hotel Sol', 'Casa Luna']);
+    expect(room.truncated).toBe(false);
+  });
+});
