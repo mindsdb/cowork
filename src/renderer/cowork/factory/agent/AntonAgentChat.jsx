@@ -302,7 +302,9 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId}
       renderStartLine={line => <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />} />}
-    {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
+    {writing && !ended && <div className="chat-column">
+      <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />
+    </div>}
     {task && (!ended || reopenDraft || (reopenShown && !released)) && <div className="chat-column pt-2 pb-[var(--factory-chat-foot)] [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage
         prefill={reopenDraft && { text: reopenDraft.text, bump: reopenDraft.serial }}

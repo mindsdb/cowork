@@ -22,7 +22,12 @@
 @media (max-width: 639.98px) {
   .factory-chat .chat-scroller .chat-column { --chat-gutter: 14px; }
 }
-.factory-chat .chat-scroller .chat-column { width: min(var(--chat-measure), calc(100cqw - var(--chat-gutter) * 2)); }
+/* 100%: under 640px wide, two scrollbars' room is more than the gutters. */
+.factory-chat .chat-scroller .chat-column { width: min(var(--chat-measure), 100%, calc(100cqw - var(--chat-gutter) * 2)); }
+
+/* Every transcript starts 24px down, as Code mode's does. ChatView, which
+   draws an Anton agent's, starts a pane's 16px down. */
+.factory-chat .chat-scroller__box:has(.chat-transcript-col) { padding-top: var(--space-6); }
 
 /* The composer adds 8px above itself, so the last item ends 38px over it, as
    in Code mode, and a card ends 12px over it. */
@@ -58,6 +63,8 @@
    in view above it: 17rem holds the card's other lines, its buttons and that
    reply. In a window too short for both, the summary keeps 3rem. */
 .factory-chat__drafts .factory-ask__summary { max-height: max(3rem, min(48vh - 8rem, 100cqh - 17rem)); }
+/* A next agent's card keeps its Hand-off fold's own limit too (ask-cards.css). */
+.factory-chat__drafts .factory-ask__fold .factory-ask__summary { max-height: max(3rem, min(18rem, 48vh - 8rem, 100cqh - 17rem)); }
 .factory-ask__draft-banner {
   display: flex;
   align-items: baseline;

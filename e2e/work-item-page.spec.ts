@@ -71,7 +71,7 @@ async function openScene(page: Page, scene: string, width = 1440, height = 960) 
   await page.goto('/?scene=' + scene);
   await expect(page.locator('.factory-stage-row')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.factory-wi__doc')).toContainText('Change log');
-  if (!scene.startsWith('wi-no-terminal') && scene !== 'wi-anton') await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
+  if (!scene.startsWith('wi-no-terminal') && !scene.startsWith('wi-anton')) await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -264,11 +264,36 @@ test("shows an Anton agent's last reply over its composer, in the same column", 
     const composer = await box(chat.locator('.composer-frame'));
     expect(scroller.height, tab).toBeGreaterThan(200);
     expect(scroller.y + scroller.height, tab).toBeLessThanOrEqual(composer.y);
+    expect(await chat.locator('.chat-scroller__box').evaluate(node => getComputedStyle(node).paddingTop), tab).toBe('24px');
     const column = await box(chat.locator('.chat-scroller__box .chat-column'));
     expect([column.x, column.width], tab).toEqual([composer.x, composer.width]);
     const pane = await box(page.locator('.factory-wi__session'));
     expect(Math.abs(pane.y + pane.height - composer.y - composer.height - 22), tab).toBeLessThanOrEqual(1);
   }
+});
+
+for (const [scene, agent] of [['wi-no-terminal', 'a Codex on MindsHub'], ['wi-anton-build', 'an Anton']] as const) {
+  for (const width of [1440, 900]) {
+    test(`shows ${agent} writer's folder notice in its Chat's column at ${width}px`, async ({ page }) => {
+      await openScene(page, scene + '&folder=taken', width);
+      await showTab(page, 'Chat');
+      const chat = page.locator('.factory-wi-session__chat');
+      const notice = await box(chat.getByRole('button', { name: 'Resume agent', exact: true }).locator('xpath=ancestor::div[1]'));
+      const composer = await box(chat.locator('.composer-frame'));
+      expect(Math.abs(notice.x - composer.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(notice.width - composer.width)).toBeLessThanOrEqual(1);
+      expect(notice.y + notice.height).toBeLessThanOrEqual(composer.y);
+    });
+  }
+}
+
+/* The Hand-off fold on a next agent's card stops at 18rem, however tall the window. */
+test("keeps a next agent's Hand-off fold within 18rem in a tall window", async ({ page }) => {
+  await openScene(page, 'wi-no-terminal-next-long', 1440, 1600);
+  await showTab(page, 'Chat');
+  const fold = page.locator('.factory-wi-session__chat .factory-chat__drafts .factory-ask__fold .factory-ask__summary');
+  await expect(fold).toBeVisible();
+  expect((await box(fold)).height).toBeLessThanOrEqual(288);
 });
 
 /* The window is about 230px tall here, too short for the card and a reply. */

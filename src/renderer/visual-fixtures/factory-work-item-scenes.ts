@@ -38,7 +38,7 @@ import type { FindingsSyncState } from '../../shared/factory-contract';
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. No board draws wi-long-steps, whose steps run past the
    row. */
-const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-no-terminal-handoff', 'wi-no-terminal-handoff-long', 'wi-anton', 'wi-sent-back',
+const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-no-terminal-handoff', 'wi-no-terminal-handoff-long', 'wi-no-terminal-next-long', 'wi-anton', 'wi-anton-build', 'wi-sent-back',
   'wi-signed-off', 'wi-review-sign-off'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
@@ -1236,8 +1236,10 @@ function flakyScene(name: FlakySceneName): Scene {
     case 'wi-handoff':
     case 'wi-no-terminal-handoff':
     case 'wi-no-terminal-handoff-long':
-    case 'wi-anton': {
-      const anton = name === 'wi-anton';
+    case 'wi-no-terminal-next-long':
+    case 'wi-anton':
+    case 'wi-anton-build': {
+      const anton = name === 'wi-anton' || name === 'wi-anton-build';
       const engine = !anton && name !== 'wi-handoff';
       const planWaits = { ...flakyPlan, ...(engine && { harness: 'codex_engine' as const, pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
         ...(anton && { harness: 'anton' as const, pick: { model: 'claude-opus-5-5', effort: 'high' } }), group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const,
@@ -1260,6 +1262,19 @@ function flakyScene(name: FlakySceneName): Scene {
       if (anton) conversation = PLAN_CONVERSATION;
       if (engine) coding = PLAN_CODING;
       if (name === 'wi-no-terminal-handoff-long') asks = asks.map(ask => ({ ...ask, summary: LONG_SUMMARY }));
+      /* Plan's draft is signed, and the card that starts Build holds its summary in a Hand-off fold. */
+      if (name === 'wi-no-terminal-next-long') asks = [ask('next-build', {
+        kind: 'next_agent', source: 'sidecar', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan',
+        handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+        proposal: { flow_agent: 'build', ...nextPick, start_line: 'Build work item 1.', proposed_by_session_id: null, proposed_by_name: null },
+        answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 14, summary: LONG_SUMMARY,
+      })];
+      /* Build at work on Anton: a writer, whose Chat says when it may not use its branch's folder. */
+      if (name === 'wi-anton-build') {
+        item = flaky;
+        agents = [{ ...planWaits, flow_agent: 'build', name: 'Build', group: 'working', state: 'working', line_code: 'working' }];
+        asks = [];
+      }
       break;
     }
     /* The team's Build skill adds five work steps around Code. The hand-off
@@ -1432,7 +1447,9 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-no-terminal':
     case 'wi-no-terminal-handoff':
     case 'wi-no-terminal-handoff-long':
+    case 'wi-no-terminal-next-long':
     case 'wi-anton':
+    case 'wi-anton-build':
     case 'wi-sent-back':
     case 'wi-signed-off':
     case 'wi-review-sign-off': return flakyScene(name);

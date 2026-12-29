@@ -185,7 +185,10 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
             onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} stopHereFailures={{ session_id: agent.sessionId }} />
         </div>, cardsSlot)}
         <div className="code-composer-dock">
-          {writing && <ReclaimWorktree sessionId={agent.sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
+          {/* The dock pads the column's gutter, so the notice takes the composer's own width. */}
+          {writing && <div className="mx-auto w-full max-w-[var(--code-measure)]">
+            <ReclaimWorktree sessionId={agent.sessionId} name={name} call={authority.call} refresh={authority.refresh} />
+          </div>}
           <PromptQueue items={session.queued_instructions ?? []} busy={busy || !mayWrite}
             active={isActiveStatus(session.status) && !session.pending_approval && !session.pending_question}
             onSteer={id => perform(() => codingApi.steerQueued(session.id, id)).catch(() => {})}

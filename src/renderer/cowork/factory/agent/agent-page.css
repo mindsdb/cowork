@@ -126,9 +126,10 @@
 }
 
 /* The page's gutter: the header, the steps, the agent line, Continue, the
-   cards and the Terminal sit 22px in from the page's edges, as the boards
-   draw them. The section tabs keep their 20px padding, so a tab's words
-   start 32px in with the tab's own 12px. */
+   cards above a section and the Terminal sit 22px in from the page's edges,
+   as the boards draw them. An Anton agent's cards sit in its Chat's column.
+   The section tabs keep their 20px padding, so a tab's words start 32px in
+   with the tab's own 12px. */
 .factory-agent-tab__header,
 .factory-agent-tab__steps {
   display: flex;
