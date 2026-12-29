@@ -4763,8 +4763,6 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'plan_delivery', ask_id: 'ask-1', text: 'Your plan is approved.' },
       { ...queuedWrite, work_item_id: WORK_ITEM },
       { ...queuedWrite, box: 'coordinator_prepare', text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
-      { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: 'Prepare work item 3f9a1c2e: Fix the flaky login test' },
-      { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
       /* Cowork typed into a running turn: with `written` only, as `working`. */
@@ -4794,6 +4792,12 @@ describe('the send record contract with the sidecar', () => {
       { ...writtenWrite, box: 'plan_delivery' },
       { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_suggest', WORK_ITEM) },
+      /* A coordinator line in other words, as a shell from before its words
+         changed sends it. The body is valid, so the write itself refuses it
+         (`_outdated_coordinator_line`) with `send_record_closed`, which
+         drops the item. */
+      { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: 'Prepare work item 3f9a1c2e: Fix the flaky login test' },
+      { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...writtenWrite, box: 'coordinator_suggest' },
       { ...removedWrite, box: 'coordinator_prepare', reason: 'removed_by_user' },
       { ...queuedWrite, box: 'kept_ask', ask_id: 'kept-1', text: null, kept: { decision: 'ask_again' } },
