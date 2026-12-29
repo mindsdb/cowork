@@ -3,6 +3,11 @@
    card at its end and the composer sit in one reading column (.chat-column),
    at Code mode's spacing. */
 
+/* The composer ends 22px over the pane's edge. A page that pads the pane's
+   foot itself takes that off (work-item-session.css). */
+.factory-chat { --factory-chat-foot: 22px; }
+.factory-chat .code-composer { padding-bottom: var(--factory-chat-foot); }
+
 /* The transcript measures its column against the Chat's own width, not the
    scroll box's, and keeps a scrollbar's room on both sides. So a scrollbar
    that takes width, as on Linux and Windows, never moves the transcript off

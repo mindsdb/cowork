@@ -266,6 +266,8 @@ test("shows an Anton agent's last reply over its composer, in the same column", 
     expect(scroller.y + scroller.height, tab).toBeLessThanOrEqual(composer.y);
     const column = await box(chat.locator('.chat-scroller__box .chat-column'));
     expect([column.x, column.width], tab).toEqual([composer.x, composer.width]);
+    const pane = await box(page.locator('.factory-wi__session'));
+    expect(Math.abs(pane.y + pane.height - composer.y - composer.height - 22), tab).toBeLessThanOrEqual(1);
   }
 });
 

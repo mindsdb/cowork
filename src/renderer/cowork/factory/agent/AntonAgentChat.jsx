@@ -303,7 +303,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId}
       renderStartLine={line => <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />} />}
     {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
-    {task && (!ended || reopenDraft || (reopenShown && !released)) && <div className="chat-column pt-2 pb-[22px] [--composer-max-width:100%]">
+    {task && (!ended || reopenDraft || (reopenShown && !released)) && <div className="chat-column pt-2 pb-[var(--factory-chat-foot)] [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage
         prefill={reopenDraft && { text: reopenDraft.text, bump: reopenDraft.serial }}
         onValueChange={value => composerTextChanged(sessionId, value)}

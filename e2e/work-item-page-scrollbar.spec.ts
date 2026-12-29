@@ -42,10 +42,10 @@ for (const [scene, agent] of [['wi-asks', 'a Claude Code'], ['wi-no-terminal-han
         expect(Math.abs(part.x - column.x)).toBeLessThanOrEqual(1);
         expect(Math.abs(part.x + part.width - column.x - column.width)).toBeLessThanOrEqual(1);
       }
-      /* 12px from the card to the composer, and 22px under it. */
-      const window = await box(page.locator('.factory-wi-session__window'));
+      /* 12px from the card to the composer, and 22px from there to the pane's edge. */
+      const pane = await box(page.locator('.factory-wi__session'));
       expect(Math.abs(composer.y - card.y - card.height - 12)).toBeLessThanOrEqual(1);
-      expect(Math.abs(window.y + window.height - composer.y - composer.height - 22)).toBeLessThanOrEqual(1);
+      expect(Math.abs(pane.y + pane.height - composer.y - composer.height - 22)).toBeLessThanOrEqual(1);
     });
   }
 }

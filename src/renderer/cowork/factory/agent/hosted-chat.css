@@ -148,7 +148,7 @@
   grid-template-columns: minmax(0, 1fr);
   flex: none;
   gap: 8px;
-  padding: 8px 0 22px;
+  padding: 8px 0 var(--factory-chat-foot);
 }
 
 /* In a narrow composer the picks take a second line, at its end beside Send.
