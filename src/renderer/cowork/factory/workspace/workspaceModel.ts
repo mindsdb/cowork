@@ -136,7 +136,10 @@ function visit(tab: WorkspaceTab, route: WorkspaceRoute): WorkspaceTab {
   const pageOpens = countPageOpen(tab, route);
   if (samePlace(current, route)) {
     const movesProject = route.kind === 'start' && route.projectId !== undefined && route.projectId !== current.projectId;
-    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page' && !movesProject) return tab;
+    /* Both pages can switch pills locally. A fresh Terminal link asks the
+       page to choose again, even if the history already names Terminal. */
+    const opensTerminal = current !== route && route.section === 'terminal' && (route.kind === 'agent' || route.kind === 'coordinator');
+    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page' && !movesProject && !opensTerminal) return tab;
     const history = [...tab.history];
     history[tab.index] = route;
     return { ...tab, history, pageOpens };

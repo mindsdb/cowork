@@ -112,6 +112,7 @@ import {
 import { CostCard, StagesCard } from './WorkItemPanel';
 import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkItemMode';
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor, WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
+import { StartingTerminal } from '../agent/TerminalStatus';
 import { useStartingAgent } from './useStartingAgent';
 import { WorkItemSession, type SessionInbox } from './WorkItemSession';
 import { useTerminalKeyboard } from '../agent/terminalKeyboard';
@@ -592,11 +593,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             {/* The session window, on every tab: the layout shows it on
                 Overview, Terminal and Chat, and keeps it mounted on the rest. */}
             <div className="factory-wi__session">
-              {!agent && startNode}
+              {!agent && (starting ? <StartingTerminal agent={t('agents.' + starting)} /> : startNode)}
               {!agent && draftFrame && !starting && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
                 notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
               {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && !starting && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
-              <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
+              <WorkItemSession item={item} agent={agent} launching={!!agent && starting === agent.flow_agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
                 focused={navigationActive !== false} keyboard={keyboard}
                 load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} approvedStops={approvedStops} />
             </div>

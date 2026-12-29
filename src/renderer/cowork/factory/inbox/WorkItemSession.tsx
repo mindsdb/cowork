@@ -32,7 +32,7 @@ import { useEffect, useMemo, type JSX } from 'react';
 import type { EngineAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { useTranslation } from '../../../lib/i18n';
-import { homeDir } from '../../../platform/host';
+import { factoryLaunch, homeDir } from '../../../platform/host';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
@@ -40,7 +40,7 @@ import { agentTitle, pickLine } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
 import { AgentTerminal } from '../agent/AgentTerminal';
 import { AntonAgentChat } from '../agent/AntonAgentChat';
-import { agentFolderLine, openFactoryAgentTerminal, restartingLine } from '../agent/agentPage';
+import { agentFolderLine, openFactoryAgentPage, openFactoryAgentTerminal, restartingLine } from '../agent/agentPage';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from '../agent/EngineAgentChat';
 import { HostedAgentChat } from '../agent/HostedAgentChat';
 import { HostedAgentComposer } from '../agent/HostedAgentComposer';
@@ -49,6 +49,8 @@ import { useKeptTerminal } from '../agent/keptTerminals';
 import { agentExit } from '../agent/agentExit';
 import { tookHeldGo } from '../agent/sessionEvents';
 import { showSession, useHostedAgent } from '../agent/useHostedAgent';
+import { StartingTerminal, TerminalStatus } from '../agent/TerminalStatus';
+import { terminalCanResume, terminalHasChat } from '../agent/terminalState';
 import type { TerminalKeyboard } from '../agent/terminalKeyboard';
 import { useRelaunch } from '../agent/useRelaunch';
 import { useSessionEvents } from '../agent/useSessionEvents';
@@ -76,6 +78,8 @@ export interface WorkItemSessionProps {
   agent: InboxAgent | undefined;
   /* Which content the window shows. An agent with no terminal shows its chat in both. */
   view: SessionView;
+  /* The Start in this window covers the gap before the first registry read. */
+  launching?: boolean;
   /* The declared stops the person approved, by step (answeredSkillStops). */
   approvedStops?: ReadonlyMap<string, string | null>;
   /* The page shows the window on a visible tab. */
@@ -129,7 +133,7 @@ function SessionInfoLine({ agent, hosted, branch, models, catalog, modelMeta }: 
   </p>;
 }
 
-function SessionWindow({ item, agent, view, active, focused = true, keyboard, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, launching, active, focused = true, keyboard, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -138,7 +142,12 @@ function SessionWindow({ item, agent, view, active, focused = true, keyboard, lo
   const hostedHarness = agent.harness === 'claude_code' || agent.harness === 'codex_tab' ? agent.harness : null;
   const shown: SessionView = hostedHarness ? view : 'chat';
   const terminalShows = active && shown === 'terminal';
-  const { hosted, registry, retry } = useHostedAgent(hostedHarness ? sessionId : null, terminalShows);
+  const { hosted, registry, retry, starting: pending, restarted } = useHostedAgent(
+    hostedHarness ? sessionId : null, terminalShows, null, hostedHarness ? agent.launch_seq : null,
+  );
+  /* A shell that only lists confirmed tabs cannot rule out the Start
+     this window is still waiting for. */
+  const starting = pending || (!!launching && !factoryLaunch.agentStatus);
   const hostedPresent = hosted !== null;
   useEffect(() => {
     if (active && hostedPresent) return showSession(sessionId);
@@ -153,7 +162,7 @@ function SessionWindow({ item, agent, view, active, focused = true, keyboard, lo
      foot offers Start or Resume on the launch the row names. */
   const { ends, trustStep, exitedAlone } = agentExit(hosted, agent, false);
   const live = (!ends || exitedAlone) && agent.group !== 'ended';
-  const stoppedTrustStep = !hosted && registry === 'loaded' ? stoppedStartAgain(agent) : null;
+  const stoppedTrustStep = !hosted && !starting && registry === 'loaded' ? stoppedStartAgain(agent) : null;
   const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
 
   /* A writer's terminal turns read-only while another agent holds its
@@ -179,6 +188,7 @@ function SessionWindow({ item, agent, view, active, focused = true, keyboard, lo
   /* The pickers' catalog, as the chats' props take it. */
   const catalog = useMemo(() => models && [...models], [models]);
   const openTerminal = () => (onViewChange ? onViewChange('terminal') : openFactoryAgentTerminal(sessionId));
+  const openChat = () => (onViewChange ? onViewChange('chat') : openFactoryAgentPage(sessionId));
   const chatShows = active && shown === 'chat';
   /* A deleted engine or Anton agent's records took its chat with them. */
   const serviceDeleted = (agent.harness === 'codex_engine' || agent.harness === 'anton') && agent.records_deleted;
@@ -224,15 +234,20 @@ function SessionWindow({ item, agent, view, active, focused = true, keyboard, lo
       terminal = <Alert role="alert" variant="danger" className="m-3"
         actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>;
     } else if (!hosted && registry === 'loading') {
-      terminal = <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>;
+      terminal = launching ? <StartingTerminal agent={title} />
+        : <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>;
+    } else if (!hosted && (starting || terminalHasChat(agent))) {
+      terminal = <TerminalStatus agent={title} starting={starting} restarted={restarted}
+        canResume={terminalCanResume(agent)} onOpenChat={openChat} />;
     } else if (!hosted && stoppedTrustStep === null) {
       terminal = <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>;
     }
   }
 
+  const opening = shown === 'terminal' && !hosted && (registry === 'loading' ? launching : registry === 'loaded' && starting);
   return <section className="factory-wi-session" aria-label={translateInbox('session.label', { agent: title })}>
-    <SessionInfoLine agent={agent} hosted={hosted} branch={item.branch} models={models} catalog={catalog} modelMeta={modelMeta} />
-    <div className="factory-wi-session__window" data-view={shown}>
+    {!opening && <SessionInfoLine agent={agent} hosted={hosted} branch={item.branch} models={models} catalog={catalog} modelMeta={modelMeta} />}
+    <div className="factory-wi-session__window" data-view={shown} data-starting={opening || undefined}>
       {hostedHarness && <div className="factory-wi-session__pane factory-wi-session__terminal" hidden={shown !== 'terminal'}>{terminal}</div>}
       <div className="factory-wi-session__pane factory-wi-session__chat" hidden={shown !== 'chat'}>{chat}</div>
     </div>

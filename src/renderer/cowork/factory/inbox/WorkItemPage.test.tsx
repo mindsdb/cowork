@@ -24,6 +24,7 @@ import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 import { ActivityList } from './WorkItemActivity';
 import { useWorkItemControlCalls } from './WorkItemControls';
+import { launchSavedStart } from '../start/savedStartLaunch';
 import { WorkItemSession } from './WorkItemSession';
 import { WorkItemStageRow } from './WorkItemStageRow';
 import { AgentMessages } from '../agent/AgentMessages';
@@ -89,6 +90,26 @@ async function openDetails() {
   await userEvent.click(toggle);
   return toggle.closest('[data-open]') as HTMLElement;
 }
+
+it('shows the first agent starting before its session reaches the work item', async () => {
+  await launchSavedStart(ID, 'start_work', async () => {
+    const view = render(<WorkItemPage entry={entry()} titleOf={() => undefined} models={undefined} />);
+    expect(screen.getByText('Starting Plan…')).toBeVisible();
+    view.unmount();
+  });
+});
+
+it('passes a local Start only to its own stage as soon as the row arrives', async () => {
+  await launchSavedStart(ID, 'start_work', async () => {
+    for (const flow of ['start_work', 'build'] as const) {
+      const data = snapshot({ work_items: [workItem(12, { id: ID, flow_step: flow, session_ids: ['s'] })],
+        sessions: [agent('s', ID, { flow_agent: flow })] });
+      const view = render(<WorkItemPage entry={buildEntries(data)[0]} titleOf={() => undefined} models={undefined} />);
+      expect(vi.mocked(WorkItemSession).mock.lastCall?.[0].launching).toBe(flow === 'start_work');
+      view.unmount();
+    }
+  });
+});
 
 it('shows the full ID as the first row of Details, with no Number row, and copies it on a click', async () => {
   vi.mocked(copyText).mockResolvedValue(true);

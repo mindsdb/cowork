@@ -42,7 +42,7 @@ const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks'
   'wi-signed-off', 'wi-review-sign-off'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
-export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
+export const SCENES = ['start', 'wi-starting', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
   'repo-ask', 'repo-bases', 'repo-prs', 'repo-parts', 'cut-off', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
@@ -1125,6 +1125,39 @@ const STEPS_AFTER_DESIGN: NonNullable<InboxAgent['stage_steps']> = [
   { id: 'support', label: 'Brief support', kind: 'work' }, { id: 'estimate', label: 'Estimate the work', kind: 'work' },
 ];
 
+/* The first agent of a fresh work item, between its launch and its first Terminal page. */
+function startingScene(): Scene {
+  const now = tue(11, 2);
+  const plan = agent(flakyPlan.session_id, flaky.id, { name: 'Plan', flow_agent: 'start_work', state: 'starting',
+    line_code: 'starting', launch_seq: 1, launched_at: now, state_since: now, last_signal_at: now, conversation_count: 0 });
+  const item = workItem(18, { title: flaky.title, work_kind: 'feature', priority: 2, sources: [FLAKY_SOURCE], notes_page_id: FLAKY_NOTE_ID,
+    flow_step: 'start_work', agent_step: null, session_ids: [plan.session_id], created_at: now, updated_at: now, changed_seq: 125 });
+  const body = `The login test fails about one run in six on CI. It usually passes on the next run. Find out why it fails and fix the cause.
+
+## How to reproduce
+
+1. Run \`pnpm test login --repeat 20\`.
+2. Check the login response headers on each failed run.
+
+## Acceptance criteria
+
+- The login test passes 50 times in a row without retries.
+- A regression test covers the cause of the failure.`;
+  const other = running.slice(0, 2);
+  return {
+    ...baseScene(),
+    snapshot: snapshot({ work_items: [item, ...other.map(row => row.item), exportItem, ...todos],
+      sessions: [plan, ...other.map(row => row.agent), exportDebug] }),
+    workItemId: item.id,
+    events: [{ ...launching(1, now, plan.session_id, 'Plan', 'start_work', 'claude-opus-5-5', 'high'), work_item_id: item.id }],
+    sends: [],
+    pages: [page(FLAKY_NOTE_ID, item.title, body, 'note', { work_item_id: item.id, work_item_title: item.title,
+      writer_name: null, writer_flow_agent: null, writer_session_id: null, updated_at: now })],
+    versions: [{ ...userVersion, page_id: FLAKY_NOTE_ID, created_at: now }],
+    versionBody: () => body,
+  };
+}
+
 function flakyScene(name: FlakySceneName): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
@@ -1355,6 +1388,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'repo-parts': return repositoryScene(name);
     case 'cut-off': return cutOffScene();
     case 'start': return startScene();
+    case 'wi-starting': return startingScene();
     case 'plan-handoff': return planHandoffScene();
     case 'rerun': return rerunScene();
     case 'close': return closeScene();

@@ -36,6 +36,12 @@
   background: var(--terminal-surface);
 }
 
+/* The terminal frame appears with the terminal it holds. */
+.factory-wi-session__window[data-starting] {
+  border-color: transparent;
+  background: transparent;
+}
+
 /* In Dark the Chat view's box, and its sticky step heads, sit between the
    page and the panels, apart from the Terminal's screen fill: Normal Dark
    takes the boards' `.chv` (#0B1220), and every other dark style mixes it

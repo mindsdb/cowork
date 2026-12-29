@@ -103,6 +103,8 @@ export const IPC = {
   FACTORY_WORKTREE_AUTHORITY: 'factory:worktree-authority',
   FACTORY_WORKTREE_REACQUIRE: 'factory:worktree-reacquire',
   FACTORY_AGENTS: 'factory:agents',
+  FACTORY_AGENT_STATUS: 'factory:agent-status',
+  FACTORY_AGENT_STATUS_CHANGED: 'factory:agent-status-changed',
   FACTORY_END_AGENT: 'factory:end-agent',
   FACTORY_STOP_NOW: 'factory:stop-now',
   FACTORY_STOP_ALL_NOW: 'factory:stop-all-now',

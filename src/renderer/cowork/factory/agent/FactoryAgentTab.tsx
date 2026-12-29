@@ -43,6 +43,8 @@ import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTe
 import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { resumeFailedLine } from './resumeFailedLine';
+import { TerminalStatus } from './TerminalStatus';
+import { terminalCanResume, terminalHasChat } from './terminalState';
 import { useTerminalKeyboard, type TerminalKeyboard } from './terminalKeyboard';
 import { useRelaunch } from './useRelaunch';
 import { agentExit } from './agentExit';
@@ -78,6 +80,8 @@ interface Props extends StartCatalog {
   /* The coordinator's page shows the agent's Terminal alone, under its own
      title row and pills: no title, state or section tabs here. */
   terminalAlone?: boolean;
+  /* That page owns its Chat pill too. */
+  onOpenChat?: () => void;
   /* That page's, whose own pill gives the Terminal the keyboard. */
   keyboard?: TerminalKeyboard;
 }
@@ -116,7 +120,7 @@ export function FactoryAgentTab(props: Props) {
 }
 
 function AgentVisit({ sessionId, section = 'chat', navigation, notification, receipt, inbox, active, focused = active, onBack, onOutcome, onOpenPage, onStarted, models, modelMeta,
-  terminalAlone = false, keyboard: pageKeyboard }: Props) {
+  terminalAlone = false, onOpenChat, keyboard: pageKeyboard }: Props) {
   const { t } = useTranslation('factory');
   const { t: translateAgents } = useTranslation('factoryAgents');
   const { load } = inbox;
@@ -136,7 +140,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
   const [requested, setRequested] = useState({ section, navigation });
-  const [selected, setSelected] = useState(section);
+  const [choice, setSelected] = useState<Section | null>(null);
+  const selected = choice ?? section;
   const ownKeyboard = useTerminalKeyboard();
   const keyboard = pageKeyboard ?? ownKeyboard;
   const [draftSlot, setDraftSlot] = useState<HTMLDivElement | null>(null);
@@ -145,14 +150,15 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const [openedAsk, setOpenedAsk] = useState<string | null>(null);
   if (requested.section !== section || requested.navigation !== navigation) {
     setRequested({ section, navigation });
-    setSelected(section);
+    setSelected(null);
     setOpenedAsk(null);
   }
   // A retained tab can outlive the launcher's terminal history.
   const terminalVisible = active && (terminalAlone || selected === 'terminal');
   /* Desktop main's registry tab of the agent, with the receipt standing for
      it until the first read answers (useHostedAgent). */
-  const { hosted, registry, retry: readRegistryAgain, readAgain } = useHostedAgent(sessionId, terminalVisible, fromReceipt);
+  const { hosted, registry, starting, restarted, retry: readRegistryAgain, readAgain } =
+    useHostedAgent(sessionId, terminalVisible, fromReceipt, row?.launch_seq, navigation);
   const running = Boolean(hosted?.running);
   const engine = accepted?.harness === 'codex_engine' ? accepted : row?.harness === 'codex_engine' ? {
     harness: row.harness, sessionId, workItemId: row.work_item_id, name: row.name, flowAgent: row.flow_agent,
@@ -196,7 +202,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   let outcome: Outcome | 'loading' = 'loading';
   if (ready) outcome = 'ready';
   else if (load.stale || load.failed || registry === 'failed') outcome = 'error';
-  else if (load.snapshot && registry === 'loaded') outcome = 'missing';
+  else if (load.snapshot && registry === 'loaded' && !starting) outcome = 'missing';
   const report = useRef(onOutcome);
   useLayoutEffect(() => { report.current = onOutcome; });
   useEffect(() => {
@@ -211,7 +217,17 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      its row stays in the stopped group, so the Terminal offers Start or
      Resume on the launch the row names, with the intent the row needs
      (stoppedStartAgain()). */
-  const stoppedTrustStep = !hosted && registry === 'loaded' && row ? stoppedStartAgain(row) : null;
+  const absent = !hosted && registry === 'loaded' && !starting;
+  const stoppedTrustStep = absent && row ? stoppedStartAgain(row) : null;
+  const missingOutput = absent && terminalHasChat(row);
+  /* Resolve a Terminal visit once both reads agree. A later exit or eviction
+     must leave the user's selection alone, as must a late read after a click. */
+  useLayoutEffect(() => {
+    if (choice !== null || section !== 'terminal' || registry !== 'loaded' || (!row && !hosted && !starting)) return;
+    if (terminalAlone && !active) return;
+    setSelected(missingOutput ? 'chat' : 'terminal');
+    if (terminalAlone && missingOutput) onOpenChat?.();
+  }, [choice, section, registry, row, hosted, starting, missingOutput, terminalAlone, active, onOpenChat]);
   const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
   const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
   const terminalKept = useKeptTerminal(terminalVisible && Boolean(hosted), Boolean(hosted));
@@ -297,6 +313,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const antonHandoffs = row?.harness === 'anton' ? pageCards.filter(ask => ask.handoff) : [];
   const stepAsk = openedAsk ? pageCards.find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
   const openTerminal = () => setSelected('terminal');
+  const openChat = () => terminalAlone ? onOpenChat?.() : setSelected('chat');
   /* The cards sit right above a hosted agent's Terminal while it shows, so
      they offer no Open Terminal there. Only a Claude Code card also says the
      Terminal below takes its answer (answerBelow in FactoryAskCard), since a
@@ -341,7 +358,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     }} className="flex min-h-0 flex-1 flex-col">
       {!terminalAlone && <TabList className="factory-agent-tab__sections" aria-label={title}>
         <Tab value="chat">{t('agent.chat')}</Tab>
-        {hasTerminal && <Tab value="terminal" onClick={() => keyboard.press()}>{t('agent.terminal')}</Tab>}
+        {hasTerminal && <Tab value="terminal" onClick={() => { openTerminal(); keyboard.press(); }}>{t('agent.terminal')}</Tab>}
         <Tab value="messages">{t('agent.messages')}{row && row.unread_mail > 0 && <span className="ml-1 tabular-nums">{row.unread_mail}</span>}</Tab>
         <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>}
@@ -394,7 +411,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           projectId={projectId ?? null} />}
         {!hosted && registry === 'loading' && <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
-        {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>}
+        {!hosted && registry === 'loaded' && (starting || missingOutput) && <TerminalStatus agent={title}
+          starting={starting} restarted={restarted} canResume={noteResume && terminalCanResume(row)} onOpenChat={openChat} />}
+        {absent && !missingOutput && stoppedTrustStep === null && <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger" className="mx-[22px] mt-3"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
         {/* An approved plan's input that came back unsent, what became of the
