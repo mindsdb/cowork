@@ -437,8 +437,6 @@ export function ProjectResourcesEditor({
                       <div className="code-project-resource__field">
                         <span>{t('projectResources.baseBranch')}</span>
                         <BaseBranchSelect
-                          // Another source has other branches, so its picker starts over.
-                          key={`${resource.source_url}|${resource.local_path}`}
                           resource={resource}
                           required={baseBranchPlaceholder !== undefined}
                           placeholder={baseBranchPlaceholder ?? t('projectResources.baseBranchPlaceholder')}

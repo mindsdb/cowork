@@ -54,7 +54,7 @@ describe('Combobox', () => {
     expect(screen.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('high');
   });
 
-  it('offers the typed text as the last row, whatever the filter matches, and picks it with the keyboard', async () => {
+  it('offers the typed text as the last row and picks it with the keyboard', async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
     function Typed() {
@@ -62,7 +62,7 @@ describe('Combobox', () => {
       return (
         <Harness
           value="low" items={FIVE} onValueChange={onValueChange} onQueryChange={setQuery}
-          typedItem={query ? { value: query, label: `Use ${query}` } : null}
+          typedItem={query ? { value: query, label: 'As typed' } : null}
         />
       );
     }
@@ -72,9 +72,9 @@ describe('Combobox', () => {
     await user.click(screen.getByRole('combobox', { name: 'Effort' }));
     expect(options()).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
     await user.keyboard('high');
-    expect(options()).toEqual(['high', 'xhigh', 'Use high']);
+    expect(options()).toEqual(['high', 'xhigh', 'As typed']);
     await user.keyboard('est');
-    expect(options()).toEqual(['Use highest']);
+    expect(options()).toEqual(['As typed']);
     await user.keyboard('{Enter}');
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('highest');
 

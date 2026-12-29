@@ -33,8 +33,9 @@
 //     (truncated label, or placeholder styling when nothing is selected).
 //   - `typedItem`: a last row for the typed text itself, such as
 //     "Use 'release'", for a picker that also takes a value it doesn't list.
-//     It shows whatever the filter matches. The caller builds it from
-//     `onQueryChange`, which reports the search text, and '' once it clears.
+//     The filter must match it, as the default one does by its value. The
+//     caller builds it from `onQueryChange`, which reports the search text,
+//     and '' once it clears.
 //   - `footer`: a plain React node (not a render function — a domain picker
 //     that needs live values, e.g. ModelSelect's effort row, closes over
 //     them itself before passing the node down) rendered inside the popup
@@ -228,7 +229,7 @@ export function Combobox({
       itemToStringLabel={(item) => item?.label ?? ''}
       // Default: match on the display label OR the raw id, across every
       // group at once. Domain pickers override via `filter`.
-      filter={(item, query) => item === typedItem || (filter
+      filter={(item, query) => (filter
         ? filter(item, query, contains)
         : contains(item?.label ?? '', query) || contains(item?.value ?? '', query))}
       autoHighlight
