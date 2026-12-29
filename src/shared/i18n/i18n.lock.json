@@ -118319,6 +118319,40 @@
       "text": "685fdfcb3f0d"
     }
   },
+  "docs:notice.copyLost": {
+    "de": {
+      "from": "20dfcb385082",
+      "text": "0d92dba61f3a"
+    },
+    "es": {
+      "from": "20dfcb385082",
+      "text": "7a470fa8980a"
+    },
+    "fr": {
+      "from": "20dfcb385082",
+      "text": "60ab83e8ad96"
+    },
+    "it": {
+      "from": "20dfcb385082",
+      "text": "577dd5ba55d1"
+    },
+    "ja": {
+      "from": "20dfcb385082",
+      "text": "e5dee56242f5"
+    },
+    "ko": {
+      "from": "20dfcb385082",
+      "text": "16327af85c94"
+    },
+    "pt-BR": {
+      "from": "20dfcb385082",
+      "text": "381965dec0b3"
+    },
+    "zh-CN": {
+      "from": "20dfcb385082",
+      "text": "81229ae7a294"
+    }
+  },
   "docs:notice.deletedBlocks": {
     "de": {
       "from": "c6a7d3cfd6bc",
@@ -118455,6 +118489,40 @@
       "text": "667e7f3bad05"
     }
   },
+  "docs:notice.editConflict": {
+    "de": {
+      "from": "82e216f3c710",
+      "text": "0334a3cfd4df"
+    },
+    "es": {
+      "from": "82e216f3c710",
+      "text": "4ab40017f092"
+    },
+    "fr": {
+      "from": "82e216f3c710",
+      "text": "2c5eb2217bfb"
+    },
+    "it": {
+      "from": "82e216f3c710",
+      "text": "6d658e41b4ae"
+    },
+    "ja": {
+      "from": "82e216f3c710",
+      "text": "b5cb450871ad"
+    },
+    "ko": {
+      "from": "82e216f3c710",
+      "text": "c5458db4840a"
+    },
+    "pt-BR": {
+      "from": "82e216f3c710",
+      "text": "77c25e387508"
+    },
+    "zh-CN": {
+      "from": "82e216f3c710",
+      "text": "352ba6df080b"
+    }
+  },
   "docs:notice.editFailed": {
     "de": {
       "from": "8c98cc5ead7e",
@@ -118487,6 +118555,40 @@
     "zh-CN": {
       "from": "8c98cc5ead7e",
       "text": "a7ad55b0429c"
+    }
+  },
+  "docs:notice.editNoAccess": {
+    "de": {
+      "from": "860576075c06",
+      "text": "cd49641d9626"
+    },
+    "es": {
+      "from": "860576075c06",
+      "text": "2d2c4dfcd4a7"
+    },
+    "fr": {
+      "from": "860576075c06",
+      "text": "5bc5f10caedb"
+    },
+    "it": {
+      "from": "860576075c06",
+      "text": "f41f165de6dd"
+    },
+    "ja": {
+      "from": "860576075c06",
+      "text": "f2abdb1b0623"
+    },
+    "ko": {
+      "from": "860576075c06",
+      "text": "771f3f8b25bf"
+    },
+    "pt-BR": {
+      "from": "860576075c06",
+      "text": "252edaba9db3"
+    },
+    "zh-CN": {
+      "from": "860576075c06",
+      "text": "aa5192c873e4"
     }
   },
   "docs:notice.editTooBig": {
