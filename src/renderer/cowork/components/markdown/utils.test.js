@@ -7,6 +7,7 @@ import {
   chartBlockToPngBlob,
   dropFunctionStrings,
   estimateMermaidNodes,
+  hexColor,
   looksLikeFunctionSource,
   mermaidThemeVariables,
   parseChartConfig,
@@ -262,6 +263,14 @@ describe('theme', () => {
     ['', ''],
   ])('writes the computed colour %j as %j', (computed, plain) => {
     expect(plainColor(computed)).toBe(plain);
+  });
+
+  it.each([
+    ['rgb(42, 120, 214)', '#2a78d6'],
+    ['rgba(0, 9, 255, 0.5)', '#0009ff'],
+    ['#2A78D6', '#2A78D6'],
+  ])('writes %j as hex, %j', (color, hex) => {
+    expect(hexColor(color)).toBe(hex);
   });
 
   it('takes dark or light from the closest element with a scheme, else from the app', () => {
