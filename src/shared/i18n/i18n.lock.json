@@ -156809,36 +156809,36 @@
   },
   "factory:launch.refusals.goAutoSkipsAsksAnton": {
     "de": {
-      "from": "24b9e1929c00",
-      "text": "0e2373202325"
+      "from": "29f42fbdc84a",
+      "text": "3c465907125f"
     },
     "es": {
-      "from": "24b9e1929c00",
-      "text": "b39149223558"
+      "from": "29f42fbdc84a",
+      "text": "e29b144b362a"
     },
     "fr": {
-      "from": "24b9e1929c00",
-      "text": "ce4c0ce19aa7"
+      "from": "29f42fbdc84a",
+      "text": "0b55c335cf2a"
     },
     "it": {
-      "from": "24b9e1929c00",
-      "text": "3bf39d15ae70"
+      "from": "29f42fbdc84a",
+      "text": "19975fccfe90"
     },
     "ja": {
-      "from": "24b9e1929c00",
-      "text": "97584afbc33a"
+      "from": "29f42fbdc84a",
+      "text": "c387efd1149c"
     },
     "ko": {
-      "from": "24b9e1929c00",
-      "text": "5deb3939d2ea"
+      "from": "29f42fbdc84a",
+      "text": "1ebfd1b227ac"
     },
     "pt-BR": {
-      "from": "24b9e1929c00",
-      "text": "f5541e620af7"
+      "from": "29f42fbdc84a",
+      "text": "beddc646fefc"
     },
     "zh-CN": {
-      "from": "24b9e1929c00",
-      "text": "3fcdca73561e"
+      "from": "29f42fbdc84a",
+      "text": "53992d4baf63"
     }
   },
   "factory:launch.refusals.go_auto_own_login": {
@@ -160277,104 +160277,70 @@
   },
   "factory:permission.antonApprovalOff": {
     "de": {
-      "from": "19aafcb219b0",
-      "text": "ec83632a4519"
+      "from": "73a645866a1c",
+      "text": "bf78bc4e1880"
     },
     "es": {
-      "from": "19aafcb219b0",
-      "text": "57d7f4585c87"
+      "from": "73a645866a1c",
+      "text": "28a291ee0628"
     },
     "fr": {
-      "from": "19aafcb219b0",
-      "text": "8328b78ab9e7"
+      "from": "73a645866a1c",
+      "text": "7d3ecb7d83aa"
     },
     "it": {
-      "from": "19aafcb219b0",
-      "text": "a305fe05d528"
+      "from": "73a645866a1c",
+      "text": "f45bfd5b978c"
     },
     "ja": {
-      "from": "19aafcb219b0",
-      "text": "6c5bca20be93"
+      "from": "73a645866a1c",
+      "text": "adba61f6a773"
     },
     "ko": {
-      "from": "19aafcb219b0",
-      "text": "f297f5b5338d"
+      "from": "73a645866a1c",
+      "text": "d78e03f2d97d"
     },
     "pt-BR": {
-      "from": "19aafcb219b0",
-      "text": "7d16a5748ed9"
+      "from": "73a645866a1c",
+      "text": "8dfa3f7f614d"
     },
     "zh-CN": {
-      "from": "19aafcb219b0",
-      "text": "a50f91dcf1d9"
-    }
-  },
-  "factory:permission.antonApprovalUnchecked": {
-    "de": {
-      "from": "03a4241b6980",
-      "text": "21886ea55e29"
-    },
-    "es": {
-      "from": "03a4241b6980",
-      "text": "67942b5ee35b"
-    },
-    "fr": {
-      "from": "03a4241b6980",
-      "text": "85313409e3da"
-    },
-    "it": {
-      "from": "03a4241b6980",
-      "text": "e0c073e501eb"
-    },
-    "ja": {
-      "from": "03a4241b6980",
-      "text": "39423e977d2a"
-    },
-    "ko": {
-      "from": "03a4241b6980",
-      "text": "b37eda8cd91e"
-    },
-    "pt-BR": {
-      "from": "03a4241b6980",
-      "text": "f4917f8792bb"
-    },
-    "zh-CN": {
-      "from": "03a4241b6980",
-      "text": "26b403c641ce"
+      "from": "73a645866a1c",
+      "text": "1192eaedf0c0"
     }
   },
   "factory:permission.antonApprovalUnread": {
     "de": {
-      "from": "1ba06ee9bac2",
-      "text": "4d3ab19df229"
+      "from": "33349068e254",
+      "text": "aec998ce9e3e"
     },
     "es": {
-      "from": "1ba06ee9bac2",
-      "text": "9ed605535a13"
+      "from": "33349068e254",
+      "text": "99196e0dd9b5"
     },
     "fr": {
-      "from": "1ba06ee9bac2",
-      "text": "514516b80127"
+      "from": "33349068e254",
+      "text": "7dfa524152cd"
     },
     "it": {
-      "from": "1ba06ee9bac2",
-      "text": "0617a7ea0569"
+      "from": "33349068e254",
+      "text": "162a6974d075"
     },
     "ja": {
-      "from": "1ba06ee9bac2",
-      "text": "bb8979d38ceb"
+      "from": "33349068e254",
+      "text": "c24f322d8397"
     },
     "ko": {
-      "from": "1ba06ee9bac2",
-      "text": "93ac5af61dc0"
+      "from": "33349068e254",
+      "text": "8abab70a7d96"
     },
     "pt-BR": {
-      "from": "1ba06ee9bac2",
-      "text": "5474c39151ad"
+      "from": "33349068e254",
+      "text": "9d88bc0044a3"
     },
     "zh-CN": {
-      "from": "1ba06ee9bac2",
-      "text": "9b839c766759"
+      "from": "33349068e254",
+      "text": "ee0fef4589c6"
     }
   },
   "factory:permission.askInInboxClaude": {

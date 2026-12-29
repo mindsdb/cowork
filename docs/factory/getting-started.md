@@ -248,7 +248,7 @@ A harness is the agent program that runs the work, and who pays for it:
 - **Claude · MindsHub** runs Claude Code on your MindsHub credits.
 - **Codex · MindsHub** runs Codex on MindsHub's models and your MindsHub credits, with nothing to install. PR review, Tests and Dependency update ship on it.
 - **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
-- **Anton** runs MindsHub's own agent. General ships on it.
+- **Anton** runs MindsHub's own agent. General ships on it. It asks before each message it sends and each change it makes outside Cowork, and not before a change to your project's files. A `git push` doesn't ask.
 
 **Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always needs you.
 

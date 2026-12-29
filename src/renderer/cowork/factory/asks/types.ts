@@ -377,10 +377,10 @@ export interface FactoryAsk {
   /** Whether the project's hosted Claude settings skip Inbox asks. An unreadable
    * setting is absent or null, so Auto needs an explicit false to proceed. */
   claude_mindshub_skips_asks?: boolean | null;
-  /** A next-agent ask's Anton write approval: how Anton holds an Anton
-   * agent's writes for a card the person approves, whatever harness the
-   * proposal names. Absent or null on a next-agent ask means the setting
-   * can't be read; absent on every other ask. */
+  /** How an Anton agent's writes outside Cowork wait on a card the person
+   * approves, on a next-agent ask, whatever harness the proposal names. Absent
+   * or null there means the server's Anton can't hold them; absent on every
+   * other ask. */
   anton_write_approval?: AntonWriteApproval | null;
   /** A next-agent ask's folder: where its agent would work first on Claude
    * Code, whose Claude settings apply to it, whatever harness the proposal
@@ -659,12 +659,12 @@ export function parseAskPermission(value: unknown): AskPermission | null {
   return { engine_mode: oneOf(ENGINE_PERMISSION_MODES, row.engine_mode), skips_asks: row.skips_asks };
 }
 
-/** How Anton's write approval holds an Anton agent's writes for a card the
- * person approves: `on` is ANTON_WRITE_APPROVAL, and `unchecked` is
- * ANTON_WRITE_APPROVAL_UNCHECKED, which says which writes whose code the
- * check can't read wait on a card, or null for an Anton without that
- * setting. Mirrored in cowork-server's cowork/factory/permission_contracts.py
- * as AntonWriteApproval. */
+/** How an Anton agent's writes outside Cowork wait on a card the person
+ * approves, whatever the server's own ANTON_WRITE_APPROVAL says: `on` is false
+ * where questions are off on the server, which refuses each such write, and
+ * `unchecked` says which steps whose code the check can't read wait too.
+ * Mirrored in cowork-server's cowork/factory/permission_contracts.py as
+ * AntonWriteApproval. */
 export const ANTON_UNCHECKED_MODES = ['all', 'own', 'off'] as const;
 export type AntonUncheckedMode = typeof ANTON_UNCHECKED_MODES[number];
 export interface AntonWriteApproval {
@@ -673,8 +673,8 @@ export interface AntonWriteApproval {
 }
 
 /** A next-agent ask's Anton write approval, or null where the ask carries
- * none or one this build can't read, which the card reads as a setting that
- * can't be read. */
+ * none or one this build can't read, which the card reads as an Anton that
+ * may not ask. */
 export function parseAntonWriteApproval(value: unknown): AntonWriteApproval | null {
   const row = fields(value);
   if (!row || typeof row.on !== 'boolean') return null;
@@ -685,18 +685,12 @@ export function parseAntonWriteApproval(value: unknown): AntonWriteApproval | nu
 
 /** Why Auto won't start an Anton agent, as the sidecar decides it
  * (`AntonWriteApproval.holds_every_write` in cowork-server):
- * `off`, the write approval is off; `unchecked`, some writes whose code the
- * check can't read run with no card (`own`, `off`, or an Anton without the
- * setting); `unread`, the setting can't be read. Null while the approval
- * holds every write. */
-export type AntonApprovalGap = 'off' | 'unchecked' | 'unread';
+ * `off`, questions are off on the server; `unread`, nothing says each write
+ * outside Cowork waits on a card. Null while each one does. */
+export type AntonApprovalGap = 'off' | 'unread';
 export function antonApprovalGap(approval: AntonWriteApproval | null): AntonApprovalGap | null {
-  if (approval === null) return 'unread';
-  if (!approval.on) return 'off';
-  /* An Anton that names no unchecked setting can't say which writes it
-     leaves unchecked, so the card reads it as unread rather than claim it. */
-  if (approval.unchecked === null) return 'unread';
-  return approval.unchecked === 'all' ? null : 'unchecked';
+  if (approval && !approval.on) return 'off';
+  return approval?.unchecked === 'all' ? null : 'unread';
 }
 
 /** A repository a work item's opening selected, and the base branch the go

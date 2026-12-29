@@ -213,7 +213,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
 	  tests/factory/test_anton_launch.py tests/factory/test_anton_turn_workspace.py \
 	  tests/factory/test_anton_chat_visibility.py tests/factory/test_anton_connector_writes.py \
-	  tests/factory/test_anton_factory_connections.py tests/factory/test_anton_factory_prompt.py \
+	  tests/factory/test_anton_factory_connections.py tests/factory/test_anton_factory_prompt.py tests/factory/test_anton_outside_writes.py tests/factory/test_anton_publish_asks.py \
 	  tests/factory/test_anton_folder_ignore.py tests/factory/test_launch_frame_contract.py \
 	  tests/test_ask_user_flag.py tests/factory/test_worktree_file_route.py tests/test_agent_prompt_tools.py \
 	  tests/factory/test_anton_bridge.py tests/factory/test_anton_tools_both_ways.py tests/test_anton_factory_turns.py \

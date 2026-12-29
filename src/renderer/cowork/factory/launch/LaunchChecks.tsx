@@ -259,8 +259,8 @@ export function libraryFolderOverlapText(overlap: LibraryFolderOverlap, t: Trans
 }
 
 /* Auto's two refusals of a go, which name Claude by default and Anton for
-   an Anton go: an Anton writer whose write approval doesn't card every
-   write, and Anton on the person's own provider key (auto_needs_click and
+   an Anton go: an Anton that may not ask before a write outside Cowork,
+   and Anton on the person's own provider key (auto_needs_click and
    auto_may_start in cowork-server's cowork/factory/go_records.py). */
 const ANTON_AUTO_REFUSALS: Partial<Record<GoRefusal, string>> = {
   go_auto_skips_asks: 'launch.refusals.goAutoSkipsAsksAnton',

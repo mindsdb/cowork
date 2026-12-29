@@ -265,21 +265,20 @@ export function CheckRow({ level, icon, children, action }: { level?: 'warning';
   </li>;
 }
 
-/* The words for each gap in Anton's write approval (antonApprovalGap). */
+/* The words for each reason Auto won't start an Anton agent (antonApprovalGap). */
 const ANTON_APPROVAL_LINES = {
   off: 'permission.antonApprovalOff',
-  unchecked: 'permission.antonApprovalUnchecked',
   unread: 'permission.antonApprovalUnread',
 } as const satisfies Record<AntonApprovalGap, string>;
 
 /* Why Auto won't start an Anton agent: one warning row of the "Before
-   <agent> starts" list. Anton's write approval is the server's own setting,
-   so the row offers no pick. */
+   <agent> starts" list. Whether Anton can ask is up to the server, so the
+   row offers no pick. */
 export function AntonWriteApprovalLine({ gap }: { gap: AntonApprovalGap }) {
   const { t } = useTranslation('factory');
   return <ul className="factory-launch-checks" data-factory-permission="">
     <CheckRow level="warning" icon="warning">
-      {withCode(t, ANTON_APPROVAL_LINES[gap], {}, { approval: 'ANTON_WRITE_APPROVAL', unchecked: 'ANTON_WRITE_APPROVAL_UNCHECKED', all: 'all' })}
+      {withCode(t, ANTON_APPROVAL_LINES[gap], {}, { setting: 'COWORK_ASK_USER_ENABLED' })}
     </CheckRow>
   </ul>;
 }
