@@ -243,8 +243,8 @@ describe('buildSessionSettings', () => {
       .toEqual([COWORK_ALLOW_RULE, 'Read(//Users/me/alpha/images/**)']);
   });
 
-  /* An agent that starts in auto mode gets the read gate after the tool
-     gate, and Claude Code runs both for a Linear or GitHub tool. */
+  /* An agent gets the read gate after the tool gate where it applies, and
+     Claude Code runs both for a Linear or GitHub tool. */
   it('adds the read gate as a second PreToolUse entry, before the send gate, and changes no other hook', () => {
     const gate = readGate(['linear']);
     const without = buildSessionSettings(input());

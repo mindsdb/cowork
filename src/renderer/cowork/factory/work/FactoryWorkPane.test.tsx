@@ -216,8 +216,9 @@ describe('Settings › Factory › Work › How work runs', () => {
       + 'Build, Debug and Review and signs off their work, and answers a question with the option its agent suggests. It needs you for '
       + 'Plan’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto starts and answers only on '
       + 'MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks. On any sign-in, each '
-      + 'Claude Code agent of an Auto work item starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push '
-      + 'still need you.')).toBeInTheDocument();
+      + 'Claude Code agent of an Auto work item starts in Claude Code’s auto mode, which decides the asks it can. With Auto here, every new '
+      + 'work item and coordinator starts in Auto, whatever its kind of work says, and picking Manual for one work item counts for that one '
+      + 'only. Writes to Linear and GitHub, and pushes, still need you.')).toBeInTheDocument();
   });
 
   it('keeps the cards in order, each on Cowork’s own settings card and row', async () => {

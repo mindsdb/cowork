@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CLAUDE_AI_CONNECTOR_RULES, readGate, serverWriteRules } from './ask-rules';
+import { CLAUDE_AI_CONNECTOR_RULES, ghAskRules, readGate, serverWriteRules } from './ask-rules';
 import {
   OTHER_TOOLS_MATCHER, PLAN_STOP_HOOK_TIMEOUT_SECONDS, PLAN_STOP_MATCHER, SEND_GATE_HOOK_TIMEOUT_SECONDS, SEND_GATE_MATCHER, sendGateCommand,
   type SessionSettings,
@@ -62,9 +62,10 @@ function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFo
       timeout: SEND_GATE_HOOK_TIMEOUT_SECONDS, onFailure: 'block' as const }] };
     const mail = { type: 'command' as const, command: '<root>/account/bin/cowork-mail',
       args: ['wait', '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'], asyncRewake: true as const, timeout: 86_400 };
-    const ask = settings.permissions.ask.flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
+    /* The gh rules, the list's last, follow today's gh lists. */
+    const ask = settings.permissions.ask.filter(rule => !rule.startsWith('Bash(gh ')).flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
       ? [rule, 'mcp__cowork__linear_issue_update'] : [rule]).flatMap(rule => rule === CLAUDE_AI_CONNECTOR_RULES[0]
-      ? serverWriteRules([]) : CLAUDE_AI_CONNECTOR_RULES.includes(rule) ? [] : [rule]);
+      ? serverWriteRules([]) : CLAUDE_AI_CONNECTOR_RULES.includes(rule) ? [] : [rule]).concat(ghAskRules());
     const { hooks, permissions, ...rest }: Omit<SessionSettings, 'isolatePeerMachines'> = settings;
     return { ...write, settings: { hooks: { ...hooks,
       PreToolUse: [...hooks.PreToolUse!, readGate([]), sendGate],

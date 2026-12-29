@@ -45,8 +45,8 @@
  *   what the writer's turn showed comes from the tab's screen
  *   (redirects.ts), and the hook would hold each batch of a reply's lines
  *   for a shim run.
- * - The read gate, for an agent that starts in auto mode: a second
- *   PreToolUse entry that asks before every Linear or GitHub tool but the
+ * - The read gate, for an agent that starts in any mode but
+ *   bypassPermissions, where it can hold: a second PreToolUse entry that asks before every Linear or GitHub tool but the
  *   known reads (readGate() in ask-rules.ts). Claude Code runs both entries
  *   for those tools and takes the ask. With it, `disableAllHooks: false`,
  *   so no user, project or local setting turns the gate off.
@@ -397,8 +397,8 @@ export interface SessionSettingsInput {
   readonly sendGateHolds: boolean;
   /* The Claude Code config folders the send gate looks for sessions in. */
   readonly configFolders: ClaudeConfigFolders;
-  /* claudeAsks() in ask-rules.ts: the ask rules, and the read gate when the
-     agent starts in auto mode. */
+  /* claudeAsks() in ask-rules.ts: the ask rules, and the read gate where it
+     applies. */
   readonly asks: ClaudeAsks;
   readonly telemetry: SessionTelemetry;
   /* True when ultracodeCarrier() in launch-args.ts says 'settings'. */
