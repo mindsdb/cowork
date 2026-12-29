@@ -156,6 +156,10 @@ for (const selected of ['Plan decides', 'Security', 'Dependency update']) {
         const security = kinds(page).getByRole('button', { name: 'Security' });
         await expect(security).toBeInViewport({ ratio: 1 });
         await security.click();
+        /* Hover must not mute the selected chip's outline after a click. */
+        const hovered = await security.evaluate(button => getComputedStyle(button).borderColor);
+        await page.mouse.move(0, 0);
+        await expect(security).toHaveCSS('border-color', hovered);
       } else if (selected === 'Dependency update') {
         await kinds(page).getByRole('combobox', { name: 'More' }).click();
         await page.getByRole('option', { name: /^Dependency update/ }).click();

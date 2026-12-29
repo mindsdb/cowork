@@ -35,7 +35,7 @@
   background: var(--ghost-hover);
 }
 
-.factory-start__kind-choice:is([aria-pressed="true"], [aria-current="true"]) {
+.factory-start__kinds .factory-start__kind-choice:is([aria-pressed="true"], [aria-current="true"]) {
   color: var(--factory-link-ink);
   border-color: var(--state-running);
   background: color-mix(in srgb, var(--state-running) 12%, transparent);
