@@ -37,6 +37,8 @@ import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
+import { UserTextCard } from '../components/UserTextCard';
+import { USER_TEXT_TOOL } from '../lib/userText';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
@@ -798,6 +800,9 @@ function PlanCard({ markdown, id, conversationId, finished }) {
 const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId, toolName = '', finished = false }) {
   if (toolName === PLAN_TOOL) {
     return <PlanCard markdown={markdown} id={id} conversationId={conversationId} finished={finished} />;
+  }
+  if (toolName === USER_TEXT_TOOL) {
+    return <UserTextCard message={markdown} id={id} conversationId={conversationId} />;
   }
   return (
     <MarkdownContent
@@ -2772,7 +2777,7 @@ export default function ChatView({
   // project's browsers, and how to go to another task's browser.
   projectTasks = null,
   onOpenTaskBrowser = null,
-  // On a phone: the voice call's card, shown at the top of the chat.
+  // On a phone: the voice call's card, pinned under the top bar as on Home (hidden while the browser is expanded).
   phoneCallCard = null,
   // On a phone: the voice call itself (useVoiceCall's), for the speaking orb
   // shown in place of the card while the browser is expanded.

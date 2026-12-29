@@ -16,23 +16,6 @@ export function levelOf(analyser) {
 }
 
 const PHASES = new Set(['idle', 'starting', 'live', 'ending', 'ended']);
-// How long an ended task's status ("Done", "Couldn't finish") stays up.
-export const TASK_SHOWN_MS = 6_000;
-const ENDED = new Set(['blocked', 'done', 'failed', 'stopped']);
-
-/** A computer task's state (taskState.js) as the widget's `task`; null with none, or one that ended a while ago. */
-export function taskSnapshot(state, now = Date.now()) {
-  if (!state) return null;
-  if (ENDED.has(state.status) && now - (state.updated_at || 0) > TASK_SHOWN_MS) return null;
-  const doing = state.status === 'running' ? state.doing : null;
-  return {
-    status: state.status,
-    action: doing?.action || '',
-    target: String(doing?.target || '').slice(0, 80),
-    note: String(state.note || '').slice(0, 200),
-  };
-}
-
 /** The widget's legend while look_at_screen runs: the app it was asked to look at, when one was named. */
 export const LOOKING_TASK = { status: 'running', action: 'look', target: '', note: '' };
 export const lookingTask = (app) => (typeof app === 'string' && app ? { ...LOOKING_TASK, target: app.slice(0, 80) } : LOOKING_TASK);

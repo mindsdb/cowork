@@ -1,320 +1,30 @@
 /*
- * The voice step loop (ENG-5836, contract step-loop.1), behind COWORK_VOICE_LOOP (off unless set). A request is a
- * goal, run as a loop: each turn sends the goal, the screen as it is now and every step so far with its result to the
- * server (POST /voice/next), which answers one exact next step; that step runs here through main's verified
- * primitives (run_actions), is checked against the screen read after it, and goes back with the next turn, until the
- * server says done, asks, or fails, or the budget runs out. No rules picker and no strategy on this side: what the
- * person says during a run joins the goal as a correction, and the run goes on.
+ * The voice step loop (ENG-5836, computer-api.1 over computer-map.1), the call's computer control on the desktop
+ * with Computer control on (no switch turns it off). A request is a goal, run as a loop:
+ * each turn sends the goal, the world map as it is now and every call so far with its result to the server (POST
+ * /voice/next, the simple decider), which answers one tool call; that call runs here through main's api_call, is
+ * checked against the map read after it, and goes back with the next turn, until the server says done, asks, or
+ * fails, or the budget runs out. What the person says during a run joins the goal as a correction, and the run goes on.
  *
- * Nothing is claimed beyond a step's result: a line says what the read after it shows.
+ * Nothing is claimed beyond a call's result: a line says what the read after it shows.
  */
 
-import { CHAT_APPS } from './placeNames';
-import { isMessageBox, isTerminal, postsMessage, riskCategory } from '../../../../shared/voice-risky-actions';
+import { isMessageBox, isTerminal, postsMessage } from '../../../../shared/voice-risky-actions';
 
 /** The budget of one run: steps and time. */
 const LOOP_MOST_STEPS = 15;
 const LOOP_MOST_MS = 90_000;
-/** What one state may hold (the contract's limit is 300; fewer keeps each turn quick). */
-const STATE_MOST_ELEMENTS = 250;
 const TEXT_MOST = 80;
 const HISTORY_MOST = 30;
-/** Containers a scroll moves: the same kinds main sizes a scroll by. */
-const SCROLL_PANES = /^(?:scrollarea|list|table|outline|grid|webarea|textarea|collection|browser)$/i;
-const MIN_PANE_H = 80;
-const TEXT_ROLE = /text|combo|search|area/i;
-/** Rows of a list, table, outline or sidebar. */
-const ROW_ROLE = /^(?:ax)?(?:row|cell|outlinerow|treeitem|listitem)$/i;
+// The server's decider for the loop (computer-api.1's `decider`): the simple one, the only one the app runs.
+const DECIDER = 'simple';
+/* A server with no POST /voice/next (404: every one before the step loop shipped on by default): said plainly, never
+   silence and never a guess at the screen. */
+export const SERVER_UPDATE_LINE = 'Computer control in calls needs a Cowork server update, so I can\'t do that on the screen yet.';
 
 /** A spoken line as compared for repeats: lowercase words only. */
 const spoken = (v) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const clip = (v, n = TEXT_MOST) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
-const lower = (v) => String(v ?? '').trim().toLowerCase();
-
-/** A short, stable hash (FNV-1a, 32 bits) as hex. */
-export function shortHash(text, len = 6) {
-  let h = 0x811c9dc5;
-  const s = String(text ?? '');
-  for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16).padStart(8, '0').slice(0, len);
-}
-
-/** An element's frame from main's read (centre x, y and size): [left, top, width, height] in global points. */
-const frameOf = (e) => (Number.isFinite(e.x) && Number.isFinite(e.y) ? [Math.round(e.x - (e.w || 0) / 2), Math.round(e.y - (e.h || 0) / 2), Math.round(e.w || 0), Math.round(e.h || 0)] : null);
-const inside = (e, f) => Number.isFinite(e.x) && Number.isFinite(e.y) && e.x >= f[0] && e.x <= f[0] + f[2] && e.y >= f[1] && e.y <= f[1] + f[3];
-
-/**
- * The state one turn sends (step-loop.1 `state`), from main's plan_given read, and how each id maps to the read's
- * element (`ids`: id -> {n, table_id}). Ids are stable: a hash of role, label and where it sits (main's path), with
- * a #2 suffix for the same again, so a step's target from one turn still names the element in the next.
- */
-export function loopState(read) {
-  const stage = read?.given?.stage || {};
-  const all = Array.isArray(stage.elements) ? stage.elements : [];
-  const seen = new Map();
-  const dialogIds = new Map();
-  const dialogs = [];
-  const dialogOf = (text) => {
-    if (!text) return undefined;
-    if (!dialogIds.has(text)) { const id = `d${dialogIds.size + 1}`; dialogIds.set(text, id); dialogs.push({ id, title: clip(text), role: 'dialog' }); }
-    return dialogIds.get(text);
-  };
-  const rows = all.map((e) => {
-    const base = `e${shortHash(`${lower(e.role)}|${lower(e.label)}|${lower(e.path)}`)}`;
-    const k = (seen.get(base) || 0) + 1;
-    seen.set(base, k);
-    return { e, id: k > 1 ? `${base}#${k}` : base, frame: frameOf(e), dialog: dialogOf(e.dialog) };
-  });
-  // Scroll areas: their visible range, from the labelled elements inside them (first and last by position).
-  const window = rows.length ? rows.reduce((f, r) => (r.frame ? [Math.min(f[0], r.frame[0]), Math.min(f[1], r.frame[1]), Math.max(f[2], r.frame[0] + r.frame[2]), Math.max(f[3], r.frame[1] + r.frame[3])] : f), [Infinity, Infinity, -Infinity, -Infinity]) : null;
-  const panes = rows.filter((r) => SCROLL_PANES.test(r.e.role || '') && r.frame && r.frame[3] >= MIN_PANE_H && r.frame[2] > 0);
-  const scrollOf = new Map();
-  for (const p of panes) {
-    const f = p.frame;
-    // Its children: labelled elements in its columns (above and below it too: a list's rows out of view).
-    const column = rows.filter((r) => r !== p && r.e.label && !SCROLL_PANES.test(r.e.role || '') && Number.isFinite(r.e.x) && r.e.x >= f[0] && r.e.x <= f[0] + f[2]).sort((a, b) => a.e.y - b.e.y);
-    const shown = column.map((r, i) => (inside(r.e, f) ? i : -1)).filter((i) => i >= 0);
-    if (!column.length) continue;
-    scrollOf.set(p.id, { visible: shown.length ? [shown[0], shown[shown.length - 1]] : [0, -1], total: column.length, axis: 'vertical', first: shown.length ? clip(column[shown[0]].e.label) : '', last: shown.length ? clip(column[shown[shown.length - 1]].e.label) : '' });
-  }
-  // The sidebar: the leftmost tall pane in the window's left third; main: the largest.
-  const left = window && Number.isFinite(window[0]) ? window[0] + (window[2] - window[0]) / 3 : null;
-  const named = new Map();
-  const sidebar = left === null ? null : panes.filter((p) => scrollOf.has(p.id) && p.frame[0] + p.frame[2] <= left + 40 && p.frame[3] >= 200).sort((a, b) => a.frame[0] - b.frame[0])[0];
-  const main = panes.filter((p) => scrollOf.has(p.id) && p !== sidebar).sort((a, b) => b.frame[2] * b.frame[3] - a.frame[2] * a.frame[3])[0];
-  if (sidebar) named.set(sidebar.id, 'sidebar');
-  if (main) named.set(main.id, 'main');
-  // Bounded: dialogs, the focused one and scroll areas first, then enabled controls, then the rest, in read order.
-  const rank = (r) => (r.dialog ? 0 : r.e.focused ? 1 : scrollOf.has(r.id) ? 2 : r.e.enabled !== false && r.e.label ? 3 : 4);
-  const kept = new Set(rows.map((r, i) => [rank(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, STATE_MOST_ELEMENTS).map((x) => x[2]));
-  const ids = new Map();
-  const elements = [];
-  for (const r of rows) {
-    if (!kept.has(r)) continue;
-    ids.set(r.id, { n: r.e.n, table_id: stage.table_id || null, frame: r.frame, role: r.e.role || '', label: r.e.label || '', value: r.e.value ?? '' });
-    const scroll = scrollOf.get(r.id);
-    elements.push({
-      id: r.id, role: r.e.role || '', label: clip(r.e.label), value: clip(r.e.value ?? ''), frame: r.frame,
-      focused: Boolean(r.e.focused), enabled: r.e.enabled !== false,
-      ...(r.dialog ? { dialog: r.dialog } : {}),
-      ...(scroll ? { scroll: { visible: scroll.visible, total: scroll.total, axis: scroll.axis }, ...(named.has(r.id) ? { name: named.get(r.id) } : {}) } : {}),
-    });
-  }
-  const state = {
-    front_app: String(stage.app || ''), window: String(stage.window || ''),
-    ...(read?.given?.screen && typeof read.given.screen === 'object' ? { screen: read.given.screen } : {}),
-    elements, dialogs,
-  };
-  return { state, ids, scroll: scrollOf, digest: stateDigest(state) };
-}
-
-/** What a state is, in 12 hex: app, window, focus, dialogs, values and scroll ranges. */
-export function stateDigest(state) {
-  const els = state?.elements || [];
-  return shortHash(JSON.stringify([state?.front_app, state?.window, els.find((e) => e.focused)?.id || '', (state?.dialogs || []).map((d) => d.title),
-    els.filter((e) => e.value).map((e) => [e.id, e.value]), els.filter((e) => e.scroll).map((e) => [e.id, e.scroll.visible])]), 8)
-    + shortHash(JSON.stringify([state?.front_app, state?.window]), 4);
-}
-
-const comboFor = (os, mac, win) => (os === 'win' ? win : mac);
-const PAGES = { bit: 0.33, page: 1, top: 10, bottom: 10 };
-
-/** The point at the middle of a frame. */
-const middle = (f) => (f ? { x: Math.round(f[0] + f[2] / 2), y: Math.round(f[1] + f[3] / 2) } : null);
-
-/**
- * The run_actions a step is, against the ids of the state it was decided on; {error} when it names nothing there.
- * Every press goes by element (main's verified press, then its pointer at the middle), a type sends only its text.
- */
-export function stepActions(step, view, os = 'mac') {
-  const s = step || {};
-  const el = (ref) => (ref && ref.id ? view.ids.get(String(ref.id)) : null);
-  const t = el(s.target);
-  const byEl = (x, label) => ({ element_id: x.n, ...(x.table_id ? { table_id: x.table_id } : {}), ...(label ? { label: clip(label, 120) } : {}) });
-  const need = () => ({ error: `No element ${s.target?.id || ''} on screen now.`.replace('  ', ' ') });
-  switch (s.action) {
-    case 'click': {
-      if (t) return [{ id: 'l1', kind: 'element.press', target: byEl(t, t.label) }];
-      const at = middle(s.target?.frame);
-      return at ? [{ id: 'l1', kind: 'pointer.click', target: { point: at } }] : need();
-    }
-    case 'double_click': case 'right_click': {
-      const at = middle(t?.frame || s.target?.frame);
-      if (!at) return need();
-      return [{ id: 'l1', kind: 'pointer.click', target: { point: at, ...(t ? { element_id: t.n } : {}) }, args: s.action === 'double_click' ? { count: 2 } : { button: 'right' } }];
-    }
-    case 'type': {
-      const text = String(s.text ?? '');
-      if (!text) return { error: 'Nothing to type.' };
-      return [...(t ? [{ id: 'l0', kind: 'element.focus', target: byEl(t) }] : []), { id: 'l1', kind: 'key.type', args: { text } }];
-    }
-    case 'replace': {
-      const text = String(s.text ?? '');
-      if (!t) return need();
-      return [{ id: 'l1', kind: text ? 'element.type' : 'element.clear', target: byEl(t, t.label), ...(text ? { args: { text } } : {}) }];
-    }
-    case 'key': {
-      const keys = String(s.keys ?? '').trim().toLowerCase();
-      if (!keys) return { error: 'No keys to press.' };
-      return [...(t ? [{ id: 'l0', kind: 'element.focus', target: byEl(t) }] : []), { id: 'l1', kind: 'key.press', args: { combo: keys } }];
-    }
-    case 'scroll': {
-      const area = el({ id: s.scroll_area_id }) || t;
-      const at = middle(area?.frame);
-      if (!at) return { error: `No scroll area ${s.scroll_area_id || ''} on screen now.`.replace('  ', ' ') };
-      const direction = ['up', 'down', 'left', 'right'].includes(s.direction) ? s.direction : 'down';
-      return [{ id: 'l1', kind: 'pointer.scroll', target: { point: at }, args: { direction, amount: PAGES[s.amount] ?? 1 } }];
-    }
-    case 'drag': {
-      const from = middle(t?.frame || s.target?.frame);
-      const to = middle(el(s.to)?.frame || s.to?.frame);
-      return from && to ? [{ id: 'l1', kind: 'pointer.drag', target: { point: from }, args: { from, to } }] : need();
-    }
-    case 'open_app': return s.app ? [{ id: 'l1', kind: 'app.open', target: { app: String(s.app) }, args: { app: String(s.app) } }] : { error: 'No app named.' };
-    case 'go_to_window': return s.app || s.window ? [{ id: 'l1', kind: 'window.focus', target: { app: String(s.app || view.state.front_app), ...(s.window ? { window_title: String(s.window) } : {}) } }] : { error: 'No window named.' };
-    case 'browse': {
-      const op = s.op || (s.url ? 'open' : '');
-      if (op === 'back') return [{ id: 'l1', kind: 'key.press', args: { combo: comboFor(os, 'cmd+[', 'alt+left') } }];
-      if (op === 'forward') return [{ id: 'l1', kind: 'key.press', args: { combo: comboFor(os, 'cmd+]', 'alt+right') } }];
-      if (op === 'refresh') return [{ id: 'l1', kind: 'key.press', args: { combo: comboFor(os, 'cmd+r', 'ctrl+r') } }];
-      if (!s.url) return { error: 'No address to open.' };
-      return [{ id: 'l1', kind: 'key.press', args: { combo: comboFor(os, 'cmd+l', 'ctrl+l') } }, { id: 'l2', kind: 'key.type', args: { text: String(s.url) } }, { id: 'l3', kind: 'key.press', args: { combo: 'return' } }];
-    }
-    case 'wait': return [{ id: 'l1', kind: 'system.wait', args: { ms: Math.min(5000, Math.max(100, Number(s.ms) || 800)) } }];
-    default: return { error: `Not a step to run: ${s.action || 'none'}.` };
-  }
-}
-
-/**
- * A step that sends, posts, deletes or runs (a Send-like press, Return in a terminal, Return in a message box that
- * holds text) becomes the contract's ask, with the text it acts on and the step to run on a yes; null otherwise.
- * The server guards the same: this holds whatever a reply says.
- */
-export function guardStep(step, view) {
-  const s = step || {};
-  if (s.action === 'click' || s.action === 'double_click') {
-    const t = s.target?.id ? view.ids.get(String(s.target.id)) : null;
-    const label = clip(t?.label || s.target?.label || '', 60);
-    if (!label) return null;
-    // Main's own table of what sends, deletes, buys or pays (src/shared/voice-risky-actions.ts): a Reply only with a
-    // draft in its composer; Forward, Commit and Merge too. A target with no role is taken as a button.
-    const box = (view.state.elements || []).find((e) => TEXT_ROLE.test(e.role) && e.value && (/message|reply|body|compose|chat|write/i.test(e.label) || e.focused));
-    if (!riskCategory(t?.role || 'button', label, String(box?.value ?? ''))) return null;
-    const what = box?.value ? ` "${clip(box.value, 120)}"` : '';
-    return { action: 'ask', question: `${label}${what}${view.state.front_app ? ` in ${view.state.front_app}` : ''}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send or delete is asked first', guard: { kind: 'press', n: t?.n ?? null } };
-  }
-  // Return, a newline typed (the review of #2127: "…\n" posts like Return), or cmd/ctrl+Return in a mail app.
-  const keys = s.action === 'key' ? lower(s.keys) : '';
-  const typedReturn = s.action === 'type' && /\n/.test(String(s.text ?? ''));
-  if (/^(?:return|enter)$/.test(keys) || typedReturn) {
-    const app = view.state.front_app || '';
-    const into = (s.target?.id ? view.ids.get(String(s.target.id)) : null) || (view.state.elements || []).find((e) => e.focused);
-    const terminal = isTerminal(app);
-    const typed = typedReturn ? String(s.text).split(/\r?\n/)[0] : '';
-    const held = `${typedReturn && s.target?.id ? '' : String(into?.value || '')}${typed}`;
-    const composer = CHAT_APPS.some((a) => lower(a) === lower(app)) && into && TEXT_ROLE.test(into.role) && held.trim();
-    if (!terminal && !composer) return null;
-    const text = clip(held, 120);
-    return { action: 'ask', question: terminal ? `Run${text ? ` "${text}"` : ' that'} in ${app}? Say yes to go ahead.` : `Send "${text}" in ${app}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send or a terminal Return is asked first', guard: { kind: terminal ? 'terminal' : 'press', n: terminal ? null : view.ids.get(String(into.id))?.n ?? null } };
-  }
-  if (keys && postsMessage(view.state.front_app || '', keys, view.state.window || '')) {
-    const app = view.state.front_app || '';
-    const box = (view.state.elements || []).find((e) => e.focused && isMessageBox(app, e.role, e.label, view.state.window || ''));
-    const text = clip(box?.value || '', 120);
-    if (!text.trim()) return null;
-    return { action: 'ask', question: `Send "${text}" in ${app}? Say yes to go ahead.`, confirm_step: s, expect: 'a yes or a no', why: 'guard: a send is asked first', guard: { kind: 'press', n: view.ids.get(String(box?.id))?.n ?? null } };
-  }
-  return null;
-}
-
-const valueOf = (state, id) => (state?.elements || []).find((e) => e.id === id)?.value ?? null;
-const focusedOf = (state) => (state?.elements || []).find((e) => e.focused) || null;
-
-/**
- * A step's result (step-loop.1 `history[].result`), from the run_actions answer and the reads before and after it:
- * ok (it ran), verified (its own effect shows), changed (the state is another), changes (what), line (what shows).
- */
-export function stepResult(step, ran, before, after) {
-  const s = step || {};
-  const results = ran?.results || [];
-  const ok = !ran?.error && !ran?.stopped && results.length > 0 && results.every((r) => r.status === 'done' || r.status === 'skipped');
-  const error = ran?.stopped ? 'stopped' : ran?.error ? String(ran.error) : results.find((r) => r.status !== 'done' && r.status !== 'skipped')?.error || (ok ? undefined : "It didn't run.");
-  const b = before.state;
-  const a = after?.state || {};
-  const changes = {};
-  if (b.front_app !== a.front_app) changes.front_app = [b.front_app, a.front_app];
-  if (b.window !== a.window) changes.title = [b.window, a.window];
-  const fb = focusedOf(b)?.id || '';
-  const fa = focusedOf(a)?.id || '';
-  if (fb !== fa && fa) changes.focus = fa;
-  const opened = (a.dialogs || []).filter((d) => !(b.dialogs || []).some((x) => x.title === d.title));
-  const closed = (b.dialogs || []).filter((d) => !(a.dialogs || []).some((x) => x.title === d.title));
-  if (opened.length) changes.dialog_opened = opened[0].title;
-  if (closed.length) changes.dialog_closed = closed[0].title;
-  const target = s.target?.id ? String(s.target.id) : '';
-  // The field it typed in: its target, else what had the focus.
-  const field = target || fb;
-  const vb = field ? valueOf(b, field) : null;
-  const va = field ? (valueOf(a, field) ?? valueOf(a, fa)) : null;
-  if (field && vb !== va && va !== null) changes.value = { id: field, from: vb ?? '', to: va };
-  const area = String(s.scroll_area_id || target || '');
-  const rb = before.scroll?.get(area);
-  const ra = after?.scroll?.get(area);
-  if (rb && ra && (rb.visible[0] !== ra.visible[0] || rb.visible[1] !== ra.visible[1] || rb.first !== ra.first)) changes.scroll = { id: area, visible: ra.visible, first: ra.first, last: ra.last };
-  const changed = Boolean(after) && after.digest !== before.digest;
-  const pressSaw = results.some((r) => r.verified === true);
-  const text = String(s.text ?? '');
-  let verified = false;
-  let line;
-  const name = (id) => clip((a.elements || []).find((e) => e.id === id)?.label || (b.elements || []).find((e) => e.id === id)?.label || 'The field', 40);
-  switch (s.action) {
-    case 'click': case 'double_click': case 'right_click': {
-      /* A list or sidebar row opens what it names only when the window then shows it (its title, a dialog, another
-         app): a highlight alone is no open (the owner's 11:08 call: "press verified" on a row that only lit up). */
-      const role = String((b.elements || []).find((e) => e.id === target)?.role || s.target?.role || '');
-      if (s.action === 'click' && ROW_ROLE.test(role)) {
-        verified = ok && Boolean(changes.title || changes.front_app || changes.dialog_opened);
-        line = !ok ? `That didn't run: ${error}` : verified ? (changes.title ? `Now in ${changes.title[1]}.` : changes.dialog_opened ? `A dialog opened: ${changes.dialog_opened}.` : `${a.front_app} is in front.`) : `I selected ${clip(s.target?.label || 'the row', 60)}, but it didn't open: the window still shows ${clip(a.window || b.window, 60)}.`;
-        break;
-      }
-      verified = ok && (pressSaw || changed);
-      line = !ok ? `That didn't run: ${error}` : verified ? (changes.dialog_opened ? `A dialog opened: ${changes.dialog_opened}.` : changes.title ? `Now in ${changes.title[1]}.` : `Pressed ${clip(s.target?.label || 'it', 60)}.`) : `I pressed ${clip(s.target?.label || 'it', 60)}, but nothing on screen changed.`;
-      break;
-    }
-    case 'type': case 'replace': {
-      const now = String(va ?? '');
-      verified = ok && (s.action === 'replace' ? now.trim() === text.trim() : now.includes(text));
-      line = !ok ? `That didn't run: ${error}` : va === null ? `I typed "${clip(text, 80)}", but I couldn't check it on screen.` : `${name(field || fa)} says "${clip(now, 80)}".`;
-      break;
-    }
-    case 'key':
-      verified = ok && changed;
-      line = !ok ? `That didn't run: ${error}` : changed ? `Pressed ${s.keys}.` : `Pressed ${s.keys}; I couldn't check anything changed.`;
-      break;
-    case 'scroll':
-      verified = ok && Boolean(changes.scroll);
-      line = !ok ? `That didn't run: ${error}` : changes.scroll ? `The list moved: now from "${changes.scroll.first}" to "${changes.scroll.last}".` : 'Nothing moved: that may be the end of the list.';
-      break;
-    case 'open_app': case 'go_to_window': {
-      const appOk = lower(a.front_app).includes(lower(s.app || b.front_app)) || lower(s.app || '').includes(lower(a.front_app));
-      const winOk = !s.window || lower(a.window).includes(lower(s.window));
-      verified = ok && Boolean(a.front_app) && appOk && winOk;
-      line = !ok ? `That didn't run: ${error}` : verified ? `${a.front_app} is in front${a.window ? `: ${clip(a.window, 60)}` : ''}.` : `${a.front_app || 'Something else'} is in front, not ${s.window || s.app}.`;
-      break;
-    }
-    case 'browse':
-      verified = ok && Boolean(changes.title);
-      line = !ok ? `That didn't run: ${error}` : changes.title ? `Now on ${clip(changes.title[1], 60)}.` : 'The page looks the same.';
-      break;
-    case 'wait':
-      verified = ok;
-      line = 'Waited.';
-      break;
-    default:
-      line = error || 'Nothing ran.';
-  }
-  return { ok, verified, changed, ...(Object.keys(changes).length ? { changes } : {}), ...(ok ? {} : { error }), line, digest: after?.digest || before.digest };
-}
 
 /** The option an answer means, of a question's options: the same words (case, accents and punctuation aside), else the
  * one option whose words the answer holds; '' when none or several. */
@@ -388,12 +98,6 @@ function graceAction(question, call) {
   return 'act';
 }
 
-/**
- * deps: {nav(op, args), next(body) -> {step, by, model, escalated} | {unavailable}, os, say?(line) (a step's `say`,
- * spoken now), log?(row), now?(), stopped?() -> bool}. Returns the loop: run(goal, {app}) -> Promise<line> (the
- * final result, for the voice to say), correct(text) (a word said during a run joins it), answer(text) (the reply to
- * the run's question; resumes it), running(), parked().
- */
 /**
  * Whether a done's evidence (computer-api.1: "title", "value:E4", "scroll:S1", "content", ...) is something this
  * run's steps changed, as their results' changes say. The server's evidence_moved, mirrored. New content counts
@@ -538,7 +242,13 @@ export function readsFitted(history) {
   return out;
 }
 
-export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '', grace = null, sleep = (ms) => new Promise((res) => { setTimeout(res, ms); }) }) {
+/**
+ * deps: {nav(op, args), next(body) -> {call, by, model, escalated} | {unavailable}, say?(line, opts) (a line the run
+ * says on its own), log?(row), now?(), stopped?() -> bool}. Returns the loop: run(goal, {app}) -> Promise<line> (the
+ * final result, for the voice to say), correct(text) (a word said during a run joins it), answer(text) (the reply to
+ * the run's question; resumes it), running(), parked().
+ */
+export function createStepLoop({ nav, next, say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, grace = null, sleep = (ms) => new Promise((res) => { setTimeout(res, ms); }) }) {
   let run = null;
   // Runs started, so two in the same millisecond still have their own ids.
   let runs = 0;
@@ -551,14 +261,13 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
   let ended = null;
   // How the last run ended ({at, line, done, sent, typed, left, stopped}): what status() says it did.
   let lastEnd = null;
-  const read = async (app = '') => loopState(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
   const readMap = async () => { const got = await Promise.resolve(nav('map', { level: 2 })).catch(() => null); return got?.map && typeof got.map === 'object' ? got.map : null; };
 
-  /* computer-api.1 (with `api`): each turn sends the world map (computer-map.1) and runs the one tool call the server
+  /* computer-api.1: each turn sends the world map (computer-map.1) and runs the one tool call the server
      answers through main's api_call, which checks it against the map read after it. History entries are
      {call, by, result}. A question (the server's ask, or main's own for a guarded call) parks the run; its yes makes
      the server answer the asked call again, by "confirmed", which runs confirmed. */
-  async function loopApi(r) {
+  async function loop(r) {
     for (;;) {
       if (stopped() || r.stop) return halted(r);
       if (r.history.length - (r.from ?? 0) >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length - (r.from ?? 0)} steps.${lastLine(r)}`);
@@ -567,16 +276,17 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       // The simple decider sees the window as the person does (the owner's simple-mode call): main's capture of the
       // map's window alone, about 1024 px, JPEG, only with Screen Recording on; the server gives it to the planning
       // model on in-window rounds only. Never logged or kept here.
-      const screen = decider === 'simple' ? await windowShot(map) : null;
-      // A map the server already holds for this run goes by its digest; on map_resend, whole, once.
-      // `decider`: the server's mode for this loop ('simple'), sent only when set: unset, the request is as before.
-      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: readsFitted(r.history.slice(-HISTORY_MOST)), ...(decider ? { decider } : {}), ...(screen ? { screen } : {}) })).catch(() => null);
+      const screen = await windowShot(map);
+      // A map the server already holds for this run goes by its digest; on map_resend, whole, once. `decider`: the
+      // server's mode for this loop, always the simple one (a server that predates the field ignores it).
+      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: readsFitted(r.history.slice(-HISTORY_MOST)), decider: DECIDER, ...(screen ? { screen } : {}) })).catch(() => null);
       const same = map.digest && r.sentDigest === map.digest;
       let reply = await ask(same ? { digest: map.digest } : map);
       if (same && reply?.resend) reply = await ask(map);
       if (reply && !reply.unavailable) r.sentDigest = map.digest || null;
       if (stopped() || r.stop) return halted(r);
       if (r.superseded) return 'Sent.';
+      if (reply?.missing) return finish(r, SERVER_UPDATE_LINE);
       const call = reply && !reply.unavailable && reply.call && typeof reply.call.tool === 'string' ? { tool: reply.call.tool, args: reply.call.args && typeof reply.call.args === 'object' ? reply.call.args : {} } : null;
       r.stepAt = now();
       const by = reply?.by ? String(reply.by) : '';
@@ -698,7 +408,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     if (choice === 'stop') return leftIt(r, STOPPED_LINES[action]);
     if (choice === 'change') {
       r.corrections.push(clip(got.words || '', 500));
-      return loopApi(r);
+      return loop(r);
     }
     // No answer from the check: never sent on a doubt; asked again.
     return parkApi(r, { tool: 'ask', args: { question: ASK_AGAIN, confirm: call } }, 'client', { local: true });
@@ -722,7 +432,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     const w = { started: now(), digest: sending.digest, moved: false, still: now(), map: null };
     const first = await watchSend(sending, r.typedInto, { w, early: sending.replies, gone });
     if (gone()) return r.graced ? '' : 'Sent.';
-    const report = async (after) => { result.after = after; r.sent = after; return loopApi(r); };
+    const report = async (after) => { result.after = after; r.sent = after; return loop(r); };
     if (!first?.early) { result.after = first; r.sent = first; return null; }
     log?.({ intent: 'step_loop_sent_early', run: r.id });
     const saidAt = now();
@@ -809,56 +519,9 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
   const askedAbout = (call) => (call?.tool ? Promise.resolve(nav('api_ask', { call })).catch(() => null) : Promise.resolve(null));
   function parkApi(r, ask, by, { local = false } = {}) {
     void askedAbout(ask.args?.confirm);
-    parked = { run: r, api: true, ask, ...(by ? { by } : {}), ...(local ? { local: true } : {}) };
+    parked = { run: r, ask, ...(by ? { by } : {}), ...(local ? { local: true } : {}) };
     run = null;
     return clip(ask.args?.question || 'Which one?', 300);
-  }
-
-  async function loop(r) {
-    if (api) return loopApi(r);
-    for (;;) {
-      if (stopped() || r.stop) return halted(r);
-      if (r.history.length - (r.from ?? 0) >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length - (r.from ?? 0)} steps.${lastLine(r)}`);
-      const view = await read(r.history.length ? '' : r.app);
-      if (!view.state.front_app && !view.state.elements.length) return finish(r, "I can't see the screen right now.");
-      const reply = await Promise.resolve(next({ contract: 'step-loop.1', goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, state: view.state, history: r.history.slice(-HISTORY_MOST) })).catch(() => null);
-      if (stopped() || r.stop) return halted(r);
-      const step = reply && !reply.unavailable && reply.step && typeof reply.step.action === 'string' ? reply.step : null;
-      r.stepAt = now();
-      log?.({ intent: 'step_loop', run: r.id, n: r.history.length + 1, action: step?.action || null, by: reply?.by || null, model: reply?.model || null, escalated: Boolean(reply?.escalated) });
-      if (!step) return finish(r, `I couldn't get the next step.${lastLine(r)}`);
-      if (step.action === 'done') return finish(r, finalLine(r, step.say || step.why || 'Done.'), true);
-      if (step.action === 'fail') return finish(r, finalLine(r, step.say || step.why || "I couldn't do that."));
-      // A send, a delete, or a terminal's Return: asked first, whatever the reply said.
-      const asked = step.action === 'ask' ? step : guardStep(step, view);
-      if (asked) return park(r, { ...asked, ...(reply.by ? { by: String(reply.by) } : {}) }, view);
-      // Each line once: a step that says what an earlier one said (the owner's 11:08 call: "Opening …" twice) is quiet.
-      if (step.say && !r.said.has(spoken(step.say))) { r.said.add(spoken(step.say)); say?.(String(step.say).trim()); }
-      const result = await execute(r, step, view);
-      // Who decided it (the reply's `by`): the server keeps a run on the planning model while its steps don't land.
-      r.history.push({ step, result, ...(reply.by ? { by: String(reply.by) } : {}) });
-      if (result.held) return park(r, { action: 'ask', question: result.held, confirm_step: step, why: 'main holds this press for a yes', guard: { kind: 'press', n: result.heldN ?? null } }, view, true);
-    }
-  }
-
-  async function execute(r, step, view) {
-    const actions = stepActions(step, view, os);
-    if (actions.error) return { ok: false, verified: false, changed: false, error: actions.error, line: actions.error, digest: view.digest };
-    const ran = await Promise.resolve(nav('run_actions', { actions, goal_id: r.id })).catch(() => ({ results: [], error: "The step didn't run." }));
-    if (ran?.ask) return { ok: false, verified: false, changed: false, error: 'held for a yes', line: String(ran.ask), digest: view.digest, held: String(ran.ask), heldN: actions[0]?.target?.element_id };
-    const after = await read('');
-    return stepResult(step, ran, view, after);
-  }
-
-  async function park(r, asked, view, already = false) {
-    // Main holds the spoken question for a Send control or a terminal's Return: the yes said is its approval.
-    const g = asked.guard;
-    if (g?.kind === 'terminal') await Promise.resolve(nav('voice_ask', { target: 'terminal' })).catch(() => null);
-    else if (g?.kind === 'press' && typeof g.n === 'number') await Promise.resolve(nav('voice_ask', { target: `c${g.n}` })).catch(() => null);
-    const { guard: _g, by, ...ask } = asked;
-    parked = { run: r, ask: already ? { ...ask } : ask, ...(by ? { by } : {}) };
-    run = null;
-    return clip(ask.question || ask.say || 'Which one?', 300);
   }
 
   // A stopped run's end: it holds nothing any more (the owner's 04:54 call: a run stopped at the last call's end still
@@ -919,8 +582,6 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
   const lastLine = (r) => { const l = r.history.at(-1)?.result?.line; return l ? ` ${l}` : ''; };
 
   return {
-    /** Simple mode (decider "simple"): follow-ups keep the objective (computerTasks). */
-    simple: decider === 'simple',
     running: () => Boolean(run && !run.stop),
     /** Whether the run working now took no step for LOOP_STALL_MS (no answer from the server): stuck, not working. */
     stalled: () => Boolean(run && !run.stop && now() - (run.stepAt || run.started) > LOOP_STALL_MS),
@@ -986,44 +647,20 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       r.started = now() - Math.min(now() - r.started, mostMs / 2);
       r.stepAt = now();
       const words = clip(text, 300);
-      if (p.api) {
-        // The server reads the answer: a yes to a call it asked about comes back as that call, by "confirmed".
-        const sends = Boolean(p.local) || SENDS_TYPED.test(String(p.ask.args?.question || ''));
-        const reply = p.ask.args?.confirm ? confirmReply(sends ? sendReplyWords(words) : words) : null;
-        const yes = reply ? reply === 'yes' : YES.test(words) && !NO.test(words);
-        // The options the question named: the answer as the one it means, when it means one.
-        const option = optionSaid(words, p.ask.args?.options);
-        r.history.push({ call: p.ask, ...(p.by ? { by: p.by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: option || words, ...(option ? { said: words } : {}), yes } });
-        if (reply === 'no') return leftIt(r);
-        // A no with an instruction: the run goes on with it as a correction, nothing run on the no.
-        if (reply === 'correction') r.corrections.push(words);
-        // The run's own question after typing ("Done. Want me to send it?"): the yes sends it here.
-        if (p.local && yes) {
-          const line = await sendTyped(r, p.ask.args.confirm, 'confirmed', { question: p.ask.args.question, yes: words });
-          if (line != null) return line;
-        }
-        return loop(r);
-      }
-      r.history.push({ step: p.ask, result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words }, ...(p.by ? { by: p.by } : {}) });
-      const reply = p.ask.confirm_step ? confirmReply(words) : null;
-      if (reply === 'yes' && grace) {
-        // The grace on a yes, as in the API path: said first, then what was heard meanwhile decides.
-        const action = graceAction(p.ask.question, null);
-        const got = await Promise.resolve(grace({ action, question: clip(p.ask.question || '', 300), yes: words, said: GRACE_LINES[action] })).catch(() => null);
-        if (got?.choice === 'stop') return leftIt(r, STOPPED_LINES[action]);
-        if (got?.choice === 'change') { r.corrections.push(clip(got.words || '', 500)); return loop(r); }
-        if (got?.choice !== 'proceed') return park(r, { ...p.ask, question: ASK_AGAIN }, null, true);
-      }
-      if (reply === 'yes') {
-        await Promise.resolve(nav('confirm_spoken', {})).catch(() => null);
-        const view = await read('');
-        const result = await execute(r, p.ask.confirm_step, view);
-        r.history.push({ step: p.ask.confirm_step, result });
-        if (result.held) return finish(r, `${result.line} It's still waiting for your yes in the app.`);
-      } else if (reply === 'no') {
-        return leftIt(r);
-      } else if (reply === 'correction') {
-        r.corrections.push(words);
+      // The server reads the answer: a yes to a call it asked about comes back as that call, by "confirmed".
+      const sends = Boolean(p.local) || SENDS_TYPED.test(String(p.ask.args?.question || ''));
+      const reply = p.ask.args?.confirm ? confirmReply(sends ? sendReplyWords(words) : words) : null;
+      const yes = reply ? reply === 'yes' : YES.test(words) && !NO.test(words);
+      // The options the question named: the answer as the one it means, when it means one.
+      const option = optionSaid(words, p.ask.args?.options);
+      r.history.push({ call: p.ask, ...(p.by ? { by: p.by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: option || words, ...(option ? { said: words } : {}), yes } });
+      if (reply === 'no') return leftIt(r);
+      // A no with an instruction: the run goes on with it as a correction, nothing run on the no.
+      if (reply === 'correction') r.corrections.push(words);
+      // The run's own question after typing ("Done. Want me to send it?"): the yes sends it here.
+      if (p.local && yes) {
+        const line = await sendTyped(r, p.ask.args.confirm, 'confirmed', { question: p.ask.args.question, yes: words });
+        if (line != null) return line;
       }
       return loop(r);
     },
