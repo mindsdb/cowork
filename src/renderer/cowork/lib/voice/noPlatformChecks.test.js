@@ -1,6 +1,6 @@
 // The voice agent is one agent on every OS (ENG-5822): the call, the widget's
-// state, the speech arbiter, the narrator, pre-roll, the step loop, Ask
-// before and the stuck ladder behave the same on a Mac and a PC. Only main's
+// state, the speech arbiter, pre-roll, the step loop and Ask before behave
+// the same on a Mac and a PC. Only main's
 // ComputerPlatform (src/main/computer-platform.ts) knows the OS. This test
 // fails when a file here starts asking which OS it runs on.
 import { readdirSync, readFileSync } from 'node:fs';

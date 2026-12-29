@@ -98,20 +98,6 @@ export { keepScreenAwake };
 export const codeModeAvailable: boolean =
   isElectron && bridge.codeModeAvailable === true;
 
-/* Step-by-step voice (ENG-5770): one spoken instruction, one macro the server picks, run in front of the person.
-   Off unless the shell was started with COWORK_VOICE_STEP_MODE=1; an older shell has no flag (off). */
-export const voiceStepMode: boolean = isElectron && bridge.voiceStepMode === true;
-
-/* The voice step loop (ENG-5836 step-loop.1): each request is a goal run one decided step at a time, with the screen
-   read and each step checked. Off unless the shell was started with COWORK_VOICE_LOOP=1; an older shell has no flag. */
-export const voiceLoop: boolean = isElectron && bridge.voiceLoop === true;
-/* The step loop over the world map and its tool API (ENG-5836, computer-map.1 and computer-api.1): the loop sends the
-   map and runs the server's tool calls. Off unless the shell was started with COWORK_VOICE_COMPUTER_API=1. */
-export const voiceComputerApi: boolean = isElectron && bridge.voiceComputerApi === true;
-/* On that loop, which decider the server runs each round: 'simple' (route to bringing up a window or acting in the
-   front one) when the shell was started with COWORK_VOICE_DECIDER=simple; '' (today's) otherwise and on older shells. */
-export const voiceDecider: '' | 'simple' = isElectron && bridge.voiceDecider === 'simple' ? 'simple' : '';
-
 /* Whether this shell may mount the sandboxed document preview frame. Web
    always may. A desktop shell may only when its preload reports exactly true,
    so an older shell, or one whose bridge omits the flag, keeps opening those
@@ -599,11 +585,12 @@ export function computerScreenReady(): boolean {
 }
 
 /* The actions the voice operator may offer here: open an installed app,
-   bring this app's own window to the front (show_cowork), and, with Computer
-   control on, start a Zoom call with a contact and look at the frontmost
-   window that isn't this app's (look_at_screen). Only a desktop
-   shell on an OS with a helper (a Mac, a PC) whose preload has the bridge
-   calls; elsewhere none.
+   bring this app's own window to the front (show_cowork), start a Zoom call
+   with a contact and look at the frontmost window that isn't this app's
+   (look_at_screen). Only a desktop shell on an OS with a helper (a Mac, a PC)
+   whose preload has the bridge calls, with Computer control on; elsewhere,
+   and with it off, none: the call then runs as it does in the browser
+   (ENG-6038).
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
@@ -611,8 +598,8 @@ export function computerScreenReady(): boolean {
    makes them; host.computerNav refuses their ops with it off). */
 export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore'];
 export function computerCapabilities(): string[] {
-  if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null) return [];
-  const base = computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
+  if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null || !computerStepsReady()) return [];
+  const base = ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'];
   return voiceRuntimeHere() ? [...base, ...VOICE_WIDGET_TOOLS] : base;
 }
 
@@ -625,7 +612,7 @@ export async function runComputerAction(action: string, args: Record<string, unk
 /** What the voice operator hears where computer control doesn't run. */
 const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac or a PC.';
 
-export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'voice_ask' | 'ask_before' | 'set_ask_before' | 'show_orb' | 'set_show_orb' | 'ask_anton_screen' | 'set_ask_anton_screen' | 'aim_stage' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text' | 'stop_actions' | 'window_step' | 'menu_path' | 'tab_to' | 'select_option' | 'fast_step' | 'v2_state' | 'plan_given' | 'run_actions' | 'store_write' | 'store_recent' | 'feed' | 'widget_show' | 'widget_op' | 'widget_generating' | 'widget_progress' | 'widget_shows_for' | 'widget_list' | 'window_shot';
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'ask_before' | 'set_ask_before' | 'show_orb' | 'set_show_orb' | 'ask_anton_screen' | 'set_ask_anton_screen' | 'aim_stage' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text' | 'stop_actions' | 'window_step' | 'menu_path' | 'tab_to' | 'select_option' | 'fast_step' | 'v2_state' | 'plan_given' | 'run_actions' | 'store_write' | 'store_recent' | 'feed' | 'widget_show' | 'widget_op' | 'widget_generating' | 'widget_progress' | 'widget_shows_for' | 'widget_list' | 'window_shot';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `observe`
    the app's element table (or with `window`, its window's frame), run the
@@ -2784,10 +2771,6 @@ export const host = {
   mobileShell,
   keepScreenAwake,
   codeModeAvailable,
-  voiceStepMode,
-  voiceLoop,
-  voiceComputerApi,
-  voiceDecider,
   supportsDocumentPreview,
   registersArtifactFrames,
   registerArtifactFrame,

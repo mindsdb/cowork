@@ -169,6 +169,10 @@ export type LocateResult =
     disabled: boolean;
     tag: string;
     viewport: { width: number; height: number };
+    /** A block in view cuts it off with its own edge (a strip of months, a
+        filter list), so the page scrolls it in. Absent when the block is out
+        of view or only the page's edge cuts it. */
+    cutByBlock?: true;
   };
 
 export type SelectResult =
@@ -206,9 +210,9 @@ export type TypingTarget =
 
 /** A slider's place on its own scale and what the site says it shows.
     `paired`: another handle of the same slider sits beside it (a range),
-    and `partner` is where that one is. */
+    `partner` is where that one is and `end` which end of the range this one sets. */
 export type SliderReading =
-  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number }
+  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number; end?: 'min' | 'max' }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** Where slider `id`'s handle is and the track it moves along, in viewport
@@ -370,6 +374,30 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     clipOf.set(el, clip);
     return clip;
   };
+  /* Whether the nearest ancestor whose own box doesn't hold the centre of
+     `box` on an axis it clips, along the chain clipFor follows, is in view. */
+  const cutByBlock = (el: Element, box: Box): boolean => {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (let child = el; ;) {
+      const style = win.getComputedStyle(child);
+      if (style.position === 'fixed') return false;
+      let parent = parentOf(child);
+      if (style.position === 'absolute') {
+        while (parent && !holdsAbsoluteIn(parent)) parent = parentOf(parent);
+      }
+      if (!parent) return false;
+      const cut = cutAxes(parent);
+      const own = boxOf(parent);
+      const pastX = cut.x && (cx < own.x || cx > own.x + own.width);
+      const pastY = cut.y && (cy < own.y || cy > own.y + own.height);
+      if (pastX || pastY) {
+        const visible = overlapOf(own, clipFor(parent));
+        return visible.width >= 1 && visible.height >= 1;
+      }
+      child = parent;
+    }
+  };
   /* Cut off whole by an ancestor's edge: the person sees none of it. */
   const clippedAway = (el: Element, box: Box): boolean => {
     const part = overlapOf(box, clipFor(el));
@@ -453,41 +481,117 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const hiddenPart = (el: Element): boolean =>
     el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
 
-  /* A label's words, with pictures by alt and no style sheets, hidden parts or its control below it;
-     the label itself is read even hidden, as aria-labelledby targets often are. */
+  /* Labels' words, with pictures by alt and no style sheets or the control below them. Hidden
+     parts stay, since the hold reads this name for a "Delete". They go past the shown words'
+     120 characters instead of taking room from them, so neither cuts the other's "Delete" off.
+     A label itself counts as shown, as aria-labelledby targets are often hidden. */
   const LABEL_TEXT_CHARS = 500;
-  const labelText = (label: Element, control: Element): string => {
-    let text = '';
-    const walk = (node: Node, top: boolean) => {
-      if ((node === control && !top) || text.length > LABEL_TEXT_CHARS) return;
+  const HIDDEN_NAME_CHARS = 40;
+  const labelsText = (labels: Element[], control: Element): string => {
+    let shown = '';
+    let hidden = '';
+    const add = (words: string, inHidden: boolean) => {
+      if (inHidden && hidden.length <= LABEL_TEXT_CHARS) hidden += words;
+      if (!inHidden && shown.length <= LABEL_TEXT_CHARS) shown += words;
+    };
+    const walk = (node: Node, top: boolean, inHidden: boolean) => {
+      if ((node === control && !top) || (shown.length > LABEL_TEXT_CHARS && hidden.length > LABEL_TEXT_CHARS)) return;
       if (node.nodeType === 3) {
-        text += node.textContent || '';
+        add(node.textContent || '', inHidden);
         return;
       }
       if (node.nodeType !== 1) return;
       const el = node as Element;
-      if (NO_TEXT_TAGS.has(tagOf(el)) || (!top && hiddenPart(el))) return;
-      if (tagOf(el) === 'img') text += ` ${el.getAttribute('alt') || ''} `;
-      el.childNodes.forEach((child) => walk(child, false));
+      if (NO_TEXT_TAGS.has(tagOf(el))) return;
+      const below = inHidden || (!top && hiddenPart(el));
+      if (tagOf(el) === 'img') add(` ${el.getAttribute('alt') || ''} `, below);
+      el.childNodes.forEach((child) => walk(child, false, below));
     };
-    walk(label, true);
-    return text;
+    for (const label of labels) {
+      walk(label, true, false);
+      add(' ', false);
+      add(' ', true);
+    }
+    return `${clean(shown, 120)} ${clean(hidden, HIDDEN_NAME_CHARS)}`.trim();
+  };
+
+  /* A multi-value field (several airports in "From") shows its picks as list
+     items beside its input: in the nearest of its parents, up to CHIP_DEPTH
+     up, that holds a pick and no other text field. A pick is a shown list
+     item whose one control is an icon button, its remove; a list item with a
+     checkbox, a link or a worded button is a list of something else. */
+  const CHIP_DEPTH = 3;
+  const MAX_CHIPS = 5;
+  const CHIP_CHARS = 80;
+  const textField = (el: Element): boolean =>
+    tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !NOT_TEXT_INPUTS.has(inputType(el)));
+  const textFieldsIn = (el: Element): Element[] => Array.from(el.querySelectorAll('input, textarea')).filter(textField);
+  const isPick = (item: Element): boolean => {
+    if (hiddenPart(item)) return false;
+    const controls = Array.from(item.querySelectorAll('*')).filter((el) => roleOf(el) !== '');
+    if (controls.length !== 1 || !['button', 'clickable'].includes(roleOf(controls[0]))) return false;
+    return !/[\p{L}\p{N}]/u.test(textOf(controls[0]));
+  };
+  const picksIn = (box: Element): Element[] => Array.from(box.querySelectorAll('[role="listitem"]')).filter(isPick);
+  const chipsBoxOf = (field: Element): Element | null => {
+    let around = field.parentElement;
+    for (let depth = 0; around && depth < CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      if (textFieldsIn(around).length > 1) return null;
+      if (picksIn(around).length) return around;
+    }
+    return null;
+  };
+  /* A pick's words, without its remove control or parts hidden inside it. */
+  const chipText = (item: Element): string => {
+    let text = '';
+    const walk = (node: Node) => {
+      if (node.nodeType === 3) text += ` ${node.textContent || ''}`;
+      if (node.nodeType !== 1 || roleOf(node as Element) !== '' || hiddenPart(node as Element)) return;
+      node.childNodes.forEach(walk);
+    };
+    item.childNodes.forEach(walk);
+    return clean(text, CHIP_CHARS);
+  };
+  const chipsOf = (field: Element): string[] => {
+    const box = chipsBoxOf(field);
+    if (!box) return [];
+    return picksIn(box)
+      .filter((item) => !item.contains(field))
+      .map(chipText)
+      .filter(Boolean)
+      .slice(0, MAX_CHIPS);
+  };
+  /* The pick a remove button belongs to, so two "Remove value" buttons differ. */
+  const chipOfButton = (button: Element): string => {
+    const item = button.closest('[role="listitem"]');
+    if (!item || !isPick(item)) return '';
+    let around = item.parentElement;
+    for (let depth = 0; around && depth <= CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      const fields = textFieldsIn(around);
+      if (fields.length > 1) return '';
+      if (fields.length === 1) return chipsBoxOf(fields[0])?.contains(item) ? chipText(item) : '';
+    }
+    return '';
   };
 
   const nameOf = (el: Element, role: string): string => {
+    const own = ownNameOf(el, role);
+    const chip = role === 'button' ? chipOfButton(el) : '';
+    return chip && !own.includes(chip) ? clean(`${own}: ${chip}`, 120) : own;
+  };
+
+  const ownNameOf = (el: Element, role: string): string => {
     const aria = clean(el.getAttribute('aria-label'), 120);
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const text = clean(labelledBy.split(/\s+/).map((id) => {
-        const target = doc.getElementById(id);
-        return target ? labelText(target, el) : '';
-      }).join(' '), 120);
+      const targets = labelledBy.split(/\s+/).map((id) => doc.getElementById(id)).filter((target) => target !== null);
+      const text = labelsText(targets, el);
       if (text) return text;
     }
     const labels = (el as HTMLInputElement).labels;
     if (labels && labels.length) {
-      const text = clean(Array.from(labels).map((label) => labelText(label, el)).join(' '), 120);
+      const text = labelsText(Array.from(labels), el);
       if (text) return text;
     }
     const tag = tagOf(el);
@@ -569,10 +673,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     if (!other) return label;
+    const end = rangeEnd(el, other, scale);
+    return label ? `${label} (${end})` : end;
+  };
+
+  /* Which end of a range handle `el` sets, beside its other handle: by value, or by order when both are equal. */
+  const rangeEnd = (el: Element, other: Element, scale: { now: number }): 'min' | 'max' => {
     const its = sliderOf(other);
     const after = (other.compareDocumentPosition(el) & 4) !== 0;
-    const end = (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
-    return label ? `${label} (${end})` : end;
+    return (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
   };
 
   /* The track a slider's handle moves along: the nearest of its parents that
@@ -604,6 +713,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     } else if (tag === 'textarea' || (tag === 'input' && role !== 'button' && role !== 'checkbox' && role !== 'radio')) {
       const value = (el as HTMLInputElement).value;
       if (value) entry.value = value.slice(0, MAX_VALUE_CHARS);
+      const chosen = textField(el) ? chipsOf(el) : [];
+      if (chosen.length) entry.chosen = chosen;
     } else if (editable(el)) {
       const value = clean(el.textContent, MAX_VALUE_CHARS);
       if (value) entry.value = value;
@@ -668,6 +779,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* How big the spot a click aims at is, around the point where the hit test
      found the element. */
   const HIT_SPOT_PX = 8;
+  const TRAILING_ARROWS = /[\s▾▼▿▽⌄˅⌵↓⏷⯆]+$/u;
   /* A spot around the point where the hit test finds `el` in the viewport, at
      the centre of a part or at two more points along it; null when another
      element covers every part. A hit in one of its labels is a hit, since
@@ -680,9 +792,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
     const enclosing = el.parentElement?.closest('label') ?? null;
-    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 120) : '';
+    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 500) : '';
+    // A face ends with the chosen option as a word of its own, an arrow after it aside: "Qty: 1 ▾", not "Only 1 left".
+    const showsChosen = (text: string): boolean => {
+      const want = chosen.replace(TRAILING_ARROWS, '');
+      const shown = text.replace(TRAILING_ARROWS, '');
+      return want !== '' && shown.endsWith(want) && !/[\p{L}\p{N}]$/u.test(shown.slice(0, -want.length));
+    };
     const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
-      && clean(at.textContent, 500).includes(chosen);
+      && showsChosen(clean(at.textContent, 500));
     const isOwn = (at: Node): boolean => at === el || at === enclosing
       || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el)
       || (chosen !== '' && at.nodeType === 1 && isFace(at as Element));
@@ -1592,10 +1710,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { found: false };
       const drawn = drawnBy(el);
-      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
+      // Instant, so a page's smooth scroll-behavior doesn't leave the box moving.
+      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
       const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
+      const blocked = isShown && cutByBlock(drawn, box);
       return {
         found: true,
         box,
@@ -1608,6 +1728,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         disabled: isDisabled(el),
         tag: tagOf(el),
         viewport,
+        ...(blocked ? { cutByBlock: true as const } : {}),
       };
     }
     case 'viewport':
@@ -1642,7 +1763,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
       const other = secondHandle(el, slider);
       const its = other ? sliderOf(other) : null;
-      return other && its ? { ok: true, ...slider, paired: true, partner: its.now } : { ok: true, ...slider };
+      return other && its ? { ok: true, ...slider, paired: true, partner: its.now, end: rangeEnd(el, other, slider) } : { ok: true, ...slider };
     }
     case 'sliderTrack': {
       const el = world.ids.get(request.id);

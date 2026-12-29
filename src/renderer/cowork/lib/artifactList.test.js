@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createLatestLoader,
   withArtifactChange,
+  withArtifactPublishChange,
   withArtifactTitle,
   withoutArtifact,
   withoutProjectArtifacts,
@@ -50,6 +51,15 @@ describe('list updates', () => {
   it('merges a change into the card with the same path', () => {
     const next = withArtifactChange([a, b], { path: a.path, publishedUrl: 'https://x' });
     expect(next).toEqual([{ ...a, publishedUrl: 'https://x' }, b]);
+  });
+
+  it('merges only the publish fields of a change, matched by identity', () => {
+    const id = 'a'.repeat(32);
+    const row = { ...a, id, title: 'Plan', mtime: 1 };
+    const list = [row, b];
+    const change = { id: 'aaaaaaaa', stableId: id, path: '/p1/.anton/artifacts/a/static/index.html', title: 'Old', mtime: 2 };
+    expect(withArtifactPublishChange(list, change)).toEqual([{ ...row, mtime: 2 }, b]);
+    expect(withArtifactPublishChange(list, { path: '/elsewhere', mtime: 2 })).toBe(list);
   });
 });
 

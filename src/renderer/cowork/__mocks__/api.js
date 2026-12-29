@@ -77,4 +77,5 @@ export const streamMessage = vi.fn(real.streamMessage);
 export const streamNewSession = vi.fn(real.streamNewSession);
 export const submitAnswer = vi.fn(real.submitAnswer);
 export const tailInFlight = vi.fn(real.tailInFlight);
+export const voiceOperate = vi.fn(real.voiceOperate);
 export const withdrawAddon = vi.fn(real.withdrawAddon);
