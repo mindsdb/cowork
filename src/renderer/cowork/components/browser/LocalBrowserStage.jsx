@@ -9,7 +9,8 @@ import Spinner from '../ui/Spinner';
 import { host } from '../../../platform/host';
 import { useNativeOverlayOpen } from '../../lib/nativeOverlay';
 import { BrowserFrame } from './BrowserFrame';
-import { BlankStartOver } from './BlankBrowserPanel';
+import { BlankStartOver, browserRequestFor } from './BlankBrowserPanel';
+import { typedUrl } from '../../lib/browserSession';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 /* The desktop pane: the app's own browser, a native view the app's main
@@ -101,6 +102,61 @@ function siteOf(url) {
   } catch {
     return '';
   }
+}
+
+/* The address bar's text while it has no focus: an http(s) page's origin and
+   path, with no query or fragment, so the host always leads; else siteOf. */
+function placeOf(url) {
+  try {
+    const { protocol, origin, pathname } = new URL(url);
+    if (protocol === 'http:' || protocol === 'https:') return `${origin}${pathname}`;
+  } catch {
+    return '';
+  }
+  return siteOf(url);
+}
+
+/* The always-visible address bar. Focused, it shows the whole address and
+   keeps what the person types while pages change. Enter opens an address in
+   the current tab, and any other text asks the agent to search. */
+function AddressBar({ url, loading, onSend, onOpenUrl }) {
+  const { t } = useTranslation('chat');
+  // What the person is typing, or null while the bar shows the page's place.
+  const [draft, setDraft] = useState(/** @type {string | null} */ (null));
+  const editable = Boolean(onSend || onOpenUrl);
+  const submit = (event) => {
+    event.preventDefault();
+    const text = (draft ?? '').trim();
+    if (!text) return;
+    const address = typedUrl(text);
+    if (address && onOpenUrl) {
+      report(Promise.resolve().then(() => onOpenUrl(address)));
+      event.currentTarget.querySelector('input')?.blur();
+    } else if (onSend) {
+      onSend(browserRequestFor(text));
+      setDraft('');
+    }
+  };
+  return (
+    <form className="browser-panel__address" onSubmit={submit}>
+      <span className="browser-panel__address-icon" aria-hidden="true">{loading ? <Spinner /> : Ico.globe(14)}</span>
+      <input
+        type="text"
+        className="browser-panel__address-input"
+        placeholder={t('browser.askOrTypeUrl')}
+        aria-label={t('browser.blank.address')}
+        value={draft ?? placeOf(url)}
+        readOnly={!editable}
+        onFocus={editable ? () => setDraft(url) : undefined}
+        onBlur={() => setDraft(null)}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => { if (event.key === 'Escape') setDraft(url); }}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+      />
+    </form>
+  );
 }
 
 function SignInForm({ site, onAnswer }) {
@@ -326,10 +382,10 @@ export function LocalBrowserStage({
      pane at its narrowest. */
   const below = state && !closed && (
     <>
+    <AddressBar url={state.url} loading={state.loading} onSend={onSend} onOpenUrl={onOpenUrl} />
     <BrowserNote agentLabel={agentLabel}>{note}</BrowserNote>
+    {(tabs.length > 1 || (latestDownload && !waitingId)) && (
     <div className="browser-panel__status" role="status">
-      {state.loading && <Spinner />}
-      <span className="browser-panel__site">{site || t('browser.newTab')}</span>
       {tabs.length > 1 && (
         <span className="browser-panel__tabs">
           {tabs.map((tab) => {
@@ -367,6 +423,7 @@ export function LocalBrowserStage({
         </span>
       )}
     </div>
+    )}
     {waitingId && (
       <div className="browser-panel__download-prompt" role="status">
         {Ico.download(12)}

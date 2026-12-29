@@ -23,10 +23,9 @@
 .browser-panel__wait-strip p { margin: 0; flex: 1 1 12rem; min-width: 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.4; }
 body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--ink); }
 
-/* The desktop pane's status line: the site, the task's tabs and the latest
-   download. The page itself is a native view the app places over the stage. */
+/* The desktop pane's status line, shown when it has something: the task's
+   tabs and the latest download. The page is a native view over the stage. */
 .browser-panel__status { display: flex; align-items: center; gap: var(--space-2); min-height: 30px; padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-sm); overflow: hidden; }
-.browser-panel__site { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .browser-panel__tabs { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; }
 /* A tab and its X sit in one bordered item, so the X adds to the tab's width. */
 .browser-panel__tab-item { flex: 0 0 auto; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-sm, 6px); }
