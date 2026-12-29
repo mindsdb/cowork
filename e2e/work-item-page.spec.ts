@@ -282,7 +282,7 @@ for (const [scene, agent] of [['wi-no-terminal', 'a Codex on MindsHub'], ['wi-an
       const composer = await box(chat.locator('.composer-frame'));
       expect(Math.abs(notice.x - composer.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(notice.width - composer.width)).toBeLessThanOrEqual(1);
-      expect(notice.y + notice.height).toBeLessThanOrEqual(composer.y);
+      expect(Math.abs(composer.y - notice.y - notice.height - 8)).toBeLessThanOrEqual(1);
     });
   }
 }

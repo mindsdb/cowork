@@ -186,7 +186,7 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
         </div>, cardsSlot)}
         <div className="code-composer-dock">
           {/* The dock pads the column's gutter, so the notice takes the composer's own width. */}
-          {writing && <div className="mx-auto w-full max-w-[var(--code-measure)]">
+          {writing && <div className="mx-auto w-full max-w-[var(--code-measure)] pb-2 empty:hidden">
             <ReclaimWorktree sessionId={agent.sessionId} name={name} call={authority.call} refresh={authority.refresh} />
           </div>}
           <PromptQueue items={session.queued_instructions ?? []} busy={busy || !mayWrite}
