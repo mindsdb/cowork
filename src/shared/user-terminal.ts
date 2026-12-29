@@ -50,7 +50,8 @@ export interface UserTerminalList {
 }
 
 export interface UserTerminalSettings {
-  /* The shell a new tab starts when no other is picked: $SHELL, else /bin/zsh. */
+  /* The shell a new tab starts when no other is picked: userShell() in
+     src/main/factory/user-shell.ts. */
   readonly loginShell: string;
   /* The shells /etc/shells lists, the only ones a pick may name. */
   readonly shells: readonly string[];

@@ -6,7 +6,7 @@
  * a sidecar restart leaves every shell running. Each run's output stays in a
  * bounded TerminalBuffer, which a view reads on mount before the live stream.
  *
- * The shell starts from desktop main's values of SHELL_LAUNCH_NAMES, minus
+ * The shell starts from desktop main's values of shellLaunchNames(), minus
  * Cowork's variables (sanitizedParentEnv), plus COLORTERM and a UTF-8 LANG
  * when the user has none; node-pty sets TERM. The login shell then reads the
  * user's profile, as Terminal.app's does. Nothing main sets on its own
@@ -43,10 +43,9 @@ import { sanitizedParentEnv } from '../agent-env';
 import type { PtyHostMessage, PtyStartRequest } from './launcher';
 import { shellLaunchEnv } from './login-shell-env';
 import { TerminalBuffer } from './terminal-buffer';
+import { userShell } from './user-shell';
 import { userTerminalName, type SavedUserTerminal, type SavedUserTerminals } from './user-terminal-store';
 
-/* The shell a tab starts when $SHELL is unset or not a path. */
-export const FALLBACK_SHELL = '/bin/zsh';
 const FALLBACK_LANG = 'en_US.UTF-8';
 const DEFAULT_SIZE = { cols: 80, rows: 24 } as const;
 const MAX_DIMENSION = 1000;
@@ -93,12 +92,6 @@ export interface UserTerminalDeps {
   /* The shells /etc/shells lists. */
   listedShells(): readonly string[];
   emit(event: UserTerminalEvent): void;
-}
-
-/* The user's login shell: $SHELL when it is a path, else /bin/zsh. */
-export function loginShell(env: NodeJS.ProcessEnv): string {
-  const shell = env.SHELL;
-  return shell && path.isAbsolute(shell) ? shell : FALLBACK_SHELL;
 }
 
 /* The shells /etc/shells lists, in order, each once. */
@@ -253,7 +246,7 @@ export class UserTerminals {
 
   /* The login shell, or a shell /etc/shells lists. */
   private shellAllowed(shell: string): boolean {
-    return shell === loginShell(this.deps.parentEnv()) || this.deps.listedShells().includes(shell);
+    return shell === userShell(this.deps.parentEnv()) || this.deps.listedShells().includes(shell);
   }
 
   /* Starts the tab's next run. The run fails with no shell when the shell
@@ -374,7 +367,7 @@ export class UserTerminals {
 
   private shellForNewTab(): string {
     const picked = this.settingsSaved.defaultShell;
-    return picked && this.deps.listedShells().includes(picked) ? picked : loginShell(this.deps.parentEnv());
+    return picked && this.deps.listedShells().includes(picked) ? picked : userShell(this.deps.parentEnv());
   }
 
   /* The account's tabs, after starting each restored tab's first shell. */
@@ -507,7 +500,7 @@ export class UserTerminals {
     const listed = this.deps.listedShells();
     const picked = this.settingsSaved.defaultShell;
     return {
-      loginShell: loginShell(this.deps.parentEnv()),
+      loginShell: userShell(this.deps.parentEnv()),
       shells: listed,
       defaultShell: picked && listed.includes(picked) ? picked : null,
       screenReaderMode: this.settingsSaved.screenReaderMode,

@@ -876,7 +876,10 @@ describe("the module's default calls", () => {
     ['preview', 'pypi', 'factory-m0', 'darwin', false],
     ['stable', 'git', 'factory-m0', 'darwin', false],
     ['prod', 'git', 'factory-m0', 'darwin', false],
-    ['preview', 'git', 'factory-m0', 'linux', false],
+    ['preview', 'git', 'factory-m0', 'linux', true],
+    ['preview', 'git', 'staging', 'linux', false],
+    ['stable', 'git', 'factory-m0', 'linux', false],
+    ['preview', 'git', 'factory-m0', 'win32', false],
   ] as const)('enables a packaged %s/%s/%s build on %s: %s', async (kind, channel, ref, platform, expected) => {
     electronState.isPackaged = true;
     homeState.kind = kind;

@@ -1,17 +1,17 @@
 import type { IpcRenderer, IpcRendererEvent } from 'electron';
 
-import type { TerminalChunk } from '../../shared/factory-launch';
+import { hostedAgentsRun, type TerminalChunk } from '../../shared/factory-launch';
 import { IPC } from '../../shared/ipc-channels';
 import type { UserTerminalBridge, UserTerminalList } from '../../shared/user-terminal';
 
-/* The preload's `userTerminal` member (preload.ts), or null where node-pty
-   doesn't run: it builds for macOS on Apple silicon only. The renderer reaches
-   it only through platform/host.ts. */
+/* The preload's `userTerminal` member (preload.ts), or null where terminal
+   tabs don't run (hostedAgentsRun). The renderer reaches it only through
+   platform/host.ts. */
 export function userTerminalBridge(
   ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>,
   platform: { platform: string; arch: string } = process,
 ): UserTerminalBridge | null {
-  if (platform.platform !== 'darwin' || platform.arch !== 'arm64') return null;
+  if (!hostedAgentsRun(platform.platform, platform.arch)) return null;
   function subscribe<A extends unknown[]>(channel: string, callback: (...args: A) => void): () => void {
     const listener = (_event: IpcRendererEvent, ...args: unknown[]) => callback(...(args as A));
     ipc.on(channel, listener);

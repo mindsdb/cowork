@@ -23,9 +23,15 @@ const APPLE_SILICON = { platform: 'darwin', arch: 'arm64' };
 
 describe('userTerminalBridge', () => {
   it.each([
-    ['darwin', 'x64'], ['win32', 'arm64'], ['linux', 'x64'],
-  ])('is absent on %s/%s, where node-pty does not run', (platform, arch) => {
+    ['darwin', 'x64'], ['win32', 'x64'], ['win32', 'arm64'],
+  ])('is absent on %s/%s, where terminal tabs do not run', (platform, arch) => {
     expect(userTerminalBridge(fakeIpc() as never, { platform, arch })).toBeNull();
+  });
+
+  it.each([
+    ['darwin', 'arm64'], ['linux', 'x64'], ['linux', 'arm64'],
+  ])('is there on %s/%s', (platform, arch) => {
+    expect(userTerminalBridge(fakeIpc() as never, { platform, arch })).not.toBeNull();
   });
 
   it('sends the start call with the folder alone', async () => {

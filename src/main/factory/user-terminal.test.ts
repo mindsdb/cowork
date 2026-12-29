@@ -6,7 +6,7 @@ vi.mock('../../shared/diagnostics', () => diagnostics);
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import type { PtyHostMessage, PtyStartRequest } from './launcher';
 import {
-  FALLBACK_SHELL, loginShell, parseEtcShells, userTerminalEnv, UserTerminals,
+  parseEtcShells, userTerminalEnv, UserTerminals,
   type FolderCheck, type ShellHost, type UserTerminalDeps, type UserTerminalEvent,
 } from './user-terminal';
 import { NO_SAVED_USER_TERMINALS, type SavedUserTerminals } from './user-terminal-store';
@@ -125,12 +125,6 @@ describe('userTerminalEnv', () => {
 });
 
 describe('shell helpers', () => {
-  it('reads the login shell from $SHELL, falling back to zsh', () => {
-    expect(loginShell({ SHELL: '/bin/bash' })).toBe('/bin/bash');
-    expect(loginShell({})).toBe(FALLBACK_SHELL);
-    expect(loginShell({ SHELL: 'bash' })).toBe(FALLBACK_SHELL);
-  });
-
   it('lists the absolute shells /etc/shells names, once each, without comments', () => {
     expect(parseEtcShells('# List of acceptable shells\n\n/bin/bash\n/bin/zsh # default\nnot-a-path\n/bin/bash\n')).toEqual(['/bin/bash', '/bin/zsh']);
   });

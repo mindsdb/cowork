@@ -787,11 +787,16 @@ describe('parsePermissionReadRequest', () => {
 });
 
 describe('hostedAgentsRun', () => {
-  it('is true on Apple silicon Macs only', () => {
-    expect(hostedAgentsRun('darwin', 'arm64')).toBe(true);
-    expect(hostedAgentsRun('darwin', 'x64')).toBe(false);
-    expect(hostedAgentsRun('linux', 'arm64')).toBe(false);
-    expect(hostedAgentsRun('win32', 'arm64')).toBe(false);
+  it.each([
+    ['darwin', 'arm64', true],
+    ['linux', 'x64', true],
+    ['linux', 'arm64', true],
+    ['linux', 'arm', false],
+    ['darwin', 'x64', false],
+    ['win32', 'x64', false],
+    ['win32', 'arm64', false],
+  ] as const)('answers for %s/%s: %s', (platform, arch, expected) => {
+    expect(hostedAgentsRun(platform, arch)).toBe(expected);
   });
 });
 
