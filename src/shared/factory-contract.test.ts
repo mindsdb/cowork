@@ -86,6 +86,8 @@ import {
   FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_SKILL_DEPENDENCIES_PATH, FACTORY_SESSION_SKILLS_PATH, FACTORY_SESSION_SKILL_FILES_PATH, PROJECT_SKILLS_OFF_HEADER,
+  FACTORY_KIND_STAGES_PATH, KIND_LOCKS, STAGE_LOCKS, STAGE_SKILL_STATES, type FactoryKindStages, type KindStage, type KindStages,
+  type KindStageStep, type KindStageWrite, type KindVersion, type StageSkill,
   FACTORY_STANDARD_PATH,
   FACTORY_STANDARDS_PATH,
   MEMORY_FOLDER_REFUSALS,
@@ -1648,6 +1650,39 @@ describe('the factory launch contract with the sidecar', () => {
     const reasons = served.flatMap(warning => warning.reason ?? []);
     expect(reasons.length).toBeGreaterThan(0);
     expect(reasons.filter(reason => stepsReasonKey(reason) === null)).toEqual([]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)("matches the paired sidecar's kinds of work, their stages and a stage's save", () => {
+    const fields = {
+      StageSkill: ['name', 'state', 'layer', 'source_name', 'replaced'] as const satisfies readonly (keyof StageSkill)[],
+      KindStage: [
+        'flow_agent', 'skill', 'factory_skill', 'steps', 'slots', 'steps_from_kind', 'steps_are_mine', 'steps_below', 'shared_kinds',
+        'steps_invalid', 'steps_lock', 'skill_lock', 'send_back_to',
+      ] as const satisfies readonly (keyof KindStage)[],
+      KindVersion: ['form', 'has_text', 'applies'] as const satisfies readonly (keyof KindVersion)[],
+      KindStages: ['work_kind', 'skill', 'version', 'lock', 'stages'] as const satisfies readonly (keyof KindStages)[],
+      FactoryKindStages: ['project_id', 'kinds'] as const satisfies readonly (keyof FactoryKindStages)[],
+    };
+    const step: KindStageStep = { id: 'design_spec', label: 'Design spec', kind: 'stop' };
+    const writes: readonly KindStageWrite[] = [
+      { skill: 'my-review' }, { skill: null }, { steps: null },
+      { steps: [{ label: 'Design spec', waits: true }, { id: 'risks', label: 'Risks', waits: false }, { id: 'draft' }] },
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import kind_stage_contract as c',
+      'from cowork.factory.schemas import factory_api_markers',
+      'from cowork.factory.stage_steps import StageStep',
+      'names, step, writes = json.loads(sys.argv[1])',
+      'for write in writes: c.KindStageWrite.model_validate(write)',
+      'print(json.dumps([c.FACTORY_KIND_STAGES_PATH, {n: list(getattr(c, n).model_fields) for n in names},',
+      '                  [get_args(v) for v in (c.StageSkillState, c.KindLock, c.StageLock)],',
+      '                  StageStep.model_validate(step).model_dump(), "kind-stages" in factory_api_markers()]))',
+    ].join('\n'), JSON.stringify([Object.keys(fields), step, writes])], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_KIND_STAGES_PATH, fields, [[...STAGE_SKILL_STATES], [...KIND_LOCKS], [...STAGE_LOCKS]], step, true,
+    ]);
   }, 30_000);
 
   /* The sidecar's restore models, each validated with a body the desktop
