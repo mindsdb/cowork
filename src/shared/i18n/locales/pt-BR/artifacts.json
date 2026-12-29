@@ -749,7 +749,8 @@
       "onArtifact": "Resolva este comentário sobre o artefato:",
       "onText": "Resolva este comentário sobre o texto “{quote}”:",
       "onElement": "Resolva este comentário sobre o elemento `{selector}`:",
-      "onTime": "{scope}, resolva este comentário:"
+      "onTime": "{scope}, resolva este comentário:",
+      "onScope": "Resolva este comentário:"
     },
     "scope": {
       "label": "O que alterar",
@@ -1041,8 +1042,8 @@
       "loadingClips": "Carregando os clipes do projeto…",
       "noClips": "Ainda não há clipes de vídeo neste projeto.",
       "insert": "Inserir",
-      "request": "Insira o clipe “{name}” (artefato {id}) neste ponto e remonte o vídeo em torno dele.",
-      "requestRange": "Substitua esta parte pelo clipe “{name}” (artefato {id}) e remonte o vídeo em torno dele."
+      "request": "Insira o clipe “{name}” (artefato {id}, arquivo {file}) neste ponto e remonte o vídeo em torno dele.",
+      "requestRange": "Substitua esta parte pelo clipe “{name}” (artefato {id}, arquivo {file}) e remonte o vídeo em torno dele."
     },
     "generate": {
       "title": "Gerar um clipe de vídeo",
@@ -1066,6 +1067,7 @@
       "currentFrame": "Quadro em {time}",
       "frameName": "Quadro em {time}",
       "selectedRange": "Trecho {range}",
+      "wholeVideo": "O vídeo inteiro",
       "rangeName": "Trecho {range}",
       "fromArtifacts": "Dos artefatos",
       "duration": "Duração (segundos)",
@@ -1078,11 +1080,13 @@
       "costNote": "A geração é cobrada por segundo de vídeo e não é coberta pela retenção zero de dados.",
       "generating": "Gerando… {elapsed} (normalmente de 1 a 4 minutos)",
       "done": "O clipe está pronto.",
+      "kept": "O clipe foi salvo no projeto.",
       "result": "Clipe gerado",
       "stopWatching": "Parar de esperar",
       "close": "Fechar",
       "generate": "Gerar",
       "again": "Gerar outro",
+      "keep": "Salvar no projeto",
       "needsPrompt": "Descreva o clipe primeiro.",
       "needsVideo": "Continuar e Editar precisam de um vídeo: abra um na prévia ou adicione uma referência de vídeo.",
       "tooMany": "{kind, select, image {Imagens demais: no máximo {max}.} video {Vídeos demais: no máximo {max}.} other {Arquivos de áudio demais: no máximo {max}.}}",
@@ -1093,7 +1097,11 @@
         "policy": "A política de conteúdo do provedor recusou este clipe. Tente outra instrução.",
         "overloaded": "O serviço de vídeo está ocupado. Tente novamente em um minuto.",
         "zdr": "Sua organização exige retenção zero de dados, que a geração de vídeo não pode oferecer.",
+        "zdrUnknown": "A geração de vídeo está indisponível agora: não foi possível verificar a retenção zero de dados. Tente novamente em breve.",
         "noModel": "Nenhum modelo de vídeo definido. Escolha um em Configurações.",
+        "disabled": "A geração de vídeo está desativada para sua organização.",
+        "notOnMindsHub": "A geração de vídeo precisa do MindsHub como provedor de modelos.",
+        "cutOnDesktop": "Quadros e trechos de um vídeo são recortados no app para desktop. Aqui, adicione o vídeo inteiro como referência.",
         "rateLimited": "Clipes demais ao mesmo tempo. Tente novamente em um minuto.",
         "failed": "Não foi possível gerar o clipe."
       }

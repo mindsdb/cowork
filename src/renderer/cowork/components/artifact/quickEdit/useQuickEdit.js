@@ -193,11 +193,10 @@ export function useQuickEdit(artifact, {
   // said here, for a message that goes to the chat without the server (no
   // decisions model, images, an older server). `scopeLabel` ("0:12–0:15")
   // shows beside the message in the thread. None of them for a request about
-  // the whole artifact. `clip`: a video clip to insert there (ENG-6075),
-  // `{ projectRef, artifactId, name }`, sent as it is.
+  // the whole artifact.
   const run = useCallback(async (text, {
     forceRoute = null, expectedRevisionId = null, images = [], threadId = null, context = null,
-    anchor = null, scopeLine = '', scopeLabel = '', clip = null,
+    anchor = null, scopeLine = '', scopeLabel = '',
   } = {}) => {
     const message = (text || '').trim();
     if (!message || controllerRef.current) return false;
@@ -216,7 +215,7 @@ export function useQuickEdit(artifact, {
       ...prev,
       { id: userId, role: 'user', text: message, sent: scoped, scopeLabel, images, threadId },
       {
-        id: replyId, role: 'assistant', request: message, anchor, scopeLine, scopeLabel, clip, images, threadId,
+        id: replyId, role: 'assistant', request: message, anchor, scopeLine, scopeLabel, images, threadId,
         state: 'running', route: null, stage: null, summary: '',
       },
     ]);
@@ -340,7 +339,6 @@ export function useQuickEdit(artifact, {
         message,
         ...(encoded.length ? { images: encoded } : {}),
         ...(anchor ? { anchor } : {}),
-        ...(clip ? { clip } : {}),
         history,
         conversationId,
         forceRoute,
@@ -440,7 +438,6 @@ export function useQuickEdit(artifact, {
       anchor: options?.anchor || null,
       scopeLine: options?.scopeLine || '',
       scopeLabel: options?.scopeLabel || '',
-      clip: options?.clip || null,
     };
     if (controllerRef.current || queueRef.current.length) {
       const entry = { id: newId(), text: message, ...runOptions };
@@ -465,7 +462,7 @@ export function useQuickEdit(artifact, {
     setQueue(rest);
     void run(next.text, {
       images: next.images, threadId: next.threadId, context: next.context,
-      anchor: next.anchor, scopeLine: next.scopeLine, scopeLabel: next.scopeLabel, clip: next.clip,
+      anchor: next.anchor, scopeLine: next.scopeLine, scopeLabel: next.scopeLabel,
     });
   }, [queue, run, running]);
 
@@ -478,7 +475,6 @@ export function useQuickEdit(artifact, {
     return run(reply.request, {
       forceRoute: 'agent', images: reply.images || [], threadId: reply.threadId || null,
       anchor: reply.anchor || null, scopeLine: reply.scopeLine || '', scopeLabel: reply.scopeLabel || '',
-      clip: reply.clip || null,
     });
   }, [run]);
 

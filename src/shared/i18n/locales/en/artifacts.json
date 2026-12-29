@@ -749,7 +749,8 @@
       "onArtifact": "Address this comment on the artifact:",
       "onText": "Address this comment on the text “{quote}”:",
       "onElement": "Address this comment on the element `{selector}`:",
-      "onTime": "{scope}, address this comment:"
+      "onTime": "{scope}, address this comment:",
+      "onScope": "Address this comment:"
     },
     "scope": {
       "label": "What to change",
@@ -1041,8 +1042,8 @@
       "loadingClips": "Loading the project's clips…",
       "noClips": "No video clips in this project yet.",
       "insert": "Insert",
-      "request": "Insert the clip “{name}” (artifact {id}) at this point, and re-cut the video around it.",
-      "requestRange": "Replace this part with the clip “{name}” (artifact {id}), and re-cut the video around it."
+      "request": "Insert the clip “{name}” (artifact {id}, file {file}) at this point, and re-cut the video around it.",
+      "requestRange": "Replace this part with the clip “{name}” (artifact {id}, file {file}), and re-cut the video around it."
     },
     "generate": {
       "title": "Generate a video clip",
@@ -1066,6 +1067,7 @@
       "currentFrame": "Frame at {time}",
       "frameName": "Frame at {time}",
       "selectedRange": "Range {range}",
+      "wholeVideo": "The whole video",
       "rangeName": "Range {range}",
       "fromArtifacts": "From artifacts",
       "duration": "Duration (seconds)",
@@ -1078,11 +1080,13 @@
       "costNote": "Generation is billed per second of video and isn't covered by zero data retention.",
       "generating": "Generating… {elapsed} (usually 1 to 4 minutes)",
       "done": "The clip is ready.",
+      "kept": "The clip is kept in the project.",
       "result": "Generated clip",
       "stopWatching": "Stop waiting",
       "close": "Close",
       "generate": "Generate",
       "again": "Generate another",
+      "keep": "Keep in project",
       "needsPrompt": "Describe the clip first.",
       "needsVideo": "Continue and Edit need a video: preview one, or add a video reference.",
       "tooMany": "{kind, select, image {Too many images: at most {max}.} video {Too many videos: at most {max}.} other {Too many audio files: at most {max}.}}",
@@ -1093,7 +1097,11 @@
         "policy": "The provider's content policy refused this clip. Try another prompt.",
         "overloaded": "The video service is busy. Try again in a minute.",
         "zdr": "Your organization requires zero data retention, which video generation can't offer.",
+        "zdrUnknown": "Video generation is unavailable right now: zero data retention could not be checked. Try again shortly.",
         "noModel": "No video model is set. Choose one in Settings.",
+        "disabled": "Video generation is turned off for your organization.",
+        "notOnMindsHub": "Video generation needs MindsHub as a model provider.",
+        "cutOnDesktop": "Frames and ranges of a video are cut in the desktop app. Here, add the whole video as the reference.",
         "rateLimited": "Too many clips at once. Try again in a minute.",
         "failed": "The clip could not be generated."
       }

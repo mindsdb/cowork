@@ -368,8 +368,14 @@
     "imageModelHint": "Scegli il modello usato per generare immagini.",
     "video": {
       "modelHint": "Scegli il modello usato per generare clip video.",
-      "needsProvider": "La generazione di video funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per i video.",
-      "zdrOff": "La generazione di video è disattivata: la tua organizzazione richiede la conservazione zero dei dati, che i modelli video non offrono.",
+      "enabled": "Generazione di video",
+      "reasons": {
+        "video_disabled": "La generazione di video è disattivata per la tua organizzazione.",
+        "not_on_mindshub": "La generazione di video funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per i video.",
+        "no_video_model": "Non è ancora disponibile nessun modello video. Comparirà qui appena MindsHub ne offrirà uno.",
+        "zdr_restricted": "La generazione di video è disattivata: la tua organizzazione richiede la conservazione zero dei dati, che i modelli video non offrono.",
+        "zdr_unknown": "La generazione di video non è disponibile al momento: non è stato possibile verificare la conservazione zero dei dati. Riprova tra poco."
+      },
       "duration": "Durata predefinita (secondi)",
       "ratio": "Proporzioni predefinite",
       "resolution": "Risoluzione",

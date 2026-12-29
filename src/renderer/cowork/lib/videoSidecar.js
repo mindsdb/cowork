@@ -21,6 +21,8 @@ const MAX_VARIANTS = 24;
 const MAX_LABEL_CHARS = 120;
 
 const text = (value, max = MAX_LABEL_CHARS) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+// A file beside the video: a plain name only, never a path.
+const plainName = (value) => { const name = text(value, 300); return name && !/[\\/]/.test(name) ? name : ''; };
 const seconds = (value) => (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
 
 /** The URL of `file`, a name in the same folder as the file at `url`. '' when either is unusable. */
@@ -102,6 +104,8 @@ export function normalizeVideoSidecar(raw) {
     fps: Number.isFinite(fps) && fps > 0 && fps <= 240 ? fps : null,
     aspect: text(raw.aspect, 20),
     style: text(raw.style),
+    // A still to show before the video plays, a file beside it (a plain name only).
+    poster: plainName(raw.poster),
     languages: (Array.isArray(raw.languages) ? raw.languages : []).map((l) => text(l, 35)).filter(Boolean),
     scenes,
     variants,

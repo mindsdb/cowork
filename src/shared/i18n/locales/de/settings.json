@@ -368,8 +368,14 @@
     "imageModelHint": "Wähle das Modell, mit dem Bilder erzeugt werden.",
     "video": {
       "modelHint": "Wählen Sie das Modell, mit dem Videoclips generiert werden.",
-      "needsProvider": "Die Videogenerierung läuft über MindsHub. Fügen Sie MindsHub unter „LLM-Anbieter“ hinzu, um ein Videomodell auszuwählen.",
-      "zdrOff": "Die Videogenerierung ist deaktiviert: Ihre Organisation verlangt Zero Data Retention, was Videomodelle nicht bieten.",
+      "enabled": "Videogenerierung",
+      "reasons": {
+        "video_disabled": "Die Videogenerierung ist für Ihre Organisation deaktiviert.",
+        "not_on_mindshub": "Die Videogenerierung läuft über MindsHub. Fügen Sie MindsHub unter „LLM-Anbieter“ hinzu, um ein Videomodell auszuwählen.",
+        "no_video_model": "Noch ist kein Videomodell verfügbar. Es erscheint hier, sobald MindsHub eines anbietet.",
+        "zdr_restricted": "Die Videogenerierung ist deaktiviert: Ihre Organisation verlangt Zero Data Retention, was Videomodelle nicht bieten.",
+        "zdr_unknown": "Die Videogenerierung ist gerade nicht verfügbar: Zero Data Retention konnte nicht geprüft werden. Versuchen Sie es gleich noch einmal."
+      },
       "duration": "Standarddauer (Sekunden)",
       "ratio": "Standard-Seitenverhältnis",
       "resolution": "Auflösung",

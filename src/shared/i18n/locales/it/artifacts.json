@@ -749,7 +749,8 @@
       "onArtifact": "Gestisci questo commento sull'artefatto:",
       "onText": "Gestisci questo commento sul testo «{quote}»:",
       "onElement": "Gestisci questo commento sull'elemento `{selector}`:",
-      "onTime": "{scope}, gestisci questo commento:"
+      "onTime": "{scope}, gestisci questo commento:",
+      "onScope": "Gestisci questo commento:"
     },
     "scope": {
       "label": "Cosa cambiare",
@@ -1041,8 +1042,8 @@
       "loadingClips": "Caricamento delle clip del progetto…",
       "noClips": "Ancora nessuna clip video in questo progetto.",
       "insert": "Inserisci",
-      "request": "Inserisci la clip «{name}» (artefatto {id}) in questo punto e rimonta il video attorno a essa.",
-      "requestRange": "Sostituisci questa parte con la clip «{name}» (artefatto {id}) e rimonta il video attorno a essa."
+      "request": "Inserisci la clip «{name}» (artefatto {id}, file {file}) in questo punto e rimonta il video attorno a essa.",
+      "requestRange": "Sostituisci questa parte con la clip «{name}» (artefatto {id}, file {file}) e rimonta il video attorno a essa."
     },
     "generate": {
       "title": "Genera una clip video",
@@ -1066,6 +1067,7 @@
       "currentFrame": "Fotogramma a {time}",
       "frameName": "Fotogramma a {time}",
       "selectedRange": "Intervallo {range}",
+      "wholeVideo": "L’intero video",
       "rangeName": "Intervallo {range}",
       "fromArtifacts": "Dagli artefatti",
       "duration": "Durata (secondi)",
@@ -1078,11 +1080,13 @@
       "costNote": "La generazione è addebitata per secondo di video e non è coperta dalla conservazione zero dei dati.",
       "generating": "Generazione… {elapsed} (di solito da 1 a 4 minuti)",
       "done": "La clip è pronta.",
+      "kept": "Il clip è stato conservato nel progetto.",
       "result": "Clip generata",
       "stopWatching": "Smetti di attendere",
       "close": "Chiudi",
       "generate": "Genera",
       "again": "Genera un'altra",
+      "keep": "Conserva nel progetto",
       "needsPrompt": "Prima descrivi la clip.",
       "needsVideo": "Continua e Modifica richiedono un video: visualizzane uno in anteprima o aggiungi un riferimento video.",
       "tooMany": "{kind, select, image {Troppe immagini: al massimo {max}.} video {Troppi video: al massimo {max}.} other {Troppi file audio: al massimo {max}.}}",
@@ -1093,7 +1097,11 @@
         "policy": "Le norme sui contenuti del provider hanno rifiutato questa clip. Prova un altro prompt.",
         "overloaded": "Il servizio video è occupato. Riprova tra un minuto.",
         "zdr": "La tua organizzazione richiede la conservazione zero dei dati, che la generazione di video non può offrire.",
+        "zdrUnknown": "La generazione di video non è disponibile al momento: non è stato possibile verificare la conservazione zero dei dati. Riprova tra poco.",
         "noModel": "Nessun modello video impostato. Scegline uno in Impostazioni.",
+        "disabled": "La generazione di video è disattivata per la tua organizzazione.",
+        "notOnMindsHub": "La generazione di video richiede MindsHub come provider di modelli.",
+        "cutOnDesktop": "Fotogrammi e intervalli di un video vengono ritagliati nell’app desktop. Qui, aggiungi l’intero video come riferimento.",
         "rateLimited": "Troppe clip contemporaneamente. Riprova tra un minuto.",
         "failed": "Non è stato possibile generare la clip."
       }

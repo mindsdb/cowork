@@ -50,4 +50,12 @@ describe('commentFixMessage', () => {
     const moment = JSON.stringify({ kind: 'time', start: 42 });
     expect(commentFixMessage(thread(moment, 'Typo'), { scenes })).toBe('At 0:42, address this comment:\n> Typo');
   });
+
+  it('leaves the time to the server when the anchor goes with the request', () => {
+    const range = JSON.stringify({ kind: 'time', start: 12, end: 15 });
+    expect(commentFixMessage(thread(range, 'Too fast'), { scopedElsewhere: true })).toBe('Address this comment:\n> Too fast');
+    // Only a time comment: another anchor still says where it is.
+    expect(commentFixMessage(thread('main > h2', 'Bigger'), { scopedElsewhere: true }))
+      .toBe('Address this comment on the element `main > h2`:\n> Bigger');
+  });
 });

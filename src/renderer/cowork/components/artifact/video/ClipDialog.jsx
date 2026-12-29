@@ -1,17 +1,23 @@
 // Generate a video clip (ENG-6075), and, from a video's preview, insert one
 // at the playhead or over the selected range.
 //
-// The clip runs on the person's video model. The dialog takes the prompt
-// (references are tagged `@Image1`, `@Video1`, `@Audio1`), the references
-// (uploaded files, artifacts and Anton's outputs, the frame on screen or the
-// selected range of the video being previewed), the mode (a new clip, one
-// that continues a video, or an edit of one) and the duration, ratio and
+// The clip runs on the person's video model (lib/videoGenerationApi). The
+// dialog takes the prompt (references are tagged `@Image1`, `@Video1`,
+// `@Audio1`), the references (uploaded files, artifacts and Anton's outputs,
+// and from the video previewed its frame on screen or selected range on the
+// desktop, the whole video elsewhere), the mode, and the duration, ratio and
 // moderation, which start from the Settings profile. A clip takes one to four
-// minutes; the dialog says "Generating…" and how long it has been, then shows
-// the clip.
+// minutes; the dialog says "Generating…" and how long it has been, then plays
+// the clip, which the person keeps as an artifact of the project.
+//
+// The modes, as the video API has them: a new clip from the prompt and the
+// references; continue, which carries on from the clip made here last
+// (`previousVideo`), else from the video previewed, sent as a reference; and
+// edit, which sends the video previewed (its selected range on the desktop)
+// as the reference the prompt changes.
 //
 // With `insert`, a second tab lists the clips already in the project, and a
-// finished or chosen clip goes back through `insert.onInsert`.
+// finished clip (kept first) or a chosen one goes back through `insert.onInsert`.
 
 import { useEffect, useId, useRef, useState } from 'react';
 import './videoPreview.css';
@@ -27,11 +33,11 @@ import {
   normalizeVideoProfile, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_MODERATION, VIDEO_RATIOS,
 } from '../../../lib/settingsTransform';
 import {
-  artifactReference, CLIP_MODES, clipRequestBody, MAX_REFERENCES, referenceKind, referencesOverLimit,
-  referenceTags, uploadClipReference,
+  artifactSource, CLIP_MODES, clipContentUrl, clipRequestBody, MAX_REFERENCES, referenceRole, referencesOverLimit,
+  referenceTags, saveClipArtifact, uploadClipReference,
 } from '../../../lib/videoGenerationApi';
 import { formatTimeRange, formatVideoTime } from '../../../lib/videoTime';
-import { useClipGeneration } from './useClipGeneration';
+import { clipErrorMessage, useClipGeneration } from './useClipGeneration';
 import { useVideoSrc, videoFileUrl } from './useVideoReview';
 
 const artifactName = (a) => a?.title || (a?.path || '').split('/').pop() || '';
@@ -39,9 +45,9 @@ const artifactName = (a) => a?.title || (a?.path || '').split('/').pop() || '';
 let nextRefId = 0;
 const refId = () => `ref-${(nextRefId += 1)}`;
 
-/** A finished or chosen clip, played in the dialog. */
-function ClipPlayer({ artifact, orgMode, label }) {
-  const { src, failed } = useVideoSrc(videoFileUrl(artifact, { orgMode }));
+/** A finished or chosen clip, played in the dialog from `url`. */
+function ClipPlayer({ url, label }) {
+  const { src, failed } = useVideoSrc(url);
   const { t } = useTranslation('artifacts');
   if (failed) return <div className="text-sm text-ink-3">{t('video.failed')}</div>;
   if (!src) return <div className="text-sm text-ink-3"><Spinner /> {t('video.loading')}</div>;
@@ -55,12 +61,13 @@ function ClipPlayer({ artifact, orgMode, label }) {
 export function ClipDialog({
   open,
   onClose,
-  // The Settings profile (`video_profile`): the duration, ratio and moderation a clip starts from.
+  // The Settings profile: the duration, ratio and moderation a clip starts from.
   profile = null,
+  // A multi-tenant server, which cuts no frames or ranges: the whole video goes instead.
   orgMode = false,
-  // The project whose artifacts can be references and clips to insert.
+  // The project whose artifacts can be references and clips to insert, and
+  // where a finished clip is kept. Without one a clip can be watched, not kept.
   projectId = '',
-  conversationId = null,
   // The video being previewed: `{ artifact, time, selection }`, for its frame,
   // its range, and to continue or edit it. Null outside a preview.
   source = null,
@@ -93,7 +100,17 @@ export function ClipDialog({
   const [formError, setFormError] = useState('');
   const [artifacts, setArtifacts] = useState(null);
   const [chosenClip, setChosenClip] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [kept, setKept] = useState(null);
   const generation = useClipGeneration();
+  // The clip made here last, which Continue carries on from.
+  const [lastClip, setLastClip] = useState('');
+  const [doneSeen, setDoneSeen] = useState('');
+  if (generation.phase === 'done' && generation.id && doneSeen !== generation.id) {
+    setDoneSeen(generation.id);
+    setLastClip(generation.id);
+    setKept(null);
+  }
 
   // Opening reads the project's artifacts: references, and clips to insert.
   useEffect(() => {
@@ -105,16 +122,26 @@ export function ClipDialog({
     return () => { cancelled = true; };
   }, [open, projectId]);
 
-  const sourceRef = source?.artifact ? artifactReference(source.artifact) : null;
+  const sourceRef = source?.artifact ? artifactSource(source.artifact) : null;
   const sourceId = sourceRef?.artifactId || '';
-  const mediaArtifacts = (artifacts || []).filter((a) => artifactReference(a) && referenceKind({ name: a.path || '' }));
-  const clips = mediaArtifacts.filter((a) => isVideoArtifact(a) && artifactReference(a).artifactId !== sourceId);
+  const roleOf = (a) => referenceRole({ name: artifactSource(a)?.path || a?.path || '' });
+  const mediaArtifacts = (artifacts || []).filter((a) => artifactSource(a) && roleOf(a));
+  const clips = mediaArtifacts.filter((a) => isVideoArtifact(a) && artifactSource(a).artifactId !== sourceId);
   const tags = referenceTags(references);
-  const videoReference = references.find((ref) => ref.kind === 'video');
-  // Continue and edit work on a video: the one previewed, else the first video reference.
-  const previousVideo = sourceRef
-    ? { artifact: sourceRef }
-    : videoReference ? { ...(videoReference.upload ? { upload: videoReference.upload } : { artifact: videoReference.artifact }) } : null;
+  // Frames and ranges are cut by a desktop server only.
+  const canCut = !orgMode;
+  const selection = canCut ? source?.selection || null : null;
+  // The video previewed, as a reference: its selected range, else all of it.
+  const sourceVideo = sourceRef ? {
+    role: 'video',
+    source: selection
+      ? { type: 'range', ...sourceRef, start: selection.start, end: selection.end }
+      : { type: 'artifact', ...sourceRef },
+    name: selection
+      ? t('video.generate.rangeName', { range: formatTimeRange(selection) })
+      : artifactName(source.artifact),
+  } : null;
+  const hasVideoReference = references.some((ref) => ref.role === 'video');
 
   const add = (ref) => {
     const next = [...references, { id: refId(), ...ref }];
@@ -129,15 +156,15 @@ export function ClipDialog({
 
   const onFiles = async (files) => {
     for (const file of Array.from(files || [])) {
-      const kind = referenceKind(file);
-      if (!kind) {
+      const role = referenceRole(file);
+      if (!role) {
         setFormError(t('video.generate.unsupportedFile', { name: file.name }));
         continue;
       }
       setUploading((n) => n + 1);
       try {
         const saved = await uploadClipReference(file);
-        add({ kind, upload: saved.id, name: file.name });
+        add({ role, source: { type: 'file', fileId: saved.id }, name: file.name });
       } catch (error) {
         setFormError(error?.message || t('video.generate.uploadFailed'));
       } finally {
@@ -151,34 +178,56 @@ export function ClipDialog({
       setFormError(t('video.generate.needsPrompt'));
       return;
     }
-    if (mode !== 'new' && !previousVideo) {
+    const continuesClip = mode === 'continue' && !!lastClip;
+    const addsSource = mode !== 'new' && !continuesClip && !!sourceVideo;
+    if (mode !== 'new' && !continuesClip && !addsSource && !hasVideoReference) {
       setFormError(t('video.generate.needsVideo'));
       return;
     }
     setFormError('');
     void generation.start(clipRequestBody({
       prompt,
-      mode,
       duration,
       ratio,
       resolution: defaults.resolution,
       moderation,
-      references,
-      previousVideo: mode === 'new' ? null : previousVideo,
-      projectRef: sourceRef?.projectRef || (projectId ? String(projectId) : null),
-      conversationId,
+      references: addsSource ? [sourceVideo, ...references] : references,
+      previousVideo: continuesClip ? lastClip : null,
     }));
+  };
+
+  // Keeps the finished clip as an artifact of the project: the card the
+  // insert and the project's lists know it by.
+  const keep = async () => {
+    if (kept) return kept;
+    setSaving(true);
+    setFormError('');
+    try {
+      const title = prompt.trim().replace(/\s+/g, ' ').slice(0, 60) || t('video.generate.result');
+      const saved = await saveClipArtifact(generation.id, { projectId, title, prompt: prompt.trim(), duration, ratio });
+      const card = {
+        id: saved.artifactId, projectId: saved.projectId || projectId, slug: saved.slug, title, path: saved.path,
+      };
+      setKept(card);
+      return card;
+    } catch (error) {
+      setFormError(clipErrorMessage(error));
+      return null;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const close = () => {
     generation.reset();
     setTab(null);
+    setKept(null);
     onClose?.();
   };
 
-  const busy = generation.running;
-  const result = generation.phase === 'done' ? generation.artifact : null;
-  const chosen = clips.find((a) => artifactReference(a).artifactId === chosenClip) || null;
+  const busy = generation.running || saving;
+  const result = generation.phase === 'done' ? generation.id : '';
+  const chosen = clips.find((a) => artifactSource(a).artifactId === chosenClip) || null;
 
   return (
     <Modal open={open} onClose={close} size="lg" labelledBy={titleId} backdropWhenNested closeOnBackdrop={!busy}>
@@ -209,7 +258,7 @@ export function ClipDialog({
                 <fieldset className="clip-dialog-clips">
                   <legend className="sr-only">{t('video.insert.existing')}</legend>
                   {clips.map((a) => {
-                    const ref = artifactReference(a);
+                    const ref = artifactSource(a);
                     return (
                       <label key={ref.artifactId} className="clip-dialog-clip">
                         <input
@@ -225,7 +274,7 @@ export function ClipDialog({
                   })}
                 </fieldset>
               )}
-              {chosen && <ClipPlayer artifact={chosen} orgMode={orgMode} label={artifactName(chosen)} />}
+              {chosen && <ClipPlayer url={videoFileUrl(chosen, { orgMode })} label={artifactName(chosen)} />}
             </div>
           ) : (
             <>
@@ -294,14 +343,13 @@ export function ClipDialog({
                     {uploading > 0 ? <Spinner /> : Ico.upload(14)}
                     {t('video.generate.upload')}
                   </Button>
-                  {source?.artifact && sourceRef && (
+                  {sourceRef && canCut && (
                     <Button
                       size="sm"
                       disabled={busy}
                       onClick={() => add({
-                        kind: 'image',
-                        artifact: sourceRef,
-                        at: source.time || 0,
+                        role: 'image',
+                        source: { type: 'frame', ...sourceRef, at: source.time || 0 },
                         name: t('video.generate.frameName', { time: formatVideoTime(source.time || 0) }),
                       })}
                     >
@@ -309,20 +357,28 @@ export function ClipDialog({
                       {t('video.generate.currentFrame', { time: formatVideoTime(source.time || 0) })}
                     </Button>
                   )}
-                  {source?.selection && sourceRef && (
+                  {sourceRef && canCut && selection && (
                     <Button
                       size="sm"
                       disabled={busy}
                       onClick={() => add({
-                        kind: 'video',
-                        artifact: sourceRef,
-                        start: source.selection.start,
-                        end: source.selection.end,
-                        name: t('video.generate.rangeName', { range: formatTimeRange(source.selection) }),
+                        role: 'video',
+                        source: { type: 'range', ...sourceRef, start: selection.start, end: selection.end },
+                        name: t('video.generate.rangeName', { range: formatTimeRange(selection) }),
                       })}
                     >
                       {Ico.play(14)}
-                      {t('video.generate.selectedRange', { range: formatTimeRange(source.selection) })}
+                      {t('video.generate.selectedRange', { range: formatTimeRange(selection) })}
+                    </Button>
+                  )}
+                  {sourceRef && !canCut && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => add({ role: 'video', source: { type: 'artifact', ...sourceRef }, name: artifactName(source.artifact) })}
+                    >
+                      {Ico.play(14)}
+                      {t('video.generate.wholeVideo')}
                     </Button>
                   )}
                   {mediaArtifacts.length > 0 && (
@@ -334,10 +390,10 @@ export function ClipDialog({
                       placeholder={t('video.generate.fromArtifacts')}
                       disabled={busy}
                       onValueChange={(id) => {
-                        const a = mediaArtifacts.find((item) => artifactReference(item).artifactId === id);
-                        if (a) add({ kind: referenceKind({ name: a.path || '' }), artifact: artifactReference(a), name: artifactName(a) });
+                        const a = mediaArtifacts.find((item) => artifactSource(item).artifactId === id);
+                        if (a) add({ role: roleOf(a), source: { type: 'artifact', ...artifactSource(a) }, name: artifactName(a) });
                       }}
-                      options={mediaArtifacts.map((a) => ({ value: artifactReference(a).artifactId, label: artifactName(a) }))}
+                      options={mediaArtifacts.map((a) => ({ value: artifactSource(a).artifactId, label: artifactName(a) }))}
                     />
                   )}
                 </div>
@@ -388,10 +444,10 @@ export function ClipDialog({
                     {t('video.generate.generating', { elapsed: formatVideoTime(generation.elapsed) })}
                   </span>
                 )}
-                {generation.phase === 'done' && t('video.generate.done')}
+                {generation.phase === 'done' && (kept ? t('video.generate.kept') : t('video.generate.done'))}
               </div>
               {generation.phase === 'failed' && <div role="alert" className="text-sm text-danger">{generation.error}</div>}
-              {result && <ClipPlayer artifact={result} orgMode={orgMode} label={artifactName(result) || t('video.generate.result')} />}
+              {result && <ClipPlayer url={clipContentUrl(result)} label={t('video.generate.result')} />}
             </>
           )}
           {formError && <div role="alert" className="text-sm text-danger">{formError}</div>}
@@ -408,13 +464,22 @@ export function ClipDialog({
             {t('video.insert.insert')}
           </Button>
         ) : result && insert ? (
-          <Button variant="primary" onClick={() => { insert.onInsert(result); close(); }}>
+          <Button
+            variant="primary"
+            disabled={busy || !projectId}
+            onClick={async () => { const card = await keep(); if (card) { insert.onInsert(card); close(); } }}
+          >
             {t('video.insert.insert')}
           </Button>
         ) : (
-          <Button variant="primary" disabled={!canGenerate || busy || uploading > 0} onClick={generate} aria-describedby={statusId}>
-            {result ? t('video.generate.again') : t('video.generate.generate')}
-          </Button>
+          <>
+            {result && projectId && !kept && (
+              <Button disabled={busy} onClick={() => { void keep(); }}>{t('video.generate.keep')}</Button>
+            )}
+            <Button variant="primary" disabled={!canGenerate || busy || uploading > 0} onClick={generate} aria-describedby={statusId}>
+              {result ? t('video.generate.again') : t('video.generate.generate')}
+            </Button>
+          </>
         )}
       </ModalFooter>
     </Modal>

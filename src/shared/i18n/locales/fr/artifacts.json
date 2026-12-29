@@ -749,7 +749,8 @@
       "onArtifact": "Traite ce commentaire sur l'artefact :",
       "onText": "Traite ce commentaire sur le texte « {quote} » :",
       "onElement": "Traite ce commentaire sur l'élément `{selector}` :",
-      "onTime": "{scope}, traite ce commentaire :"
+      "onTime": "{scope}, traite ce commentaire :",
+      "onScope": "Traite ce commentaire :"
     },
     "scope": {
       "label": "Ce qu’il faut modifier",
@@ -1041,8 +1042,8 @@
       "loadingClips": "Chargement des clips du projet…",
       "noClips": "Aucun clip vidéo dans ce projet pour l’instant.",
       "insert": "Insérer",
-      "request": "Insère le clip « {name} » (artefact {id}) à cet endroit, et remonte la vidéo autour.",
-      "requestRange": "Remplace ce passage par le clip « {name} » (artefact {id}), et remonte la vidéo autour."
+      "request": "Insère le clip « {name} » (artefact {id}, fichier {file}) à cet endroit, et remonte la vidéo autour.",
+      "requestRange": "Remplace ce passage par le clip « {name} » (artefact {id}, fichier {file}), et remonte la vidéo autour."
     },
     "generate": {
       "title": "Générer un clip vidéo",
@@ -1066,6 +1067,7 @@
       "currentFrame": "Image à {time}",
       "frameName": "Image à {time}",
       "selectedRange": "Passage {range}",
+      "wholeVideo": "La vidéo entière",
       "rangeName": "Passage {range}",
       "fromArtifacts": "Depuis les artefacts",
       "duration": "Durée (secondes)",
@@ -1078,11 +1080,13 @@
       "costNote": "La génération est facturée à la seconde de vidéo et n’est pas couverte par la conservation zéro des données.",
       "generating": "Génération… {elapsed} (en général 1 à 4 minutes)",
       "done": "Le clip est prêt.",
+      "kept": "Le clip est gardé dans le projet.",
       "result": "Clip généré",
       "stopWatching": "Ne plus attendre",
       "close": "Fermer",
       "generate": "Générer",
       "again": "En générer un autre",
+      "keep": "Garder dans le projet",
       "needsPrompt": "Décrivez d’abord le clip.",
       "needsVideo": "Prolonger et Modifier nécessitent une vidéo : affichez-en une dans l’aperçu, ou ajoutez une référence vidéo.",
       "tooMany": "{kind, select, image {Trop d’images : {max} au maximum.} video {Trop de vidéos : {max} au maximum.} other {Trop de fichiers audio : {max} au maximum.}}",
@@ -1093,7 +1097,11 @@
         "policy": "La politique de contenu du fournisseur a refusé ce clip. Essayez un autre prompt.",
         "overloaded": "Le service vidéo est saturé. Réessayez dans une minute.",
         "zdr": "Votre organisation exige la conservation zéro des données, que la génération vidéo ne peut pas garantir.",
+        "zdrUnknown": "La génération vidéo est indisponible pour le moment : la conservation zéro des données n’a pas pu être vérifiée. Réessayez dans un instant.",
         "noModel": "Aucun modèle vidéo n’est défini. Choisissez-en un dans Paramètres.",
+        "disabled": "La génération vidéo est désactivée pour votre organisation.",
+        "notOnMindsHub": "La génération vidéo nécessite MindsHub comme fournisseur de modèles.",
+        "cutOnDesktop": "Les images et les extraits d’une vidéo sont découpés dans l’application de bureau. Ici, ajoutez la vidéo entière comme référence.",
         "rateLimited": "Trop de clips à la fois. Réessayez dans une minute.",
         "failed": "Impossible de générer le clip."
       }

@@ -44,6 +44,8 @@ function versionLabel(version) {
 export function VideoPreview({
   src,
   failed = false,
+  // The sidecar's poster, shown before the video plays.
+  poster = '',
   title = '',
   scenes = [],
   fps = null,
@@ -258,6 +260,7 @@ export function VideoPreview({
               ref={videoRef}
               className="video-preview-video"
               src={src}
+              poster={poster || undefined}
               preload="metadata"
               playsInline
               aria-label={title || t('video.player')}

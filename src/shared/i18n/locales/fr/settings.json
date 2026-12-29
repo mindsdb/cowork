@@ -368,8 +368,14 @@
     "imageModelHint": "Choisissez le modèle utilisé pour générer des images.",
     "video": {
       "modelHint": "Choisissez le modèle utilisé pour générer des clips vidéo.",
-      "needsProvider": "La génération vidéo passe par MindsHub. Ajoutez-le dans Fournisseurs de LLM pour choisir un modèle vidéo.",
-      "zdrOff": "La génération vidéo est désactivée : votre organisation exige la conservation zéro des données, que les modèles vidéo ne garantissent pas.",
+      "enabled": "Génération vidéo",
+      "reasons": {
+        "video_disabled": "La génération vidéo est désactivée pour votre organisation.",
+        "not_on_mindshub": "La génération vidéo passe par MindsHub. Ajoutez-le dans Fournisseurs de LLM pour choisir un modèle vidéo.",
+        "no_video_model": "Aucun modèle vidéo n’est encore disponible. Il apparaîtra ici dès que MindsHub en proposera un.",
+        "zdr_restricted": "La génération vidéo est désactivée : votre organisation exige la conservation zéro des données, que les modèles vidéo ne garantissent pas.",
+        "zdr_unknown": "La génération vidéo est indisponible pour le moment : la conservation zéro des données n’a pas pu être vérifiée. Réessayez dans un instant."
+      },
       "duration": "Durée par défaut (secondes)",
       "ratio": "Format par défaut",
       "resolution": "Résolution",

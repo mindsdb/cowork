@@ -2178,7 +2178,7 @@ export default function SettingsView({
                       setSetting={setSetting}
                       orgMode={orgMode}
                       mindsConnected={mindsConnected}
-                      zdr={jevZdrOff && !zdrStateUnknown}
+                      orgReadOnly={orgReadOnly}
                       onOpenChange={(isOpen) => refreshModelsOnOpen('video', isOpen)}
                       loading={modelRefreshing.video}
                       lockedHint={(model) => {

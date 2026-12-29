@@ -76,6 +76,7 @@ const settingsWith = (over = {}, rec = {}) => {
       modelProviders: { sonnet: 'anthropic', [MUSE]: 'acme', [REEL]: 'globex' },
       videoModels: [MUSE, REEL],
       videoModelDefault: MUSE,
+      video: { available: true, reason: null, model: MUSE },
       ...rec,
     }),
   };
@@ -112,17 +113,29 @@ describe('SettingsView: Video model and profile (ENG-6075)', () => {
     expect(screen.getAllByText(/billed per second/).length).toBeGreaterThan(0);
     fireEvent.change(duration, { target: { value: '12' } });
     await user.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][0].videoProfile).toEqual({ duration: 12, ratio: '16:9', resolution: '720p', moderation: 'auto' });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ videoDuration: 12 });
   });
 
-  it('explains that video is off when the organization requires zero data retention', () => {
-    render(<Harness initialSettings={settingsWith({ routing: { zdr: true } })} onSave={onSave} />);
-    expect(screen.getByText(/Video generation is off/)).toBeInTheDocument();
+  it('explains each reason the server gives for no video', () => {
+    const { unmount } = render(<Harness initialSettings={settingsWith({}, { video: { available: false, reason: 'zdr_restricted', model: null } })} onSave={onSave} />);
+    expect(screen.getByRole('note')).toHaveTextContent(/zero data retention/);
     expect(screen.queryByTitle('Pick the model used to generate video clips.')).toBeNull();
+    unmount();
+    render(<Harness initialSettings={settingsWith({}, { videoModels: [], videoModelDefault: '', video: { available: false, reason: 'no_video_model', model: null } })} onSave={onSave} />);
+    expect(screen.getByRole('note')).toHaveTextContent(/No video model is available yet/);
   });
 
-  it('hides the row when MindsHub is connected and lists no video model', () => {
-    render(<Harness initialSettings={settingsWith({}, { videoModels: [], videoModelDefault: '' })} onSave={onSave} />);
+  it("turns video off with the organization's switch", async () => {
+    const user = userEvent.setup();
+    render(<Harness initialSettings={settingsWith()} onSave={onSave} />);
+    await user.click(screen.getByRole('switch', { name: 'Video generation' }));
+    expect(screen.getByRole('note')).toHaveTextContent(/turned off for your organization/);
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ videoGenerationEnabled: false });
+  });
+
+  it('hides the row on an older server when MindsHub lists no video model', () => {
+    render(<Harness initialSettings={settingsWith({}, { videoModels: [], videoModelDefault: '', video: undefined })} onSave={onSave} />);
     expect(screen.queryByText('Video model')).toBeNull();
   });
 });

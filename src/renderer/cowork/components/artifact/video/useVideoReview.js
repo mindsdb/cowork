@@ -24,7 +24,7 @@ import {
   timeScopeLine,
 } from '../../../lib/videoTime';
 import { loadVideoSidecar, siblingFileUrl, urlFileName, videoVersions } from '../../../lib/videoSidecar';
-import { artifactReference } from '../../../lib/videoGenerationApi';
+import { artifactSource } from '../../../lib/videoGenerationApi';
 import { canFetchDraftWithCredentials, draftNavigationIsAuthorized, withArtifactVersion } from '../artifactPreviewUtils';
 import i18n from '../../../../lib/i18n';
 
@@ -149,6 +149,10 @@ export function useVideoReview(artifact, { enabled, orgMode = false, contentVers
   const media = useVideoSrc(mediaUrl);
   const src = media.src;
   const failed = enabled && media.failed;
+  // The sidecar's poster, shown before the video plays: the version's own, else the main one's.
+  const posterFile = (onMain ? main?.poster : own?.poster || main?.poster) || '';
+  const posterUrl = enabled && posterFile ? withArtifactVersion(siblingFileUrl(baseUrl, posterFile), contentVersion) : '';
+  const poster = useVideoSrc(posterUrl).src || '';
 
   const onTimeChange = useCallback((value) => {
     timeRef.current = value;
@@ -228,25 +232,25 @@ export function useVideoReview(artifact, { enabled, orgMode = false, contentVers
 
   /**
    * The change request that inserts `clip` (an artifact card) at a moment or
-   * over a range (ENG-6075): `{ message, options }` for the bar's send. Anton
-   * re-cuts the video around it; the anchor and the clip go with it.
+   * over a range (ENG-6075): `{ message, options }` for the bar's send. The
+   * anchor scopes it; the message names the clip's artifact and file, which
+   * Anton reads to re-cut the video around it.
    */
   const clipInsertRequest = useCallback((range, clip) => {
     const state = stateRef.current;
     const anchor = makeTimeAnchor(range.start, range.end ?? null, state?.versionName || null);
-    const ref = artifactReference(clip);
+    const ref = artifactSource(clip);
     if (!anchor || !ref) return null;
     const name = clip?.title || (clip?.path || '').split('/').pop() || ref.artifactId;
     const message = Number.isFinite(anchor.end)
-      ? tr('insert.requestRange', { name, id: ref.artifactId })
-      : tr('insert.request', { name, id: ref.artifactId });
+      ? tr('insert.requestRange', { name, id: ref.artifactId, file: ref.path })
+      : tr('insert.request', { name, id: ref.artifactId, file: ref.path });
     return {
       message,
       options: {
         anchor: anchorForRequest(anchor),
         scopeLine: timeScopeLine(anchor, state?.scenes || []),
         scopeLabel: formatTimeRange(anchor),
-        clip: { ...ref, name },
       },
     };
   }, []);
@@ -257,6 +261,7 @@ export function useVideoReview(artifact, { enabled, orgMode = false, contentVers
     controllerRef,
     src,
     failed,
+    poster,
     sidecar: main,
     scenes,
     fps: (onMain ? main?.fps : own?.fps || main?.fps) || null,

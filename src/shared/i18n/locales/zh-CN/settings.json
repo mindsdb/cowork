@@ -368,8 +368,14 @@
     "imageModelHint": "选择用于生成图像的模型。",
     "video": {
       "modelHint": "选择用于生成视频片段的模型。",
-      "needsProvider": "视频生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择视频模型。",
-      "zdrOff": "视频生成已关闭：你所在组织要求零数据保留，而视频模型无法满足此要求。",
+      "enabled": "视频生成",
+      "reasons": {
+        "video_disabled": "你的组织已关闭视频生成。",
+        "not_on_mindshub": "视频生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择视频模型。",
+        "no_video_model": "暂无可用的视频模型。MindsHub 提供后会显示在这里。",
+        "zdr_restricted": "视频生成已关闭：你所在组织要求零数据保留，而视频模型无法满足此要求。",
+        "zdr_unknown": "视频生成暂不可用：无法检查零数据保留设置。请稍后再试。"
+      },
       "duration": "默认时长（秒）",
       "ratio": "默认宽高比",
       "resolution": "分辨率",

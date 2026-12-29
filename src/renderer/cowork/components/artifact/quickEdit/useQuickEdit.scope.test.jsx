@@ -1,6 +1,6 @@
-// A request scoped to part of a video (ENG-6072), and a clip to insert there
-// (ENG-6075): the anchor and the clip go with the request, the typed text
-// stays as typed, and a hand-off to the chat says the scope.
+// A request scoped to part of a video (ENG-6072): the anchor goes with the
+// request, the typed text stays as typed (the server heads it with the scope
+// line), and a hand-off to the chat says the scope.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
@@ -25,18 +25,16 @@ function setup(done) {
 }
 
 describe('useQuickEdit with a time scope', () => {
-  it('sends the anchor and the clip with the typed text, and hands off the server\'s scoped text', async () => {
+  it("sends the anchor with the typed text, and hands off the server's scoped text", async () => {
     const { result, continueInChat } = setup({
       status: 'agent', summary: '', scope: { message: 'At 0:12–0:15 (scene: Features)\nSlower' },
     });
-    const clip = { projectRef: 'p1', artifactId: 'abc', name: 'City' };
     await act(async () => {
-      await result.current.send('Slower', { anchor: ANCHOR, scopeLine: 'At 0:12–0:15', scopeLabel: '0:12–0:15', clip });
+      await result.current.send('Slower', { anchor: ANCHOR, scopeLine: 'At 0:12–0:15', scopeLabel: '0:12–0:15' });
     });
     const body = streamQuickEdit.mock.calls[0][1];
     expect(body.message).toBe('Slower');
     expect(body.anchor).toEqual(ANCHOR);
-    expect(body.clip).toEqual(clip);
     expect(continueInChat.mock.calls[0][2].message).toBe('At 0:12–0:15 (scene: Features)\nSlower');
     const user = result.current.messages.find((m) => m.role === 'user');
     expect(user).toMatchObject({ text: 'Slower', scopeLabel: '0:12–0:15', sent: 'At 0:12–0:15\nSlower' });
@@ -55,6 +53,5 @@ describe('useQuickEdit with a time scope', () => {
     await act(async () => { await result.current.send('Brighter'); });
     const body = streamQuickEdit.mock.calls[0][1];
     expect(body).not.toHaveProperty('anchor');
-    expect(body).not.toHaveProperty('clip');
   });
 });

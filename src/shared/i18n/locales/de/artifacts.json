@@ -749,7 +749,8 @@
       "onArtifact": "Bearbeite diesen Kommentar zum Artefakt:",
       "onText": "Bearbeite diesen Kommentar zum Text „{quote}“:",
       "onElement": "Bearbeite diesen Kommentar zum Element `{selector}`:",
-      "onTime": "{scope}, bearbeite diesen Kommentar:"
+      "onTime": "{scope}, bearbeite diesen Kommentar:",
+      "onScope": "Bearbeite diesen Kommentar:"
     },
     "scope": {
       "label": "Was geändert werden soll",
@@ -1041,8 +1042,8 @@
       "loadingClips": "Clips des Projekts werden geladen…",
       "noClips": "In diesem Projekt gibt es noch keine Videoclips.",
       "insert": "Einfügen",
-      "request": "Füge den Clip „{name}“ (Artefakt {id}) an dieser Stelle ein und schneide das Video darum herum neu.",
-      "requestRange": "Ersetze diesen Teil durch den Clip „{name}“ (Artefakt {id}) und schneide das Video darum herum neu."
+      "request": "Füge den Clip „{name}“ (Artefakt {id}, Datei {file}) an dieser Stelle ein und schneide das Video darum herum neu.",
+      "requestRange": "Ersetze diesen Teil durch den Clip „{name}“ (Artefakt {id}, Datei {file}) und schneide das Video darum herum neu."
     },
     "generate": {
       "title": "Videoclip generieren",
@@ -1066,6 +1067,7 @@
       "currentFrame": "Einzelbild bei {time}",
       "frameName": "Einzelbild bei {time}",
       "selectedRange": "Abschnitt {range}",
+      "wholeVideo": "Das ganze Video",
       "rangeName": "Abschnitt {range}",
       "fromArtifacts": "Aus Artefakten",
       "duration": "Dauer (Sekunden)",
@@ -1078,11 +1080,13 @@
       "costNote": "Die Generierung wird pro Sekunde Video abgerechnet und ist nicht durch Zero Data Retention abgedeckt.",
       "generating": "Wird generiert… {elapsed} (meist 1 bis 4 Minuten)",
       "done": "Der Clip ist fertig.",
+      "kept": "Der Clip ist im Projekt gespeichert.",
       "result": "Generierter Clip",
       "stopWatching": "Nicht mehr warten",
       "close": "Schließen",
       "generate": "Generieren",
       "again": "Weiteren generieren",
+      "keep": "Im Projekt behalten",
       "needsPrompt": "Beschreiben Sie zuerst den Clip.",
       "needsVideo": "Fortsetzen und Bearbeiten brauchen ein Video: Öffnen Sie eines in der Vorschau oder fügen Sie eine Videoreferenz hinzu.",
       "tooMany": "{kind, select, image {Zu viele Bilder: höchstens {max}.} video {Zu viele Videos: höchstens {max}.} other {Zu viele Audiodateien: höchstens {max}.}}",
@@ -1093,7 +1097,11 @@
         "policy": "Die Inhaltsrichtlinie des Anbieters hat diesen Clip abgelehnt. Versuchen Sie einen anderen Prompt.",
         "overloaded": "Der Videodienst ist ausgelastet. Versuchen Sie es in einer Minute erneut.",
         "zdr": "Ihre Organisation verlangt Zero Data Retention, was die Videogenerierung nicht bieten kann.",
+        "zdrUnknown": "Die Videogenerierung ist gerade nicht verfügbar: Zero Data Retention konnte nicht geprüft werden. Versuchen Sie es gleich noch einmal.",
         "noModel": "Kein Videomodell festgelegt. Wählen Sie eines in den Einstellungen.",
+        "disabled": "Die Videogenerierung ist für Ihre Organisation deaktiviert.",
+        "notOnMindsHub": "Für die Videogenerierung wird MindsHub als Modellanbieter benötigt.",
+        "cutOnDesktop": "Einzelbilder und Ausschnitte eines Videos werden in der Desktop-App geschnitten. Fügen Sie hier das ganze Video als Referenz hinzu.",
         "rateLimited": "Zu viele Clips gleichzeitig. Versuchen Sie es in einer Minute erneut.",
         "failed": "Der Clip konnte nicht generiert werden."
       }

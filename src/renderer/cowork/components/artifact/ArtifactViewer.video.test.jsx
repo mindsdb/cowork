@@ -12,7 +12,8 @@ const commentsPanel = vi.hoisted(() => ({ props: null }));
 const workspaceMock = vi.hoisted(() => ({
   supported: true, mode: 'preview', setMode: vi.fn(), source: null, dirty: false,
   currentRevision: { id: 'r1' }, revisions: [],
-  capabilities: { role: 'owner', canEdit: true, canQuickEdit: true }, capabilitiesFromServer: true,
+  // As a video's workspace answers: no editable source, so no quick-edit grant.
+  capabilities: { role: 'owner', canEdit: true }, capabilitiesFromServer: true,
   commentsReady: true, status: 'ready', error: '', conflict: null, repair: null,
   load: vi.fn(async () => {}), save: vi.fn(), draft: '', discard: vi.fn(), compareRevision: vi.fn(),
   refreshRepair: vi.fn(), addressWithAgent: vi.fn(), cancelRepair: vi.fn(),
@@ -182,8 +183,9 @@ describe('a video in the viewer', () => {
     await act(async () => { await commentsPanel.props.onAddressWithAgent(TIME_THREAD); });
     await waitFor(() => expect(workspaceApi.streamQuickEdit).toHaveBeenCalled());
     const body = workspaceApi.streamQuickEdit.mock.calls[0][1];
+    // The server heads it with "At 0:12–0:15 (scene: Features)"; the message doesn't repeat it.
     expect(body.anchor).toEqual({ kind: 'time', start: 12, end: 15 });
-    expect(body.message).toBe('At 0:12–0:15 (scene: Features), address this comment:\n> Too fast here');
+    expect(body.message).toBe('Address this comment:\n> Too fast here');
   });
 
   it('scopes "Ask for a change": whole video by default, then the moment on screen', async () => {
@@ -205,7 +207,7 @@ describe('a video in the viewer', () => {
     expect(workspaceApi.streamQuickEdit.mock.calls[1][1]).toMatchObject({ message: 'Bigger price', anchor: { kind: 'time', start: 21 } });
   });
 
-  it('inserts a clip from the project at the playhead, as a scoped change with the clip', async () => {
+  it('inserts a clip from the project at the playhead, as a change scoped there that names the clip', async () => {
     const api = await import('../../api');
     api.fetchArtifacts.mockResolvedValue([
       { id: CLIP_ID, projectId: 'proj-1', title: 'City at dusk', path: '/artifacts/clips/city.mp4', draftUrl: `/api/v1/artifacts/drafts/proj-1/${CLIP_ID}/city.mp4` },
@@ -218,7 +220,7 @@ describe('a video in the viewer', () => {
     await waitFor(() => expect(workspaceApi.streamQuickEdit).toHaveBeenCalled());
     const body = workspaceApi.streamQuickEdit.mock.calls[0][1];
     expect(body.anchor).toEqual({ kind: 'time', start: 7 });
-    expect(body.clip).toEqual({ projectRef: 'proj-1', artifactId: CLIP_ID, name: 'City at dusk' });
-    expect(body.message).toContain('City at dusk');
+    expect(body).not.toHaveProperty('clip');
+    expect(body.message).toBe(`Insert the clip “City at dusk” (artifact ${CLIP_ID}, file city.mp4) at this point, and re-cut the video around it.`);
   });
 });

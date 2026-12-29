@@ -46,6 +46,11 @@ describe('normalizeVideoSidecar', () => {
     expect(out.variants).toEqual([{ name: 'Vertical', file: 'promo-9x16.mp4', aspect: '9:16', language: '' }]);
     expect(out.fps).toBe(24);
   });
+  it('takes a poster beside the video, never a path', () => {
+    expect(normalizeVideoSidecar({ poster: 'promo.poster.jpg' }).poster).toBe('promo.poster.jpg');
+    expect(normalizeVideoSidecar({ poster: '../x.jpg' }).poster).toBe('');
+    expect(normalizeVideoSidecar({}).poster).toBe('');
+  });
   it('is null for anything else', () => {
     expect(normalizeVideoSidecar(null)).toBeNull();
     expect(normalizeVideoSidecar([])).toBeNull();

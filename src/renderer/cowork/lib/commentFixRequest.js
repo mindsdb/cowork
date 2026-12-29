@@ -38,10 +38,14 @@ export function anchorLine(selector, doc = false, scenes = []) {
 
 /**
  * The bar message for `thread`; `doc` for a comment on a doc, `scenes` (from
- * a video's sidecar) for a time comment on a video.
+ * a video's sidecar) for a time comment on a video. `scopedElsewhere`: the
+ * time goes with the request as its anchor, and the server puts the scope
+ * line ("At 0:12–0:15 (scene: Features)") at the head itself, so the message
+ * doesn't say it twice.
  */
-export function commentFixMessage(thread, { doc = false, scenes = [] } = {}) {
-  const lines = [anchorLine(thread?.selector, doc, scenes)];
+export function commentFixMessage(thread, { doc = false, scenes = [], scopedElsewhere = false } = {}) {
+  const timed = scopedElsewhere && !!parseTimeAnchor(thread?.selector);
+  const lines = [timed ? tr('onScope') : anchorLine(thread?.selector, doc, scenes)];
   const entries = [threadText(thread), ...threadReplies(thread).map((reply) => reply?.text)];
   for (const text of entries) {
     const body = parseCommentText(text || '').body.trim();

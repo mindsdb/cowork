@@ -51,10 +51,15 @@ export const SETTINGS_KEY_MAP = {
   // The model Anton's generate_image tool runs on (ENG-4024). Image models are
   // served by MindsHub alone, so the role has no provider of its own.
   image_model: 'imageModel',
-  // The model video generation runs on, and its defaults (ENG-6075): served
-  // by the person's providers through MindsHub, like the image model.
+  // The model video generation runs on, and a clip's defaults (ENG-6075):
+  // served by MindsHub, like the image model. `video_generation_enabled` is
+  // the organization's switch.
   video_model: 'videoModel',
-  video_profile: 'videoProfile',
+  video_duration: 'videoDuration',
+  video_ratio: 'videoRatio',
+  video_resolution: 'videoResolution',
+  video_moderation: 'videoModeration',
+  video_generation_enabled: 'videoGenerationEnabled',
   openai_base_url: 'openaiBaseUrl',
   model_mode: 'modelMode',
   model_overrides: 'modelOverrides',
@@ -128,7 +133,7 @@ export const CLIENT_TO_SERVER = Object.fromEntries(
 );
 
 /** Fields whose server value is a JSON string that the client uses as an object. */
-const JSON_FIELDS = new Set(['modelOverrides', 'providers', 'providerStatus', 'providerStatusDetails', 'videoProfile']);
+const JSON_FIELDS = new Set(['modelOverrides', 'providers', 'providerStatus', 'providerStatusDetails']);
 
 const PROVIDER_TO_CLIENT = {
   openai_compatible: 'openai-compatible',
@@ -234,6 +239,9 @@ export const STATIC_SETTINGS = {
   // Empty when no provider serves one; never a compiled default.
   videoModels: [],
   videoModelDefault: '',
+  // Whether video can be generated now and why not (the answer's `video`:
+  // `{available, reason, message, model, profile, choices}`), null until read.
+  videoAvailability: null,
   // Decision models MindsHub serves (ENG-5770): the recommended-models
   // answer's `decisionModels` ids, in its order (filled at runtime by the
   // overlay); their names ride `modelLabels`, a lock `modelEnabled`. Empty
@@ -434,6 +442,7 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     videoModels,
     videoModelDefault: (typeof rec.videoModelDefault === 'string' && rec.videoModelDefault)
       || (videoListLive ? '' : base.videoModelDefault) || '',
+    videoAvailability: rec.video && typeof rec.video === 'object' ? rec.video : (base.videoAvailability ?? null),
     // The answer's list is the list (empty without a MindsHub key); an
     // answer without the field (an older server) keeps ours.
     decisionModels: Array.isArray(rec.decisionModels)
@@ -648,9 +657,10 @@ export const VIDEO_MODERATION = ['auto', 'low'];
 export const VIDEO_PROFILE_DEFAULTS = Object.freeze({ duration: 10, ratio: '16:9', resolution: '720p', moderation: 'auto' });
 
 /**
- * The video profile (`video_profile`), every field valid: a missing or
- * unknown value takes its default, and the duration is a whole number of
- * seconds within the limits.
+ * A clip's defaults (`video_duration`, `video_ratio`, `video_resolution`,
+ * `video_moderation`, or the availability answer's `profile`), every field
+ * valid: a missing or unknown value takes its default, and the duration is a
+ * whole number of seconds within the limits.
  *
  * @param {unknown} raw
  * @returns {{ duration: number, ratio: string, resolution: string, moderation: string }}
@@ -1245,4 +1255,14 @@ export function providerTypeToKeyField(type) {
   if (type === 'gemini') return 'geminiApiKey';
   if (type === 'openai-compatible') return 'openaiCompatibleApiKey';
   return null;
+}
+
+/** The video profile the settings hold, from their four fields. */
+export function videoProfileOf(settings) {
+  return normalizeVideoProfile({
+    duration: settings?.videoDuration,
+    ratio: settings?.videoRatio,
+    resolution: settings?.videoResolution,
+    moderation: settings?.videoModeration,
+  });
 }

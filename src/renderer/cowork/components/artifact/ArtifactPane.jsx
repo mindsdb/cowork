@@ -94,7 +94,9 @@ import { QuickEditBar } from './quickEdit/QuickEditBar';
 import { useQuickEdit } from './quickEdit/useQuickEdit';
 import { useVideoReview } from './video/useVideoReview';
 import { ClipDialog } from './video/ClipDialog';
-import { formatTimeRange, leadingTimeAnchor, parseTimeAnchor } from '../../lib/videoTime';
+import {
+  anchorForRequest, formatTimeRange, leadingTimeAnchor, parseTimeAnchor, timeScopeLine,
+} from '../../lib/videoTime';
 import { useDeckExport } from './export/useDeckExport';
 import { countUserPrompts } from '../../lib/quickEditPrompt';
 import { useChatTranscript, useConversationTranscript, useConversationTranscripts } from '../../lib/chatTranscriptContext';
@@ -813,11 +815,17 @@ export function ArtifactPane({
       // Not awaited: the bar shows the run, and the inbox follows it there.
       // A time comment on a video names its time and scenes, and its anchor
       // goes with the request so Anton re-cuts only that part (ENG-6072).
+      // The server heads the request with the scope line; the local one is
+      // for a hand-off to the chat that skips the server (images).
       const timeAnchor = isVideo ? parseTimeAnchor(thread.selector) : null;
-      void quickEdit.send(commentFixMessage(thread, { scenes: video.scenes }), {
+      void quickEdit.send(commentFixMessage(thread, { scenes: video.scenes, scopedElsewhere: !!timeAnchor }), {
         images: imageFiles.map(imageAttachment),
         threadId: thread.id,
-        ...(timeAnchor ? { anchor: timeAnchor } : {}),
+        ...(timeAnchor ? {
+          anchor: anchorForRequest(timeAnchor),
+          scopeLine: timeScopeLine(timeAnchor, video.scenes),
+          scopeLabel: formatTimeRange(timeAnchor),
+        } : {}),
       });
       return;
     }
@@ -1527,8 +1535,13 @@ export function ArtifactPane({
   // server turned them on. A document (a PDF, Word, Excel or PowerPoint file)
   // is no exception (ENG-4687): its workspace says whether its edits run in
   // place (`quickEditDirect`) or go to the chat, as for a web page.
-  const canQuickEdit = workspace.capabilities?.canQuickEdit === true
-    && workspace.capabilities?.canEdit !== false;
+  // A video is the exception (ENG-6072): it has no editable source, so its
+  // workspace answers "not source-editable" and grants no quick edits, yet a
+  // change request on it goes to Anton through the same route. Whoever may
+  // edit it gets the bar.
+  const canQuickEdit = isVideo
+    ? hasPreviewSource && workspace.capabilities?.canEdit !== false && artifact?.capabilities?.canEdit !== false
+    : workspace.capabilities?.canQuickEdit === true && workspace.capabilities?.canEdit !== false;
   // The chat the artifact belongs to, chosen the way a comment repair chooses
   // it: this chat, else the one that made the artifact.
   const resolveArtifactConversation = async () => conversationId
@@ -1568,7 +1581,7 @@ export function ArtifactPane({
     enabled: canQuickEdit,
     // Without a decisions model every message goes to the chat. An older
     // server that sends no flag edits directly, as it did before the flag.
-    direct: workspace.capabilities?.quickEditDirect !== false,
+    direct: isVideo || workspace.capabilities?.quickEditDirect !== false,
     headRevisionId: workspace.currentRevision?.id || null,
     resolveConversation: async () => (await resolveArtifactConversation()) || null,
     // Same send the comment repair uses, with a fresh chat as the last resort.
@@ -2227,6 +2240,7 @@ export function ArtifactPane({
     // A video's player (ENG-6072): VideoPreview's props.
     video: isVideo && hasPreviewSource ? {
       src: video.src,
+      poster: video.poster,
       failed: video.failed,
       title,
       scenes: video.scenes,
@@ -2590,7 +2604,6 @@ export function ArtifactPane({
           canGenerate={!!modelPicker?.video?.available}
           orgMode={orgMode}
           projectId={artifact?.projectId || ''}
-          conversationId={conversationId}
           source={clipRange ? { artifact, time: clipRange.start, selection: Number.isFinite(clipRange.end) ? clipRange : null } : null}
           insert={clipRange ? {
             label: Number.isFinite(clipRange.end)

@@ -57,6 +57,7 @@ export const STATIC_SETTINGS: {
   imageModels: string[];
   videoModels: string[];
   videoModelDefault: string;
+  videoAvailability: VideoAvailability | null;
   imageModelDefault: string;
 };
 
@@ -274,3 +275,12 @@ export const VIDEO_RESOLUTIONS: string[];
 export const VIDEO_MODERATION: string[];
 export const VIDEO_PROFILE_DEFAULTS: Readonly<VideoProfile>;
 export function normalizeVideoProfile(raw: unknown): VideoProfile;
+export function videoProfileOf(settings: Record<string, unknown> | null | undefined): VideoProfile;
+export interface VideoAvailability {
+  available: boolean;
+  reason: string | null;
+  message?: string;
+  model: string | null;
+  profile?: Partial<VideoProfile>;
+  choices?: unknown;
+}

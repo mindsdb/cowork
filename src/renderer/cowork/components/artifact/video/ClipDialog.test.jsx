@@ -5,11 +5,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-vi.mock('../../../api', () => ({ fetchArtifacts: vi.fn(async () => []), artifactServeUrl: vi.fn(() => '') }));
+vi.mock('../../../api', () => ({
+  BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn(), fetchArtifacts: vi.fn(async () => []), artifactServeUrl: vi.fn(() => ''),
+}));
 vi.mock('../../../lib/videoGenerationApi', async (importOriginal) => ({
   ...(await importOriginal()),
   createClip: vi.fn(),
   readClip: vi.fn(),
+  saveClipArtifact: vi.fn(),
   uploadClipReference: vi.fn(),
 }));
 vi.mock('../../../../platform/host', () => ({
@@ -23,7 +26,7 @@ vi.mock('../../ui/Modal', () => ({
 }));
 
 import { fetchArtifacts } from '../../../api';
-import { createClip, readClip, uploadClipReference } from '../../../lib/videoGenerationApi';
+import { createClip, readClip, saveClipArtifact, uploadClipReference } from '../../../lib/videoGenerationApi';
 import { ClipDialog } from './ClipDialog';
 import { clipErrorMessage } from './useClipGeneration';
 
@@ -49,7 +52,7 @@ describe('ClipDialog', () => {
   });
 
   it('adds the frame on screen as @Image1 and an upload as @Video1', async () => {
-    uploadClipReference.mockResolvedValue({ id: 'u1', kind: 'video', name: 'b-roll.mp4' });
+    uploadClipReference.mockResolvedValue({ id: 'f1', filename: 'b-roll.mp4' });
     const { container } = render(<ClipDialog open source={SOURCE} />);
     fireEvent.click(screen.getByRole('button', { name: 'Frame at 0:12' }));
     const file = new File(['x'], 'b-roll.mp4', { type: 'video/mp4' });
@@ -63,6 +66,28 @@ describe('ClipDialog', () => {
     expect(screen.getByRole('list', { name: 'References' })).not.toHaveTextContent('Frame at 0:12');
   });
 
+  it('sends frames and ranges as the server names them', async () => {
+    createClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    readClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    render(<ClipDialog open source={{ ...SOURCE, selection: { start: 2, end: 6 } }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Frame at 0:12' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Range 0:02–0:06' }));
+    fireEvent.change(promptBox(), { target: { value: 'Like @Image1, paced like @Video1' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
+    expect(createClip.mock.calls[0][0].references).toEqual([
+      { role: 'image', source: { type: 'frame', projectRef: 'p1', artifactId: ID, path: 'promo.mp4', at: 12 } },
+      { role: 'video', source: { type: 'range', projectRef: 'p1', artifactId: ID, path: 'promo.mp4', start: 2, end: 6 } },
+    ]);
+  });
+
+  it('offers the whole video instead of frames and ranges on a cloud server', () => {
+    render(<ClipDialog open orgMode source={{ ...SOURCE, selection: { start: 2, end: 6 } }} />);
+    expect(screen.queryByRole('button', { name: 'Frame at 0:12' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Range/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'The whole video' }));
+    expect(screen.getByRole('list', { name: 'References' })).toHaveTextContent('@Video1');
+  });
+
   it('asks for a prompt first', () => {
     render(<ClipDialog open />);
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
@@ -70,45 +95,55 @@ describe('ClipDialog', () => {
     expect(createClip).not.toHaveBeenCalled();
   });
 
-  it('generates: says how long it has been, then shows the clip', async () => {
+  it('generates: says how long it has been, plays the clip, keeps it, and continues from it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
-    createClip.mockResolvedValue({ id: 'job-1', status: 'queued' });
-    readClip.mockResolvedValueOnce({ id: 'job-1', status: 'in_progress' })
-      .mockResolvedValueOnce({ id: 'job-1', status: 'completed', artifact: RESULT });
-    render(<ClipDialog open source={SOURCE} profile={{ duration: 6 }} />);
+    createClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    readClip.mockResolvedValueOnce({ id: 'vid_1', status: 'in_progress' })
+      .mockResolvedValueOnce({ id: 'vid_1', status: 'completed' });
+    saveClipArtifact.mockResolvedValue({ artifactId: CLIP, slug: 'city', path: 'clip.mp4', projectId: 'p1' });
+    render(<ClipDialog open source={SOURCE} projectId="p1" profile={{ duration: 6 }} />);
     fireEvent.change(promptBox(), { target: { value: 'A slow pan' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
-    expect(createClip).toHaveBeenCalledWith(expect.objectContaining({
-      prompt: 'A slow pan', mode: 'continue', duration: 6, ratio: '16:9', resolution: '720p', moderation: 'auto',
-      previousVideo: { artifact: { projectRef: 'p1', artifactId: ID } }, projectRef: 'p1',
-    }));
+    expect(createClip).toHaveBeenCalledWith({
+      prompt: 'A slow pan', duration: 6, ratio: '16:9', resolution: '720p', moderation: 'auto',
+      references: [{ role: 'video', source: { type: 'artifact', projectRef: 'p1', artifactId: ID, path: 'promo.mp4' } }],
+    });
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(screen.getByRole('status')).toHaveTextContent('Generating… 0:05');
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(screen.getByRole('status')).toHaveTextContent('The clip is ready.');
-    expect(document.querySelector('video.clip-dialog-player')).not.toBeNull();
+    expect(document.querySelector('video.clip-dialog-player').getAttribute('src')).toContain('/videos/vid_1/content');
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Keep in project' })); });
+    expect(saveClipArtifact).toHaveBeenCalledWith('vid_1', expect.objectContaining({ projectId: 'p1', title: 'A slow pan', duration: 6 }));
+    expect(screen.getByRole('status')).toHaveTextContent('kept in the project');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate another' })); });
+    expect(createClip.mock.calls[1][0]).toMatchObject({ previousVideo: 'vid_1', references: [] });
   });
 
   it('says why a clip failed', async () => {
-    createClip.mockRejectedValue(Object.assign(new Error('x'), { code: 'content_policy_violation' }));
+    createClip.mockRejectedValue(Object.assign(new Error('x'), { status: 400, detail: { code: 'content_policy_violation' } }));
     render(<ClipDialog open />);
     fireEvent.change(promptBox(), { target: { value: 'Something' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('content policy'));
   });
 
-  it('inserts a generated clip', async () => {
+  it('inserts a generated clip: kept first, then handed over as its artifact', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
-    createClip.mockResolvedValue({ id: 'job-1', status: 'queued' });
-    readClip.mockResolvedValue({ id: 'job-1', status: 'completed', artifact: RESULT });
+    createClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    readClip.mockResolvedValue({ id: 'vid_1', status: 'completed' });
+    saveClipArtifact.mockResolvedValue({ artifactId: CLIP, slug: 'logo', path: 'clip.mp4', projectId: 'p1' });
     const onInsert = vi.fn();
-    render(<ClipDialog open source={SOURCE} insert={{ label: 'At 0:12', onInsert }} />);
+    render(<ClipDialog open source={SOURCE} projectId="p1" insert={{ label: 'At 0:12', onInsert }} />);
     fireEvent.change(promptBox(), { target: { value: 'A logo sting' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-    fireEvent.click(screen.getByRole('button', { name: 'Insert' }));
-    expect(onInsert).toHaveBeenCalledWith(RESULT);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Insert' })); });
+    expect(onInsert).toHaveBeenCalledWith({ id: CLIP, projectId: 'p1', slug: 'logo', title: 'A logo sting', path: 'clip.mp4' });
   });
 
   it('explains when no video model can run, and offers only the project\'s clips to insert', async () => {
@@ -128,10 +163,13 @@ describe('ClipDialog', () => {
 });
 
 describe('clipErrorMessage', () => {
-  it('names the known failures', () => {
-    expect(clipErrorMessage({ code: 'service_overloaded' })).toMatch(/busy/);
+  it('names the reasons the server and inference give', () => {
+    expect(clipErrorMessage({ detail: { code: 'service_overloaded' } })).toMatch(/busy/);
     expect(clipErrorMessage({ status: 429 })).toMatch(/Too many/);
-    expect(clipErrorMessage({ error: { code: 'zdr_required' } })).toMatch(/zero data retention/);
+    expect(clipErrorMessage({ status: 403, detail: { code: 'zdr_restricted', message: 'x' } })).toMatch(/zero data retention/);
+    expect(clipErrorMessage({ status: 403, detail: { code: 'video_disabled' } })).toMatch(/turned off/);
+    expect(clipErrorMessage({ status: 501, message: 'cut on desktop' })).toMatch(/desktop app/);
+    expect(clipErrorMessage({ status: 'failed', error: { message: 'Bad prompt' } })).toBe('Bad prompt');
     expect(clipErrorMessage({})).toBe('The clip could not be generated.');
   });
 });

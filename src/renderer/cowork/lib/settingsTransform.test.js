@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  resolveVideoModel, normalizeVideoProfile, VIDEO_PROFILE_DEFAULTS, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_RATIOS,
+  resolveVideoModel, normalizeVideoProfile, videoProfileOf, VIDEO_PROFILE_DEFAULTS, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_RATIOS,
   decisionModelsOf,
   resolveRoleModel,
   resolveModelPickerValue,
@@ -1648,13 +1648,27 @@ describe('video model and profile (ENG-6075)', () => {
   const MUSE = 'aurora-video-1';
   const REEL = 'reel-video-1';
 
-  it('maps the video settings keys, profile as JSON', () => {
+  it("maps the server's video settings keys, and reads the profile from them", () => {
     expect(diffSettingsForWrite({ videoModel: MUSE }, { videoModel: REEL })).toEqual({ video_model: MUSE });
-    const profile = { duration: 12, ratio: '9:16', resolution: '720p', moderation: 'low' };
-    const written = diffSettingsForWrite({ videoProfile: profile }, { videoProfile: VIDEO_PROFILE_DEFAULTS });
-    expect(Object.keys(written)).toEqual(['video_profile']);
-    expect(transformSettingsRows([{ key: 'video_profile', value: JSON.stringify(profile), is_set: true }]).videoProfile)
-      .toEqual(profile);
+    expect(diffSettingsForWrite({ videoDuration: 12, videoRatio: '9:16' }, { videoDuration: 10, videoRatio: '16:9' }))
+      .toEqual({ video_duration: '12', video_ratio: '9:16' });
+    expect(diffSettingsForWrite({ videoGenerationEnabled: false }, { videoGenerationEnabled: true }))
+      .toEqual({ video_generation_enabled: 'false' });
+    const rows = transformSettingsRows([
+      { key: 'video_duration', value: '12', is_set: true },
+      { key: 'video_ratio', value: '9:16', is_set: true },
+      { key: 'video_moderation', value: 'low', is_set: true },
+      { key: 'video_generation_enabled', value: 'False', is_set: true },
+    ]);
+    expect(videoProfileOf(rows)).toEqual({ duration: 12, ratio: '9:16', resolution: '720p', moderation: 'low' });
+    expect(rows.videoGenerationEnabled).toBe(false);
+    expect(videoProfileOf({})).toEqual(VIDEO_PROFILE_DEFAULTS);
+  });
+
+  it("keeps the server's video availability answer", () => {
+    const video = { available: false, reason: 'zdr_restricted', model: null };
+    expect(mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['a'] }, video }).videoAvailability).toEqual(video);
+    expect(mergeRecommendedModels({ videoAvailability: video }, { recommendedModels: {} }).videoAvailability).toEqual(video);
   });
 
   it('reads an unset video_model as no pick', () => {
