@@ -82,11 +82,15 @@ afterEach(async () => {
   host.cleanup();
 });
 
-const requests = readdirSync(FIXTURES).filter((f) => f.endsWith('.json'))
+/* Inspect joins the bridge in its own change; its fixture is checked against
+   the guards and shapes until then. */
+const SERVED = (file: string) => file.endsWith('.json') && file !== 'inspect.json';
+
+const requests = readdirSync(FIXTURES).filter(SERVED)
   .flatMap((file) => examples(file).map(([name, e]): [string, string, FixtureExample] => [file, name, e]))
   .filter(([, , e]) => e.kind === 'request');
 
-const responses = readdirSync(FIXTURES).filter((f) => f.endsWith('.json') && f !== 'error.json')
+const responses = readdirSync(FIXTURES).filter((f) => SERVED(f) && f !== 'error.json')
   .flatMap((file) => examples(file).map(([name, e]): [string, string, FixtureExample] => [file, name, e]))
   .filter(([, , e]) => e.kind === 'response');
 
