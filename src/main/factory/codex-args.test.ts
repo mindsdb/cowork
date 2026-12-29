@@ -482,8 +482,8 @@ describe('a Codex resume', () => {
       .toEqual({ ok: false, refused: 'start_line' });
   });
 
-  /* macOS caps a process's arguments and environment together at 1 MiB, so
-     a prompt is measured in UTF-8 bytes, not code points. */
+  /* Linux caps one argument at 131,071 bytes, so a prompt is measured in
+     UTF-8 bytes, not code points. */
   it('refuses a tray reopen prompt over TRAY_CODEX_TAB_PROMPT_MAX_BYTES of UTF-8, and takes one at the limit', () => {
     const reopen = (prompt: string) => buildCodexResumeArgs({
       ...session, harnessSessionId: ID, resumeEffort: null, model: null, cwd: '/Users/me/wt/one', prompt,

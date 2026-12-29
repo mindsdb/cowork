@@ -119,6 +119,7 @@
     "noteFirst": "Scrivi prima una nota.",
     "openWorkItem": "Apri elemento di lavoro",
     "invalidStartLine": "Modifica la riga di avvio prima di avviare questo agente.",
+    "startLineTooLong": "Questa riga di avvio è troppo lunga per una scheda del terminale. Accorciala oppure scegli Codex · MindsHub o Anton.",
     "ended": "{agent} ha terminato senza passare il lavoro.",
     "sentBackDraft": "La bozza di {agent} è stata rimandata indietro",
     "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",

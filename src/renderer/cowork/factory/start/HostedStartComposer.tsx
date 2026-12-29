@@ -7,7 +7,7 @@ import {
   type SetupAction,
 } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import { validHandoffStartLine } from '../../../../shared/factory-start-line';
+import { isLongStartLine, validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
 import {
@@ -261,6 +261,8 @@ export interface HostedStart {
   notCloned: readonly string[];
   /* False while a hand-off's edited start line is one this harness can't take. */
   validLine: boolean;
+  /* A terminal tab can't take the start line, because it is too long. */
+  longLine: boolean;
   /* Whether this Claude Code takes Ultracode at any effort; false until the
      checks answer. A surface that can't start runs no checks and shows its
      proposal as made, so it reads as flexible. */
@@ -357,6 +359,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   const gate = skillPreviewGate(shownChecks ? launchGate(shownChecks) : 'waiting', preview.read);
   const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && shellRunsHarness(pick.harness) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
   const validLine = startLine === undefined || validHandoffStartLine(startLine, pick.harness ?? 'claude_code');
+  const longLine = startLine !== undefined && !service && isLongStartLine(startLine);
   const startReady = ready && canLaunch && !startOff && validLine;
   const hostedRefused = shownPick.launch_mode === 'mindshub' && (refusal?.code === 'mindshub_unavailable'
     || (refusal?.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending'));
@@ -426,7 +429,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   }
   const reread = () => { setRefusal(null); onReread?.(); refreshHostedChecks(checkContext); setRevision(value => value + 1); };
   return {
-    projectId, supported, engineSupported, service, busy, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, refusal, error, repoCheck, notCloned, validLine,
+    projectId, supported, engineSupported, service, busy, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, refusal, error, repoCheck, notCloned, validLine, longLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
     inFlight: () => inFlight.current, submit, reread,
   };
@@ -449,12 +452,12 @@ function CloneRepositoryNotice({ agent, projectId, notCloned }: { agent: string;
    shows none of the terminal tab's notes. */
 export function HostedStartNotes({ start, agent, handoffAgent, onOwnSignIn }: { start: HostedStart; agent: string; handoffAgent?: string; onOwnSignIn?: () => void }) {
   const { t } = useTranslation('factory');
-  const { projectId, supported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
+  const { projectId, supported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine, longLine } = start;
   const tabNotes = handoffAgent === undefined ? start.shownPick.harness !== 'anton' : !service;
   return <>
     {/* A coordinator's card shows its start line read-only, so its note points
         to the hand-off's card, where the line can be edited. */}
-    {!validLine && <p role="alert">{handoffAgent === undefined
+    {!validLine && <p role="alert">{longLine ? t('handoff.startLineTooLong') : handoffAgent === undefined
       ? t('asks.proposalStartLineRefused', { agent }) : t('handoff.invalidStartLine')}</p>}
     {incompatibleApproval && checks && !waitingForCatalog && <p role="alert">{t('startBox.approvedPickUnavailable')}</p>}
     {!supported && tabNotes && <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />}

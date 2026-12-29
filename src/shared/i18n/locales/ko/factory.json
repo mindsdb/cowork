@@ -183,6 +183,7 @@
     "noteFirst": "먼저 메모를 입력하세요.",
     "openWorkItem": "작업 항목 열기",
     "invalidStartLine": "이 에이전트를 시작하기 전에 시작 문구를 수정하세요.",
+    "startLineTooLong": "이 시작 문구는 터미널 탭에 쓰기에는 너무 깁니다. 줄이거나 Codex · MindsHub 또는 Anton을 선택하세요.",
     "ended": "{agent} 에이전트가 인계 없이 종료되었습니다.",
     "sentBackDraft": "{agent}의 초안이 반려되었습니다",
     "sentBackWork": "{agent}의 작업이 반려되었습니다",

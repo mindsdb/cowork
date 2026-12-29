@@ -4241,7 +4241,7 @@ describe('the tray contract with the sidecar', () => {
       FACTORY_TRAY_COORDINATOR_PATH: '/api/v1/factory/library/tray/sends/{send_id}/coordinator',
       TRAY_CODEX_ENGINE_MAX_CHARS: 200_000,
       TRAY_CODEX_TAB_MAX_CHARS: 1_048_576,
-      TRAY_CODEX_TAB_PROMPT_MAX_BYTES: 262_144,
+      TRAY_CODEX_TAB_PROMPT_MAX_BYTES: 120_000,
       TRAY_TYPED_MAX_CHARS: 16_000,
       TRAY_NOTE_MAX_CHARS: 4_000,
       TRAY_SEND_MAX_NOTES: 200,

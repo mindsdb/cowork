@@ -148409,6 +148409,40 @@
       "text": "439259b58009"
     }
   },
+  "factory:handoff.startLineTooLong": {
+    "de": {
+      "from": "a1597d363a9a",
+      "text": "80e243e07eb0"
+    },
+    "es": {
+      "from": "a1597d363a9a",
+      "text": "879c6b9d6085"
+    },
+    "fr": {
+      "from": "a1597d363a9a",
+      "text": "1ec1ba7a4ee7"
+    },
+    "it": {
+      "from": "a1597d363a9a",
+      "text": "8c45ce59d2d4"
+    },
+    "ja": {
+      "from": "a1597d363a9a",
+      "text": "ef242fc1d727"
+    },
+    "ko": {
+      "from": "a1597d363a9a",
+      "text": "2d85521b3437"
+    },
+    "pt-BR": {
+      "from": "a1597d363a9a",
+      "text": "24fe426a750e"
+    },
+    "zh-CN": {
+      "from": "a1597d363a9a",
+      "text": "761f3cef9b36"
+    }
+  },
   "factory:handoff.startNext": {
     "de": {
       "from": "e70a2b555cb6",

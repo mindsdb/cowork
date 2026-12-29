@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { startLineForHarness, type StartLineHeads } from './factory-start-line';
+import { TRAY_CODEX_TAB_PROMPT_MAX_BYTES } from './factory-contract';
+import { startLineForHarness, validHandoffStartLine, type StartLineHeads } from './factory-start-line';
 
 /* A hand-off's opening words as the sidecar writes them: Claude Code's and
    the Codex engine's name the agent's skills, and a Codex tab's name none.
@@ -34,5 +35,20 @@ describe("a start line on the card's picked harness", () => {
     ["with no words for the picked harness", CLAUDE + NOTE, { claude_code: CLAUDE }],
   ])('keeps a line %s as written', (_label, line, heads) => {
     expect(startLineForHarness(line, heads, 'claude_code', 'codex_tab')).toBe(line);
+  });
+});
+
+describe('a start line too long for one argument', () => {
+  /* Three bytes of UTF-8 for each character, so the limit counts bytes. */
+  const atLimit = '注'.repeat(TRAY_CODEX_TAB_PROMPT_MAX_BYTES / 3);
+
+  it.each([
+    ['claude_code', false],
+    ['codex_tab', false],
+    ['codex_engine', true],
+    ['anton', true],
+  ] as const)('on %s: valid is %s', (harness, valid) => {
+    expect(validHandoffStartLine(atLimit, harness)).toBe(true);
+    expect(validHandoffStartLine(`${atLimit}a`, harness)).toBe(valid);
   });
 });

@@ -76,11 +76,10 @@
  * option. A start line is refused when Codex couldn't receive it as written,
  * and when it starts with `!`, which Codex's TUI runs as a shell command
  * instead of sending it to the model (isRefusedCodexStartLine() in
- * factory-start-line.ts). A tray reopen's prompt gets the same check, and
- * one over TRAY_CODEX_TAB_PROMPT_MAX_BYTES of UTF-8 is refused too, since
- * macOS caps a process's arguments and environment together at 1 MiB. The
- * sidecar already stores a longer send in its tray_read form, so this is
- * the last guard before the spawn.
+ * factory-start-line.ts). So is one over TRAY_CODEX_TAB_PROMPT_MAX_BYTES of
+ * UTF-8, since Linux caps one argument at 131,071 bytes. A tray reopen's
+ * prompt gets the same checks. The sidecar already stores a longer send in
+ * its tray_read form, so this is the last guard before the spawn.
  */
 
 import { isAbsolute } from 'node:path';
@@ -98,7 +97,6 @@ import {
   MAX_HOOK_BYTES,
   MODEL_ID_PATTERN,
   OTLP_PATH,
-  TRAY_CODEX_TAB_PROMPT_MAX_BYTES,
 } from '../../shared/factory-contract';
 import { CODEX_PROFILES, type CodexOwnProfileSetting, type CodexSetting } from '../../shared/factory-permission';
 import { isRefusedCodexStartLine, LONE_SURROGATE } from '../../shared/factory-start-line';
@@ -623,8 +621,7 @@ export function buildCodexArgs(input: CodexLaunchInput): CodexArgsResult {
 }
 
 export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
-  if (input.prompt !== undefined && (isRefusedCodexStartLine(input.prompt)
-    || Buffer.byteLength(input.prompt, 'utf8') > TRAY_CODEX_TAB_PROMPT_MAX_BYTES)) return { ok: false, refused: 'start_line' };
+  if (input.prompt !== undefined && isRefusedCodexStartLine(input.prompt)) return { ok: false, refused: 'start_line' };
   const id = input.harnessSessionId;
   if (id !== null && !CODEX_CONVERSATION_ID_PATTERN.test(id)) throw new Error('A Codex conversation id must be a lowercase UUID');
   /* The model and the effort go together or not at all (the comment at

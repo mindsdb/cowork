@@ -119,6 +119,7 @@
     "noteFirst": "Écrivez d’abord une note.",
     "openWorkItem": "Ouvrir l’élément de travail",
     "invalidStartLine": "Modifiez la ligne de démarrage avant de lancer cet agent.",
+    "startLineTooLong": "Cette ligne de démarrage est trop longue pour un onglet de terminal. Raccourcissez-la, ou choisissez Codex · MindsHub ou Anton.",
     "ended": "{agent} a terminé sans passer le relais.",
     "sentBackDraft": "Le brouillon de {agent} est renvoyé",
     "sentBackWork": "Le travail de {agent} est renvoyé",

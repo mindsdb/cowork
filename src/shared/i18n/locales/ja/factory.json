@@ -183,6 +183,7 @@
     "noteFirst": "先にメモを入力してください。",
     "openWorkItem": "作業項目を開く",
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
+    "startLineTooLong": "この開始行はターミナルタブには長すぎます。短くするか、Codex · MindsHubまたはAntonを選んでください。",
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "sentBackDraft": "{agent} の下書きが差し戻されました",
     "sentBackWork": "{agent} の作業が差し戻されました",

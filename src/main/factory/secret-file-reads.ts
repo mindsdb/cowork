@@ -17,7 +17,8 @@ function protectedPath(path: unknown): string | null {
     // PEM also holds public certificates and bundles. Only match names identifying a private key.
     return SSH_PRIVATE_KEY.test(stem) || /(^|[._-])(private|key|privatekey|privkey\d*)$/.test(stem) ? path : null;
   }
-  if (name === 'secrets.auto.tfvars' || /^(private|server|tls)\.key$/.test(name)) return path;
+  // Claude Code keeps its own sign-in in .credentials.json where there is no Keychain, as on Linux.
+  if (name === 'secrets.auto.tfvars' || name === '.credentials.json' || /^(private|server|tls)\.key$/.test(name)) return path;
   return SSH_PRIVATE_KEY.test(name) ? path : null;
 }
 

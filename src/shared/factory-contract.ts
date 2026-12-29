@@ -2855,11 +2855,12 @@ export const TRAY_TYPED_MAX_CHARS = 16_000;
 export const TRAY_CODEX_ENGINE_MAX_CHARS = 200_000;
 export const TRAY_CODEX_TAB_MAX_CHARS = 1_048_576;
 /* The most UTF-8 bytes of a Codex tab reopen's prompt, which rides
-   `codex resume`'s command line, well under the 1 MiB that macOS allows
-   for a process's arguments and environment together. The sidecar stores
+   `codex resume`'s command line as one argument. Linux takes at most
+   131,071 bytes in one argument, and macOS 1 MiB for a process's arguments
+   and environment together, so one limit fits both. The sidecar stores
    a longer Proposed send to a Codex tab in the tray_read form, whose prompt
    names only the send id, and the writer reads the notes with tray_read. */
-export const TRAY_CODEX_TAB_PROMPT_MAX_BYTES = 262_144;
+export const TRAY_CODEX_TAB_PROMPT_MAX_BYTES = 120_000;
 
 export type TrayRecipientKind = 'writer' | 'coordinator';
 export type TrayIntent = 'discuss' | 'start_line';

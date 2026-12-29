@@ -119,6 +119,7 @@
     "noteFirst": "Escribe primero una nota.",
     "openWorkItem": "Abrir elemento de trabajo",
     "invalidStartLine": "Edita la línea de inicio antes de iniciar este agente.",
+    "startLineTooLong": "Esta línea de inicio es demasiado larga para una pestaña de terminal. Acórtala o elige Codex · MindsHub o Anton.",
     "ended": "{agent} terminó sin hacer el traspaso.",
     "sentBackDraft": "El borrador de {agent} se devolvió",
     "sentBackWork": "El trabajo de {agent} se devolvió",

@@ -7,7 +7,7 @@ describe('secretFileReadPath', () => {
     '.env', '.env.local', 'config/.env.production', 'config/.ENV.PRODUCTION', 'keys/secrets.auto.tfvars',
     'key pair/private.pem', '.ssh/id_rsa', '.ssh/id_ed25519_sk', '/etc/ssh/ssh_host_ed25519_key',
     'tls/server-key.pem', 'archive/privkey1.pem', 'client/private_key.pem', 'keys/id_ed25519.pem',
-    'certs/tls.key', 'C:\\Project\\.env.local',
+    'certs/tls.key', 'C:\\Project\\.env.local', '/home/me/.claude/.credentials.json',
   ])('identifies the original requested path %s', (path) => {
     expect(secretFileReadPath('Read', { file_path: path })).toBe(path);
     expect(secretFileReadPath('Grep', { path, pattern: 'SETTING' })).toBe(path);
@@ -18,7 +18,7 @@ describe('secretFileReadPath', () => {
     '.ssh/id_rsa.pub', 'keys/client.pem.pub', 'keys/client.pub.pem', './public.pem',
     'keys/server-public-key.pem', 'tls/id_ed25519.pub.pem', 'ca-certificates.pem', 'cert.pem', 'chain.pem',
     'fullchain.pem', 'keys/client.pem', 'keys/private.pem.example', 'private.pem/ordinary.pem',
-    'README.md', 'tool.env', 'dir/.env.example/README.md', 'folder/.env/',
+    'credentials.json', '.credentials.json.md', 'README.md', 'tool.env', 'dir/.env.example/README.md', 'folder/.env/',
   ])('leaves ordinary and template input %s free', (path) => {
     expect(secretFileReadPath('Read', { file_path: path })).toBeNull();
     expect(secretFileReadPath('Grep', { path, pattern: '.env' })).toBeNull();
@@ -28,6 +28,7 @@ describe('secretFileReadPath', () => {
     ['cat -- "folder with spaces/.env"', 'folder with spaces/.env'],
     ['cat -- -fixtures/.env', '-fixtures/.env'],
     ['/usr/bin/cat README.md nested/.env.local | wc -l', 'nested/.env.local'],
+    ['cat ~/.claude/.credentials.json', '~/.claude/.credentials.json'],
     ['head -n 3 .env', '.env'], ['tail --lines=5 .env', '.env'],
     ['wc -l ./secrets.auto.tfvars', './secrets.auto.tfvars'],
     ['grep PLACEHOLDER .env', '.env'], ['grep -niFeSETTING -- .env', '.env'],

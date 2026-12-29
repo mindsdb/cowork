@@ -119,6 +119,7 @@
     "noteFirst": "Schreiben Sie zuerst einen Hinweis.",
     "openWorkItem": "Arbeitselement öffnen",
     "invalidStartLine": "Bearbeiten Sie die Startzeile, bevor Sie diesen Agenten starten.",
+    "startLineTooLong": "Diese Startzeile ist zu lang für einen Terminal-Tab. Kürzen Sie sie, oder wählen Sie Codex · MindsHub oder Anton.",
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "sentBackDraft": "Der Entwurf von {agent} wurde zurückgeschickt",
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",

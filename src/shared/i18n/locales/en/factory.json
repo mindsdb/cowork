@@ -119,6 +119,7 @@
     "noteFirst": "Write a note first.",
     "openWorkItem": "Open work item",
     "invalidStartLine": "Edit the start line before starting this agent.",
+    "startLineTooLong": "This start line is too long for a terminal tab. Shorten it, or pick Codex · MindsHub or Anton.",
     "ended": "{agent} ended without a hand-off.",
     "sentBackDraft": "{agent}’s draft is sent back",
     "sentBackWork": "{agent}’s work is sent back",

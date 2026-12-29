@@ -644,6 +644,13 @@ it("counts Unicode characters at the prompt limit and keeps Claude commands vali
   expect(validHandoffStartLine(' ', 'codex_tab')).toBe(false);
 });
 
+it.each(['claude_code', 'codex_tab'] as const)('keeps Start off on a %s hand-off whose start line is too long for a terminal tab, and says so', async (harness) => {
+  render(<HostedStartComposer {...props} pick={{ ...DEFAULT_START_PICK, harness }}
+    handoff={{ flowAgent: 'answer', canDefer: true, startLine: 'a'.repeat(120_001) }} onStart={vi.fn()} />);
+  expect(await screen.findByText('This start line is too long for a terminal tab. Shorten it, or pick Codex · MindsHub or Anton.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+});
+
 it('refuses a Codex tab start line that Codex would run as a shell command, and keeps Claude commands valid there', () => {
   for (const line of ['!touch x', ' !x', '\t!x', '\n!x']) expect(validHandoffStartLine(line, 'codex_tab')).toBe(false);
   for (const line of ['line\n!x', 'a!b', 'help', '--agent-teams']) expect(validHandoffStartLine(line, 'codex_tab')).toBe(true);
