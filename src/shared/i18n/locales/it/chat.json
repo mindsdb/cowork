@@ -557,7 +557,9 @@
     "hide": "Nascondi prove",
     "quote": "«{quote}»",
     "open": "Apri ↗",
-    "citationLabel": "Fonte {n}: {site}"
+    "citationLabel": "Fonte {n}: {site}",
+    "searching": "Ricerca sul web…",
+    "searchingFor": "Ricerca sul web di «{query}»…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Questo file si trova nel pannello Artefatti: aprilo o scaricalo da lì",

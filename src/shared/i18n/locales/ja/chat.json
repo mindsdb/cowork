@@ -557,7 +557,9 @@
     "hide": "根拠を非表示",
     "quote": "「{quote}」",
     "open": "開く ↗",
-    "citationLabel": "ソース {n}：{site}"
+    "citationLabel": "ソース {n}：{site}",
+    "searching": "ウェブを検索中…",
+    "searchingFor": "「{query}」をウェブで検索中…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",

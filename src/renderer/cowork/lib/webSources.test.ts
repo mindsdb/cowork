@@ -67,6 +67,10 @@ describe('citedSourceNumbers', () => {
     expect(citedSourceNumbers('', sources)).toEqual([]);
   });
 
+  it('counts none on an agent turn, whose answer was never told to cite [n]', () => {
+    expect(citedSourceNumbers('See [1].', { ...sources!, route: 'agent' })).toEqual([]);
+  });
+
   it('counts a citation only once it is whole, as the answer streams', () => {
     expect(citedSourceNumbers('first flight [', sources)).toEqual([]);
     expect(citedSourceNumbers('first flight [1', sources)).toEqual([]);
@@ -80,6 +84,7 @@ describe('source icons', () => {
   it('keeps a base64 data:image icon', () => {
     expect(iconOf('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
     expect(iconOf('data:image/svg+xml;base64,PHN2Zy8+')).toBe('data:image/svg+xml;base64,PHN2Zy8+');
+    expect(iconOf('data:image/avif;base64,AAAAIGZ0eXBhdmlm')).toBe('data:image/avif;base64,AAAAIGZ0eXBhdmlm');
   });
 
   it('drops anything else: a remote address, another type, or no icon', () => {

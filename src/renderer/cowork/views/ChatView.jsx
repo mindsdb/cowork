@@ -42,8 +42,8 @@ import { USER_TEXT_TOOL } from '../lib/userText';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
-import { EvidencePanel, evidencePhase } from '../components/thinking/EvidencePanel';
-import { citedSourceNumbers } from '../lib/webSources';
+import { TurnEvidence } from '../components/thinking/EvidencePanel';
+import { citesInline } from '../lib/webSources';
 import { stepDisplayLabel } from '../lib/responseStreamAdapter';
 import { OrbitProvider } from '../lib/orbitRegistry';
 import { ChatTranscriptContext, useTaskTranscript } from '../lib/chatTranscriptContext';
@@ -554,7 +554,8 @@ export function TextBlock({
   projectName = null,
   // Settings > Appearance "Show where figures came from"; off renders no marks.
   showFigureSources = true,
-  /* The turn's web search (lib/webSources): its [n] citations become chips. */
+  /* The turn's web search (lib/webSources): on a grounded direct answer, its
+     [n] citations become chips. An agent's answer keeps [n] as written. */
   webSources = null,
 }) {
   const figures = useMemo(() => {
@@ -606,7 +607,7 @@ export function TextBlock({
       figureSources={figures}
       onOpenFigureStep={openStep}
       onViewFigureFile={viewFile}
-      webSources={webSources?.sources || null}
+      webSources={citesInline(webSources) ? webSources.sources : null}
     />
   );
 }
@@ -4842,12 +4843,7 @@ export default function ChatView({
                       (at most) the turn's closing text streams — so every
                       card and block precedes the text that came after. */}
                   {m.webSources && (
-                    <EvidencePanel
-                      webSources={m.webSources}
-                      cited={citedSourceNumbers(m.content, m.webSources)}
-                      phase={evidencePhase({ live: false, answering: true, justFinished: justFinished(m), route: m.webSources.route })}
-                      complete
-                    />
+                    <TurnEvidence webSources={m.webSources} content={m.content} justFinished={justFinished(m)} />
                   )}
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
                   <TurnSegments
@@ -5012,11 +5008,12 @@ export default function ChatView({
                     writes, asks the user, or the turn ends. */}
                 {/* The web search the answer rests on: up before the first
                     word of the answer, folded once it is done (ENG-6076). */}
-                {streamingMsg.webSources && (
-                  <EvidencePanel
+                {(streamingMsg.webSources || streamingMsg.webSearching) && (
+                  <TurnEvidence
                     webSources={streamingMsg.webSources}
-                    cited={citedSourceNumbers(streamingMsg.content, streamingMsg.webSources)}
-                    phase={evidencePhase({ live: true, answering: !!streamingMsg.content, justFinished: false, route: streamingMsg.webSources.route })}
+                    searching={streamingMsg.webSearching}
+                    content={streamingMsg.content}
+                    live
                   />
                 )}
                 <FirstTake take={streamingMsg.firstTake} />

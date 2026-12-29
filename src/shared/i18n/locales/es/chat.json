@@ -557,7 +557,9 @@
     "hide": "Ocultar evidencia",
     "quote": "“{quote}”",
     "open": "Abrir ↗",
-    "citationLabel": "Fuente {n}: {site}"
+    "citationLabel": "Fuente {n}: {site}",
+    "searching": "Buscando en la web…",
+    "searchingFor": "Buscando en la web “{query}”…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",

@@ -11,7 +11,7 @@ import {
 import { parseWebSources } from '../../lib/webSources';
 import { host } from '../../../platform/host';
 
-const WEB = parseWebSources({
+const EVENT = {
   type: 'response.web_sources',
   query: 'when was the airplane invented',
   search_ms: 280,
@@ -21,12 +21,14 @@ const WEB = parseWebSources({
     { n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'The first powered, sustained and controlled airplane flight.', published_date: '2023-05-01' },
     { n: 3, url: 'https://www.britannica.com/x', site: 'britannica.com', title: 'Airplane history', quote: '', published_date: null, icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' },
   ],
-});
+};
+/* Fresh per test: the panel keeps a turn's choice keyed by its sources object. */
+let WEB;
 
 const header = () => screen.getAllByRole('button')[0];
 const cards = () => screen.queryAllByTestId('evidence-card');
 
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); WEB = parseWebSources(EVENT); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('evidencePhase', () => {
@@ -39,10 +41,10 @@ describe('evidencePhase', () => {
     expect(evidencePhase({ live: true, answering: true, justFinished: false, route: 'agent' })).toBe('folding');
   });
 
-  it('folds a direct answer that just finished, and starts older turns folded', () => {
+  it('folds a turn that just finished, and starts older turns folded', () => {
     expect(evidencePhase({ live: false, answering: true, justFinished: true, route: 'direct' })).toBe('folding');
     expect(evidencePhase({ live: false, answering: true, justFinished: false, route: 'direct' })).toBe('folded');
-    expect(evidencePhase({ live: false, answering: true, justFinished: true, route: 'agent' })).toBe('folded');
+    expect(evidencePhase({ live: false, answering: true, justFinished: true, route: 'agent' })).toBe('folding');
   });
 });
 
@@ -154,6 +156,83 @@ describe('EvidencePanel', () => {
     expect(stack().children[1].querySelector('img')).not.toBeNull();
     rerender(<EvidencePanel webSources={many} phase="folded" cited={[]} complete />);
     expect(stack().children).toHaveLength(3);
+  });
+});
+
+describe('across a turn', () => {
+  it("unfolds an agent turn whose answer went back to narration", () => {
+    vi.useFakeTimers();
+    const agent = { ...WEB, route: 'agent' };
+    const { rerender } = render(<EvidencePanel webSources={agent} phase="folding" />);
+    act(() => { vi.advanceTimersByTime(EVIDENCE_FOLD_DELAY_MS + 10); });
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+    rerender(<EvidencePanel webSources={agent} phase="open" />);
+    expect(header().getAttribute('aria-expanded')).toBe('true');
+    expect(header().textContent).toContain('Found so far');
+  });
+
+  it("doesn't fold when the answer reverts before the timer fires", () => {
+    vi.useFakeTimers();
+    const agent = { ...WEB, route: 'agent' };
+    const { rerender } = render(<EvidencePanel webSources={agent} phase="folding" />);
+    act(() => { vi.advanceTimersByTime(EVIDENCE_FOLD_DELAY_MS / 2); });
+    rerender(<EvidencePanel webSources={agent} phase="open" />);
+    act(() => { vi.advanceTimersByTime(EVIDENCE_FOLD_DELAY_MS * 2); });
+    expect(header().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps a close made while the answer streamed when the finished message takes over', () => {
+    vi.useFakeTimers();
+    const live = render(<EvidencePanel webSources={WEB} phase="open" />);
+    fireEvent.click(header());
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+    live.unmount();
+    render(<EvidencePanel webSources={WEB} phase="folding" complete />);
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+    act(() => { vi.advanceTimersByTime(EVIDENCE_FOLD_DELAY_MS * 2); });
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps an open made while the answer streamed, past the fold', () => {
+    vi.useFakeTimers();
+    const live = render(<EvidencePanel webSources={WEB} phase="folded" />);
+    fireEvent.click(header());
+    live.unmount();
+    localStorage.clear();
+    render(<EvidencePanel webSources={WEB} phase="folding" complete />);
+    act(() => { vi.advanceTimersByTime(EVIDENCE_FOLD_DELAY_MS * 2); });
+    expect(header().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it("starts the finished message folded when the live panel already folded (an agent turn)", () => {
+    vi.useFakeTimers();
+    const agent = { ...WEB, route: 'agent' };
+    const live = render(<EvidencePanel webSources={agent} phase="folding" />);
+    act(() => { vi.advanceTimersByTime(EVIDENCE_FOLD_DELAY_MS + 10); });
+    live.unmount();
+    render(<EvidencePanel webSources={agent} phase="folding" complete />);
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('folds a finished answer at once for someone who last closed the panel', () => {
+    localStorage.setItem(EVIDENCE_OPEN_KEY, '0');
+    render(<EvidencePanel webSources={WEB} phase="folding" complete />);
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('searching', () => {
+  it('shows the searching line until the sources arrive', () => {
+    const { rerender } = render(<EvidencePanel webSources={null} searching={{ query: 'weather in SF today' }} />);
+    expect(screen.getByTestId('evidence-searching').textContent).toBe('Searching the web for “weather in SF today”…');
+    rerender(<EvidencePanel webSources={WEB} searching={null} phase="open" />);
+    expect(screen.queryByTestId('evidence-searching')).toBeNull();
+    expect(cards()).toHaveLength(3);
+  });
+
+  it('says only that it is searching when the step names no query', () => {
+    render(<EvidencePanel webSources={null} searching={{ query: '' }} />);
+    expect(screen.getByTestId('evidence-searching').textContent).toBe('Searching the web…');
   });
 });
 

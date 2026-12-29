@@ -19,7 +19,7 @@ vi.mock('../../platform/host', () => ({
 import ChatView from './ChatView';
 import { parseWebSources } from '../lib/webSources';
 
-const WEB = parseWebSources({
+const EVENT = {
   query: 'when was the airplane invented',
   search_ms: 280,
   route: 'direct',
@@ -27,7 +27,9 @@ const WEB = parseWebSources({
     { n: 1, url: 'https://airandspace.si.edu/wright', site: 'airandspace.si.edu', title: 'The Wright Brothers', quote: 'On December 17, 1903, the Wrights flew.' },
     { n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'The first powered flight.' },
   ],
-});
+};
+/* Fresh per test: the panel keeps a turn's fold keyed by its sources object. */
+let WEB;
 const ANSWER = 'The Wright brothers flew on December 17, 1903 [1].';
 
 const renderChat = (messages) => render(
@@ -37,7 +39,7 @@ const renderChat = (messages) => render(
   />,
 );
 
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); WEB = parseWebSources(EVENT); });
 
 describe('evidence in the chat', () => {
   it('shows nothing for a turn without a web search, and leaves [n] as text', () => {
@@ -63,5 +65,17 @@ describe('evidence in the chat', () => {
     const panel = screen.getByTestId('evidence-panel');
     expect(panel.hasAttribute('data-open')).toBe(true);
     expect(screen.getAllByTestId('evidence-card')).toHaveLength(2);
+  });
+
+  it("keeps an agent answer's [n] as text", () => {
+    const { container } = renderChat([{ role: 'assistant', id: 'a1', content: ANSWER, webSources: { ...WEB, route: 'agent' } }]);
+    expect(screen.getByTestId('evidence-panel').textContent).toContain('Evidence · 2 sources');
+    expect(screen.queryByTestId('citation-chip')).toBeNull();
+    expect(container.textContent).toContain('1903 [1]');
+  });
+
+  it('shows the searching line on the live turn until the sources arrive', () => {
+    renderChat([{ role: '_streaming', content: '', steps: [], webSearching: { query: '' }, streamStatus: 'thinking', harness: 'cowork-direct' }]);
+    expect(screen.getByTestId('evidence-searching').textContent).toBe('Searching the web…');
   });
 });

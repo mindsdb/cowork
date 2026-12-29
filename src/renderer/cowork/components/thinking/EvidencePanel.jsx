@@ -15,15 +15,25 @@
 //   turn, once its final answer     sort last)
 //   starts)
 //
+// Before the sources arrive, a server that searches after routing the turn
+// sends a searching step, shown as one line: Searching the web for "…"….
+//
 // A click opens or closes it, and the last choice is kept on this device: a
-// person who leaves it open gets it open next time. Folding keeps the answer
+// person who leaves it open gets it open next time, and one who closed it
+// sees it fold at once when the answer is done. Folding keeps the answer
 // where it is on screen.
+//
+// The live turn and the finished message are two rows, so two panels: what
+// the person chose, and whether it has folded, are kept per turn (keyed by
+// the turn's sources object, which both rows share), so the swap neither
+// reopens a panel they closed nor unfolds one that folded.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Collapsible } from '../ui';
 import Ico from '../Icons';
 import { openMarkdownHref } from '../markdown/markdownLinks';
+import { citedSourceNumbers } from '../../lib/webSources';
 import { formatExactDuration } from '../../lib/duration';
 import { localDate } from '../../lib/formatTime';
 import { useTranslation } from '../../../lib/i18n';
@@ -65,13 +75,24 @@ export function writeEvidenceOpen(open, storage = globalThis.localStorage) {
  *   'folding'  it is done (or the agent's final answer started): fold soon
  *   'folded'   an earlier turn, or a reload: start folded
  *
+ * An agent turn's answer can turn back into narration when a tool starts
+ * after it; its phase then goes back to 'open', and so does the panel.
+ *
  * @param {{ live: boolean, answering: boolean, justFinished: boolean, route: 'direct' | 'agent' }} turn
  */
 export function evidencePhase({ live, answering, justFinished, route }) {
   if (live) return route === 'agent' && answering ? 'folding' : 'open';
-  // A direct answer that just finished on screen folds in front of the
-  // reader; an agent turn's panel already folded when its answer started.
-  return justFinished && route === 'direct' ? 'folding' : 'folded';
+  // A turn that just finished on screen folds in front of the reader (one
+  // that already folded stays folded: see turnMemory).
+  return justFinished ? 'folding' : 'folded';
+}
+
+/* Per turn, keyed by its sources object (the same object on the live row
+   and the finished message): the person's own open or close, and whether
+   the panel has folded by itself. */
+const turnMemory = new WeakMap();
+function rememberTurn(webSources, patch) {
+  if (webSources && typeof webSources === 'object') turnMemory.set(webSources, { ...turnMemory.get(webSources), ...patch });
 }
 
 /** The nearest ancestor that scrolls, or null. */
@@ -219,24 +240,46 @@ function EvidenceCard({ source, cited, faded, index, animate }) {
  *   complete?: boolean,
  * }} props
  */
-export function EvidencePanel({ webSources, cited = [], phase = 'open', complete = false }) {
+export function EvidencePanel({ webSources, cited = [], phase = 'open', complete = false, searching = null }) {
   const { t } = useTranslation('chat');
   const rootRef = useRef(null);
   const [remembered] = useState(readEvidenceOpen);
-  const [chosen, setChosen] = useState(/** @type {boolean | null} */ (null));
-  const [autoFolded, setAutoFolded] = useState(phase === 'folded');
+  const carried = webSources ? turnMemory.get(webSources) : undefined;
+  const [chosen, setChosen] = useState(() => carried?.chosen ?? null);
+  // Folded from the start: an older turn, a turn whose live panel already
+  // folded, or a finished answer for someone who last closed the panel.
+  const [autoFolded, setAutoFolded] = useState(
+    () => phase === 'folded' || carried?.folded === true || (phase === 'folding' && remembered === false),
+  );
+  // The agent's answer went back to narration: unfold with it.
+  const [lastPhase, setLastPhase] = useState(phase);
+  if (phase !== lastPhase) {
+    setLastPhase(phase);
+    if (phase === 'open' && autoFolded) setAutoFolded(false);
+  }
   useEffect(() => {
     if (phase !== 'folding' || autoFolded) return undefined;
     const id = setTimeout(() => setAutoFolded(true), EVIDENCE_FOLD_DELAY_MS);
     return () => clearTimeout(id);
   }, [phase, autoFolded]);
+  useEffect(() => { rememberTurn(webSources, { folded: autoFolded }); }, [webSources, autoFolded]);
   const folded = autoFolded || phase === 'folded';
   // Someone who left it open last time keeps it open.
   const open = chosen ?? (remembered === true || !folded);
   useAnchoredFold(rootRef, open);
 
   const sources = webSources?.sources || [];
-  if (sources.length === 0) return null;
+  if (sources.length === 0) {
+    if (!searching) return null;
+    return (
+      <div className="flex min-w-0 items-center gap-1.5 py-1 text-base text-ink-3" data-testid="evidence-searching" role="status">
+        <span aria-hidden="true" className="pulse-dot m-1 inline-block h-1.5 w-1.5 flex-none rounded-full bg-ink-4" />
+        <span className="thinking-shimmer min-w-0 truncate">
+          {searching.query ? t('evidence.searchingFor', { query: searching.query }) : t('evidence.searching')}
+        </span>
+      </div>
+    );
+  }
 
   const citedSet = new Set(cited);
   // Once the answer is done, what it cited comes first and the rest fade.
@@ -249,6 +292,7 @@ export function EvidencePanel({ webSources, cited = [], phase = 'open', complete
 
   const onOpenChange = (next) => {
     setChosen(next);
+    rememberTurn(webSources, { chosen: next });
     writeEvidenceOpen(next);
   };
 
@@ -297,3 +341,30 @@ export function EvidencePanel({ webSources, cited = [], phase = 'open', complete
     </div>
   );
 }
+
+/**
+ * The panel for one turn of the chat. Memoised, and the cited set worked out
+ * only when the answer text changes, so finished turns in a long chat skip
+ * all of it while another turn streams.
+ *
+ * @param {{
+ *   webSources: WebSources | null | undefined,
+ *   searching?: { query: string } | null,
+ *   content?: string,
+ *   live?: boolean,
+ *   justFinished?: boolean,
+ * }} props
+ */
+export const TurnEvidence = memo(function TurnEvidence({ webSources, searching = null, content = '', live = false, justFinished = false }) {
+  const cited = useMemo(() => citedSourceNumbers(content, webSources), [content, webSources]);
+  if (!webSources && !searching) return null;
+  return (
+    <EvidencePanel
+      webSources={webSources}
+      searching={searching}
+      cited={cited}
+      phase={evidencePhase({ live, answering: !!content, justFinished, route: webSources?.route || 'direct' })}
+      complete={!live}
+    />
+  );
+});

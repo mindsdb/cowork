@@ -557,7 +557,9 @@
     "hide": "隐藏依据",
     "quote": "“{quote}”",
     "open": "打开 ↗",
-    "citationLabel": "来源 {n}：{site}"
+    "citationLabel": "来源 {n}：{site}",
+    "searching": "正在搜索网络…",
+    "searchingFor": "正在网络上搜索“{query}”…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "此文件位于“产物”面板中，请在那里打开或下载",

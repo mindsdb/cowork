@@ -557,7 +557,9 @@
     "hide": "Belege ausblenden",
     "quote": "„{quote}“",
     "open": "Öffnen ↗",
-    "citationLabel": "Quelle {n}: {site}"
+    "citationLabel": "Quelle {n}: {site}",
+    "searching": "Websuche läuft…",
+    "searchingFor": "Suche im Web nach „{query}“…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Artefakte“ – öffnen oder laden Sie sie dort herunter",

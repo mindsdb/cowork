@@ -557,7 +557,9 @@
     "hide": "근거 숨기기",
     "quote": "“{quote}”",
     "open": "열기 ↗",
-    "citationLabel": "출처 {n}: {site}"
+    "citationLabel": "출처 {n}: {site}",
+    "searching": "웹 검색 중…",
+    "searchingFor": "웹에서 “{query}” 검색 중…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "이 파일은 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",

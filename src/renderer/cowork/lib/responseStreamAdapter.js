@@ -181,6 +181,11 @@ export function initialStreamState() {
      *  text (citedSourceNumbers). Null when the turn sent none: no search, or
      *  a server that predates the event. */
     webSources: null,
+    /** The server is still searching the web for this turn: its searching
+     *  step (`thought.progress`, phase `web_search`), `{ query, startedAt }`.
+     *  The evidence panel shows it as its searching line. Cleared when the
+     *  sources arrive, when the answer starts without them, or at the end. */
+    webSearching: null,
     /** The answer the server saved, off `response.completed`: every round's
      *  text, narration before a tool call included, where `bodyText` keeps
      *  only what came after the last tool call plus any restored answer.
@@ -453,6 +458,8 @@ function promoteToAnswer(state) {
     ...state,
     bodyIsAnswer: true,
     steps: withoutLiveNote(state.steps),
+    // An answer that starts without sources has no search left to show.
+    webSearching: null,
     firstTake: CLEARED_TAKE,
     takeBeforeAnswer: shown ? state.firstTake : null,
   };
@@ -639,6 +646,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       currentThought: null,
       firstTake: CLEARED_TAKE,
       assistantMessageId: event.assistant_message_id ?? state.assistantMessageId,
+      webSearching: null,
       incompleteReason: event.response?.status === 'incomplete'
         ? (event.response.incomplete_details?.reason || null)
         : null,
@@ -658,6 +666,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       endedAt: eventTs,
       currentThought: null,
       firstTake: CLEARED_TAKE,
+      webSearching: null,
       incompleteReason: 'user_stopped',
     };
   }
@@ -714,6 +723,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       error: event.error || event.message || tr('responseFailed'),
       // Stable wire code (e.g. 'token_limit') so the renderer can show a
       // richer affordance — the out-of-credits card — instead of plain text.
+      webSearching: null,
       errorCode: event.code || null,
       currentThought: null,
       firstTake: CLEARED_TAKE,
@@ -1061,7 +1071,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
      the turn to the agent) replaces it. Replayed from the saved events. */
   if (type === 'response.web_sources') {
     const webSources = parseWebSources(event);
-    return webSources ? { ...state, webSources } : state;
+    return webSources ? { ...state, webSources, webSearching: null } : state;
   }
 
   // ── thought.* sub-events live under response.in_progress ──────────
@@ -1503,6 +1513,15 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     // Every other ad-hoc phase falls through to the `return state` at the
     // bottom of this block and is discarded as noise — which is exactly why
     // this needs an explicit branch.
+    /* The server is searching the web before the answer (ENG-6076): the
+       evidence panel's searching line, until the sources arrive. Not a step:
+       the panel stands for the search. */
+    if (phase === 'web_search') {
+      if (state.webSources || state.bodyIsAnswer || state.status === 'done' || state.status === 'error') return state;
+      const query = typeof event.query === 'string' ? event.query.trim() : '';
+      return { ...state, webSearching: { query, startedAt: state.webSearching?.startedAt ?? eventTs } };
+    }
+
     if (phase === 'rate_limited') {
       const text = event.message || event.content || tr('rateLimitedWaiting');
       // A fresh burst, not an append: this interrupts whatever the model was

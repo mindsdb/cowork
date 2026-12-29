@@ -37,7 +37,7 @@ export type WebSources = {
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 /* An icon the server read off the site: a base64 data:image URI, nothing else. */
-const ICON_PATTERN = /^data:image\/(?:png|gif|jpeg|webp|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+const ICON_PATTERN = /^data:image\/(?:png|gif|jpeg|webp|avif|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
 const iconOf = (value: unknown) => {
   const icon = text(value);
   return ICON_PATTERN.test(icon) ? icon : null;
@@ -94,13 +94,19 @@ export function parseWebSources(event: unknown): WebSources | null {
   };
 }
 
+/** Whether the answer cites these sources as [n]. Only the grounded direct
+ *  answer is told to; on an agent turn a [3] is whatever the agent wrote. */
+export function citesInline(webSources: WebSources | null | undefined): webSources is WebSources {
+  return webSources?.route === 'direct';
+}
+
 /** A citation as the answer writes it: `[3]`. */
 export const CITATION_PATTERN = /\[(\d{1,3})\]/g;
 
 /** The source numbers the answer has cited so far, in order of n. A number
- *  with no source is not a citation. */
+ *  with no source is not a citation, and an agent turn cites none. */
 export function citedSourceNumbers(answer: string | null | undefined, webSources: WebSources | null | undefined): number[] {
-  if (!answer || !webSources) return [];
+  if (!answer || !citesInline(webSources)) return [];
   const known = new Set(webSources.sources.map((s) => s.n));
   const cited = new Set<number>();
   for (const m of answer.matchAll(CITATION_PATTERN)) {

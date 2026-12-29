@@ -12,6 +12,7 @@ import { answerBody, initialStreamState, reduceStream, visibleFirstTake } from '
    real chat, fed through the real stream reducer. Open with
    `npm run dev:renderer` at /evidence-fixture.html and pick a case:
 
+     ?case=searching  the server's searching step, before the sources
      ?case=streaming  the cards are up, no answer text yet
      ?case=cited      the answer streams; the cards it cites light up
      ?case=done       a finished turn: the folded line above the answer
@@ -78,6 +79,7 @@ const streamingRow = (state, extra = {}) => ({
   currentThought: state.currentThought,
   firstTake: visibleFirstTake(state.firstTake),
   webSources: state.webSources,
+  webSearching: state.webSearching,
   startedAt: state.startedAt,
   streamStatus: state.status,
   harness: state.harness,
@@ -103,6 +105,11 @@ const cell = (id, label, status = 'completed') => ({
 
 function rowsFor(name) {
   const direct = [created('cowork-direct'), SOURCES];
+  if (name === 'searching') {
+    return [streamingRow(reduce([created('cowork-direct'), {
+      type: 'response.in_progress', thought_role: 'thought.progress', phase: 'web_search', content: 'Searching the web', query: QUESTION,
+    }]))];
+  }
   if (name === 'streaming') return [streamingRow(reduce(direct))];
   if (name === 'cited') return [streamingRow(reduce([...direct, ...deltas(ANSWER.slice(0, 120))]))];
   if (name === 'done') return [finishedRow(reduce([...direct, ...deltas(ANSWER), completed]))];

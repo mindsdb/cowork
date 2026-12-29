@@ -557,7 +557,9 @@
     "hide": "Hide evidence",
     "quote": "“{quote}”",
     "open": "Open ↗",
-    "citationLabel": "Source {n}: {site}"
+    "citationLabel": "Source {n}: {site}",
+    "searching": "Searching the web…",
+    "searchingFor": "Searching the web for “{query}”…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",

@@ -19,6 +19,7 @@ const SOURCES = {
 };
 
 const reduceAll = (events) => events.reduce((s, e) => reduceStream(s, e, () => 1000), initialStreamState());
+const created = () => ({ type: 'response.created', response: { id: 'r1' }, harness: 'cowork-direct' });
 
 describe('response.web_sources', () => {
   it('starts with none', () => {
@@ -75,5 +76,33 @@ describe('response.web_sources', () => {
       { role: 'assistant', id: 'a1', content: 'hi', events: [{ type: 'response.completed' }] },
     ]);
     expect(turn).not.toHaveProperty('webSources');
+  });
+});
+
+describe('the searching step', () => {
+  const SEARCHING = { type: 'response.in_progress', thought_role: 'thought.progress', phase: 'web_search', content: 'Searching the web', message: '', tool_use_id: '' };
+
+  it('shows while the search runs, and gives way to the sources', () => {
+    let state = reduceAll([created(), SEARCHING]);
+    expect(state.webSearching).toMatchObject({ query: '' });
+    expect(state.steps).toEqual([]);
+    state = reduceStream(state, SOURCES, () => 1000);
+    expect(state.webSearching).toBeNull();
+    expect(state.webSources).not.toBeNull();
+  });
+
+  it('carries a query when the step names one', () => {
+    expect(reduceAll([created(), { ...SEARCHING, query: 'weather in SF today' }]).webSearching.query).toBe('weather in SF today');
+  });
+
+  it('goes when the answer starts without sources', () => {
+    const state = reduceAll([created(), SEARCHING, { type: 'response.output_text.delta', delta: 'It is sunny.' }]);
+    expect(state.webSearching).toBeNull();
+    expect(state.webSources).toBeNull();
+  });
+
+  it('goes when the turn ends, and never comes back after the sources', () => {
+    expect(reduceAll([created(), SEARCHING, { type: 'response.completed' }]).webSearching).toBeNull();
+    expect(reduceAll([created(), SOURCES, SEARCHING]).webSearching).toBeNull();
   });
 });

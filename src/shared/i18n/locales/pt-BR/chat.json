@@ -557,7 +557,9 @@
     "hide": "Ocultar evidências",
     "quote": "“{quote}”",
     "open": "Abrir ↗",
-    "citationLabel": "Fonte {n}: {site}"
+    "citationLabel": "Fonte {n}: {site}",
+    "searching": "Pesquisando na web…",
+    "searchingFor": "Pesquisando na web por “{query}”…"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Este arquivo está no painel de artefatos; abra ou baixe por lá",
