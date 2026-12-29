@@ -580,6 +580,34 @@ describe('the pane', () => {
     expect(second.shownAt).toEqual(BOUNDS);
   });
 
+  it("brings a popup forward when the person's own click opened it, without Take over", async () => {
+    const { sessions, tabs, factory, advance } = harness();
+    sessions.open('t-a', null);
+    sessions.show('t-a', BOUNDS);
+    await sessions.action('t-a', step({ action: 'click', element: 1 }));
+    const afterAgent = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(afterAgent);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t1');
+    advance(10);
+    tabs[0].hooks.personInput();
+    const afterPerson = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(afterPerson);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t3');
+    expect(afterPerson.shownAt).toEqual(BOUNDS);
+    expect(sessions.stateOf('t-a')!.control.holder).toBe('agent');
+  });
+
+  it('keeps a popup in the background when the person clicked over a second ago', () => {
+    const { sessions, tabs, factory, advance } = harness();
+    sessions.open('t-a', null);
+    sessions.show('t-a', BOUNDS);
+    tabs[0].hooks.personInput();
+    advance(1001);
+    const late = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(late);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t1');
+  });
+
   it('drops a popup whose page closed itself and shows the tab left, so no state read touches the dead page', () => {
     const { sessions, tabs, factory, states } = harness();
     sessions.open('t-a', 'https://booking.test/');
