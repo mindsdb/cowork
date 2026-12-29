@@ -21,6 +21,7 @@ import {
   READ_GATE_COMMAND,
   READ_GATE_HOOK_TIMEOUT_SECONDS,
   READ_GATE_REASON,
+  SERVER_WRITE_PATTERNS,
   buildAskRules,
   claudeAsks,
   ghAskRules,
@@ -148,8 +149,8 @@ describe('the gh ask rules against gh 2.108.0', () => {
   });
 
   it('names only groups and commands the reference has, and the stack extension', () => {
-    expect(GH_ASK_GROUPS.filter((group) => !PATHS.includes(group))).toEqual(['stack']);
-    for (const words of GH_WRITE_COMMANDS) expect(PATHS).toContain(words.join(' '));
+    for (const group of GH_ASK_GROUPS) expect(PATHS).toContain(group);
+    for (const words of GH_WRITE_COMMANDS.filter(([group]) => group !== 'stack')) expect(PATHS).toContain(words.join(' '));
   });
 
   it('asks for each write however its repository flag is placed', () => {
@@ -158,9 +159,12 @@ describe('the gh ask rules against gh 2.108.0', () => {
     }
   });
 
-  it('asks for each command of the stack extension', () => {
-    for (const command of ['submit', 'push', 'merge 12', 'sync', 'link 1 2', 'view']) {
-      expect({ command, asks: asks(`gh stack ${command}`) }).toEqual({ command, asks: true });
+  it('asks for the stack extension\'s writes, and for none of its local commands', () => {
+    for (const path of ['stack submit', 'stack push', 'stack sync', 'stack merge', 'stack link', 'stack unstack']) {
+      for (const command of forms(path)) expect({ command, asks: asks(command) }).toEqual({ command, asks: true });
+    }
+    for (const command of ['view', 'init', 'add branch', 'checkout 12', 'rebase', 'up', 'down']) {
+      expect({ command, asks: asks(`gh stack ${command}`) }).toEqual({ command, asks: false });
     }
   });
 
@@ -416,6 +420,17 @@ describe('the asks by start mode', () => {
     }
   });
 
+  /* No list names these, so where hooks silently don't run, only the verbs
+     hold them. */
+  it('asks by a rule before a write no list names, in either way of naming', () => {
+    const { rules } = claudeAsks(SERVERS, START);
+    for (const tool of ['ArchiveIssue', 'archive_issue', 'CreateWidget', 'create_widget', 'CloseIssue', 'move_issue', 'SendMessage', 'UnarchiveIssue']) {
+      for (const server of [...SERVERS, ...CONNECTORS]) {
+        expect(rules.some((rule) => mcpRuleMatches(rule, `mcp__${server}__${tool}`)), `${server} ${tool}`).toBe(true);
+      }
+    }
+  });
+
   it('names no recorded read in a rule, so an allow the user saved for one works', () => {
     const { rules } = claudeAsks(SERVERS, START);
     const mcpRules = rules.filter((rule) => rule.startsWith('mcp__'));
@@ -432,9 +447,8 @@ describe('the asks by start mode', () => {
     const swapped = buildAskRules(SERVERS).flatMap((rule) => rule === CLAUDE_AI_CONNECTOR_RULES[0] ? serverWriteRules(SERVERS)
       : wildcards.includes(rule) ? [] : [rule]);
     expect(claudeAsks(SERVERS, START)).toEqual({ rules: swapped, readGate: readGate(SERVERS) });
-    expect(serverWriteRules(SERVERS)).toHaveLength(
-      (SERVERS.length + CLAUDE_AI_CONNECTOR_PATTERNS.length) * (LINEAR_GITHUB_WRITE_TOOLS.length + LINEAR_WRITE_VERBS.length),
-    );
+    expect(serverWriteRules(SERVERS)).toHaveLength((SERVERS.length + CLAUDE_AI_CONNECTOR_PATTERNS.length) * SERVER_WRITE_PATTERNS.length);
+    expect(new Set(SERVER_WRITE_PATTERNS).size).toBe(SERVER_WRITE_PATTERNS.length);
   });
 
   it('keeps every Linear and GitHub tool asking where the gate does not go in', () => {

@@ -40,7 +40,7 @@
  *
  * Bash rules match the command text, so `/usr/bin/gh pr merge`,
  * `sh -c 'gh pr merge'`, a user's own gh alias or an installed gh extension
- * other than GitHub's own `gh stack` aren't matched (the same page, "What a
+ * other than `gh stack` aren't matched (the same page, "What a
  * Bash rule doesn't match").
  */
 
@@ -126,7 +126,7 @@ export const GITHUB_READ_TOOLS: readonly string[] = [
 export const LINEAR_GITHUB_READ_TOOLS: readonly string[] = [...new Set([...LINEAR_READ_TOOLS, ...GITHUB_READ_TOOLS])].sort();
 
 /* Every other snake_case tool of Linear's MCP server, from the 17 Dec 2026
-   list. LINEAR_WRITE_VERBS covers the names it has used since. */
+   list. SERVER_WRITE_PATTERNS covers the names it has used since. */
 export const LINEAR_WRITE_TOOLS: readonly string[] = [
   'create_attachment', 'create_attachment_from_upload', 'create_initiative_label', 'create_issue_label', 'delete_attachment',
   'delete_comment', 'delete_customer', 'delete_customer_need', 'delete_diff_comment', 'delete_home_resource', 'delete_review_criterion',
@@ -139,11 +139,7 @@ export const LINEAR_WRITE_TOOLS: readonly string[] = [
   'update_diff_finding',
 ];
 
-/* The first word of each write in Linear's 29 Dec 2026 list. Each server gets
-   a rule for every tool that starts with one, so a write Linear adds or
-   renames under these verbs asks with no change here, and no read of either
-   server starts with one. Rules match upper and lower case apart, so none
-   touches a snake_case tool. */
+/* The first word of each write in Linear's 29 Dec 2026 list. */
 export const LINEAR_WRITE_VERBS: readonly string[] = [
   'Add', 'Bulk', 'Create', 'Delete', 'Edit', 'Enable', 'Generate', 'Merge', 'Pin', 'Post', 'Prepare', 'Prompt', 'Remove', 'Rerun',
   'Resolve', 'Restore', 'Retire', 'Retry', 'Run', 'Save', 'Set', 'Share', 'Stop', 'Submit', 'Update', 'Upsert',
@@ -221,13 +217,12 @@ export const GH_ASK_GROUPS: readonly string[] = [
   'alias',
   'copilot',
   'auth',
-  /* GitHub's stacked pull requests extension (github/gh-stack), which pushes
-     branches and opens and merges pull requests. */
-  'stack',
 ];
 
 /* The write subcommands of the gh groups agents read, aliases included,
-   each as the words after `gh`. */
+   each as the words after `gh`. `gh stack` is GitHub's own extension for
+   stacked pull requests (github/gh-stack 0.3.0), whose other commands change
+   only this machine. */
 export const GH_WRITE_COMMANDS: readonly (readonly string[])[] = [
   ['pr', 'close'], ['pr', 'comment'], ['pr', 'create'], ['pr', 'new'], ['pr', 'edit'], ['pr', 'lock'],
   ['pr', 'merge'], ['pr', 'ready'], ['pr', 'reopen'], ['pr', 'revert'], ['pr', 'review'], ['pr', 'unlock'],
@@ -240,6 +235,7 @@ export const GH_WRITE_COMMANDS: readonly (readonly string[])[] = [
   ['workflow', 'disable'], ['workflow', 'enable'], ['workflow', 'run'],
   ['run', 'cancel'], ['run', 'delete'], ['run', 'rerun'],
   ['event', 'subscription', 'create'], ['event', 'subscription', 'delete'],
+  ['stack', 'submit'], ['stack', 'push'], ['stack', 'sync'], ['stack', 'merge'], ['stack', 'link'], ['stack', 'unstack'],
 ];
 
 /* A server's name as Claude Code writes it in tool names, which holds only
@@ -282,12 +278,30 @@ export function buildAskRules(linearOrGitHubToolServers: readonly string[]): str
   return [...new Set(rules)];
 }
 
-/* A rule for each known Linear or GitHub write, by name or by its first word,
-   on claude.ai's connectors and on these servers. */
+/* The first words a write may start with that neither server's newest list
+   uses. */
+const OTHER_WRITE_VERBS: readonly string[] = [
+  'Approve', 'Archive', 'Assign', 'Attach', 'Cancel', 'Close', 'Convert', 'Copy', 'Disable', 'Dismiss', 'Duplicate', 'Fork', 'Hide',
+  'Import', 'Invite', 'Link', 'Lock', 'Mark', 'Move', 'Publish', 'Push', 'Rename', 'Reopen', 'Replace', 'Request', 'Revoke', 'Send',
+  'Start', 'Subscribe', 'Sync', 'Transfer', 'Trigger', 'Unarchive', 'Unassign', 'Unlink', 'Unlock', 'Unpin', 'Unshare',
+  'Unsubscribe', 'Upload', 'Write',
+];
+const WRITE_VERBS: readonly string[] = [...LINEAR_WRITE_VERBS, ...OTHER_WRITE_VERBS];
+
+/* The tools the write rules name on each server: every tool that starts with
+   a write verb, in either way of naming (`CreateIssue`, `create_issue`), and
+   each known write that starts with none. So a write a server adds or renames
+   asks by a rule too, not by the read gate alone. No known read matches one. */
+export const SERVER_WRITE_PATTERNS: readonly string[] = [
+  ...WRITE_VERBS.flatMap((verb) => [`${verb}*`, `${verb.toLowerCase()}_*`]),
+  ...LINEAR_GITHUB_WRITE_TOOLS.filter((tool) => !WRITE_VERBS.some((verb) => tool.startsWith(`${verb.toLowerCase()}_`))),
+];
+
+/* A rule for each of SERVER_WRITE_PATTERNS, on claude.ai's connectors and on
+   these servers. */
 export function serverWriteRules(linearOrGitHubToolServers: readonly string[]): string[] {
   const servers = [...CLAUDE_AI_CONNECTOR_PATTERNS, ...toolServers(linearOrGitHubToolServers)];
-  const tools = [...LINEAR_GITHUB_WRITE_TOOLS, ...LINEAR_WRITE_VERBS.map((verb) => `${verb}*`)];
-  return servers.flatMap((server) => tools.map((tool) => `mcp__${server}__${tool}`));
+  return servers.flatMap((server) => SERVER_WRITE_PATTERNS.map((tool) => `mcp__${server}__${tool}`));
 }
 
 /* The ask list beside the read gate: Cowork's writes, each known write of
