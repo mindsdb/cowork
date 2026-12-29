@@ -96,6 +96,7 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const tookOver = () => new BridgeError('human_in_control', 'The person took over the browser.');
+const pageClosedItself = () => new BridgeError('tab_not_found', 'The tab closed itself during the step, as a sign-in popup does once it is done. Another tab of the task is active now.');
 
 /* The main frame's navigations since a step began: how many new documents
    started, and whether the latest one is over: it reached dom-ready, or the
@@ -218,6 +219,7 @@ export class ElectronTab implements TabView {
   /* The post-step wait in flight, which abortInput ends. */
   private settling: AbortController | null = null;
   private closed = false;
+  private closedByPage = false;
   /* The current main-frame document: past dom-ready, and whether its loading was stopped (unheld). */
   private documentState = { ready: false, stopped: false };
 
@@ -238,6 +240,7 @@ export class ElectronTab implements TabView {
     contents.once('destroyed', () => {
       if (this.closed) return;
       this.closed = true;
+      this.closedByPage = true;
       this.step?.abort();
       this.settling?.abort();
       ctx.window()?.contentView.removeChildView(this.view);
@@ -487,7 +490,9 @@ export class ElectronTab implements TabView {
         return new BridgeError('page_blocked', 'the page stopped answering during the step; a dialog may be open for the person to close');
       });
     } catch (error) {
-      if (step.signal.aborted && !(error instanceof BridgeError && error.code === 'page_blocked')) throw tookOver();
+      if (step.signal.aborted && !(error instanceof BridgeError && error.code === 'page_blocked')) {
+        throw this.closedByPage ? pageClosedItself() : tookOver();
+      }
       throw error;
     } finally {
       if (this.step === step) this.step = null;

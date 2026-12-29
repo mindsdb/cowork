@@ -288,6 +288,19 @@ describe('ElectronTab', () => {
     }
   });
 
+  it('ends a step whose page closes itself without saying the person took over', async () => {
+    const { tab, contents, view } = setup();
+    vi.useFakeTimers();
+    try {
+      const running = tab.act(stepOf({ action: 'wait', ms: 30_000 }));
+      view.webContents = undefined as unknown as Contents;
+      contents.listeners.destroyed[0]();
+      await expect(running).rejects.toMatchObject({ code: 'tab_not_found' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ends a navigation still loading when the person takes over', async () => {
     const { tab, contents } = setup();
     contents.loadURL.mockImplementationOnce(() => new Promise(() => {}));
