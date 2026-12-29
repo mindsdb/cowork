@@ -323,8 +323,10 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const own = isCodexTabQuestion(ask) ? t('asks.codexTabQuestion') : ask.summary;
   const summary = ended ?? own;
   const asked = own || ask.questions[0]?.text || null;
-  const anton = isAntonAsk(ask) && asked
-    ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: shortText(asked) }) : null;
+  /* An approval's summary marks its host or program as code, which a heading
+     of plain text would show as backticks. */
+  const antonWords = asked && isAntonAsk(ask) ? (ask.expiry_effect === 'deny' ? oneLineText(asked) || asked : shortText(asked)) : null;
+  const anton = antonWords ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: antonWords }) : null;
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
   const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
   const repositoryAdd = isRepositoryAddAsk(ask) ? repositoryAddQuestion(ask, t, agent) : null;

@@ -399,6 +399,14 @@ describe("a question's heading and the text under it", () => {
     });
   });
 
+  it("names an approval's host or program without its code marks, and leaves a question as written", () => {
+    const heading = (summary: string, expiry_effect: 'deny' | 'model_told') => askHeadings(asks(summary, {
+      source: 'anton_stream', harness: 'anton', conversation_id: 'c1', question_id: 'q1', expiry_effect,
+    }), factory).anton;
+    expect(heading('send POST to `slack.com`; run `gh`', 'deny')).toBe('Anton asks: send POST to slack.com; run gh');
+    expect(heading('Which `db`?', 'model_told')).toBe('Anton asks: Which `db`?');
+  });
+
   it('leaves a one-line question, one with no words, and a count of several as they read', () => {
     for (const text of ['Keep `line breaks` in **every** row?', 'One line.\n', 'TLDR;\n\n---']) {
       expect(askHeadings(asks(text), factory)).toMatchObject({ question: text, questionText: null });
