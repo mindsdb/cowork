@@ -51,6 +51,14 @@ export interface RepositoryResource extends ProjectResourceBase {
   checkout_strategy: 'worktree' | 'clone';
 }
 
+/* A branch a repository can start from, by the bare name its base branch
+   saves. `remote` is the checkout's remote that has it. */
+export interface ProjectBranch {
+  name: string;
+  local: boolean;
+  remote: string | null;
+}
+
 export interface LocalFolderResource extends ProjectResourceBase {
   kind: 'local_folder';
   path: string;

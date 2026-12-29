@@ -1074,7 +1074,11 @@
     "ariaLabel": "Point de départ de {name}",
     "placeholder": "Branche par défaut",
     "searchPlaceholder": "Trouver une branche…",
-    "menuLabel": "Partir de"
+    "menuLabel": "Partir de",
+    "loading": "Chargement des branches…",
+    "loadFailedReason": "Impossible de charger les branches : {reason}",
+    "onRemote": "sur {remote}",
+    "useName": "Utiliser « {name} »"
   },
   "repositoryPicker": {
     "resultsAriaLabel": "Dépôts GitHub",

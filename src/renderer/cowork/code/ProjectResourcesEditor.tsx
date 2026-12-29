@@ -7,6 +7,7 @@ import { FieldSet } from '../components/ui/Field';
 import Input from '../components/ui/Input';
 import Tooltip from '../components/ui/Tooltip';
 import type { ConnectorConnection } from '../api';
+import { BaseBranchSelect } from './BaseBranchSelect';
 import { RepositoryPicker, repositoryKey } from './RepositoryPicker';
 import { RepositoryFolderImport, type RepositoryFolderImportProps } from '../factory/projectSettings/RepositoryFolderImport';
 import { host } from '../../platform/host';
@@ -156,6 +157,7 @@ export function ProjectResourcesEditor({
   savedResourceCount?: number;
   resourceLimit?: number;
   checkout?: CheckoutRequired;
+  /** Given where every repository needs a base branch. Without it, none means the repository's own default. */
   baseBranchPlaceholder?: string;
   // Tells the host a clone is under way, from its folder pick to its answer, so it can hold Save and dismissal until the row lands.
   onBusyChange?: (busy: boolean) => void;
@@ -432,10 +434,21 @@ export function ProjectResourcesEditor({
                       </div>
                     )}
                     {resource.kind === 'repository' && (
-                      <label>
+                      <div className="code-project-resource__field">
                         <span>{t('projectResources.baseBranch')}</span>
-                        <Input size="sm" value={resource.default_branch || ''} onChange={(value) => updateRepository(resource.id, { default_branch: value || null, ...(resource.default_branch_remote && { default_branch_remote: null }) })} placeholder={baseBranchPlaceholder ?? t('projectResources.baseBranchPlaceholder')} />
-                      </label>
+                        <BaseBranchSelect
+                          // Another source has other branches, so its picker starts over.
+                          key={`${resource.source_url}|${resource.local_path}`}
+                          resource={resource}
+                          required={baseBranchPlaceholder !== undefined}
+                          placeholder={baseBranchPlaceholder ?? t('projectResources.baseBranchPlaceholder')}
+                          disabled={busy}
+                          onChange={(branch, remote) => updateRepository(resource.id, {
+                            default_branch: branch,
+                            ...((remote || resource.default_branch_remote) && { default_branch_remote: remote }),
+                          })}
+                        />
+                      </div>
                     )}
                     <span className="code-project-resource__commands-label">{t('projectResources.commands')} <span className="code-project-optional">{t('projectResources.optional')}</span></span>
                     <label>
