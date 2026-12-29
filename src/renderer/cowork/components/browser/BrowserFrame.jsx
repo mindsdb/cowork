@@ -55,7 +55,7 @@ export function BrowserFrame({ hint = null, actions = null, below = null, footer
     <SidePanel
       floating={dock ? false : floating || undefined}
       floatWidth={900}
-      // Docked it takes a 440px-minimum track (ChatView's grid).
+      // Docked it takes a track of at least min(440px, 60%) (browserGridColumns).
       dockWidth={440}
       onDismiss={dock ? undefined : onClose}
       dismissLabel={t('browser.close')}
