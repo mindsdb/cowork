@@ -82,9 +82,13 @@ describe('every PR installer platform is gated by a label', () => {
     [['signed-macos-pkg', 'build-linux-deb'], 'signed-windows-ev', false, false],
   ] as const)('selects the macOS and Linux platforms to build: labels %j, changed label "%s"', (labels, changed, macos, linux) => {
     const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
-      jobs: { gate: { steps: { id: string; run: string; env: Record<string, string> }[] } };
+      jobs: { gate: { steps: { id: string; if: string; run: string; env: Record<string, string> }[] } };
     };
     const select = workflow.jobs.gate.steps.find(step => step.id === 'platforms')!;
+    expect(select.if).toBe(
+      'github.event.pull_request.head.repo.full_name == github.repository && ' +
+      "github.head_ref != 'staging' && github.head_ref != 'main'",
+    );
     expect(select.env).toEqual({
       LABELS: '${{ toJSON(github.event.pull_request.labels.*.name) }}',
       EVENT_LABEL: '${{ github.event.label.name }}',
