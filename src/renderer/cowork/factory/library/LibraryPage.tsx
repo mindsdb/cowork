@@ -466,7 +466,7 @@ function Description({
                 : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
               : !failure && <span role="status">{t('loading')}</span>)}
             {diff && <VersionDiff pageId={pageId} {...diff} agent={null} writerSessionId={null}
-              editBase={edit?.mark ? edit.baseVersion : undefined} onClose={() => setDiff(null)} />}
+              editBase={edit?.baseVersion} onClose={() => setDiff(null)} />}
           </section>
         </div>
         {!inPlace && (page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
@@ -480,7 +480,7 @@ function Description({
         </div>}
       </div>
       {versions && <VersionsPanel pageId={pageId} headVersion={head} connected={connected}
-        readOnlyReason={files.readOnlyReason} agent={null} writerSessionId={null} editBase={edit?.mark ? edit.baseVersion : undefined}
+        readOnlyReason={files.readOnlyReason} agent={null} writerSessionId={null} editBase={edit?.baseVersion}
         onCompare={(before, after) => setDiff({ before, after })} onRestored={retry} onFileRefused={retry} />}
     </div>;
   }

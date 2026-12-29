@@ -577,6 +577,9 @@ test.describe('the block menu', () => {
   test('a short window keeps the menu inside it, over the outline, with the active row in view', async ({ page }) => {
     await page.setViewportSize({ width: 720, height: 440 });
     await edit(page);
+    // Let the diagram above the caret finish resizing before the menu
+    // starts watching for its line to scroll out of view.
+    await expect(block(page, 'mermaid').getByRole('button', { name: 'Zoom diagram' })).toBeVisible({ timeout: 15_000 });
     await newLine(page);
     await page.keyboard.type('/');
     await expect(rows(page)).toHaveCount(9);

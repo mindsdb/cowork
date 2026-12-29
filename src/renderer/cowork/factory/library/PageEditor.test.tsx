@@ -632,6 +632,30 @@ it('keeps the same editor across Markdown toggles and saves the change once with
   expect(screen.getAllByRole('status')).toHaveLength(2);
 });
 
+it('refreshes the image when Build saves the same Markdown with new image bytes', async () => {
+  const text = 'Before the trace.\n\n![CI trace](../images/ci-trace.png)\n';
+  const state = sidecar(imaged, [text]);
+  const pageRoutes = vi.mocked(authFetch).getMockImplementation()!;
+  let reads = 0;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).pathname.endsWith('/files/images/ci-trace.png')) return pageRoutes(url, options);
+    return new Response(new Blob([new Uint8Array([++reads])], { type: 'image/png' }));
+  });
+  const page = render(<LibraryPage {...pageProps} summary={imaged} />);
+  const view = await openEditor();
+  const src = () => within(view.contentDOM).getByRole('img', { name: 'CI trace' }).getAttribute('src');
+  await waitFor(() => expect(src()).toMatch(/^blob:/));
+  const first = src();
+  agentSaves(state, text);
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...imaged, head_version: 2 }} refreshRead={1} />);
+  await waitFor(() => {
+    expect(src()).toMatch(/^blob:/);
+    expect(src()).not.toBe(first);
+  });
+  expect(reads).toBe(2);
+  expect(state.saves).toEqual([]);
+});
+
 it('draws an image in preview, reveals its Markdown at the caret, and draws it again after a save', async () => {
   const image = '![CI trace](../images/ci-trace.png)';
   const state = sidecar(imaged, ['Before the trace.\n\n' + image + '\n']);

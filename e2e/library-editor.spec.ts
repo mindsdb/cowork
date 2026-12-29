@@ -918,8 +918,8 @@ test('the editor keeps the reader’s width on a page with no heading, which dra
 for (const { locale, library, shell, frame, panelOpen, beside } of [
   { locale: 'en', library: enLibrary, shell: enShell, frame: 1280, panelOpen: true, beside: true },
   { locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, beside: true },
-  { locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, beside: true },
-  { locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, beside: true },
+  { locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, beside: false },
+  { locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, beside: false },
   { locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, beside: false },
 ] as const) {
   const pane = `a ${frame} px pane${panelOpen ? ' beside the right panel' : ''}`;
@@ -927,6 +927,7 @@ for (const { locale, library, shell, frame, panelOpen, beside } of [
     await page.goto(`/?editor=login&frame=${frame}x782&locale=${locale}`);
     await expect(page.getByRole('textbox', { name: library.edit.editorLabel, exact: true })).toBeVisible();
     if (!panelOpen) await closePanel(page, frame);
+    await page.evaluate(() => document.fonts.ready);
     const row = page.locator('.library-page-title');
     const title = row.getByRole('heading', { level: 1 });
     await expect(title).toHaveText('Login flake: the cookie parser throws on an empty Set-Cookie header');

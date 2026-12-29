@@ -592,23 +592,6 @@ export function PageEditSession({
   const editor = useRef<MarkdownEditorHandle>(null);
   const documentOutline = useDocumentOutline(opening.docKey, file, initialLine, editor, headingOptions);
   const target = useHeadingTarget(opening.kind === 'open' ? navigationTarget : undefined, documentOutline.headings);
-  /* The live preview draws the page's images, as the reader does. They are
-     asked for by the text each document opens with, never by the text as
-     the user types: each new text asks again for every image, and an image
-     typed in asks for itself as it shows. Without the preview, the editor
-     shows no image and asks for none. A new document's widgets render a
-     commit after the document opens, once the editor's widget host reports
-     them, so the images move to the new text a task later: the widgets
-     first show the images the store holds, at their sizes, and then ask
-     again, before the new text's prune drops the images it doesn't name.
-     Moved in the commit that opens the document, the prune would run first
-     and drop every image, and each would load again with no size kept. */
-  const [imagesText, setImagesText] = useState(file.text);
-  useEffect(() => {
-    const move = setTimeout(() => setImagesText(file.text), 0);
-    return () => clearTimeout(move);
-  }, [file.text]);
-  const pageImages = usePageImages(opened.page_id, livePreview ? opened.path : undefined, imagesText, opened.version);
   const editorBox = useRef<HTMLDivElement>(null);
   const showDiffButton = useRef<HTMLButtonElement>(null);
   const raceDiffButton = useRef<HTMLButtonElement>(null);
@@ -644,6 +627,26 @@ export function PageEditSession({
     idleMs,
     listedIn: pageGroup(opened.kind) ? opened.project_id : undefined,
   });
+  /* The live preview draws the page's images, as the reader does. They are
+     asked for by the text each document opens with, never by the text as
+     the user types: each new text asks again for every image, and an image
+     typed in asks for itself as it shows. Without the preview, the editor
+     shows no image and asks for none. A new document's widgets render a
+     commit after the document opens, once the editor's widget host reports
+     them, so the images move to the new text a task later: the widgets
+     first show the images the store holds, at their sizes, and then ask
+     again, before the new text's prune drops the images it doesn't name.
+     Moved in the commit that opens the document, the prune would run first
+     and drop every image, and each would load again with no size kept. */
+  const [images, setImages] = useState({ text: file.text, version: startVersion });
+  useEffect(() => {
+    // Another writer can replace the file at the same path without changing
+    // the Markdown. Our own autosaves write only the text.
+    if (ownVersions.has(baseVersion) || (images.version === baseVersion && images.text === file.text)) return;
+    const move = setTimeout(() => setImages({ text: file.text, version: baseVersion }), 0);
+    return () => clearTimeout(move);
+  }, [file.text, baseVersion, ownVersions, images]);
+  const pageImages = usePageImages(opened.page_id, livePreview ? opened.path : undefined, images.text, images.version);
   /* Hands a restored draft the user hasn't touched to the saver, which keeps
      it from here on. The restored notice and its Discard go with it. A draft
      that still holds the restored text keeps the time it was written, so a
