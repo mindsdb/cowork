@@ -2,7 +2,7 @@
 // desktop, and on the web once the owner switched them on (or a reviewer's
 // review entry answered).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactReview: vi.fn(),
@@ -59,6 +59,16 @@ describe('useDocComments', () => {
     vi.mocked(loadArtifactReview).mockResolvedValue({ capabilities: { canEdit: false } });
     const { result } = open();
     await waitFor(() => expect(result.current.enabled).toBe(true));
+    expect(enableDraftComments).not.toHaveBeenCalled();
+  });
+
+  it('has no comments for a reviewer the doc is not shared with', async () => {
+    host.isWeb = true;
+    const review = Promise.resolve({ capabilities: { canEdit: false, canComment: false } });
+    vi.mocked(loadArtifactReview).mockReturnValue(review);
+    const { result } = open();
+    await act(async () => { await review; });
+    expect(result.current.enabled).toBe(false);
     expect(enableDraftComments).not.toHaveBeenCalled();
   });
 

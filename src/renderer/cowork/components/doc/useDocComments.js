@@ -1,13 +1,13 @@
 // A doc's comments, as the artifact viewer has them: the same threads (one
 // `artifact/<uuid>` key across the draft and its shared page), the same
 // realtime hook, and the same way of turning them on. On the web an owner's
-// draft needs its comments switched on first (an auth rule for the
-// organization), and a reviewer's GET of the review entry is the grant; the
-// desktop keeps them in the doc's own folder and needs nothing.
+// draft needs its comments switched on first (an auth rule), and the review entry
+// says whether a reviewer may comment; the desktop keeps them in the doc's own
+// folder and needs nothing.
 import { useEffect, useMemo, useState } from 'react';
 import { artifactCommentsKey } from '../../lib/artifactIdentity';
 import { enableDraftComments, loadArtifactReview } from '../../lib/artifactWorkspaceApi';
-import { draftCommentsNeedProvision } from '../../lib/draftComments';
+import { draftCommentsNeedProvision, reviewerMayComment } from '../../lib/draftComments';
 import { useArtifactComments, useCommentActions } from '../artifact/comments';
 import { host } from '../../../platform/host';
 
@@ -26,7 +26,7 @@ function useCommentsReady(artifact, enabled) {
       try {
         const review = await loadArtifactReview(artifact);
         if (!draftCommentsNeedProvision(review)) {
-          if (live) setReady(true);
+          if (live) setReady(reviewerMayComment(review));
           return;
         }
         const access = await enableDraftComments(artifact);
