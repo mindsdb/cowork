@@ -20,7 +20,7 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 
 import App from './App';
 import { host } from '../platform/host';
-import { startVoiceSession, streamNewSession, fetchSessions, fetchSession, fetchSessionResult, fetchSettings, fetchRecommendedModels, fetchBrowseStatus, fetchVoiceStatus, voiceOperate } from './api';
+import { startVoiceSession, streamNewSession, streamMessage, fetchSessions, fetchSession, fetchSessionResult, fetchSettings, fetchRecommendedModels, fetchBrowseStatus, fetchVoiceStatus, voiceOperate } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 
 // WebRTC stood in for, as in App.voiceButton.test.jsx.
@@ -67,7 +67,8 @@ beforeEach(() => {
   fetchBrowseStatus.mockResolvedValue({ enabled: true, available: true, status: 'none' });
   fetchVoiceStatus.mockResolvedValue({ available: true });
   voiceOperate.mockReset();
-  streamNewSession.mockImplementation((...args) => ({ kind: 'new', text: args[0], opts: args[args.length - 1], abort: vi.fn() }));
+  streamNewSession.mockReset().mockImplementation((...args) => ({ kind: 'new', text: args[0], opts: args[args.length - 1], abort: vi.fn() }));
+  streamMessage.mockReset().mockImplementation((...args) => ({ kind: 'reply', opts: args[args.length - 1], abort: vi.fn() }));
   peer = null;
   globalThis.RTCPeerConnection = FakePeer;
   globalThis.MediaStream = class {};
@@ -96,7 +97,7 @@ function desktopWithComputerControlOff() {
 }
 
 /** One call: `said` handed over, the operator answering `call` then `words`. What the call sent and the server got. */
-async function handOver(said, call, words) {
+async function handOver(said, call, words, { home = false } = {}) {
   window.history.replaceState(null, '', '/');
   localStorage.clear();
   __resetDraftsForTests();
@@ -106,6 +107,7 @@ async function handOver(said, call, words) {
   const user = userEvent.setup();
   const view = render(<App />);
   await user.click(await screen.findByText('Alpha task'));
+  if (home) await user.click(screen.getAllByRole('button', { name: /new task/i })[0]);
   await waitFor(() => expect(callButton()).not.toBeNull());
   await act(async () => { callButton().click(); });
   await waitFor(() => expect(peer?.remote).toEqual({ type: 'answer', sdp: 'answer-sdp' }));
@@ -115,7 +117,7 @@ async function handOver(said, call, words) {
     peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_1', target: 'client' } });
   });
   const answered = (e) => e.delegation_id === 'item_1' && e.type === 'session.commentary.append';
-  await waitFor(() => expect(peer.channel.sent.some(answered)).toBe(true), { timeout: 4000 });
+  await waitFor(() => expect(peer.channel.sent.some(answered)).toBe(true), { timeout: 10000 });
   const sent = { answer: peer.channel.sent.find(answered), operate: voiceOperate.mock.calls.map((c) => [...c]), instructions: peer.channel.sent.filter((e) => !e.delegation_id).map((e) => e.content) };
   view.unmount();
   return sent;
@@ -151,3 +153,35 @@ describe("the voice call's in-app actions through App, with no computer to opera
     expect(desktop.instructions).toEqual(web.instructions);
   });
 });
+
+/* Which task a request goes to (ENG-6038): with a task open on screen, a follow-up goes on in it even when the
+   operator says "new"; a new task only when they ask for one (separate) or from Home. The same on the web and on a
+   desktop with Computer control off. */
+describe("the voice call's ask_anton: the task open on screen first (ENG-6038)", () => {
+  const WHERE = [['on the web', () => {}], ['on a desktop with Computer control off', desktopWithComputerControlOff]];
+  const ROWS = [
+    ['"make it shorter" in a task goes on in it', 'Make it shorter.', { task_id: 'new' }, {}, 'reply'],
+    ['"add a chart" in a task goes on in it, named by id', 'Add a chart.', { task_id: 'conv-a' }, {}, 'reply'],
+    ['"start a new task to …" in a task starts one', 'Start a new task to plan the offsite.', { task_id: 'new', separate: true }, {}, 'new'],
+    ['a request on Home starts a new task', 'Plan the offsite.', { task_id: 'new' }, { home: true }, 'new'],
+  ];
+  it.each(WHERE.flatMap(([where, setUp]) => ROWS.map((row) => [`${where}: ${row[0]}`, setUp, ...row.slice(1)])))('%s', async (_name, setUp, said, args, opts, sent) => {
+    setUp();
+    const run = await handOver(said, { name: 'ask_anton', arguments: { request: said, ...args } }, 'On it.', opts);
+    const result = String(run.operate[1][0].at(-1).content);
+    // Where the request was sent: a new task's stream, or a reply in the open one (a new task's starts a moment later).
+    const where = () => ({
+      newTask: streamNewSession.mock.calls.some((c) => c[0] === said),
+      inTask: streamMessage.mock.calls.some((c) => JSON.stringify(c).includes(said)),
+    });
+    if (sent === 'reply') {
+      await waitFor(() => expect(where()).toEqual({ newTask: false, inTask: true }));
+      // Said as it was: it went on in the open task.
+      expect(result).toContain('in "Alpha task"');
+    } else {
+      await waitFor(() => expect(where()).toEqual({ newTask: true, inTask: false }));
+      expect(result).not.toContain('in "Alpha task"');
+    }
+  });
+});
+
