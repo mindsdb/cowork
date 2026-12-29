@@ -75,7 +75,8 @@ export function useHostedAgent(sessionId: string | null, visible: boolean, seed:
   const [rereads, setRereads] = useState(0);
   /* Each visit needs a fresh answer. A retained page's last answer may
      concern a different launch, even within the same session. */
-  if (readFor.sessionId !== sessionId || readFor.launchSeq !== launchSeq || readFor.navigation !== navigation) {
+  const changed = readFor.sessionId !== sessionId || readFor.launchSeq !== launchSeq || readFor.navigation !== navigation;
+  if (changed) {
     setReadFor({ sessionId, launchSeq, navigation });
     if (readFor.sessionId !== sessionId) setStatus(tabStatus(seed));
     setRegistry(sessionId ? 'loading' : 'loaded');
@@ -155,5 +156,7 @@ export function useHostedAgent(sessionId: string | null, visible: boolean, seed:
     }).catch(() => { if (live) setRegistry('failed'); });
     return () => { live = false; stop(); stopOpened(); stopStatus?.(); };
   }, [sessionId, visible, rereads, seed, launchSeq, navigation, retry, readAgain]);
-  return { ...status, registry, retry, readAgain };
+  /* A caller choosing its section during this render must wait for the
+     new read too, before React applies the state updates above. */
+  return { ...status, registry: changed && sessionId ? 'loading' : registry, retry, readAgain };
 }

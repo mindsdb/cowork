@@ -148,11 +148,6 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* The ask the Sign-off step opened: its card comes first until the next
      visit, such as a notification's, asks for its own. */
   const [openedAsk, setOpenedAsk] = useState<string | null>(null);
-  if (requested.section !== section || requested.navigation !== navigation) {
-    setRequested({ section, navigation });
-    setSelected(null);
-    setOpenedAsk(null);
-  }
   // A retained tab can outlive the launcher's terminal history.
   const terminalVisible = active && (terminalAlone || selected === 'terminal');
   /* Desktop main's registry tab of the agent, with the receipt standing for
@@ -222,12 +217,18 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const missingOutput = absent && terminalHasChat(row);
   /* Resolve a Terminal visit once both reads agree. A later exit or eviction
      must leave the user's selection alone, as must a late read after a click. */
-  useLayoutEffect(() => {
-    if (choice !== null || section !== 'terminal' || registry !== 'loaded' || (!row && !hosted && !starting)) return;
-    if (terminalAlone && !active) return;
+  if (requested.section !== section || requested.navigation !== navigation) {
+    setRequested({ section, navigation });
+    setSelected(null);
+    setOpenedAsk(null);
+  } else if (choice === null && section === 'terminal' && registry === 'loaded'
+    && (row || hosted || starting) && (!terminalAlone || active)) {
     setSelected(missingOutput ? 'chat' : 'terminal');
-    if (terminalAlone && missingOutput) onOpenChat?.();
-  }, [choice, section, registry, row, hosted, starting, missingOutput, terminalAlone, active, onOpenChat]);
+  }
+  /* The coordinator owns the visible pill. Tell it after this visit commits. */
+  useLayoutEffect(() => {
+    if (terminalAlone && choice === 'chat' && section === 'terminal') onOpenChat?.();
+  }, [terminalAlone, choice, section, onOpenChat]);
   const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
   const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
   const terminalKept = useKeptTerminal(terminalVisible && Boolean(hosted), Boolean(hosted));

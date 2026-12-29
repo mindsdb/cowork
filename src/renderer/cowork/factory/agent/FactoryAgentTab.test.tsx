@@ -2229,6 +2229,17 @@ describe("a hosted agent's Terminal after a restart or a new launch", () => {
     expect(await screen.findByText('Build’s Terminal output went when Cowork restarted.')).toBeVisible();
   });
 
+  it('waits for the named launch before acting on an earlier absence', async () => {
+    const pending = deferred<HostedAgentStatus>();
+    launch.status = (_id, seq) => seq ? pending.promise : Promise.resolve(absent);
+    const view = render(<FactoryAgentTab {...props} inbox={inboxWith(null)} section="terminal" />);
+    await act(async () => {});
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox(ended)} section="terminal" />);
+    await act(async () => { pending.resolve({ ...absent, hosted: AGENT }); });
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
   it('keeps a manual Terminal selection made before the registry answered', async () => {
     const pending = deferred<HostedAgentStatus>();
     launch.status = () => pending.promise;
