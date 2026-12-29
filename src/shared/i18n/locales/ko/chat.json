@@ -548,6 +548,17 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "{figure}의 출처"
   },
+  "evidence": {
+    "title": "근거 · {count, plural, other {출처 #개}}",
+    "foundSoFar": "지금까지 찾은 내용",
+    "citedOf": "근거 · {count}개 중 {cited}개 인용",
+    "cited": "인용됨",
+    "show": "근거 표시",
+    "hide": "근거 숨기기",
+    "quote": "“{quote}”",
+    "open": "열기 ↗",
+    "citationLabel": "출처 {n}: {site}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "이 파일은 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",
     "linkBlocked": "링크 차단됨: 지원되지 않는 URL 스킴",

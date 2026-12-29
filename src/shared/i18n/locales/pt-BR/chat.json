@@ -548,6 +548,17 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "De onde veio {figure}"
   },
+  "evidence": {
+    "title": "Evidências · {count, plural, one {# fonte} other {# fontes}}",
+    "foundSoFar": "Encontrado até agora",
+    "citedOf": "Evidências · {cited} citadas de {count}",
+    "cited": "citada",
+    "show": "Mostrar evidências",
+    "hide": "Ocultar evidências",
+    "quote": "“{quote}”",
+    "open": "Abrir ↗",
+    "citationLabel": "Fonte {n}: {site}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "Este arquivo está no painel de artefatos; abra ou baixe por lá",
     "linkBlocked": "Link bloqueado: esquema de URL não compatível",

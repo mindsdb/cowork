@@ -410,6 +410,7 @@ function _hydrateAssistantEvents(messages) {
         : {}),
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
       ...(state.servedModels ? { servedModels: state.servedModels } : {}),
+      ...(state.webSources ? { webSources: state.webSources } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every
@@ -802,6 +803,10 @@ export function allocateConversationId() {
 // a dead connection open) aborts rather than hangs forever. Shared with
 // tailInFlight; timed against producer frames, not raw keepalive bytes.
 const STREAM_IDLE_TIMEOUT_MS = 300_000;
+// Features this client renders, sent on every /responses request so the
+// server can tailor the stream (ENG-6076). `web_sources`: the evidence panel
+// for response.web_sources and the answer's [n] citations.
+const CLIENT_FEATURES = Object.freeze(['web_sources']);
 const STALLED_STREAM_MESSAGE = 'The connection stalled. The answer may still be running. Wait for it to finish before sending again.';
 
 // Server-side ask_user deadline, for a frame that doesn't state its own.
@@ -937,6 +942,11 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // A request a voice call handed to Anton (ENG-5766): the server keeps
           // it on the user message, and the chat doesn't show it as typed.
           ...(origin === 'voice' ? { origin } : {}),
+          // What this client can show beyond the answer text (ENG-6076):
+          // web_sources is the evidence panel and its [n] citations. A server
+          // only cites sources inline and sends response.web_sources to a
+          // client that says so; an older server ignores the field.
+          client_features: CLIENT_FEATURES,
         }),
         signal: ctrl.signal,
       });

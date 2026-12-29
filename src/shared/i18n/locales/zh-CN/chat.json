@@ -548,6 +548,17 @@
     "ariaLabel": "{figure}，{state}",
     "popoverTitle": "{figure} 的来源"
   },
+  "evidence": {
+    "title": "依据 · {count, plural, other {# 个来源}}",
+    "foundSoFar": "目前找到的内容",
+    "citedOf": "依据 · 已引用 {cited}/{count}",
+    "cited": "已引用",
+    "show": "显示依据",
+    "hide": "隐藏依据",
+    "quote": "“{quote}”",
+    "open": "打开 ↗",
+    "citationLabel": "来源 {n}：{site}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "此文件位于“产物”面板中，请在那里打开或下载",
     "linkBlocked": "链接已拦截：不支持的 URL 协议",

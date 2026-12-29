@@ -548,6 +548,17 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Herkunft von {figure}"
   },
+  "evidence": {
+    "title": "Belege · {count, plural, one {# Quelle} other {# Quellen}}",
+    "foundSoFar": "Bisher gefunden",
+    "citedOf": "Belege · {cited} von {count} zitiert",
+    "cited": "zitiert",
+    "show": "Belege anzeigen",
+    "hide": "Belege ausblenden",
+    "quote": "„{quote}“",
+    "open": "Öffnen ↗",
+    "citationLabel": "Quelle {n}: {site}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Artefakte“ – öffnen oder laden Sie sie dort herunter",
     "linkBlocked": "Link blockiert: nicht unterstütztes URL-Schema",

@@ -1,0 +1,281 @@
+// The web search a turn's answer rests on, shown as evidence above the
+// answer (ENG-6076): short quoted passages from real pages, each a card.
+//
+// It is the same fold as the thinking block ("Worked for 3m ⌄", the inline
+// Collapsible), so it opens and closes the same way:
+//
+//   while the answer is written  →  Evidence · 5 sources  ⌃     (open)
+//                                   cards fade in one after another; a card
+//                                   gets a dot and "cited" as soon as the
+//                                   answer cites it as [n]
+//   the agent took the turn      →  Found so far  ⌃              (open while
+//                                   the agent works)
+//   about 1 s after the answer   →  ◉◉◉ Evidence · 2 cited of 5  280ms  ⌄
+//   is done (or, on an agent        (folded; cards never cited fade and
+//   turn, once its final answer     sort last)
+//   starts)
+//
+// A click opens or closes it, and the last choice is kept on this device: a
+// person who leaves it open gets it open next time. Folding keeps the answer
+// where it is on screen.
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
+import { Collapsible } from '../ui';
+import Ico from '../Icons';
+import { openMarkdownHref } from '../markdown/markdownLinks';
+import { faviconUrl } from '../../lib/webSources';
+import { formatExactDuration } from '../../lib/duration';
+import { localDate } from '../../lib/formatTime';
+import { useTranslation } from '../../../lib/i18n';
+
+/** @typedef {import('../../lib/webSources').WebSources} WebSources */
+/** @typedef {import('../../lib/webSources').WebSource} WebSource */
+
+/* '1' open, '0' closed, nothing before the person's first choice. */
+export const EVIDENCE_OPEN_KEY = 'cowork.evidence.open';
+
+/** How long after the answer is done the panel folds. */
+export const EVIDENCE_FOLD_DELAY_MS = 1000;
+
+/* How long the fold animates, with room to spare: the answer is held in place
+   on screen for that long. */
+const FOLD_ANCHOR_MS = 600;
+
+/** The saved choice: true (open), false (closed), or null before any. */
+export function readEvidenceOpen(storage = globalThis.localStorage) {
+  try {
+    const saved = storage?.getItem(EVIDENCE_OPEN_KEY);
+    return saved === '1' ? true : saved === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeEvidenceOpen(open, storage = globalThis.localStorage) {
+  try {
+    storage?.setItem(EVIDENCE_OPEN_KEY, open ? '1' : '0');
+  } catch {
+    // Storage blocked: the choice lasts this visit.
+  }
+}
+
+/**
+ * Where the panel is in its life:
+ *   'open'     the answer is being written: the evidence is what to read
+ *   'folding'  it is done (or the agent's final answer started): fold soon
+ *   'folded'   an earlier turn, or a reload: start folded
+ *
+ * @param {{ live: boolean, answering: boolean, justFinished: boolean, route: 'direct' | 'agent' }} turn
+ */
+export function evidencePhase({ live, answering, justFinished, route }) {
+  if (live) return route === 'agent' && answering ? 'folding' : 'open';
+  // A direct answer that just finished on screen folds in front of the
+  // reader; an agent turn's panel already folded when its answer started.
+  return justFinished && route === 'direct' ? 'folding' : 'folded';
+}
+
+/** The nearest ancestor that scrolls, or null. */
+function scrollParent(node) {
+  for (let el = node?.parentElement; el; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) return el;
+  }
+  return null;
+}
+
+/* While the panel folds, scroll by however much it shrank, so the answer
+   under it stays where the reader has it. */
+function useAnchoredFold(rootRef, open) {
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    const closing = wasOpen.current && !open;
+    wasOpen.current = open;
+    const root = rootRef.current;
+    if (!closing || !root) return undefined;
+    const scroller = scrollParent(root);
+    if (!scroller) return undefined;
+    let bottom = root.getBoundingClientRect().bottom;
+    const until = performance.now() + FOLD_ANCHOR_MS;
+    let frame = 0;
+    const hold = () => {
+      const now = root.getBoundingClientRect().bottom;
+      if (now !== bottom) {
+        scroller.scrollTop += now - bottom;
+        bottom = root.getBoundingClientRect().bottom;
+      }
+      if (performance.now() < until) frame = requestAnimationFrame(hold);
+    };
+    frame = requestAnimationFrame(hold);
+    return () => cancelAnimationFrame(frame);
+  }, [rootRef, open]);
+}
+
+/** The site's icon, or the globe when it has none we can show. */
+export function SourceFavicon({ url, size = 14, className = '' }) {
+  const src = faviconUrl(url);
+  const [failedSrc, setFailedSrc] = useState(null);
+  const box = clsx('inline-flex flex-none items-center justify-center overflow-hidden rounded-[3px] text-ink-4', className);
+  if (!src || failedSrc === src) {
+    return <span aria-hidden="true" className={box} style={{ width: size, height: size }}>{Ico.globe(size)}</span>;
+  }
+  return (
+    <span aria-hidden="true" className={box} style={{ width: size, height: size }}>
+      <img
+        src={src}
+        alt=""
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        className="block h-full w-full object-contain"
+        onError={() => setFailedSrc(src)}
+      />
+    </span>
+  );
+}
+
+/** A source's date as the reader's language writes it, or null. */
+function sourceDate(publishedDate) {
+  if (!publishedDate) return null;
+  // A date-only stamp is midnight UTC: read it in UTC, or it shows the day
+  // before west of Greenwich.
+  return localDate(publishedDate, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+/** @param {{ source: WebSource, cited: boolean, faded: boolean, index: number, animate: boolean }} props */
+function EvidenceCard({ source, cited, faded, index, animate }) {
+  const { t } = useTranslation('chat');
+  const date = sourceDate(source.publishedDate);
+  const body = source.quote || source.title;
+  return (
+    <a
+      href={source.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid="evidence-card"
+      data-cited={cited ? '' : undefined}
+      onClick={(e) => {
+        e.preventDefault();
+        openMarkdownHref(source.url);
+      }}
+      className={clsx(
+        'group/card flex min-w-0 flex-col gap-1 rounded-lg border border-solid px-3 py-2 text-left no-underline',
+        'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]',
+        '[transition:opacity_var(--dur-layout)_ease,border-color_var(--dur-hover)_ease]',
+        'hover:border-[var(--line-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+        'max-sm:w-[80%] max-sm:flex-none max-sm:snap-start',
+        cited ? 'border-[color-mix(in_srgb,var(--accent)_35%,var(--line))]' : 'border-line',
+        faded && 'opacity-55 hover:opacity-100',
+        animate && 'opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both]',
+      )}
+      style={animate ? { '--stagger': `calc(${index * 2} * var(--dur-stagger))` } : undefined}
+    >
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
+        <span className="flex-none tabular-nums text-ink-4">[{source.n}]</span>
+        <SourceFavicon url={source.url} />
+        <span className="min-w-0 truncate text-ink-2" title={source.site}>{source.site}</span>
+        {date && <span className="flex-none text-ink-4">· {date}</span>}
+        {cited && (
+          <span className="ml-auto inline-flex flex-none items-center gap-1 text-accent" data-testid="evidence-cited">
+            <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
+            {t('evidence.cited')}
+          </span>
+        )}
+      </span>
+      {body && (
+        <span className={clsx('line-clamp-3 text-sm leading-snug', source.quote ? 'text-ink-2' : 'text-ink')}>
+          {source.quote ? t('evidence.quote', { quote: source.quote }) : body}
+        </span>
+      )}
+    </a>
+  );
+}
+
+/**
+ * @param {{
+ *   webSources: WebSources | null | undefined,
+ *   cited?: number[],
+ *   phase?: 'open' | 'folding' | 'folded',
+ *   complete?: boolean,
+ * }} props
+ */
+export function EvidencePanel({ webSources, cited = [], phase = 'open', complete = false }) {
+  const { t } = useTranslation('chat');
+  const rootRef = useRef(null);
+  const [remembered] = useState(readEvidenceOpen);
+  const [chosen, setChosen] = useState(/** @type {boolean | null} */ (null));
+  const [autoFolded, setAutoFolded] = useState(phase === 'folded');
+  useEffect(() => {
+    if (phase !== 'folding' || autoFolded) return undefined;
+    const id = setTimeout(() => setAutoFolded(true), EVIDENCE_FOLD_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [phase, autoFolded]);
+  const folded = autoFolded || phase === 'folded';
+  // Someone who left it open last time keeps it open.
+  const open = chosen ?? (remembered === true || !folded);
+  useAnchoredFold(rootRef, open);
+
+  const sources = webSources?.sources || [];
+  if (sources.length === 0) return null;
+
+  const citedSet = new Set(cited);
+  // Once the answer is done, what it cited comes first and the rest fade.
+  const ordered = complete
+    ? [...sources].sort((a, b) => Number(citedSet.has(b.n)) - Number(citedSet.has(a.n)) || a.n - b.n)
+    : sources;
+  const count = sources.length;
+  const citedCount = sources.filter((s) => citedSet.has(s.n)).length;
+  const duration = webSources.searchMs != null ? formatExactDuration(webSources.searchMs) : null;
+
+  const onOpenChange = (next) => {
+    setChosen(next);
+    writeEvidenceOpen(next);
+  };
+
+  const title = open
+    ? (webSources.route === 'agent' ? t('evidence.foundSoFar') : t('evidence.title', { count }))
+    : (
+      <span className="inline-flex min-w-0 items-center gap-2">
+        <span className="inline-flex flex-none items-center gap-1">
+          {ordered.slice(0, 3).map((s) => <SourceFavicon key={s.n} url={s.url} />)}
+        </span>
+        <span className="min-w-0 truncate">
+          {citedCount > 0 ? t('evidence.citedOf', { cited: citedCount, count }) : t('evidence.title', { count })}
+        </span>
+      </span>
+    );
+
+  return (
+    <div ref={rootRef} className="[overflow-anchor:none]" data-testid="evidence-panel" data-open={open ? '' : undefined}>
+      <Collapsible
+        variant="inline"
+        open={open}
+        onOpenChange={onOpenChange}
+        tooltip={open ? t('evidence.hide') : t('evidence.show')}
+        triggerClassName="py-1"
+        title={title}
+        meta={!open && duration ? duration : null}
+      >
+        <div
+          className={clsx(
+            'grid grid-cols-1 gap-2 pb-1 sm:grid-cols-2',
+            'max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:overflow-x-auto max-sm:overscroll-x-contain',
+          )}
+          data-testid="evidence-cards"
+        >
+          {ordered.map((s, i) => (
+            <EvidenceCard
+              key={s.n}
+              source={s}
+              index={i}
+              cited={citedSet.has(s.n)}
+              faded={complete && !citedSet.has(s.n) && citedCount > 0}
+              // Cards fade in as they arrive; a finished turn's are already there.
+              animate={!complete}
+            />
+          ))}
+        </div>
+      </Collapsible>
+    </div>
+  );
+}

@@ -548,6 +548,17 @@
     "ariaLabel": "{figure}、{state}",
     "popoverTitle": "{figure}の出典"
   },
+  "evidence": {
+    "title": "根拠 · {count, plural, other {#件のソース}}",
+    "foundSoFar": "これまでの検索結果",
+    "citedOf": "根拠 · {count}件中{cited}件を引用",
+    "cited": "引用",
+    "show": "根拠を表示",
+    "hide": "根拠を非表示",
+    "quote": "「{quote}」",
+    "open": "開く ↗",
+    "citationLabel": "ソース {n}：{site}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
     "linkBlocked": "リンクをブロックしました：サポートされていないURLスキームです",

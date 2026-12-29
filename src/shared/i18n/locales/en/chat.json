@@ -548,6 +548,17 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Where {figure} came from"
   },
+  "evidence": {
+    "title": "Evidence · {count, plural, one {# source} other {# sources}}",
+    "foundSoFar": "Found so far",
+    "citedOf": "Evidence · {cited} cited of {count}",
+    "cited": "cited",
+    "show": "Show evidence",
+    "hide": "Hide evidence",
+    "quote": "“{quote}”",
+    "open": "Open ↗",
+    "citationLabel": "Source {n}: {site}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",
     "linkBlocked": "Link blocked: unsupported URL scheme",

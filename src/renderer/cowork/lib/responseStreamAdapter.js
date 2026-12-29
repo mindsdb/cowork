@@ -5,6 +5,7 @@ import { browserStep, withBrowserStep } from './browserSession';
 import { BROWSER_ACTION_BADGE, BROWSER_TOOL, browserActionLabel, browserActionStep } from './browserSteps';
 import { parseFigureSources } from './figureSources';
 import { parseServedModels } from './servedModels';
+import { parseWebSources } from './webSources';
 import { GENERATE_IMAGE_TOOL, generatedImagesFromEvent } from './generatedImage';
 import i18n from '../../lib/i18n';
 
@@ -50,6 +51,9 @@ const TOKEN_CAP_CODES = new Set([
 //                                 carries an `artifact` payload → one card
 //   response.figure_sources     — where each figure in the final answer came
 //                                 from; sent once, before response.completed
+//   response.web_sources        — the web search the answer rests on (query,
+//                                 timing, route, numbered sources the answer
+//                                 cites as [n]); sent once, before the answer
 //   thought.tool_call.result    — (under response.in_progress) a tool's own
 //                                 result, today only generate_image's: the
 //                                 image it wrote → one inline `Image` step
@@ -171,6 +175,12 @@ export function initialStreamState() {
     /** Which model answered a reply on a router, off `response.served_models`
      *  (lib/servedModels). Null when the turn sent none. */
     servedModels: null,
+    /** The web search the turn's answer rests on, off `response.web_sources`
+     *  (lib/webSources): `{ query, searchMs, route, sources }`. The answer
+     *  cites a source as [n]; which ones it has cited is read from the answer
+     *  text (citedSourceNumbers). Null when the turn sent none: no search, or
+     *  a server that predates the event. */
+    webSources: null,
     /** The answer the server saved, off `response.completed`: every round's
      *  text, narration before a tool call included, where `bodyText` keeps
      *  only what came after the last tool call plus any restored answer.
@@ -1044,6 +1054,14 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
   if (type === 'response.served_models') {
     const servedModels = parseServedModels(event);
     return servedModels ? { ...state, servedModels } : state;
+  }
+
+  /* The web search the answer rests on (ENG-6076), shown as evidence above
+     it. Sent once the turn is routed; a later one (the direct answer handed
+     the turn to the agent) replaces it. Replayed from the saved events. */
+  if (type === 'response.web_sources') {
+    const webSources = parseWebSources(event);
+    return webSources ? { ...state, webSources } : state;
   }
 
   // ── thought.* sub-events live under response.in_progress ──────────

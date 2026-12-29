@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { citedSourceNumbers, faviconUrl, parseWebSources } from './webSources';
+
+const EVENT = {
+  type: 'response.web_sources',
+  query: 'when was the airplane invented',
+  search_ms: 280,
+  route: 'direct',
+  sources: [
+    { n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'the first powered flight', published_date: '2023-05-01' },
+    { n: 1, url: 'https://airandspace.si.edu/x', site: 'airandspace.si.edu', title: 'The Wright Brothers', quote: 'On December 17, 1903…', published_date: null },
+  ],
+};
+
+describe('parseWebSources', () => {
+  it('reads the event, sources in order of n', () => {
+    const parsed = parseWebSources(EVENT);
+    expect(parsed).toMatchObject({ query: 'when was the airplane invented', searchMs: 280, route: 'direct' });
+    expect(parsed?.sources.map((s) => s.n)).toEqual([1, 2]);
+    expect(parsed?.sources[1]).toEqual({
+      n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'the first powered flight', publishedDate: '2023-05-01',
+    });
+  });
+
+  it('reads the agent route, and any other route as direct', () => {
+    expect(parseWebSources({ ...EVENT, route: 'agent' })?.route).toBe('agent');
+    expect(parseWebSources({ ...EVENT, route: 'other' })?.route).toBe('direct');
+  });
+
+  it('drops sources without a number, a web address, or with a repeated number', () => {
+    const parsed = parseWebSources({
+      ...EVENT,
+      sources: [
+        { n: 1, url: 'https://a.example/x' },
+        { n: 1, url: 'https://b.example/x' },
+        { n: 0, url: 'https://c.example/x' },
+        { n: 3, url: 'javascript:alert(1)' },
+        { url: 'https://d.example/x' },
+      ],
+    });
+    expect(parsed?.sources).toEqual([
+      { n: 1, url: 'https://a.example/x', site: 'a.example', title: '', quote: '', publishedDate: null },
+    ]);
+  });
+
+  it('is null when nothing can be shown', () => {
+    expect(parseWebSources({ ...EVENT, sources: [] })).toBeNull();
+    expect(parseWebSources({ type: 'response.web_sources' })).toBeNull();
+    expect(parseWebSources(null)).toBeNull();
+  });
+
+  it('keeps no search time it cannot read', () => {
+    expect(parseWebSources({ ...EVENT, search_ms: 'fast' })?.searchMs).toBeNull();
+  });
+});
+
+describe('citedSourceNumbers', () => {
+  const sources = parseWebSources(EVENT);
+
+  it('reads the numbers the answer cites, once each, in order', () => {
+    expect(citedSourceNumbers('On December 17, 1903 [2][1], and again [2].', sources)).toEqual([1, 2]);
+  });
+
+  it('ignores numbers no source has, and an answer with no sources', () => {
+    expect(citedSourceNumbers('See [7] and [12].', sources)).toEqual([]);
+    expect(citedSourceNumbers('See [1].', null)).toEqual([]);
+    expect(citedSourceNumbers('', sources)).toEqual([]);
+  });
+
+  it('counts a citation only once it is whole, as the answer streams', () => {
+    expect(citedSourceNumbers('first flight [', sources)).toEqual([]);
+    expect(citedSourceNumbers('first flight [1', sources)).toEqual([]);
+    expect(citedSourceNumbers('first flight [1]', sources)).toEqual([1]);
+  });
+});
+
+describe('faviconUrl', () => {
+  it("is the site's /favicon.ico", () => {
+    expect(faviconUrl('https://www.nasa.gov/wright?x=1')).toBe('https://www.nasa.gov/favicon.ico');
+  });
+
+  it('is null for anything but a web page', () => {
+    expect(faviconUrl('mailto:a@b.c')).toBeNull();
+    expect(faviconUrl('not a url')).toBeNull();
+  });
+});

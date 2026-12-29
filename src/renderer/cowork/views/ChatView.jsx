@@ -42,6 +42,8 @@ import { USER_TEXT_TOOL } from '../lib/userText';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
+import { EvidencePanel, evidencePhase } from '../components/thinking/EvidencePanel';
+import { citedSourceNumbers } from '../lib/webSources';
 import { stepDisplayLabel } from '../lib/responseStreamAdapter';
 import { OrbitProvider } from '../lib/orbitRegistry';
 import { ChatTranscriptContext, useTaskTranscript } from '../lib/chatTranscriptContext';
@@ -552,6 +554,8 @@ export function TextBlock({
   projectName = null,
   // Settings > Appearance "Show where figures came from"; off renders no marks.
   showFigureSources = true,
+  /* The turn's web search (lib/webSources): its [n] citations become chips. */
+  webSources = null,
 }) {
   const figures = useMemo(() => {
     if (!showFigureSources) return null;
@@ -602,6 +606,7 @@ export function TextBlock({
       figureSources={figures}
       onOpenFigureStep={openStep}
       onViewFigureFile={viewFile}
+      webSources={webSources?.sources || null}
     />
   );
 }
@@ -4836,6 +4841,14 @@ export default function ChatView({
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every
                       card and block precedes the text that came after. */}
+                  {m.webSources && (
+                    <EvidencePanel
+                      webSources={m.webSources}
+                      cited={citedSourceNumbers(m.content, m.webSources)}
+                      phase={evidencePhase({ live: false, answering: true, justFinished: justFinished(m), route: m.webSources.route })}
+                      complete
+                    />
+                  )}
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
                   <TurnSegments
                     steps={m.steps}
@@ -4879,6 +4892,7 @@ export default function ChatView({
                     projectId={project?.id ?? null}
                     projectName={project?.name ?? null}
                     showFigureSources={showFigureSources}
+                    webSources={m.webSources}
                   />
                   {m.artifact && (
                     <ArtifactCard
@@ -4996,6 +5010,15 @@ export default function ChatView({
                     With questions, the header is in the live segment (TurnSegments). */}
                 {/* The instant first take; the adapter drops it once Anton
                     writes, asks the user, or the turn ends. */}
+                {/* The web search the answer rests on: up before the first
+                    word of the answer, folded once it is done (ENG-6076). */}
+                {streamingMsg.webSources && (
+                  <EvidencePanel
+                    webSources={streamingMsg.webSources}
+                    cited={citedSourceNumbers(streamingMsg.content, streamingMsg.webSources)}
+                    phase={evidencePhase({ live: true, answering: !!streamingMsg.content, justFinished: false, route: streamingMsg.webSources.route })}
+                  />
+                )}
                 <FirstTake take={streamingMsg.firstTake} />
                 <TurnSegments
                   steps={streamingMsg.steps}
@@ -5018,7 +5041,7 @@ export default function ChatView({
                 />
                 {streamingMsg.content && (
                   <div className="relative">
-                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} />
+                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} webSources={streamingMsg.webSources} />
                     <StreamCursor />
                   </div>
                 )}

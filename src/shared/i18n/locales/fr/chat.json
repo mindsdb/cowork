@@ -548,6 +548,17 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Provenance de {figure}"
   },
+  "evidence": {
+    "title": "Preuves · {count, plural, one {# source} other {# sources}}",
+    "foundSoFar": "Trouvé jusqu’ici",
+    "citedOf": "Preuves · {cited} citées sur {count}",
+    "cited": "citée",
+    "show": "Afficher les preuves",
+    "hide": "Masquer les preuves",
+    "quote": "« {quote} »",
+    "open": "Ouvrir ↗",
+    "citationLabel": "Source {n} : {site}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "Ce fichier se trouve dans le panneau Artefacts : ouvrez-le ou téléchargez-le depuis ce panneau",
     "linkBlocked": "Lien bloqué : schéma d’URL non pris en charge",
