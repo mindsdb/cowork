@@ -69,21 +69,24 @@ async function normalizeAppUpdateManifest(context) {
   console.log(`[after-pack] ${feed.channel} app-update.yml: channel=${SHELL_UPDATE_CHANNEL}, updaterCacheDirName=${scoped}${context.electronPlatformName === 'win32' ? ', publisherName pinned' : ''}`);
 }
 
-// What a Factory preview's hooks look for in its resources before they start
-// it. On macOS that is the relay client, with both slices compiled before
-// signing. The agent executes the relay directly, so it lives outside the
-// asar. Linux has no relay, so a marker file stands in for it.
-async function addFactoryResources(context) {
+// The relay client a Factory preview's hooks run, and look for in its resources
+// before they start the app. The agent executes it directly, so it lives
+// outside the asar. macOS gets both slices, compiled before signing. Linux
+// gets a static program for the runner's own architecture, so it runs on any
+// distribution's C library.
+function addFactoryResources(context) {
   const platform = context.electronPlatformName;
   if ((platform !== 'darwin' && platform !== 'linux') || process.env.COWORK_BUILD_KIND !== 'preview' ||
       process.env.COWORK_SERVER_REF !== 'factory-m0' || process.env.COWORK_SERVER_CHANNEL !== 'git') return;
   const folder = path.join(context.packager.getResourcesDir(context.appOutDir), 'factory');
   fs.mkdirSync(folder, { recursive: true });
   if (platform === 'linux') {
-    const { LINUX_FACTORY_MARKER } = await import(
-      pathToFileURL(path.join(root, 'dist', 'main', 'shared', 'factory-launch-checks.js')).href
-    );
-    fs.writeFileSync(path.join(folder, LINUX_FACTORY_MARKER), '', { mode: 0o644 });
+    const client = path.join(folder, 'hook-relay-client');
+    execFileSync('cc', ['-O2', '-Wall', '-Wextra', '-Werror', '-static',
+      path.join(root, 'scripts', 'factory-hook-relay-client-linux.c'), '-o', client]);
+    // hook-relay.ts runs no client that another account can write, whatever
+    // the builder's umask.
+    fs.chmodSync(client, 0o755);
     return;
   }
   execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Wextra', '-Werror', '-fobjc-arc', '-framework', 'Foundation',
@@ -94,7 +97,7 @@ async function addFactoryResources(context) {
 }
 
 exports.default = async function afterPack(context) {
-  await addFactoryResources(context);
+  addFactoryResources(context);
   await normalizeAppUpdateManifest(context);
   await stripXattrs(context);
 };

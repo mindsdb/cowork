@@ -964,14 +964,16 @@ describe('dev-mode uv resolution', () => {
     vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
   }
 
-  it.each(['dev', 'preview'])('installs the account hook and starts and stops the %s relay with its sidecar', async kind => {
+  it.each([
+    ['dev', 'darwin'], ['preview', 'darwin'], ['dev', 'linux'], ['preview', 'linux'],
+  ] as const)('installs the account hook and starts and stops the %s relay with its sidecar on %s', async (kind, platform) => {
     if (kind === 'dev') {
       enterDevMode();
     } else {
       vi.stubEnv('COWORK_SERVER_CHANNEL', 'git');
       vi.stubEnv('COWORK_SERVER_REF', 'factory-m0');
     }
-    setPlatform('darwin');
+    setPlatform(platform);
     envState.kind = kind;
     const entry = kind === 'preview' ? PACKAGED_HOOK_SWITCH : undefined;
     const client = kind === 'preview' ? packagedRelayClient(process.execPath) : undefined;

@@ -762,7 +762,7 @@ export const SESSION_TOKENS_FILE = 'tokens.json';
 export const MCP_TOKEN_KEY = 'mcp';
 
 /* The private hook transport's body limit. The native relay client uses
-   MaxBody in factory-hook-relay-client.m and cowork-server uses MAX_HOOK_BYTES. */
+   MaxBody in factory-hook-relay-client.h and cowork-server uses MAX_HOOK_BYTES. */
 export const MAX_HOOK_BYTES = 4 * 1024 * 1024;
 
 /* Mirrored in cowork-server's cowork/factory/credentials.py. The route on the

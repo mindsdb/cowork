@@ -202,10 +202,6 @@ export const PACKAGED_HOOK_SWITCH = '--cowork-factory-hook';
  * sandbox and its zygote only confine pages, and a hook opens none. */
 export const LINUX_HOOK_SWITCHES: readonly string[] = ['--ozone-platform=headless', '--no-sandbox', '--no-zygote', '--disable-gpu'];
 
-/** The file a Linux Factory preview holds in resources/factory, which
- * scripts/after-pack.js writes. A hook starts the app only beside it. */
-export const LINUX_FACTORY_MARKER = 'factory-preview';
-
 /** The hook's own arguments when `argv` starts the app as a packaged hook, else
  * null. A Linux command without exactly LINUX_HOOK_SWITCHES is no hook of
  * Cowork's, so it gets no arguments, which runPackagedHook refuses. */

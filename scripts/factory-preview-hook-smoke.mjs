@@ -1,23 +1,22 @@
-// Exercise the packaged app's actual CLI, and on macOS its bundled relay
-// client, with a private fixture listener and account. No developer checkout
-// or agent login is used by the hook process. Pass the .app on macOS, and the
-// installed executable on Linux, whose hooks each start the app headless.
+// Exercise the packaged app's actual CLI and its bundled relay client with a
+// private fixture listener and account. No developer checkout or agent login
+// is used by the hook process. Pass the .app on macOS, and the installed
+// executable on Linux, where it also prints how long warm and cold hooks take.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { installHookShim, installCodexShellHelper, installSendGateHelper, linuxFactoryMarker } from '../dist/main/main/factory/hook-shim.js';
+import { installHookShim, installCodexShellHelper, installSendGateHelper, packagedRelayClient } from '../dist/main/main/factory/hook-shim.js';
 import { startHookRelay } from '../dist/main/main/factory/hook-relay.js';
+import { LINUX_HOOK_SWITCHES } from '../dist/main/shared/factory-launch-checks.js';
 
 const app = resolve(process.argv[2]);
 const mac = process.platform === 'darwin';
 const executable = mac ? join(app, 'Contents', 'MacOS', basename(app, '.app')) : app;
-const client = join(app, 'Contents', 'Resources', 'factory', 'hook-relay-client');
-if (!mac) assert.ok(statSync(linuxFactoryMarker(executable)).isFile());
-else assert.deepEqual(execFileSync('/usr/bin/lipo', ['-archs', client], { encoding: 'utf8' }).trim().split(/\s+/).sort(), ['arm64', 'x86_64']);
+const client = packagedRelayClient(executable);
+if (mac) assert.deepEqual(execFileSync('/usr/bin/lipo', ['-archs', client], { encoding: 'utf8' }).trim().split(/\s+/).sort(), ['arm64', 'x86_64']);
 
 if (process.argv.includes('--signed')) {
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--all-architectures', client]);
@@ -94,12 +93,17 @@ try {
   });
   assert.deepEqual(sendQuestions, [{ tool_use_id: 'toolu_preview', to: 'preview-no-such-session', target: null }]);
 
-  const expected = ['UserPromptSubmit', 'SessionStart', 'PermissionRequest'];
-  if (mac) {
-    await checkRelay();
-    expected.push('PermissionRequest');
-  } else {
+  const expected = ['UserPromptSubmit', 'SessionStart'];
+  if (!mac) {
     assert.deepEqual(JSON.parse(await hook(['claude', session], { hook_event_name: 'PermissionRequest' })), permission);
+    expected.push('PermissionRequest');
+    await timeHooks('Each cold hook starts the app');
+  }
+  await checkRelay();
+  assert.deepEqual(observed, expected);
+  console.log('Packaged Factory shims delivered progress, a permission decision through the native client and its fallback, Codex startup context, and the send gate\'s answers.');
+
+  async function timeHooks(form) {
     const timed = async () => {
       const start = performance.now();
       await hook(['claude', session], { hook_event_name: 'UserPromptSubmit' });
@@ -108,18 +112,15 @@ try {
     };
     const report = (times, how) => {
       times.sort((a, b) => a - b);
-      console.log(`Each hook starts the app: ${times.length} ${how} took a median of ${times[times.length / 2]} ms and at most ${times.at(-1)} ms.`);
+      console.log(`${form}: ${times.length} ${how} took a median of ${times[times.length / 2]} ms and at most ${times.at(-1)} ms.`);
     };
     const inTurn = [];
     for (let run = 0; run < 20; run++) inTurn.push(await timed());
     report(inTurn, 'in turn');
     // As when many agents work at once, on a computer with few cores.
     report(await Promise.all(Array.from({ length: 20 }, timed)), 'at once');
+    assert.equal(observed.length, expected.length, form + ': hooks that reached the sidecar');
   }
-  assert.deepEqual(observed, expected);
-  console.log(mac
-    ? 'Packaged Factory shims delivered progress, a permission decision through the native client and its fallback, Codex startup context, and the send gate\'s answers.'
-    : 'Packaged Factory shims delivered progress, a permission decision, Codex startup context, and the send gate\'s answers.');
 
   async function checkRelay() {
     let warmPermission = false;
@@ -127,14 +128,18 @@ try {
     try {
       installHookShim(profile, executable, entry, { client, socketPath: relay.socketPath });
       assert.deepEqual(JSON.parse(await hook(['claude', session], { hook_event_name: 'PermissionRequest' })), permission);
+      expected.push('PermissionRequest');
       assert.ok(warmPermission, 'the bundled native client delivered the permission request to the relay');
+      if (!mac) await timeHooks('Each warm hook goes through the relay');
     } finally {
       await relay.stop();
     }
     // Simulate a relay vanishing after the shim checks it. The native client
-    // falls back to the signed executable with the installing desktop's HOME.
-    const fallback = await invoke(client, [relay.socketPath, executable, entry, 'claude', session], { hook_event_name: 'PermissionRequest' }, { HOME: home });
+    // falls back to the installed app with the installing desktop's HOME.
+    const switches = mac ? [] : LINUX_HOOK_SWITCHES;
+    const fallback = await invoke(client, [relay.socketPath, executable, entry, ...switches, 'claude', session], { hook_event_name: 'PermissionRequest' }, { HOME: home });
     assert.deepEqual(JSON.parse(fallback), permission);
+    expected.push('PermissionRequest');
   }
 } finally {
   if (server.listening) await new Promise(resolve => server.close(resolve));

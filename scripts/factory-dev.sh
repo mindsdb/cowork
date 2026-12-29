@@ -208,8 +208,6 @@ if [[ -z "$electron_binary" || ! -f "node_modules/electron/dist/$electron_binary
 fi
 
 build_step npm run build
-if [[ "$OSTYPE" == darwin* ]]; then
-  build_step npm run build:factory-hook-client
-fi
+build_step npm run build:factory-hook-client
 
 exec env -i ${kept[@]+"${kept[@]}"} "${FACTORY_ENV[@]}" ${run_env[@]+"${run_env[@]}"} node_modules/.bin/electron dist/main/main/index.js

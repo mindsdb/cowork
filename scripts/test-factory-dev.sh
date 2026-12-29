@@ -246,9 +246,7 @@ expect "installs the selected Anton into the sidecar environment" ran "uv pip in
 expect "checks installed dependency bounds" ran "uv pip check --python $server/.venv @ $checkout"
 expect "runs npm ci in the cowork checkout" ran "npm ci @ $checkout"
 expect "runs npm run build in the cowork checkout" ran "npm run build @ $checkout"
-if [[ "$(uname -s)" == "Darwin" ]]; then
-  expect "builds the macOS hook client in the cowork checkout" ran "npm run build:factory-hook-client @ $checkout"
-fi
+expect "builds the native hook client in the cowork checkout" ran "npm run build:factory-hook-client @ $checkout"
 expect "skips install-electron while the binary is there" not_ran npx
 expect "no build step sees a shell variable outside the allowlist" no_stub_saw_shell_variables
 expect "starts Electron on the built main" grep -qxF "dist/main/main/index.js" "$electron_args"

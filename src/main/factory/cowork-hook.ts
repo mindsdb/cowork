@@ -174,7 +174,7 @@ const ANSWERED_HOOKS = new Set(['PermissionRequest', 'PostToolUse']);
    take longer than an observational hook's deadline, so it waits
    PLAN_STOP_DEADLINE_MS. Claude Code's own timeout for it is
    session-settings.ts's PLAN_STOP_HOOK_TIMEOUT_SECONDS, and
-   scripts/factory-hook-relay-client.m's PlanStopMs mirrors the deadline. */
+   scripts/factory-hook-relay-client.h's PlanStopMs mirrors the deadline. */
 export const PLAN_STOP_TOOL = 'ExitPlanMode';
 export const PLAN_STOP_DEADLINE_MS = 55_000;
 /* Every other observational hook's deadline, under its 3 s timeout
@@ -381,7 +381,7 @@ function codexSessionStartOutput(answer: string): CodexSessionStartOutput | null
 /* The form of a Codex hook's credential the hook's run takes. Desktop main
    mints each as 43 base64url characters (session-files.ts's
    mintCapabilityTokens). cowork-hook's shim and the relay's native client
-   check the same form (hook-shim.ts, scripts/factory-hook-relay-client.m's
+   check the same form (hook-shim.ts, scripts/factory-hook-relay-client.h's
    read_credential), and the relay checks it on each Codex frame. */
 export const CODEX_HOOK_CREDENTIAL = /^[A-Za-z0-9_-]{1,128}$/;
 

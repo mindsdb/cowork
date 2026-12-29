@@ -551,7 +551,7 @@ describe("server-process.ts's test for a factory run", () => {
     expect(source).toContain('const installHooks = factoryRunEnabled();');
     expect(source).toContain('if (installHooks) {\n      try {\n        installHookShim(accountDataRootAtSpawn, process.execPath, hookEntry)');
     expect(source).toContain("app.isPackaged ? packagedRelayClient(process.execPath) : undefined");
-    expect(source).toContain("if (installHooks && process.platform === 'darwin') {\n      try {\n        /* The relay tells");
+    expect(source).toContain("if (installHooks) {\n      try {\n        /* The relay tells");
   });
 });
 
