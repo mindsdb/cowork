@@ -87,7 +87,7 @@ describe('a live answer that stopped early', () => {
     await finishTurnWith(userEvent.setup(), {
       status: 'incomplete', incomplete_details: { reason: 'spend_ceiling' },
     });
-    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent('reached its token budget');
+    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent("Stopped at this task's token limit.");
   });
 
   // ENG-4345: a turn stopped from elsewhere (another tab, a teammate) says so.
@@ -103,6 +103,19 @@ describe('a live answer that stopped early', () => {
     });
     expect(await screen.findByTestId('incomplete-reason')).toHaveTextContent('Stopped.');
     expect(spies.trackFirstResponse).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['spend_ceiling', "Stopped at this task's token limit."],
+    ['round_cap', "Stopped at this task's step limit."],
+    ['time_limit', "Stopped at this task's time limit."],
+    ['content_filter', "The model's safety filter blocked part of this reply."],
+  ])('says why a tool-only turn stopped at %s', async (reason, line) => {
+    await finishTurnWith(userEvent.setup(), { status: 'incomplete', incomplete_details: { reason } }, undefined, {
+      type: 'response.in_progress', thought_role: 'thought.tool_call.progress',
+      tool_use_id: 'shell-1', tool_name: 'shell', content: 'Running command',
+    });
+    expect(await screen.findByTestId('incomplete-reason')).toHaveTextContent(line);
   });
 
   it('shows nothing for an answer that finished', async () => {

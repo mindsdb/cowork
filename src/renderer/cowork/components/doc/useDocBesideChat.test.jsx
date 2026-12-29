@@ -70,4 +70,25 @@ describe('useDocBesideChat', () => {
     await expect(result.current.askAgent({ blockIds: ['b_1'], request: 'Shorter', onTurnEnd })).resolves.toBe(true);
     expect(onSend).toHaveBeenCalledWith('Shorter', [], { docRequest: { artifactId: 'a' }, skipPendingAnswer: true, onTurnEnd });
   });
+
+  it('opens nothing by itself while canAutoOpen says no, and does not open a replayed creation later', () => {
+    let allow = false;
+    const { result } = renderHook(() => useDocBesideChat({
+      taskId: 'c1', projectId: 'p1', streaming: true, onSend: vi.fn(), canAutoOpen: () => allow,
+    }));
+    act(() => stream.handlers.onCreated(created('a')));
+    act(() => stream.handlers.onUpdated({ artifactId: 'b', title: 'Doc b' }));
+    expect(result.current.doc).toBeNull();
+    allow = true;
+    act(() => stream.handlers.onCreated(created('a', { replayed: true })));
+    expect(result.current.doc).toBeNull();
+  });
+
+  it('closes without dismissing when asked, so an agent edit can bring the doc back', () => {
+    const { result } = setup();
+    act(() => result.current.open({ id: 'a', title: 'Doc a' }));
+    act(() => result.current.close({ dismiss: false }));
+    act(() => stream.handlers.onUpdated({ artifactId: 'a', title: 'Doc a' }));
+    expect(result.current.doc?.artifactId).toBe('a');
+  });
 });

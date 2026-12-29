@@ -161,7 +161,7 @@ function Case({ id, label, children }) {
     /* Anchored per case with a fixed id, so a screenshot run can crop to one
        state however the labels are reworded. */
     <section id={id} style={{ marginBottom: 20 }}>
-      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--text-faint)', margin: '0 0 6px' }}>
+      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-4)', margin: '0 0 6px' }}>
         {label}
       </p>
       <div style={{ width: 760, maxWidth: '100%' }}>{children}</div>
@@ -179,7 +179,7 @@ function ProbeCase({ id, label, detail, reason: probeReason, usage = null }) {
           subtitle="Used for reasoning, orchestration, and responses."
           notice={notice ? <MindsProbeNotice notice={notice} usage={usage} isBillingOwner={!!usage?.isBillingOwner} /> : null}
         >
-          <div className="text-[12px] text-ink-3">(model picker)</div>
+          <div className="text-sm text-ink-3">(model picker)</div>
         </Section>
       </SettingsGroup>
     </Case>
@@ -190,8 +190,8 @@ function RowCase({ id, label, detail, reason: probeReason }) {
   return (
     <Case id={id} label={label}>
       <SettingsGroup title="LLM Providers">
-        <div className="flex items-center py-[5px] px-0 gap-2.5 justify-end">
-          <span className="text-[11.5px] text-danger">{friendlyProviderError(detail, probeReason)}</span>
+        <div className="flex items-center py-1 px-0 gap-2.5 justify-end">
+          <span className="text-sm text-danger">{friendlyProviderError(detail, probeReason)}</span>
         </div>
       </SettingsGroup>
     </Case>

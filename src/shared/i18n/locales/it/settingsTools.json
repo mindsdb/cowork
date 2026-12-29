@@ -11,6 +11,9 @@
     "save": "Salva",
     "cancel": "Annulla",
     "revoke": "Revoca",
+    "revokeTitle": "Revocare «{name}»?",
+    "revokeMessage": "Questo computer non potrà più eseguire attività di codice. Per usarlo di nuovo, collegalo con un nuovo codice.",
+    "revoking": "Revoca in corso…",
     "thisComputer": "Questo computer",
     "online": "Online",
     "offline": "Offline",
@@ -96,7 +99,6 @@
     "unavailable": "Non disponibile",
     "codeModeTitle": "Modalità codice",
     "enableCodeMode": "Attiva Modalità codice",
-    "enabledSubtitle": "Code è disponibile su questo computer.",
     "disabledSubtitle": "Crea, testa e rivedi il codice con un agente su questo computer.",
     "groupTitle": "Agente di codice",
     "agentTitle": "Agente",
@@ -189,7 +191,8 @@
     "patternPlaceholder": "pattern",
     "instructionsPlaceholder": "personalità / tono per questa chat",
     "save": "Salva",
-    "removeRoute": "Rimuovi instradamento"
+    "removeRoute": "Rimuovi instradamento",
+    "lockedRoute": "Solo un amministratore dell'organizzazione, o chi ha aggiunto questo instradamento, può modificarlo o rimuoverlo."
   },
   "decisionModel": {
     "title": "Modello di decisione",
@@ -208,6 +211,7 @@
     "jev": "Jev",
     "modelLabel": "Modello:",
     "subtitle": "Usato per instradare e decidere le azioni nell'agente.",
+    "notSaved": "Impossibile salvare il modello decisionale ({error}). Riprova.",
     "showMore": "Mostra di più",
     "showLess": "Mostra meno"
   }

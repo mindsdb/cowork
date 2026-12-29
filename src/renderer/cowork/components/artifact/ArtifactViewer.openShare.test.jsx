@@ -1,6 +1,6 @@
 /*
  * A Share clicked outside the viewer (the chat's artifact card) opens the
- * viewer with its Share panel showing, and the sharing events name where.
+ * viewer with its Share dialog showing, and the sharing events name where.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -105,7 +105,7 @@ describe('opening the viewer from a Share outside it', () => {
   beforeEach(() => { published.options = null; });
   afterEach(() => { published.url = ''; });
 
-  it('asks the header for the Share panel and names the entry for the sharing events', () => {
+  it('asks the header for the Share dialog and names the entry for the sharing events', () => {
     render(<ArtifactViewer open artifact={page} onClose={vi.fn()} shareRequest={{}} shareEntry="chat_card" />);
 
     expect(screen.getByTestId('open-share')).toHaveTextContent('true');

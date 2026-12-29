@@ -63,9 +63,10 @@
 // doesn't already control `open`) so it has a `close()` to call for the
 // same effect after a footer pick, which Base UI wouldn't grant it for free
 // since the footer is plain content, not a selectable item (see
-// ui/Combobox.jsx's `footer` slot docs).
+// ui/Combobox.tsx's `footer` slot docs).
 //
-// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin? }.
+// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin?, description? }.
+//   - `description`: hover text and accessible description (Auto's "Picks the best model for each task").
 //   - `provider`: MindsHub's serving-vendor field (the ENG-1111 backend
 //     contract), which decides the section.
 //   - `maker`: explicit maker key, trusted over inference when present. It is
@@ -112,7 +113,7 @@ import { useHubUsageContext } from '../lib/hubUsageContext';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { trackBillingOpened } from '../lib/analytics';
-import Combobox from './ui/Combobox.jsx';
+import Combobox from './ui/Combobox';
 import ProviderIcon from './ProviderIcon.jsx';
 import { Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
@@ -184,13 +185,13 @@ const PIN_BOTTOM = '__pinned-bottom__';
 // load-bearing: preflight is off, so a bare `border` leaves style at the UA default.
 const QUIET_PILL = [
   'shrink-0 rounded-full border border-solid border-accent bg-transparent',
-  'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent',
+  'px-2 py-[1px] text-xs leading-[15px] text-accent',
   'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
   'hover:bg-surface-2',
 ];
 const STRONG_PILL = [
   'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
-  'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent font-semibold',
+  'px-2 py-[1px] text-xs leading-[15px] text-accent font-semibold',
   'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
   'hover:opacity-85',
 ];
@@ -317,7 +318,7 @@ function AnimatedWidthText({ text, fadeOnChange = false }) {
 }
 
 /*
- * The "Effort" row rendered as ModelSelect's `footer` (see ui/Combobox.jsx).
+ * The "Effort" row rendered as ModelSelect's `footer` (see ui/Combobox.tsx).
  * Only mounted at all when the selected model actually has effort options
  * (see `showEffortFooter` below) — a model with none gets no footer, not a
  * disabled "Default" row.
@@ -366,15 +367,15 @@ function EffortFooter({
     // through in both themes. Same reset the flyout's own level buttons
     // carry below.
     'appearance-none border-0 bg-transparent font-body',
-    'flex items-center justify-between gap-[8px] w-[calc(100%-8px)] mx-[4px]',
-    'px-[10px] py-[8px] rounded-[5px] text-[13px] text-ink-2 select-none outline-none box-border',
+    'flex items-center justify-between gap-2 w-[calc(100%-8px)] mx-1',
+    'px-2.5 py-2 rounded-[5px] text-13 text-ink-2 select-none outline-none box-border',
     'cursor-pointer data-[popup-open]:bg-surface-2 hover:bg-surface-2',
   );
 
   const rowContent = (
     <>
       <span>{t('effort.label')}</span>
-      <span className="inline-flex items-center gap-[4px] text-ink-3">
+      <span className="inline-flex items-center gap-1 text-ink-3">
         <span className="truncate max-w-[110px]">{valueLabel}</span>
         {CHEVRON_RIGHT}
       </span>
@@ -413,23 +414,23 @@ function EffortFooter({
               'data-[open]:animate-scale-in data-[closed]:animate-scale-out',
             )}
           >
-            <p className="m-0 px-[14px] pt-[10px] pb-[8px] text-[12px] leading-[1.5] text-ink-3">
+            <p className="m-0 px-3.5 pt-2.5 pb-2 text-sm leading-normal text-ink-3">
               {t('effort.description')}
             </p>
-            <div className="pb-[4px]">
+            <div className="pb-1">
               {effortOptions.map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   onClick={() => { onPick(lvl); cancelClose(); setFlyoutOpen(false); }}
-                  className="grid grid-cols-[16px_1fr_auto] items-center gap-[6px] w-[calc(100%-8px)] mx-[4px] px-[10px] py-[7px] rounded-[5px] appearance-none border-0 bg-transparent font-body text-[13px] text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
+                  className="grid grid-cols-[16px_1fr_auto] items-center gap-1.5 w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px] appearance-none border-0 bg-transparent font-body text-13 text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
                 >
                   <span className="inline-flex justify-center text-accent">
                     {lvl === resolvedEffort && CHECK}
                   </span>
                   <span className="min-w-0 truncate text-left">{effortLabel(t, lvl)}</span>
                   {lvl === defaultEffort && (
-                    <span className="shrink-0 rounded-full border border-line px-[7px] py-[1px] text-[10.5px] leading-[15px] text-ink-4 select-none">
+                    <span className="shrink-0 rounded-full border border-line px-2 py-[1px] text-xs leading-[15px] text-ink-4 select-none">
                       {t('effort.default')}
                     </span>
                   )}
@@ -553,7 +554,7 @@ export function ModelSelect({
               ...offTitle,
               ...(freeCover ? { tag: t('picker.includedIn', { tier: freeCover }) } : {}),
               action: (
-                <span className="inline-flex shrink-0 items-center gap-[4px]">
+                <span className="inline-flex shrink-0 items-center gap-1">
                   {/* Balance use off: "Use balance" leads, as everywhere else (ENG-4707). */}
                   {offBalance && credits}
                   {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'), offBalance)}
@@ -638,12 +639,12 @@ export function ModelSelect({
   // the OLD model's footer one last time with a fade-out, then closes the
   // popup on a timer. `pendingFooterExitRef` is the synchronous pick-time
   // signal (same ref pattern as pendingEffortModelRef above);
-  // `exitFooterDataRef` snapshots the outgoing model's footer content, since
+  // `exitFooterData` snapshots the outgoing model's footer content, since
   // by exit-render time `value` already points at the new, effort-less model
   // and the live derivations have nothing to show; `footerExiting` is state
   // because the exit render itself must happen.
   const pendingFooterExitRef = useRef(false);
-  const exitFooterDataRef = useRef(null);
+  const [exitFooterData, setExitFooterData] = useState(null);
   const footerExitTimerRef = useRef(null);
   const [footerExiting, setFooterExiting] = useState(false);
   useEffect(() => () => { if (footerExitTimerRef.current) clearTimeout(footerExitTimerRef.current); }, []);
@@ -695,7 +696,7 @@ export function ModelSelect({
         footerExitTimerRef.current = setTimeout(() => {
           footerExitTimerRef.current = null;
           setFooterExiting(false);
-          exitFooterDataRef.current = null;
+          setExitFooterData(null);
           closePopup();
         }, FOOTER_EXIT_MS);
         return;
@@ -720,7 +721,7 @@ export function ModelSelect({
         clearTimeout(footerExitTimerRef.current);
         footerExitTimerRef.current = null;
         setFooterExiting(false);
-        exitFooterDataRef.current = null;
+        setExitFooterData(null);
       }
       // Effort model → no-effort model, footer on screen: snapshot the
       // OUTGOING model's footer for the exit render (the live derivations
@@ -728,12 +729,12 @@ export function ModelSelect({
       // the item-press veto that gives the fade-out its moment.
       if (!nextHasEfforts && showEffortFooter && comboboxOpen) {
         pendingFooterExitRef.current = true;
-        exitFooterDataRef.current = {
+        setExitFooterData({
           valueLabel: effortLabel(t, resolvedEffort),
           effortOptions,
           resolvedEffort,
           defaultEffort: effortEntry?.default,
-        };
+        });
       }
       onValueChange?.(nextValue);
     }
@@ -783,17 +784,17 @@ export function ModelSelect({
           onPick={(lvl) => { onEffortChange?.(lvl); closePopup(); }}
           zIndex={(rest.zIndex ?? 95) + 1}
         />
-      ) : (footerExiting && exitFooterDataRef.current ? (
+      ) : (footerExiting && exitFooterData ? (
         // The outgoing model's footer, played out one last time with a
         // fade — inert (onPick no-ops; there's nothing to pick for the
         // newly selected model), snapshotted content, unmounted when the
         // exit timer closes the popup.
         <div className="animate-fade-out">
           <EffortFooter
-            valueLabel={exitFooterDataRef.current.valueLabel}
-            effortOptions={exitFooterDataRef.current.effortOptions}
-            resolvedEffort={exitFooterDataRef.current.resolvedEffort}
-            defaultEffort={exitFooterDataRef.current.defaultEffort}
+            valueLabel={exitFooterData.valueLabel}
+            effortOptions={exitFooterData.effortOptions}
+            resolvedEffort={exitFooterData.resolvedEffort}
+            defaultEffort={exitFooterData.defaultEffort}
             onPick={() => {}}
             zIndex={(rest.zIndex ?? 95) + 1}
           />

@@ -14,7 +14,7 @@ import { ThinkingStep, settleLiveNote } from './ThinkingStep';
 // thinking block visibly jumps every time a step starts or finishes. The row
 // height is driven by its tallest inline element, so the animated "…" dots
 // must carry the same font-size as the 12.5px label — otherwise the dots
-// inherit the 16px body font-size and the running row is ~5px taller.
+// inherit the larger body font-size and the running row is taller.
 describe('ThinkingStep in-progress row height', () => {
   it('sizes the animated dots to match the label so the row does not resize', () => {
     const { container } = render(
@@ -29,8 +29,8 @@ describe('ThinkingStep in-progress row height', () => {
     expect(label).toBeTruthy();
     expect(dots).toBeTruthy();
     // Label and dots share the same explicit 12.5px size.
-    expect(label.className).toContain('text-[12.5px]');
-    expect(dots.className).toContain('text-[12.5px]');
+    expect(label.className).toContain('text-sm');
+    expect(dots.className).toContain('text-sm');
   });
 });
 
@@ -92,7 +92,7 @@ describe('ThinkingStep duration alignment (ENG-4196)', () => {
     const { slot, isLast } = lastMeta();
     expect(slot).toHaveTextContent('1m 52s');
     expect(isLast).toBe(true);
-    expect(container.textContent.indexOf('timed out')).toBeLessThan(container.textContent.indexOf('1m 52s'));
+    expect(container.textContent.indexOf('Timed out')).toBeLessThan(container.textContent.indexOf('1m 52s'));
   });
 
   it('keeps the duration last, after an artifact badge', () => {
@@ -141,7 +141,7 @@ describe('ThinkingStep — notes render markdown at the steps size (ENG-4195)', 
     expect(bold).toHaveTextContent('Acme Academy lists $29,950 tuition and merit scholarships');
     expect(container.textContent).not.toContain('**');
     const root = noteRoot(container);
-    expect(root.className).toContain('text-[12.5px]');
+    expect(root.className).toContain('text-sm');
     // No colour of its own: the note takes the row's muted ink.
     expect(root.className).not.toMatch(/\btext-ink/);
     expect(root.parentElement.className).toContain('text-ink-3');
@@ -200,7 +200,7 @@ describe('ThinkingStep — notes render markdown at the steps size (ENG-4195)', 
     const { container } = renderNote('## Costs\nTuition first.');
     const h2 = container.querySelector('h2');
     expect(h2).toHaveTextContent('Costs');
-    expect(h2.className).toContain('text-[12.5px]');
+    expect(h2.className).toContain('text-sm');
     expect(h2.className).toContain('font-semibold');
     expect(h2.className).not.toMatch(/s-h\d|text-ink/);
   });
@@ -252,4 +252,25 @@ describe('settleLiveNote', () => {
   it('closes an open code span', () => expect(settleLiveNote('Run `npm')).toBe('Run `npm`'));
   it('closes an open code fence', () => expect(settleLiveNote('```py\nx = 1')).toBe('```py\nx = 1\n```'));
   it('ignores asterisks inside code', () => expect(settleLiveNote('Use `a**b` then')).toBe('Use `a**b` then'));
+});
+
+describe('ThinkingStep object rows', () => {
+  // An artifact or skill row marks a moment, not timed work: it read "0s".
+  it.each(['Artifact', 'Skill', 'Compaction'])('shows no duration for a %s row', (badge) => {
+    const { container } = render(
+      <ThinkingStep step={{ id: 's1', label: 'Thing', badge, status: 'completed', startedAt: 1000, completedAt: 1000 }} />,
+    );
+    expect(container.textContent).not.toContain('0s');
+  });
+});
+
+describe('ThinkingStep status markers', () => {
+
+  it('opens the step from a button', () => {
+    const onActivate = vi.fn();
+    const step = { id: 's1', label: 'Running code', status: 'completed', _isScratchpad: true };
+    render(<ThinkingStep step={step} onActivate={onActivate} />);
+    fireEvent.click(screen.getByRole('button', { name: /Running code/ }));
+    expect(onActivate).toHaveBeenCalledWith(step);
+  });
 });

@@ -473,6 +473,12 @@ describe('electron mode (bridge present)', () => {
     expect(host.codeModeAvailable).toBe(false);
   });
 
+  it('has no voice experiment switches: an older shell that still sends them changes nothing (the step loop always runs)', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceStepMode: true, voiceLoop: false, voiceComputerApi: false, voiceDecider: 'fancy' };
+    const host = await importHost();
+    for (const name of ['voiceStepMode', 'voiceLoop', 'voiceComputerApi', 'voiceDecider']) expect(host).not.toHaveProperty(name);
+  });
+
   it('hears the in-app browser registration only on a shell that hosts the browser', async () => {
     const stop = vi.fn();
     const subscribe = vi.fn(() => stop);
@@ -1921,5 +1927,344 @@ describe('mindshubArtifactSharePermission', () => {
     await expect(host.mindshubArtifactSharePermission()).resolves.toEqual({
       sessionCredential: true, known: false, canShareArtifactsOrg: false,
     });
+  });
+});
+
+describe('a data store the backend would not open', () => {
+  /* What a shell that predates the `data-store` kind reports for that start:
+     a plain exit, the server's line at the end of the error, and neither the
+     code nor the path. */
+  const reportedByOlderShell = {
+    running: false,
+    starting: false,
+    port: 26866,
+    lastError: 'The backend exited while starting up (code 3) after 0.4s. cowork-server: [data_store_unstamped] the store has no version record',
+    lastErrorKind: 'exited',
+    portHolderPid: null,
+    lastExitCode: 3,
+    lastStartAt: 1_800_000_000_000,
+    recentLog: '',
+    lastStopIntentional: false,
+  };
+  const withBridge = (bridge: Record<string, unknown>) => {
+    (window as unknown as Record<string, unknown>).antontron = bridge;
+  };
+
+  describe('serverDiagnostics()', () => {
+    it('classifies the failure from the error an older shell reports', async () => {
+      withBridge({ serverDiagnostics: async () => reportedByOlderShell });
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toEqual({
+        ...reportedByOlderShell,
+        lastErrorKind: 'data-store',
+        dataStoreRefusal: 'data_store_unstamped',
+        dataStorePath: null,
+      });
+    });
+
+    it('passes on the code and the path a current shell reports', async () => {
+      withBridge({
+        serverDiagnostics: async () => ({
+          ...reportedByOlderShell,
+          lastErrorKind: 'data-store',
+          dataStoreRefusal: 'data_store_newer',
+          dataStorePath: '/home/user/.cowork/cowork.db',
+        }),
+      });
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toMatchObject({
+        lastErrorKind: 'data-store',
+        dataStoreRefusal: 'data_store_newer',
+        dataStorePath: '/home/user/.cowork/cowork.db',
+      });
+    });
+
+    it('leaves every other failure as the shell reported it, with no code and no path', async () => {
+      withBridge({
+        serverDiagnostics: async () => ({
+          ...reportedByOlderShell,
+          lastErrorKind: 'timeout',
+          dataStorePath: '/home/user/.cowork/cowork.db',
+        }),
+      });
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toMatchObject({
+        lastErrorKind: 'timeout',
+        dataStoreRefusal: null,
+        dataStorePath: null,
+      });
+    });
+
+    it('reports no data-store failure on web', async () => {
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toMatchObject({ dataStoreRefusal: null, dataStorePath: null });
+    });
+  });
+
+  describe('the actions', () => {
+    const actions = () => ({
+      dataStoreStartFresh: vi.fn(async () => ({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' })),
+      dataStoreUpgrade: vi.fn(async () => ({ running: true, port: 26866 })),
+      quitApp: vi.fn(async () => {}),
+    });
+
+    it('go to the shell that has all three', async () => {
+      const bridge = actions();
+      withBridge(bridge);
+      const host = await importHost();
+
+      expect(host.canRecoverDataStore()).toBe(true);
+      await expect(host.dataStoreStartFresh()).resolves.toEqual({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' });
+      await expect(host.dataStoreUpgrade()).resolves.toEqual({ running: true, port: 26866 });
+      await host.quitApp();
+      expect(bridge.dataStoreStartFresh).toHaveBeenCalledOnce();
+      expect(bridge.dataStoreUpgrade).toHaveBeenCalledOnce();
+      expect(bridge.quitApp).toHaveBeenCalledOnce();
+    });
+
+    it.each(['dataStoreStartFresh', 'dataStoreUpgrade', 'quitApp'] as const)('are not offered by a shell without %s, and call nothing', async (missing) => {
+      const bridge: Record<string, ReturnType<typeof vi.fn>> = actions();
+      delete bridge[missing];
+      withBridge(bridge);
+      const host = await importHost();
+
+      expect(host.canRecoverDataStore()).toBe(false);
+      await expect(host.dataStoreStartFresh()).resolves.toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+      await expect(host.dataStoreUpgrade()).resolves.toEqual({ running: false, error: 'unsupported' });
+      await expect(host.quitApp()).resolves.toBeUndefined();
+      for (const call of Object.values(bridge)) expect(call).not.toHaveBeenCalled();
+    });
+
+    it('are not offered on web', async () => {
+      const host = await importHost();
+
+      expect(host.canRecoverDataStore()).toBe(false);
+      await expect(host.dataStoreStartFresh()).resolves.toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+      await expect(host.dataStoreUpgrade()).resolves.toEqual({ running: false, error: 'unsupported' });
+    });
+  });
+});
+
+describe("the voice call's computer actions (ENG-5766)", () => {
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).antontron;
+  });
+
+  /* The computer bridge as a Mac shell with the helper exposes it, its switch on or off. */
+  const computerBridge = (enabled: boolean) => {
+    const listeners: Array<(status: { enabled: boolean }) => void> = [];
+    return {
+      bridge: { getStatus: vi.fn(async () => ({ enabled })), onStatus: vi.fn((cb: (status: { enabled: boolean }) => void) => { listeners.push(cb); return () => {}; }) },
+      turn: (on: boolean) => listeners.forEach((cb) => cb({ enabled: on })),
+    };
+  };
+
+  it('are offered by a desktop shell on a Mac with Computer control on (never operate_computer: the server decides it), and run in main', async () => {
+    const computerAction = vi.fn(async () => 'Opened Zoom.');
+    const computerNav = vi.fn(async () => ({ step: { candidates: [] } }));
+    const { bridge: computer } = computerBridge(true);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction, computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']));
+    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('Opened Zoom.');
+    expect(computerAction).toHaveBeenCalledWith('open_app', { name: 'zoom' });
+    await host.runComputerAction('show_cowork', {});
+    expect(computerAction).toHaveBeenLastCalledWith('show_cowork', {});
+    await expect(host.computerNav('observe', { app: 'zoom.us' })).resolves.toEqual({ step: { candidates: [] } });
+    expect(computerNav).toHaveBeenCalledWith('observe', { app: 'zoom.us' });
+  });
+
+  // ENG-6038: with Computer control off the call runs as in the browser: no desktop action at all.
+  it('with Computer control off offer none, as in the browser, and follow the switch', async () => {
+    const computerNav = vi.fn();
+    const { bridge: computer, turn } = computerBridge(false);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn(), computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    await Promise.resolve();
+    expect(host.computerCapabilities()).toEqual([]);
+    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac or a PC.');
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
+    // Nothing reaches main but the question whether it runs v2.
+    expect(computerNav.mock.calls.every(([op]) => op === 'v2_state')).toBe(true);
+    // Computer control's own switches are main's, read and saved whatever the switch says; nothing else goes that way.
+    await host.computerSetting('set_ask_anton_screen', { on: true });
+    expect(computerNav).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: true });
+    await expect(host.computerSetting('act_body' as never, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
+    expect(computerNav).not.toHaveBeenCalledWith('act_body', expect.anything());
+    // A computer host all the same, but the call works on the screen only with the switch on.
+    expect(host.computerHostHere()).toBe(true);
+    expect(host.computerScreenReady()).toBe(false);
+    turn(true);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']);
+    expect(host.computerScreenReady()).toBe(true);
+    turn(false);
+    expect(host.computerCapabilities()).toEqual([]);
+    expect(host.computerScreenReady()).toBe(false);
+  });
+
+  // ENG-5836: main's runtime (v2) is read from main itself, whatever Computer control says, and read again on each
+  // of its statuses until main answers: a window that loads before main takes calls still finds it (the mount race).
+  it("finds main's voice runtime even when main isn't answering yet at load, and then offers the widget tools", async () => {
+    let ready = false;
+    const computerNav = vi.fn(async (op: string) => {
+      if (!ready) throw new Error('No handler registered');
+      return op === 'v2_state' ? { on: true } : { ok: true };
+    });
+    const { bridge: computer, turn } = computerBridge(false);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn(), computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    await vi.waitFor(() => expect(computerNav).toHaveBeenCalledWith('v2_state', {}));
+    expect(host.voiceRuntimeHere()).toBe(false);
+    const heard = vi.fn();
+    const off = host.onVoiceRuntime(heard);
+    // Main takes calls now; the next status (the switch, or its first read) asks again.
+    ready = true;
+    turn(false);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    // Known, but with Computer control off nothing of it is offered (host.computerNav refuses its ops), as on staging.
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual([]);
+    off();
+    // Known now: a later subscriber hears at once, and nothing asks main again.
+    const later = vi.fn();
+    host.onVoiceRuntime(later);
+    expect(later).toHaveBeenCalledTimes(1);
+    const asked = computerNav.mock.calls.length;
+    turn(true);
+    expect(computerNav.mock.calls.length).toBe(asked);
+    expect(host.voiceRuntimeHere()).toBe(true);
+    // The floating widgets' tools, a control set inside a widget among them (never a "Done" with nothing run).
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen', 'widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore']);
+    turn(false);
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual([]);
+  });
+
+  it("an older main, with no v2, never says yes: no runtime and no widget tools", async () => {
+    const computerNav = vi.fn(async () => ({ error: "That step wasn't one I can take." }));
+    const { bridge: computer, turn } = computerBridge(true);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn(), computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    turn(true);
+    await vi.waitFor(() => expect(computerNav).toHaveBeenCalledTimes(3));
+    expect(host.voiceRuntimeHere()).toBe(false);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']);
+  });
+
+  it('are offered the same by a Windows shell that names its helper (ENG-5822): a capability, not the OS', async () => {
+    const computerAction = vi.fn(async () => 'Opened Notepad.');
+    const computerNav = vi.fn(async () => ({ ok: true }));
+    const { bridge: computer } = computerBridge(true);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'win32', computerOs: 'win32', computerAction, computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    expect(host.computerOs()).toBe('win32');
+    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']));
+    await expect(host.runComputerAction('open_app', { name: 'notepad' })).resolves.toBe('Opened Notepad.');
+    await expect(host.computerNav('observe', { app: 'Notepad' })).resolves.toEqual({ ok: true });
+  });
+
+  it('a Mac shell without the navigation bridge or the helper offers none, as in the browser (ENG-5770, ENG-6038)', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn() };
+    const host = await importHost();
+    expect(host.computerCapabilities()).toEqual([]);
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
+  });
+
+  const shells: Array<[string, Record<string, unknown> | undefined]> = [
+    ['web', undefined],
+    ['a Windows shell from before "Talk to your PC" (it names no helper OS)', { getPlatform: (): string => 'win32', computerAction: vi.fn(), computerNav: vi.fn() }],
+    ['a Linux shell', { getPlatform: (): string => 'linux', computerAction: vi.fn(), computerNav: vi.fn() }],
+    ['an older Mac shell without the bridge call', { getPlatform: (): string => 'darwin' }],
+  ];
+  it.each(shells)('are not offered on %s', async (_label, bridge) => {
+    if (bridge) (window as unknown as Record<string, unknown>).antontron = bridge;
+    const host = await importHost();
+    expect(host.computerCapabilities()).toEqual([]);
+    expect(host.computerHostHere()).toBe(false);
+    expect(host.voiceRuntimeHere()).toBe(false);
+    await expect(host.computerSetting('ask_before', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
+    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac or a PC.');
+    // No accessibility read, act or frame is reached: the bridge isn't called.
+    for (const op of ['observe', 'act_body'] as const) {
+      await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
+    }
+    expect((bridge?.computerNav as ReturnType<typeof vi.fn> | undefined)?.mock?.calls ?? []).toEqual([]);
+  });
+});
+
+describe('previewListenerAvailable()', () => {
+  const answer = (body: unknown, ok = true) => vi.fn<(url: string) => Promise<unknown>>(async () => ({ ok, status: ok ? 200 : 500, json: async () => body }));
+
+  async function listenerHost(fetchMock: ReturnType<typeof answer>) {
+    (window as unknown as Record<string, unknown>).antontron = { supportsPreviewListener: true };
+    vi.stubGlobal('fetch', fetchMock);
+    return importHost();
+  }
+
+  it('asks /health once for parallel previews', async () => {
+    const fetchMock = answer({ preview_port: 41000 });
+    const host = await listenerHost(fetchMock);
+    expect(host.host.supportsPreviewListener).toBe(true);
+    await expect(Promise.all([host.previewListenerAvailable(), host.previewListenerAvailable()]))
+      .resolves.toEqual([true, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/health/');
+  });
+
+  it.each([
+    [{ preview_port: null }],
+    [{}],
+    [{ preview_port: '41000' }],
+    [{ preview_port: 0 }],
+    [{ preview_port: 1.5 }],
+  ])('is false for %j', async (body) => {
+    const host = await listenerHost(answer(body));
+    await expect(host.previewListenerAvailable()).resolves.toBe(false);
+  });
+
+  it('rejects on a failed request and forgets it at once', async () => {
+    const fetchMock = answer({}, false);
+    const host = await listenerHost(fetchMock);
+    await expect(host.previewListenerAvailable()).rejects.toThrow();
+    await expect(host.previewListenerAvailable()).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects when /health cannot be reached', async () => {
+    const host = await listenerHost(vi.fn<(url: string) => Promise<unknown>>(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(host.previewListenerAvailable()).rejects.toThrow('Failed to fetch');
+  });
+
+  it('asks again after forgetPreviewListener() and after 30 seconds', async () => {
+    const fetchMock = answer({ preview_port: 41000 });
+    const host = await listenerHost(fetchMock);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      await host.previewListenerAvailable();
+      host.host.forgetPreviewListener();
+      await host.previewListenerAvailable();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      now.mockReturnValue(1_029_999);
+      await host.previewListenerAvailable();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      now.mockReturnValue(1_030_000);
+      await host.previewListenerAvailable();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('is false without a request on a shell without the listener rules', async () => {
+    (window as unknown as Record<string, unknown>).antontron = {};
+    const fetchMock = answer({ preview_port: 41000 });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await importHost();
+    await expect(host.host.previewListenerAvailable()).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

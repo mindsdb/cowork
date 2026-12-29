@@ -11,11 +11,9 @@ import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/d
  *   the frame already has the name attribute the renderer gives it
  *   (PREVIEW_FRAME_NAME) and has run no script. The mark is the frame's
  *   frameTreeNodeId, which Electron fixes when it creates the frame and keeps
- *   when the frame renames itself, changes process or navigates.
- *   mayCarryServerToken answers false for a marked frame, for any frame inside
- *   it, and for a request with no frame, and the server-token listener
- *   (server-token-listener.ts, which app.ts registers) then adds no token to
- *   those requests.
+ *   when the frame renames itself, changes process or navigates. The frame
+ *   gets no server token either way: only frames server-frame-access.ts
+ *   grants it do.
  * - It cancels every navigation that a marked frame, or a frame inside one,
  *   starts, whichever frame it targets, the main frame included. It also
  *   cancels a subframe's navigation when the frame is missing, sits at
@@ -40,16 +38,17 @@ import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/d
  * isn't caught here.
  *
  * The project HTML preview frame (PROJECT_HTML_PREVIEW_FRAME_NAME) is marked
- * the same way, in a set of its own. It loads a project's .html file by URL
+ * the same way, in a set of its own, but only directly under the main frame,
+ * where the shell mounts it: a page in a deeper frame can give a child that
+ * name too. It loads a project's .html file by URL
  * and keeps navigating as before, so the navigation rules above leave it
- * alone. mayCarryServerToken answers false for it and every frame inside it,
- * and mayReadPreviewAssets answers true, so the server-token listener gives
- * those frames the token only to read the preview-asset route the file and
- * its relative assets load from.
+ * alone. mayReadPreviewAssets answers true for it and every frame inside it,
+ * so the server-token listener gives those frames the token only to read the
+ * preview-asset route the file and its relative assets load from.
  *
  * Electron throws when a property of a frame whose render frame is gone is
- * read. Each such read here fails closed: an unreadable frame is marked, gets
- * no token, and may not navigate to a URL that loads.
+ * read. Each such read here fails closed: an unreadable frame is marked, may
+ * not read preview assets, and may not navigate to a URL that loads.
  */
 
 /* The parts of Electron's WebFrameMain the guard reads. */
@@ -81,8 +80,6 @@ export interface GuardedContents {
 }
 
 export interface DocumentPreviewGuard {
-  /* Whether a loopback request from this frame may carry the server's token. */
-  mayCarryServerToken(frame: GuardedFrame | null | undefined): boolean;
   /* Whether the frame is inside the project HTML preview frame, and so may
      carry the token to read the preview-asset route only. False for a frame
      it can't read. */
@@ -100,9 +97,16 @@ function isPreviewFrame(frame: GuardedFrame): boolean {
   }
 }
 
+/* Whether the frame sits directly under its window's top-level frame. Throws
+   for a frame it can't read. */
+export function isTopChild(frame: GuardedFrame): boolean {
+  const { parent } = frame;
+  return !!parent && parent.parent === null;
+}
+
 function isProjectHtmlPreviewFrame(frame: GuardedFrame): boolean {
   try {
-    return frame.name === PROJECT_HTML_PREVIEW_FRAME_NAME;
+    return frame.name === PROJECT_HTML_PREVIEW_FRAME_NAME && isTopChild(frame);
   } catch {
     return false;
   }
@@ -168,7 +172,6 @@ export function guardDocumentPreviewFrames(contents: GuardedContents): DocumentP
   });
 
   return {
-    mayCarryServerToken: (frame) => !!frame && !isInPreview(frame) && !isInMarked(frame, projectHtmlPreviewFrameIds, true),
     mayReadPreviewAssets: (frame) => !!frame && !isInPreview(frame) && isInMarked(frame, projectHtmlPreviewFrameIds, false),
   };
 }

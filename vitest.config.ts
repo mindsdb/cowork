@@ -51,7 +51,7 @@ export default defineConfig({
         // keeps a broken deploy from overwriting a browser's saved style.
         'src/renderer/lib/skins.ts': { statements: 91, branches: 97 },
         // The style lock's hold on the corner and phone top-bar buttons.
-        'src/renderer/cowork/lib/displayToggle.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/displayToggle.ts': { statements: 100, branches: 100 },
         'src/main/server-process.ts': { statements: 60, branches: 45 },
         // The sign-out sequence and the sidecar restart it no longer waits for.
         // Pinned for the same reason as the entries above: the ordering has no
@@ -62,13 +62,16 @@ export default defineConfig({
         // user's provider objects still in memory.
         'src/main/sign-out.ts': { statements: 97, branches: 100 },
         'src/main/sign-out-restart.ts': { statements: 100, branches: 87 },
+        // Boot routing with the sidecar down. A branch that stops running sends
+        // signed-in users to sign-in, which looks like an ordinary session loss.
+        'src/main/boot-configured.ts': { statements: 100, branches: 100 },
         'src/renderer/cowork/hooks/useLogout.js': { statements: 100, branches: 93 },
         'src/main/ui-updater.ts': { statements: 75, branches: 68 },
         'src/renderer/platform/host.ts': { statements: 38, branches: 32 },
         // What a comparison treats as the same question, a finished turn and a
         // continued side's cut-off. A wrong answer here reads as a plausible
         // screen, so the tests that pin it stay pinned.
-        'src/renderer/cowork/lib/compareSides.js': { statements: 98, branches: 93 },
+        'src/renderer/cowork/lib/compareSides.ts': { statements: 98, branches: 93 },
         // The liveness decision and its store. Pinned for the same reason as the
         // entries above: these exist because a stale artifact card shipped, and
         // the value is entirely in the branch table that proves each fail-open
@@ -116,6 +119,9 @@ export default defineConfig({
         'src/main/browser-profile.ts': { statements: 91, branches: 88 },
         'src/main/browser-host.ts': { statements: 89, branches: 78 },
         'src/main/browser-sessions.ts': { statements: 94, branches: 84 },
+        /* Whether a page settled after a step. A request left counted looks like
+           a slow page, so the branch table proves each request still ends. */
+        'src/main/browser-requests.ts': { statements: 98, branches: 88 },
         /* The web commit hold's card and the web pane's viewer link. A card
            answered without the browser's approval, or a frame for another
            session's viewer, looks like a working page. */
@@ -165,7 +171,8 @@ export default defineConfig({
         test: {
           name: 'main',
           environment: 'node',
-          include: ['src/main/**/*.test.ts', 'src/shared/**/*.test.ts'],
+          // tests/voice-computer: the voice computer control evals' offline suites (ENG-5836).
+          include: ['src/main/**/*.test.ts', 'src/shared/**/*.test.ts', 'tests/voice-computer/**/*.test.ts'],
           setupFiles: ['tests/setup-env.ts'],
         },
       },

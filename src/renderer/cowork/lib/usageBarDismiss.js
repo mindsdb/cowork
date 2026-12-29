@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
    A balance running low is the case a bare kind gets wrong. "Low" is a band the
    balance sits in the whole way down, so one close would hide the only offer to
    top up until the balance emptied. Those warnings carry a stepped dismissKey
-   instead (see balanceDismissStep in usageWarnings.js), so a close holds for the
+   instead (see balanceDismissStep in usageWarnings.ts), so a close holds for the
    step it was made in and the next step down asks again.
    Everything is forgotten once usage is healthy again, so the next time a limit
    approaches the bar shows up as new. */

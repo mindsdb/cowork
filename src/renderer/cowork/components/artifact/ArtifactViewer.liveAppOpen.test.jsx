@@ -109,7 +109,10 @@ vi.mock('./workspace/ArtifactRevisionBar', () => ({ ArtifactRevisionBar: () => n
 vi.mock('../ui/Modal', () => ({ Modal: ({ children }) => <div>{children}</div> }));
 vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
 
+import { ArtifactPane } from './ArtifactPane';
 import { ArtifactViewer } from './ArtifactViewer';
+import { useDeckCopies } from './export/useDeckCopies';
+import { viewerSession } from './viewerSession';
 import { setLiveApps } from '../../../lib/liveApps';
 import { setDraftLinks } from '../../../lib/draftLinks';
 import { liveAppKey, liveAppStatesFrom } from '../../lib/liveAppState';
@@ -130,6 +133,11 @@ const app = {
 };
 const launch = { projectId: 'p1', slug: app.slug, state: 'running', address: ADDRESS };
 
+function SidePane(props) {
+  const deckCopies = useDeckCopies({ chatTranscript: null });
+  return <ArtifactPane variant="side" deckCopies={deckCopies} {...props} />;
+}
+
 async function openViewer(artifact = app) {
   render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
   await act(async () => {});
@@ -137,6 +145,7 @@ async function openViewer(artifact = app) {
 
 describe("the viewer's preview and open controls on a live app", () => {
   beforeEach(() => {
+    viewerSession.reset();
     api.mountArtifactPreview.mockReset().mockResolvedValue({ kind: 'static', url: 'http://cowork.localhost:8080/preview' });
     api.fetchMyLiveApps.mockReset().mockResolvedValue(liveAppStatesFrom([launch]));
     host.openExternal.mockClear();
@@ -247,5 +256,32 @@ describe("the viewer's preview and open controls on a live app", () => {
     expect(screen.getByTestId('body').textContent).toBe('preview');
     fireEvent.click(screen.getByText('tab'));
     expect(host.openExternal).toHaveBeenCalledWith(`http://cowork.localhost:8080${SERVE_URL}`);
+  });
+
+  describe('in the chat column', () => {
+    async function launchFromColumn(props) {
+      setLiveApps(true);
+      api.fetchMyLiveApps.mockResolvedValue(liveAppStatesFrom([{ ...launch, state: 'stopped', stoppedAt: '', stopReasonText: '' }]));
+      const onAddressWithAgent = vi.fn(async () => true);
+      const onClose = vi.fn();
+      render(<SidePane artifact={app} onClose={onClose} onAddressWithAgent={onAddressWithAgent} {...props} />);
+      await act(async () => {});
+      await act(async () => { fireEvent.click(screen.getByText('launch')); });
+      expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
+      return { onClose };
+    }
+
+    it('asks the agent on Launch and stays open beside the chat', async () => {
+      const { onClose } = await launchFromColumn({ onShowChat: undefined });
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByTestId('viewer-error')).toBeEmptyDOMElement();
+    });
+
+    it('shows the chat after Launch where the column covers it', async () => {
+      const onShowChat = vi.fn();
+      const { onClose } = await launchFromColumn({ onShowChat });
+      expect(onShowChat).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+    });
   });
 });

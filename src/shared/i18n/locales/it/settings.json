@@ -315,6 +315,8 @@
     "closePicker": "Chiudi la selezione del provider"
   },
   "agent": {
+    "runningInstead": "Viene usato {model} finché questo modello non è disponibile.",
+    "orgAdminOnly": "Solo gli amministratori dell'organizzazione possono modificarlo.",
     "modelRouter": "Instradamento dei modelli",
     "roles": {
       "planning": "Modello di pianificazione",
@@ -528,6 +530,24 @@
       "subtitle": "Come Anton deve usare il tuo marchio in presentazioni, documenti, app e grafici: tono di voce, parole da usare o evitare, dove va il logo. Anton riceve anche i colori, il carattere e il logo impostati sopra.",
       "placeholder": "Markdown. Ad esempio:\n- Titoli con la sola iniziale maiuscola\n- Metti il logo in alto a sinistra nelle slide del titolo"
     },
+    "advanced": {
+      "title": "Avanzate"
+    },
+    "houseStyle": {
+      "title": "Stile della casa",
+      "subtitle": "Lo stile che Anton usa per presentazioni, documenti e pagine quando nessuno ne chiede uno.",
+      "none": "Nessuno"
+    },
+    "allowedStyles": {
+      "title": "Stili consentiti",
+      "subtitle": "Gli stili che Anton può usare per la tua organizzazione. Lascia vuoto per consentire tutti gli stili.",
+      "all": "Tutti gli stili",
+      "add": "Aggiungi uno stile",
+      "remove": "Rimuovi {name}"
+    },
+    "styles": {
+      "search": "Cerca stili"
+    },
     "footer": {
       "ariaLabel": "Modifiche al branding non salvate",
       "saving": "Salvataggio…",
@@ -544,7 +564,9 @@
     "agentHelp": "Parla con {agent} dal pulsante di chiamata. Disattivo nasconde i pulsanti di chiamata e termina la chiamata in corso.",
     "voiceTitle": "Voce",
     "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce.",
-    "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva."
+    "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva.",
+    "floatingTitle": "Mostra i widget come finestre mobili",
+    "floatingHelp": "I widget di una chiamata si aprono in una finestra propria sulla scrivania. Disattivato, compaiono solo nell’app."
   },
   "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

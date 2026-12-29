@@ -58,7 +58,11 @@ export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {})
   };
 
   // A new document starts at its own size.
-  useEffect(() => { setFit(null); }, [resetKey, enabled]);
+  const [fitFor, setFitFor] = useState({ resetKey, enabled });
+  if (fitFor.resetKey !== resetKey || fitFor.enabled !== enabled) {
+    setFitFor({ resetKey, enabled });
+    setFit(null);
+  }
 
   useEffect(() => {
     if (!enabled) return undefined;

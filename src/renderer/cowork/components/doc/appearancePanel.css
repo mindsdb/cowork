@@ -1,0 +1,64 @@
+/* The doc's appearance settings (AppearancePanel.jsx) in the side panel beside
+   the page, in the app's look. The header and paddings are the comments panel's. */
+.doc-appearance {
+  display: flex; flex-direction: column; gap: var(--space-2-5);
+  padding: var(--space-2) var(--space-3) var(--space-4);
+  overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  -webkit-app-region: no-drag;
+}
+.doc-appearance > * { flex-shrink: 0; }
+.doc-appearance__head { display: flex; align-items: center; justify-content: space-between; }
+.doc-appearance__title { color: var(--ink); font-size: 18px; font-weight: 600; line-height: 28px; }
+.doc-appearance__caption {
+  font-size: var(--text-2xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-4);
+}
+/* Four in a row. A long list scrolls on its own past three rows and a half, so
+   the settings stay in reach. The padding leaves room for the selection's outline,
+   and the margin takes it back. */
+.doc-appearance__tiles {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2);
+  max-height: 280px; overflow-y: auto; padding: 3px; margin: -3px;
+}
+.doc-appearance__tile {
+  all: unset; box-sizing: border-box; cursor: pointer;
+  min-width: 0; aspect-ratio: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1);
+  border-radius: var(--r-lg); border: 1px solid var(--line);
+  /* The Default tile, and a saved theme with Auto colours: the app's own. */
+  background: var(--surface); color: var(--ink);
+}
+.doc-appearance__tile[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.doc-appearance__tile:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
+.doc-appearance__tile:disabled { cursor: default; opacity: .6; }
+.doc-appearance__sample { font-size: 18px; font-weight: 600; line-height: 1; }
+.doc-appearance__tile-name {
+  max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--text-xs); opacity: .7;
+}
+.doc-appearance__divider { margin: var(--space-0-5) 0; border: 0; border-top: 1px solid var(--line); }
+.doc-appearance__controls { display: flex; flex-direction: column; gap: var(--space-3-5); }
+.doc-appearance__control { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.doc-appearance__colours { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.doc-appearance__label { font-size: var(--text-xs); color: var(--ink-3); }
+.doc-appearance__colour { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.doc-appearance__swatch {
+  position: relative; width: 26px; height: 26px; flex: none;
+  border-radius: var(--r); border: 1px solid var(--line-2); overflow: hidden;
+}
+.doc-appearance__swatch[data-auto] { background: linear-gradient(135deg, var(--surface) 50%, var(--ink) 50%); }
+.doc-appearance__swatch input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer;
+}
+.doc-appearance__swatch input:disabled { cursor: default; }
+.doc-appearance__swatch:has(input:focus-visible) { box-shadow: 0 0 0 2px var(--accent-glow); }
+.doc-appearance__colour-text { display: flex; flex-direction: column; }
+.doc-appearance__value { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-2); }
+.doc-appearance__control .doc-appearance__name { width: 100%; }
+.doc-appearance__hint { margin: 0; font-size: var(--text-xs); color: var(--warning-text); }
+.doc-appearance__note { margin: 0; font-size: var(--text-xs); color: var(--ink-3); }
+.doc-appearance__actions { display: flex; gap: var(--space-2); }

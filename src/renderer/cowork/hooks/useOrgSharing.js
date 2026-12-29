@@ -13,7 +13,7 @@ import { useOrgBrandingName } from './useOrgBrandingName';
 /*
  * What sharing inside the org allows here, and the caller's teams. Both are
  * read once per organization and shared by every surface that asks: the
- * Skills page, the skill Share dialog and the artifact Share panel.
+ * Skills page, the skill Share dialog and the artifact Share dialog.
  *
  * Until the answer lands, and on any failure, the capabilities read as off,
  * so those surfaces render exactly as they do on a build without it. Their

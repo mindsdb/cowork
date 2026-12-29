@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { notifiedFromAnswer, usePublish } from './usePublish';
 import { OWNED_BY_OTHER_USER_MESSAGE } from './publishErrors';
-import { accessSummaryLabel } from './AccessChooser';
+import { shareStateFromArtifact } from '../../../lib/shareState';
 
 function deferred() {
   let resolve;
@@ -213,7 +213,7 @@ describe('usePublish: the desktop refresh reads who the artifact reaches', () =>
     await act(async () => { await result.current.refresh(); });
 
     expect(result.current.ownerOnly).toBe(true);
-    expect(accessSummaryLabel(result.current).title).toBe('Only me');
+    expect(shareStateFromArtifact(result.current)).toMatchObject({ general: 'restricted', emails: [], teamIds: [], userIds: [] });
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ accessEmails: [], ownerOnly: true }));
   });
 
@@ -226,7 +226,7 @@ describe('usePublish: the desktop refresh reads who the artifact reaches', () =>
     await act(async () => { await result.current.refresh(); });
 
     expect(result.current.ownerOnly).toBe(true);
-    expect(accessSummaryLabel(result.current).title).toBe('Only me');
+    expect(shareStateFromArtifact(result.current)).toMatchObject({ general: 'restricted', emails: [], teamIds: [], userIds: [] });
   });
 
   /* A list the status leaves out reads as empty, as on the card, so the
@@ -284,7 +284,7 @@ describe('usePublish: the desktop refresh reads who the artifact reaches', () =>
       accessEmails: ['alice@x.com', 'bob@x.com'], orgAllowed: false, ownerOnly: false,
       allowedTeamIds: [], allowedUserIds: [], modified: false,
     });
-    expect(accessSummaryLabel(result.current).title).toBe('Specific people');
+    expect(shareStateFromArtifact(result.current)).toMatchObject({ general: 'restricted', emails: ['alice@x.com', 'bob@x.com'] });
   });
 });
 

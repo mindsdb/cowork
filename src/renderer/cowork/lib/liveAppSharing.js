@@ -66,8 +66,9 @@ export const SHARE_WITH_ONE = 'one';
 export const SHARE_WITH_EVERYONE = 'everyone';
 export const shareWithEveryoneLabel = () => tr('everyoneLabel');
 export const sharedWithYouLabel = () => tr('sharedWithYouLabel');
-// Live Artifacts spans every project, so a copy made there goes to General.
-export const copyGoesToGeneral = () => tr('copyGoesToGeneral');
+// Live Artifacts spans every project, so a copy made there goes to the
+// person's built-in project (My workspace, ENG-5823), named as it reads now.
+export const copyGoesToBuiltin = (name) => tr('copyGoesToBuiltin', { name });
 
 /**
  * Whether the card offers "Share with…": a full-stack app the viewer owns,

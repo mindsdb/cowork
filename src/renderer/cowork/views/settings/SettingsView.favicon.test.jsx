@@ -21,7 +21,7 @@ vi.mock('../../../platform/host', () => ({
   isElectron: false,
   getAccessToken: vi.fn(async () => null),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
 import SettingsView from './SettingsView';
 
 const PNG = 'data:image/png;base64,aWNvbg==';

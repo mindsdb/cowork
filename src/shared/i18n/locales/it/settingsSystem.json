@@ -6,7 +6,6 @@
     },
     "currentVersion": {
       "title": "Versione attuale",
-      "subtitle": "La versione in esecuzione. Gli aggiornamenti del server e dell’interfaccia vengono applicati automaticamente all’avvio; i componenti interni sono indicati nei dettagli.",
       "releaseWeek": "Settimana di rilascio {range}",
       "outOfSyncHint": "Tra i componenti interni ci sono {days} giorni di differenza: uno è rimasto indietro. Vedi i dettagli.",
       "outOfSync": "⚠ non sincronizzati",
@@ -142,7 +141,6 @@
       "error": "Accesso non completato: {error}",
       "button": "Accedi o registrati a MindsHub"
     },
-    "cancel": "Annulla",
     "signingOut": "Uscita in corso…",
     "signOut": "Esci",
     "delete": {

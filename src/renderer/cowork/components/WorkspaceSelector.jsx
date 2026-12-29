@@ -179,7 +179,7 @@ export function WorkspaceSelector({ user, returnFocusRef }) {
       className="w-full flex items-center gap-2 h-9 px-2.5 rounded-lg border border-solid border-line bg-surface text-left cursor-pointer transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
     >
       <WorkspaceTile id={active.id} name={activeName} />
-      <span className="flex-1 min-w-0 truncate text-[13px] font-medium text-ink" title={activeName}>
+      <span className="flex-1 min-w-0 truncate text-13 font-medium text-ink" title={activeName}>
         {activeName}
       </span>
       <Icon of={ChevronDown} size={14} className="shrink-0 text-ink-3" />

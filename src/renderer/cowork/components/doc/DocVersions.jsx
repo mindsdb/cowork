@@ -74,7 +74,6 @@ export function versionItems({ list, previewing, onPick, onCurrent, now }) {
       });
     }
   }
-  items.push({ heading: <span className="doc-versions__foot">{tr('versions.hint')}</span> });
   return items;
 }
 
@@ -140,10 +139,8 @@ export function RestoreDialog({ history, shared = false, agentWriting = false, n
   const { preview, confirming, restoring, restore, cancelRestore } = history;
   // The agent writes in bursts: once seen writing, the note stays until the dialog closes.
   const [agentSeen, setAgentSeen] = useState(false);
-  useEffect(() => {
-    if (!confirming) setAgentSeen(false);
-    else if (agentWriting) setAgentSeen(true);
-  }, [confirming, agentWriting]);
+  if (!confirming && agentSeen) setAgentSeen(false);
+  else if (confirming && agentWriting && !agentSeen) setAgentSeen(true);
   // Enter confirms, as in the app's other confirmations; on a focused button it is that button's.
   useEffect(() => {
     if (!confirming || restoring) return undefined;

@@ -22,6 +22,8 @@ async function call(path, options = {}) {
     err.detail = detail;
     throw err;
   }
+  // A deletion answers 204 with no body.
+  if (res.status === 204) return null;
   return res.json();
 }
 
@@ -111,6 +113,21 @@ export const fetchDocVersion = (projectRef, artifactId, rev) =>
 /** Bring version `rev` back: `{ doc, replacedRev }`, and restoring `replacedRev` undoes it. */
 export const restoreDocVersion = (projectRef, artifactId, rev) =>
   call(`${docPath(projectRef, artifactId)}/history/${encodeURIComponent(rev)}/restore`, { method: 'POST', body: '{}' });
+
+// Saved doc themes: the signed-in person's own (cowork-server /api/v1/doc-themes).
+// Writes need the window proof, which the app's shell adds to this window's requests.
+
+/** The person's saved themes, oldest first. */
+export const fetchDocThemes = () => call('/doc-themes/');
+
+/** Save `theme` ({name, font, text, background, pageWidth, tabs}); resolves the saved theme with its id. */
+export const createDocTheme = (theme) => call('/doc-themes/', { method: 'POST', body: JSON.stringify(theme) });
+
+/** Overwrite saved theme `id` with `theme`, its name included; resolves the saved theme. */
+export const updateDocTheme = (id, theme) => call(`/doc-themes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(theme) });
+
+/** Delete saved theme `id`; docs using its values keep them. */
+export const deleteDocTheme = (id) => call(`/doc-themes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 // A stream that never opened stops after this many tries: a server without the
 // route, or no server at all, should not keep a retry loop running for as long

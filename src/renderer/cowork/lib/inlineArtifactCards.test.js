@@ -5,6 +5,7 @@ import {
   cardRevisionId,
   isSupersededInline,
   latestInlineArtifactByKey,
+  widgetSubmitNames,
 } from './inlineArtifactCards';
 
 const data = (over = {}) => ({ slug: 'chart', title: 'Chart', file_path: '/a/chart/index.html', display: 'inline', ...over });
@@ -63,5 +64,17 @@ describe('cardRevisionId', () => {
     expect(cardRevisionId({ revisionId: 'r2' })).toBe('r2');
     expect(cardRevisionId({})).toBe('');
     expect(cardRevisionId(null)).toBe('');
+  });
+});
+
+describe('widgetSubmitNames', () => {
+  it("names every widget card by the name its Submit gives it, and nothing else", () => {
+    const names = widgetSubmitNames([
+      { steps: [stepOf('artifact-style', { slug: 'style-options-1', display: 'widget' })] },
+      { artifact: data({ slug: '', title: 'Pick one', metadata: { display: 'widget' }, display: undefined }) },
+      { steps: [stepOf('artifact-chart'), { id: 'x', badge: 'Tool', data: data({ slug: 'tool', display: 'widget' }) }] },
+    ]);
+    expect([...names]).toEqual(['style-options-1', 'Pick one']);
+    expect(widgetSubmitNames(null).size).toBe(0);
   });
 });

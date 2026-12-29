@@ -28,6 +28,7 @@ const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
 vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 
 const analyticsMock = vi.hoisted(() => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
   trackBillingOpened: vi.fn(),
 }));

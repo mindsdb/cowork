@@ -8,7 +8,9 @@
 // as healthy.
 
 import { describe, expect, it } from 'vitest';
-import { isDatasourceRow, toDatasourceRows } from './datasourceConnectionRows';
+import {
+  datasourceAudienceChoice, isDatasourceRow, isSharedWithYouRow, toDatasourceRows, toSharedDatasourceRows,
+} from './datasourceConnectionRows';
 
 const VERIFIED = {
   id: 7, connector_id: 'postgres', method: 'host-port', name: 'Analytics',
@@ -73,5 +75,70 @@ describe('isDatasourceRow', () => {
   it('tells a datasource row from an OAuth connection', () => {
     expect(isDatasourceRow({ engine: 'gmail', name: 'work' })).toBe(false);
     expect(isDatasourceRow(null)).toBe(false);
+  });
+});
+
+const NOBODY = { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [] };
+
+describe('the fields sharing adds', () => {
+  it('leaves every field the card read before as it was', () => {
+    const withSharing = { ...VERIFIED, description: 'Orders', audience: NOBODY, editable: true, managed_by: 'person',
+      max_concurrent: 2, max_per_minute: 60 };
+    const [before] = toDatasourceRows([VERIFIED]);
+    const [after] = toDatasourceRows([withSharing]);
+
+    for (const [key, value] of Object.entries(before)) {
+      if (['description', 'audience', 'editable', 'managedBy', 'maxConcurrent', 'maxPerMinute'].includes(key)) continue;
+      expect(after[key]).toEqual(value);
+    }
+    expect(after).toMatchObject({ section: 'mine', description: 'Orders', editable: true, managedBy: 'person', maxConcurrent: 2, maxPerMinute: 60,
+      audience: { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] } });
+  });
+
+  it('reads no audience as sharing off: no pill', () => {
+    const [row] = toDatasourceRows([VERIFIED]);
+
+    expect(row.audience).toBeNull();
+    expect(row.editable).toBeNull();
+    expect(datasourceAudienceChoice(row)).toBeNull();
+  });
+
+  it('names your own connection\'s audience', () => {
+    const choice = (audience) => datasourceAudienceChoice(toDatasourceRows([{ ...VERIFIED, audience }])[0]);
+
+    expect(choice(NOBODY)).toBe('private');
+    expect(choice({ ...NOBODY, allowed_team_ids: ['t1'] })).toBe('specific');
+    expect(choice({ ...NOBODY, allowed_user_ids: ['u2'] })).toBe('specific');
+    expect(choice({ ...NOBODY, org_allowed: true })).toBe('org');
+  });
+});
+
+describe('toSharedDatasourceRows', () => {
+  const SHARED = { id: 69, connector_id: 'postgres', name: 'Sales', description: 'Orders', status: 'verified',
+    audience: NOBODY, editable: false };
+
+  it('is read-only, in its own section, and never "Only you"', () => {
+    const [row] = toSharedDatasourceRows([SHARED]);
+
+    expect(isDatasourceRow(row)).toBe(true);
+    expect(isSharedWithYouRow(row)).toBe(true);
+    expect(row).toMatchObject({ datasourceId: 69, engine: 'postgres', status: 'connected', section: 'shared_with_me',
+      managed: true, editable: false });
+    expect(datasourceAudienceChoice(row)).toBe('specific');
+    expect(datasourceAudienceChoice(toSharedDatasourceRows([{ ...SHARED, audience: { ...NOBODY, org_allowed: true } }])[0]))
+      .toBe('org');
+  });
+
+  it('carries no connection detail, even one a server sent', () => {
+    const [row] = toSharedDatasourceRows([{ ...SHARED, host_masked: 'db.***', port: 5432, database: 'sales',
+      username: 'reader', schema: 'public', tls_mode: 'system', max_concurrent: 2 }]);
+
+    for (const key of ['hostMasked', 'port', 'database', 'username', 'dbSchema', 'tlsMode', 'method', 'revision']) {
+      expect(row).not.toHaveProperty(key);
+    }
+  });
+
+  it('is not one of your own rows', () => {
+    expect(isSharedWithYouRow(toDatasourceRows([VERIFIED])[0])).toBe(false);
   });
 });

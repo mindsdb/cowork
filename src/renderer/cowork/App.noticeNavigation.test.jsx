@@ -55,7 +55,10 @@ vi.mock('./hooks/useNotices', () => ({
   useNotices: ({ onOpen }) => { spies.openNotice = onOpen; return { available: false }; },
 }));
 
+vi.mock('./lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), trackTaskOpened: vi.fn() }));
+
 import App from './App';
+import { trackTaskOpened } from './lib/analytics';
 import { fetchHealth, fetchProjects } from './api';
 
 fetchHealth.mockImplementation((...args) => spies.fetchHealth(...args));
@@ -85,6 +88,11 @@ describe('notice navigation', () => {
     await settle();
     act(() => spies.openNotice({ target: { scheduleId: 'schedule-1', runId: 'older-run', conversationId: 'older-conversation' } }));
     await waitFor(() => expect(window.location.pathname).toBe('/c/older-conversation'));
+    expect(trackTaskOpened).toHaveBeenCalledExactlyOnceWith('notification');
+
+    // A notice for the chat already on screen is not another opening.
+    act(() => spies.openNotice({ target: { conversationId: 'older-conversation' } }));
+    expect(trackTaskOpened).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to the schedule for a run that never created a conversation', async () => {

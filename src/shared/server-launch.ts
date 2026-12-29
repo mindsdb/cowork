@@ -8,6 +8,10 @@
  * cannot import TypeScript. server-launch.test.ts pins every value and the
  * script's copy.
  *
+ * It also holds the codes cowork-server prints when it will not open its
+ * local data store (DATA_STORE_REFUSALS), and the variable that asks one start
+ * to upgrade such a store (UPGRADE_UNSTAMPED_STORE_ENV).
+ *
  * Desktop main makes the three values fresh for every launch and keeps them in
  * memory only. The server reads them from one stdin line and holds them only
  * in memory too: the bearer token never sits in the server's .env and never
@@ -43,6 +47,57 @@ export const WINDOW_PROOF_HEADER = 'X-Cowork-Window-Proof';
    for example over a launch hand-off that is missing, late or malformed.
    cowork-server's cowork/app_secret.py mirrors it as SERVER_REFUSAL_PREFIX. */
 export const SERVER_REFUSAL_PREFIX = 'cowork-server: ';
+
+/* Why cowork-server would not open its local data store. On such a start it
+   prints one refusal line, `cowork-server: [<code>] <sentence>`, and exits.
+   cowork-server mirrors each code under the same name. A refusal line with no
+   bracketed code, or with a code this list lacks, is an ordinary refusal. */
+export const DATA_STORE_REFUSALS = {
+  /* The store has tables but no migration version, and its tables go past
+     the first schema, so the server cannot tell which updates it needs. The
+     server changed nothing and wrote no backup copy. */
+  UNSTAMPED: 'data_store_unstamped',
+  /* A newer version of the app wrote the store. */
+  NEWER: 'data_store_newer',
+  /* An update of the store's layout failed, and the server rolled it back. */
+  MIGRATION_FAILED: 'data_store_migration_failed',
+} as const;
+
+export type DataStoreRefusal = (typeof DATA_STORE_REFUSALS)[keyof typeof DATA_STORE_REFUSALS];
+
+/* Set to 'true' in the spawn environment of one start, this makes
+   cowork-server upgrade a DATA_STORE_REFUSALS.UNSTAMPED store in place and
+   not refuse it. cowork-server mirrors the name. Desktop main sets it for the
+   one start a person asks for, and removes an inherited one from every other
+   start (server-process.ts). */
+export const UPGRADE_UNSTAMPED_STORE_ENV = 'COWORK_UPGRADE_UNSTAMPED_STORE';
+
+const DATA_STORE_REFUSAL_CODES: ReadonlySet<string> = new Set(Object.values(DATA_STORE_REFUSALS));
+
+function isDataStoreRefusal(code: string): code is DataStoreRefusal {
+  return DATA_STORE_REFUSAL_CODES.has(code);
+}
+
+/**
+ * The data-store code of a failed start, or null when the start failed on
+ * something else. `startError` is the server's refusal line or any text that
+ * holds it, such as main's start error or one attempt's output.
+ *
+ * It reads the last line that holds SERVER_REFUSAL_PREFIX, as main's
+ * serverStartRefusal does, and takes the code only from the bracket right
+ * after the line's first prefix. A code anywhere else in the line is part of
+ * the sentence, and a bracketed code this build does not know is null.
+ */
+export function dataStoreRefusalOf(startError: string | null | undefined): DataStoreRefusal | null {
+  if (!startError) return null;
+  const refusal = startError.split(/\r?\n/).filter((line) => line.includes(SERVER_REFUSAL_PREFIX)).at(-1);
+  if (refusal === undefined) return null;
+  const afterPrefix = refusal.slice(refusal.indexOf(SERVER_REFUSAL_PREFIX) + SERVER_REFUSAL_PREFIX.length);
+  const close = afterPrefix.indexOf(']');
+  if (!afterPrefix.startsWith('[') || close === -1) return null;
+  const code = afterPrefix.slice(1, close);
+  return isDataStoreRefusal(code) ? code : null;
+}
 
 /* The origin and three fresh secrets that desktop main hands its server. */
 export interface LaunchHandoff {

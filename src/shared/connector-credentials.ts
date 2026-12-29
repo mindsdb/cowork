@@ -24,9 +24,11 @@ export const STATIC_CREDENTIAL_KEYS = [
   'SLACK_CLIENT_SECRET',
 ] as const;
 
-const secretNames = new Set<string>(STATIC_CREDENTIAL_KEYS.filter(
-  (name) => name.endsWith('_CLIENT_SECRET') || name === 'GOOGLE_PICKER_API_KEY',
-));
+/* Only OAuth client ids are public. Every other key counts as private, so a
+   key added above stays out of the environment unless it is a client id. */
+export const secretNames: ReadonlySet<string> = new Set(
+  STATIC_CREDENTIAL_KEYS.filter((name) => !name.endsWith('_CLIENT_ID')),
+);
 
 /** Take private connector settings out of the new child's environment before spawn. */
 export function takeConnectorSecrets(env: NodeJS.ProcessEnv): Record<string, string> {

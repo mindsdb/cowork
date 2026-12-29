@@ -315,6 +315,8 @@
     "closePicker": "Fechar o seletor de provedores"
   },
   "agent": {
+    "runningInstead": "Usando {model} no lugar até que este modelo esteja disponível.",
+    "orgAdminOnly": "Somente administradores da organização podem alterar isto.",
     "modelRouter": "Roteador de modelos",
     "roles": {
       "planning": "Modelo de planejamento",
@@ -528,6 +530,24 @@
       "subtitle": "Como o Anton deve usar sua marca em apresentações, documentos, apps e gráficos: o tom de voz, as palavras a usar ou evitar, onde fica o logo. O Anton também recebe suas cores, tipografia e logo das configurações acima.",
       "placeholder": "Markdown. Por exemplo:\n- Títulos só com a primeira letra maiúscula\n- Coloque o logo no canto superior esquerdo nos slides de título"
     },
+    "advanced": {
+      "title": "Avançado"
+    },
+    "houseStyle": {
+      "title": "Estilo da casa",
+      "subtitle": "O estilo que o Anton usa em apresentações, documentos e páginas quando ninguém pede um.",
+      "none": "Nenhum"
+    },
+    "allowedStyles": {
+      "title": "Estilos permitidos",
+      "subtitle": "Os estilos que o Anton pode usar na sua organização. Deixe vazio para permitir todos os estilos.",
+      "all": "Todos os estilos",
+      "add": "Adicionar um estilo",
+      "remove": "Remover {name}"
+    },
+    "styles": {
+      "search": "Buscar estilos"
+    },
     "footer": {
       "ariaLabel": "Alterações de marca não salvas",
       "saving": "Salvando…",
@@ -544,7 +564,9 @@
     "agentHelp": "Converse com {agent} pelo botão de chamada. Desativado oculta os botões de chamada e encerra a chamada em andamento.",
     "voiceTitle": "Voz",
     "voiceHelp": "Escolha uma para ouvi-la. {agent} diz uma frase curta em cada voz nova.",
-    "zdrSubtitle": "Desativado enquanto a retenção zero de dados estiver ativada."
+    "zdrSubtitle": "Desativado enquanto a retenção zero de dados estiver ativada.",
+    "floatingTitle": "Mostrar widgets como janelas flutuantes",
+    "floatingHelp": "Os widgets de uma chamada abrem em uma janela própria na área de trabalho. Desativado, eles aparecem só no app."
   },
   "zdrUnknownSubtitle": "Indisponível no momento. Tente novamente em instantes."
 }

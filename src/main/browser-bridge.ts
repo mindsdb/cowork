@@ -162,6 +162,14 @@ function maxText(params: URLSearchParams): number {
   return Math.min(value, MAX_MAX_TEXT);
 }
 
+/* A screenshot's `element`: the element a close-up shows, or undefined for the whole view. */
+function closeUpElement(raw: string | null): number | undefined {
+  if (raw === null) return undefined;
+  const value = Number(raw);
+  if (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(value)) throw new BridgeError('bad_request', 'element must be a positive integer');
+  return value;
+}
+
 const notFound = (method: string, path: string) => new BridgeError('not_found', `no route for ${method} ${path}`);
 
 async function route(deps: BridgeDeps, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -269,13 +277,15 @@ async function route(deps: BridgeDeps, req: http.IncomingMessage, res: http.Serv
     case 'GET screenshot': {
       const format = url.searchParams.get('format') ?? 'jpeg';
       if (format !== 'jpeg') throw new BridgeError('bad_request', 'format must be jpeg');
-      const shot = await sessions.screenshot(id, url.searchParams.get('annotate') === 'true', jpegQuality(url.searchParams.get('quality')));
+      const element = closeUpElement(url.searchParams.get('element'));
+      const shot = await sessions.screenshot(id, url.searchParams.get('annotate') === 'true', jpegQuality(url.searchParams.get('quality')), element);
       res.writeHead(200, {
         'content-type': 'image/jpeg',
         'content-length': shot.jpeg.length,
         'cache-control': 'no-store',
         'x-image-width': String(shot.width),
         'x-image-height': String(shot.height),
+        ...(shot.element === undefined ? {} : { 'x-image-element': String(shot.element) }),
       });
       res.end(shot.jpeg);
       return;

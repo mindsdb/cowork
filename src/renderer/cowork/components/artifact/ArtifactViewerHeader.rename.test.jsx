@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 vi.mock('../../../platform/host', () => ({
   host: { isWeb: true, isElectron: false, isMac: () => false, getApiOrigin: () => 'https://cowork.example' },
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => <button type="button">Share</button> }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => <button type="button">Share</button>, SharedArtifactButton: () => null }));
 
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 

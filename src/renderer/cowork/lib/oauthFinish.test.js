@@ -83,6 +83,15 @@ describe('OAuthFinishPage', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it('falls back to the generic refusal when the provider message is not text', async () => {
+    finishConnectorOAuth.mockRejectedValue({ code: 'failed', message: { detail: 'bad response' } });
+    captureOAuthCompletion(loc(`#${ID}`));
+
+    render(createElement(OAuthFinishPage));
+
+    expect(await screen.findByText("Couldn't finish the sign-in. Connect again from Cowork.")).toBeTruthy();
+  });
+
   it('says the link expired when no id was kept, and posts nothing', async () => {
     render(createElement(OAuthFinishPage));
 

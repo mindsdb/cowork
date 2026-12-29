@@ -62,11 +62,11 @@ const isTypingTarget = (el) => !!el && (el.isContentEditable
  * when nobody has started elsewhere: no click or key since the request, no
  * other field focused, and never on a touch or phone-width screen.
  */
-function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
+function useAutoFocus(inputRef, { focusRequest, focusUsed: focusUsedRef, blocked }) {
   useEffect(() => {
-    if (!focusRequest || !focusUsed || focusUsed.current === focusRequest) return undefined;
+    if (!focusRequest || !focusUsedRef || focusUsedRef.current === focusRequest) return undefined;
     if (blocked || isTouchViewport()) {
-      focusUsed.current = focusRequest;
+      focusUsedRef.current = focusRequest;
       return undefined;
     }
     let interacted = false;
@@ -76,7 +76,7 @@ function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
     // Used up when the timer fires, not when it is set: StrictMode runs this
     // effect twice, and the first run's timer is cleared before it fires.
     const timer = setTimeout(() => {
-      focusUsed.current = focusRequest;
+      focusUsedRef.current = focusRequest;
       const input = inputRef.current;
       const active = document.activeElement;
       if (interacted || !input || input.disabled) return;
@@ -88,7 +88,7 @@ function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
       document.removeEventListener('pointerdown', onInteract, true);
       document.removeEventListener('keydown', onInteract, true);
     };
-  }, [focusRequest, focusUsed, blocked, inputRef]);
+  }, [focusRequest, focusUsedRef, blocked, inputRef]);
 }
 
 function useThreadHeight(innerRef, active) {
@@ -492,14 +492,11 @@ export function QuickEditBar({
     lastStageRef.current = stage;
   }, [messages]);
   // Messages whose entrance has played: they never get .is-entering again.
-  const enteredRef = useRef(new Set());
-  const [, setEnteredCount] = useState(0);
+  const [enteredIds, setEnteredIds] = useState(() => new Set());
   const entered = useCallback((id) => {
-    if (enteredRef.current.has(id)) return;
-    enteredRef.current.add(id);
-    setEnteredCount(enteredRef.current.size);
+    setEnteredIds((ids) => (ids.has(id) ? ids : new Set(ids).add(id)));
   }, []);
-  const entryClass = (id) => (enteredRef.current.has(id) ? '' : ' is-entering');
+  const entryClass = (id) => (enteredIds.has(id) ? '' : ' is-entering');
 
   const grow = useCallback(() => {
     const ta = taRef.current;
@@ -724,7 +721,7 @@ export function QuickEditBar({
         <AttachmentStrip attachments={attachments.images} onRemove={removeImage} imageRefs={imageRefs} className="artifact-image-strip" />
         {/* One row on a wide screen; narrow, the text gets its own line and
             the model and Send go on the line under it (artifactWorkspace.css). */}
-        <div className="artifact-quick-edit-inputrow flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">
+        <div className="artifact-quick-edit-inputrow flex items-end gap-0.5 py-2 pl-2 pr-1">
           <textarea
             ref={taRef}
             rows={1}
@@ -733,8 +730,8 @@ export function QuickEditBar({
             placeholder={direct ? t('quickEdit.placeholder') : t('quickEdit.placeholderChat')}
             aria-label={t('quickEdit.inputLabel')}
             className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
-              text-[14px] max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-[4px]"
-            style={{ fontFamily: 'inherit', height: 24, overflowY: 'hidden' }}
+              text-base max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+            style={{ fontFamily: 'inherit', height: 24 }}
             onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
             onPaste={attachments.onPaste}
             onKeyDown={(e) => {
@@ -755,7 +752,7 @@ export function QuickEditBar({
                 'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
                 'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
                 canSend
-                  ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
+                  ? 'bg-[var(--accent-solid)] text-[var(--accent-solid-ink)] opacity-100 cursor-pointer'
                   : 'bg-transparent text-ink opacity-45 cursor-default',
               ].join(' ')}
             >

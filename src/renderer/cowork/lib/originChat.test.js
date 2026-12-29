@@ -27,8 +27,8 @@ describe('originChatGate', () => {
 
   it("is disabled for a colleague's artifact in org mode, without a check", () => {
     const colleague = { kind: 'unavailable', reason: 'colleague' };
-    expect(originChatGate({ artifact: artifact({ capabilities: { role: 'reviewer' } }), orgMode: true })).toEqual(colleague);
-    expect(originChatGate({ artifact: artifact({ capabilities: { role: 'reviewer', ownerUnknown: true } }), orgMode: true }))
+    expect(originChatGate({ artifact: artifact({ capabilities: { role: 'commenter' } }), orgMode: true })).toEqual(colleague);
+    expect(originChatGate({ artifact: artifact({ capabilities: { role: 'commenter', ownerUnknown: true } }), orgMode: true }))
       .toEqual(colleague);
   });
 
@@ -42,7 +42,7 @@ describe('originChatGate', () => {
       .toEqual({ kind: 'check', id: ORIGIN });
     // No capabilities is no evidence either way.
     expect(originChatGate({ artifact: artifact(), orgMode: true })).toEqual({ kind: 'check', id: ORIGIN });
-    expect(originChatGate({ artifact: artifact({ capabilities: { role: 'reviewer' } }), orgMode: false }))
+    expect(originChatGate({ artifact: artifact({ capabilities: { role: 'commenter' } }), orgMode: false }))
       .toEqual({ kind: 'check', id: ORIGIN });
   });
 });

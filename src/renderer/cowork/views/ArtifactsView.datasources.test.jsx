@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 // Share's own connection list lives in the viewer's Share menu
-// (PublishMenu.datasources.test.jsx); the row's Update stays here.
+// (components/share/ArtifactShareDialog.test.jsx); the row's Update stays here.
 describe('connection approval on the Artifacts page', () => {
   it('warns when a row Update published connections without credentials', async () => {
     api.updateArtifact.mockResolvedValue({ url: 'https://share/a1', unapprovedDatasources: [{ label: 'mysql/late' }] });

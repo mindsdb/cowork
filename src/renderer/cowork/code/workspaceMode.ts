@@ -53,6 +53,8 @@ export function projectWorkspaceModeOptions(): Array<{ value: string; label: str
 // The server's reasons for refusing a mode, by code: one message for the
 // reason alone and one naming the project folder it is about.
 const REASON_KEYS: Record<string, { plain?: string; inFolder?: string }> = {
+  git_unavailable: { plain: 'workspaceMode.reason.gitUnavailable', inFolder: 'workspaceMode.reason.gitUnavailable' },
+  windows_sandbox_setup: { plain: 'workspaceMode.reason.windowsSandboxSetup', inFolder: 'workspaceMode.reason.windowsSandboxSetup' },
   not_a_repository: { plain: 'workspaceMode.reason.notARepository', inFolder: 'workspaceMode.reason.notARepositoryInFolder' },
   no_commits: { plain: 'workspaceMode.reason.noCommits', inFolder: 'workspaceMode.reason.noCommitsInFolder' },
   no_local_checkout: { inFolder: 'workspaceMode.reason.noLocalCheckout' },

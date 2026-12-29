@@ -33,7 +33,7 @@ vi.mock('./update-journal', async (importActual) => ({
 type ServerCheck = { updateAvailable: boolean; latestVersion?: string; repair?: boolean };
 const serverUpdater = vi.hoisted(() => ({
   check: vi.fn(async (): Promise<ServerCheck> => ({ updateAvailable: true, latestVersion: '0.26.10.7.1' })),
-  apply: vi.fn(async () => ({ updated: true, previousVersion: '0.26.10.5.2', newVersion: '0.26.10.7.1' })),
+  apply: vi.fn<typeof import('./server-updater').maybeUpdateServer>(async () => ({ updated: true, previousVersion: '0.26.10.5.2', newVersion: '0.26.10.7.1' })),
 }));
 vi.mock('./server-updater', () => ({
   checkForServerUpdate: serverUpdater.check,
@@ -97,6 +97,20 @@ describe('UI_UPDATE_APPLY (ENG-3291)', () => {
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({
       channel: 'server', phase: 'applied', trigger: 'manual', from: '0.26.10.5.2', to: '0.26.10.7.1',
     }));
+  });
+
+  it.each([1, null])('asks again when the final task count changes to %s', async (runningTasks) => {
+    await checkForUpdates();
+    tasks.count.mockResolvedValueOnce(0).mockResolvedValueOnce(runningTasks);
+    serverUpdater.apply.mockImplementationOnce(async (beforeStop) => {
+      const confirmation = await beforeStop?.();
+      return { updated: false, confirmation: confirmation ?? undefined };
+    });
+
+    expect(await apply({})).toEqual({ confirm: true, runningTasks });
+    expect(tasks.count).toHaveBeenCalledTimes(2);
+    expect(journal.record).not.toHaveBeenCalled();
+    expect(updateCoordinator.getState().applying).toBeNull();
   });
 
   it('with no task running, re-checks the server once and applies', async () => {

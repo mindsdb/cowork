@@ -315,6 +315,8 @@
     "closePicker": "关闭服务商选择器"
   },
   "agent": {
+    "runningInstead": "在此模型可用之前，改用 {model}。",
+    "orgAdminOnly": "只有组织管理员才能更改此项。",
     "modelRouter": "模型路由",
     "roles": {
       "planning": "规划模型",
@@ -528,6 +530,24 @@
       "subtitle": "Anton 在演示文稿、文档、应用和图表中应如何使用你的品牌：语气、推荐或避免使用的措辞、徽标的位置。Anton 也会获取上方设置的颜色、字体和徽标。",
       "placeholder": "Markdown。例如：\n- 标题只大写首字母\n- 在标题页幻灯片上将徽标放在左上角"
     },
+    "advanced": {
+      "title": "高级"
+    },
+    "houseStyle": {
+      "title": "默认风格",
+      "subtitle": "没有人指定风格时，Anton 用于演示文稿、文档和页面的风格。",
+      "none": "无"
+    },
+    "allowedStyles": {
+      "title": "允许的风格",
+      "subtitle": "Anton 可为你的组织使用的风格。留空则允许所有风格。",
+      "all": "所有风格",
+      "add": "添加风格",
+      "remove": "移除 {name}"
+    },
+    "styles": {
+      "search": "搜索风格"
+    },
     "footer": {
       "ariaLabel": "未保存的品牌更改",
       "saving": "正在保存…",
@@ -544,7 +564,9 @@
     "agentHelp": "通过通话按钮与 {agent} 交谈。关闭后会隐藏通话按钮，并结束正在进行的通话。",
     "voiceTitle": "语音",
     "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。",
-    "zdrSubtitle": "零数据保留开启期间此项关闭。"
+    "zdrSubtitle": "零数据保留开启期间此项关闭。",
+    "floatingTitle": "以浮动窗口显示小组件",
+    "floatingHelp": "通话中的小组件会在桌面上的独立窗口中打开。关闭后只在应用内显示。"
   },
   "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"
 }

@@ -51,3 +51,10 @@ export interface MarkdownContentProps {
 
 export const MarkdownContent: ComponentType<MarkdownContentProps>;
 export const MarkdownPlainText: ComponentType<{ children?: ReactNode }>;
+
+/**
+ * Rewrites `\(…\)`, `\[…\]` and pandoc-guarded `$…$` math into the `$$…$$`
+ * form the renderer parses. Anything that is not a non-empty string comes
+ * back unchanged.
+ */
+export function _normalizeMathDelimiters<T>(text: T): T;

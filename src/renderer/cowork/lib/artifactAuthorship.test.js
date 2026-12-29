@@ -14,7 +14,7 @@ describe('artifactAuthorship', () => {
   });
 
   it('marks a reviewer as another member', () => {
-    expect(artifactAuthorship({ role: 'reviewer', canEdit: false })).toEqual({
+    expect(artifactAuthorship({ role: 'commenter', canEdit: false })).toEqual({
       kind: 'other',
       label: OTHER_ACTOR_LABEL,
       description: 'Created by another member of this project. You can review it but not change it.',
@@ -22,7 +22,7 @@ describe('artifactAuthorship', () => {
   });
 
   it('prefers ownerUnknown over the reviewer role it arrives with', () => {
-    expect(artifactAuthorship({ role: 'reviewer', canEdit: false, ownerUnknown: true })).toEqual({
+    expect(artifactAuthorship({ role: 'commenter', canEdit: false, ownerUnknown: true })).toEqual({
       kind: 'unknown',
       label: UNKNOWN_OWNER_LABEL,
       description: "Nobody is recorded as this artifact's owner.",
@@ -48,7 +48,7 @@ describe('artifactAuthorship', () => {
   // ENG-4455: in MindsHub mode a reviewer's capabilities carry the owner's id,
   // and the caller passes the name MindsHub gave it.
   it('names the owner once the caller has their name', () => {
-    expect(artifactAuthorship({ role: 'reviewer', ownerUserId: 'u-ana' }, { ownerName: 'Ana Ruiz' })).toEqual({
+    expect(artifactAuthorship({ role: 'commenter', ownerUserId: 'u-ana' }, { ownerName: 'Ana Ruiz' })).toEqual({
       kind: 'other',
       label: 'Ana Ruiz',
       description: 'Created by Ana Ruiz, another member of this project. You can review it but not change it.',
@@ -56,15 +56,15 @@ describe('artifactAuthorship', () => {
   });
 
   it.each([
-    ['no name yet', { role: 'reviewer', ownerUserId: 'u-ana' }, null],
-    ['a blank name', { role: 'reviewer', ownerUserId: 'u-ana' }, '  '],
-    ['a name but no owner id', { role: 'reviewer' }, 'Ana Ruiz'],
+    ['no name yet', { role: 'commenter', ownerUserId: 'u-ana' }, null],
+    ['a blank name', { role: 'commenter', ownerUserId: 'u-ana' }, '  '],
+    ['a name but no owner id', { role: 'commenter' }, 'Ana Ruiz'],
   ])('keeps "Another member" with %s', (_label, caps, ownerName) => {
     expect(artifactAuthorship(caps, { ownerName }).label).toBe(OTHER_ACTOR_LABEL);
   });
 
   it('never names an unknown owner', () => {
-    expect(artifactAuthorship({ role: 'reviewer', ownerUnknown: true, ownerUserId: 'u-ana' }, { ownerName: 'Ana Ruiz' }).kind).toBe('unknown');
+    expect(artifactAuthorship({ role: 'commenter', ownerUnknown: true, ownerUserId: 'u-ana' }, { ownerName: 'Ana Ruiz' }).kind).toBe('unknown');
   });
 
   it('never names anyone on the viewer\'s own artifact', () => {
@@ -74,16 +74,16 @@ describe('artifactAuthorship', () => {
 
 describe('artifactOwnerUserId', () => {
   it('is the owner id of a reviewer\'s artifact', () => {
-    expect(artifactOwnerUserId({ role: 'reviewer', ownerUserId: 'u-ana' })).toBe('u-ana');
+    expect(artifactOwnerUserId({ role: 'commenter', ownerUserId: 'u-ana' })).toBe('u-ana');
   });
 
   it.each([
     [null],
     [{ role: 'owner', ownerUserId: 'u-me' }],
-    [{ role: 'reviewer', ownerUnknown: true, ownerUserId: 'u-ana' }],
-    [{ role: 'reviewer' }],
-    [{ role: 'reviewer', ownerUserId: '' }],
-    [{ role: 'reviewer', ownerUserId: 42 }],
+    [{ role: 'commenter', ownerUnknown: true, ownerUserId: 'u-ana' }],
+    [{ role: 'commenter' }],
+    [{ role: 'commenter', ownerUserId: '' }],
+    [{ role: 'commenter', ownerUserId: 42 }],
   ])('is null for %j', (caps) => {
     expect(artifactOwnerUserId(caps)).toBeNull();
   });

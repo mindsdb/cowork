@@ -6,6 +6,14 @@ import ConnectionCard, { ConnectionRow } from './ConnectionCard';
 const connection = { engine: 'github', label: 'GitHub', name: 'ianu82', display_name: 'ianu82' };
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+const MENU = 'More for GitHub: ianu82';
+
+// Opens the item's ⋮ menu and picks an entry.
+async function pickFromMenu(item, menu = MENU) {
+  await userEvent.click(screen.getByRole('button', { name: menu }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 // Clicks a button in the in-app confirm dialog.
 async function answerConfirm(button) {
   const dialog = await screen.findByRole('dialog');
@@ -13,21 +21,26 @@ async function answerConfirm(button) {
 }
 
 describe('ConnectionCard', () => {
-  it('uses a bundled app logo and a text-labelled healthy state', () => {
+  it('uses a bundled app logo and says nothing about a healthy connection', () => {
     const { container } = render(<ConnectionCard connection={connection} />);
     expect(container.querySelector('img')).toHaveAttribute('src', '/logos/github.svg');
     expect(container.querySelector('img')).toHaveAttribute('alt', '');
     expect(screen.getByText('GitHub')).toBeInTheDocument();
     expect(screen.getByText('ianu82')).toBeInTheDocument();
-    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('keeps the app logo when reconnection is needed; never labels it connected', () => {
-    const { container } = render(<ConnectionCard connection={{ ...connection, status: 'needs_reconnect' }} onModify={vi.fn()} />);
-    expect(container.querySelector('img')).toBeInTheDocument();
-    expect(screen.getByText('Reconnect needed')).toBeInTheDocument();
+  it('shows a reconnect state in place of the logo, and a Reconnect button that opens the details', async () => {
+    const onModify = vi.fn();
+    const needs = { ...connection, status: 'needs_reconnect' };
+    const { container } = render(<ConnectionCard connection={needs} onModify={onModify} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Reconnect needed' })).toBeInTheDocument();
     expect(screen.queryByText('Connected')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reconnect GitHub: ianu82' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    expect(onModify).toHaveBeenCalledExactlyOnceWith(needs);
   });
 
   it.each([
@@ -38,7 +51,7 @@ describe('ConnectionCard', () => {
     const managed = { ...connection, managed: true, shared: true, status: 'needs_reconnect' };
     const onModify = vi.fn();
     render(<Item connection={managed} onModify={onModify} />);
-    expect(screen.getByText('Reconnect needed')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Reconnect needed' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Reconnect/ })).not.toBeInTheDocument();
     // Its details open read-only, with no Reconnect of their own.
     await userEvent.click(screen.getByRole('button', { name: 'View GitHub: ianu82' }));
@@ -48,11 +61,12 @@ describe('ConnectionCard', () => {
   it("names the creator's own shared connection that needs reconnecting Reconnect", () => {
     render(<ConnectionCard connection={{ ...connection, shared: true, status: 'needs_reconnect' }} onModify={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Reconnect GitHub: ianu82' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
   });
 
   it('does not present unfamiliar explicit statuses as healthy', () => {
     const { container } = render(<ConnectionCard connection={{ ...connection, status: 'unavailable' }} />);
-    expect(screen.getByText('Unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Unavailable' })).toBeInTheDocument();
     expect(container.querySelector('[class*="bg-[var(--success)]"]')).toBeNull();
   });
 
@@ -97,16 +111,17 @@ describe('ConnectionCard', () => {
   it.each([
     ['card', ConnectionCard],
     ['row', ConnectionRow],
-  ])('opens details once from the %s settings button', async (_, Item) => {
+  ])('opens details once from the %s itself, with no separate settings button', async (_, Item) => {
     const onModify = vi.fn();
     render(<Item connection={connection} onModify={onModify} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Settings for GitHub: ianu82' }));
+    expect(screen.queryByRole('button', { name: /^Settings for/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Manage GitHub: ianu82' }));
     expect(onModify).toHaveBeenCalledExactlyOnceWith(connection);
   });
 
-  it('has no settings button when the connection has no details to open', () => {
-    render(<ConnectionCard connection={connection} />);
-    expect(screen.queryByRole('button', { name: /^Settings for/ })).not.toBeInTheDocument();
+  it('offers no Reconnect button for a healthy connection', () => {
+    render(<ConnectionCard connection={connection} onModify={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -144,23 +159,23 @@ describe('ConnectionCard', () => {
     const onDelete = vi.fn(() => new Promise(r => { resolve = r; }));
     const onModify = vi.fn();
     render(<ConnectionCard connection={connection} onModify={onModify} onDelete={onDelete} />);
-    await userEvent.click(screen.getByRole('button', {name:'Disconnect'}));
+    await pickFromMenu('Disconnect');
     expect(onDelete).not.toHaveBeenCalled();
-    expect(await screen.findByRole('dialog')).toHaveAccessibleName('Disconnect github/ianu82?');
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('Disconnect GitHub?');
     await answerConfirm('Disconnect');
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(connection);
     expect(onModify).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', {name:'Removing…'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: MENU})).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', {name:'Manage GitHub: ianu82'})).toBeDisabled();
     resolve();
-    await waitFor(() => expect(screen.getByRole('button', {name:'Disconnect'})).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', {name: MENU})).not.toHaveAttribute('aria-disabled', 'true'));
   });
 
   it('asks in an in-app dialog, never the native window.confirm', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true));
     const onDelete = vi.fn();
     render(<ConnectionCard connection={connection} onDelete={onDelete} />);
-    await userEvent.click(screen.getByRole('button', {name:'Disconnect'}));
+    await pickFromMenu('Disconnect');
     await answerConfirm('Disconnect');
     expect(window.confirm).not.toHaveBeenCalled();
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(connection);
@@ -169,11 +184,11 @@ describe('ConnectionCard', () => {
   it('leaves the connection untouched when the user cancels', async () => {
     const onDelete = vi.fn();
     render(<ConnectionCard connection={connection} onDelete={onDelete} />);
-    await userEvent.click(screen.getByRole('button', {name:'Disconnect'}));
+    await pickFromMenu('Disconnect');
     await answerConfirm('Cancel');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onDelete).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', {name:'Disconnect'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: MENU})).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it.each([
@@ -183,13 +198,13 @@ describe('ConnectionCard', () => {
     // How a connection someone else shares reaches the caller.
     ['card shared with the caller', ConnectionCard, { ...connection, managed: true, shared: true }, 'Shared', 'Managed'],
     ['row shared with the caller', ConnectionRow, { ...connection, managed: true, shared: true }, 'Shared', 'Managed'],
-  ])('shows a managed connection as a read-only %s with its badge and no Disconnect', async (_, Item, managed, badge, otherBadge) => {
+  ])('shows a managed connection as a read-only %s with its badge and no menu', async (_, Item, managed, badge, otherBadge) => {
     const onModify = vi.fn();
     render(<Item connection={managed} onModify={onModify} onDelete={vi.fn()} />);
     expect(screen.getByText(badge)).toBeInTheDocument();
     expect(screen.queryByText(otherBadge)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: MENU })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
-    expect(screen.getByText('Connected')).toBeInTheDocument();
     // The details still open, read-only, from the item itself, named View.
     expect(screen.queryByRole('button', { name: /^Manage/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'View GitHub: ianu82' }));
@@ -206,7 +221,7 @@ describe('ConnectionCard', () => {
     expect(screen.getByText('Shared')).toBeInTheDocument();
     expect(screen.queryByText('Managed')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Manage GitHub: ianu82' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu('Disconnect');
     await answerConfirm('Disconnect');
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(shared);
   });
@@ -217,9 +232,9 @@ describe('ConnectionCard', () => {
   ])("says before a %s disconnects the creator's own shared connection that everyone loses it and its name stays taken", async (_, Item) => {
     const onDelete = vi.fn();
     render(<Item connection={{ ...connection, shared: true }} onDelete={onDelete} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu('Disconnect');
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveAccessibleName('Disconnect github/ianu82?');
+    expect(dialog).toHaveAccessibleName('Disconnect GitHub?');
     expect(dialog).toHaveTextContent(
       "It's shared, so everyone it's shared with loses it too. A new connection can't use its name until your operator stops sharing it.",
     );
@@ -229,11 +244,15 @@ describe('ConnectionCard', () => {
   it.each([
     ['with shared false', { ...connection, shared: false }],
     ['with a non-boolean shared value', { ...connection, shared: 'true' }],
-  ])('asks only the plain question before disconnecting a connection %s', async (_, conn) => {
+  ])('says what is lost before disconnecting a connection %s', async (_, conn) => {
     render(<ConnectionCard connection={conn} onDelete={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu('Disconnect');
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveAccessibleName('Disconnect github/ianu82?');
+    expect(dialog).toHaveAccessibleName('Disconnect GitHub?');
+    expect(dialog).toHaveTextContent(
+      'The stored credentials are deleted and conversations that use this connection lose access. You can add it again later.',
+    );
+    expect(dialog).toHaveTextContent('ianu82');
     expect(dialog).not.toHaveTextContent("It's shared");
   });
 
@@ -243,9 +262,10 @@ describe('ConnectionCard', () => {
     ['with a non-boolean managed value', { ...connection, managed: 'true' }],
     ['with shared false', { ...connection, shared: false }],
     ['with a non-boolean shared value', { ...connection, shared: 'true' }],
-  ])('keeps Disconnect and no badge for a connection %s', (_, conn) => {
+  ])('keeps Disconnect and no badge for a connection %s', async (_, conn) => {
     render(<ConnectionCard connection={conn} onDelete={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: MENU }));
+    expect(await screen.findByRole('menuitem', { name: 'Disconnect' })).toBeInTheDocument();
     expect(screen.queryByText('Managed')).not.toBeInTheDocument();
     expect(screen.queryByText('Shared')).not.toBeInTheDocument();
   });
@@ -254,8 +274,7 @@ describe('ConnectionCard', () => {
     const onModify = vi.fn();
     render(<ConnectionRow connection={connection} onModify={onModify} />);
     expect(screen.getByText('ianu82')).toBeInTheDocument();
-    expect(screen.getByText('Connected')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: MENU })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Manage GitHub: ianu82' }));
     expect(onModify).toHaveBeenCalledExactlyOnceWith(connection);
   });
@@ -263,7 +282,7 @@ describe('ConnectionCard', () => {
   it('names a database connection by what removing it costs', async () => {
     const datasource = { ...connection, __datasource__: true, engine: 'postgres', name: 'Analytics' };
     render(<ConnectionCard connection={datasource} onDelete={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu('Disconnect');
 
     const confirm = await screen.findByRole('dialog');
     expect(within(confirm).getByText(/stored credentials deleted/i)).toBeInTheDocument();

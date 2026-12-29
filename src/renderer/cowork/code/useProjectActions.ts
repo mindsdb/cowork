@@ -26,16 +26,20 @@ export function useProjectActions(sessionId: string | null | undefined, active =
     activeSession.current = sessionId;
   });
 
-  useEffect(() => {
-    actionRequest.current += 1;
+  const [shownSessionId, setShownSessionId] = useState(sessionId);
+  if (shownSessionId !== sessionId) {
+    setShownSessionId(sessionId);
     setBusy(false);
-    let active = true;
     if (!sessionId) {
       setActions([]);
       setPreviewUrl(null);
       setPreviewPending(false);
-      return undefined;
     }
+  }
+  useEffect(() => {
+    actionRequest.current += 1;
+    let active = true;
+    if (!sessionId) return undefined;
     codingApi.projectActions(sessionId).then((page) => {
       if (!active) return;
       setActions(page.items);

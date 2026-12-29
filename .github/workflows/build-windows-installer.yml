@@ -241,6 +241,13 @@ jobs:
           # environments (e.g. preview baked against the prod API).
           COWORK_BUILD_KIND: ${{ inputs.build_kind }}
 
+      # The "Talk to your PC" helper (ENG-5822) is a .NET 8 build the
+      # beforePack hook makes; the signing job signs it with the other .exe files.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
       - name: Prepare the unpacked Windows app
         run: node scripts/dist-win.mjs --dir
         env:

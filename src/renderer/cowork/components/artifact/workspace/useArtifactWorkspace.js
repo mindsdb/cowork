@@ -32,8 +32,8 @@ const OWNER_CAPABILITIES = {
   canResolveComments: true,
 };
 
-const REVIEWER_FALLBACK_CAPABILITIES = {
-  role: 'reviewer',
+const COMMENTER_FALLBACK_CAPABILITIES = {
+  role: 'commenter',
   canPreview: true,
   canComment: true,
 };
@@ -128,7 +128,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
   // the ENG-2979 authorship tag — read this instead of `capabilities` alone.
   const capabilitiesFromServer = capabilities != null
     && capabilities !== OWNER_CAPABILITIES
-    && capabilities !== REVIEWER_FALLBACK_CAPABILITIES;
+    && capabilities !== COMMENTER_FALLBACK_CAPABILITIES;
 
   const refreshHistory = useCallback(async (
     path = source?.path,
@@ -290,7 +290,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
     } catch (loadError) {
       if (!isCurrent()) return;
       if (loadError?.status === 403) {
-        setCapabilities(nextCapabilities || REVIEWER_FALLBACK_CAPABILITIES);
+        setCapabilities(nextCapabilities || COMMENTER_FALLBACK_CAPABILITIES);
         setStatus('ready');
       } else if (loadError?.status === 404 || loadError?.status === 422) {
         // Unsupported artifacts can still preview, publish and review. A
@@ -497,7 +497,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
   const refreshRepair = useCallback(async () => {
     if (!repair?.id) return null;
     const generation = workspaceGeneration.current;
-    const detail = await loadAgentRepair(artifact, repair.id);
+    const detail = await loadAgentRepair(artifact, repair?.id);
     if (workspaceGeneration.current !== generation) return null;
     setRepair(detail.repair);
     if (detail.compare) {
@@ -562,7 +562,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
       return { decided: false, reason: 'missing-repair' };
     }
     const generation = workspaceGeneration.current;
-    const decided = await decideAgentRepair(artifact, repair.id, decision, {
+    const decided = await decideAgentRepair(artifact, repair?.id, decision, {
       // Accept writes no content, so the head the user was shown is enough.
       // Reject restores over head and would discard anything written since, so
       // it travels only with a head the user was actually warned about.

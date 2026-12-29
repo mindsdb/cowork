@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from '../components/Icons';
-import { Badge, Button, Tooltip } from '../components/ui';
+import { Badge, Button, Input, Select, Textarea, Tooltip } from '../components/ui';
 import {
   fetchChannelBindings,
   createChannelBinding,
@@ -16,7 +16,6 @@ import {
   deleteChannelBinding,
   fetchProjects,
 } from '../api';
-import { Select } from '../components/ui';
 import { useTranslation } from '../../lib/i18n';
 
 const TRIGGERS = ['always', 'mention_only', 'regex'];
@@ -115,9 +114,9 @@ export default function ChannelBindings({ plugins = [], channelType = null, refr
             ]}
           />
         )}
-        <input className="channels-input" placeholder={t('channelBindings.chatIdPlaceholder')}
+        <Input style={{ flex: '1 1 140px', minWidth: 120 }} placeholder={t('channelBindings.chatIdPlaceholder')}
           value={draft.external_group_id}
-          onChange={(e) => setDraft({ ...draft, external_group_id: e.target.value })} />
+          onChange={(v) => setDraft({ ...draft, external_group_id: v })} />
         <Select
           style={{ flex: '1 1 140px', minWidth: 120 }}
           value={draft.trigger_rule}
@@ -153,31 +152,38 @@ export default function ChannelBindings({ plugins = [], channelType = null, refr
             {rows.map((b) => {
               const dirty = !!edits[b.id] && Object.keys(edits[b.id]).length > 0;
               const rule = rowValue(b, 'trigger_rule');
+              // Only the route's creator or an org admin may change it; a server
+              // that predates the field leaves every row editable.
+              const locked = b.can_edit === false;
               return (
                 <tr key={b.id}>
                   {channelType ? null : <td><Badge variant="muted" size="xs">{b.channel_type}</Badge></td>}
                   <td className="channels-type">{b.external_group_id}{b.external_thread_id ? `/${b.external_thread_id}` : ''}</td>
                   <td>
-                    <input className="channels-input channels-input-sm" value={rowValue(b, 'display_name')}
-                      placeholder="—" onChange={(e) => editField(b.id, 'display_name', e.target.value)} />
+                    <Input size="sm" value={rowValue(b, 'display_name')}
+                      disabled={locked} aria-label={t('channelBindings.columns.label')}
+                      placeholder="—" onChange={(v) => editField(b.id, 'display_name', v)} />
                   </td>
                   <td>
                     <Select
                       size="sm"
+                      disabled={locked}
                       value={rule}
                       onValueChange={(v) => editField(b.id, 'trigger_rule', v)}
                       ariaLabel={t('channelBindings.triggerAriaLabel')}
                       options={TRIGGERS.map((rule) => ({ value: rule, label: t(`channelBindings.trigger.${rule}`) }))}
                     />
                     {rule === 'regex' ? (
-                      <input className="channels-input channels-input-sm" placeholder={t('channelBindings.patternPlaceholder')}
+                      <Input size="sm" placeholder={t('channelBindings.patternPlaceholder')}
+                        disabled={locked}
                         value={rowValue(b, 'trigger_pattern')}
-                        onChange={(e) => editField(b.id, 'trigger_pattern', e.target.value)} />
+                        onChange={(v) => editField(b.id, 'trigger_pattern', v)} />
                     ) : null}
                   </td>
                   <td>
                     <Select
                       size="sm"
+                      disabled={locked}
                       value={rowValue(b, 'anton_project_id') || ''}
                       onValueChange={(v) => editField(b.id, 'anton_project_id', v || null)}
                       ariaLabel={t('channelBindings.projectAriaLabel')}
@@ -188,20 +194,33 @@ export default function ChannelBindings({ plugins = [], channelType = null, refr
                     />
                   </td>
                   <td>
-                    <textarea className="channels-input channels-input-sm" rows={1}
+                    {/* One-row table cell: drop the textarea's tall default. */}
+                    <Textarea className="min-h-0 px-2 py-1 text-sm" rows={1}
+                      disabled={locked}
                       placeholder={t('channelBindings.instructionsPlaceholder')}
                       value={rowValue(b, 'instructions')}
-                      onChange={(e) => editField(b.id, 'instructions', e.target.value)} />
+                      onChange={(v) => editField(b.id, 'instructions', v)} />
                   </td>
                   <td className="channels-route-actions">
                     {dirty ? (
                       <Button variant="primary" size="sm" onClick={() => saveRow(b)}>{t('channelBindings.save')}</Button>
                     ) : null}
-                    <Tooltip content={t('channelBindings.removeRoute')}>
-                      <Button variant="danger" size="sm" icon onClick={() => removeRow(b)} aria-label={t('channelBindings.removeRoute')}>
-                        {Ico.power(14)}
-                      </Button>
-                    </Tooltip>
+                    {locked ? (
+                      // A disabled button gets no hover, so the wrapper carries the tooltip.
+                      <Tooltip content={t('channelBindings.lockedRoute')}>
+                        <span>
+                          <Button variant="danger" size="sm" icon disabled focusableWhenDisabled aria-label={t('channelBindings.removeRoute')} aria-description={t('channelBindings.lockedRoute')}>
+                            {Ico.power(14)}
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    ) : (
+                      <Tooltip content={t('channelBindings.removeRoute')}>
+                        <Button variant="danger" size="sm" icon onClick={() => removeRow(b)} aria-label={t('channelBindings.removeRoute')}>
+                          {Ico.power(14)}
+                        </Button>
+                      </Tooltip>
+                    )}
                   </td>
                 </tr>
               );

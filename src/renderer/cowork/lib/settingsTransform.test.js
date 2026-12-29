@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  decisionModelsOf,
   resolveRoleModel,
   resolveModelPickerValue,
   buildModelOptions,
@@ -1596,5 +1597,48 @@ describe('routerPlanningModel', () => {
     const models = [{ id: 'kimi', name: 'Kimi' }];
     expect(modelRouterDetail(models, meta(settings))).toBe('Kimi · High');
     expect(modelRouterDetail(models, meta({ ...settings, planningModel: 'kimi' }))).toBe('Kimi · Low');
+  });
+});
+
+describe('router models in Settings (MindsHub auto)', () => {
+  it('buildModelOptions lists auto first with the MindsHub mark and a description', () => {
+    const options = buildModelOptions(
+      'sonnet', ['sonnet', 'auto'], false, false, {}, { auto: 'Auto' },
+      { modelProviders: { auto: 'mindshub', sonnet: 'anthropic' }, routerModels: ['auto'] },
+    );
+    expect(options.map((o) => o.value)).toEqual(['auto', 'sonnet']);
+    expect(options[0]).toMatchObject({
+      label: 'Auto', maker: 'mindshub', description: 'Picks the best model for each task',
+    });
+    expect(options[1]).not.toHaveProperty('description');
+  });
+
+  it('mergeRecommendedModels takes routerModels with the MindsHub list, and keeps it otherwise', () => {
+    const live = mergeRecommendedModels({}, {
+      recommendedModels: { 'minds-cloud': ['auto', 'sonnet'] },
+      routerModels: ['auto', 7, ''],
+    });
+    expect(live.routerModels).toEqual(['auto']);
+    // A failed MindsHub read keeps what we hold.
+    expect(mergeRecommendedModels({ routerModels: ['auto'] }, { recommendedModels: {} }).routerModels).toEqual(['auto']);
+    // An older server sends none.
+    expect(mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['sonnet'] } }).routerModels).toEqual([]);
+  });
+});
+
+describe('decision models (ENG-5770)', () => {
+  it('reads model ids, once each, and nothing else', () => {
+    expect(decisionModelsOf(['jev-1.13.0', 'jev', 'jev', '', 4, null, { id: 'x' }])).toEqual(['jev-1.13.0', 'jev']);
+    expect(decisionModelsOf(undefined)).toEqual([]);
+    expect(decisionModelsOf({ jev: 1 })).toEqual([]);
+  });
+
+  it("takes the answer's list and default, empty without a MindsHub key, and keeps ours from an older server", () => {
+    const held = { decisionModels: ['jev'], decisionModelDefault: 'jev' };
+    expect(mergeRecommendedModels(held, { decisionModels: ['jev-1.13.0', 'jev'], decisionModelDefault: 'jev' }))
+      .toMatchObject({ decisionModels: ['jev-1.13.0', 'jev'], decisionModelDefault: 'jev' });
+    // No MindsHub key: an empty list, and no default.
+    expect(mergeRecommendedModels(held, { decisionModels: [] })).toMatchObject({ decisionModels: [], decisionModelDefault: '' });
+    expect(mergeRecommendedModels(held, { recommendedModels: {} })).toMatchObject(held);
   });
 });

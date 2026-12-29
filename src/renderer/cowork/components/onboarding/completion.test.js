@@ -87,6 +87,16 @@ describe('classifyStart', () => {
     expect(classifyStart(sent)).toEqual({ start_kind: 'example', example_id: sampleId(sample.label), added_chars: edit.length });
   });
 
+  it("takes Email's ask-before-sending line off too, so an edited example is still named", () => {
+    const email = TASK_MODES.find((m) => m.id === 'email');
+    const sample = email.samples[0];
+    const edit = ' Only in Texas.';
+    const sent = composeModeMessage(email, `${sample.prompt}${edit}`);
+    expect(sent.endsWith(email.rule)).toBe(true);
+    expect(classifyStart(sent)).toEqual({ start_kind: 'example', example_id: sampleId(sample.label), added_chars: edit.length });
+    expect(classifyStart(composeModeMessage(email, 'Write to my landlord', email.samples[1]))).toEqual({ start_kind: 'free_text' });
+  });
+
   it('knows the other onboarding steps and the habit tracker', () => {
     expect(classifyStart("I want to connect my Google Drive so you can work with my real files. Walk me through linking it, then once it's connected, help me pick a file with \"Add files from Google Drive\", do something useful with it, and show me what you found."))
       .toEqual({ start_kind: 'onboarding_step', example_id: 'connect-app' });

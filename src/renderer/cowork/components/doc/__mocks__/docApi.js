@@ -14,11 +14,17 @@ export const fetchDocHistory = vi.fn();
 export const fetchDocVersion = vi.fn();
 export const restoreDocVersion = vi.fn();
 export const uploadDocImage = vi.fn();
+export const fetchDocThemes = vi.fn();
+export const createDocTheme = vi.fn();
+export const updateDocTheme = vi.fn();
+export const deleteDocTheme = vi.fn();
 
-/** Forget every call and answer; the stream goes back to recording its handlers. */
+/** Forget every call and answer; the stream goes back to recording its handlers, and no theme is saved. */
 export function resetDocApi() {
   for (const fn of [fetchDoc, postDocOps, followDoc, downloadDocExport, fetchDocMarkdown, fetchDocClipboard,
-    fetchDocHistory, fetchDocVersion, restoreDocVersion, uploadDocImage]) fn.mockReset();
+    fetchDocHistory, fetchDocVersion, restoreDocVersion, uploadDocImage, fetchDocThemes, createDocTheme,
+    updateDocTheme, deleteDocTheme]) fn.mockReset();
   stream.handlers = null;
   followDoc.mockImplementation((_p, _a, handlers) => { stream.handlers = handlers; return () => {}; });
+  fetchDocThemes.mockResolvedValue([]);
 }

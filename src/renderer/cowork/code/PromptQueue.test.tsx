@@ -35,6 +35,15 @@ describe('PromptQueue', () => {
     expect(screen.getByRole('button', { name: 'Remove queued instruction 1' })).toBeEnabled();
   });
 
+  it('offers to send the first queued instruction while the task is idle', () => {
+    const onSend = vi.fn(async () => {});
+    renderQueue({ active: false, onSend });
+
+    expect(screen.getAllByRole('button', { name: 'Send the first queued instruction' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Send the first queued instruction' }));
+    expect(onSend).toHaveBeenCalledWith('queued-1');
+  });
+
   it('offers the notices waiting behind it once, on the first row', () => {
     const onShowMore = vi.fn();
     renderQueue({ more: 2, onShowMore });

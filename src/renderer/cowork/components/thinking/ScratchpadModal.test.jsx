@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { copyText } from '../../lib/clipboard';
 import { ScratchpadModal } from './ScratchpadModal';
+
+vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }));
 
 function toolCallStep(overrides = {}) {
   return {
@@ -87,10 +90,10 @@ describe('ScratchpadModal — ENG-763 stage 2 fixes for generic tool-call steps'
     expect(screen.getByText('Scratchpad')).toBeTruthy();
   });
 
-  it('does not show an Args toggle for a tool call with no real arguments', () => {
+  it('does not show an Arguments section for a tool call with no real arguments', () => {
     // data only carries our own live-progress bookkeeping field
     // (one_line_description) — not a real argument. Before the fix,
-    // this rendered a non-empty "Args" toggle whose JSON was just that
+    // this rendered a non-empty "Arguments" section whose JSON was just that
     // internal field.
     render(
       <ScratchpadModal
@@ -100,10 +103,10 @@ describe('ScratchpadModal — ENG-763 stage 2 fixes for generic tool-call steps'
         focusStepId="step-1"
       />,
     );
-    expect(screen.queryByRole('switch', { name: /args/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Arguments' })).toBeNull();
   });
 
-  it('still shows an Args toggle for a tool call that does have real arguments', () => {
+  it('still shows an Arguments section for a tool call that does have real arguments', () => {
     render(
       <ScratchpadModal
         open
@@ -112,7 +115,7 @@ describe('ScratchpadModal — ENG-763 stage 2 fixes for generic tool-call steps'
         focusStepId="step-1"
       />,
     );
-    expect(screen.getByRole('switch', { name: /args/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Arguments' })).toBeTruthy();
   });
 
   it('opens the parent tool pad when a ToolProgress row is focused, without making the row a cell (ENG-2981)', () => {
@@ -138,6 +141,88 @@ describe('ScratchpadModal — ENG-763 stage 2 fixes for generic tool-call steps'
     expect(screen.getAllByText('test_tool').length).toBeGreaterThan(0);
     expect(screen.getByText(/step 1\/1/)).toBeTruthy();
     expect(screen.queryByText('Writing the page (step 3 of 4)')).toBeNull();
+  });
+});
+
+describe('ScratchpadModal cell sections', () => {
+  const numbered = (count, prefix = 'line') => Array.from({ length: count }, (_, i) => `${prefix} ${i + 1}`).join('\n');
+  const renderCell = (overrides) => render(
+    <ScratchpadModal open onClose={vi.fn()} steps={[scratchpadStep(overrides)]} focusStepId="sp-1" />,
+  );
+  const header = (name) => screen.getByRole('button', { name });
+  const text = () => screen.getByRole('dialog').textContent;
+
+  it('starts with the code closed and the output open, and folds each on its own', () => {
+    renderCell({ data: { one_line_description: 'Doing the thing', code: 'answer = 42' }, output: 'the result' });
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(header('Code').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Output').getAttribute('aria-expanded')).toBe('true');
+    expect(text()).not.toContain('answer = 42');
+    expect(text()).toContain('the result');
+
+    fireEvent.click(header('Code'));
+    expect(text()).toContain('answer = 42');
+    expect(text()).toContain('the result');
+
+    fireEvent.click(header('Output'));
+    expect(header('Output').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Code').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows stderr without opening the code of a failed cell', () => {
+    renderCell({ output: '', stderr: 'ValueError: nope' });
+    expect(text()).toContain('ValueError: nope');
+    expect(header('Code').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows 30 lines of a long output until Show more is pressed', () => {
+    renderCell({ output: numbered(31) });
+    expect(text()).toContain('line 30');
+    expect(text()).not.toContain('line 31');
+
+    fireEvent.click(header('Show more'));
+    expect(text()).toContain('line 31');
+
+    fireEvent.click(header('Show less'));
+    expect(text()).not.toContain('line 31');
+  });
+
+  it('does not count a trailing newline as a line', () => {
+    renderCell({ output: `${numbered(30)}\n` });
+    expect(text()).toContain('line 30');
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+
+  it('limits long code on its own, apart from the output', () => {
+    renderCell({ data: { code: numbered(40, '# row') }, output: 'short' });
+    fireEvent.click(header('Code'));
+    expect(text()).toContain('# row 30');
+    expect(text()).not.toContain('# row 31');
+    fireEvent.click(header('Show more'));
+    expect(text()).toContain('# row 40');
+  });
+
+  it('copies the whole section, cut or closed, and leaves it as it was', async () => {
+    const code = numbered(40, '# row');
+    const output = numbered(50);
+    renderCell({ data: { code }, output });
+
+    fireEvent.click(header('Copy output'));
+    expect(copyText).toHaveBeenLastCalledWith(output);
+    fireEvent.click(header('Copy code'));
+    expect(copyText).toHaveBeenLastCalledWith(code);
+
+    await waitFor(() => expect(screen.getAllByRole('status').map((el) => el.textContent)).toEqual(['Copied', 'Copied']));
+    expect(header('Code').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Output').getAttribute('aria-expanded')).toBe('true');
+    expect(text()).not.toContain('line 31');
+  });
+
+  it('says so when the copy fails', async () => {
+    vi.mocked(copyText).mockResolvedValueOnce(false);
+    renderCell({ output: 'short' });
+    fireEvent.click(header('Copy output'));
+    expect(await screen.findByText('Could not copy')).toBeTruthy();
   });
 });
 

@@ -8,6 +8,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { captureConsoleHandoff, findSample } from '../lib/consoleHandoff';
+import { findArrival } from '../components/taskmodes/taskModes';
 import { captureSignupWelcome } from '../lib/signupWelcome';
 import { __resetDraftsForTests, setDraft } from '../lib/draftStore';
 import { reset as resetOnboarding } from '../components/onboarding/onboardingStore';
@@ -28,13 +29,15 @@ vi.mock('../api', async (importOriginal) => {
   return { ...actual, fetchSkills: vi.fn(async () => []) };
 });
 
+vi.mock('../components/gallery/ArrivalExample', () => ({ default: () => <div data-testid="arrival-example" /> }));
+
 const REMOVE_SLIDES = { name: 'Remove Slides mode' };
-const ARRIVAL = { useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres-q4', content: 'ad-7' };
+const ARRIVAL = { useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres-q4', content: 'ad-7', via: 'link' };
 const LINK = '?from=site&usecase=slides&start=make&landing=slides-maker&campaign=pres-q4&content=ad-7';
 
 // App's side: whether the gallery is offered here and whether its list has
 // loaded (onShowUseCase is App's `gallery.available ? gallery.showFor : null`).
-function Home({ onSend = vi.fn(async () => true), showFor, galleryOffered = true, available = true, configReady = true, codingModeEnabled = false }) {
+function Home({ onSend = vi.fn(async () => true), showFor, galleryOffered = true, available = true, configReady = true, codingModeEnabled = false, onHoldUseCaseStart }) {
   const [prefill, setPrefill] = useState(null);
   return (
     <HomeView
@@ -57,6 +60,7 @@ function Home({ onSend = vi.fn(async () => true), showFor, galleryOffered = true
       galleryOffered={galleryOffered}
       onShowUseCase={available ? showFor : null}
       codingModeEnabled={codingModeEnabled}
+      onHoldUseCaseStart={onHoldUseCaseStart}
     />
   );
 }
@@ -202,7 +206,7 @@ describe('HomeView website handoff', () => {
     await screen.findByRole('button', REMOVE_SLIDES);
     await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: null }));
     expect(trackComposerReady).toHaveBeenCalledWith('site', null, false, null, {
-      arrival: { useCase: 'slides', start: null, landing: null, campaign: 'pres-q4', content: null },
+      arrival: { useCase: 'slides', start: null, landing: null, campaign: 'pres-q4', content: null, via: 'link' },
     });
     expect(document.body.innerHTML).not.toContain('<b>hi</b>');
   });
@@ -272,5 +276,124 @@ describe('HomeView website arrival behind the provider panel', () => {
     await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'make' }));
     expect(trackComposerReady).toHaveBeenCalledTimes(1);
     expect(setEntryAttribution).toHaveBeenCalledWith('site', null, null, ARRIVAL);
+  });
+});
+
+describe('HomeView website arrival on an example', () => {
+  const REMOVE_REPORTS = { name: 'Remove Reports mode' };
+  const HINT = /ready to run/;
+  const { sample, heading } = findArrival('reports', 'automate');
+  const REPORT_LINK = '?from=site&usecase=reports&start=automate&campaign=c1';
+
+  it('places the example ready to run, opens the gallery on it, and sends nothing until Send', async () => {
+    arriveFromSite(REPORT_LINK);
+    const onSend = vi.fn(async () => true);
+    const showFor = vi.fn();
+    render(<Home onSend={onSend} showFor={showFor} />);
+
+    expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+    expect(screen.getByRole('button', REMOVE_REPORTS)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('reports', { start: 'automate', sample }));
+    expect(trackComposerReady).toHaveBeenCalledWith('site', 'a-report-that-updates-itself', true, null, {
+      arrival: expect.objectContaining({ useCase: 'reports', start: 'automate', campaign: 'c1' }),
+    });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend.mock.calls[0][0]).toBe(sample.prompt);
+  });
+
+  it("keeps the person's own text and opens the example beside it", async () => {
+    setDraft('new', 'My own notes');
+    arriveFromSite(REPORT_LINK);
+    const showFor = vi.fn();
+    render(<Home showFor={showFor} />);
+    await screen.findByRole('button', REMOVE_REPORTS);
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('reports', { start: 'automate', sample }));
+    expect(screen.getByRole('textbox')).toHaveValue('My own notes');
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(setEntryAttribution).toHaveBeenCalledWith('site', null, null, expect.anything());
+  });
+
+  it('is ready to run even when the gallery has not loaded, or is not offered', async () => {
+    arriveFromSite(REPORT_LINK);
+    const first = render(<Home showFor={vi.fn()} available={false} />);
+    expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+    first.unmount();
+
+    __resetDraftsForTests();
+    arriveFromSite(REPORT_LINK);
+    render(<Home showFor={vi.fn()} available={false} galleryOffered={false} />);
+    expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+  });
+
+  describe('on a phone', () => {
+    const width = window.innerWidth;
+    const picture = () => screen.queryByTestId('arrival-example');
+    const listed = () => screen.queryByRole('button', { name: /Find out why sales fell/ });
+    beforeEach(() => { window.innerWidth = 390; });
+    afterEach(() => { window.innerWidth = width; });
+
+    it('shows the picture of the example it placed, not a list, until Reports is picked by hand', async () => {
+      arriveFromSite(REPORT_LINK);
+      const onHoldUseCaseStart = vi.fn();
+      render(<Home showFor={vi.fn()} available={false} galleryOffered={false} onHoldUseCaseStart={onHoldUseCaseStart} />);
+      const user = userEvent.setup();
+      expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+      expect(picture()).toBeInTheDocument();
+      expect(listed()).toBeNull();
+      // Its start is the example itself, not one to choose on Home.
+      expect(onHoldUseCaseStart).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', REMOVE_REPORTS));
+      await user.click(await screen.findByRole('button', { name: /All actions/i }));
+      await user.click(await screen.findByRole('button', { name: 'Reports' }));
+      expect(await screen.findByRole('button', { name: /Find out why sales fell/ })).toBeInTheDocument();
+      expect(picture()).toBeNull();
+    });
+
+    it("lists the examples, with no picture, when the person's own text stayed in the box", async () => {
+      setDraft('new', 'My own notes');
+      arriveFromSite(REPORT_LINK);
+      render(<Home showFor={vi.fn()} available={false} galleryOffered={false} />);
+      await screen.findByRole('button', REMOVE_REPORTS);
+      expect(listed()).toBeInTheDocument();
+      expect(picture()).toBeNull();
+    });
+
+    it('leaves the picture to the gallery where that is offered', async () => {
+      arriveFromSite(REPORT_LINK);
+      render(<Home showFor={vi.fn()} />);
+      expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+      expect(picture()).toBeNull();
+    });
+  });
+
+  it('on a wide window without the gallery, lists the examples and shows no picture', async () => {
+    arriveFromSite(REPORT_LINK);
+    render(<Home showFor={vi.fn()} available={false} galleryOffered={false} />);
+    expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Find out why sales fell/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('arrival-example')).toBeNull();
+  });
+
+  it('goes back to a normal Home once its use case leaves the box', async () => {
+    arriveFromSite(REPORT_LINK);
+    render(<Home showFor={vi.fn()} />);
+    await userEvent.setup().click(await screen.findByRole('button', REMOVE_REPORTS));
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: heading })).not.toBeInTheDocument();
+  });
+
+  it('opens Reports with nothing placed for a start it does not have', async () => {
+    arriveFromSite('?from=site&usecase=reports&start=nope');
+    const showFor = vi.fn();
+    render(<Home showFor={showFor} />);
+    await screen.findByRole('button', REMOVE_REPORTS);
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('reports', { start: null }));
+    expect(screen.getByRole('textbox')).toHaveValue('');
   });
 });

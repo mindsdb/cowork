@@ -11,6 +11,9 @@
     "save": "Enregistrer",
     "cancel": "Annuler",
     "revoke": "Révoquer",
+    "revokeTitle": "Révoquer « {name} » ?",
+    "revokeMessage": "Cet ordinateur ne pourra plus exécuter de tâches de code. Pour l’utiliser à nouveau, connectez-le avec un nouveau code.",
+    "revoking": "Révocation…",
     "thisComputer": "Cet ordinateur",
     "online": "En ligne",
     "offline": "Hors ligne",
@@ -96,7 +99,6 @@
     "unavailable": "Indisponible",
     "codeModeTitle": "Mode code",
     "enableCodeMode": "Activer le mode code",
-    "enabledSubtitle": "Le mode code est disponible sur cet ordinateur.",
     "disabledSubtitle": "Créez, testez et révisez du code avec un agent sur cet ordinateur.",
     "groupTitle": "Agent de code",
     "agentTitle": "Agent",
@@ -189,7 +191,8 @@
     "patternPlaceholder": "motif",
     "instructionsPlaceholder": "persona / ton pour cette discussion",
     "save": "Enregistrer",
-    "removeRoute": "Retirer la route"
+    "removeRoute": "Retirer la route",
+    "lockedRoute": "Seul un administrateur de l'organisation, ou la personne qui a ajouté cette route, peut la modifier ou la supprimer."
   },
   "decisionModel": {
     "title": "Modèle de décision",
@@ -208,6 +211,7 @@
     "jev": "Jev",
     "modelLabel": "Modèle :",
     "subtitle": "Sert à router et à décider des actions dans l'agent.",
+    "notSaved": "Impossible d'enregistrer le modèle de décision ({error}). Réessayez.",
     "showMore": "Afficher plus",
     "showLess": "Afficher moins"
   }

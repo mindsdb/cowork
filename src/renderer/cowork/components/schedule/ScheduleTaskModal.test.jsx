@@ -29,6 +29,12 @@ const pick = async (select, name) => {
 };
 
 describe('ScheduleTaskModal — what, then when', () => {
+  it('keeps the prompt editable when no projects list is supplied', () => {
+    renderModal({ projects: undefined });
+    prompt('Summarize the week');
+    expect(screen.getByPlaceholderText(/Ask Anton/i)).toHaveValue('Summarize the week');
+  });
+
   it('focuses the prompt and brings its error into view on every rejected attempt', async () => {
     const original = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();
@@ -271,6 +277,20 @@ describe('ScheduleTaskModal — connections', () => {
     expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
+  });
+
+  it('tells your own database from a shared one with the same name', async () => {
+    const own = { engine: 'postgres', name: 'Sales', datasourceId: 80 };
+    const shared = { engine: 'postgres', name: 'Sales', datasourceId: 69, sharedWithYou: true };
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderModal({ connectors: [own, shared] });
+    await openList();
+
+    const [ownBox, sharedBox] = screen.getAllByRole('checkbox', { name: /Sales/ });
+    expect(ownBox).not.toHaveAccessibleName(/Shared with you/);
+    expect(sharedBox).toHaveAccessibleName(/Shared with you/);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('same key'))).toBe(false);
+    warn.mockRestore();
   });
 
   it('uses the singular when the only connection is disabled', async () => {

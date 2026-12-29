@@ -261,7 +261,17 @@
         "19": "First things first…"
       },
       "artifact": "Artifact",
-      "skill": "Skill"
+      "skill": "Skill",
+      "memory": {
+        "loadingSkill": "Loading the {label} skill",
+        "loadingASkill": "Loading a skill",
+        "searchingFor": "Searching past conversations for \"{query}\"",
+        "searching": "Searching past conversations",
+        "savingNotes": "Saving {count, plural, one {# note} other {# notes}} to memory",
+        "savingText": "Saving to memory: {text}",
+        "saving": "Saving to memory"
+      },
+      "contextCompacted": "Summarized older messages to free up context"
     },
     "compare": {
       "unjudgeable": {
@@ -350,11 +360,6 @@
         "skill": "Nobody else can use it",
         "artifact": "Nobody else can open this"
       },
-      "specificTitle": "Specific teams and people",
-      "specificDesc": {
-        "skill": "Pick teams or colleagues",
-        "artifact": "Pick teams, colleagues or outside emails"
-      },
       "alwaysOnLabel": "Always include in every task",
       "thisSkill": "this skill",
       "alwaysOnHelp": {
@@ -379,7 +384,8 @@
       "sections": {
         "mine": "Yours",
         "sharedByOthers": "Shared by others",
-        "builtin": "Built-in"
+        "builtin": "Built-in",
+        "sharedWithYou": "Shared with you"
       },
       "share": {
         "everyoneAt": "Shared with everyone at {org}",
@@ -390,7 +396,12 @@
         "password": "Password protected",
         "shared": "Shared"
       },
-      "restrictedDesc": "Shared with chosen teams and people"
+      "restrictedDesc": "Shared with chosen teams and people",
+      "accessTag": {
+        "sharedCount": "Shared · {count}",
+        "defaultStaysPrivate": "Your default project stays private. To share it, choose another default first.",
+        "builtinStaysPrivate": "Your built-in project is always private. To work with others, create a project and share that."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Another member",
@@ -400,7 +411,7 @@
       "shareLabel": "Let others duplicate…",
       "everyoneLabel": "Everyone on this stack",
       "sharedWithYouLabel": "Apps you can duplicate",
-      "copyGoesToGeneral": "Your copy goes to your General project.",
+      "copyGoesToBuiltin": "Your copy goes to {name}.",
       "from": "From {owner}",
       "fromForEveryone": "From {owner} · for everyone",
       "duplicatedFrom": "Duplicated from {owner}",
@@ -498,7 +509,9 @@
         "nameRequired": "Give this connection a name so you can tell it apart later.",
         "tlsModeRequired": "Choose how this server's certificate should be checked.",
         "caRequired": "Paste the CA certificate, or choose public certificate authorities.",
-        "caTooLarge": "That CA certificate is larger than the 64 KiB limit. Paste only the chain this server needs."
+        "caTooLarge": "That CA certificate is larger than the 64 KiB limit. Paste only the chain this server needs.",
+        "budgetRange": "Enter a whole number from {min} to {max}.",
+        "budgetMin": "Enter a whole number of at least {min}."
       },
       "hints": {
         "tlsFailed": "The server's certificate could not be verified. A self-hosted database usually presents the certificate it generated for itself, which no client can check. If that is this server, turn off \"Only connect if the certificate is signed by a public authority\".",
@@ -554,6 +567,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {is restricted} budget {is over budget} unavailable {is unavailable} other {needs credits}}"
       },
       "operatorDefault": "Operator default",
+      "auto": {
+        "desc": "Picks the best model for each task"
+      },
       "restricted": {
         "title": "An admin in your organization restricted this model.",
         "tag": "Restricted"
@@ -624,7 +640,11 @@
       "unexpectedError": "An unexpected error occurred."
     },
     "cloudConnector": {
-      "editTitle": "Edit {name}"
+      "editTitle": "Edit {name}",
+      "maxConcurrent": "Queries at once",
+      "maxConcurrentHelp": "How many of this connection's queries may run at the same time, for everyone who uses it. Left empty, a new connection allows 2 and a saved one keeps its current limit.",
+      "maxPerMinute": "Queries per minute",
+      "maxPerMinuteHelp": "How many queries may start each minute, for everyone who uses it. Left empty, a new connection allows 60 and a saved one keeps its current limit."
     },
     "artifactRepair": {
       "queued": "Making changes",
@@ -643,7 +663,6 @@
     "deleteTitle": "Delete scheduled task?",
     "deleteMessage": "\"{title}\" will be permanently deleted. This can't be undone.",
     "delete": "Delete",
-    "keep": "Keep",
     "deleting": "Deleting…",
     "edit": "Edit",
     "noProject": "No project",
@@ -659,6 +678,8 @@
     "lastFailed": "Last failed",
     "lastRunFailed": "Last run failed",
     "stoppedAtLimit": "Stopped at a limit",
+    "taskRefused": "Declined",
+    "partialRefusal": "Partly completed",
     "waitingForUser": "Needs your answer",
     "writesRefused": "Needs approval",
     "done": "Done",
@@ -675,8 +696,6 @@
       "weekly": "Weekly",
       "monthly": "Monthly"
     },
-    "openProject": "Open {project}",
-    "descriptionWithNext": "{sentence} · next {next}",
     "stop": "Stop",
     "run": "Run",
     "pause": "Pause",
@@ -696,7 +715,6 @@
     "limitTitle": "The last run stopped at a limit",
     "limitNote": "Some of its work may be done. Review the run before running it again.",
     "waitingTitle": "The last run needs your answer",
-    "waitingNote": "Open the conversation to reply.",
     "approvalTitle": "The last run’s changes weren’t approved",
     "failedTitle": "The last run failed",
     "resume": "Resume",
@@ -788,7 +806,6 @@
     "saveChanges": "Save changes",
     "schedule": "Schedule",
     "sendToTeams": "Send results to my Teams chat",
-    "sendToTeamsHint": "Each completed run's answer goes to your personal chat with {agent} in Teams.",
     "sendToTeamsNotConnected": "Teams isn't connected, so results aren't sent. Connect Microsoft Teams (Bot) in Connect Apps and Data."
   },
   "scheduledView": {
@@ -809,10 +826,6 @@
     "filteredCount": "{shown} of {total} scheduled tasks",
     "count": "{count, plural, one {# scheduled task} other {# scheduled tasks}}",
     "missedCount": "{count, plural, one {# missed run} other {# missed runs}}",
-    "autoPausedOne": "“{title}” was paused after failing several runs in a row",
-    "autoPausedMany": "{count} scheduled tasks were paused after failing several runs in a row",
-    "review": "Review",
-    "reviewNamed": "Review “{title}”",
     "emptyTitle": "No scheduled tasks yet",
     "emptyDescription": "Have {agent} repeat a task — a Monday digest, an hourly log sweep, a daily KPI snapshot.",
     "emptyAction": "Schedule your first task",
@@ -829,25 +842,21 @@
       "waitingForUser": "Needs your answer",
       "writesRefused": "Not approved"
     },
-    "sentence": "{when}, {zone}",
-    "runningNow": "Running now",
     "nextRun": "Next run {when}",
     "notFound": "Schedule not found.",
     "backToList": "Back to scheduled tasks",
     "actionFailed": "Action failed.",
     "allScheduledTasks": "All scheduled tasks",
-    "enabledAriaLabel": "Schedule enabled",
     "stopping": "Stopping…",
     "stopRun": "Stop run",
     "running": "Running…",
     "runNow": "Run now",
     "scheduleAriaLabel": "Schedule",
-    "accountDefaultModel": "Account default model",
     "ranOnDefaultModel": "Default model",
     "ranLate": "Late",
     "modelUnavailable": "{model} isn't available, so this run used your default model.",
-    "succeededCount": "{total, plural, one {{succeeded} of # run succeeded} other {{succeeded} of # runs succeeded}}",
-    "promptAriaLabel": "Prompt",
+    "instructions": "Instructions",
+    "sendsToTeams": "Sends results to Teams",
     "runs": "Runs",
     "loading": "Loading…",
     "noRuns": "No runs yet. Click Run now to try it.",
@@ -861,7 +870,9 @@
       "delivered": "Sent to Teams",
       "failed": "Not sent to Teams",
       "unknown": "May not have reached Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} was not available for this run.} other {{names} were not available for this run.}}",
+    "connectionsLostShort": "{count, plural, one {A database was unavailable} other {# databases were unavailable}}"
   },
   "contextFileModal": {
     "download": "Download",
@@ -889,7 +900,7 @@
     "couldNotSave": "Could not save",
     "couldNotDelete": "Could not delete",
     "deleteConfirm": {
-      "title": "Delete {name}?",
+      "title": "Delete \"{name}\"?",
       "message": "This can't be undone."
     },
     "delete": "Delete",
@@ -1001,7 +1012,10 @@
     "moveTo": "Move to {name}",
     "move": "Move",
     "subtitleMany": "{count, plural, one {Move # task and its work} other {Move # tasks and their work}}",
-    "alreadyInMany": "These tasks are already in “{name}”."
+    "alreadyInMany": "These tasks are already in “{name}”.",
+    "revealsOrg": "Everyone at {org} will be able to see this task and its files.",
+    "revealsOrgGeneric": "Everyone in your organization will be able to see this task and its files.",
+    "revealsSpecific": "The people this project is shared with will be able to see this task and its files."
   },
   "projectsView": {
     "newProject": "New project",
@@ -1028,12 +1042,12 @@
       "delete": "Delete…",
       "generalUndeletable": "The General project can't be deleted — it's the orphan-fallback workspace.",
       "noDeletePermission": "You do not have permission to delete this project.",
-      "ariaLabel": "Project actions"
+      "ariaLabel": "Project actions",
+      "makeDefault": "Use as default for new tasks",
+      "personalUndeletable": "Your built-in private project can't be deleted."
     },
     "noRenamePermission": "You do not have permission to rename this project.",
     "renameFailed": "Rename failed: {error}",
-    "expandPanel": "Expand panel",
-    "collapsePanel": "Collapse panel",
     "title": "Projects",
     "allProjects": "All projects",
     "deleting": "Deleting…",
@@ -1046,7 +1060,10 @@
       "title": "No projects yet",
       "description": "Create your first project to start grouping conversations and outputs.",
       "action": "Create your first project"
-    }
+    },
+    "viewerCantRun": "You can view this project. Only its owner or an editor can start tasks here.",
+    "defaultBadge": "Default",
+    "defaultBadgeHint": "New tasks start here when you don't pick a project."
   },
   "scheduleStarters": {
     "heading": "Start from an idea",
@@ -1097,9 +1114,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Who can open this project",
     "sharedBy": "Shared by {name}",
-    "ownerOnly": "Only its owner can change who it's shared with.",
     "changeFailed": "Couldn't change who can open this project.",
     "notice": {
       "message": "After an update, this project is shared with everyone at {org}.",
@@ -1122,10 +1137,6 @@
       "label": "Their conversations and artifacts",
       "giveBack": "Give them back to them, in their own private project",
       "delete": "Delete them with the project"
-    },
-    "notShareable": {
-      "label": "Not shareable",
-      "hint": "General is your own private space, so it can't be shared. To work with others, create a project and share that."
     }
   }
 }

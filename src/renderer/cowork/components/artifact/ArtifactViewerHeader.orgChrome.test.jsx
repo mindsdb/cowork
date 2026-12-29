@@ -16,11 +16,9 @@ vi.mock('../../../platform/host', () => ({
 // Stubbed to a bare button: the real menu drives a whole publish controller
 // (versions, access drafts, passwords), and none of that is what this file is
 // about — only whether the header renders sharing at all.
-vi.mock('./publish/PublishMenu', () => ({
-  PublishMenu: () => <button type="button">Share</button>,
-}));
-vi.mock('./publish/SharedWithMenu', () => ({
-  SharedWithMenu: () => <button type="button">Shared (read-only)</button>,
+vi.mock('../share/ArtifactShareButton', () => ({
+  ArtifactShareButton: () => <button type="button">Share</button>,
+  SharedArtifactButton: () => <button type="button">Shared (read-only)</button>,
 }));
 
 import * as api from '../../api';
@@ -151,7 +149,7 @@ describe('preview window authorship tag', () => {
 
   it('tags another member\'s artifact right after the title', () => {
     setOrgMode(true);
-    render(<ArtifactViewerHeader {...props} authorship={artifactAuthorship({ role: 'reviewer' })} />);
+    render(<ArtifactViewerHeader {...props} authorship={artifactAuthorship({ role: 'commenter' })} />);
     const title = document.getElementById('artifact-viewer-title');
     const tag = screen.getByText('Another member');
     expect(title.parentElement).toContainElement(tag);
@@ -163,7 +161,7 @@ describe('preview window authorship tag', () => {
   // itself for a long title to truncate before the tag does.
   it('gives the tag pill shrink-0, with no wrapper between it and the title', () => {
     setOrgMode(true);
-    render(<ArtifactViewerHeader {...props} authorship={artifactAuthorship({ role: 'reviewer' })} />);
+    render(<ArtifactViewerHeader {...props} authorship={artifactAuthorship({ role: 'commenter' })} />);
     const title = document.getElementById('artifact-viewer-title');
     const pill = screen.getByText('Another member').closest('.rounded-full');
     expect(pill.className).toContain('shrink-0');
@@ -172,7 +170,7 @@ describe('preview window authorship tag', () => {
 
   it('tags an ownerless artifact', () => {
     setOrgMode(true);
-    render(<ArtifactViewerHeader {...props} authorship={artifactAuthorship({ role: 'reviewer', ownerUnknown: true })} />);
+    render(<ArtifactViewerHeader {...props} authorship={artifactAuthorship({ role: 'commenter', ownerUnknown: true })} />);
     expect(screen.getByText('Unknown owner')).toBeInTheDocument();
   });
 
@@ -221,8 +219,8 @@ describe('top-bar toggle semantics', () => {
 describe('a colleague\'s artifact in org mode', () => {
   const reviewer = (over = {}) => ({
     ...props,
-    authorship: artifactAuthorship({ role: 'reviewer', canEdit: false, ownerUserId: 'u-ana' }, { ownerName: 'Ana Ruiz' }),
-    workspace: { ...workspace, capabilities: { role: 'reviewer', canEdit: false, ownerUserId: 'u-ana' } },
+    authorship: artifactAuthorship({ role: 'commenter', canEdit: false, ownerUserId: 'u-ana' }, { ownerName: 'Ana Ruiz' }),
+    workspace: { ...workspace, capabilities: { role: 'commenter', canEdit: false, ownerUserId: 'u-ana' } },
     publication: { ...props.publication, canManage: false, isPublished: true, controller: { ...props.publication.controller, publishedUrl: 'https://share/abc' } },
     actions: { ...props.actions, artifact: { id: '7db94eb8f0a54c7e9c1d2b3a4f5e6d70', projectId: 'proj-1', publishedUrl: 'https://share/abc' } },
     ...over,
@@ -239,7 +237,7 @@ describe('a colleague\'s artifact in org mode', () => {
 
   it('keeps "Another member" until the name is in', () => {
     setOrgMode(true);
-    render(<ArtifactViewerHeader {...reviewer({ authorship: artifactAuthorship({ role: 'reviewer', ownerUserId: 'u-ana' }) })} />);
+    render(<ArtifactViewerHeader {...reviewer({ authorship: artifactAuthorship({ role: 'commenter', ownerUserId: 'u-ana' }) })} />);
 
     expect(screen.getByText('Another member')).toBeInTheDocument();
   });

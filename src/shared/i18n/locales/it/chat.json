@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Avviso",
-    "question": "Domanda"
+    "question": "Domanda",
+    "answered": "Risposta inviata",
+    "declined": "Rifiutata",
+    "noLongerActive": "Non più attiva",
+    "connection": "Connessione"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Fai clic per riaprire il modulo",
-      "fillOutForm": "Compila il modulo nel pannello laterale",
+      "fillOutForm": "Compila il modulo per connetterti",
       "cancel": "Annulla",
       "disconnect": "Disconnetti"
     },
@@ -22,19 +26,22 @@
       "copyResponse": "Copia risposta",
       "agentFallback": "Agente",
       "submittedData": "Dati inviati",
-      "plan": "Piano"
+      "deckCopyPptx": "Crea una copia PowerPoint modificabile di questa presentazione.",
+      "deckCopyGoogleSlides": "Crea una copia di questa presentazione in Presentazioni Google.",
+      "plan": "Piano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} ha inoltrato questa risposta a {model}",
+      "servedModelAlso": "Usati anche: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Interrotta in anticipo: l’attività ha raggiunto il budget di token.",
-      "roundCap": "Interrotta in anticipo: l’attività ha raggiunto il limite di passaggi.",
-      "handbackBudget": "Interrotta in anticipo: le continuazioni automatiche sono finite prima del completamento dell’attività.",
-      "handbackVerifierFailure": "Interrotta in anticipo: l’agente non è riuscito a confermare il completamento dell’attività.",
-      "handbackStuck": "Interrotta in anticipo: l’agente ha ritenuto l’attività bloccata.",
-      "retryExhausted": "Interrotta in anticipo: l’attività continuava a non riuscire.",
+      "spendCeiling": "Interrotta al limite di token di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
+      "roundCap": "Interrotta al limite di passaggi di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
+      "timeLimit": "Interrotta al limite di tempo di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
+      "taskRefused": "L’assistente ha rifiutato questa attività.",
+      "partialRefusal": "L’assistente ha completato parte dell’attività e ha rifiutato il resto.",
       "questionUnanswered": "Interrotta in anticipo: una domanda è rimasta senza risposta.",
-      "contentFilter": "Interrotta in anticipo: il filtro dei contenuti del modello ha bloccato una risposta.",
-      "userStopped": "Interrotta.",
-      "fallback": "Interrotta prima del completamento."
+      "contentFilter": "Il filtro di sicurezza del modello ha bloccato parte di questa risposta. Prova a riformulare la richiesta.",
+      "userStopped": "Interrotta."
     },
     "figureFile": {
       "attachedFile": "File allegato",
@@ -82,7 +89,9 @@
       "openLinkTooltip": "Apri il link dell'artefatto in una nuova scheda",
       "updatedSeeBelow": "È stato aggiornato. Vedi l'ultima versione qui sotto.",
       "previewThisVersion": "Anteprima di questa versione",
-      "hideVersionPreview": "Nascondi questa versione"
+      "hideVersionPreview": "Nascondi questa versione",
+      "showing": "Aperto",
+      "kindOpen": "{kind} · aperto accanto alla chat"
     },
     "kinds": {
       "provider": "Provider",
@@ -94,7 +103,8 @@
       "attachment": "Allegato",
       "conversation": "Conversazione",
       "agent": "Agente",
-      "server": "Server"
+      "server": "Server",
+      "error": "Errore"
     },
     "cards": {
       "taskStopped": "Attività interrotta",
@@ -207,8 +217,6 @@
       "title": "{who} ha un problema temporaneo"
     },
     "header": {
-      "expandPanel": "Espandi pannello",
-      "collapsePanel": "Comprimi pannello",
       "apps": "App",
       "connectAppsAndData": "Connetti app e dati",
       "projects": "Progetti",
@@ -256,7 +264,8 @@
       "stalledTitle": "La risposta si è bloccata",
       "stalledBody": "{product} non riceve più notizie dall’agente. La risposta potrebbe essere ancora in corso. Attendi che finisca prima di inviare di nuovo.",
       "serverBusyTitle": "Il server è occupato",
-      "coworkUnavailableTitle": "Il server non risponde"
+      "coworkUnavailableTitle": "Il server non risponde",
+      "genericTitle": "Qualcosa è andato storto"
     },
     "addon": {
       "sending": "Invio in corso…",
@@ -288,7 +297,15 @@
       "makePage": "Trasformarlo in una pagina",
       "schedule": "Eseguirlo a intervalli regolari",
       "scheduled": "“{title}” pianificata",
-      "scheduledDone": "Pianificato ✓"
+      "scheduledDone": "Pianificato ✓",
+      "keepUpdated": "Tenerlo aggiornato ogni lunedì",
+      "anotherTopic": "Farne uno su un altro argomento",
+      "forWhatISell": "Fallo per ciò che vendo",
+      "forMyProduct": "Scrivine una per il mio prodotto",
+      "withMyEmail": "Fallo con la mia email",
+      "saveDrafts": "Salva come bozze nella mia email",
+      "newLeads": "Aggiungine di nuovi ogni giorno feriale",
+      "followUpsWeekdays": "Controllare ogni mattina dei giorni feriali"
     }
   },
   "composer": {
@@ -347,11 +364,11 @@
       "browserOff": "Disattiva il browser per questa attività",
       "browserOn": "Attiva il browser per questa attività",
       "connectors": "Connettori",
-      "connectorsHint": "Se ne disattivi uno, la modifica vale dal tuo prossimo messaggio in questa chat.",
       "noConnectors": "Ancora nessun connettore. Aggiungine uno in {link}.",
       "connectAppsAndData": "Connetti app e dati",
       "enableConnector": "Attiva {name} per questa chat",
-      "disableConnector": "Disattiva {name} per questa chat"
+      "disableConnector": "Disattiva {name} per questa chat",
+      "sharedWithYou": "Condiviso con te"
     },
     "stop": "Interrompi generazione",
     "send": "Invia",
@@ -372,6 +389,7 @@
   },
   "askUser": {
     "announcement": "L’agente ti sta facendo una domanda",
+    "needsAnswer": "Richiede una risposta",
     "hintCustom": "…oppure scrivi la tua risposta qui sotto.",
     "hintSelectOnly": "Scegli un’opzione qui sopra: una risposta scritta non verrà accettata. Salta per scrivere altro.",
     "skip": "Salta",
@@ -446,9 +464,12 @@
     "timedOutTitle": "{count, plural, one {Tempo scaduto per # cella: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quale.} other {Tempo scaduto per # celle: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quali.}}",
     "timedOutBadge": "{count} con tempo scaduto",
     "cellTimedOutTitle": "Questa cella è stata interrotta perché è scaduto il tempo o ha smesso di rispondere. La cella successiva dovrebbe essere più piccola, oppure suddividi il lavoro in più celle.",
-    "cellTimedOut": "tempo scaduto",
+    "cellTimedOut": "Tempo scaduto",
     "cellErrorTitle": "Questa cella è terminata con un errore.",
-    "artifactBadge": "artefatto"
+    "artifactBadge": "artefatto",
+    "skillBadge": "competenza",
+    "stepFailed": "Non riuscito",
+    "stepRecovered": "Terminato con un errore"
   },
   "phaseProgress": {
     "thinking": {
@@ -486,14 +507,17 @@
     "duration": "durata:",
     "arguments": "Argomenti",
     "code": "Codice",
-    "args": "Argomenti",
     "packages": "pacchetti:",
     "output": "Output",
     "stderr": "Stderr",
-    "hideArgs": "Nascondi argomenti",
-    "showArgs": "Mostra argomenti",
-    "hideCode": "Nascondi codice",
-    "showCode": "Mostra codice"
+    "showMore": "Mostra altro",
+    "showLess": "Mostra meno",
+    "copyCode": "Copia codice",
+    "copyArguments": "Copia argomenti",
+    "copyOutput": "Copia output",
+    "copyStderr": "Copia stderr",
+    "copied": "Copiato",
+    "copyFailed": "Impossibile copiare"
   },
   "figure": {
     "kinds": {
@@ -539,11 +563,9 @@
       "askRetry": "Chiedi all’agente di riprovare",
       "dismiss": "Ignora",
       "preparing": "Preparazione del modulo…",
-      "specDidNotParse": "Impossibile interpretare la specifica del modulo.",
-      "useSidePanel": "Usa il pannello laterale per chiedere all’agente di riprovare.",
-      "openInSidePanel": "Apri nel pannello laterale",
-      "form": "Modulo",
-      "fillItOut": " — compilalo nel pannello laterale →"
+      "askToResend": "Chiedi all’agente di inviare di nuovo il modulo.",
+      "open": "Apri modulo",
+      "enterDetails": "Inserisci i dati di connessione nel modulo."
     },
     "chart": {
       "invalidSpec": "Specifica del grafico non valida",
@@ -604,6 +626,54 @@
           "placeholder": "Incolla qui il documento o allegalo, e indica a chi è rivolto l’intervento",
           "attachTitle": "Allega il tuo documento",
           "attachHint": "Word, PDF o testo, oppure incollalo nella casella"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Report",
+      "chipLabel": "Report",
+      "placeholder": "Su cosa vuoi un report?",
+      "summary": "Risposte, report e dashboard da condividere tramite link e tenere aggiornati.",
+      "samples": {
+        "0": "Un report che si aggiorna da solo",
+        "1": "Scopri perché le vendite sono calate",
+        "2": "Monitora i KPI mensili di tutti i reparti",
+        "3": "Confronta le vendite di questo mese con quelle del mese scorso",
+        "4": "Crea una dashboard di marketing con filtri"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Guarda un report che si aggiorna da solo"
+        },
+        "analyze": {
+          "heading": "Guarda cosa potrebbero dirti i tuoi dati"
+        },
+        "dashboard": {
+          "heading": "Guarda una dashboard creata in un minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Email",
+      "chipLabel": "Email",
+      "placeholder": "A chi scrivi, e perché?",
+      "summary": "Campagne, prime email e solleciti, pronti da inviare.",
+      "samples": {
+        "0": "Trova nuovi contatti e scrivi la prima email",
+        "1": "Scrivi il lancio di un prodotto in quattro email",
+        "2": "Trova le email a cui nessuno ha risposto",
+        "3": "Fai ricerche su un potenziale cliente e prepara un primo contatto",
+        "4": "Crea una lista di lead in ordine di priorità"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Guarda i tuoi prossimi clienti trovati per te"
+        },
+        "marketing": {
+          "heading": "Guarda un'intera campagna email scritta per te"
+        },
+        "follow-ups": {
+          "heading": "Guarda quali email hanno bisogno di un sollecito"
         }
       }
     },
@@ -747,7 +817,6 @@
     "webPaneNote": "Ciò che questo riquadro mostra e ciò che digiti qui, password comprese, passa attraverso Cloudflare e il servizio browser di MindsDB nel tragitto da e verso il sito. Le letture di pagina e gli screenshot di {agent} vengono inviati al provider del modello che gestisce il tuo turno.",
     "unexpectedAddress": "Il browser ha restituito un indirizzo imprevisto.",
     "couldNotOpen": "Impossibile aprire il browser.",
-    "hint": "Tu e {agent} condividete questo browser. Fai clic all’interno per prendere il controllo.",
     "reload": "Ricarica la vista del browser",
     "tryAgain": "Riprova",
     "slowTitle": "Il browser ci sta mettendo più del solito",
@@ -882,7 +951,12 @@
     "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
     "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
     "addCredits": "Aggiungi crediti",
-    "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi."
+    "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
+    "stop": "Ferma",
+    "stopListening": "Smetti di ascoltare e chiudi la chiamata",
+    "tapForUpdate": "Tocca per un aggiornamento a voce",
+    "activityStep": "Ora: {step}",
+    "activityRequest": "Ci sto lavorando: {request}"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",
@@ -968,6 +1042,18 @@
     "sent": "Segnalazione ricevuta.",
     "failed": "Impossibile inviare la segnalazione. Riprova.",
     "rateLimited": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova più tardi.",
-    "retryAt": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova il {when, date, short} alle {when, time, short}."
+    "retryAt": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova il {when, date, short} alle {when, time, short}.",
+    "confirmTitle": "Segnalare questo contenuto?"
+  },
+  "voiceFeed": {
+    "title": "Attività vocale",
+    "working": "In corso",
+    "done": "Fatto",
+    "failed": "Non ha funzionato",
+    "asked": "In attesa di te",
+    "fromAnton": "Da {agent}",
+    "tierAct": "Sullo schermo",
+    "tierThink": "Dallo schermo",
+    "tierAgent": "Con {agent}"
   }
 }

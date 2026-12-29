@@ -75,7 +75,7 @@ const art = (id, title, extra = {}) => ({
 const ARTIFACTS = [
   art('a1', 'Sales deck'),
   art('a2', 'Team board', { allowedTeamIds: ['t-1'] }),
-  art('a3', 'Their report', { capabilities: { role: 'reviewer' } }),
+  art('a3', 'Their report', { capabilities: { role: 'commenter' } }),
   art('a4', 'Company page', { orgAllowed: true }),
 ];
 

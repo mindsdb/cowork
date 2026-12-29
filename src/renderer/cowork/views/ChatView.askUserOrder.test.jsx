@@ -255,7 +255,7 @@ describe('tool step lines render around ask_user cards in event order (ENG-2981)
     ]);
   });
 
-  it('streaming turn, question pending: the live header stays above the card and names the question', () => {
+  it('streaming turn, question pending: the work above it settles and the card asks for the answer', () => {
     const { container } = render(
       <ChatView
         task={taskWith([
@@ -278,14 +278,27 @@ describe('tool step lines render around ask_user cards in event order (ENG-2981)
 
     const hs = headers(container);
     expect(hs).toHaveLength(1);
-    // Expanded, the header text is time-dependent ("Working for …", counted
-    // from startedAt=1000 to Date.now()); it is only used to locate the header.
-    expect(container.textContent.indexOf(hs[0].textContent)).toBeLessThan(
-      container.textContent.indexOf('Prompt ask:1'),
+    // Counted to the question, not to now.
+    expect(hs[0].textContent).toBe('Worked for 4s');
+    expect(container.querySelector('.thinking-shimmer')).toBeNull();
+    expect(inOrder(container, ['Worked for 4s', 'Needs your answer', 'Prompt ask:1'])).toBe(true);
+  });
+
+  it('streaming turn, a card the app answers itself: the turn still reads as working', () => {
+    const card = timedAsk('browser:approve:t-abc:1', null, 5000, null);
+    card.data.options = [{ value: 'approve', label: 'Approve', detail: 'Allow clicks by position on this page' }];
+    const { container } = render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'hi' },
+          { role: '_streaming', content: '', startedAt: 1000, streamStatus: 'in_progress', steps: [toolStep('in_progress'), card] },
+        ])}
+        onSend={vi.fn()}
+      />,
     );
-    // Collapsed, the live header shows the pending question step's label.
-    if (hs[0].getAttribute('aria-expanded') === 'true') fireEvent.click(hs[0]);
-    expect(hs[0].textContent).toContain('Question for you');
+
+    expect(headers(container)[0].textContent).toContain('Working for');
+    expect(container.textContent).not.toContain('Needs your answer');
   });
 
   it('streaming turn after the answer: the live header moves below the card and shows the current step', () => {
@@ -324,7 +337,7 @@ describe('tool step lines render around ask_user cards in event order (ENG-2981)
     expect(hs[1].textContent).toContain('Writing the page (step 3 of 4)');
   });
 
-  it('streaming turn, text then a question with no earlier steps: the live header still renders above the card', () => {
+  it('streaming turn, text then a question with no earlier steps: only the card shows', () => {
     const { container } = render(
       <ChatView
         task={taskWith([
@@ -341,19 +354,9 @@ describe('tool step lines render around ask_user cards in event order (ENG-2981)
       />,
     );
 
-    const hs = headers(container);
-    expect(hs).toHaveLength(1);
-    // No inspectable steps precede the question, so the header mounts
-    // collapsed and shows the question's label directly.
-    expect(hs[0].getAttribute('aria-expanded')).toBe('false');
-    expect(hs[0].textContent).toContain('Question for you');
-
-    // The header (step label) precedes the card (its own prompt text).
-    const text = container.textContent;
-    const headerIdx = text.indexOf('Question for you');
-    const cardIdx = text.indexOf('Prompt ask:1');
-    expect(headerIdx).toBeGreaterThan(-1);
-    expect(cardIdx).toBeGreaterThan(headerIdx);
+    expect(headers(container)).toHaveLength(0);
+    expect(container.querySelector('.thinking-shimmer')).toBeNull();
+    expect(inOrder(container, ['Needs your answer', 'Prompt ask:1'])).toBe(true);
   });
   it('streaming turn, reply streaming after an answer with no new steps: the live header stays until the turn ends', () => {
     // Before the split the AskUser step counted as a step, so the in-flight

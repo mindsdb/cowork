@@ -37,10 +37,15 @@ export function PersonalSkillModal({ skillId, onClose, onSaved }: {
   const fileInput = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
 
+  const requestKey = `${skillId}:${retry}`;
+  const [startedKey, setStartedKey] = useState(requestKey);
+  if (startedKey !== requestKey) {
+    setStartedKey(requestKey);
+    if (skillId) { setLoading(true); setError(''); }
+  }
   useEffect(() => {
     if (!skillId) return;
     let current = true;
-    setLoading(true); setError('');
     personalSkillsApi.get(skillId).then((skill) => {
       if (!current) return;
       setOriginal(skill);

@@ -1,6 +1,6 @@
 /*
  * Whether this deployment lets an owner publish an artifact as a public
- * website (/health's `artifact_websites`). Then the Share panel offers
+ * website (/health's `artifact_websites`). Then the Share dialog offers
  * "Public website" in MindsHub mode for a static artifact.
  *
  * A property of the deployment, kept in the same kind of module store as

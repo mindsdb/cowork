@@ -3,9 +3,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import Select from './Select.jsx';
+import Select from './Select';
 import { Combobox } from './Combobox';
-import { Menu } from './Menu.jsx';
+import { Menu } from './Menu';
 
 function withFrame(ui) {
   return (

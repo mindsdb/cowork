@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { host } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
@@ -15,11 +15,10 @@ import {
   FilterChips,
   FilterMenu,
   FilterRow,
-  ItemActions,
   ListGroup,
   ListItem,
   ListNotice,
-  PageHeader,
+  Page, PageHeader,
   SearchInput,
   type Filter,
 } from '../components/collection';
@@ -76,13 +75,16 @@ function AddSkillSourceModal({
   const [branch, setBranch] = useState('main');
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    setName('');
-    setRepository('');
-    setBranch('main');
-    setError('');
-  }, [open]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      setRepository('');
+      setBranch('main');
+      setError('');
+    }
+  }
 
   const submit = async () => {
     if (!repository.trim()) { setError(t('skills.addSource.repositoryRequired')); return; }
@@ -141,10 +143,12 @@ function SkillProjectsModal({
   onSave: (projectIds: string[]) => Promise<void>;
 }) {
   const { t } = useTranslation('code');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  useEffect(() => {
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(item?.enabled_project_ids || []));
+  const [shownItem, setShownItem] = useState(item);
+  if (shownItem !== item) {
+    setShownItem(item);
     setSelected(new Set(item?.enabled_project_ids || []));
-  }, [item]);
+  }
   return (
     <Modal open={open} onClose={onClose} size="sm" labelledBy="skill-projects-title" dismissible={!busy}>
       <ModalHeader
@@ -313,18 +317,15 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       description={item.description || item.path}
       onActivate={() => setDetailItem(item)}
       activateLabel={t('skills.view.viewItem', { name: item.name })}
-      meta={<>
-        <span className="max-sm:hidden">{kindLabel(item.kind, t)}</span>
-        {item.origin === 'team' ? (
-          <ItemActions>
-            <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>
-              {item.enabled_project_ids.length ? t('skills.view.projectCount', { count: item.enabled_project_ids.length }) : t('skills.projects.title')}
-            </Button>
-          </ItemActions>
-        ) : <span>{item.enabled ? t('skills.view.available') : t('skills.view.disabled')}</span>}
-      </>}
+      // Available is the normal state, so it shows nothing.
+      state={item.origin !== 'team' && !item.enabled ? { tone: 'muted', label: t('skills.view.disabled') } : undefined}
+      context={kindLabel(item.kind, t)}
       // Delete is its own flow beside Edit, not a button inside the editor.
-      actions={item.origin === 'personal'
+      actions={item.origin === 'team'
+        ? <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>
+            {item.enabled_project_ids.length ? t('skills.view.projectCount', { count: item.enabled_project_ids.length }) : t('skills.projects.title')}
+          </Button>
+        : item.origin === 'personal'
         ? <OverflowMenu
             label={t('skills.view.moreActions', { name: item.name })}
             icon={Ico.more(14)}
@@ -346,7 +347,7 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
   }];
 
   return (
-    <main className="code-skills-view">
+    <Page as="main">
       <PageHeader
         title={t('skills.view.title')}
         subtitle={t('skills.view.subtitle')}
@@ -361,8 +362,8 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
         chips={<FilterChips filters={filters} onClear={() => setFilter('all')} />}
       />
 
-      {error && <div className="mx-8 mb-4"><Alert variant="danger">{error}</Alert></div>}
-      <div className="mx-8 grid gap-6">
+      {error && <div className="mb-4"><Alert variant="danger">{error}</Alert></div>}
+      <div className="grid gap-6">
         <CollectionState
           loading={loading}
           skeleton="rows"
@@ -424,10 +425,10 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
             </ListGroup>;
           })}
           {(filter === 'all' || filter === 'personal') && personal.length > 0 && (
-            <ListGroup title={groupTitle(t('skills.origin.personal'))} description={t('skills.view.personalDescription')} meta={personal.length}>{rows(personal)}</ListGroup>
+            <ListGroup title={groupTitle(t('skills.origin.personal'))} meta={personal.length}>{rows(personal)}</ListGroup>
           )}
           {(filter === 'all' || filter === 'built_in') && builtIn.length > 0 && (
-            <ListGroup title={groupTitle('MindsHub')} description={t('skills.view.builtInDescription')} meta={builtIn.length}>{rows(builtIn)}</ListGroup>
+            <ListGroup title={groupTitle('MindsHub')} meta={builtIn.length}>{rows(builtIn)}</ListGroup>
           )}
         </CollectionState>
       </div>
@@ -456,11 +457,12 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       <ConfirmModal
         open={!!removePending}
         title={t('skills.removeConfirm.title')}
-        message={removeError || (removePending ? t('skills.removeConfirm.message', { name: removePending.name }) : '')}
+        message={removePending ? t('skills.removeConfirm.message', { name: removePending.name }) : ''}
         confirmLabel={t('skills.source.remove')}
         destructive
         busy={busy}
         busyLabel={t('skills.removeConfirm.busy')}
+        error={removeError}
         onClose={() => { setRemovePending(null); setRemoveError(''); }}
         onConfirm={async () => {
           if (!removePending) return;
@@ -501,6 +503,6 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       {personalEditor && <PersonalSkillModal skillId={personalEditor.id} onClose={() => setPersonalEditor(null)} onSaved={() => {
         setPersonalEditor(null); setFilter('personal'); setQuery(''); void load();
       }} />}
-    </main>
+    </Page>
   );
 }

@@ -424,6 +424,14 @@ describe('ArtifactViewerBody published app preview', () => {
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-popups allow-forms allow-modals');
   });
 
+  it('mounts the frame with the name the loader registered for it, and none without one', () => {
+    const { unmount } = render(renderBody('preview', { kind: 'static', frameName: 'cowork-artifact-frame-1' }));
+    expect(screen.getByTitle('Deck preview').getAttribute('name')).toBe('cowork-artifact-frame-1');
+    unmount();
+    render(renderBody('preview', { kind: 'static' }));
+    expect(screen.getByTitle('Deck preview').getAttribute('name')).toBeNull();
+  });
+
   it('offers a reload and the published page when the preview may load later', () => {
     const openExternal = vi.spyOn(host, 'openExternal').mockImplementation(() => {});
     const onReload = vi.fn();
@@ -494,5 +502,19 @@ describe('ArtifactViewerBody published app preview', () => {
   it('leaves the frame live while the session runs', () => {
     render(renderBody('preview', { kind: 'published', url: PAGE, sessionEnded: false }));
     expect(screen.getByTitle('Deck preview').hasAttribute('inert')).toBe(false);
+  });
+});
+
+// The owner's 22 Dec frame: a page made for the dark theme shown on white in the viewer.
+describe('the preview frame and the theme', () => {
+  const PAGE_URL = 'http://127.0.0.1:26866/m/tok/index.html';
+  it('a page that follows the theme gets a see-through frame in that color scheme; any other keeps its white', () => {
+    const { rerender } = render(renderBody('preview', { kind: 'static', url: PAGE_URL, frameTheme: 'dark' }));
+    const frame = document.querySelector('iframe');
+    expect(frame.style.background).toBe('transparent');
+    expect(frame.style.colorScheme).toBe('dark');
+    rerender(renderBody('preview', { kind: 'proxy', url: PAGE_URL, frameTheme: null }));
+    expect(document.querySelector('iframe').style.background).toMatch(/#fff|rgb\(255, 255, 255\)/);
+    expect(document.querySelector('iframe').style.colorScheme).toBe('');
   });
 });

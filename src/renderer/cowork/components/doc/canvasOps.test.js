@@ -21,6 +21,8 @@ describe('slash menu', () => {
     expect(slashItems('heading', false).map((i) => i.key)).toEqual(['heading1', 'heading2', 'heading3']);
     expect(slashItems('numbered', false).map((i) => i.label)).toEqual(['Numbered list']);
     expect(slashItems('zzz', true)).toEqual([]);
+    expect(slashItems('diagram', true).map((i) => i.key)).toEqual(['mermaid']);
+    expect(slashItems('mermaid', true).map((i) => i.label)).toEqual(['Diagram']);
   });
 
   it('reads a command being typed, and nothing else', () => {
@@ -293,6 +295,8 @@ describe('blockLabel', () => {
     expect(blockLabel(p('b'))).toBe('Empty paragraph');
     expect(blockLabel({ id: 'b', type: 'table', columns: [], rows: [] })).toBe('Table');
     expect(blockLabel({ id: 'b', type: 'chart' })).toBe('Chart');
+    expect(blockLabel({ id: 'b', type: 'code', language: 'js', code: 'x' })).toBe('Code');
+    expect(blockLabel({ id: 'b', type: 'code', language: 'Mermaid', code: 'x' })).toBe('Diagram');
     expect(blockLabel({ id: 'b', type: 'mystery' })).toBe('Block');
   });
 });

@@ -53,7 +53,7 @@ export function useSkillSharing({ showToast, reloadSkills }) {
   const teamsState = useMindsHubTeams(orgSharingOn);
 
   /* Saves who a skill reaches, or only its "always on". Throws on a refusal,
-     which the Share dropdown shows in place. */
+     which the Share dialog shows in place. */
   const saveAccess = async (skill, access) => {
     // What the skill had, and what this save leaves it with: the route keeps
     // a field the body leaves out.
@@ -71,7 +71,7 @@ export function useSkillSharing({ showToast, reloadSkills }) {
      "always on" they may switch, such as a team skill they can edit. */
   const canOpenShare = (skill) => orgSharingOn && (canChangeSkillAudience(skill)
     || skillAlwaysOnLock(skill, capabilities).allowed);
-  /* An org skill someone else owns keeps no Edit or Uninstall at all, and a
+  /* An org skill someone else owns keeps no Edit or Remove at all, and a
      built-in never does. */
   const hidesOwnerActions = (skill) => !!skill.isBuiltin || (orgSharingOn && !canEditSkill(skill));
   /* A skill someone else owns, shared with a team or with everyone. */

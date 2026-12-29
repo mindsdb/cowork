@@ -47,7 +47,11 @@ import { blockPlainText, isListBlock, isTextBlock, makeBlock } from './docModel'
 import { useTranslation } from '../../../lib/i18n';
 
 const NO_ITEMS = [];
+const NO_BLOCKS = [];
 const NO_CHANGES = new Set();
+
+/** The box over picked blocks: what it is about and where it sits. */
+/** @typedef {{ rect?: DOMRect, blockIds: string[], quote: string, mode: string }} AskTarget */
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
 /** The handle key of a callout's title; the block's id is its text's. */
@@ -59,16 +63,16 @@ export default function DocCanvas({
   commenting = false, onCopyBlocks, locked = NO_CHANGES,
 }) {
   const { t } = useTranslation('docs');
-  const root = useRef(null);
-  const blocksRoot = useRef(null);
-  const picker = useRef(null);
-  const pickFor = useRef(null);
+  const root = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const blocksRoot = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const picker = useRef(/** @type {HTMLInputElement | null} */ (null));
+  const pickFor = useRef(/** @type {import('./docModel').DocBlock | null} */ (null));
   const handles = useRef(new Map());
   const refCallbacks = useRef(new Map());
   const slashId = useId();
   const [toolbar, setToolbar] = useCanvasSelection(root, onSelectionChange); // {rect, blockIds, quote, editable, mode, range}
   // The box over picked blocks: "Edit with agent" (mode 'edit' or 'write') or a comment (mode 'comment').
-  const [askFor, setAskFor] = useState(null); // {rect, blockIds, quote, mode}
+  const [askFor, setAskFor] = useState(/** @type {AskTarget | null} */ (null));
   const posting = useRef(false);
   // The slash menu closes a moment after its block loses the caret; none may fire once the page is gone.
   const blurTimers = useRef(new Set());
@@ -86,23 +90,27 @@ export default function DocCanvas({
   // keeps its items while it animates out.
   const [menu, setMenu] = useState({ id: null, open: false });
   const focusBlock = useFocusAfterCommit(handles);
-  const blocks = tab?.blocks || [];
+  const blocks = tab?.blocks || NO_BLOCKS;
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
   const single = doc.tabs.length === 1;
 
   // An edit of a locked block answers false: a field's commit is then refused
   // (EditableText keeps it while the caret is there and puts it back after).
   const run = useCallback(
-    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab.id })),
+    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab?.id })),
     [apply, tab?.id, locked],
   );
   const handle = (id) => handles.current.get(id);
   const blockEl = (id) => root.current?.querySelector(`[data-block-id="${id}"]`);
+  // Stable, so a chart is not redrawn on every move of the selection.
+  const showBlock = useCallback((id) => {
+    root.current?.querySelector(`[data-block-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, []);
   /** A canvasOps answer: the editable's text now, then the ops, then the caret. */
   const perform = ({ ops, write, focus }) => {
     // Nothing of it happens: the fields keep what they show.
     if (touchesLocked(ops, locked)) return;
-    [].concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
+    /** @type {{ id: string, text: string }[]} */ ([]).concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
     // A block these ops delete had its text read into them (a merge): what it
     // still holds must not be committed once it is gone.
     ops.filter((op) => op.op === 'delete').flatMap((op) => op.target).forEach((id) => {
@@ -444,12 +452,14 @@ export default function DocCanvas({
       );
     }
     const content = renderOther(b, canEdit);
-    if (!editable || !content) return content;
+    if (!content) return null;
     // Not text: the root's editing stops here, and a table's cells or a code
-    // block's text are editables of their own again.
+    // block's text are editables of their own again. A page that can't be edited
+    // has the same elements, so a block keeps its state (a chart's data view, a
+    // diagram's code) when comment mode starts and ends.
     return (
       <EditRootContext.Provider value={null}>
-        <div className="doc-island" contentEditable={false}>{content}</div>
+        <div className="doc-island" contentEditable={editable ? false : undefined}>{content}</div>
       </EditRootContext.Provider>
     );
   };
@@ -458,8 +468,7 @@ export default function DocCanvas({
     switch (b.type) {
       case 'table': return <TableBlock block={b} editable={canEdit} onOps={run} />;
       case 'chart': return (
-        <ChartBlock block={b} tab={tab} editable={canEdit} onOps={run}
-          onShowTable={(id) => blockEl(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
+        <ChartBlock block={b} tab={tab} editable={canEdit} locked={locked} onOps={run} onShowTable={showBlock} />
       );
       case 'metrics': return <MetricsBlock block={b} editable={canEdit} onOps={run} />;
       case 'code': return <CodeBlock block={b} editable={canEdit} onOps={run} />;
@@ -562,7 +571,7 @@ export default function DocCanvas({
       </EditRootContext.Provider>
 
       {editable && (
-        <div style={{ minHeight: 120, cursor: 'text' }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">
+        <div className="cursor-text" style={{ minHeight: 120 }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">
           {/* A tab with nothing in it yet (one just added from the rail) said nothing at all. */}
           {!blocks.length && <p className="doc-empty-hint">{t('block.startWriting')}</p>}
         </div>
@@ -585,7 +594,7 @@ export default function DocCanvas({
       {toolbar && !askFor && toolbar.rect && !commenting && (
         <FloatingToolbar
           toolbar={toolbar}
-          canFormat={editable && !!toolbar.editable && !toolbar.blockIds.some((id) => locked.has(id))}
+          canFormat={editable && !!toolbar.editable && !toolbar.editable.dataset.plain && !toolbar.blockIds.some((id) => locked.has(id))}
           canAsk={!!onAskAgent}
           onLinkMode={() => setToolbar({ ...toolbar, mode: 'link' })}
           onClose={() => setToolbar(null)}

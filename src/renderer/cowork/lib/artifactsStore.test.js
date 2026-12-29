@@ -15,9 +15,11 @@ import {
   artifactCardBySlug,
   artifactDeletedNow,
   deleteArtifactAndSync,
+  noteArtifactChanged,
   noteArtifactCreated,
   noteArtifactRenamed,
   noteArtifactsFromSteps,
+  onArtifactChanged,
   onArtifactDeleted,
   onArtifactRenamed,
   revalidate,
@@ -457,5 +459,33 @@ describe('renames brought by a load', () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'Agent name' })]);
     await revalidate();
     expect(artifactCardById('7db94eb8').title).toBe('Agent name');
+  });
+});
+
+describe('noteArtifactChanged', () => {
+  it('hands listeners the identity and the publish fields only', () => {
+    const seen = [];
+    const off = onArtifactChanged((change) => seen.push(change));
+    noteArtifactChanged({
+      id: '01234567', stableId: '0123456789abcdef0123456789abcdef', path: '/p/static/index.html',
+      file_path: '/p/static/index.html', folder: '/p', slug: 'p', title: 'Chat title',
+      publishedUrl: 'https://x/p', accessMode: 'restricted', accessEmails: ['a@b.c'], reportId: 'r1',
+      modified: false, mtime: 12, accessPassword: 'secret',
+    });
+    off();
+    noteArtifactChanged({ id: 'x', publishedUrl: 'https://y' });
+    expect(seen).toEqual([{
+      id: '01234567', stableId: '0123456789abcdef0123456789abcdef', path: '/p/static/index.html',
+      publishedUrl: 'https://x/p', accessMode: 'restricted', accessEmails: ['a@b.c'], reportId: 'r1',
+      modified: false, mtime: 12,
+    }]);
+  });
+
+  it('keeps going when a listener throws', () => {
+    const second = vi.fn();
+    onArtifactChanged(() => { throw new Error('boom'); });
+    onArtifactChanged(second);
+    noteArtifactChanged({ id: 'x', publishedUrl: '' });
+    expect(second).toHaveBeenCalledWith({ id: 'x', publishedUrl: '' });
   });
 });

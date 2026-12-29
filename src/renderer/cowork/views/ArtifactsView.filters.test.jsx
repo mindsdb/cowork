@@ -78,7 +78,7 @@ const art = (id, title, extra = {}) => ({
 const ARTIFACTS = [
   art('a1', 'Sales deck', { kind: 'html', publishedUrl: 'https://view.example/r/1', accessMode: 'public' }),
   art('a2', 'Board notes', { kind: 'md', path: '/proj/.anton/artifacts/a2/notes.md' }),
-  art('a3', 'Their report', { kind: 'html', capabilities: { role: 'reviewer', ownerUserId: 'u-bo' } }),
+  art('a3', 'Their report', { kind: 'html', capabilities: { role: 'commenter', ownerUserId: 'u-bo' } }),
   art('a4', 'Model', { kind: 'zip', path: '/proj/.anton/artifacts/a4/model.zip', ext: '.zip' }),
 ];
 const shownTitles = () => ['Sales deck', 'Board notes', 'Their report', 'Model'].filter((title) => screen.queryByText(title));

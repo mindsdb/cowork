@@ -1,0 +1,35 @@
+name: Computer helper
+
+# The "Talk to your Mac" Swift helper (native/computer-helper, ENG-5748): its
+# pure-logic tests (mapping, event planning, element ordering, the stale check,
+# chord refusal, the arbiter, masking decisions) and a universal release build
+# the way a macOS pack makes it (scripts/build-computer-helper.sh).
+#
+# `workflow_call` from pr-test-suite.yml when the tested merge changes the
+# helper, its build script or these workflows, so every PR event lands in one
+# run tree. Concurrency belongs to the caller. `workflow_dispatch` for a manual
+# run.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Swift version
+        run: swift --version
+      - name: Tests
+        working-directory: native/computer-helper
+        run: swift test
+      - name: Universal release build
+        run: |
+          bash scripts/build-computer-helper.sh
+          lipo -archs build/computer-helper/CoworkComputerHelper | grep -q 'x86_64 arm64'
