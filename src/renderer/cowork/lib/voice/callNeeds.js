@@ -41,7 +41,7 @@ const clip = (text) => {
    app a live app's launch stops. Choosing one of those approves the launch.
    Only the gate mints `write:` ids (a fresh card's, and `write:held:` for a
    held request), and the browser's commit hold mints `browser:approve:`. */
-const isApprovalCard = (data) => {
+export const isApprovalCard = (data) => {
   const values = (data?.options || []).map((o) => o?.value);
   if (!values.includes(APPROVAL_CANCEL_VALUE)) return false;
   const id = String(data?.question_id || '');

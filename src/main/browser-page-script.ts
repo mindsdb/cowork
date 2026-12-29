@@ -700,6 +700,43 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return { ok: false, reason: 'no_track' };
   };
 
+  /* The three facts below say what a click or some typing can't do, so anton
+     can let it run without asking the person. Each is given only when the page
+     shows it: a handler a script adds to a link leaves no mark to read. */
+
+  /* Attributes that make a click on a link do more than open its address: a
+     handler, or a method other than GET (Rails, Turbo, htmx). */
+  const LINK_ACTS = /^(onclick|data-(turbo-)?method|(data-)?hx-(post|put|patch|delete))$/;
+  /* Where a plain link goes: an http(s) address of another document. A link
+     within the page is most often a button in disguise (href="#"). */
+  const plainHref = (el: Element, role: string): string | null => {
+    if (role !== 'link' || tagOf(el) !== 'a') return null;
+    if (Array.from(el.attributes).some((attribute) => LINK_ACTS.test(attribute.name.toLowerCase()))) return null;
+    try {
+      const to = new URL(el.getAttribute('href') ?? '', doc.baseURI);
+      const elsewhere = to.href.split('#')[0] !== win.location.href.split('#')[0];
+      return elsewhere && (to.protocol === 'https:' || to.protocol === 'http:') ? to.href : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /* Whether a click opens or closes a menu, a dialog or a section. */
+  const opensPart = (el: Element): boolean => {
+    const popup = (el.getAttribute('aria-haspopup') || 'false').toLowerCase();
+    return tagOf(el) === 'summary' || ['true', 'false'].includes((el.getAttribute('aria-expanded') || '').toLowerCase()) || popup !== 'false';
+  };
+
+  /* Whether a text field's form has a submit button, so typing alone sends
+     nothing. The buttons are looked up from the document, not the form: a field
+     named "elements" or "querySelectorAll" takes that name's place on its form. */
+  const inFormWithSubmit = (el: Element): boolean => {
+    const form = textField(el) ? (el as HTMLInputElement).form : null;
+    if (!form) return false;
+    const controls = (el.getRootNode() as Document | ShadowRoot).querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input');
+    return Array.from(controls).some((it) => it.form === form && (it.type === 'submit' || it.type === 'image'));
+  };
+
   const describe = (el: Element, id: number, role: string, offscreen: boolean): Record<string, unknown> => {
     const entry: Record<string, unknown> = { id, role, name: nameOf(el, role) };
     const tag = tagOf(el);
@@ -726,6 +763,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (isDisabled(el)) entry.disabled = true;
     if (offscreen) entry.offscreen = true;
     if (deepActive() === el) entry.focused = true;
+    const href = plainHref(el, role);
+    if (href) entry.href = href;
+    if (opensPart(el)) entry.opens = true;
+    if (inFormWithSubmit(el)) entry.in_form = true;
     const slider = role === 'slider' ? sliderOf(el) : null;
     if (slider) {
       entry.value = slider.text;

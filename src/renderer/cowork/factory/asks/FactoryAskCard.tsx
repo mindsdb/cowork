@@ -781,6 +781,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const rowNoteId = radioGroupId + '-row-note';
   const antonLines = anton && ask.expiry_effect ? ANTON_LINES[ask.expiry_effect] : undefined;
   const antonWaits = antonLines?.waits;
+  /* A write Anton asks to approve: its fenced text wraps on the card and in
+     Details (.approval-text in globals.css), as on its card in the chat. */
+  const approvalText = anton && ask.expiry_effect === 'deny' ? ' approval-text' : '';
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
@@ -1456,7 +1459,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      and never folds the card. It holds nothing to keep, so it renders only
      while open. */
   const wholeText = detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
-    <article className="factory-ask factory-ask--details" tabIndex={-1}>
+    <article className={'factory-ask factory-ask--details' + approvalText} tabIndex={-1}>
       <div className="factory-ask-details__panel">
         {headings.questionText ? <DetailsQuestion headings={headings} />
           : <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>}
@@ -1814,7 +1817,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       </div>
       {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
       {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={subtitle} content={detailsContent}>
-        <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
+        <article ref={cardElement} className={'factory-ask factory-ask--details factory-ask--history' + approvalText} tabIndex={-1}>
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
               <AskText text={shownText} headingShift={1} />
@@ -2026,7 +2029,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
         content={detailsContent} initialFocus={detailsFocus ? () => detailsContent.querySelector<HTMLElement>(DETAILS_FOCUS[detailsFocus]) : undefined}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
-          <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
+          <article ref={cardElement} className={'factory-ask factory-ask--details' + approvalText} tabIndex={-1}>
             {/* Both tabs share the content below, which stays mounted, so there is no TabPanel.
                 The strip mounts as Details opens: Base UI gives a tab stop only to tabs that
                 mount inside the document, and the kept content first renders outside it. */}
@@ -2081,7 +2084,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
       onKeyDown={folded ? undefined : keyDown}>
-    <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
+    <article {...cardIdentity} ref={cardElement} className={cardClass + approvalText} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label}
         actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} overflow={linkedActions.overflow} /> } : linkedActions}>

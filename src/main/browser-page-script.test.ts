@@ -387,6 +387,124 @@ describe('the isolated-world page read', () => {
     expect(named('From')?.chosen).toEqual(['Amsterdam (AMS)']);
   });
 
+  describe('what vouches that a step changes nothing', () => {
+    const factsOf = (html: string) => {
+      document.body.innerHTML = html;
+      layout();
+      const page = snapshot(freshWorld());
+      expect(problems(pageShape, pageAnswer(page, []))).toEqual([]);
+      const [first] = page.elements;
+      return { href: first.href, opens: first.opens, in_form: first.in_form };
+    };
+    const NOTHING = { href: undefined, opens: undefined, in_form: undefined };
+    const here = () => window.location.href.split('#')[0];
+
+    it.each([
+      ['<a data-box href="/pull/7">Commits</a>', '/pull/7'],
+      ['<a data-box href="https://code.example.test/a?b=1#c">Commits</a>', 'https://code.example.test/a?b=1#c'],
+      ['<a data-box href="?page=2">Next</a>', '?page=2'],
+      ['<a data-box href="/pull/7" data-hx-get="/x" class="btn">Commits</a>', '/pull/7'],
+    ])('gives a plain link its address: %s', (html, href) => {
+      expect(factsOf(html)).toEqual({ ...NOTHING, href: new URL(href, document.baseURI).href });
+    });
+
+    it.each([
+      '<a data-box href="#">Reply</a>',
+      '<a data-box href="#comment">Reply</a>',
+      '<a data-box href="">Reload</a>',
+      '<a data-box href="javascript:void(0)">Reply</a>',
+      '<a data-box href="mailto:ada@example.test">Write</a>',
+      '<a data-box href="https://">Broken</a>',
+      '<a data-box href="/x" onclick="save()">Save</a>',
+      '<a data-box href="/x" data-method="delete">Delete</a>',
+      '<a data-box href="/x" data-turbo-method="post">Star</a>',
+      '<a data-box href="/x" hx-post="/star">Star</a>',
+      '<a data-box href="/x" data-hx-delete="/star">Unstar</a>',
+      '<a data-box href="/x" role="button">Save</a>',
+      '<span data-box role="link" href="/x" tabindex="0">Save</span>',
+      '<button data-box>Save</button>',
+    ])('gives no address for %s', (html) => {
+      expect(factsOf(html)).toEqual(NOTHING);
+    });
+
+    it('gives no address for the page\'s own address', () => {
+      expect(factsOf(`<a data-box href="${here()}">Here</a>`)).toEqual(NOTHING);
+      expect(factsOf(`<a data-box href="${here()}#top">Here</a>`)).toEqual(NOTHING);
+    });
+
+    it('gives no address within a page opened at one of its own sections', () => {
+      window.location.hash = 'files';
+      try {
+        expect(factsOf('<a data-box href="#top">Top</a>')).toEqual(NOTHING);
+      } finally {
+        window.location.hash = '';
+      }
+    });
+
+    it('reads a link against the page\'s base address, as a click does', () => {
+      const base = document.createElement('base');
+      base.href = 'https://docs.example.test/guide/';
+      document.head.appendChild(base);
+      try {
+        expect(factsOf('<a data-box href="setup">Setup</a>')).toEqual({ ...NOTHING, href: 'https://docs.example.test/guide/setup' });
+      } finally {
+        base.remove();
+      }
+    });
+
+    it.each([
+      '<button data-box aria-haspopup="menu">More</button>',
+      '<button data-box aria-haspopup="true">More</button>',
+      '<button data-box aria-expanded="false">Checks</button>',
+      '<button data-box aria-expanded="true">Checks</button>',
+      '<details open><summary data-box>Details</summary></details>',
+    ])('marks an opener: %s', (html) => {
+      expect(factsOf(html)).toEqual({ ...NOTHING, opens: true });
+    });
+
+    it.each([
+      '<button data-box>More</button>',
+      '<button data-box aria-haspopup="false">Save</button>',
+      '<button data-box aria-haspopup="">Save</button>',
+      '<button data-box aria-expanded="undefined">Save</button>',
+      '<button data-box aria-controls="menu">Save</button>',
+    ])('marks no opener: %s', (html) => {
+      expect(factsOf(html)).toEqual(NOTHING);
+    });
+
+    it.each([
+      '<form><textarea data-box aria-label="Body"></textarea><button>Comment</button></form>',
+      '<form><input data-box aria-label="Title"><input type="submit" value="Save"></form>',
+      '<form><input data-box aria-label="Title"><input type="image" alt="Save"></form>',
+      '<input data-box aria-label="Title" form="issue"><form id="issue"><button type="submit" disabled>Create</button></form>',
+      '<form id="issue"><input data-box aria-label="Title"></form><button form="issue">Create</button>',
+      // A field takes a form's own names, which must not fail the read or hide the button.
+      '<form><input data-box name="querySelectorAll" aria-label="Title"><input name="elements"><button>Save</button></form>',
+    ])('marks a field whose form has a submit button: %s', (html) => {
+      expect(factsOf(html)).toEqual({ ...NOTHING, in_form: true });
+    });
+
+    it.each([
+      '<textarea data-box aria-label="Body"></textarea><button>Comment</button>',
+      '<form><textarea data-box aria-label="Body"></textarea></form>',
+      '<form><textarea data-box aria-label="Body"></textarea><button type="button">Comment</button><button type="reset">Clear</button></form>',
+      '<form><textarea data-box aria-label="Body"></textarea></form><form><button>Search</button></form>',
+      '<form><div data-box contenteditable aria-label="Body"></div><button>Comment</button></form>',
+      '<form><input data-box type="checkbox" aria-label="Agree"><button>Save</button></form>',
+      '<form><select data-box aria-label="Status"><option>Open</option></select><button>Save</button></form>',
+    ])('marks no other field: %s', (html) => {
+      expect(factsOf(html).in_form).toBeUndefined();
+    });
+
+    it('finds the submit button beside a field in an open shadow root', () => {
+      document.body.innerHTML = '<div id="host"></div>';
+      const root = document.getElementById('host')!.attachShadow({ mode: 'open' });
+      root.innerHTML = '<form><input aria-label="Title"><button>Save</button></form>';
+      for (const el of Array.from(root.querySelectorAll('input, button'))) place(el, 10, 10, 50, 20);
+      expect(snapshot(freshWorld()).elements.map((e) => e.in_form)).toEqual([true, undefined]);
+    });
+  });
+
   it('reads an ordinary field up to 200 characters', () => {
     document.body.innerHTML = `<textarea data-box aria-label="Note">${'n'.repeat(450)}</textarea><div data-box contenteditable aria-label="Editor">${'e'.repeat(450)}</div>`;
     layout();

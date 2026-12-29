@@ -165,6 +165,13 @@ export interface PageElement {
   in_window?: true;
   /** On the screen only: its box, in CSS pixels relative to the viewport. */
   box?: PageBox;
+  /** Where a plain link goes: an http(s) address of another document, on a
+      link the page marks with no handler of its own. */
+  href?: string;
+  /** It opens or closes a menu, a dialog or a section of the page. */
+  opens?: true;
+  /** A text field whose form has a submit button, so typing alone sends nothing. */
+  in_form?: true;
 }
 
 /** A box in CSS pixels relative to the viewport. */

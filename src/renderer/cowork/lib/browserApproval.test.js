@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import approveFixture from '../__fixtures__/browser-router/approve.json';
 import { resetBrowserPrefsForTests, syncBrowserPrefs } from './browserPrefs';
+import { parseBrowserStepPrompt } from './browserStepPrompt';
 import { initialStreamState, reduceStream } from './responseStreamAdapter';
 import {
   approveCardsForPerson,
@@ -18,6 +19,18 @@ import {
   isBrowserApprovalCard,
   recordBrowserApproval,
 } from './browserApproval';
+import { isApprovalCard } from './voice/callNeeds';
+
+/* anton's card before a click that may send a comment (anton/core/browser/
+   tool.py _control_card_prompt), copied here since anton is Python. */
+const EVERY_CONTROL_PROMPT = [
+  '**Allow this browser step?**',
+  'This step may change something on this site, or send something to it:',
+  '```\nhttps://code.example/issues/7\nclick button "Comment"\n```',
+  'It may send the text in `textbox "Add a comment"`:',
+  '```\nThe cart drops an item.\nSecond line\n```',
+  'An approval runs this one step. Without one, nothing happens.',
+].join('\n\n');
 
 const APPROVED = approveFixture.examples.approved.body;
 const PENDING = APPROVED.pending_id;
@@ -202,6 +215,23 @@ describe('which cards the app approves for the person', () => {
     const desktop = { question_id: 'q-7', held_at_ms: 200, options: [{ value: 'approve', detail: STEP_APPROVE_DETAIL }, { value: 'cancel' }] };
     expect(isAutoApprovedCard(desktop, off)).toBe(true);
     expect(isAutoApprovedCard(desktop, { askToApprove: true, approvalsOffAtMs: 100 })).toBe(false);
+  });
+  /* The card anton shows before each control where every one asks
+     (anton/core/browser/tool.py _ask_first): the person always answers it,
+     so it is no card the app approves, hides or offers Skip approvals on. */
+  it.each(['write:7', 'q-7'])('leaves the card that asks before every control to the person, with approvals on or off: %s', (question_id) => {
+    const data = {
+      question_id, held_at_ms: 200, prompt: EVERY_CONTROL_PROMPT,
+      options: [
+        { value: 'approve', label: 'Allow', detail: 'Run it on this page now' },
+        { value: 'cancel', label: "Don't allow", detail: 'Leave the page as it is' },
+      ],
+    };
+    for (const prefs of [off, { askToApprove: true, approvalsOffAtMs: 100 }, {}]) expect(isAutoApprovedCard(data, prefs)).toBe(false);
+    expect(isBrowserStepCard(data)).toBe(false);
+    expect(isPositionClickCard(data)).toBe(false);
+    expect(parseBrowserStepPrompt(data.prompt)).toBeNull();
+    expect(isApprovalCard(data)).toBe(true);
   });
 });
 
