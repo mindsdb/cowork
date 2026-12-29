@@ -469,7 +469,8 @@
     "artifactBadge": "artefatto",
     "skillBadge": "competenza",
     "stepFailed": "Non riuscito",
-    "stepRecovered": "Terminato con un errore"
+    "stepRecovered": "Terminato con un errore",
+    "sourcesCount": "{count, plural, one {# fonte} other {# fonti}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -551,7 +552,6 @@
   "evidence": {
     "title": "Prove · {count, plural, one {# fonte} other {# fonti}}",
     "foundSoFar": "Trovato finora",
-    "citedOf": "Prove · {cited} citate su {count}",
     "cited": "citata",
     "show": "Mostra prove",
     "hide": "Nascondi prove",
@@ -560,6 +560,15 @@
     "citationLabel": "Fonte {n}: {site}",
     "searching": "Ricerca sul web…",
     "searchingFor": "Ricerca sul web di «{query}»…"
+  },
+  "sources": {
+    "summary": "Fonti · {cited} citate · altre {more}",
+    "summaryCited": "Fonti · {cited} citate",
+    "summaryNone": "Fonti · {count, plural, one {# fonte} other {# fonti}}",
+    "alsoConsulted": "Consultate anche",
+    "show": "Mostra fonti",
+    "hide": "Nascondi fonti",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Questo file si trova nel pannello Artefatti: aprilo o scaricalo da lì",

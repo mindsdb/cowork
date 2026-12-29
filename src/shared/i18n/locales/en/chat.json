@@ -469,7 +469,8 @@
     "artifactBadge": "artifact",
     "skillBadge": "skill",
     "stepFailed": "Failed",
-    "stepRecovered": "Ended with an error"
+    "stepRecovered": "Ended with an error",
+    "sourcesCount": "{count, plural, one {# source} other {# sources}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -551,7 +552,6 @@
   "evidence": {
     "title": "Evidence · {count, plural, one {# source} other {# sources}}",
     "foundSoFar": "Found so far",
-    "citedOf": "Evidence · {cited} cited of {count}",
     "cited": "cited",
     "show": "Show evidence",
     "hide": "Hide evidence",
@@ -560,6 +560,15 @@
     "citationLabel": "Source {n}: {site}",
     "searching": "Searching the web…",
     "searchingFor": "Searching the web for “{query}”…"
+  },
+  "sources": {
+    "summary": "Sources · {cited} cited · {more} more",
+    "summaryCited": "Sources · {cited} cited",
+    "summaryNone": "Sources · {count, plural, one {# source} other {# sources}}",
+    "alsoConsulted": "Also consulted",
+    "show": "Show sources",
+    "hide": "Hide sources",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",

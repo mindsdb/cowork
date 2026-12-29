@@ -33,8 +33,19 @@ describe('TurnEvidence', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('counts no citations on an agent turn', () => {
-    render(<TurnEvidence webSources={{ ...web(), route: 'agent' }} content="See [1]." />);
-    expect(screen.getByTestId('evidence-panel').textContent).toContain('Evidence · 2 sources');
+  it('marks no card cited on an agent turn', () => {
+    render(<TurnEvidence live webSources={{ ...web(), route: 'agent' }} content="See [1]." />);
+    expect(screen.getByTestId('evidence-panel').textContent).toContain('Found so far');
+    expect(screen.queryByTestId('evidence-cited')).toBeNull();
+  });
+
+  it('shows on the live turn and while a just-finished turn folds away, not on older turns', () => {
+    const sources = web();
+    const { rerender } = render(<TurnEvidence webSources={sources} live />);
+    expect(screen.getByTestId('evidence-panel')).toBeTruthy();
+    rerender(<TurnEvidence webSources={sources} justFinished />);
+    expect(screen.getByTestId('evidence-panel')).toBeTruthy();
+    rerender(<TurnEvidence webSources={sources} />);
+    expect(screen.queryByTestId('evidence-panel')).toBeNull();
   });
 });

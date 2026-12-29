@@ -15,10 +15,15 @@ import { answerBody, initialStreamState, reduceStream, visibleFirstTake } from '
      ?case=searching  the server's searching step, before the sources
      ?case=streaming  the cards are up, no answer text yet
      ?case=cited      the answer streams; the cards it cites light up
-     ?case=done       a finished turn: the folded line above the answer
-     ?case=agent      the agent took the turn: "Found so far" above its steps
+     ?case=done       a finished direct turn: the Sources footer after it
+     ?case=agent      the agent took the turn: "Found so far" above its
+                      steps, and each step's sources under it
+     ?case=agent-done the agent's finished turn: "Worked for … · N sources",
+                      the answer, the Sources footer
      ?case=live       the whole turn replayed on a timer, folding at the end
                       (the default)
+
+   Add ?footer=open to start the footer open (the choice kept on this device).
 
    Add ?theme=dark for the dark pass, and ?csp=app for the app's image policy
    (data: URIs only), which the icons below pass. Each source's icon is the
@@ -34,6 +39,11 @@ if (params.get('csp') === 'app') {
   meta.content = "img-src 'self' data: blob:";
   document.head.prepend(meta);
 }
+
+try {
+  if (params.get('footer') === 'open') localStorage.setItem('cowork.evidence.open', '1');
+  else localStorage.removeItem('cowork.evidence.open');
+} catch { /* storage blocked */ }
 
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.body.dataset.theme = theme;
@@ -68,7 +78,9 @@ const created = (harness) => ({ type: 'response.created', response: { id: 'resp-
 const deltas = (text, size = 18) => Array.from({ length: Math.ceil(text.length / size) }, (_, i) => ({ type: 'response.output_text.delta', delta: text.slice(i * size, (i + 1) * size) }));
 const completed = { type: 'response.completed', response: { output: [{ content: [{ text: ANSWER }] }] } };
 
-const reduce = (events) => events.reduce((s, e) => reduceStream(s, e, () => Date.now()), initialStreamState());
+/* Stamped 1.2 s apart, so the steps and the "Worked for" line read real durations. */
+const T0 = Date.now() - 60_000;
+const reduce = (events) => events.reduce((s, e, i) => reduceStream(s, { at_ms: T0 + i * 1200, ...e }, () => Date.now()), initialStreamState());
 
 /* The rows App builds from the reducer: the live row while it runs, the
    finished message once it is done. */
@@ -80,6 +92,7 @@ const streamingRow = (state, extra = {}) => ({
   firstTake: visibleFirstTake(state.firstTake),
   webSources: state.webSources,
   webSearching: state.webSearching,
+  stepSources: state.stepSources,
   startedAt: state.startedAt,
   streamStatus: state.status,
   harness: state.harness,
@@ -94,14 +107,40 @@ const finishedRow = (state, extra = {}) => ({
   endedAt: state.endedAt,
   harness: state.harness,
   ...(state.webSources ? { webSources: state.webSources } : {}),
+  ...(state.stepSources ? { stepSources: state.stepSources } : {}),
   ...extra,
 });
 
-const cell = (id, label, status = 'completed') => ({
-  id, label, badge: 'Script', icon: 'code', status, startedAt: Date.now() - 4000, completedAt: status === 'completed' ? Date.now() - 2000 : null,
-  data: { one_line_description: label, name: 'research', code: 'print(1)' }, output: '', result: null,
-  _isScratchpad: true, _isToolCall: false, _scratchpadTabId: 'research', _toolUseId: id,
-});
+
+/* An agent turn: the pre-search ("Found so far"), then two steps that search
+   the web, each reporting what it found (origin "agent_step", numbered
+   turn-wide: [2] again keeps its number), then the answer. */
+const pad = (id, label) => [
+  { type: 'response.in_progress', thought_role: 'thought.scratchpad.start', tool_use_id: id },
+  { type: 'response.in_progress', thought_role: 'thought.scratchpad.end', tool_use_id: id, content: JSON.stringify({ one_line_description: label, name: 'research', code: 'web_search(...)' }) },
+];
+const done = (id) => ({ type: 'response.in_progress', thought_role: 'thought.progress', phase: 'scratchpad_done', tool_use_id: id });
+const stepUpdate = (id, sources, cited = []) => ({ type: 'response.web_sources', origin: 'agent_step', tool_use_id: id, query: QUESTION, sources, cited_urls: cited });
+const AGENT_ANSWER = 'The first powered, controlled flight was made by the Wright brothers on December 17, 1903, at Kill Devil Hills near Kitty Hawk. Their own notebooks, kept at the [Library of Congress](https://www.loc.gov/collections/wilbur-and-orville-wright-papers/), log four flights that day, the longest 852 feet in 59 seconds.';
+const AGENT_EVENTS = [
+  created('anton'),
+  { ...SOURCES, route: 'agent', sources: SOURCES.sources.slice(0, 3) },
+  { type: 'response.first_take.delta', delta: "I'll check a few primary sources on the first powered flight and put together a short timeline." },
+  ...pad('toolu_news', 'Search news coverage of the first flight'),
+  stepUpdate('toolu_news', [
+    { n: 6, url: 'https://www.smithsonianmag.com/history/wright-brothers', site: 'smithsonianmag.com', title: 'The Wright Brothers’ First Flight', quote: 'Orville piloted the first flight, which lasted 12 seconds; Wilbur flew the last and longest.', published_date: '2019-12-17', icon: icon('M', '#7c3aed') },
+    { n: 7, url: 'https://www.history.com/news/wright-brothers-first-flight', site: 'history.com', title: 'The Wright Brothers’ First Flight', quote: 'Five local men watched the flights from the dunes at Kill Devil Hills.', published_date: null, icon: icon('H', '#b91c1c') },
+    { n: 8, url: 'https://www.npr.org/wright', site: 'npr.org', title: 'Kitty Hawk, 120 Years On', quote: 'The 1903 Flyer now hangs in the National Air and Space Museum.', published_date: '2023-12-17', icon: icon('N', '#1d4ed8') },
+  ]),
+  done('toolu_news'),
+  ...pad('toolu_papers', "Read the Wrights' own notebooks"),
+  stepUpdate('toolu_papers', [
+    { n: 2, ...SOURCES.sources[1] },
+    { n: 9, url: 'https://www.loc.gov/collections/wilbur-and-orville-wright-papers/', site: 'loc.gov', title: 'Wilbur and Orville Wright Papers', quote: 'Diaries and notebooks, 1900–1905: the flights of December 17, timed and measured.', published_date: null },
+  ], ['https://airandspace.si.edu/exhibitions/wright-brothers']),
+];
+const AGENT_MID = AGENT_EVENTS.length;
+AGENT_EVENTS.push(done('toolu_papers'), ...deltas(AGENT_ANSWER), { type: 'response.completed', response: { output: [{ content: [{ text: AGENT_ANSWER }] }] } });
 
 function rowsFor(name) {
   const direct = [created('cowork-direct'), SOURCES];
@@ -113,17 +152,8 @@ function rowsFor(name) {
   if (name === 'streaming') return [streamingRow(reduce(direct))];
   if (name === 'cited') return [streamingRow(reduce([...direct, ...deltas(ANSWER.slice(0, 120))]))];
   if (name === 'done') return [finishedRow(reduce([...direct, ...deltas(ANSWER), completed]))];
-  if (name === 'agent') {
-    const state = reduce([
-      created('anton'),
-      { ...SOURCES, route: 'agent' },
-      { type: 'response.first_take.delta', delta: "I'll check a few primary sources on the first powered flight and put together a short timeline." },
-    ]);
-    return [streamingRow(state, {
-      steps: [cell('s1', 'Read the Smithsonian exhibit page'), cell('s2', 'Compare dates across sources', 'in_progress')],
-      streamStatus: 'thinking',
-    })];
-  }
+  if (name === 'agent') return [streamingRow(reduce(AGENT_EVENTS.slice(0, AGENT_MID)))];
+  if (name === 'agent-done') return [finishedRow(reduce(AGENT_EVENTS))];
   return [];
 }
 

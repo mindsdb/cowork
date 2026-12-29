@@ -469,7 +469,8 @@
     "artifactBadge": "artefacto",
     "skillBadge": "habilidad",
     "stepFailed": "Falló",
-    "stepRecovered": "Terminó con un error"
+    "stepRecovered": "Terminó con un error",
+    "sourcesCount": "{count, plural, one {# fuente} other {# fuentes}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -551,7 +552,6 @@
   "evidence": {
     "title": "Evidencia · {count, plural, one {# fuente} other {# fuentes}}",
     "foundSoFar": "Encontrado hasta ahora",
-    "citedOf": "Evidencia · {cited} citadas de {count}",
     "cited": "citada",
     "show": "Mostrar evidencia",
     "hide": "Ocultar evidencia",
@@ -560,6 +560,15 @@
     "citationLabel": "Fuente {n}: {site}",
     "searching": "Buscando en la web…",
     "searchingFor": "Buscando en la web “{query}”…"
+  },
+  "sources": {
+    "summary": "Fuentes · {cited} citadas · {more} más",
+    "summaryCited": "Fuentes · {cited} citadas",
+    "summaryNone": "Fuentes · {count, plural, one {# fuente} other {# fuentes}}",
+    "alsoConsulted": "También consultadas",
+    "show": "Mostrar fuentes",
+    "hide": "Ocultar fuentes",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",

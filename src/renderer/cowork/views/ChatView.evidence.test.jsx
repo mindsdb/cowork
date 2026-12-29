@@ -17,7 +17,7 @@ vi.mock('../../platform/host', () => ({
 }));
 
 import ChatView from './ChatView';
-import { parseWebSources } from '../lib/webSources';
+import { addStepSources, parseStepSources, parseWebSources } from '../lib/webSources';
 
 const EVENT = {
   query: 'when was the airplane invented',
@@ -45,19 +45,27 @@ describe('evidence in the chat', () => {
   it('shows nothing for a turn without a web search, and leaves [n] as text', () => {
     const { container } = renderChat([{ role: 'assistant', id: 'a1', content: ANSWER }]);
     expect(screen.queryByTestId('evidence-panel')).toBeNull();
+    expect(screen.queryByTestId('sources-footer')).toBeNull();
     expect(screen.queryByTestId('citation-chip')).toBeNull();
     expect(container.textContent).toContain('1903 [1]');
   });
 
-  it('shows a finished turn folded above its answer, with its citations as chips', () => {
+  it('ends a finished direct answer with the Sources footer, with its citations as chips', () => {
     renderChat([{ role: 'assistant', id: 'a1', content: ANSWER, webSources: WEB }]);
-    const panel = screen.getByTestId('evidence-panel');
-    expect(panel.hasAttribute('data-open')).toBe(false);
-    expect(panel.textContent).toContain('Evidence · 1 cited of 2');
+    expect(screen.queryByTestId('evidence-panel')).toBeNull();
+    const footer = screen.getByTestId('sources-footer');
+    expect(footer.hasAttribute('data-open')).toBe(false);
+    expect(footer.textContent).toContain('Sources · 1 cited · 1 more');
     expect(screen.getAllByTestId('citation-chip').map((c) => c.textContent)).toEqual(['1']);
-    // Above the answer.
+    // Below the answer.
     const answer = screen.getByText(/The Wright brothers flew/);
-    expect(panel.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(answer.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the panel above a direct answer that just finished, while it folds away', () => {
+    renderChat([{ role: 'assistant', id: 'a1', content: ANSWER, webSources: WEB, _justFinishedAt: Date.now() }]);
+    expect(screen.getByTestId('evidence-panel')).toBeTruthy();
+    expect(screen.getByTestId('sources-footer')).toBeTruthy();
   });
 
   it('shows the live turn open, before any answer text', () => {
@@ -69,7 +77,7 @@ describe('evidence in the chat', () => {
 
   it("keeps an agent answer's [n] as text", () => {
     const { container } = renderChat([{ role: 'assistant', id: 'a1', content: ANSWER, webSources: { ...WEB, route: 'agent' } }]);
-    expect(screen.getByTestId('evidence-panel').textContent).toContain('Evidence · 2 sources');
+    expect(screen.getByTestId('sources-footer').textContent).toContain('Sources · 2 sources');
     expect(screen.queryByTestId('citation-chip')).toBeNull();
     expect(container.textContent).toContain('1903 [1]');
   });
@@ -78,4 +86,23 @@ describe('evidence in the chat', () => {
     renderChat([{ role: '_streaming', content: '', steps: [], webSearching: { query: '' }, streamStatus: 'thinking', harness: 'cowork-direct' }]);
     expect(screen.getByTestId('evidence-searching').textContent).toBe('Searching the web…');
   });
+
+  it("shows an agent step's sources under it while the agent works, and counts them when it is done", () => {
+    const stepSources = addStepSources(null, parseStepSources({
+      origin: 'agent_step', tool_use_id: 'toolu_1',
+      sources: [{ n: 3, url: 'https://www.loc.gov/wright', site: 'loc.gov', title: 'Papers', quote: 'Letters and diaries.' }],
+      cited_urls: ['https://www.loc.gov/wright'],
+    }), 'tool:toolu_1');
+    const cell = (status) => ({
+      id: 'step-1', label: 'Read the papers', badge: 'Script', icon: 'code', status, startedAt: 1000, completedAt: status === 'completed' ? 6000 : null,
+      data: { one_line_description: 'Read the papers', name: 'pad', code: 'x' }, _isScratchpad: true, _scratchpadTabId: 'pad', _toolUseId: 'toolu_1',
+    });
+    const live = renderChat([{ role: '_streaming', content: '', steps: [cell('in_progress')], webSources: { ...WEB, route: 'agent' }, stepSources, streamStatus: 'thinking', harness: 'anton', startedAt: 1000 }]);
+    expect(screen.getAllByTestId('step-source-card').map((c) => c.textContent)).toEqual(['loc.gov“Letters and diaries.”']);
+    live.unmount();
+    renderChat([{ role: 'assistant', id: 'a2', content: 'Done.', steps: [cell('completed')], startedAt: 1000, endedAt: 6000, webSources: { ...WEB, route: 'agent' }, stepSources }]);
+    expect(screen.getByTestId('thinking-source-count').textContent).toBe(' · 3 sources');
+    expect(screen.getByTestId('sources-footer').textContent).toContain('Sources · 1 cited · 2 more');
+  });
 });
+

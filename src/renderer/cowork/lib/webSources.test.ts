@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { citedSourceNumbers, parseWebSources } from './webSources';
+import { addStepSources, allTurnSources, citedSourceNumbers, citedTurnSources, parseStepSources, parseWebSources } from './webSources';
 
 const EVENT = {
   type: 'response.web_sources',
@@ -94,3 +94,30 @@ describe('source icons', () => {
     expect(iconOf(undefined)).toBeNull();
   });
 });
+
+describe('agent step sources', () => {
+  const hit = (n: number, host: string) => ({ n, url: `https://www.${host}/p${n}`, site: host });
+  const pre = parseWebSources({ route: 'agent', sources: [hit(1, 'nasa.gov')] });
+  const steps = addStepSources(null, parseStepSources({ origin: 'agent_step', sources: [hit(2, 'loc.gov'), hit(3, 'britannica.com')], cited_urls: ['https://britannica.com/p3/'] })!, 'tool:t');
+
+  it('reads an update, and drops one with nothing to show or count', () => {
+    expect(parseStepSources({ origin: 'agent_step', tool_use_id: 't', sources: [hit(2, 'loc.gov')] })).toMatchObject({ toolUseId: 't', citedUrls: [] });
+    expect(parseStepSources({ origin: 'agent_step', tool_use_id: null, sources: [], cited_urls: [] })).toBeNull();
+  });
+
+  it('merges the pre-search and step sources by number', () => {
+    expect(allTurnSources(pre, steps).map((s) => s.n)).toEqual([1, 2, 3]);
+  });
+
+  it("cites a cited URL (www, slash and hash aside), or a page or site the answer links to", () => {
+    expect([...citedTurnSources('', pre, steps)]).toEqual([3]);
+    expect([...citedTurnSources('More at https://nasa.gov/elsewhere.', pre, steps)].sort()).toEqual([1, 3]);
+    expect([...citedTurnSources('Per [1].', pre, steps)]).toEqual([3]);
+  });
+
+  it('keeps [n] citations for a direct answer', () => {
+    const direct = parseWebSources({ route: 'direct', sources: [hit(1, 'nasa.gov'), hit(2, 'loc.gov')] });
+    expect([...citedTurnSources('Per [2].', direct, null)]).toEqual([2]);
+  });
+});
+

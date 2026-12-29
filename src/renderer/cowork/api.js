@@ -411,6 +411,7 @@ function _hydrateAssistantEvents(messages) {
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
       ...(state.servedModels ? { servedModels: state.servedModels } : {}),
       ...(state.webSources ? { webSources: state.webSources } : {}),
+      ...(state.stepSources ? { stepSources: state.stepSources } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every

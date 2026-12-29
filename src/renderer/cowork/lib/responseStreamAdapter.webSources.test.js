@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { answerBody, initialStreamState, reduceStream } from './responseStreamAdapter';
 import { hydrateMessagesFromServerEvents } from './conversationHistory';
-import { citedSourceNumbers } from './webSources';
+import { citedSourceNumbers, sourcesForStep } from './webSources';
 
 const SOURCES = {
   type: 'response.web_sources',
@@ -106,3 +106,70 @@ describe('the searching step', () => {
     expect(reduceAll([created(), SOURCES, SEARCHING]).webSearching).toBeNull();
   });
 });
+
+describe('agent step updates (origin "agent_step")', () => {
+  const hit = (n, host) => ({ n, url: `https://${host}/p${n}`, site: host, title: host, quote: `From ${host}.` });
+  const update = (toolUseId, sources, cited = []) => ({ type: 'response.web_sources', origin: 'agent_step', tool_use_id: toolUseId, query: 'q', sources, cited_urls: cited });
+  const start = (id, toolUseId) => ({ type: 'response.in_progress', thought_role: 'thought.scratchpad.start', tool_use_id: toolUseId, content: '{"one_line_description":"Search"}' });
+  const agentCreated = { type: 'response.created', response: { id: 'r2' }, harness: 'anton' };
+
+  it('adds the sources to the turn and lists them under the step that found them', () => {
+    const state = reduceAll([agentCreated, start('s1', 'toolu_a'), update('toolu_a', [hit(1, 'nasa.gov'), hit(2, 'loc.gov')])]);
+    expect(state.webSources).toBeNull();
+    expect(state.stepSources.sources.map((x) => x.n)).toEqual([1, 2]);
+    const step = state.steps.find((x) => x._toolUseId === 'toolu_a');
+    expect(sourcesForStep(state.stepSources, step).map((x) => x.site)).toEqual(['nasa.gov', 'loc.gov']);
+  });
+
+  it('keeps numbering turn-wide: a known number is not added twice, but the new step still lists it', () => {
+    const state = reduceAll([
+      agentCreated, SOURCES,
+      start('s1', 'toolu_a'), update('toolu_a', [hit(4, 'nasa.gov')]),
+      start('s2', 'toolu_b'), update('toolu_b', [hit(4, 'nasa.gov'), hit(5, 'loc.gov')]),
+    ]);
+    expect(state.webSources.sources.map((x) => x.n)).toEqual([1, 2, 3]);
+    expect(state.stepSources.sources.map((x) => x.n)).toEqual([4, 5]);
+    expect(state.stepSources.byKey).toEqual({ 'tool:toolu_a': [4], 'tool:toolu_b': [4, 5] });
+  });
+
+  it('puts an update without a tool_use_id under the latest running step', () => {
+    const state = reduceAll([agentCreated, start('s1', 'toolu_a'), update(null, [hit(1, 'nasa.gov')])]);
+    const running = state.steps.at(-1);
+    expect(running.status).toBe('in_progress');
+    expect(sourcesForStep(state.stepSources, running).map((x) => x.n)).toEqual([1]);
+  });
+
+  it('keeps an update that arrives before any step, for the footer', () => {
+    const state = reduceAll([agentCreated, update(null, [hit(1, 'nasa.gov')])]);
+    expect(state.stepSources.byKey).toEqual({ turn: [1] });
+  });
+
+  it('collects the cited URLs, and ignores an empty update', () => {
+    const state = reduceAll([
+      agentCreated,
+      update('toolu_a', [hit(1, 'nasa.gov')], ['https://nasa.gov/p1']),
+      update('toolu_a', [], ['https://loc.gov/x']),
+      update('toolu_a', []),
+    ]);
+    expect(state.stepSources.citedUrls).toEqual(['https://nasa.gov/p1', 'https://loc.gov/x']);
+  });
+
+  it('does not touch the pre-search sources or the route', () => {
+    const state = reduceAll([agentCreated, { ...SOURCES, route: 'agent' }, update('toolu_a', [hit(9, 'nasa.gov')])]);
+    expect(state.webSources.route).toBe('agent');
+    expect(state.webSources.sources).toHaveLength(3);
+  });
+
+  it('is rebuilt from the saved events on reload', () => {
+    const [turn] = hydrateMessagesFromServerEvents([
+      { role: 'assistant', id: 'a2', content: 'Done.', events: [
+        agentCreated, start('s1', 'toolu_a'),
+        update('toolu_a', [hit(1, 'nasa.gov')], ['https://nasa.gov/p1']),
+        { type: 'response.completed' },
+      ] },
+    ]);
+    expect(turn.stepSources.sources.map((x) => x.site)).toEqual(['nasa.gov']);
+    expect(sourcesForStep(turn.stepSources, turn.steps.find((x) => x._toolUseId === 'toolu_a'))).toHaveLength(1);
+  });
+});
+

@@ -43,6 +43,7 @@ import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
 import { TurnEvidence } from '../components/thinking/EvidencePanel';
+import { SourcesFooter, TurnSourcesProvider } from '../components/thinking/TurnSources';
 import { citesInline } from '../lib/webSources';
 import { stepDisplayLabel } from '../lib/responseStreamAdapter';
 import { OrbitProvider } from '../lib/orbitRegistry';
@@ -4846,6 +4847,7 @@ export default function ChatView({
                     <TurnEvidence webSources={m.webSources} content={m.content} justFinished={justFinished(m)} />
                   )}
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
+                  <TurnSourcesProvider webSources={m.webSources} stepSources={m.stepSources}>
                   <TurnSegments
                     steps={m.steps}
                     startedAt={m.startedAt}
@@ -4876,6 +4878,7 @@ export default function ChatView({
                     collapseOnMount={justFinished(m)}
                     imageSource={generatedImageSource}
                   />
+                  </TurnSourcesProvider>
                   <TextBlock
                     text={m.content}
                     id={m.id || `msg-${i}`}
@@ -4890,6 +4893,9 @@ export default function ChatView({
                     showFigureSources={showFigureSources}
                     webSources={m.webSources}
                   />
+                  {(m.webSources || m.stepSources) && (
+                    <SourcesFooter webSources={m.webSources} stepSources={m.stepSources} content={m.content} />
+                  )}
                   {m.artifact && (
                     <ArtifactCard
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
@@ -5017,6 +5023,7 @@ export default function ChatView({
                   />
                 )}
                 <FirstTake take={streamingMsg.firstTake} />
+                <TurnSourcesProvider webSources={streamingMsg.webSources} stepSources={streamingMsg.stepSources} live>
                 <TurnSegments
                   steps={streamingMsg.steps}
                   startedAt={streamingMsg.startedAt}
@@ -5036,6 +5043,7 @@ export default function ChatView({
                     slotId: 'header:streaming',
                   }}
                 />
+                </TurnSourcesProvider>
                 {streamingMsg.content && (
                   <div className="relative">
                     <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} webSources={streamingMsg.webSources} />

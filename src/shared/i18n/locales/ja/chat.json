@@ -469,7 +469,8 @@
     "artifactBadge": "アーティファクト",
     "skillBadge": "スキル",
     "stepFailed": "失敗",
-    "stepRecovered": "エラーで終了"
+    "stepRecovered": "エラーで終了",
+    "sourcesCount": "{count, plural, other {#件のソース}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -551,7 +552,6 @@
   "evidence": {
     "title": "根拠 · {count, plural, other {#件のソース}}",
     "foundSoFar": "これまでの検索結果",
-    "citedOf": "根拠 · {count}件中{cited}件を引用",
     "cited": "引用",
     "show": "根拠を表示",
     "hide": "根拠を非表示",
@@ -560,6 +560,15 @@
     "citationLabel": "ソース {n}：{site}",
     "searching": "ウェブを検索中…",
     "searchingFor": "「{query}」をウェブで検索中…"
+  },
+  "sources": {
+    "summary": "ソース · {cited}件を引用 · ほか{more}件",
+    "summaryCited": "ソース · {cited}件を引用",
+    "summaryNone": "ソース · {count, plural, other {#件}}",
+    "alsoConsulted": "その他の参照先",
+    "show": "ソースを表示",
+    "hide": "ソースを非表示",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",

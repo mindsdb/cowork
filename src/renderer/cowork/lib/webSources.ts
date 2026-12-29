@@ -62,10 +62,9 @@ function isWebUrl(url: string) {
   }
 }
 
-/** The event's sources, or null when it carries none that can be shown. */
-export function parseWebSources(event: unknown): WebSources | null {
-  const { query, search_ms: searchMs, route, sources } = (event || {}) as Record<string, unknown>;
-  if (!Array.isArray(sources)) return null;
+/** An event's sources that can be shown, in order of n. */
+function readSources(sources: unknown): WebSource[] {
+  if (!Array.isArray(sources)) return [];
   const seen = new Set<number>();
   const parsed: WebSource[] = [];
   for (const raw of sources) {
@@ -84,8 +83,15 @@ export function parseWebSources(event: unknown): WebSources | null {
       icon: iconOf(s.icon),
     });
   }
+  return parsed.sort((a, b) => a.n - b.n);
+}
+
+/** The pre-search event's sources, or null when it carries none that can be
+ *  shown. An agent step's update (`origin: "agent_step"`) is not one. */
+export function parseWebSources(event: unknown): WebSources | null {
+  const { query, search_ms: searchMs, route, sources } = (event || {}) as Record<string, unknown>;
+  const parsed = readSources(sources);
   if (parsed.length === 0) return null;
-  parsed.sort((a, b) => a.n - b.n);
   return {
     query: text(query),
     searchMs: typeof searchMs === 'number' && Number.isFinite(searchMs) && searchMs >= 0 ? searchMs : null,
@@ -114,4 +120,121 @@ export function citedSourceNumbers(answer: string | null | undefined, webSources
     if (known.has(n)) cited.add(n);
   }
   return [...cited].sort((a, b) => a - b);
+}
+
+// ── Sources an agent's steps found (CONTRACT 5b) ─────────────────────────
+// While the agent works, cowork-server sends more `response.web_sources`
+// events with `origin: "agent_step"`: the sources one step found (numbered
+// turn-wide, a URL seen before keeps its n), the step's `tool_use_id` (null:
+// the latest running step), and the URLs the model's text cited.
+
+export type StepSourcesUpdate = {
+  toolUseId: string | null;
+  query: string;
+  sources: WebSource[];
+  citedUrls: string[];
+};
+
+/** All the sources the turn's steps found, which step found which, and the
+ *  URLs the agent cited. `byKey` maps `tool:<tool_use_id>`, or `step:<id>`
+ *  for an update that named no tool, to source numbers. */
+export type StepSources = {
+  sources: WebSource[];
+  citedUrls: string[];
+  byKey: Record<string, number[]>;
+};
+
+export function isStepSourcesEvent(event: unknown): boolean {
+  return (event as Record<string, unknown> | null)?.origin === 'agent_step';
+}
+
+/** One agent step's update, or null when it carries nothing to show or count. */
+export function parseStepSources(event: unknown): StepSourcesUpdate | null {
+  const e = (event || {}) as Record<string, unknown>;
+  const sources = readSources(e.sources);
+  const citedUrls = Array.isArray(e.cited_urls) ? e.cited_urls.map(text).filter(isWebUrl) : [];
+  if (sources.length === 0 && citedUrls.length === 0) return null;
+  return { toolUseId: text(e.tool_use_id) || null, query: text(e.query), sources, citedUrls };
+}
+
+/** The turn's step sources with an update added under `key`. A number the
+ *  turn already has keeps its first source; the step still lists it. */
+export function addStepSources(current: StepSources | null, update: StepSourcesUpdate, key: string): StepSources {
+  const base = current || { sources: [], citedUrls: [], byKey: {} };
+  const known = new Set(base.sources.map((src) => src.n));
+  const added = update.sources.filter((src) => !known.has(src.n));
+  const ns = update.sources.map((src) => src.n);
+  const prior = base.byKey[key] || [];
+  return {
+    sources: added.length ? [...base.sources, ...added].sort((a, b) => a.n - b.n) : base.sources,
+    citedUrls: [...new Set([...base.citedUrls, ...update.citedUrls])],
+    byKey: ns.length ? { ...base.byKey, [key]: [...new Set([...prior, ...ns])] } : base.byKey,
+  };
+}
+
+/** The sources a step found: by its tool call id, or by its own id. */
+export function sourcesForStep(stepSources: StepSources | null | undefined, step: { id?: string; _toolUseId?: string | null; _scratchpadTabId?: string | null } | null | undefined): WebSource[] {
+  if (!stepSources || !step) return [];
+  const ns = new Set([
+    ...(step._toolUseId ? stepSources.byKey[`tool:${step._toolUseId}`] || [] : []),
+    ...(step.id ? stepSources.byKey[`step:${step.id}`] || [] : []),
+  ]);
+  return ns.size ? stepSources.sources.filter((src) => ns.has(src.n)) : [];
+}
+
+/** Every source of the turn: the pre-search's and its steps', once each, by n. */
+export function allTurnSources(webSources: WebSources | null | undefined, stepSources: StepSources | null | undefined): WebSource[] {
+  const byN = new Map<number, WebSource>();
+  for (const src of webSources?.sources || []) byN.set(src.n, src);
+  for (const src of stepSources?.sources || []) if (!byN.has(src.n)) byN.set(src.n, src);
+  return [...byN.values()].sort((a, b) => a.n - b.n);
+}
+
+/** A URL reduced for comparison: no hash, no trailing slash, host lower-case
+ *  without www. */
+function urlKey(url: string): { full: string; host: string } | null {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const path = u.pathname.replace(/\/+$/, '');
+    return { full: `${host}${path}${u.search}`, host };
+  } catch {
+    return null;
+  }
+}
+
+/* A markdown link's target, or a bare http(s) URL, in the answer. */
+const LINK_PATTERN = /\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()\]"']+)/g;
+
+/** The URLs the answer links to. */
+function linkedUrls(answer: string): string[] {
+  const out: string[] = [];
+  for (const m of answer.matchAll(LINK_PATTERN)) out.push((m[1] || m[2]).replace(/[.,;:!?]+$/, ''));
+  return out;
+}
+
+/**
+ * The source numbers the answer cited. A grounded direct answer cites with
+ * [n] chips. An agent turn cites a source when a step's update said its text
+ * cited the URL, or the final answer links to the page or its site.
+ */
+export function citedTurnSources(
+  answer: string | null | undefined,
+  webSources: WebSources | null | undefined,
+  stepSources: StepSources | null | undefined,
+): Set<number> {
+  if (!stepSources && citesInline(webSources)) return new Set(citedSourceNumbers(answer, webSources));
+  const sources = allTurnSources(webSources, stepSources);
+  const keys = (list: string[]) => list.map(urlKey).filter((k): k is { full: string; host: string } => k !== null);
+  // The model's own citations name pages; a link in the answer may name the site.
+  const named = keys(stepSources?.citedUrls || []);
+  const linked = keys(linkedUrls(answer || ''));
+  const fulls = new Set([...named, ...linked].map((k) => k.full));
+  const hosts = new Set(linked.map((k) => k.host));
+  const cited = new Set<number>();
+  for (const src of sources) {
+    const key = urlKey(src.url);
+    if (key && (fulls.has(key.full) || hosts.has(key.host))) cited.add(src.n);
+  }
+  return cited;
 }

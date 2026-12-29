@@ -3450,6 +3450,7 @@ function AppCore() {
           firstTake: visibleFirstTake(streamState.firstTake),
           webSources: streamState.webSources,
           webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -3539,6 +3540,7 @@ function AppCore() {
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -5100,6 +5102,7 @@ function AppCore() {
           firstTake: visibleFirstTake(streamState.firstTake),
           webSources: streamState.webSources,
           webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -5259,6 +5262,7 @@ function AppCore() {
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -5714,6 +5718,7 @@ function AppCore() {
           firstTake: visibleFirstTake(streamState.firstTake),
           webSources: streamState.webSources,
           webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -5822,6 +5827,7 @@ function AppCore() {
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -7059,6 +7065,7 @@ function AppCore() {
           firstTake: visibleFirstTake(streamState.firstTake),
           webSources: streamState.webSources,
           webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -7202,6 +7209,7 @@ function AppCore() {
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
