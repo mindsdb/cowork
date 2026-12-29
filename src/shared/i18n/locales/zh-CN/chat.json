@@ -902,7 +902,7 @@
       "thisTask": "此任务",
       "held": "此浏览器由你控制：交还后会显示其标签页。",
       "showing": "显示中",
-      "closeTab": "关闭标签页",
+      "closeTab": "关闭一个标签页（保存以便稍后使用）",
       "closeOthers": "{count, plural, other {关闭其他 # 个标签页（保存以便稍后使用）}}",
       "noneMine": "此任务没有打开的浏览器。",
       "reopen": "重新打开 {tab}",

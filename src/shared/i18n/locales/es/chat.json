@@ -902,7 +902,7 @@
       "thisTask": "Esta tarea",
       "held": "Tienes este navegador: sus pestañas aparecen cuando lo devuelvas.",
       "showing": "Visible",
-      "closeTab": "Cerrar una pestaña",
+      "closeTab": "Cerrar una pestaña (guardada para después)",
       "closeOthers": "{count, plural, one {Cerrar la otra pestaña (guardada para después)} other {Cerrar las otras # pestañas (guardadas para después)}}",
       "noneMine": "No hay ningún navegador abierto para esta tarea.",
       "reopen": "Reabrir {tab}",

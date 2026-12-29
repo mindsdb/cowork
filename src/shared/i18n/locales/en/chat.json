@@ -902,7 +902,7 @@
       "thisTask": "This task",
       "held": "You have this browser: its tabs show when you hand it back.",
       "showing": "Showing",
-      "closeTab": "Close a tab",
+      "closeTab": "Close a tab (saved for later)",
       "closeOthers": "{count, plural, one {Close the other tab (saved for later)} other {Close the other # tabs (saved for later)}}",
       "noneMine": "No browser open for this task.",
       "reopen": "Reopen {tab}",

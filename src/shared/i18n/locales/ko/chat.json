@@ -902,7 +902,7 @@
       "thisTask": "이 작업",
       "held": "이 브라우저는 사용자가 사용 중입니다. 돌려주면 탭이 표시됩니다.",
       "showing": "표시 중",
-      "closeTab": "탭 닫기",
+      "closeTab": "탭 닫기(나중을 위해 저장)",
       "closeOthers": "{count, plural, other {다른 탭 #개 닫기(나중을 위해 저장)}}",
       "noneMine": "이 작업에 열린 브라우저가 없습니다.",
       "reopen": "{tab} 다시 열기",

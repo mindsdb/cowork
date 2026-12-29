@@ -902,7 +902,7 @@
       "thisTask": "Cette tâche",
       "held": "Vous avez ce navigateur : ses onglets s’affichent quand vous le rendez.",
       "showing": "Affiché",
-      "closeTab": "Fermer un onglet",
+      "closeTab": "Fermer un onglet (enregistré pour plus tard)",
       "closeOthers": "{count, plural, one {Fermer l’autre onglet (enregistré pour plus tard)} other {Fermer les # autres onglets (enregistrés pour plus tard)}}",
       "noneMine": "Aucun navigateur ouvert pour cette tâche.",
       "reopen": "Rouvrir {tab}",

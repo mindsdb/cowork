@@ -38081,36 +38081,36 @@
   },
   "chat:browser.projectBrowsers.closeTab": {
     "de": {
-      "from": "157cf86ac9b6",
-      "text": "571ca5ab77ee"
+      "from": "ed149aa12836",
+      "text": "f7e195a9c763"
     },
     "es": {
-      "from": "157cf86ac9b6",
-      "text": "149116a3c266"
+      "from": "ed149aa12836",
+      "text": "2af98d807e4e"
     },
     "fr": {
-      "from": "157cf86ac9b6",
-      "text": "a75030974cfb"
+      "from": "ed149aa12836",
+      "text": "ca2ccfb15363"
     },
     "it": {
-      "from": "157cf86ac9b6",
-      "text": "5d0761b54f58"
+      "from": "ed149aa12836",
+      "text": "d3dff42c90c2"
     },
     "ja": {
-      "from": "157cf86ac9b6",
-      "text": "691eae16dfb7"
+      "from": "ed149aa12836",
+      "text": "5eb9984352a8"
     },
     "ko": {
-      "from": "157cf86ac9b6",
-      "text": "d1c7a4e534c0"
+      "from": "ed149aa12836",
+      "text": "95fd5da515ec"
     },
     "pt-BR": {
-      "from": "157cf86ac9b6",
-      "text": "919172ce218d"
+      "from": "ed149aa12836",
+      "text": "10a08c004eab"
     },
     "zh-CN": {
-      "from": "157cf86ac9b6",
-      "text": "83deaec053e9"
+      "from": "ed149aa12836",
+      "text": "726d5e53ed8c"
     }
   },
   "chat:browser.projectBrowsers.failed": {
