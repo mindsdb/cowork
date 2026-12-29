@@ -260,10 +260,12 @@ export type FactoryAgentInfo = HostedAgentInfo | ServiceAgentInfo<'codex_engine'
 
 export type EngineAgentInfo = ServiceAgentInfo<'codex_engine'>;
 
-/* Starting includes the time before the sidecar confirms the hosted row.
+/* Starting includes queued restores and the time before the sidecar confirms the hosted row.
    Restarted requires evidence that this launch ran here before this process. */
 export interface HostedAgentStatus {
   readonly hosted: HostedAgentInfo | null;
+  /* False only for an exited tab with no replay. Older shells omit it. */
+  readonly hasOutput?: boolean;
   readonly starting: boolean;
   readonly restarted: boolean;
 }

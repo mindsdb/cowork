@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -115,12 +115,13 @@ describe("a work item's session window", () => {
 
   it('keeps the queue first in the foot, over the lines that show only while they apply', () => {
     vi.mocked(useHostedAgent).mockReturnValue({
-      hosted: { ...hosted, planRestart: { effort: 'high', ultracode: false } }, registry: 'loaded', starting: false, restarted: false, retry: () => {}, readAgain: () => {},
+      hosted: { ...hosted, planRestart: { effort: 'high', ultracode: false } }, registry: 'loaded', starting: true, restarted: false, retry: () => {}, readAgain: () => {},
     });
     render(session());
     const foot = document.querySelector('.factory-wi-session__foot') as HTMLElement;
     expect(foot.firstElementChild).toBe(screen.getByTestId('queue'));
     expect(within(foot).getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByText('Starting Build…')).toBeNull();
   });
 
   it("names the folder a Claude Code agent waits to trust in its Chat, and offers Answer only while the Project's question answers one", () => {
@@ -188,7 +189,7 @@ describe("a work item's session window", () => {
     expect(screen.queryByTestId('terminal')).toBeNull();
     expect(screen.queryByTestId('queue')).toBeNull();
     /* The registry never lists an engine agent, so the window reads none for it. */
-    expect(useHostedAgent).toHaveBeenLastCalledWith(null, false, null, null);
+    expect(useHostedAgent).toHaveBeenLastCalledWith(null, false, null, null, undefined, false);
     expect(infoLine()).toHaveTextContent(/^Codex · MindsHub · .+ · High · fix\/flaky-login-test$/);
   });
 
@@ -232,10 +233,10 @@ describe("a work item's session window", () => {
 
   it('shows why the Terminal is empty and opens the work item’s Chat without resuming', async () => {
     const onViewChange = vi.fn();
-    const stopped = agent(SESSION, item.id, { group: 'needs_you', state: 'stopped', action_code: 'resume', launch_seq: 8 });
+    const stopped = agent(SESSION, item.id, { group: 'stopped', state: 'stopped', action_code: 'resume', launch_seq: 8 });
     vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loaded', starting: false, restarted: true, retry: vi.fn(), readAgain: vi.fn() });
-    const view = render(session({ agent: stopped, onViewChange }));
-    expect(screen.getByText('Build’s Terminal output went when Cowork restarted.')).toBeVisible();
+    const view = render(session({ agent: stopped, canResume: true, onViewChange }));
+    expect(screen.getByText('Cowork doesn’t keep Build’s Terminal output across restarts.')).toBeVisible();
     expect(screen.getByText('Resume starts it again in a new Terminal.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open Chat' }));
     expect(onViewChange).toHaveBeenCalledExactlyOnceWith('chat');
@@ -253,6 +254,44 @@ describe("a work item's session window", () => {
     expect(screen.queryByText(/Resume starts/)).toBeNull();
     view.rerender(session({ agent: { ...stopped, records_deleted: true } }));
     expect(screen.queryByRole('button', { name: 'Open Chat' })).toBeNull();
+  });
+
+  it('explains a silent exit while keeping the tab for Resume, and preserves printed errors and silent running tabs', () => {
+    const stopped = agent(SESSION, item.id, { group: 'stopped', state: 'stopped', action_code: 'resume' });
+    const exited = { ...hosted, running: false, resumable: true, exitCode: 1 };
+    const status = { hosted: exited, registry: 'loaded', starting: false, restarted: false, hasOutput: false, retry: vi.fn(), readAgain: vi.fn() } as const;
+    vi.mocked(useHostedAgent).mockReturnValue(status);
+    const view = render(session({ agent: stopped, canResume: true }));
+    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(screen.getByText('Build’s Terminal output isn’t on this computer.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open Chat' })).toBeVisible();
+    expect(vi.mocked(HostedAgentComposer).mock.lastCall?.[0]).toMatchObject({ hosted: exited, live: true });
+    vi.mocked(useHostedAgent).mockReturnValue({ ...status, hasOutput: true });
+    view.rerender(session({ agent: stopped }));
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Chat' })).toBeNull();
+    vi.mocked(useHostedAgent).mockReturnValue({ ...status, hosted });
+    view.rerender(session({ agent: stopped }));
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Chat' })).toBeNull();
+  });
+
+  it.each(['opens', 'fails'])('keeps the previous Terminal and shows progress until Resume %s', result => {
+    const stopped = agent(SESSION, item.id, { group: 'stopped', state: 'stopped', action_code: 'resume' });
+    const exited = { ...hosted, running: false, resumable: true, exitCode: 1 };
+    const status = { hosted: exited, registry: 'loaded', starting: true, restarted: false, hasOutput: true, retry: vi.fn(), readAgain: vi.fn() } as const;
+    vi.mocked(useHostedAgent).mockReturnValue(status);
+    const view = render(session({ agent: stopped }));
+    const previous = screen.getByTestId('terminal');
+    expect(previous).toBeVisible();
+    expect(within(document.querySelector<HTMLElement>('.factory-wi-session__foot')!).getByRole('status')).toHaveTextContent('Starting Build…');
+    const next = result === 'opens' ? { ...hosted, launchSeq: 42 } : exited;
+    vi.mocked(useHostedAgent).mockReturnValue({ ...status, hosted: next, starting: false });
+    view.rerender(session({ agent: stopped }));
+    expect(screen.queryByText('Starting Build…')).toBeNull();
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    if (result === 'opens') expect(screen.getByTestId('terminal')).not.toBe(previous);
+    else expect(screen.getByTestId('terminal')).toBe(previous);
   });
 
   it('shows only Starting through pending Codex setup and defers to a confirmed setup on a newer desktop', () => {
@@ -305,6 +344,32 @@ describe("a work item's session window", () => {
     expect(screen.getByText('Starting Build…')).toBeVisible();
     view.rerender(session({ launching: false }));
     expect(screen.queryByText('Starting Build…')).toBeNull();
+  });
+
+  it('uses a starting row on an older desktop after the local Start settles, until the tab opens', async () => {
+    await readRegistry();
+    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([]);
+    const opened = vi.spyOn(factoryLaunch, 'onOpened');
+    const pending = agent(SESSION, item.id, { state: 'starting', line_code: 'starting', launch_seq: 41 });
+    render(session({ agent: pending }));
+    expect(await screen.findByText('Starting Build…')).toBeVisible();
+    expect(screen.queryByText(/unavailable/)).toBeNull();
+    act(() => opened.mock.lastCall![0](hosted));
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    expect(screen.queryByText('Starting Build…')).toBeNull();
+  });
+
+  it('honors a modern desktop ending a launch before the starting row changes', async () => {
+    await readRegistry();
+    const previous = factoryLaunch.agentStatus;
+    factoryLaunch.agentStatus = async () => ({ hosted: null, starting: false, restarted: false });
+    try {
+      render(session({ agent: agent(SESSION, item.id, { state: 'starting', line_code: 'starting' }), launching: true }));
+      expect(await screen.findByText('This agent’s Terminal is unavailable.')).toBeVisible();
+      expect(screen.queryByText('Starting Build…')).toBeNull();
+    } finally {
+      factoryLaunch.agentStatus = previous;
+    }
   });
 
   it("says the terminal is unavailable in the window when desktop main holds no tab of the agent", () => {

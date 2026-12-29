@@ -44,7 +44,7 @@ import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { resumeFailedLine } from './resumeFailedLine';
 import { TerminalStatus } from './TerminalStatus';
-import { terminalCanResume, terminalHasChat } from './terminalState';
+import { missingTerminalOutput, terminalCanResume } from './terminalState';
 import { useTerminalKeyboard, type TerminalKeyboard } from './terminalKeyboard';
 import { useRelaunch } from './useRelaunch';
 import { agentExit } from './agentExit';
@@ -82,6 +82,7 @@ interface Props extends StartCatalog {
   terminalAlone?: boolean;
   /* That page owns its Chat pill too. */
   onOpenChat?: () => void;
+  onTerminalMissingChange?: (sessionId: string | null) => void;
   /* That page's, whose own pill gives the Terminal the keyboard. */
   keyboard?: TerminalKeyboard;
 }
@@ -119,8 +120,8 @@ export function FactoryAgentTab(props: Props) {
   return <AgentVisit key={props.sessionId} {...props} />;
 }
 
-function AgentVisit({ sessionId, section = 'chat', navigation, notification, receipt, inbox, active, focused = active, onBack, onOutcome, onOpenPage, onStarted, models, modelMeta,
-  terminalAlone = false, onOpenChat, keyboard: pageKeyboard }: Props) {
+function AgentVisit({ sessionId, section, navigation, notification, receipt, inbox, active, focused = active, onBack, onOutcome, onOpenPage, onStarted, models, modelMeta,
+  terminalAlone = false, onOpenChat, onTerminalMissingChange, keyboard: pageKeyboard }: Props) {
   const { t } = useTranslation('factory');
   const { t: translateAgents } = useTranslation('factoryAgents');
   const { load } = inbox;
@@ -139,9 +140,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const trustWait = row && waitFolder ? { projectId: row.project_id, folder: waitFolder } : null;
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
-  const [requested, setRequested] = useState({ section, navigation });
+  const [requested, setRequested] = useState({ section, navigation, revisitTerminal: false });
   const [choice, setSelected] = useState<Section | null>(null);
-  const selected = choice ?? section;
+  const selected = choice ?? (requested.revisitTerminal ? 'terminal' : section ?? 'chat');
   const ownKeyboard = useTerminalKeyboard();
   const keyboard = pageKeyboard ?? ownKeyboard;
   const [draftSlot, setDraftSlot] = useState<HTMLDivElement | null>(null);
@@ -152,8 +153,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const terminalVisible = active && (terminalAlone || selected === 'terminal');
   /* Desktop main's registry tab of the agent, with the receipt standing for
      it until the first read answers (useHostedAgent). */
-  const { hosted, registry, starting, restarted, retry: readRegistryAgain, readAgain } =
-    useHostedAgent(sessionId, terminalVisible, fromReceipt, row?.launch_seq, navigation);
+  const status = useHostedAgent(sessionId, terminalVisible, fromReceipt, row?.launch_seq, navigation, row?.state === 'starting');
+  const { hosted, registry, starting, restarted, retry: readRegistryAgain, readAgain } = status;
   const running = Boolean(hosted?.running);
   const engine = accepted?.harness === 'codex_engine' ? accepted : row?.harness === 'codex_engine' ? {
     harness: row.harness, sessionId, workItemId: row.work_item_id, name: row.name, flowAgent: row.flow_agent,
@@ -214,24 +215,33 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      (stoppedStartAgain()). */
   const absent = !hosted && registry === 'loaded' && !starting;
   const stoppedTrustStep = absent && row ? stoppedStartAgain(row) : null;
-  const missingOutput = absent && terminalHasChat(row);
+  const missingOutput = missingTerminalOutput(row, status);
   /* Resolve a Terminal visit once both reads agree. A later exit or eviction
      must leave the user's selection alone, as must a late read after a click. */
   if (requested.section !== section || requested.navigation !== navigation) {
-    setRequested({ section, navigation });
-    setSelected(null);
+    /* A name click into a kept tab rechecks a manual Terminal selection.
+       Keep the user's other choices, including a live Terminal. */
+    const plainRevisit = !terminalAlone && !section && !requested.section
+      && requested.navigation !== navigation && !notification;
+    const revisitTerminal = plainRevisit && selected === 'terminal';
+    setRequested({ section, navigation, revisitTerminal });
+    if (!plainRevisit || revisitTerminal) setSelected(null);
     setOpenedAsk(null);
-  } else if (choice === null && section === 'terminal' && registry === 'loaded'
+  } else if (choice === null && selected === 'terminal' && registry === 'loaded'
     && (row || hosted || starting) && (!terminalAlone || active)) {
     setSelected(missingOutput ? 'chat' : 'terminal');
   }
   /* The coordinator owns the visible pill. Tell it after this visit commits. */
   useLayoutEffect(() => {
+    onTerminalMissingChange?.(missingOutput ? sessionId : null);
+  }, [onTerminalMissingChange, missingOutput, sessionId]);
+  useLayoutEffect(() => {
     if (terminalAlone && choice === 'chat' && section === 'terminal') onOpenChat?.();
   }, [terminalAlone, choice, section, onOpenChat]);
   const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
   const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
-  const terminalKept = useKeptTerminal(terminalVisible && Boolean(hosted), Boolean(hosted));
+  const hasReplay = Boolean(hosted) && !missingOutput;
+  const terminalKept = useKeptTerminal(terminalVisible && hasReplay, hasReplay);
 
   const retry = () => {
     load.retry();
@@ -363,7 +373,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         <Tab value="messages">{t('agent.messages')}{row && row.unread_mail > 0 && <span className="ml-1 tabular-nums">{row.unread_mail}</span>}</Tab>
         <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>}
-      {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} row={row}
+      {hosted && !missingOutput && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} row={row}
         picksHeld={flowAgent === 'coordinator'} models={models} modelMeta={modelMeta} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
@@ -384,7 +394,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           : hostedChat ? <HostedAgentChat definitions={row?.stage_steps} approvedStops={signOff.approvedStops} sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
-            store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}
+            store={load.snapshot ?? null} active={active && view === 'chat'} terminalMissing={missingOutput} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live} projectId={projectId ?? null}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
@@ -412,8 +422,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           projectId={projectId ?? null} />}
         {!hosted && registry === 'loading' && <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
-        {!hosted && registry === 'loaded' && (starting || missingOutput) && <TerminalStatus agent={title}
-          starting={starting} restarted={restarted} canResume={noteResume && terminalCanResume(row)} onOpenChat={openChat} />}
+        {hosted && starting && restarting === null && <p role="status" className="factory-agent__note">{t('agent.terminalStarting', { agent: title })}</p>}
+        {(missingOutput || (!hosted && registry === 'loaded' && starting)) && <TerminalStatus agent={title}
+          starting={starting} restarted={restarted} canResume={exitResume || (noteResume && terminalCanResume(row))} onOpenChat={openChat} />}
         {absent && !missingOutput && stoppedTrustStep === null && <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger" className="mx-[22px] mt-3"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}

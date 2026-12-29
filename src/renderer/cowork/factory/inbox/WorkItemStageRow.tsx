@@ -57,7 +57,7 @@
  * waits for a live Inbox stream. ⌘↵ in the row presses its Resume.
  */
 import { createPortal } from 'react-dom';
-import { useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { firstAgentFor, type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
@@ -69,6 +69,7 @@ import { useElementWidth } from '../../hooks/useElementWidth';
 import { agentExit } from '../agent/agentExit';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { resumeFailedLine } from '../agent/resumeFailedLine';
+import { terminalCanResume } from '../agent/terminalState';
 import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle } from '../agents/agentsLabels';
@@ -112,6 +113,8 @@ export interface WorkItemStageRowProps {
   answers: ReactNode;
   /* The Inbox stream is live; Pause, Stop and Resume wait on it. */
   live: boolean;
+  /* The session the Terminal can point to Resume for, until the action leaves. */
+  onResumeChange?: (sessionId: string | null) => void;
   /* Where the host's cards draw: the page's strip at the top of its left
      pane. Null while that slot mounts, so the cards mount once, in the
      slot. Unset, they draw under the line. */
@@ -130,7 +133,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, starting = null, events, windowSkillStops, answers, live, cardsSlot, chatSlot = null, notification,
+export function WorkItemStageRow({ entry, agent, starting = null, events, windowSkillStops, answers, live, onResumeChange, cardsSlot, chatSlot = null, notification,
   answerRequest = null }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
@@ -261,7 +264,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       <div key="actions" className="factory-stage-row__actions">
         {STOP_MODES.has(view.mode) && <StopAction key={view.agent.session_id} agent={view.agent} name={stage} live={live} />}
         {view.mode === 'ended' && stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
-        {(view.mode === 'stopped' || view.mode === 'resting') && <ResumeAction agent={view.agent} name={stage} live={live} />}
+        {(view.mode === 'stopped' || view.mode === 'resting') && <ResumeAction agent={view.agent} name={stage} live={live} onResumeChange={onResumeChange} />}
       </div>
     </div>;
   }
@@ -399,19 +402,31 @@ const KEYED_MODES: ReadonlySet<StageRowView['mode']> = new Set(['stopped', 'rest
    row the note Resume doesn't cover, relaunches its closed launch, by the
    rule the agent's page reads (agentExit), and names why a refused relaunch
    launched nothing. Until the stream is live either shows turned off. */
-function ResumeAction({ agent, name, live }: { agent: InboxAgent; name: string; live: boolean }) {
+function ResumeAction({ agent, name, live, onResumeChange }: {
+  agent: InboxAgent; name: string; live: boolean; onResumeChange?: WorkItemStageRowProps['onResumeChange'];
+}) {
   const { t } = useTranslation('factory');
   const hostedHarness = agent.harness === 'claude_code' || agent.harness === 'codex_tab';
   const { hosted } = useHostedAgent(hostedHarness ? agent.session_id : null, true);
   const mindsHubAccess = useMindsHubAccess(agent.project_id).get(agent.session_id);
   const resume = useRelaunch(agent.session_id, hosted?.launchSeq, 'resumeAgent');
+  const note = offersNoteResume(agent);
+  const resumable = agentExit(hosted, agent, Boolean(mindsHubAccess)).resumable;
+  /* Report the actual control, including a closed launch's direct Resume.
+     The note offers Start new agent instead if the transcript is missing. */
+  const canResume = live && (note ? terminalCanResume(agent) : resumable && !resume.pending);
+  useLayoutEffect(() => {
+    if (!canResume || !onResumeChange) return;
+    onResumeChange(agent.session_id);
+    return () => onResumeChange(null);
+  }, [canResume, onResumeChange, agent.session_id]);
   const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcutHint(STAGE_KEY)}</kbd>;
   const label = <>{t('agent.resume')}{hint}</>;
-  if (offersNoteResume(agent)) {
+  if (note) {
     if (!live) return <Button size="sm" variant="primary" disabled>{label}</Button>;
     return <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={STAGE_KEY} />;
   }
-  if (!agentExit(hosted, agent, Boolean(mindsHubAccess)).resumable) return null;
+  if (!resumable) return null;
   return <>
     {resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
     <Button size="sm" variant="primary" aria-keyshortcuts={STAGE_KEY} disabled={!live || resume.pending}

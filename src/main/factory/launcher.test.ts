@@ -496,6 +496,72 @@ describe('Terminal status', () => {
   const missing = { hosted: null, starting: false, restarted: false };
   const prior: ResumeSignal = { launch_seq: 41, turn_seq: 42, hook_ready: false, harness_session_id: SESSION, state: 'done' };
 
+  it('keeps a silent process live, then tells readers it exited without a replay while keeping Resume', async () => {
+    const h = harness();
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.launch('ask_1');
+    expect(await launcher.agentStatus(SESSION, 41)).toEqual({ ...missing, hosted: launcher.agents()[0] });
+    expect(h.statusChanges).toEqual([SESSION]);
+    h.hosts[0].post({ type: 'exit', exitCode: 1 });
+    expect(h.statusChanges).toEqual([SESSION, SESSION]);
+    expect(await launcher.agentStatus(SESSION, 41)).toEqual({ ...missing, hosted: launcher.agents()[0], hasOutput: false });
+    expect(launcher.agents()[0]).toMatchObject({ running: false, resumable: true });
+    expect(launcher.page(SESSION, 0)?.items).toEqual([]);
+  });
+
+  it('shows a queued restore without holding the session or hiding the confirmed tab', async () => {
+    const h = harness();
+    const launcher = createFactoryLauncher(h.deps);
+    const release = launcher.queueRestore(SESSION);
+    expect(h.statusChanges).toEqual([SESSION]);
+    expect(await launcher.agentStatus(SESSION, 41)).toEqual({ ...missing, starting: true });
+    expect(h.deps.settingsPredateStart).not.toHaveBeenCalled();
+    expect(launcher.holdsSession(SESSION)).toBe(false);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(await launcher.agentStatus(SESSION, 42)).toEqual({ ...missing, hosted: launcher.agents()[0] });
+    release();
+    const alreadyLive = launcher.queueRestore(SESSION);
+    expect((await launcher.agentStatus(SESSION)).starting).toBe(false);
+    alreadyLive();
+  });
+
+  it('isolates queued restores across stores and sidecars and clears them on stop', async () => {
+    let scope = 'one';
+    let generation = 'first';
+    const h = harness({ overrides: { currentScope: () => scope, generation: () => generation } });
+    const launcher = createFactoryLauncher(h.deps);
+    const old = launcher.queueRestore(SESSION);
+    scope = 'two';
+    expect(await launcher.agentStatus(SESSION)).toEqual(missing);
+    scope = 'one';
+    generation = 'second';
+    expect(await launcher.agentStatus(SESSION)).toEqual(missing);
+    const current = launcher.queueRestore(SESSION);
+    old();
+    expect(await launcher.agentStatus(SESSION)).toEqual({ ...missing, starting: true });
+    await launcher.stopAll({ keepRows: true });
+    expect(await launcher.agentStatus(SESSION)).toEqual(missing);
+    current();
+    expect(h.statusChanges).toEqual([SESSION, SESSION, SESSION]);
+  });
+
+  it('clears a waiting restore when skipped or ended, without notifying a different store', async () => {
+    let scope = 'one';
+    const h = harness({ overrides: { currentScope: () => scope } });
+    const launcher = createFactoryLauncher(h.deps);
+    const skipped = launcher.queueRestore(SESSION);
+    scope = 'two';
+    skipped();
+    scope = 'one';
+    expect(h.statusChanges).toEqual([SESSION]);
+    expect(await launcher.agentStatus(SESSION)).toEqual(missing);
+    const ended = launcher.queueRestore(SESSION);
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    expect(await launcher.agentStatus(SESSION)).toEqual(missing);
+    ended();
+    expect(h.statusChanges).toEqual([SESSION, SESSION, SESSION]);
+  });
+
   it.each(['one', 'two'])('reports a hosted start before the go answers, then clears a refusal while viewing store %s', async (viewing) => {
     let scope = 'one';
     const h = harness({ overrides: { currentScope: () => scope } });
@@ -5353,7 +5419,7 @@ describe('a relaunch', () => {
       const relaunching = launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 });
       await vi.waitFor(() => expect(h.client.relaunch).toHaveBeenCalled());
       expect(launcher.holdsSession(SESSION)).toBe(true);
-      expect(await launcher.agentStatus(SESSION, 41)).toEqual({ hosted: launcher.agents()[0], starting: true, restarted: false });
+      expect(await launcher.agentStatus(SESSION, 41)).toEqual({ hosted: launcher.agents()[0], starting: true, restarted: false, hasOutput: false });
       expect(launcher.liveTab(SESSION)).toBe(false);
       answer({ ok: true, answer: relaunched() });
       expect(await relaunching).toEqual({ ok: true });
@@ -5801,6 +5867,7 @@ describe('a relaunch', () => {
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ pid: 4242 }), 42);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: false, exitCode: 1, resumable: true });
+    expect(await launcher.agentStatus(SESSION, 42)).toEqual({ hosted: launcher.agents()[0], starting: false, restarted: false, hasOutput: false });
   });
 
   it('waits for a published End and its local cleanup before another window reopens the session', async () => {
@@ -6638,6 +6705,8 @@ describe('hosted launch reconciliation', () => {
     acknowledge();
     expect(await running).toMatchObject({ ok: true, agent: { running: false, exitCode: 23 } });
     expect(h.events).toMatchObject([{ type: 'opened', agent: { running: false, exitCode: 23 } }]);
+    expect(h.statusChanges).toEqual([SESSION, SESSION]);
+    expect((await launcher.agentStatus(SESSION)).hasOutput).toBe(false);
     expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 23, pid: 4242 }, 41);
   });
 
@@ -7001,9 +7070,12 @@ describe('hosted launch reconciliation', () => {
     await launcher.launch('live');
     const first = await launcher.launch('done_0');
     if (!first.ok) throw new Error('expected hosted terminal');
+    h.hosts[1].post({ type: 'data', data: 'finished' });
     h.hosts[1].post({ type: 'exit', exitCode: 0 });
+    expect(launcher.page(first.agent.sessionId, 0)?.items).toEqual([{ seq: 1, data: 'finished' }]);
     for (let i = 1; i <= 16; i++) {
       await launcher.launch('done_' + i);
+      h.hosts[i + 1].post({ type: 'data', data: 'finished' });
       h.hosts[i + 1].post({ type: 'exit', exitCode: 0 });
     }
     await launcher.reregisterTokens();
@@ -7013,6 +7085,12 @@ describe('hosted launch reconciliation', () => {
     expect(await launcher.agentStatus(first.agent.sessionId, 41)).toEqual({ hosted: null, starting: false, restarted: false });
     expect(h.client.resumeSignal).not.toHaveBeenCalled();
     expect(launcher.agents()).toHaveLength(17);
+    // A later run can establish that the launch predates it, even if replay was already evicted.
+    const next = createFactoryLauncher({ ...h.deps, settingsPredateStart: async () => true });
+    h.client.resumeSignal.mockResolvedValueOnce({
+      launch_seq: 41, turn_seq: 42, hook_ready: false, harness_session_id: first.agent.sessionId, state: 'done',
+    });
+    expect(await next.agentStatus(first.agent.sessionId, 41)).toEqual({ hosted: null, starting: false, restarted: true });
   });
 });
 
@@ -9340,6 +9418,7 @@ describe('a Codex tab', () => {
     })).toEqual({ ok: false, reason: 'exited', codexLaunchSeq: 42 });
     expect(launcher.resumeProcess(SESSION)).toMatchObject({ info: { launchSeq: 42, running: false, resumable: true }, resumeSeq: 42 });
     expect(launcher.page(SESSION, 0)?.items).toEqual([{ seq: 1, data: 'Could not resume the conversation' }]);
+    expect(await launcher.agentStatus(SESSION, 42)).toEqual({ hosted: launcher.agents()[0], starting: false, restarted: false });
   });
 
   it('starts no Codex tab when an extra folder is gone, and names the folder to the window', async () => {

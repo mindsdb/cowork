@@ -50,7 +50,7 @@ import { agentExit } from '../agent/agentExit';
 import { tookHeldGo } from '../agent/sessionEvents';
 import { showSession, useHostedAgent } from '../agent/useHostedAgent';
 import { StartingTerminal, TerminalStatus } from '../agent/TerminalStatus';
-import { terminalCanResume, terminalHasChat } from '../agent/terminalState';
+import { missingTerminalOutput } from '../agent/terminalState';
 import type { TerminalKeyboard } from '../agent/terminalKeyboard';
 import { useRelaunch } from '../agent/useRelaunch';
 import { useSessionEvents } from '../agent/useSessionEvents';
@@ -80,6 +80,8 @@ export interface WorkItemSessionProps {
   view: SessionView;
   /* The Start in this window covers the gap before the first registry read. */
   launching?: boolean;
+  /* The stage above the window offers Resume for this agent. */
+  canResume?: boolean;
   /* The declared stops the person approved, by step (answeredSkillStops). */
   approvedStops?: ReadonlyMap<string, string | null>;
   /* The page shows the window on a visible tab. */
@@ -133,7 +135,7 @@ function SessionInfoLine({ agent, hosted, branch, models, catalog, modelMeta }: 
   </p>;
 }
 
-function SessionWindow({ item, agent, view, launching, active, focused = true, keyboard, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, launching, canResume = false, active, focused = true, keyboard, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -142,17 +144,19 @@ function SessionWindow({ item, agent, view, launching, active, focused = true, k
   const hostedHarness = agent.harness === 'claude_code' || agent.harness === 'codex_tab' ? agent.harness : null;
   const shown: SessionView = hostedHarness ? view : 'chat';
   const terminalShows = active && shown === 'terminal';
-  const { hosted, registry, retry, starting: pending, restarted } = useHostedAgent(
-    hostedHarness ? sessionId : null, terminalShows, null, hostedHarness ? agent.launch_seq : null,
+  const status = useHostedAgent(
+    hostedHarness ? sessionId : null, terminalShows, null, hostedHarness ? agent.launch_seq : null, undefined, agent.state === 'starting',
   );
+  const { hosted, registry, retry, restarted } = status;
   /* A shell that only lists confirmed tabs cannot rule out the Start
      this window is still waiting for. */
-  const starting = pending || (!!launching && !factoryLaunch.agentStatus);
+  const starting = status.starting || (!hosted && !!launching && !factoryLaunch.agentStatus);
+  const missingOutput = missingTerminalOutput(agent, { ...status, starting });
   const hostedPresent = hosted !== null;
   useEffect(() => {
     if (active && hostedPresent) return showSession(sessionId);
   }, [active, hostedPresent, sessionId]);
-  const terminalKept = useKeptTerminal(terminalShows && hostedPresent, hostedPresent);
+  const terminalKept = useKeptTerminal(terminalShows && hostedPresent, hostedPresent && !missingOutput);
 
   /* The agent runs or can come back, as its own page reads it: it takes
      sends and keeps its unsent text. A Codex tab's trust step opened Codex
@@ -176,6 +180,8 @@ function SessionWindow({ item, agent, view, launching, active, focused = true, k
   /* While desktop main starts the agent again for its plan, its terminal
      takes none of the user's keys (HostedAgentInfo.planRestart). */
   const restarting = restartingLine(t, title, hosted);
+  /* During Resume the previous launch can still have readable output. */
+  const progress = restarting ?? (hosted && starting ? t('agent.terminalStarting', { agent: title }) : null);
   /* A plan's go that main didn't type waits, with Copy, while the launch it
      was for runs and until that launch's first prompt from the user or
      Cowork (tookHeldGo). */
@@ -210,7 +216,7 @@ function SessionWindow({ item, agent, view, launching, active, focused = true, k
   } else if (hostedHarness) {
     chat = <HostedAgentChat definitions={agent.stage_steps} approvedStops={approvedStops} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
-      store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
+      store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} terminalMissing={missingOutput} outlineRail={false} draftSlot={chatEnd}
       stepState={chipWord(chip)} stopState={chipWord(chip === 'done' ? 'stopped' : chip)}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
@@ -236,9 +242,8 @@ function SessionWindow({ item, agent, view, launching, active, focused = true, k
     } else if (!hosted && registry === 'loading') {
       terminal = launching ? <StartingTerminal agent={title} />
         : <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>;
-    } else if (!hosted && (starting || terminalHasChat(agent))) {
-      terminal = <TerminalStatus agent={title} starting={starting} restarted={restarted}
-        canResume={terminalCanResume(agent)} onOpenChat={openChat} />;
+    } else if (missingOutput || (!hosted && starting)) {
+      terminal = <TerminalStatus agent={title} starting={starting} restarted={restarted} canResume={canResume} onOpenChat={openChat} />;
     } else if (!hosted && stoppedTrustStep === null) {
       terminal = <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>;
     }
@@ -264,7 +269,7 @@ function SessionWindow({ item, agent, view, launching, active, focused = true, k
         <p className="factory-agent__note">{t('agent.pickHint')}</p>
         <StartLine text={pickHint} />
       </div>}
-      {restarting !== null && <p className="factory-agent__note" role="status">{restarting}</p>}
+      {progress !== null && <p className="factory-agent__note" role="status">{progress}</p>}
       <WaitingRestart agent={hosted} row={agent} />
       {untypedGo !== null && !prompted && <div className="factory-agent__pick-hint">
         <p className="factory-agent__note" role="status">{t('agent.planGoNotTyped', { agent: title })}</p>

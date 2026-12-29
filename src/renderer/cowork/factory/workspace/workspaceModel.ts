@@ -131,7 +131,7 @@ function stepTo(tab: WorkspaceTab, index: number): WorkspaceTab {
   return { ...tab, index, pageOpens: countPageOpen(tab, tab.history[index]) };
 }
 
-function visit(tab: WorkspaceTab, route: WorkspaceRoute): WorkspaceTab {
+function visit(tab: WorkspaceTab, route: WorkspaceRoute, fromAnotherTab = false): WorkspaceTab {
   const current = currentView(tab);
   const pageOpens = countPageOpen(tab, route);
   if (samePlace(current, route)) {
@@ -139,7 +139,10 @@ function visit(tab: WorkspaceTab, route: WorkspaceRoute): WorkspaceTab {
     /* Both pages can switch pills locally. A fresh Terminal link asks the
        page to choose again, even if the history already names Terminal. */
     const opensTerminal = current !== route && route.section === 'terminal' && (route.kind === 'agent' || route.kind === 'coordinator');
-    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page' && !movesProject && !opensTerminal) return tab;
+    /* Opening an agent by name from another tab also revisits its page.
+       Focusing the tab itself never calls visit. */
+    const opensAgent = fromAnotherTab && route.kind === 'agent' && !route.section;
+    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page' && !movesProject && !opensTerminal && !opensAgent) return tab;
     const history = [...tab.history];
     history[tab.index] = route;
     return { ...tab, history, pageOpens };
@@ -301,7 +304,7 @@ export function workspaceReducer(state: WorkspaceLayout, action: WorkspaceAction
       if (key !== HOME_TAB && action.route.notification) root.notification = action.route.notification;
       const tab = existing ?? newTab(key, action.route.kind === 'workItem' ? action.route : root);
       const keepPlace = existing && action.options?.focusExisting && action.route.kind === 'workItem';
-      return updateTab(state, keepPlace ? tab : visit(tab, action.route), true);
+      return updateTab(state, keepPlace ? tab : visit(tab, action.route, state.activeTab !== key), true);
     }
     case 'history':
     case 'goTo': {

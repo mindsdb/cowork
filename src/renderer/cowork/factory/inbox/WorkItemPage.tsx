@@ -465,6 +465,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The current stage's agent, whose session the window shows and whose
      stage the stage row draws. */
   const agent = currentAgent(entry);
+  /* An ask or a waiting redo can replace the stage's Resume action. */
+  const [resumeFor, setResumeFor] = useState<string | null>(null);
   /* The stops the person approved, read as the stage row reads them, so the row and the chat agree. */
   const approvedStops = useMemo(() => agent && answeredSkillStops(events, agent.session_id,
     [...entry.asks, ...(windowSkillStops ?? [])], agent.approved_stops), [agent, events, entry.asks, windowSkillStops]);
@@ -581,6 +583,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
         <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification} answerRequest={calls.answerRequest}
+          onResumeChange={setResumeFor}
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
@@ -597,7 +600,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
               {!agent && draftFrame && !starting && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
                 notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
               {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && !starting && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
-              <WorkItemSession item={item} agent={agent} launching={!!agent && starting === agent.flow_agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
+              <WorkItemSession item={item} agent={agent} canResume={resumeFor === agent?.session_id} launching={!!agent && starting === agent.flow_agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
                 focused={navigationActive !== false} keyboard={keyboard}
                 load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} approvedStops={approvedStops} />
             </div>

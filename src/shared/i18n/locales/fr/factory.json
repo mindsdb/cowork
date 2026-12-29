@@ -1158,7 +1158,7 @@
     },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
-    "terminalRestarted": "La sortie du Terminal de {agent} a été perdue au redémarrage de Cowork.",
+    "terminalRestarted": "Cowork ne conserve pas la sortie du Terminal de {agent} après un redémarrage.",
     "terminalNotHere": "La sortie du Terminal de {agent} ne se trouve pas sur cet ordinateur.",
     "terminalSavedChat": "Ouvrez la discussion pour lire la conversation enregistrée.",
     "terminalResume": "« Reprendre » relance l’agent dans un nouveau Terminal.",
@@ -1276,6 +1276,16 @@
         "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
         "answerLength": "Cowork ne garde que la longueur de la réponse. La réponse est dans le terminal.",
         "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie. Elles sont dans le terminal."
+      },
+      "emptySaved": "Aucun prompt n’a été enregistré.",
+      "unsavedReply": "Cette réponse n’a pas été enregistrée.",
+      "savedNotes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés.",
+        "inputCut": "Affichage du début de cette entrée.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse.",
+        "answerLength": "Cowork ne garde que la longueur de la réponse.",
+        "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie."
       },
       "codexNotes": {
         "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal.",

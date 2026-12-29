@@ -400,6 +400,31 @@ describe("a hosted agent's Chat", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it.each(['claude_code', 'codex_tab'] as const)('keeps saved %s notes without directions to missing output', harness => {
+    history({ events: [
+      started(1, { prompt: 'A long prompt' }, ['prompt']),
+      tool(2, { input: { file_path: 'a.ts' }, output: 'lots' }, ['input', 'output']),
+      ended(3, 'A long reply', ['reply']),
+    ] });
+    const view = render(<HostedAgentChat {...props} harness={harness} terminalMissing />);
+    expect(screen.getByText('Showing the first 8 KiB of this output, redacted.')).toBeVisible();
+    expect(screen.getByText('Showing the first 8,192 characters of this reply.')).toBeVisible();
+    expect(screen.queryByText(/Terminal|Ctrl\+O/i)).toBeNull();
+    view.rerender(<HostedAgentChat {...props} harness={harness} />);
+    expect(screen.getAllByRole('button', { name: 'Open Terminal' })).toHaveLength(4);
+  });
+
+  it('omits the live trust hint for an empty saved chat and explains an unsaved Codex reply', () => {
+    history({});
+    const view = render(<HostedAgentChat {...props} terminalMissing />);
+    expect(screen.getByText('No prompts were saved.')).toBeVisible();
+    expect(screen.queryByText(/Terminal|trust this folder/i)).toBeNull();
+    history({ events: [started(1, { prompt: 'Go' }), ended(2, null)] });
+    view.rerender(<HostedAgentChat {...props} harness="codex_tab" terminalMissing />);
+    expect(screen.getByText('This reply wasn’t saved.')).toBeVisible();
+    expect(screen.queryByText(/Terminal/i)).toBeNull();
+  });
+
   it("names no Claude Code key in a Codex tab's notes", () => {
     history({ events: [
       started(1, { prompt: 'A long prompt' }, ['prompt']),

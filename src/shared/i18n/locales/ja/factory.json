@@ -1222,7 +1222,7 @@
     },
     "messages": "メッセージ",
     "terminalUnavailable": "このエージェントのターミナルは利用できません。",
-    "terminalRestarted": "Cowork の再起動時に {agent} のターミナル出力が失われました。",
+    "terminalRestarted": "Cowork を再起動すると、{agent} のターミナル出力は保持されません。",
     "terminalNotHere": "{agent} のターミナル出力はこのコンピューターにありません。",
     "terminalSavedChat": "チャットを開くと、保存された会話を読めます。",
     "terminalResume": "「再開」を選ぶと、新しいターミナルでエージェントが再び起動します。",
@@ -1340,6 +1340,16 @@
         "replyCut": "この返答の最初の8,192文字を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
         "answerLength": "Coworkは回答の長さだけを保存しています。回答はターミナルにあります。",
         "commandNotStored": "Coworkはこのコマンドとその出力を保存していません。どちらもターミナルにあります。"
+      },
+      "emptySaved": "保存されたプロンプトはありません。",
+      "unsavedReply": "この返答は保存されませんでした。",
+      "savedNotes": {
+        "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。",
+        "inputCut": "この入力の冒頭を表示しています。",
+        "promptCut": "このプロンプトの最初の8,192文字を表示しています。",
+        "replyCut": "この返答の最初の8,192文字を表示しています。",
+        "answerLength": "Coworkは回答の長さだけを保存しています。",
+        "commandNotStored": "Coworkはこのコマンドとその出力を保存していません。"
       },
       "codexNotes": {
         "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。",

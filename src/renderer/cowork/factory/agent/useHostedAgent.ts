@@ -67,7 +67,7 @@ async function readStatus(sessionId: string, launchSeq?: number | null): Promise
  * reader shows, since a reader kept mounted can outlive main's history.
  */
 export function useHostedAgent(sessionId: string | null, visible: boolean, seed: HostedAgentInfo | null = null,
-  launchSeq?: number | null, navigation?: object): HostedAgentRead {
+  launchSeq?: number | null, navigation?: object, rowStarting = false): HostedAgentRead {
   const [status, setStatus] = useState(() => tabStatus(seed));
   const [registry, setRegistry] = useState<RegistryRead>(sessionId ? 'loading' : 'loaded');
   const [readFor, setReadFor] = useState({ sessionId, launchSeq, navigation });
@@ -158,5 +158,8 @@ export function useHostedAgent(sessionId: string | null, visible: boolean, seed:
   }, [sessionId, visible, rereads, seed, launchSeq, navigation, retry, readAgain]);
   /* A caller choosing its section during this render must wait for the
      new read too, before React applies the state updates above. */
-  return { ...status, registry: changed && sessionId ? 'loading' : registry, retry, readAgain };
+  /* Only a list-only bridge needs the snapshot's starting hint. A status
+     answer from main can already know the launch has been cancelled. */
+  const starting = status.starting || (rowStarting && !status.hosted && !factoryLaunch.agentStatus);
+  return { ...status, starting, registry: changed && sessionId ? 'loading' : registry, retry, readAgain };
 }

@@ -3,6 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { TerminalBuffer } from './terminal-buffer';
 
 describe('TerminalBuffer', () => {
+  it('reports only output still available for replay', () => {
+    const buffer = new TerminalBuffer();
+    buffer.append('');
+    expect(buffer.hasOutput).toBe(false);
+    buffer.append('stopped');
+    buffer.finish(1);
+    expect(buffer.hasOutput).toBe(true);
+    buffer.clear();
+    expect(buffer.hasOutput).toBe(false);
+  });
+
   it('numbers chunks from 1 and pages after a seq', () => {
     const buffer = new TerminalBuffer();
     buffer.append('a');

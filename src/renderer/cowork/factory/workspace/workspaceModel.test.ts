@@ -62,6 +62,15 @@ describe('Factory work-item tabs', () => {
     }
   });
 
+  it('revisits an agent clicked by name from Agents but preserves the visit on tab focus', () => {
+    const home = run(open({ kind: 'agents' }), open(agent), { type: 'focus', key: 'home' });
+    const link = { ...agent };
+    expect(activeView(after(home, { type: 'focus', key: owner }))).toBe(agent);
+    const visit = after(home, open(link));
+    expect(activeView(visit)).toBe(link);
+    expect(steps(visit)).toEqual([owner, 'agent:a3']);
+  });
+
   it('keeps one New work item step for a repeated open, and moves it to another project in place', () => {
     const fresh = run();
     expect(steps(fresh)).toEqual(['start']);

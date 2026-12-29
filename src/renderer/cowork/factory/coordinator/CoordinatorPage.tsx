@@ -160,6 +160,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const coordinator = owner ? rows.find(row => row.session_id === owner.session_id && row.project_id === projectId)
     : view.load.status === 'loaded' ? coordinatorOf(rows.filter(row => row.group === 'ended'), projectId) : undefined;
   const hasTerminal = coordinator?.harness === 'claude_code' || coordinator?.harness === 'codex_tab';
+  /* Chat shares the Terminal's registry answer until this coordinator is replaced. */
+  const [missingSession, setMissingSession] = useState<string | null>(null);
   /* The project has no coordinator, and none that ended left a Terminal. */
   const terminalWaits = view.load.status === 'loaded' && !owner && !hasTerminal;
   const requested = picked ?? route.section ?? 'chat';
@@ -214,11 +216,12 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         </PillsRow>
         <TabPanel bare value="chat" keepMounted className="factory-coordinator-page__panel">
           <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} windowAsks={inbox.windowAsks} projectId={projectId}
+            endedSession={owner ? undefined : coordinator} terminalMissing={missingSession === coordinator?.session_id}
             projectName={project} {...chat} active={active && section === 'chat'} openedFor={openedFor} />
         </TabPanel>
         {hasTerminal && coordinator && <TabPanel bare value="terminal" keepMounted className="factory-coordinator-page__panel">
           <FactoryAgentTab terminalAlone keyboard={keyboard} sessionId={coordinator.session_id} section={picked === null ? route.section : undefined} navigation={route}
-            onOpenChat={() => setPicked('chat')}
+            onOpenChat={() => setPicked('chat')} onTerminalMissingChange={setMissingSession}
             notification={route.notification} active={active && section === 'terminal'} focused={focused && section === 'terminal'}
             inbox={inbox} models={chat.models} modelMeta={chat.modelMeta} onOpenPage={chat.onOpenPage} onBack={onBack} onOutcome={onOutcome} />
         </TabPanel>}

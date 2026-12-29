@@ -17,7 +17,7 @@ import type { PageSave, PageSummary, PageVersion } from '../library/pages';
    first keeps that load out of the edit test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, draftPrAsk, keptAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
@@ -28,6 +28,7 @@ import { launchSavedStart } from '../start/savedStartLaunch';
 import { WorkItemSession } from './WorkItemSession';
 import { WorkItemStageRow } from './WorkItemStageRow';
 import { AgentMessages } from '../agent/AgentMessages';
+import { useSessionEvents } from '../agent/useSessionEvents';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
 import type { AddedBlock } from './workItemView';
 
@@ -36,7 +37,7 @@ vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFa
   BASE: 'http://localhost/api/v1' }));
 import { authFetch } from '../../api';
 import { versionListOf } from '../library/versionListFixtures';
-vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
+vi.mock(import('../../lib/clipboard'), async actual => ({ ...await actual(), copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
 vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
 /* The signed-in account, whose initials mark a comment. */
@@ -61,6 +62,9 @@ vi.mock('./WorkItemControls', async importOriginal => {
   return { ...actual, useWorkItemControlCalls: vi.fn(actual.useWorkItemControlCalls) };
 });
 vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
+vi.mock('../agent/useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
+vi.mock('../agent/HostedAgentComposer', () => ({ HostedAgentComposer: () => null }));
+vi.mock('../queue/SendQueueList', () => ({ SendQueueList: () => null }));
 vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
   vi.mocked(authFetch).mockImplementation(async url => String(url).includes('/factory/answers?')
@@ -108,6 +112,63 @@ it('passes a local Start only to its own stage as soon as the row arrives', asyn
       expect(vi.mocked(WorkItemSession).mock.lastCall?.[0].launching).toBe(flow === 'start_work');
       view.unmount();
     }
+  });
+});
+
+/* Render the stage, the session and its saved Chat together. Desktop main's
+   list is empty and the send queue holds no other Resume control. */
+const [stageModule, sessionModule] = await Promise.all([
+  vi.importActual<typeof import('./WorkItemStageRow')>('./WorkItemStageRow'),
+  vi.importActual<typeof import('./WorkItemSession')>('./WorkItemSession'),
+]);
+describe('a work item without Terminal output', () => {
+  beforeEach(() => {
+    vi.mocked(WorkItemStageRow).mockImplementation(stageModule.WorkItemStageRow);
+    vi.mocked(WorkItemSession).mockImplementation(sessionModule.WorkItemSession);
+    vi.mocked(useSessionEvents).mockReturnValue({ events: [], loaded: true, error: false, unavailable: false, syncedAt: null, retry: vi.fn() });
+  });
+
+  const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: 'stopped', launch_seq: 8 });
+  const subject = { session_id: 'build', work_item_id: ID };
+  function page(row = stopped, asks: FactoryAsk[] = []) {
+    const data = snapshot({ work_items: [workItem(12, { id: ID, session_ids: ['build'] })], sessions: [row], open_asks: asks });
+    const load = { snapshot: data, loading: false, failed: false, live: true, fileRead: 1, retry: vi.fn() };
+    return <WorkItemPage entry={buildEntries(data)[0]} load={load} titleOf={() => undefined} models={undefined} routeTab="terminal" />;
+  }
+
+  it('mentions Resume only when the stage offers it, including after the ask changes', async () => {
+    const redo = ask('redo', { ...subject, kind: 'next_agent',
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: 'waits' } });
+    const view = render(page(stopped, [redo]));
+    const stage = screen.getByRole('region', { name: 'Stage' });
+    expect(await screen.findByRole('button', { name: 'Open Chat' })).toBeVisible();
+    expect(stage).toHaveAttribute('data-mode', 'sent_back');
+    expect(within(stage).queryByRole('button', { name: 'Resume Build' })).toBeNull();
+    expect(screen.queryByText(/Resume starts/)).toBeNull();
+    view.rerender(page(stopped, [keptAsk('cut', {}, subject)]));
+    expect(within(stage).getByRole('button', { name: 'Answer' })).toBeVisible();
+    expect(within(stage).queryByRole('button', { name: 'Resume Build' })).toBeNull();
+    expect(screen.queryByText(/Resume starts/)).toBeNull();
+    view.rerender(page());
+    expect(within(stage).getByRole('button', { name: 'Resume Build' })).toBeEnabled();
+    expect(screen.getByText('Resume starts it again in a new Terminal.')).toBeVisible();
+    view.rerender(page({ ...stopped, line_code: 'transcript_missing' }));
+    expect(within(stage).getByRole('button', { name: 'Start new agent' })).toBeVisible();
+    expect(screen.queryByText(/Resume starts/)).toBeNull();
+  });
+
+  it('opens the saved prompt after a Codex restore ended at its trust step and keeps the reader in Chat', async () => {
+    const prompt = 'Reproduce the flaky login test';
+    vi.mocked(useSessionEvents).mockReturnValue({ loaded: true, error: false, unavailable: false, syncedAt: null, retry: vi.fn(),
+      events: [{ seq: 3, at: minutesAgo(12), session_id: 'build', harness: 'codex_tab', source: 'hook', prompt_id: null, partial_fields: ['prompt'],
+        kind: 'turn.started', data: { turn_index: 1, opened_by: 'user', prompt, spans: [], command: null } }] });
+    render(page({ ...stopped, harness: 'codex_tab', state: 'done', group: 'ended', trust_step: true, owes_start_line: false, action_code: null }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Chat' }));
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(prompt)).toBeVisible();
+    expect(screen.getByText('Showing the first 8,192 characters of this prompt.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    expect(useSessionEvents).toHaveBeenCalledWith('build', expect.objectContaining({ active: true }));
   });
 });
 

@@ -1158,7 +1158,7 @@
     },
     "messages": "Messaggi",
     "terminalUnavailable": "Il Terminale di questo agente non è disponibile.",
-    "terminalRestarted": "L’output del Terminale di {agent} è andato perso al riavvio di Cowork.",
+    "terminalRestarted": "Cowork non conserva l’output del Terminale di {agent} tra un riavvio e l’altro.",
     "terminalNotHere": "L’output del Terminale di {agent} non è su questo computer.",
     "terminalSavedChat": "Apri la chat per leggere la conversazione salvata.",
     "terminalResume": "Con «Riprendi» riavvii l’agente in un nuovo Terminale.",
@@ -1276,6 +1276,16 @@
         "replyCut": "Sono mostrati i primi 8.192 caratteri di questa risposta. Il resto è nel terminale: premi Ctrl+O lì.",
         "answerLength": "Cowork conserva solo la lunghezza della risposta. La risposta è nel terminale.",
         "commandNotStored": "Cowork non ha salvato questo comando né il suo output. Sono nel terminale."
+      },
+      "emptySaved": "Nessun prompt salvato.",
+      "unsavedReply": "Questa risposta non è stata salvata.",
+      "savedNotes": {
+        "outputCut": "Sono mostrati i primi 8 KiB di questo output, oscurati.",
+        "inputCut": "È mostrato l’inizio di questo input.",
+        "promptCut": "Sono mostrati i primi 8.192 caratteri di questo prompt.",
+        "replyCut": "Sono mostrati i primi 8.192 caratteri di questa risposta.",
+        "answerLength": "Cowork conserva solo la lunghezza della risposta.",
+        "commandNotStored": "Cowork non ha salvato questo comando né il suo output."
       },
       "codexNotes": {
         "outputCut": "Sono mostrati i primi 8 KiB di questo output, oscurati. L’output completo è nel terminale.",

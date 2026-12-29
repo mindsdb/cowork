@@ -688,6 +688,9 @@ export interface FactoryLauncher {
   /* Whether this run holds a live process, or a start under way, for the
      session. */
   holdsSession(sessionId: string): boolean;
+  /* Show a listed restore as starting until it opens or the pass releases it.
+     This does not claim the session for holdsSession. */
+  queueRestore(sessionId: string): () => void;
   /* Whether a tab of this run holds the session's live process, with no
      start under way counted. */
   liveTab(sessionId: string): boolean;
@@ -1278,6 +1281,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* A hosted launch can have a sidecar session before it has a tab. Once
      installed, the tab's pending row carries the wait through any retries. */
   const opening = new Map<string, string>();
+  const queuedRestores = new Map<string, { scope: string; generation: string }>();
   const launching = new Map<string, Promise<LaunchResult>>();
   const heldSetups = new Map<string, {
     sessionId: string;
@@ -1611,6 +1615,23 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (deps.currentScope() === scope) deps.emit({ type: 'status', sessionId });
   }
 
+  function queueRestore(sessionId: string): () => void {
+    const scope = deps.currentScope();
+    const generation = deps.generation();
+    if (!scope || generation === null || stopping || deps.quitting() || holds(sessionId) || endedSessions.has(sessionId)) {
+      return () => {};
+    }
+    const queued = { scope, generation };
+    queuedRestores.set(sessionId, queued);
+    statusChanged(scope, sessionId);
+    return () => {
+      // Another pass may already have listed this session under a new sidecar or store.
+      if (queuedRestores.get(sessionId) !== queued) return;
+      queuedRestores.delete(sessionId);
+      statusChanged(scope, sessionId);
+    };
+  }
+
   function cancelOpening(scope: string, sessionId: string): void {
     if (opening.get(sessionId) !== scope) return;
     opening.delete(sessionId);
@@ -1618,6 +1639,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   async function trackOpening<T>(scope: string, sessionId: string, start: () => Promise<T>): Promise<T> {
+    if (queuedRestores.get(sessionId)?.scope === scope) queuedRestores.delete(sessionId);
     opening.set(sessionId, scope);
     statusChanged(scope, sessionId);
     try {
@@ -1678,7 +1700,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             /* End can beat the reply that confirms a retained exit.
                Let an existing reader find it without opening a page. */
             if (endedSessions.has(sessionId)) statusChanged(scope, sessionId);
-            else deps.emit(tab.announce ? { type: 'opened', agent: tab.info } : { type: 'relaunched', sessionId });
+            else if (tab.announce) {
+              deps.emit({ type: 'opened', agent: tab.info });
+              // An early exit has no separate exit event. Opened carries only the tab metadata.
+              if (tab.exit && !tab.buffer.hasOutput) statusChanged(scope, sessionId);
+            } else deps.emit({ type: 'relaunched', sessionId });
           }
         } else {
           tab.launchEnded = true;
@@ -1926,7 +1952,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        before its go, takes it off. The page hears that before the exit. */
     if (cause !== 'relaunch') endRestartMarks(tab);
     tab.info = { ...tab.info, running: false, exitCode, resumable };
-    if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+    if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) {
+      deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+      if (!tab.buffer.hasOutput) statusChanged(tab.scope, sessionId);
+    }
     if (current && !quitting) deps.agentEnded?.(sessionId, comesBack(tab));
     const host = tab.host;
     tab.host = null;
@@ -3181,6 +3210,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function finishEnded(sessionId: string, scope: string, recoveredCodexWorktree?: string) {
     endedSessions.add(sessionId);
+    if (queuedRestores.get(sessionId)?.scope === scope) {
+      queuedRestores.delete(sessionId);
+      statusChanged(scope, sessionId);
+    }
     cancelOpening(scope, sessionId);
     /* The agent can't come back, so its send queue drains before its
        process stops, whatever state its tab is in. */
@@ -3976,10 +4009,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     function local(): HostedAgentStatus | null {
       const tab = tabs.get(sessionId);
       const preparingScope = opening.get(sessionId);
-      if (!tab && !preparingScope && closedRelaunchSeqs.get(sessionId)?.scope !== scope) return null;
-      const starting = preparingScope === scope
+      const queued = queuedRestores.get(sessionId);
+      const restoring = queued?.scope === scope && queued.generation === deps.generation();
+      if (!tab && !preparingScope && !restoring && closedRelaunchSeqs.get(sessionId)?.scope !== scope) return null;
+      const starting = restoring || preparingScope === scope
         || (tab?.scope === scope && tab.rowState === 'pending' && !tab.launchEnded && !endedSessions.has(sessionId));
-      return { hosted: currentTab(sessionId)?.info ?? null, starting, restarted: false };
+      const retained = currentTab(sessionId);
+      return {
+        hosted: retained?.info ?? null, starting, restarted: false,
+        ...(retained && !retained.info.running && !retained.buffer.hasOutput && { hasOutput: false }),
+      };
     }
     const known = local();
     if (known) return known;
@@ -4431,6 +4470,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await reconcile();
     },
     holdsSession: holds,
+    queueRestore,
     liveTab,
     relaunch,
     heldConversation(sessionId) {
@@ -4500,6 +4540,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       stopping = true;
       keepingRows = keepRows;
       heldBranches.clear();
+      for (const [sessionId, { scope }] of queuedRestores) {
+        queuedRestores.delete(sessionId);
+        statusChanged(scope, sessionId);
+      }
       for (const [sessionId, scope] of opening) cancelOpening(scope, sessionId);
       for (const abort of preparing.values()) abort.abort();
       const closed = [...tabs.values()].map((tab) => ended(tab, null, keepRows ? 'kept' : 'asked'));
