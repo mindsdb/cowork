@@ -1158,6 +1158,12 @@
     },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
+    "terminalRestarted": "O Cowork não mantém a saída do Terminal de {agent} entre reinicializações.",
+    "terminalNotHere": "A saída do Terminal de {agent} não está neste computador.",
+    "terminalSavedChat": "Abra o chat para ler a conversa salva.",
+    "terminalResume": "A opção “Retomar” reinicia o agente em um novo Terminal.",
+    "terminalStarting": "Iniciando {agent}…",
+    "terminalOpenChat": "Abrir o chat",
     "openFailed": "Não foi possível abrir este agente.",
     "backgroundOff": "As sessões em segundo plano ficam desativadas nas abas do Cowork, e /fork inicia um subagente.",
     "messagesUnchecked": "As mensagens dos seus outros agentes chegam aqui sem verificação.",
@@ -1270,6 +1276,16 @@
         "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal: pressione Ctrl+O lá.",
         "answerLength": "O Cowork guarda só o tamanho da resposta. A resposta está no terminal.",
         "commandNotStored": "O Cowork não guardou este comando nem a saída dele. Eles estão no terminal."
+      },
+      "emptySaved": "Nenhum prompt foi salvo.",
+      "unsavedReply": "Esta resposta não foi salva.",
+      "savedNotes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos.",
+        "inputCut": "Mostrando o início desta entrada.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta.",
+        "answerLength": "O Cowork guarda só o tamanho da resposta.",
+        "commandNotStored": "O Cowork não guardou este comando nem a saída dele."
       },
       "codexNotes": {
         "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal.",

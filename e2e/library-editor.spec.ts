@@ -22,9 +22,10 @@ import jaShell from '../src/shared/i18n/locales/ja/shell.json';
 const DRAFT_KEY = 'cowork:library-page-draft:page-clock:5';
 
 const editorBox = (page: Page) => page.getByRole('textbox', { name: 'Markdown', exact: true });
-const option = (page: Page, name: 'Read' | 'Edit') =>
-  page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const titleRow = (page: Page) => page.locator('.library-page-title');
+const savedMark = (page: Page) => titleRow(page).getByText('Saved', { exact: true });
+const savingMark = (page: Page) => titleRow(page).getByText('Saving…', { exact: true });
 const firstLine = (page: Page) => editorBox(page).locator('.cm-line').first();
 const storedDraft = (page: Page) => page.evaluate(key => localStorage.getItem(key), DRAFT_KEY);
 const postedBases = (page: Page) => page.evaluate(() => window.posts.map(post => post.base_version));
@@ -74,7 +75,8 @@ async function watchStatusRegions(page: Page) {
   await page.evaluate(() => {
     const probe = window as unknown as StatusProbe;
     probe.frames = 0;
-    probe.statusLog = [];
+    probe.statusLog = Array.from(document.querySelectorAll('[role="status"]'), region =>
+      ({ region, mounted: 0, empty: region.childNodes.length === 0 }));
     const tick = () => {
       probe.frames += 1;
       requestAnimationFrame(tick);
@@ -96,66 +98,246 @@ async function watchStatusRegions(page: Page) {
   });
 }
 
-/* Opens the page and switches it to Edit, where the editor takes focus. */
+/* Give the editor keyboard focus without changing its initial selection. */
 async function edit(page: Page, path: string) {
   await page.goto(path);
-  await expect(page.locator('.library-reader')).toBeVisible();
-  await option(page, 'Edit').click();
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
+  await editorBox(page).focus();
   await expect(editorBox(page)).toBeFocused();
 }
 
-for (const [name, text] of [
-  ['findings', 'Set the poll interval to 64 s and watch the drift for a day.'],
-  ['note', 'Start with the runner that failed last.'],
-] as const) {
-  test(`Read and Edit swap the ${name} page's reader for its editor, and Read shows the saved text`, async ({ page }) => {
-    await page.goto(`/?editor=${name}`);
-    const reader = page.locator('.library-reader');
-    await expect(reader).toContainText(text);
-    await expect(option(page, 'Read')).toHaveAttribute('aria-pressed', 'true');
-    await expect(option(page, 'Edit')).not.toHaveAttribute('aria-pressed', 'true');
+/* Keep the same stored versions and images while reopening the last version
+   in the reader, as when the file on disk becomes unreadable. */
+async function readSavedVersion(page: Page) {
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(savedMark(page)).toBeVisible();
+  await page.evaluate(() => window.closePage());
+  await expect(editorBox(page)).toHaveCount(0);
+  await page.evaluate(() => window.openPage(true));
+  await expect(page.locator('.library-reader')).toBeVisible();
+}
 
-    await option(page, 'Edit').click();
+for (const [name, text, base] of [
+  ['findings', 'Set the poll interval to 64 s and watch the drift for a day.', 5],
+  ['note', 'Start with the runner that failed last.', 2],
+] as const) {
+  test(`the ${name} page opens unfocused and a click lets you type and save in place`, async ({ page }) => {
+    await page.goto(`/?editor=${name}`);
     const editor = editorBox(page);
-    await expect(editor).toBeFocused();
     await expect(editor).toContainText(text);
-    await expect(reader).toBeHidden();
-    await expect(option(page, 'Edit')).toHaveAttribute('aria-pressed', 'true');
+    await expect(editor).not.toBeFocused();
+    await expect(page.locator('.library-reader')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'View', exact: true })).toHaveCount(0);
+    for (const label of ['Read', 'Edit', 'Save', 'Done', 'Mark unread']) await expect(button(page, label)).toHaveCount(0);
+    await editor.locator('.cm-line', { hasText: text }).click();
+    await expect(editor).toBeFocused();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.type('Saved from the editor.');
-
-    await option(page, 'Read').click();
-    await expect(reader).toContainText('Saved from the editor.');
-    await expect(editor).toBeHidden();
-    await expect(option(page, 'Read')).toHaveAttribute('aria-pressed', 'true');
-    expect(await page.evaluate(() => window.posts.length)).toBe(1);
+    await expect(button(page, 'Save')).toHaveCount(0);
+    await expect(savedMark(page)).toBeVisible();
+    expect(await postedBases(page)).toEqual([base]);
+    await expect(editor).toBeFocused();
+    await page.evaluate(() => window.closePage());
+    await expect(editor).toHaveCount(0);
+    await page.evaluate(() => window.openPage());
+    await expect(editor).toContainText('Saved from the editor.');
+    await expect(editor).not.toBeFocused();
+    expect(await postedBases(page)).toEqual([base]);
   });
 }
 
-/* happy-dom decodes no image, so whether the reader that mounts again after
-   a save draws the image from a URL that still holds its bytes needs
-   Chromium. Edit draws the image too, as live preview does, until the
-   user's caret goes into its line, which then shows its Markdown. */
-test('Read draws the page\'s image, Edit draws it until the caret goes in and then shows its Markdown, and Read after the save draws it again from a new read', async ({ page }) => {
+test('Z opens a reminder on the page and types a letter once the editor takes focus', async ({ page }) => {
+  await page.goto('/?editor=findings');
+  await expect(editorBox(page)).toBeVisible();
+  await page.keyboard.press('z');
+  await expect(page.locator('body')).toHaveAttribute('data-reminded', 'page-clock');
+  await page.evaluate(() => { delete document.body.dataset.reminded; });
+  await firstLine(page).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('z');
+  expect(await editorText(page)).toMatch(/^# Clock testz\n/);
+  await expect(page.locator('body')).not.toHaveAttribute('data-reminded');
+});
+
+test('reading, scrolling and moving the caret do not write, and saving waits 1.5 seconds from the last edit and the response', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.goto('/?editor=crlf');
+  const editor = editorBox(page);
+  await expect(editor).toBeVisible();
+  await page.locator('.cm-scroller').hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.locator('.cm-scroller').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await expect(editor).not.toBeFocused();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('ArrowLeft');
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.clock.runFor(1_600);
+  expect(await postedBases(page)).toEqual([]);
+  await page.evaluate(() => window.holdNextSave());
+  await page.keyboard.type('x');
+  await page.clock.runFor(1_000);
+  await expect(savingMark(page)).toBeVisible();
+  await page.keyboard.type('y');
+  await page.clock.runFor(1_499);
+  expect(await postedBases(page)).toEqual([]);
+  await page.clock.runFor(1);
+  await expect.poll(() => postedBases(page)).toEqual([1]);
+  await expect(savingMark(page)).toBeVisible();
+  await expect(savedMark(page)).toHaveCount(0);
+  await page.evaluate(() => window.releaseSave());
+  await page.clock.runFor(100);
+  await expect(savedMark(page)).toBeVisible();
+  await page.clock.runFor(2_000);
+  expect(await postedBases(page)).toEqual([1]);
+  expect(await page.evaluate(() => window.posts[0].body_markdown)).toContain('xy');
+  await page.clock.resume();
+});
+
+test('leaving with a pending edit flushes it even before the idle delay', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await edit(page, '/?editor=findings');
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.keyboard.type('Before leaving. ');
+  expect(await postedBases(page)).toEqual([]);
+  await page.evaluate(() => window.closePage());
+  await expect(editorBox(page)).toHaveCount(0);
+  await expect.poll(() => postedBases(page)).toEqual([5]);
+  await page.clock.runFor(2_000);
+  await page.clock.resume();
+  await page.evaluate(() => window.openPage());
+  await expect(editorBox(page)).toContainText('Before leaving.');
+  expect(await postedBases(page)).toEqual([5]);
+  expect(await storedDraft(page)).toBeNull();
+});
+
+test('the Markdown button, menu and keyboard shortcut share the document, selection and undo history', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  const editor = editorBox(page);
+  const node = await editor.elementHandle();
+  const before = await editorText(page);
+  const toggle = button(page, 'View Markdown');
+  const actions = page.locator('.factory-pills-row__actions').getByRole('button');
+  await expect(actions).toHaveCount(2);
+  await expect(actions.first()).toHaveAccessibleName('View Markdown');
+  await expect(actions.last()).toHaveAccessibleName('Details');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toHaveAttribute('aria-keyshortcuts', /^(Control|Meta)\+Shift\+M$/);
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('x');
+  const caret = await page.evaluate(() => window.editorCaret());
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(firstLine(page)).toHaveText('# Clock test');
+  await expect(page.locator('.cm-lp-block')).toHaveCount(0);
+  await titleRow(page).getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByText('Mark unread', { exact: true })).toHaveCount(0);
+  const source = menu.getByRole('menuitem', { name: /View Markdown/ });
+  await expect(source).toContainText(/(?:Ctrl\+Shift\+|⌘⇧)M/);
+  await source.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(firstLine(page)).toHaveText('Clock test');
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+Shift+m');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ControlOrMeta+Shift+m');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(await node!.evaluate(el => el.isConnected)).toBe(true);
+  expect(await page.evaluate(() => window.editorCaret())).toEqual(caret);
+  expect(await editorText(page)).toBe(before + 'x');
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await editorText(page)).toBe(before);
+});
+
+test('Mark unread is available from the menu on a read page', async ({ page }) => {
+  await page.goto('/?editor=login');
+  await expect(editorBox(page)).toBeVisible();
+  await expect(button(page, 'Mark unread')).toHaveCount(0);
+  await titleRow(page).getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toContainText(/Remind me later.*Mark unread.*Copy address/s);
+  await menu.getByText('Mark unread', { exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-marked-unread', 'page-login');
+  expect(await postedBases(page)).toEqual([]);
+});
+
+test('a Library link opens the linked page without editing either document', async ({ page }) => {
+  await page.goto('/?editor=findings&links');
+  const editor = editorBox(page);
+  await expect(editor).not.toBeFocused();
+  await editor.getByRole('link', { name: 'Other finding', exact: true }).click();
+  await expect(titleRow(page).getByRole('heading')).toHaveText('Why the planner re-reads every file');
+  await expect(page.locator('.library-reader')).toBeVisible();
+  expect(await postedBases(page)).toEqual([]);
+});
+
+test('an untouched page follows a newer version without taking focus or saving it again', async ({ page }) => {
+  await page.goto('/?editor=findings');
+  await expect(editorBox(page)).toContainText('The clock drifts');
+  await page.evaluate(() => window.agentSaves());
+  await expect(editorBox(page)).toContainText('Checked again on the build host.');
+  await expect(editorBox(page)).not.toBeFocused();
+  await expect(button(page, 'Merge')).toHaveCount(0);
+  expect(await postedBases(page)).toEqual([]);
+});
+
+test('a newer version keeps a local edit out of automatic saves while idle and when leaving', async ({ page }) => {
+  await page.clock.install();
+  await edit(page, '/?editor=findings');
+  await page.keyboard.type('Waiting for a merge. ');
+  const draft = await editorText(page);
+  await page.evaluate(() => window.agentSaves());
+  await expect(button(page, 'Merge')).toBeVisible();
+  await expect(titleRow(page)).toContainText(enLibrary.edit.waitForMerge);
+  await page.clock.fastForward(2_000);
+  expect(await editorText(page)).toBe(draft);
+  expect(await postedBases(page)).toEqual([]);
+  await page.evaluate(() => window.closePage());
+  await expect(editorBox(page)).toHaveCount(0);
+  await page.clock.fastForward(2_000);
+  expect(await postedBases(page)).toEqual([]);
+  expect(await storedDraft(page)).toContain('Waiting for a merge.');
+});
+
+test('Retry sends the unconfirmed edit again with its original id and clears the local draft on success', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  await page.evaluate(() => window.failNextSave('network'));
+  await page.keyboard.type('Try again. ');
+  const failure = titleRow(page).getByText('Not saved: Cowork can’t reach the Library', { exact: true });
+  await expect(failure).toBeVisible();
+  expect(await storedDraft(page)).toContain('Try again.');
+  await titleRow(page).getByRole('button', { name: 'Retry' }).click();
+  await expect(savedMark(page)).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  const posts = await page.evaluate(() => window.posts);
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(posts[0]);
+  expect(posts[1].body_markdown).toBe(await editorText(page));
+  expect(await storedDraft(page)).toBeNull();
+});
+
+test('the editor draws the image until clicked, and the saved version reads the file again', async ({ page }) => {
   const markdown = '![CI trace](../images/small.png)';
   const fileReads = () => page.evaluate(() => (window as unknown as { imageRequests: string[] }).imageRequests);
-  const image = page.locator('.library-reader img').and(page.getByRole('img', { name: 'CI trace', exact: true }));
+  const image = page.getByRole('img', { name: 'CI trace', exact: true });
   /* The image's URL and width once its bytes decode, which fails on a revoked URL. */
   const decoded = () => image.evaluate(async element => {
     const img = element as HTMLImageElement;
     await img.decode();
     return { src: img.src, width: img.naturalWidth };
   });
-  await page.goto('/?editor=image');
+  await page.goto('/?editor=image&readonly');
   await expect(image).toBeVisible();
   const first = await decoded();
   expect(first).toEqual({ src: expect.stringMatching(/^blob:/), width: 120 });
   expect(await fileReads()).toEqual(['images/small.png']);
+  await page.evaluate(() => window.makeWritable());
 
-  await option(page, 'Edit').click();
   const editor = editorBox(page);
-  await expect(editor).toBeFocused();
-  await expect(image).toBeHidden();
+  await expect(editor).toBeVisible();
+  await expect(editor).not.toBeFocused();
   const drawn = editor.locator('.cm-lp-block[data-lp-kind="image"]').getByRole('img', { name: 'CI trace', exact: true });
   await expect(drawn).toBeVisible();
   await expect(editor).not.toContainText(markdown);
@@ -170,7 +352,7 @@ test('Read draws the page\'s image, Edit draws it until the caret goes in and th
   await expect(drawn).toBeVisible();
   const readsBeforeRead = (await fileReads()).length;
 
-  await option(page, 'Read').click();
+  await readSavedVersion(page);
   await expect(page.locator('.library-reader')).toContainText('Checked on the CI runner.');
   await expect.poll(() => page.evaluate(() => window.posts.map(post => post.body_markdown))).toEqual([
     '# Screens from the CI run\n\nBefore the trace.\n\n' + markdown + '\n\nThe upload step failed.\nChecked on the CI runner.',
@@ -198,10 +380,10 @@ test('Cmd-S saves the file\'s own bytes, its byte order mark and CRLF line break
   await page.evaluate(() => window.holdNextSave());
   await page.keyboard.press('ControlOrMeta+s');
   await expect.poll(() => page.evaluate(() => window.posts.length)).toBe(1);
-  await expect(page.getByText('Saving…', { exact: true })).toBeVisible();
-  await expect(page.getByText('Saved, version 2', { exact: true })).toHaveCount(0);
+  await expect(savingMark(page)).toBeVisible();
+  await expect(savedMark(page)).toHaveCount(0);
   await page.evaluate(() => window.releaseSave());
-  await expect(page.getByText('Saved, version 2', { exact: true })).toBeVisible();
+  await expect(savedMark(page)).toBeVisible();
 
   const posted = await page.evaluate(async () => {
     const response = await fetch('/api/v1/factory/library/pages/page-line-endings/versions/1');
@@ -251,6 +433,11 @@ test('a version Build saves while you edit offers its diff, merges into the draf
   const line = page.getByText('Build saved version 6 while you were editing.', { exact: true });
   await expect(line).toBeVisible();
   await expect(button(page, 'Merge')).toBeVisible();
+  const warning = await box(page.getByRole('status').filter({ has: line }));
+  const column = await box(page.locator('.library-page-edit'));
+  expect(warning.y - column.y).toBe(14);
+  expect(warning.width).toBe(column.width);
+  expect((await box(firstLine(page))).y - warning.y - warning.height).toBe(12);
 
   await button(page, 'Show diff').click();
   const ours = page.getByRole('heading', { name: 'Version 5 · you', exact: true });
@@ -269,7 +456,7 @@ test('a version Build saves while you edit offers its diff, merges into the draf
   await expect(editor).toContainText('Set the poll interval to 64 s and watch the drift for a day. Checked again on the build host.');
   await expect(line).toBeHidden();
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('Saved, version 7', { exact: true })).toBeVisible();
+  await expect(savedMark(page)).toBeVisible();
   expect(await postedBases(page)).toEqual([6]);
 });
 
@@ -277,14 +464,15 @@ test('a version Build saves while you edit offers its diff, merges into the draf
    so a line a screen reader reads as news arrives in a region that a frame
    already rendered empty. The region asks for two frames after it mounts and
    then shows the line: the first renders it empty. */
-test('Read after a save that raced Build renders its status region empty in a frame before the race line arrives', async ({ page }) => {
+test('a save that raced Build renders its status region empty in a frame before the race line arrives', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.type('A note from you.');
   await page.evaluate(() => window.agentSaves());
   await expect(page.getByText('Build saved version 6 while you were editing.', { exact: true })).toBeVisible();
   await watchStatusRegions(page);
-  await option(page, 'Read').click();
+  await afterShellBlur(page);
+  await page.keyboard.press('ControlOrMeta+s');
   const region = await page.getByRole('status').filter({ hasText: '2 versions were saved at once, 6 and 7. Both are kept.' })
     .elementHandle();
   const logged = await region!.evaluate(element => {
@@ -321,7 +509,7 @@ test('Merge stops on a clash with Build and marks it, and the draft then saves o
   await expect(editor).toContainText('Set the poll interval to 64 s and watch the drift for a day. Then log it every hour.');
   await expect(editor).not.toContainText('Checked again on the build host.');
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('Saved, version 7', { exact: true })).toBeVisible();
+  await expect(savedMark(page)).toBeVisible();
   await expect(page.getByText('2 versions were saved at once, 6 and 7. Both are kept.', { exact: true })).toBeVisible();
   expect(await postedBases(page)).toEqual([5]);
 });
@@ -342,7 +530,7 @@ test('Merge that stops on a clash hands focus to Back to the draft, so Cmd-S wit
   await expect(page.getByRole('region', { name: stopped, exact: true })
     .getByRole('button', { name: 'Back to the draft', exact: true })).toBeFocused();
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('Saved, version 7', { exact: true })).toBeVisible();
+  await expect(savedMark(page)).toBeVisible();
   await expect(page.getByText('2 versions were saved at once, 6 and 7. Both are kept.', { exact: true })).toBeVisible();
   expect(await postedBases(page)).toEqual([5]);
 });
@@ -414,7 +602,7 @@ test('Merge whose versions fail to load keeps focus after a click, so Cmd-S with
 
 for (const [name, control] of [
   ['the right panel\'s toggle', (page: Page) => button(page, 'Details')],
-  ['the pressed Edit', (page: Page) => option(page, 'Edit')],
+  ['the Page tab', (page: Page) => page.getByRole('tab', { name: 'Page', exact: true })],
 ] as const) {
   test(`${name} keeps focus after a click, so Cmd-S with no other click saves the draft`, async ({ page }) => {
     await edit(page, '/?editor=findings');
@@ -424,23 +612,24 @@ for (const [name, control] of [
     await afterShellBlur(page);
     await expect(control(page)).toBeFocused();
     await page.keyboard.press('ControlOrMeta+s');
-    await expect(page.getByText('Saved, version 6', { exact: true })).toBeVisible();
+    await expect(savedMark(page)).toBeVisible();
     expect(await postedBases(page)).toEqual([5]);
   });
 }
 
-test('Read keeps focus after a click whose save fails, so Cmd-S with no other click saves the draft from Edit', async ({ page }) => {
+test('Details keeps focus after a failed autosave, so Cmd-S retries the draft without another click', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.type('A note from you. ');
   await page.evaluate(() => window.failNextSave('network'));
-  await option(page, 'Read').click();
+  await button(page, 'Details').click();
   await expect(page.getByText('Not saved: Cowork can’t reach the Library', { exact: true })).toBeVisible();
   await afterShellBlur(page);
-  await expect(option(page, 'Read')).toBeFocused();
-  await expect(option(page, 'Edit')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Details')).toBeFocused();
+  await expect(button(page, 'Retry')).toBeVisible();
+  await expect(firstLine(page)).toHaveText('A note from you. # Clock test');
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('Saved, version 6', { exact: true })).toBeVisible();
+  await expect(savedMark(page)).toBeVisible();
   expect(await postedBases(page)).toEqual([5, 5]);
 });
 
@@ -495,7 +684,8 @@ test('a draft outlives a reload, opens restored with Discard, and Discard opens 
   await expect.poll(() => storedDraft(page)).toContain('Kept across a reload. # Clock test');
 
   await page.reload();
-  await expect(option(page, 'Edit')).toHaveAttribute('aria-pressed', 'true');
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
   const restored = page.getByText(/^Unsaved draft restored from /);
   await expect(restored).toBeVisible();
   await expect(firstLine(page)).toHaveText('Kept across a reload. # Clock test');
@@ -550,7 +740,7 @@ const center = (found: { y: number; height: number }) => found.y + found.height 
    opens the page with the panel, which the toggle closes. */
 async function closePanel(page: Page, frame: number) {
   const panel = page.locator('.library-panel');
-  const toggle = page.locator('.library-page .factory-pills-row__actions button');
+  const toggle = page.locator('.library-page .factory-pills-row__actions button[aria-expanded]');
   if (frame < 720) {
     await expect(panel).toHaveCount(0);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -562,126 +752,94 @@ async function closePanel(page: Page, frame: number) {
   await expect(panel).toHaveCount(0);
 }
 
-/* A 1200 px window gives the workspace's pane 885 px, as the window run's
-   captures show, and the right panel takes 360 of them. Split in two, the
-   window gives each pane 440 px. In Edit with unsaved edits the title row
-   holds Mark unread, Save, the switch and More, which stay put as the save
-   text changes, in order and 10 px apart on each line they wrap to: one
-   line in English, and up to two in French beside the panel, whose width
-   depends on the font, and in German in the 440 px pane. A save that
-   fails keeps Save; one that lands takes it away, and the other three
-   close up on one line. The text
-   and its Retry show over the editor, under the pills and inside the main
-   column: in English, whose reason and Retry share one line in the whole
-   pane, in French, whose reason for a Library older than the window is the
-   longest of the nine catalogs, beside the panel, and in German in a
-   440 px pane and Japanese in a 300 px one, with the panel closed. */
-for (const { locale, library, shell, frame, panelOpen, maxLines, failure, line, lines } of [
+/* A split workspace can leave the main column just 300 px. Check the
+   localized save text and Retry in the title, including long failures. */
+for (const { locale, library, shell, frame, panelOpen, failure, line } of [
   {
-    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: false, maxLines: 1, failure: 'network',
-    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), lines: 1,
+    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: false, failure: 'network',
+    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable),
   },
   {
-    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, maxLines: 1, failure: 'network',
-    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), lines: null,
+    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, failure: 'network',
+    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable),
   },
   {
-    locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, maxLines: 2, failure: 405,
-    line: frLibrary.edit.notSaved.replace('{reason}', frLibrary.edit.reasons.outdated), lines: null,
+    locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, failure: 405,
+    line: frLibrary.edit.notSaved.replace('{reason}', frLibrary.edit.reasons.outdated),
   },
   {
-    locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, maxLines: 2, failure: 405,
-    line: deLibrary.edit.notSaved.replace('{reason}', deLibrary.edit.reasons.outdated), lines: null,
+    locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, failure: 405,
+    line: deLibrary.edit.notSaved.replace('{reason}', deLibrary.edit.reasons.outdated),
   },
   {
-    locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, maxLines: 1, failure: null,
-    line: jaLibrary.edit.saved.replace('{version}', '6'), lines: 2,
+    locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, failure: null,
+    line: jaLibrary.edit.quietSaved,
   },
 ] as const) {
   const pane = `a ${frame} px pane${panelOpen ? ' beside the right panel' : ''}`;
-  test(`Edit keeps the title row's controls in place, with the ${locale} save text uncut over the editor, in ${pane}`, async ({ page }) => {
+  test(`the ${locale} save text fits beside the title or below it in ${pane}`, async ({ page }) => {
     await page.goto(`/?editor=findings&frame=${frame}x782&locale=${locale}`);
-    await expect(page.locator('.library-reader')).toBeVisible();
-    const view = page.getByRole('group', { name: library.edit.view, exact: true });
-    const unread = button(page, library.markUnread);
-    const more = button(page, shell.ui.actionBar.moreActions);
-    const save = page.getByRole('button', { name: library.edit.save, exact: true });
     const editor = page.getByRole('textbox', { name: library.edit.editorLabel, exact: true });
+    await expect(editor).toBeVisible();
     if (!panelOpen) await closePanel(page, frame);
-    await view.getByRole('button', { name: library.edit.edit, exact: true }).click();
-    await expect(editor).toBeFocused();
     await expect(page.locator('.library-panel')).toHaveCount(panelOpen ? 1 : 0);
-    await page.keyboard.type('x');
-    await expect(save).toBeEnabled();
-    const controls = async () => [await box(unread), await box(save), await box(view), await box(more)];
-    const before = await controls();
+    await editor.focus();
+    const row = titleRow(page);
+    const more = row.getByRole('button', { name: shell.ui.actionBar.moreActions, exact: true });
+    const status = row.locator('[aria-live="polite"]');
+    await expect(status).toHaveText(library.edit.quietSaved);
+    const rightEdge = right(await box(more));
     if (failure !== null) await page.evaluate(mode => window.failNextSave(mode), failure);
+    await page.keyboard.type('x');
+    await expect(status).toHaveText(library.edit.quietSaving);
+    expect(right(await box(more))).toBeCloseTo(rightEdge, 0);
     await page.keyboard.press('ControlOrMeta+s');
-    const words = page.getByText(line, { exact: true });
-    await expect(words).toBeVisible();
-
-    let row: Awaited<ReturnType<typeof box>>[];
-    if (failure === null) {
-      await expect(save).toHaveCount(0);
-      row = [await box(unread), await box(view), await box(more)];
-    } else {
-      row = await controls();
-      expect(row).toEqual(before);
-    }
-    /* The controls, in order, fill lines: a control that doesn't center on
-       its line's first starts the next line, below it. On each line, each
-       control sits 10 px after the one before it. */
-    const lineups = [[row[0]]];
-    for (const control of row.slice(1)) {
-      const lineup = lineups[lineups.length - 1];
-      if (Math.abs(center(control) - center(lineup[0])) <= 0.5) {
-        expect(control.x - right(lineup[lineup.length - 1])).toBeCloseTo(10, 0);
-        lineup.push(control);
-      } else {
-        expect(control.y).toBeGreaterThan(bottom(lineup[0]));
-        lineups.push([control]);
-      }
-    }
-    expect(lineups.length).toBeLessThanOrEqual(maxLines);
-    /* The text's every line shows, uncut. */
-    const shown = await words.evaluate(element => {
+    await expect(status).toHaveText(line);
+    expect(right(await box(more))).toBeCloseTo(rightEdge, 0);
+    await expect(row.getByRole('button')).toHaveCount(failure === null ? 1 : 2);
+    await expect(button(page, library.markUnread)).toHaveCount(0);
+    const shown = await status.evaluate(element => {
       const range = document.createRange();
       range.selectNodeContents(element);
       const holder = element.parentElement!;
+      const style = getComputedStyle(holder);
+      /* Retry extends into the vertical margin. Only a clipping parent
+         cuts off that ink. The bounds below also check the neighboring controls. */
       return {
-        text: element.textContent,
         lines: [...range.getClientRects()].map(({ x, y, width, height }) => ({ x, y, width, height })),
-        clipped: holder.scrollWidth > holder.clientWidth || holder.scrollHeight > holder.clientHeight,
+        clipped: (style.overflowX !== 'visible' && holder.scrollWidth > holder.clientWidth)
+          || (style.overflowY !== 'visible' && holder.scrollHeight > holder.clientHeight),
       };
     });
-    expect(shown.text).toBe(line);
     expect(shown.clipped).toBe(false);
-    if (lines !== null) expect(shown.lines).toHaveLength(lines);
-    /* The text and Retry sit under the pills, between the main column's
-       22 px edge and its right edge less 22 px, above the editor. */
-    const retry = failure === null ? null : await box(button(page, library.retry));
-    const spans = retry ? [...shown.lines, retry] : shown.lines;
-    const [main, pills, source] = [
-      await box(page.locator('.library-page__col')), await box(page.getByRole('tablist')), await box(editor),
-    ];
-    for (const { x, y, width, height } of spans) {
-      expect(y).toBeGreaterThanOrEqual(bottom(pills));
-      expect(y + height).toBeLessThanOrEqual(source.y);
-      expect(x).toBeGreaterThanOrEqual(main.x + 22 - 0.5);
-      expect(x + width).toBeLessThanOrEqual(right(main) - 22 + 0.5);
+    expect(shown.lines.length).toBeGreaterThan(0);
+    const retry = row.getByRole('button', { name: library.retry, exact: true });
+    if (failure === null) await expect(retry).toHaveCount(0);
+    else await expect(retry).toBeVisible();
+    const spans = failure === null ? shown.lines : [...shown.lines, await box(retry)];
+    const main = await box(page.locator('.library-page__col'));
+    const pills = await box(page.getByRole('tablist'));
+    const title = await box(row);
+    const neighbors = [await box(row.locator('.library-page-title__lead')), await box(more)];
+    for (const span of spans) {
+      for (const neighbor of neighbors) {
+        expect(right(span) <= neighbor.x || right(neighbor) <= span.x
+          || bottom(span) <= neighbor.y || bottom(neighbor) <= span.y).toBe(true);
+      }
+      expect(span.y).toBeGreaterThanOrEqual(title.y);
+      expect(bottom(span)).toBeLessThanOrEqual(pills.y);
+      expect(span.x).toBeGreaterThanOrEqual(main.x + 22 - 0.5);
+      expect(right(span)).toBeLessThanOrEqual(right(main) - 22 + 0.5);
     }
+    expect(await page.locator('.library-page').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 }
 
-/* Read and Edit share one text column, as R8-Editor-Wide-v2 draws it: the
-   editor's box takes the left edge and the width of Read's column, with no
-   maximum of its own, and its top where Read's text starts, 14 px into
-   the column. The outline lists the editor's headings where Read's sits. A pane beside the 360 px right panel gives a 733 px main
-   column, where the outline is 160 px, and a 1,213 px one, where it is
-   230 px. */
+/* The editor and read-only reader share a left edge and outline. A1 leaves
+   28 px before the outline. The reader needs 40 px for line labels. */
 for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 230 }]) {
-  test(`Edit's box takes Read's text column, and the outline stays beside it, in a ${frame} px pane beside the right panel`, async ({ page }) => {
-    await page.goto(`/?editor=login&frame=${frame}x782`);
+  test(`the editor keeps the reader’s left edge and outline in a ${frame} px pane beside the right panel`, async ({ page }) => {
+    await page.goto(`/?editor=login&frame=${frame}x782&readonly`);
     await expect(page.locator('.library-reader')).toBeVisible();
     const outline = page.getByRole('navigation', { name: 'On this page' });
     const entries = () => outline.getByRole('button').allTextContents();
@@ -694,14 +852,15 @@ for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 
     expect(column.x - main.x).toBe(22);
     expect(column.width).toBe(frame - 360 - 22 - 40 - rail);
 
-    await option(page, 'Edit').click();
-    await expect(editorBox(page)).toBeFocused();
+    await page.goto(`/?editor=login&frame=${frame}x782`);
+    await expect(editorBox(page)).toBeVisible();
+    await expect(editorBox(page)).not.toBeFocused();
     const editColumn = await box(page.locator('.library-page-edit'));
     const editor = await box(page.locator('.library-page-edit .cm-editor'));
     expect(editColumn.x).toBe(column.x);
-    expect(editColumn.width).toBe(column.width);
+    expect(editColumn.width).toBe(main.width - 22 - 28 - rail);
     expect(editor.x).toBe(column.x);
-    expect(editor.width).toBe(column.width);
+    expect(editor.width).toBe(editColumn.width);
     expect((await box(page.locator('.library-page-edit > :last-child > :first-child'))).y).toBe(column.y + 14);
     expect(await box(outline)).toEqual(readOutline);
     expect(await entries()).toEqual(readEntries);
@@ -709,13 +868,27 @@ for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 
   });
 }
 
+test('the first paragraph and Needs your word footer fit the A1 finding beside its outline', async ({ page }) => {
+  await page.goto('/?editor=caret-board&frame=1093x1100');
+  const editor = editorBox(page);
+  const footer = editor.locator('[data-needs-word-note]');
+  await expect(footer).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const column = await box(page.locator('.library-reader-layout'));
+  const first = await box(firstLine(page));
+  expect(first.y - column.y).toBe(14);
+  expect(first.width).toBe(523);
+  await expect(editor.locator('.cm-lp-inline-code').first()).toHaveCSS('font-size', '12.5px');
+  expect((await box(footer)).height).toBeCloseTo(19.5, 1);
+});
+
 /* In the 3,133 px main column a 3,840-point window gives beside the right
    panel, a table and a code block's frame run the text column's width, and
    an image keeps its own size at the column's left edge, as
    R8-Reader-UltraWide draws them. library-mermaid.spec.ts holds the same
    check for a diagram, which only its build draws. */
 test('a table and a code block run the text column\'s width, and an image keeps its own size at its left edge, in a 3,133 px main column', async ({ page }) => {
-  await page.goto('/?editor=blocks&frame=3493x900');
+  await page.goto('/?editor=blocks&frame=3493x900&readonly');
   const column = page.locator('.library-reader-column');
   await expect(column.locator('table')).toBeVisible();
   const text = await box(column);
@@ -738,10 +911,9 @@ test('a table and a code block run the text column\'s width, and an image keeps 
   expect(drawn.width).toBe(natural);
 });
 
-/* A page with no heading draws no outline, so Read's text takes the
-   outline's room too, and Edit's box keeps Read's width there. */
-test('Edit\'s box keeps Read\'s width on a page with no heading, which draws no outline', async ({ page }) => {
-  await page.goto('/?editor=note&frame=1573x782');
+/* Both views give the outline's space to the text on a page with no headings. */
+test('a page with no heading gives the outline’s space to the text in both views', async ({ page }) => {
+  await page.goto('/?editor=note&frame=1573x782&readonly');
   await expect(page.locator('.library-reader')).toBeVisible();
   const outline = page.getByRole('navigation', { name: 'On this page' });
   await expect(outline).toHaveCount(0);
@@ -750,45 +922,41 @@ test('Edit\'s box keeps Read\'s width on a page with no heading, which draws no 
   expect(column.x - main.x).toBe(22);
   expect(column.width).toBe(main.width - 22 - 40);
 
-  await option(page, 'Edit').click();
-  await expect(editorBox(page)).toBeFocused();
+  await page.goto('/?editor=note&frame=1573x782');
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
   await expect(outline).toHaveCount(0);
   const editColumn = await box(page.locator('.library-page-edit'));
   expect(editColumn.x).toBe(column.x);
-  expect(editColumn.width).toBe(column.width);
+  expect(editColumn.width).toBe(main.width - 22 - 28);
+  const first = await box(firstLine(page));
+  expect(first.y - editColumn.y).toBe(14);
 });
 
-/* In Read, the title row holds the whole title, which wraps when it is longer
-   than its room, the page's kind 10 px after it, and Mark unread, the switch
-   and More, 10 px apart, at the row's end, all inside the main column's 22 px
-   insets. In a pane wide enough, the controls sit beside the title, with the
-   right panel open. Where the title and the kind would get less than 360 px,
-   the controls take a line of their own under them: in English and French
-   beside the panel in an 885 px pane, and with the panel closed in German
-   in a 440 px pane and in Japanese in a 300 px one. Nothing in the row runs
-   past the main column, so the page never scrolls sideways. */
+/* The title and kind wrap together. The save indicator and More keep
+   their right inset even when they move onto a second line. */
 for (const { locale, library, shell, frame, panelOpen, beside } of [
   { locale: 'en', library: enLibrary, shell: enShell, frame: 1280, panelOpen: true, beside: true },
-  { locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, beside: false },
+  { locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, beside: true },
   { locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, beside: false },
   { locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, beside: false },
   { locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, beside: false },
 ] as const) {
   const pane = `a ${frame} px pane${panelOpen ? ' beside the right panel' : ''}`;
-  test(`Read lines up the ${locale} title row inside the main column, in ${pane}`, async ({ page }) => {
+  test(`the editor lines up the ${locale} title row inside the main column, in ${pane}`, async ({ page }) => {
     await page.goto(`/?editor=login&frame=${frame}x782&locale=${locale}`);
-    await expect(page.locator('.library-reader')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: library.edit.editorLabel, exact: true })).toBeVisible();
     if (!panelOpen) await closePanel(page, frame);
+    await page.evaluate(() => document.fonts.ready);
     const row = page.locator('.library-page-title');
     const title = row.getByRole('heading', { level: 1 });
     await expect(title).toHaveText('Login flake: the cookie parser throws on an empty Set-Cookie header');
     const [main, titleBox, chip] = [await box(page.locator('.library-page__col')), await box(title), await box(row.locator('.factory-kind-chip'))];
-    const controls = [
-      await box(row.getByRole('button', { name: library.markUnread, exact: true })),
-      await box(row.getByRole('group', { name: library.edit.view, exact: true })),
-      await box(row.getByRole('button', { name: shell.ui.actionBar.moreActions, exact: true })),
-    ];
-    const [unreadBox, switchBox, moreBox] = controls;
+    const status = row.getByText(library.edit.quietSaved, { exact: true });
+    await expect(status.locator('svg[aria-hidden="true"]')).toBeVisible();
+    await expect(row.getByRole('button')).toHaveCount(1);
+    const markBox = await box(status.locator('..'));
+    const moreBox = await box(row.getByRole('button', { name: shell.ui.actionBar.moreActions, exact: true }));
 
     /* The title starts on the 22 px edge and shows whole, and the kind follows it. */
     expect(titleBox.x - main.x).toBeCloseTo(22, 0);
@@ -796,11 +964,8 @@ for (const { locale, library, shell, frame, panelOpen, beside } of [
     expect(await title.evaluate(element => getComputedStyle(element).textOverflow)).toBe('clip');
     expect(chip.x - right(titleBox)).toBeCloseTo(10, 0);
     expect(Math.abs(center(chip) - center(titleBox))).toBeLessThanOrEqual(1);
-    /* The controls center on one line, 10 px apart, and More ends 22 px
-       inside the main column's right edge. */
-    for (const found of controls) expect(Math.abs(center(found) - center(unreadBox))).toBeLessThanOrEqual(0.5);
-    expect(switchBox.x - right(unreadBox)).toBeCloseTo(10, 0);
-    expect(moreBox.x - right(switchBox)).toBeCloseTo(10, 0);
+    expect(Math.abs(center(markBox) - center(moreBox))).toBeLessThanOrEqual(0.5);
+    expect(moreBox.x - right(markBox)).toBeCloseTo(10, 0);
     expect(Math.abs(right(moreBox) - (right(main) - 22))).toBeLessThanOrEqual(0.5);
     const rowEnd = await row.evaluate(element =>
       Math.max(...[...element.querySelectorAll('*')].map(child => child.getBoundingClientRect().right)));
@@ -808,10 +973,10 @@ for (const { locale, library, shell, frame, panelOpen, beside } of [
     expect(await page.locator('.library-page').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 
     if (beside) {
-      expect(Math.abs(center(unreadBox) - center(titleBox))).toBeLessThanOrEqual(1);
-      expect(unreadBox.x - right(chip)).toBeCloseTo(20, 0);
+      expect(Math.abs(center(markBox) - center(titleBox))).toBeLessThanOrEqual(1);
+      expect(markBox.x - right(chip)).toBeGreaterThanOrEqual(19.5);
     } else {
-      for (const found of controls) expect(found.y).toBeGreaterThanOrEqual(bottom(titleBox));
+      for (const found of [markBox, moreBox]) expect(found.y).toBeGreaterThanOrEqual(bottom(titleBox));
     }
   });
 }
@@ -900,15 +1065,21 @@ test('formatting a CRLF page changes only the lines it touches, and Cmd-S keeps 
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('Saved, version 2', { exact: true })).toBeVisible();
+  await expect(savedMark(page)).toBeVisible();
 
   const saved = await page.evaluate(async () => {
     const response = await fetch('/api/v1/factory/library/pages/page-line-endings/versions/1');
     const stored: PageVersionDetail = await response.json();
-    return { before: stored.body_markdown, after: window.posts[0].body_markdown };
+    /* Moving between distant lines can outlast the idle delay. The last
+       save contains every format change, including the new list item. */
+    return { before: stored.body_markdown, after: window.posts.at(-1)!.body_markdown, posts: window.posts };
   });
-  expect(saved.after.startsWith('﻿')).toBe(true);
-  expect(/\r(?!\n)|(?<!\r)\n/.test(saved.after)).toBe(false);
+  expect(saved.posts.map(post => post.base_version)).toEqual(saved.posts.map((_, index) => index + 1));
+  for (const post of saved.posts) {
+    expect(post.body_markdown.startsWith('﻿')).toBe(true);
+    expect(/\r(?!\n)|(?<!\r)\n/.test(post.body_markdown)).toBe(false);
+  }
+  expect(saved.after).toBe('﻿' + await editorText(page));
   const before = saved.before.split('\r\n');
   const after = saved.after.split('\r\n');
   expect(after).toHaveLength(before.length + 1);
@@ -938,7 +1109,7 @@ test('a pasted web page arrives as Markdown, and nothing in it loads or runs', a
   expect(images.filter(url => url.endsWith('/x'))).toEqual([]);
 });
 
-test('Tab nests a bullet under a numbered item at its text, and Read draws it inside that item', async ({ page }) => {
+test('Tab nests a bullet under a numbered item at its text, and the reader draws it inside that item', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('Enter');
@@ -951,7 +1122,7 @@ test('Tab nests a bullet under a numbered item at its text, and Read draws it in
   await page.keyboard.press('Tab');
   await page.keyboard.type('Repeat it 100 times');
   await expect(editorBox(page).locator('.cm-line').last()).toHaveText('   - Repeat it 100 times');
-  await option(page, 'Read').click();
+  await readSavedVersion(page);
   await expect(page.locator('.library-reader ol li ul li')).toContainText('Repeat it 100 times');
 });
 
@@ -984,7 +1155,7 @@ async function pasteFiles(page: Page, files: PastedFile[]) {
 
 const PASTED_LINK = /^!\[ci-failure\]\(\.\.\/images\/[0-9a-f]{32}\.png\)$/;
 
-test('a pasted image shows Saving image… until it is stored, then its link at the paste and its block, and Read shows it', async ({ page }) => {
+test('a pasted image shows Saving image… until it is stored, then its link at the paste and its block, and the reader shows it', async ({ page }) => {
   await edit(page, '/?editor=login');
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('Enter');
@@ -1008,7 +1179,7 @@ test('a pasted image shows Saving image… until it is stored, then its link at 
   expect(added.replace(/After\.$/, '')).toMatch(PASTED_LINK);
   await expect(editorBox(page).getByText(/^ci-failure\.png · pasted · \d+ KB$/)).toBeVisible();
   expect(await page.evaluate(() => window.imagePosts.length)).toBe(1);
-  await option(page, 'Read').click();
+  await readSavedVersion(page);
   const image = page.locator('.library-reader img[alt="ci-failure"]');
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(64);
@@ -1026,7 +1197,7 @@ test('an image over 10 MB is refused in place, sends nothing and writes nothing'
   await expect(editorBox(page).getByRole('alert')).toHaveCount(0);
 });
 
-test('two images with one clipboard name store two files, and Read shows each its own', async ({ page }) => {
+test('two images with one clipboard name store two files, and the reader shows each its own', async ({ page }) => {
   await edit(page, '/?editor=login');
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('Enter');
@@ -1039,7 +1210,7 @@ test('two images with one clipboard name store two files, and Read shows each it
   const links = (await editorText(page)).split('\n').filter(line => PASTED_LINK.test(line));
   expect(links).toHaveLength(2);
   expect(new Set(links).size).toBe(2);
-  await option(page, 'Read').click();
+  await readSavedVersion(page);
   const images = page.locator('.library-reader img[alt="ci-failure"]');
   await expect(images).toHaveCount(2);
   const colors = await images.evaluateAll(async elements => Promise.all(

@@ -19,8 +19,8 @@ import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
 import { onClosingSaveFailure, type ClosingSaveFailure } from './closingSaveFailures';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { ImageEditor } from './imageIntake';
-import { PageEditSession, saveOpenPageEdit, usePageEditBase } from './PageEditor';
-import { clearPageDraft, flushPageDrafts } from './pageDraft';
+import { PageEditSession, saveOpenPageEdit, storeOpenPageEdit, usePageEditBase } from './PageEditor';
+import { clearPageDraft, flushPageDrafts, readPageDraft } from './pageDraft';
 import type { StatusLine } from './StatusRegion';
 import { settledPageSaves } from './usePageSave';
 import type {
@@ -55,7 +55,7 @@ const note: PageSummary = {
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
   updated_at: CREATED, trashed_at: null, file_missing: false,
 };
-/* A findings page Build wrote, for the page's own switch. */
+/* A findings page from Build. */
 const findings: PageSummary = {
   ...note, page_id: 'p1', kind: 'findings', title: 'Clock test', path: 'findings/2026-12-06-clock-test-p1.md',
   work_item_id: null, work_item_title: null, writer_session_id: 'build-12a',
@@ -119,13 +119,17 @@ const tabKept = shownTwice('p32');
 const pastedInto = shownTwice('p33');
 /* A page in Edit in the first pane while the user clicks in the second pane's bar. */
 const otherBarClicked = shownTwice('p34');
-/* Findings pages whose pasted image is still on its way as Read saves, as
+/* Findings pages whose pasted image is still on its way when Cmd-S saves, as
    the page closes, and as Discard drops a restored draft. */
-const pastedThenRead = shownTwice('p35');
+const pastedThenSaved = shownTwice('p35');
 const pastedThenClosed = shownTwice('p36');
+const pastedThenReadOnly = shownTwice('p60');
+const pastedThenArchived = shownTwice('p61');
+const pastedThenSent = shownTwice('p62');
+const archivedRecovery = shownTwice('p63');
 const pastedThenDiscarded = shownTwice('p37');
 /* The same for an image dropped on the editor. */
-const droppedThenRead = shownTwice('p43');
+const droppedThenSaved = shownTwice('p43');
 const droppedThenClosed = shownTwice('p44');
 const droppedThenDiscarded = shownTwice('p45');
 /* Findings pages for the tests of the edit view's outline: its headings as
@@ -134,10 +138,12 @@ const droppedThenDiscarded = shownTwice('p45');
 const outlined = shownTwice('p38');
 const outlineRevealed = shownTwice('p39');
 const outlineUnderDiff = shownTwice('p40');
-/* Findings pages for the tests of the title row's Save: one saved from it,
-   and one whose save from it fails. */
-const savedByButton = shownTwice('p41');
-const failedByButton = shownTwice('p42');
+/* Findings pages for an idle save and a retry from the title row. */
+const idleSaved = shownTwice('p41');
+const retrySaved = shownTwice('p42');
+const retryMerged = shownTwice('p64');
+const lostMerged = shownTwice('p65');
+const sharedNote: PageSummary = { ...note, page_id: 'note-9', head_version: 1 };
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
 /* Notes whose pasted or dropped image is still on its way as Merge takes in a newer version. */
@@ -222,8 +228,10 @@ afterEach(async () => {
     note, findings, compared, twice, twiceUnsaved, twiceRestored, twiceWaiting, twiceClaimed, hiddenRestored, unfocused,
     inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
     imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
-    ordered, closedTab, backedOut, tabKept, pastedInto, otherBarClicked, pastedThenRead, pastedThenClosed,
-    pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenRead, droppedThenClosed,
+    ordered, idleSaved, retrySaved, retryMerged, lostMerged, sharedNote, closedTab, backedOut, tabKept, pastedInto,
+    otherBarClicked, pastedThenSaved, pastedThenClosed,
+    pastedThenReadOnly, pastedThenArchived, pastedThenSent, archivedRecovery,
+    pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenSaved, droppedThenClosed,
     droppedThenDiscarded, droppedThenMerged, describedPaste, describedDrop, describedRefusal, describedStart,
     previewWalked, previewTyped, previewDropped, previewDragged, previewLinked, previewSources, previewMerged, previewRule,
     previewYaml, previewHeadingTyped, previewHeadingsUnmade, previewIdleWalk, basePublished, baseHandedOver,
@@ -460,7 +468,7 @@ function watchAdditions() {
 /* The status region that holds a line. */
 const regionOf = (line: HTMLElement) => line.closest('[role="status"]');
 
-const option = (name: 'Read' | 'Edit') => within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name });
+const markdownToggle = () => screen.getByRole('button', { name: 'View Markdown' });
 
 const bar = () => screen.getByTestId('bar');
 
@@ -470,57 +478,43 @@ async function showActivity(user: ReturnType<typeof userEvent.setup>): Promise<H
   return screen.getByRole('tabpanel', { name: 'Activity' });
 }
 
-it('offers Read and Edit, with Edit held back until the page loads and while its file is read-only', async () => {
+it('keeps the page read-only before it loads and while its file is unreadable', async () => {
   const state = sidecar(findings, [PAGE_1]);
   state.fileState = 'not_text';
   render(<LibraryPage {...pageProps} summary={findings} />);
-  const view = screen.getByRole('group', { name: 'View' });
-  expect(within(view).getByRole('button', { name: 'Read' })).toHaveAttribute('aria-pressed', 'true');
-  expect(within(view).getByRole('button', { name: 'Edit' })).toBeDisabled();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
   expect(await screen.findByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument();
-  expect(within(view).getByRole('button', { name: 'Edit' })).toBeDisabled();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'View Markdown' })).toBeNull();
 });
 
-it('swaps the reader and its header for the editor on the page\'s text, under a bar with the edit\'s two status regions', async () => {
-  const user = userEvent.setup();
+it('opens the latest version directly for editing without taking focus', async () => {
   sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
   const written: WrittenVersion = { version: 2, concurrent_with: null, concurrent_actor: null, actor_name: null };
   render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} written={written} openedVersion={1} />);
-  expect(await screen.findByText('Version 2 of the page.')).toBeInTheDocument();
-  expect(screen.getAllByRole('status')).toHaveLength(1);
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Build saved version 2'));
-
-  await user.click(screen.getByRole('button', { name: 'Edit' }));
   const view = await openEditor();
   expect(view.state.sliceDoc()).toBe('Version 2 of the page.\n');
   expect(document.querySelector('.library-reader')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
-  /* The saved line belongs to Read. Edit's regions over and after the body start empty. */
+  expect(view.contentDOM).not.toHaveFocus();
+  expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
+  expect(markdownToggle()).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getAllByRole('status')).toHaveLength(2);
-  expect(noticeRegion()).toBeEmptyDOMElement();
+  await waitFor(() => expect(noticeRegion()).toHaveTextContent('Build saved version 2'));
   expect(afterBodyRegion()).toBeEmptyDOMElement();
-  /* Nothing changed yet, so the bar has no save text. */
-  expect(screen.queryByText('Unsaved changes')).toBeNull();
-  /* Edit keeps the title row, with Mark unread and More, and the Page and
-     Activity pills. The versions live under Activity, not behind a button. */
+  expect(screen.getByText('Saved')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clock test');
-  expect(screen.getByRole('button', { name: 'Mark unread' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('tab', { name: 'Activity' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
 });
 
-it('keeps the watcher-stopped notice in Edit, among the page\'s lines between the bar and the edit\'s status region', async () => {
-  const user = userEvent.setup();
+it('keeps the watcher-stopped notice above the editable page and both status regions', async () => {
   const page = { ...findings, watcher_stopped: { entries: 10_001, largest_folder: 'findings' } };
   sidecar(page, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={findings} />);
   const warning = /^The folder findings\/ holds over 10,000 items, so Cowork stopped watching it for outside edits\./;
-  await screen.findByText('Version 1 of the page.');
-  expect(screen.getByText(warning)).toBeInTheDocument();
-
-  await user.click(option('Edit'));
   const textbox = (await openEditor()).contentDOM;
   const notice = screen.getByText(warning);
   /* The notice is a status line of its own, ahead of the edit's two regions,
@@ -530,32 +524,29 @@ it('keeps the watcher-stopped notice in Edit, among the page\'s lines between th
   expect(notices).toBeEmptyDOMElement();
   expect(afterBody).toBeEmptyDOMElement();
   const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(follows(screen.getByRole('group', { name: 'View' }), notice)).toBe(true);
+  expect(follows(markdownToggle(), notice)).toBe(true);
   expect(follows(notice, notices)).toBe(true);
   expect(follows(notices, textbox)).toBe(true);
 });
 
-/* Mark unread's and Archive's failures come in through markError, and show
-   once, in one line under the title row that Read and Edit share. */
-it('shows the page\'s Mark unread and Archive failures once, under the title row, in Read and in Edit', async () => {
+it('shows Mark unread and Archive failures once under the title in preview and Markdown', async () => {
   const user = userEvent.setup();
   sidecar(findings, [PAGE_1]);
   const markError = <><div role="alert">Couldn’t mark Clock test unread.</div><div role="alert">Couldn’t archive Clock test.</div></>;
   render(<LibraryPage {...pageProps} summary={findings} markError={markError} />);
-  await screen.findByText('Version 1 of the page.');
+  await openEditor();
   const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
   const expectUnderTitleRow = () => {
     const lines = screen.getAllByText(/^Couldn’t (mark|archive) Clock test/);
     expect(lines.map(line => line.textContent)).toEqual(['Couldn’t mark Clock test unread.', 'Couldn’t archive Clock test.']);
     for (const line of lines) {
-      expect(follows(screen.getByRole('group', { name: 'View' }), line)).toBe(true);
+      expect(follows(screen.getByRole('heading', { level: 1 }), line)).toBe(true);
       expect(follows(line, screen.getByRole('tablist', { name: 'Page views' }))).toBe(true);
     }
   };
   expectUnderTitleRow();
 
-  await user.click(option('Edit'));
-  await openEditor();
+  await user.click(markdownToggle());
   expectUnderTitleRow();
 });
 
@@ -579,75 +570,97 @@ it('marks a change unsaved, and says Saved only after the save returns', async (
   expect(state.saves).toHaveLength(1);
 });
 
-it('shows Save with its Cmd-S hint in the title row only while the draft holds unsaved edits, and a click saves a version as Cmd-S does', async () => {
-  const user = userEvent.setup();
-  const state = sidecar(savedByButton, [PAGE_1]);
-  render(<LibraryPage {...pageProps} summary={savedByButton} />);
-  await screen.findByText('Version 1 of the page.');
-  const save = () => screen.queryByRole('button', { name: 'Save' });
-  /* Read has nothing to save, and neither has Edit before a change. */
-  expect(save()).toBeNull();
-  await user.click(option('Edit'));
+it('shows Saving… from the first change through the idle save, then Saved after acknowledgement, without a Save button', async () => {
+  const state = sidecar(idleSaved, [PAGE_1]);
+  const save = hold();
+  state.saveWait = save.wait;
+  render(<LibraryPage {...pageProps} summary={idleSaved} />);
   const view = await openEditor();
-  expect(save()).toBeNull();
+  const title = screen.getByRole('heading', { level: 1 }).closest<HTMLElement>('.library-page-title')!;
+  const live = within(title).getByText('Saved');
+  expect(live).toHaveAttribute('aria-live', 'polite');
+  expect(live.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  expect(within(title).queryByRole('button', { name: 'Save' })).toBeNull();
 
-  append(view, 'A second line.\n');
-  const button = await screen.findByRole('button', { name: 'Save' });
-  expect(button).toBeEnabled();
-  expect(button).toHaveTextContent(MAC ? 'Save⌘S' : 'SaveCtrl+S');
-  expect(button).toHaveAttribute('aria-keyshortcuts', MAC ? 'Meta+S' : 'Control+S');
-  /* It sits in the title row, before the Read and Edit switch. */
-  expect(button.compareDocumentPosition(screen.getByRole('group', { name: 'View' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-  let release = () => {};
-  state.saveWait = new Promise(resolve => { release = resolve; });
-  await user.click(button);
-  /* The save is on its way: Save stays, held back, and the editor has focus. */
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }]));
-  expect(save()).toBeDisabled();
-  expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
-  await act(async () => { release(); });
-  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
-  expect(save()).toBeNull();
+  vi.useFakeTimers();
+  append(view, 'A second');
+  expect(live).toHaveTextContent('Saving…');
+  expect(live.querySelector('svg')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  append(view, ' line.\n');
+  await act(() => vi.advanceTimersByTimeAsync(1499));
+  expect(state.saves).toEqual([]);
+  expect(within(title).queryByRole('button', { name: 'Save' })).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }]);
+  expect(live).toHaveTextContent('Saving…');
+  vi.useRealTimers();
+  await save.release();
+  await waitFor(() => expect(live).toHaveTextContent(/^Saved$/));
   expect(state.versions.map(version => version.version)).toEqual([1, 2]);
   expect(state.saves).toHaveLength(1);
 });
 
-it('keeps Save after its save fails, beside the reason and Retry, and saves again from it', async () => {
+it('keeps the failure and Retry visible until the retry succeeds', async () => {
   const user = userEvent.setup();
-  const state = sidecar(failedByButton, [PAGE_1]);
+  const state = sidecar(retrySaved, [PAGE_1]);
   state.failures = [500];
-  render(<LibraryPage {...pageProps} summary={failedByButton} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
+  render(<LibraryPage {...pageProps} summary={retrySaved} />);
   append(await openEditor(), 'Kept.\n');
-  await user.click(await screen.findByRole('button', { name: 'Save' }));
+  pressSave();
   expect(await screen.findByText('Not saved: something went wrong')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Save' }));
-  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   expect(state.saves).toHaveLength(2);
 });
 
-it('saves once on Read and shows the reader again, on the text it saved', async () => {
+it('keeps the same editor across Markdown toggles and saves the change once with Cmd-S', async () => {
   const user = userEvent.setup();
   const state = sidecar(findings, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(screen.getByRole('button', { name: 'Edit' }));
-  append(await openEditor(), 'A second line.\n');
-  await user.click(screen.getByRole('button', { name: 'Read' }));
-  expect(await screen.findByText('Version 1 of the page. A second line.')).toBeInTheDocument();
-  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Read' })).toHaveFocus();
+  const view = await openEditor();
+  append(view, 'A second line.\n');
+  await user.click(markdownToggle());
+  expect(markdownToggle()).toHaveAttribute('aria-pressed', 'true');
+  expect(editorView()).toBe(view);
+  expect(state.saves).toEqual([]);
+  pressSave();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  await user.click(markdownToggle());
+  expect(markdownToggle()).toHaveAttribute('aria-pressed', 'false');
+  expect(editorView()).toBe(view);
   await settle();
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }]);
-  expect(screen.getAllByRole('status')).toHaveLength(1);
+  expect(screen.getAllByRole('status')).toHaveLength(2);
 });
 
-it('draws an image in Edit\'s live preview, shows its Markdown once the caret goes into it, and draws it in Read again after the save, from a read at the saved version', async () => {
-  const user = userEvent.setup();
+it('refreshes the image when Build saves the same Markdown with new image bytes', async () => {
+  const text = 'Before the trace.\n\n![CI trace](../images/ci-trace.png)\n';
+  const state = sidecar(imaged, [text]);
+  const pageRoutes = vi.mocked(authFetch).getMockImplementation()!;
+  let reads = 0;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).pathname.endsWith('/files/images/ci-trace.png')) return pageRoutes(url, options);
+    return new Response(new Blob([new Uint8Array([++reads])], { type: 'image/png' }));
+  });
+  const page = render(<LibraryPage {...pageProps} summary={imaged} />);
+  const view = await openEditor();
+  const src = () => within(view.contentDOM).getByRole('img', { name: 'CI trace' }).getAttribute('src');
+  await waitFor(() => expect(src()).toMatch(/^blob:/));
+  const first = src();
+  agentSaves(state, text);
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...imaged, head_version: 2 }} refreshRead={1} />);
+  await waitFor(() => {
+    expect(src()).toMatch(/^blob:/);
+    expect(src()).not.toBe(first);
+  });
+  expect(reads).toBe(2);
+  expect(state.saves).toEqual([]);
+});
+
+it('draws an image in preview, reveals its Markdown at the caret, and draws it again after a save', async () => {
   const image = '![CI trace](../images/ci-trace.png)';
   const state = sidecar(imaged, ['Before the trace.\n\n' + image + '\n']);
   /* The page-file route answers every image with a PNG's bytes, and records
@@ -662,93 +675,107 @@ it('draws an image in Edit\'s live preview, shows its Markdown once the caret go
   });
   const focusEditor = spyEditorFocus();
   render(<LibraryPage {...pageProps} summary={imaged} />);
-  const first = await screen.findByRole('img', { name: 'CI trace' });
-  expect(first.getAttribute('src')).toMatch(/^blob:/);
-  expect(files).toEqual(['images/ci-trace.png']);
-
-  await user.click(option('Edit'));
   const view = await openEditor();
-  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  expect(focusEditor).not.toHaveBeenCalled();
   expect(view.state.sliceDoc()).toBe('Before the trace.\n\n' + image + '\n');
-  /* The editor keeps the images of the text it opened with, so it reads the image once more. */
   const drawn = await within(view.contentDOM).findByRole('img', { name: 'CI trace' });
   await waitFor(() => expect(drawn.getAttribute('src')).toMatch(/^blob:/));
-  expect(files).toEqual(['images/ci-trace.png', 'images/ci-trace.png']);
+  expect(files.every(file => file === 'images/ci-trace.png')).toBe(true);
   act(() => view.dispatch({ selection: { anchor: view.state.doc.line(3).from }, userEvent: 'select.pointer' }));
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveTextContent(image));
   expect(within(view.contentDOM).queryByRole('img', { name: 'CI trace' })).toBeNull();
   replace(view, 'Before the trace.', 'Before the new trace.');
-  await user.click(option('Read'));
-  expect(await screen.findByText('Before the new trace.')).toBeInTheDocument();
+  pressSave();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  act(() => view.dispatch({ selection: { anchor: 0 }, userEvent: 'select.pointer' }));
   await settle();
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: 'Before the new trace.\n\n' + image + '\n' }]);
-  /* The reader mounts again on version 1, then the page reads version 2,
-     which asks for the image again, since a save can rewrite its file in place. */
-  await waitFor(() => expect(files).toEqual(Array(4).fill('images/ci-trace.png')));
   await waitFor(() => {
     const src = screen.getByRole('img', { name: 'CI trace' }).getAttribute('src');
     expect(src).toMatch(/^blob:/);
-    expect(src).not.toBe(first.getAttribute('src'));
   });
   expect(screen.queryByText('(image not found)')).toBeNull();
 });
 
 /* A 409 and a 507 are refusals: the sidecar saved nothing. A save with no
-   answer may have landed, so Retry lists the versions before it posts again. */
+   answer may have landed, so Retry keeps its id on the same base. */
 it.each<[string, number | 'network', string]>([
   ['a 409', 409, 'Not saved: something went wrong'],
   ['a 507', 507, 'Not saved: the disk is full'],
   ['no answer', 'network', 'Not saved: Cowork can’t reach the Library'],
-])('stays in Edit when the save on Read meets %s, names the failure with Retry, and posts it once', async (_, failure, line) => {
+])('keeps the draft when a save meets %s, names the failure with Retry, and posts it once', async (_, failure, line) => {
   const user = userEvent.setup();
   const state = sidecar(findings, [PAGE_1]);
   state.failures = [failure];
   render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   const view = await openEditor();
   append(view, 'A second line.\n');
-  await user.click(option('Read'));
+  pressSave();
   expect(await screen.findByText(line)).toBeInTheDocument();
-  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
+  expect(editorView()).toBe(view);
   expect(view.state.sliceDoc()).toBe(PAGE_1 + 'A second line.\n');
   await settle();
   expect(state.saves).toHaveLength(1);
 
   await user.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
-  await user.click(option('Read'));
-  expect(await screen.findByText('Version 1 of the page. A second line.')).toBeInTheDocument();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + 'A second line.\n');
   expect(state.saves).toEqual([
     { base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }, { base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' },
   ]);
 });
 
-it('goes back to Read after a save on Read that raced an agent\'s version, and names both versions there', async () => {
+it.each([
+  [507, retryMerged, 'Not saved: the disk is full'],
+  ['network', lostMerged, 'Not saved: Cowork can’t reach the Library'],
+] as const)('offers Merge instead of retrying the old body after a %s failure', async (failure, summary, message) => {
+  const user = userEvent.setup();
+  const state = sidecar(summary, ['Title\n\nBody\n']);
+  state.failures = [failure];
+  const page = render(<LibraryPage {...pageProps} summary={summary} />);
+  const editor = await openEditor();
+  replace(editor, 'Title', 'Mine');
+  pressSave();
+  await screen.findByText(message);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+
+  agentSaves(state, 'Title\n\nBuild\n', { actor: BUILD, base: 1 });
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...summary, head_version: 2 }} refreshRead={1} />);
+  const merge = await screen.findByRole('button', { name: 'Merge' });
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  await user.click(merge);
+  await waitFor(() => expect(editor.state.sliceDoc()).toBe('Mine\n\nBuild\n'));
+  page.unmount();
+  await settledPageSaves(summary.page_id);
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: 'Mine\n\nBody\n' },
+    { base_version: 2, body_markdown: 'Mine\n\nBuild\n' },
+  ]);
+  expect(state.versions.slice(1).map(version => version.body)).toEqual(['Title\n\nBuild\n', 'Mine\n\nBuild\n']);
+});
+
+it('keeps editing when a save races an agent and names both versions', async () => {
   const user = userEvent.setup();
   const state = sidecar(findings, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), '\nMine.\n');
   agentSaves(state, 'Version 2 of the page.\n');
   const additions = watchAdditions();
-  await user.click(option('Read'));
+  pressSave();
   const line = await screen.findByText('2 versions were saved at once, 2 and 3. Both are kept.');
-  /* The line arrives in Read's status region after the region is in the
+  /* The line arrives in the status region after the region is in the
      page, so a screen reader reads it. */
   expect(additions.addedInto(regionOf(line))).toBe(true);
   additions.stop();
-  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
-  expect(await screen.findByText('Mine.')).toBeInTheDocument();
+  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + '\nMine.\n');
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nMine.\n' }]);
   await user.click(screen.getByRole('button', { name: 'Show the diff' }));
   expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
 });
 
-it('shows Read\'s status line in place, with nothing new to read, when the page\'s diff opens and closes and moves the line', async () => {
+it('keeps the read-only status line in place when a diff opens and closes', async () => {
   const user = userEvent.setup();
-  sidecar(compared, [PAGE_1, 'Version 2 of the page.\n']);
+  sidecar(compared, [PAGE_1, 'Version 2 of the page.\n']).fileState = 'not_text';
   const written: WrittenVersion = { version: 2, concurrent_with: 1, concurrent_actor: null, actor_name: null };
   render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} written={written} openedVersion={1} />);
   const text = '2 versions were saved at once, 1 and 2. Both are kept.';
@@ -766,98 +793,83 @@ it('shows Read\'s status line in place, with nothing new to read, when the page\
   additions.stop();
 });
 
-it('opens Edit after Read on the version Read saved, even before the page reads it again', async () => {
-  const user = userEvent.setup();
+it('waits for the saved text before reopening while the page read is still pending', async () => {
   const state = sidecar(findings, [PAGE_1]);
-  render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
-  append(await openEditor(), '\nSaved on Read.\n');
+  const first = render(<LibraryPage {...pageProps} summary={findings} />);
+  append(await openEditor(), '\nSaved on Cmd-S.\n');
   const save = hold();
   state.saveWait = save.wait;
-  await user.click(option('Read'));
-  /* Read waits for its save, so the page is still in Edit, and Edit is the option already pressed. */
+  pressSave();
   await waitFor(() => expect(state.saves).toHaveLength(1));
-  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
-  await user.click(option('Edit'));
-  /* The page's read after the save stays on its way, so the page the window holds is still version 1. */
+  first.unmount();
   const read = hold();
   state.readWait = read.wait;
+  render(<LibraryPage {...pageProps} summary={findings} />);
   await save.release();
-  await waitFor(() => expect(option('Read')).toHaveAttribute('aria-pressed', 'true'));
-  await user.click(option('Edit'));
   await settle();
   expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
   await read.release();
   const view = await openEditor();
-  expect(view.state.sliceDoc()).toBe(PAGE_1 + '\nSaved on Read.\n');
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + '\nSaved on Cmd-S.\n');
   await settle();
   expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
   expect(screen.queryByText(/while you were editing/)).toBeNull();
   expect(state.saves).toHaveLength(1);
 });
 
-it('waits for a save sent as the page closed before a reopened page opens, and opens it in Read on the saved text', async () => {
-  const user = userEvent.setup();
+it('waits for the closing save and reopens the editor on the saved text', async () => {
   const state = sidecar(findings, [PAGE_1]);
   const save = hold();
   state.saveWait = save.wait;
   const first = render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), '\nLeft the page.\n');
   first.unmount();
   await waitFor(() => expect(state.saves).toHaveLength(1));
 
-  /* The draft is still in the window while its save is on its way, which
-     alone would open the page in Edit with the draft restored. */
+  /* The active pane waits for the closing save before showing any text. */
   render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
+  await screen.findByRole('status');
+  expect(screen.queryByText('Version 1 of the page.')).toBeNull();
   await settle();
   expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
   await save.release();
-  expect(await screen.findByText('Left the page.')).toBeInTheDocument();
-  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
   expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
-
-  await user.click(option('Edit'));
   expect((await openEditor()).state.sliceDoc()).toBe(PAGE_1 + '\nLeft the page.\n');
   await settle();
   expect(state.saves).toHaveLength(1);
 });
 
-it('waits for the save of a restored draft left untouched as the page closed before a reopened page opens', async () => {
+it('keeps an untouched restored draft local through close and reopen', async () => {
   const state = sidecar(findings, [PAGE_1]);
   storedDraft(findings, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
-  const save = hold();
-  state.saveWait = save.wait;
   const first = render(<LibraryPage {...pageProps} summary={findings} />);
   await openEditor();
   first.unmount();
-  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  expect(state.saves).toEqual([]);
 
   render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
-  await settle();
-  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
-  await save.release();
-  expect(await screen.findByText('Restored.')).toBeInTheDocument();
-  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
-  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nRestored.\n' }]);
+  expect((await openEditor()).state.sliceDoc()).toBe(PAGE_1 + '\nRestored.\n');
+  expect(await screen.findByText(/Unsaved draft restored/)).toBeInTheDocument();
+  expect(state.saves).toEqual([]);
 });
 
 /* The page in two panes at once, as the workspace's split shows a page in a
    work item's tab and in its own tab. */
-function twoPanes(page: PageSummary): { left: HTMLElement; right: HTMLElement } {
-  render(<>
-    <section aria-label="Left pane"><LibraryPage {...pageProps} summary={page} /></section>
-    <section aria-label="Right pane"><LibraryPage {...pageProps} summary={page} /></section>
-  </>);
-  return { left: screen.getByRole('region', { name: 'Left pane' }), right: screen.getByRole('region', { name: 'Right pane' }) };
+function twoPanes(page: PageSummary) {
+  const panes = (rightActive: boolean) => <>
+    <section aria-label="Left pane"><LibraryPage {...pageProps} summary={page} navigationActive={!rightActive} /></section>
+    <section aria-label="Right pane"><LibraryPage {...pageProps} summary={page} navigationActive={rightActive} /></section>
+  </>;
+  const { rerender } = render(panes(false));
+  return {
+    left: screen.getByRole('region', { name: 'Left pane' }),
+    right: screen.getByRole('region', { name: 'Right pane' }),
+    activateRight: () => rerender(panes(true)),
+    activateLeft: () => rerender(panes(false)),
+  };
 }
-
-const paneOption = (pane: HTMLElement, name: 'Read' | 'Edit') =>
-  within(within(pane).getByRole('group', { name: 'View' })).getByRole('button', { name });
 
 async function paneEditor(pane: HTMLElement): Promise<EditorView> {
   await within(pane).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
@@ -866,45 +878,91 @@ async function paneEditor(pane: HTMLElement): Promise<EditorView> {
   return view;
 }
 
-it('opens the page in Read in a second pane while the first edits it, and leaves that edit and its draft alone', async () => {
-  const user = userEvent.setup();
+it('leaves an active edit and draft alone when a second pane opens in the background', async () => {
   const state = sidecar(twice, [PAGE_1]);
   render(<section aria-label="Left pane"><LibraryPage {...pageProps} summary={twice} /></section>);
   const left = screen.getByRole('region', { name: 'Left pane' });
-  await within(left).findByText('Version 1 of the page.');
-  await user.click(paneOption(left, 'Edit'));
   const view = await paneEditor(left);
   append(view, 'From the left.\n');
 
-  render(<section aria-label="Right pane"><LibraryPage {...pageProps} summary={twice} /></section>);
+  render(<section aria-label="Right pane"><LibraryPage {...pageProps} summary={twice} navigationActive={false} /></section>);
   const right = screen.getByRole('region', { name: 'Right pane' });
   await within(right).findByText('Version 1 of the page.');
   await settle();
-  expect(paneOption(right, 'Read')).toHaveAttribute('aria-pressed', 'true');
-  expect(paneOption(left, 'Edit')).toHaveAttribute('aria-pressed', 'true');
+  expect(within(right).queryByRole('textbox')).toBeNull();
+  expect(await paneEditor(left)).toBe(view);
   expect(view.state.sliceDoc()).toBe(PAGE_1 + 'From the left.\n');
-  expect(within(left).getByText('Unsaved changes')).toBeInTheDocument();
+  expect(within(left).getByText('Saving…')).toBeInTheDocument();
   expect(state.saves).toEqual([]);
 });
 
-it('finishes the page\'s edit in one pane when the other opens it in Edit, and opens that one on the version the first saved', async () => {
-  const user = userEvent.setup();
+it('returns the editor to the active pane after switching back during a closing save', async () => {
   const state = sidecar(twice, [PAGE_1]);
-  const { left, right } = twoPanes(twice);
-  await within(left).findByText('Version 1 of the page.');
+  const { left, right, activateRight, activateLeft } = twoPanes(twice);
   await within(right).findByText('Version 1 of the page.');
-  await user.click(paneOption(left, 'Edit'));
+  append(await paneEditor(left), 'Before switching.\n');
+  const save = hold();
+  state.saveWait = save.wait;
+  activateRight();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  activateLeft();
+  await save.release();
+  await settle();
+  await waitFor(() => expect(within(left).getByText('Saved')).toBeInTheDocument());
+  expect((await paneEditor(left)).state.sliceDoc()).toBe(PAGE_1 + 'Before switching.\n');
+  expect(within(right).queryByRole('textbox')).toBeNull();
+  expect(state.saves).toHaveLength(1);
+});
+
+it('finishes late typing in a work-item Description before Library opens the same note', async () => {
+  const state = sidecar(sharedNote, [PAGE_1]);
+  const routes = (library: boolean) => <>
+    <div hidden={library}>
+      <WorkItemDescription notesPageId={sharedNote.page_id} inPlace visible={!library} navigationActive={!library} />
+    </div>
+    <div hidden={!library}>
+      <LibraryPage {...pageProps} summary={sharedNote} visible={library} navigationActive={library} />
+    </div>
+  </>;
+  const page = render(routes(false));
+  const description = await openEditor();
+  const before = PAGE_1 + 'Before switching.\n';
+  const after = before + 'Back in the work item.\n';
+  append(description, 'Before switching.\n');
+  const save = hold();
+  state.saveWait = save.wait;
+  page.rerender(routes(true));
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  page.rerender(routes(false));
+  expect(description.contentDOM).toBeVisible();
+  expect(description.state.readOnly).toBe(false);
+  append(description, 'Back in the work item.\n');
+  await save.release();
+  await settledPageSaves(sharedNote.page_id);
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: before },
+    { base_version: 2, body_markdown: after },
+  ]);
+  expect(state.versions.at(-1)?.body).toBe(after);
+  expect(readPageDraft(sharedNote.page_id)).toBeNull();
+  page.rerender(routes(true));
+  expect((await openEditor()).state.sliceDoc()).toBe(after);
+  expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
+});
+
+it('hands the edit to the newly active pane on the version the first one saved', async () => {
+  const state = sidecar(twice, [PAGE_1]);
+  const { left, right, activateRight } = twoPanes(twice);
+  await within(right).findByText('Version 1 of the page.');
   append(await paneEditor(left), 'From the left.\n');
 
   const save = hold();
   state.saveWait = save.wait;
-  await user.click(paneOption(right, 'Edit'));
-  /* The left edit saves as Read would, and stays until its save returns. The
-     right waits for that save before it opens. */
+  activateRight();
+  /* The right pane waits for the save before it opens. */
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'From the left.\n' }]));
   expect(await within(left).findByText('Saving…')).toBeInTheDocument();
-  expect(paneOption(left, 'Edit')).toHaveAttribute('aria-pressed', 'true');
-  expect(paneOption(right, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(within(right).queryByRole('textbox')).toBeNull();
   expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
 
   await save.release();
@@ -912,15 +970,15 @@ it('finishes the page\'s edit in one pane when the other opens it in Edit, and o
   expect(view.state.sliceDoc()).toBe(PAGE_1 + 'From the left.\n');
   expect(within(right).queryByText(/Unsaved draft restored/)).toBeNull();
   expect(await within(left).findByText('Version 1 of the page. From the left.')).toBeInTheDocument();
-  expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(within(left).queryByRole('textbox')).toBeNull();
   expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
   /* Focus stays with the edit the user opened. */
   expect(left).not.toContainElement(document.activeElement as HTMLElement | null);
 
   /* The right edit is the page's one editor now, on the version the left saved. */
   append(view, 'From the right.\n');
-  await user.click(paneOption(right, 'Read'));
-  expect(await within(right).findByText('Version 1 of the page. From the left. From the right.')).toBeInTheDocument();
+  pressSave(view.contentDOM);
+  expect(await within(right).findByText('Saved')).toBeInTheDocument();
   await settle();
   expect(state.saves).toEqual([
     { base_version: 1, body_markdown: PAGE_1 + 'From the left.\n' },
@@ -929,122 +987,104 @@ it('finishes the page\'s edit in one pane when the other opens it in Edit, and o
 });
 
 it('sends the finished edit\'s save once when it gets no answer, and the other pane opens with its draft restored', async () => {
-  const user = userEvent.setup();
   const state = sidecar(twiceUnsaved, [PAGE_1]);
   state.failures = ['network'];
-  const { left, right } = twoPanes(twiceUnsaved);
-  await within(left).findByText('Version 1 of the page.');
+  const { left, right, activateRight } = twoPanes(twiceUnsaved);
   await within(right).findByText('Version 1 of the page.');
-  await user.click(paneOption(left, 'Edit'));
   append(await paneEditor(left), 'From the left.\n');
 
-  await user.click(paneOption(right, 'Edit'));
+  activateRight();
   const view = await paneEditor(right);
   expect(view.state.sliceDoc()).toBe(PAGE_1 + 'From the left.\n');
   expect(await within(right).findByText(/Unsaved draft restored/)).toBeInTheDocument();
-  await waitFor(() => expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true'));
+  await waitFor(() => expect(within(left).queryByRole('textbox')).toBeNull());
   expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
   await settle();
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'From the left.\n' }]);
 });
 
-it('carries a restored draft the user left untouched in the finished edit\'s save', async () => {
-  const user = userEvent.setup();
+it('hands a recovered draft to the newly active pane without posting it', async () => {
   const state = sidecar(twiceRestored, [PAGE_1]);
   storedDraft(twiceRestored, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
   const additions = watchAdditions();
-  render(<section aria-label="Left pane"><LibraryPage {...pageProps} summary={twiceRestored} /></section>);
-  const left = screen.getByRole('region', { name: 'Left pane' });
+  const { left, right, activateRight } = twoPanes(twiceRestored);
   await paneEditor(left);
   /* The status region over the body is in the page before the restored
      line arrives in it, so a screen reader reads the line. */
   const restored = await within(left).findByText(/Unsaved draft restored/);
   expect(additions.addedInto(regionOf(restored))).toBe(true);
   additions.stop();
-  render(<section aria-label="Right pane"><LibraryPage {...pageProps} summary={twiceRestored} /></section>);
-  const right = screen.getByRole('region', { name: 'Right pane' });
   await within(right).findByText('Version 1 of the page.');
 
-  await user.click(paneOption(right, 'Edit'));
+  activateRight();
   const view = await paneEditor(right);
   expect(view.state.sliceDoc()).toBe(PAGE_1 + '\nRestored.\n');
-  expect(within(right).queryByText(/Unsaved draft restored/)).toBeNull();
-  await waitFor(() => expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true'));
+  expect(await within(right).findByText(/Unsaved draft restored/)).toBeInTheDocument();
+  await waitFor(() => expect(within(left).queryByRole('textbox')).toBeNull());
   await settle();
-  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nRestored.\n' }]);
+  expect(state.saves).toEqual([]);
 });
 
-it('keeps one editor when both panes open Edit while a save sent as the page closed holds them both', async () => {
-  const user = userEvent.setup();
+it('keeps one editor when both panes open while a closing save is pending', async () => {
   const state = sidecar(twiceWaiting, [PAGE_1]);
   const save = hold();
   state.saveWait = save.wait;
   const first = render(<LibraryPage {...pageProps} summary={twiceWaiting} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), '\nLeft the page.\n');
   first.unmount();
   await waitFor(() => expect(state.saves).toHaveLength(1));
 
-  const { left, right } = twoPanes(twiceWaiting);
-  await within(left).findByText('Version 1 of the page.');
+  const { left, right, activateRight } = twoPanes(twiceWaiting);
+  await within(left).findByRole('status');
   await within(right).findByText('Version 1 of the page.');
-  await user.click(paneOption(left, 'Edit'));
-  await user.click(paneOption(right, 'Edit'));
+  activateRight();
   await save.release();
-  /* Both waits end together. The later press holds the page's claim, so
-     only the right pane opens, and the left stays in Read. */
+  /* Only the newly active pane holds the claim when both waits finish. */
   await paneEditor(right);
   await settle();
   expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
-  expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(within(left).queryByRole('textbox')).toBeNull();
   expect(editorView().state.sliceDoc()).toBe(PAGE_1 + '\nLeft the page.\n');
   expect(state.saves).toHaveLength(1);
 });
 
-it('opens one edit on the draft a failed closing save left when both panes press Edit during that save, and its Discard leaves the page as it was', async () => {
+it('restores one draft after a failed closing save in the newly active pane and leaves the page intact on Discard', async () => {
   const user = userEvent.setup();
   const state = sidecar(twiceLost, [PAGE_1]);
   const save = hold();
   state.saveWait = save.wait;
   state.failures = ['network'];
   const first = render(<LibraryPage {...pageProps} summary={twiceLost} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), '\nLeft the page.\n');
   first.unmount();
   await waitFor(() => expect(state.saves).toHaveLength(1));
 
-  const { left, right } = twoPanes(twiceLost);
-  await within(left).findByText('Version 1 of the page.');
+  const { left, right, activateRight } = twoPanes(twiceLost);
+  await within(left).findByRole('status');
   await within(right).findByText('Version 1 of the page.');
-  await user.click(paneOption(left, 'Edit'));
-  await user.click(paneOption(right, 'Edit'));
+  activateRight();
   state.saveWait = null;
   await save.release();
   /* The save got no answer, so the draft stays in the window, and only the
-     pane pressed last opens it. No other edit restored it, so none saves it. */
+     newly active pane opens it. */
   expect((await paneEditor(right)).state.sliceDoc()).toBe(PAGE_1 + '\nLeft the page.\n');
   expect(await within(right).findByText(/Unsaved draft restored/)).toBeInTheDocument();
   await settle();
-  expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(within(left).queryByRole('textbox')).toBeNull();
   expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
   expect(state.saves).toHaveLength(1);
 
   await user.click(within(right).getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(editorView().state.sliceDoc()).toBe(PAGE_1));
-  await user.click(paneOption(right, 'Read'));
+  pressSave();
   await settle();
   expect(state.saves).toHaveLength(1);
   expect(state.versions.map(stored => stored.body)).toEqual([PAGE_1]);
 });
 
 it('saves a changed draft once when the page closes', async () => {
-  const user = userEvent.setup();
   const state = sidecar(findings, [PAGE_1]);
   const page = render(<LibraryPage {...pageProps} summary={findings} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(screen.getByRole('button', { name: 'Edit' }));
   append(await openEditor(), 'Left before saving.\n');
   page.unmount();
   await waitFor(() => expect(state.saves).toHaveLength(1));
@@ -1173,26 +1213,25 @@ it('saves a restored draft the user leaves untouched on Cmd-S, once, and drops i
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'Typed before the crash.\n' }]);
 });
 
-it('opens a page that has a draft in Edit with its restored line, and saves the untouched draft once on Read', async () => {
-  const user = userEvent.setup();
+it('shows the restored notice and saves an untouched draft once on explicit Cmd-S', async () => {
   const state = sidecar(findings, [PAGE_1]);
   const savedAt = Date.now() - 60_000;
   storedDraft(findings, 1, PAGE_1 + 'Typed before the crash.\n', savedAt);
   render(<LibraryPage {...pageProps} summary={findings} />);
   const view = await openEditor();
   expect(view.state.sliceDoc()).toBe(PAGE_1 + 'Typed before the crash.\n');
-  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   const time = dayLabel(new Date(savedAt).toISOString(), Date.now(), currentLocale());
   /* The status region mounts empty, so a screen reader reads the line it takes a render later. */
   await waitFor(() => expect(noticeRegion()).toHaveTextContent(`Unsaved draft restored from ${time}.`));
   expect(within(noticeRegion()).getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-  await user.click(option('Read'));
+  pressSave();
   await waitFor(() => expect(state.saves).toHaveLength(1));
   await settle();
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed before the crash.\n' }]);
 });
 
-it('opens a page that has a draft in Read while its file is read-only, and keeps the draft', async () => {
+it('keeps the draft while its file is read-only', async () => {
   const state = sidecar(findings, [PAGE_1]);
   state.fileState = 'not_text';
   storedDraft(findings, 1, PAGE_1 + 'Typed before the crash.\n', Date.now() - 60_000);
@@ -1200,7 +1239,6 @@ it('opens a page that has a draft in Read while its file is read-only, and keeps
   expect(await screen.findByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument();
   await settle();
   expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
-  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
   expect(localStorage.getItem('cowork:library-page-draft:p1:1')).not.toBeNull();
 });
 
@@ -1248,15 +1286,15 @@ it('saves an untouched restored draft on an older version as the new head after 
   expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
 });
 
-it('saves an untouched restored draft on an older version as the new head on Read, and Read names both versions', async () => {
-  const user = userEvent.setup();
+it('allows explicit Cmd-S for an older restored draft and names both versions', async () => {
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
   render(<LibraryPage {...pageProps} summary={note} />);
   expect((await openEditor()).state.sliceDoc()).toBe('Three, edited.\n');
   /* The work item's note has no writer, so the line names the version's session. */
   expect(await screen.findByText(/ saved version 5 while you were editing\.$/)).toBeInTheDocument();
-  await user.click(option('Read'));
+  expect(screen.getByText('Not saved: a newer version is available')).toBeInTheDocument();
+  pressSave();
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
   expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
   expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
@@ -1353,8 +1391,6 @@ it('opens a note page, names the agent\'s new version by its label, and Merge ke
   /* The work item's note as the Library lists it: no writer, so a version
      names the agent that saved it. */
   const page = render(<LibraryPage {...pageProps} summary={note} />);
-  expect(await screen.findByText('The cookie parser throws.')).toBeInTheDocument();
-  await user.click(option('Edit'));
   const view = await openEditor();
   append(view, 'Check the logs.\n');
   agentSaves(state, NOTE_6, { actor: START, actorName: 'start-work-12', flowAgent: 'start_work' });
@@ -1380,13 +1416,13 @@ it('opens a note page, names the agent\'s new version by its label, and Merge ke
   await user.click(screen.getByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
   await waitFor(() => expect(screen.queryByText('Plan saved version 6 while you were editing.')).toBeNull());
-  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  expect(screen.getByText('Saving…')).toBeInTheDocument();
   /* Merge's button went with the bar, and the editor has focus again, so
      the person's Cmd-S reaches it. */
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
   pressSaveWhereFocused();
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 6, body_markdown: NOTE_6 + 'Check the logs.\n' }]));
-  expect(await screen.findByText('Saved, version 7')).toBeInTheDocument();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
   expect(screen.queryByText(/saved at once/)).toBeNull();
 });
 
@@ -1444,8 +1480,6 @@ it('compares a version in Activity\'s place in Edit, and gives the Activity view
   const user = userEvent.setup();
   sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
   render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} />);
-  await screen.findByText('Version 2 of the page.');
-  await user.click(option('Edit'));
   await openEditor();
   const versions = await showActivity(user);
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
@@ -1461,15 +1495,11 @@ it('closes Activity\'s diff on the Page pill, where Merge takes in the newer ver
   const user = userEvent.setup();
   const state = sidecar(compared, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
   const page = render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} />);
-  await screen.findByText('Version 2 of the page.');
-  /* Build saves version 3 after the page read version 2, so the edit starts
-     on 2. The list's stream then names the new head, so Activity lists it. */
-  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
-  await user.click(option('Edit'));
   const view = await openEditor();
   replace(view, 'Version 2', 'Version two');
-  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
   page.rerender(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 3 }} />);
+  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
 
   const versions = await showActivity(user);
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
@@ -1649,8 +1679,6 @@ it('gives the editor its place and focus back when a save from the clash view mo
   const user = userEvent.setup();
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   const page = render(<LibraryPage {...pageProps} summary={note} />);
-  await screen.findByText('The cookie parser throws.');
-  await user.click(option('Edit'));
   replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
   agentSaves(state, NOTE_6);
   page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
@@ -1667,13 +1695,16 @@ it('gives the editor its place and focus back when a save from the clash view mo
   await waitFor(() => expect(editor).toHaveFocus());
 });
 
-it('marks the version the edit starts from in the Activity view', async () => {
+it('marks the base in Activity only while the page has an unsaved change', async () => {
   const user = userEvent.setup();
   sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
   render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} />);
-  await screen.findByText('Version 2 of the page.');
-  await user.click(screen.getByRole('button', { name: 'Edit' }));
-  await openEditor();
+  const view = await openEditor();
+  const clean = await showActivity(user);
+  await within(clean).findByRole('button', { name: /^Version 1/ });
+  expect(within(clean).queryByText('You · your edit starts here')).toBeNull();
+  await user.click(screen.getByRole('tab', { name: 'Page' }));
+  append(view, 'Draft.\n');
   const versions = await showActivity(user);
   expect(await within(versions).findByText('You · your edit starts here')).toBeInTheDocument();
   expect(within(versions).getAllByText('You · your edit starts here')).toHaveLength(1);
@@ -1684,8 +1715,6 @@ it('leaves Z to the editor in Edit, and keeps the page\'s menu, Remind me later 
   sidecar(findings, [PAGE_1]);
   const onRemind = vi.fn();
   render(<LibraryPage {...pageProps} summary={findings} onRemind={onRemind} />);
-  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
-  await user.click(option('Edit'));
   await openEditor();
   const content = screen.getByRole('textbox', { name: 'Markdown' });
   act(() => { content.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, cancelable: true })); });
@@ -1694,7 +1723,7 @@ it('leaves Z to the editor in Edit, and keeps the page\'s menu, Remind me later 
   await user.click(more);
   const menu = await screen.findByRole('menu');
   expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-    'Update it with an agent', 'Remind me laterZ', 'Copy address',
+    'Remind me laterZ', 'Update it with an agent', 'Copy address', 'View Markdown' + (MAC ? '⌘⇧M' : 'Ctrl+Shift+M'),
   ]);
   await user.click(within(menu).getByRole('menuitem', { name: /Remind me later/ }));
   expect(onRemind).toHaveBeenCalledWith(expect.objectContaining({ page_id: findings.page_id }), more);
@@ -1752,8 +1781,6 @@ it('gives Back to the draft focus as Merge stops on a clash, so Cmd-S there save
   const user = userEvent.setup();
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   const page = render(<LibraryPage {...pageProps} summary={note} />);
-  await screen.findByText('The cookie parser throws.');
-  await user.click(option('Edit'));
   replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
   agentSaves(state, NOTE_6);
   page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
@@ -1781,8 +1808,6 @@ for (const [where, target] of [
       <textarea aria-label="Other pane" />
     </>;
     const page = render(shown(note));
-    await screen.findByText('The cookie parser throws.');
-    await user.click(option('Edit'));
     replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
     agentSaves(state, NOTE_6);
     page.rerender(shown({ ...note, head_version: 6 }));
@@ -1802,19 +1827,13 @@ for (const [where, target] of [
   });
 }
 
-it('keeps focus on a button a mouse clicks in Edit, which the shell drops in Read, so Cmd-S still saves', async () => {
+it('keeps focus on a button the mouse clicks on an editable page so Cmd-S still saves', async () => {
   const stop = blurButtonsAfterMouseClick();
   try {
     const user = userEvent.setup();
     const state = sidecar(findings, [PAGE_1]);
     render(<LibraryPage {...pageProps} summary={findings} />);
-    await screen.findByText('Version 1 of the page.');
     const toggle = () => screen.getByRole('button', { name: 'Details' });
-    await user.click(toggle());
-    await new Promise(resolve => { requestAnimationFrame(resolve); });
-    expect(document.activeElement).toBe(document.body);
-    await user.click(toggle());
-    await user.click(option('Edit'));
     append(await openEditor(), 'More.\n');
     await user.click(toggle());
     await new Promise(resolve => { requestAnimationFrame(resolve); });
@@ -1875,12 +1894,10 @@ it('keeps the newer version\'s diff in the editor\'s place while Activity compar
   const user = userEvent.setup();
   const state = sidecar(diffOverDiff, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
   const page = render(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 2 }} />);
-  await screen.findByText('Version 2 of the page.');
-  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
-  await user.click(option('Edit'));
   replace(await openEditor(), 'Version 2', 'Version two');
-  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
   page.rerender(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 3 }} />);
+  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Show diff' }));
   expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
   const versions = await showActivity(user);
@@ -2023,7 +2040,7 @@ it('opens a stored draft in one pane when two panes of the page mount at once, a
   const opened = pageDetail(twiceClaimed, 1, PAGE_1);
   render(<>
     <section aria-label="Left pane"><LibraryPage {...pageProps} summary={twiceClaimed} opened={opened} /></section>
-    <section aria-label="Right pane"><LibraryPage {...pageProps} summary={twiceClaimed} opened={opened} /></section>
+    <section aria-label="Right pane"><LibraryPage {...pageProps} summary={twiceClaimed} opened={opened} navigationActive={false} /></section>
   </>);
   await openEditor();
   expect(await screen.findByText(/Unsaved draft restored/)).toBeInTheDocument();
@@ -2041,28 +2058,22 @@ it('opens a page that mounts with its detail in Edit on its stored draft under S
   </StrictMode>);
   expect((await openEditor()).state.sliceDoc()).toBe(PAGE_1 + '\nTyped before the reload.\n');
   expect(await screen.findByText(/Unsaved draft restored/)).toBeInTheDocument();
-  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
+  expect(editorView().contentDOM).not.toHaveFocus();
   await settle();
   expect(state.saves).toEqual([]);
 });
 
-it('opens in Read with nothing restored when the stored draft holds the page\'s text, as after a save whose answer was lost', async () => {
-  const user = userEvent.setup();
+it('opens without restoring a draft that matches the page after a lost answer', async () => {
   const saved = PAGE_1 + '\nSaved before the reload.\n';
   const state = sidecar(savedDraft, [PAGE_1, saved]);
   storedDraft(savedDraft, 1, saved, Date.now() - 60_000);
   render(<LibraryPage {...pageProps} summary={{ ...savedDraft, head_version: 2 }} />);
-  await screen.findByText('Saved before the reload.');
-  await settle();
-  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
-
-  await user.click(option('Edit'));
   expect((await openEditor()).state.sliceDoc()).toBe(saved);
   await settle();
   expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
   expect(screen.queryByText(/while you were editing/)).toBeNull();
   expect(screen.queryByText('Unsaved changes')).toBeNull();
-  await user.click(option('Read'));
+  pressSave();
   await settle();
   expect(state.saves).toEqual([]);
 });
@@ -2071,8 +2082,6 @@ it('saves nothing on Cmd-S in a dialog or a menu the page opens in Edit, or on t
   const user = userEvent.setup();
   const state = sidecar(inDialog, [PAGE_1, 'Version 2 of the page.\n']);
   render(<LibraryPage {...pageProps} summary={{ ...inDialog, head_version: 2 }} />);
-  await screen.findByText('Version 2 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), 'Draft line.\n');
   const versions = await showActivity(user);
   pressSave(screen.getByRole('tab', { name: 'Activity' }), true);
@@ -2084,7 +2093,8 @@ it('saves nothing on Cmd-S in a dialog or a menu the page opens in Edit, or on t
   pressSaveWhereFocused();
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-  await user.click(screen.getByRole('button', { name: 'More actions' }));
+  const title = screen.getByRole('heading', { level: 1 }).closest<HTMLElement>('.library-page-title')!;
+  await user.click(within(title).getByRole('button', { name: 'More actions' }));
   const menu = await screen.findByRole('menu');
   await waitFor(() => expect(menu).toContainElement(document.activeElement as HTMLElement | null));
   pressSaveWhereFocused();
@@ -2092,39 +2102,33 @@ it('saves nothing on Cmd-S in a dialog or a menu the page opens in Edit, or on t
   expect(state.saves).toEqual([]);
 });
 
-it('starts a restored draft\'s two minutes once its page shows, so its line and Discard show first', async () => {
+it('keeps a restored draft and Discard available while hidden and after the page shows', async () => {
   const state = sidecar(hiddenRestored, [PAGE_1]);
   storedDraft(hiddenRestored, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
   const hidden = { ...pageProps, summary: hiddenRestored, navigationActive: false };
   /* Faked from the start, so a timer the hidden page starts runs out below. */
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   const page = render(<LibraryPage {...hidden} visible={false} />);
-  await openEditor();
+  await settle();
   await act(() => vi.advanceTimersByTimeAsync(IDLE_MS + 100));
   expect(state.saves).toEqual([]);
-  expect(screen.getByText(/Unsaved draft restored/)).toBeInTheDocument();
   page.rerender(<LibraryPage {...hidden} visible />);
-  /* Real time moves the faked clock too, so the check before two minutes
-     keeps a second's margin for a busy machine. */
-  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS - 1_000));
+  await openEditor();
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS + 100));
+  expect(screen.getByText(/Unsaved draft restored/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
   expect(state.saves).toEqual([]);
-  await act(() => vi.advanceTimersByTimeAsync(1_100));
-  vi.useRealTimers();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nRestored.\n' }]));
 });
 
-it('saves typed text two minutes after the last change while the page\'s tab is hidden, as it does in a shown tab', async () => {
-  const user = userEvent.setup();
+it('saves typed text after 1500 ms even when the page is hidden', async () => {
   const state = sidecar(hiddenTyped, [PAGE_1]);
   const shown = { ...pageProps, summary: hiddenTyped };
   const page = render(<LibraryPage {...shown} visible />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   const view = await openEditor();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   append(view, 'Typed before switching tabs.\n');
   page.rerender(<LibraryPage {...shown} visible={false} />);
-  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS - 1));
+  await act(() => vi.advanceTimersByTimeAsync(1499));
   expect(state.saves).toEqual([]);
   await act(() => vi.advanceTimersByTimeAsync(1));
   vi.useRealTimers();
@@ -2146,66 +2150,46 @@ it('leaves focus where it is when a page restores a draft in a pane without the 
   expect(screen.getByRole('button', { name: 'Working here' })).toHaveFocus();
 });
 
-it('opens the page where its visit says when it comes back after another page, not where Read last returned to', async () => {
-  const user = userEvent.setup();
+it('restores the saved scroll position on a new visit after navigating away', async () => {
   sidecar(revisited, [PAGE_1]);
   const page = render(<LibraryPage {...pageProps} summary={revisited} />);
-  await screen.findByText('Version 1 of the page.');
-  const reader = () => document.querySelector<HTMLElement>('.library-reader')!;
-  reader().scrollTop = 300;
-  fireEvent.scroll(reader());
-  await user.click(option('Edit'));
-  await openEditor();
-  await user.click(option('Read'));
-  await screen.findByText('Version 1 of the page.');
-  await waitFor(() => expect(reader().scrollTop).toBe(300));
+  const view = await openEditor();
+  view.scrollDOM.scrollTop = 300;
+  fireEvent.scroll(view.scrollDOM);
 
   /* A link opens another page, and Back opens this one at the place its history saved. */
   page.rerender(<LibraryPage {...pageProps} summary={compared} />);
   await settle();
   page.rerender(<LibraryPage {...pageProps} summary={revisited} initialScrollTop={800} />);
-  await screen.findByText('Version 1 of the page.');
-  await waitFor(() => expect(reader().scrollTop).toBe(800));
+  const returned = await openEditor();
+  await waitFor(() => expect(returned.scrollDOM.scrollTop).toBe(800));
 });
 
-it('opens Read again where the reader was before Edit, not at the line the page opened at', async () => {
+it('keeps the same scroll position and caret when switching to Markdown and back', async () => {
   const user = userEvent.setup();
   sidecar(scrolled, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={scrolled} line={1} />);
-  await screen.findByText('Version 1 of the page.');
-  const reader = document.querySelector<HTMLElement>('.library-reader')!;
-  reader.scrollTop = 300;
-  fireEvent.scroll(reader);
-  await user.click(option('Edit'));
-  await openEditor();
-  await user.click(option('Read'));
-  await screen.findByText('Version 1 of the page.');
-  await waitFor(() => expect(document.querySelector<HTMLElement>('.library-reader')!.scrollTop).toBe(300));
+  const view = await openEditor();
+  act(() => view.dispatch({ selection: { anchor: 4 } }));
+  view.scrollDOM.scrollTop = 300;
+  fireEvent.scroll(view.scrollDOM);
+  await user.click(markdownToggle());
+  await user.click(markdownToggle());
+  expect(editorView()).toBe(view);
+  expect(view.scrollDOM.scrollTop).toBe(300);
+  expect(view.state.selection.main.head).toBe(4);
 });
 
-it('opens Edit where the reader was, with the caret at the line of the block at the top of the reader', async () => {
-  const user = userEvent.setup();
+it('scrolls to a requested line without taking focus or changing the caret', async () => {
   const text = Array.from({ length: 6 }, (_, at) => `Paragraph ${at + 1}.`).join('\n\n') + '\n';
   sidecar(placed, [text]);
-  render(<LibraryPage {...pageProps} summary={placed} />);
-  await screen.findByText('Paragraph 1.');
-  /* happy-dom lays nothing out, so each block's top is set here, 20px per
-     source line: the block on line 5, Paragraph 3, starts at the reader's
-     top edge, and the block on line 7 starts under it. */
-  const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const line = this.getAttribute('data-line');
-    return DOMRect.fromRect({ x: 0, y: line === null ? 0 : (Number(line) - 5) * 20, width: 600, height: 20 });
-  });
-  try {
-    const reader = document.querySelector<HTMLElement>('.library-reader')!;
-    reader.scrollTop = 300;
-    fireEvent.scroll(reader);
-    await user.click(option('Edit'));
-    const view = await openEditor();
-    expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(5);
-  } finally {
-    rects.mockRestore();
-  }
+  const scroll = vi.spyOn(EditorView, 'scrollIntoView');
+  onTestFinished(() => scroll.mockRestore());
+  render(<LibraryPage {...pageProps} summary={placed} line={5} />);
+  const view = await openEditor();
+  expect(scroll).toHaveBeenCalledWith(view.state.doc.line(5).from, { y: 'start' });
+  expect(view.contentDOM).not.toHaveFocus();
+  expect(view.state.selection.main.head).toBe(0);
 });
 
 /* The workspace with a work item and a Library page as steps in one pane. */
@@ -2229,9 +2213,7 @@ it('marks the page in the breadcrumb while its edit holds unsaved text, and keep
   render(<WorkspaceWithPage />);
   await user.click(screen.getByRole('button', { name: 'Open item' }));
   await user.click(screen.getByRole('button', { name: 'Open page' }));
-  await screen.findByText('Version 1 of the page.');
   expect(within(breadcrumb()).queryByText('Unsaved changes')).toBeNull();
-  await user.click(option('Edit'));
   append(await openEditor(), 'Typed in the pane.\n');
   expect(breadcrumb()).toHaveTextContent(inTab.title + 'Unsaved changes');
 
@@ -2279,19 +2261,16 @@ it('keeps the bar\'s live save text in the page from the start, so a screen read
   changes.stop();
 });
 
-it('orders Edit as the eye reads it: the title row\'s switch and More, then the save text and its Retry over the editor', async () => {
-  const user = userEvent.setup();
+it('places the title, save error, Retry, More and Markdown toggle before the editor in reading order', async () => {
   const state = sidecar(ordered, [PAGE_1]);
   state.failures = [500];
   render(<LibraryPage {...pageProps} summary={ordered} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), 'Typed.\n');
   pressSave();
   const text = await screen.findByText('Not saved: something went wrong');
   const shown = [
-    option('Read'), option('Edit'), screen.getByRole('button', { name: 'More actions' }),
-    text, screen.getByRole('button', { name: 'Retry' }), screen.getByRole('textbox', { name: 'Markdown' }),
+    screen.getByRole('heading', { level: 1 }), text, screen.getByRole('button', { name: 'Retry' }),
+    screen.getByRole('button', { name: 'More actions' }), markdownToggle(), screen.getByRole('textbox', { name: 'Markdown' }),
   ];
   for (const [at, element] of shown.entries()) {
     if (at > 0) expect(shown[at - 1].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -2303,8 +2282,6 @@ it('saves the draft before Archive moves the page in Edit, since the Library ref
   const state = sidecar(trashed, [PAGE_1]);
   const onMoveToTrash = vi.fn();
   render(<LibraryPage {...pageProps} summary={trashed} onMoveToTrash={onMoveToTrash} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), 'Typed before the move.\n');
   const save = hold();
   state.saveWait = save.wait;
@@ -2318,34 +2295,45 @@ it('saves the draft before Archive moves the page in Edit, since the Library ref
   expect(state.versions.map(stored => stored.body)).toEqual([PAGE_1, PAGE_1 + 'Typed before the move.\n']);
 });
 
+it('leaves an untouched recovered draft local when the page is archived', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(archivedRecovery, [PAGE_1]);
+  const onMoveToTrash = vi.fn();
+  storedDraft(archivedRecovery, 1, 'From last time.', Date.now() - 60_000);
+  const page = render(<LibraryPage {...pageProps} summary={archivedRecovery} onMoveToTrash={onMoveToTrash} />);
+  expect((await openEditor()).state.sliceDoc()).toBe('From last time.');
+  await user.click(screen.getByRole('button', { name: 'More actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await waitFor(() => expect(onMoveToTrash).toHaveBeenCalledTimes(1));
+  page.unmount();
+  await settledPageSaves(archivedRecovery.page_id);
+  expect(state.saves).toEqual([]);
+  expect(readPageDraft(archivedRecovery.page_id)?.text).toBe('From last time.');
+});
+
 it('keeps focus in the page after a click on its save text, so Cmd-S there saves', async () => {
   const user = userEvent.setup();
   const state = sidecar(clickedText, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={clickedText} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   append(await openEditor(), 'Typed.\n');
-  await user.click(screen.getByText('Unsaved changes'));
+  await user.click(screen.getByText('Saving…'));
   expect(document.activeElement).not.toBe(document.body);
   pressSaveWhereFocused();
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed.\n' }]));
 });
 
-it('gives the editor focus back when the page shows again with focus on the document\'s body, and leaves focus the user put elsewhere', async () => {
-  const user = userEvent.setup();
+it('leaves focus alone when a page shows again, including when nothing else has focus', async () => {
   sidecar(reshown, [PAGE_1]);
   const shown = (visible: boolean) => <>
     <button type="button">Elsewhere</button>
     <LibraryPage {...pageProps} summary={reshown} visible={visible} />
   </>;
   const page = render(shown(true));
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   const editor = (await openEditor()).contentDOM;
   page.rerender(shown(false));
   act(() => { editor.blur(); });
   page.rerender(shown(true));
-  expect(editor).toHaveFocus();
+  expect(editor).not.toHaveFocus();
 
   page.rerender(shown(false));
   act(() => { screen.getByRole('button', { name: 'Elsewhere' }).focus(); });
@@ -2375,9 +2363,10 @@ async function typeInPane(page: PageSummary, text: string) {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Open item' }));
   await user.click(screen.getByRole('button', { name: 'Open page' }));
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
-  append(await openEditor(), text);
+  const view = await openEditor();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(page.title);
+  act(() => view.focus());
+  append(view, text);
   return user;
 }
 
@@ -2387,7 +2376,7 @@ async function leavePage(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Open Build' }));
 }
 
-it('gives the editor focus back when a mouse click on Forward shows the page again, so Cmd-S saves once', async () => {
+it('leaves focus outside the editor when Forward shows the page and saves once on Cmd-S', async () => {
   const stop = blurButtonsAfterMouseClick();
   try {
     const state = sidecar(reshownByMouse, [PAGE_1]);
@@ -2397,7 +2386,7 @@ it('gives the editor focus back when a mouse click on Forward shows the page aga
     await user.click(screen.getByRole('button', { name: 'Forward' }));
     /* The shell drops focus from the clicked button a frame after the click. */
     await new Promise(resolve => { requestAnimationFrame(resolve); });
-    expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Markdown' })).not.toHaveFocus();
     pressSaveWhereFocused();
     await waitFor(() => expect(state.saves).toHaveLength(1));
     await settle();
@@ -2522,17 +2511,14 @@ it('reports no failed closing save while another edit of the page holds the draf
   const reported: ClosingSaveFailure[] = [];
   const stop = onClosingSaveFailure(failure => reported.push(failure));
   try {
-    const user = userEvent.setup();
     const state = sidecar(handedOver, [PAGE_1]);
     state.failures = ['network'];
-    const { left, right } = twoPanes(handedOver);
-    await within(left).findByText('Version 1 of the page.');
+    const { left, right, activateRight } = twoPanes(handedOver);
     await within(right).findByText('Version 1 of the page.');
-    await user.click(paneOption(left, 'Edit'));
     append(await paneEditor(left), 'From the left.\n');
-    await user.click(paneOption(right, 'Edit'));
+    activateRight();
     await paneEditor(right);
-    await waitFor(() => expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(within(left).queryByRole('textbox')).toBeNull());
     await settle();
     expect(state.saves).toHaveLength(1);
     expect(within(right).getByText(/Unsaved draft restored/)).toBeInTheDocument();
@@ -2594,12 +2580,9 @@ const barSaysSavingImage = () => screen.queryAllByText('Saving image…')
   .some(node => node.getAttribute('aria-live') === 'polite' && node.closest('.cm-editor') === null);
 
 it("writes a pasted image's link into a Library page's draft, once the page's project Library folder holds the image", async () => {
-  const user = userEvent.setup();
   sidecar(pastedInto, [PAGE_1]);
   const posted = storesImages('../images/0123456789abcdef0123456789abcdef.png');
   render(<LibraryPage {...pageProps} summary={pastedInto} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   const view = await openEditor();
   /* happy-dom reports a focused editor's selection change while CodeMirror
      still applies the change that moved it, so the paste lands unfocused. */
@@ -2610,7 +2593,7 @@ it("writes a pasted image's link into a Library page's draft, once the page's pr
   expect(posted).toEqual([`POST /api/v1/factory/library/pages/${pastedInto.page_id}/images`]);
   const link = '![ci-failure](../images/0123456789abcdef0123456789abcdef.png)';
   expect(view.state.sliceDoc()).toBe(PAGE_1.slice(0, at) + link + PAGE_1.slice(at));
-  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  expect(screen.getByText('Saving…')).toBeInTheDocument();
 });
 
 it("writes an image pasted into a work item's description into the note's draft, in the words that say images can be added", async () => {
@@ -2696,29 +2679,26 @@ it("saves a description open in Edit for a to-do's Start once a dropped image on
 });
 
 it.each([
-  ['paste', pastedThenRead], ['drop', droppedThenRead],
-] as const)('holds Read until the image of a %s on its way has its link in the draft, says so in the bar, and saves the link', async (how, summary) => {
-  const user = userEvent.setup();
+  ['paste', pastedThenSaved], ['drop', droppedThenSaved],
+] as const)('holds Cmd-S until the image of a %s has its link in the draft and saves it once', async (how, summary) => {
   const state = sidecar(summary, [PAGE_1]);
   const upload = hold();
   const posted = storesImages(IMAGE_LINK, upload.wait);
   render(<LibraryPage {...pageProps} summary={summary} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   const view = await openEditor();
   act(() => view.contentDOM.blur());
   const at = view.state.selection.main.head;
   addImages(how, view, pngFile('ci-failure.png'));
   await waitFor(() => expect(posted).toHaveLength(1));
 
-  await user.click(option('Read'));
+  pressSave();
   await waitFor(() => expect(barSaysSavingImage()).toBe(true));
   await settle();
   expect(state.saves).toEqual([]);
   expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeInTheDocument();
   await upload.release();
-  await waitFor(() => expect(option('Read')).toHaveAttribute('aria-pressed', 'true'));
-  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  expect(editorView()).toBe(view);
   expect(state.saves).toEqual([
     { base_version: 1, body_markdown: PAGE_1.slice(0, at) + `![ci-failure](${IMAGE_LINK})` + PAGE_1.slice(at) },
   ]);
@@ -2727,13 +2707,10 @@ it.each([
 it.each([
   ['paste', pastedThenClosed], ['drop', droppedThenClosed],
 ] as const)("saves the link of a %s's image as the page closes during its upload, and sends no image of it still waiting", async (how, summary) => {
-  const user = userEvent.setup();
   const state = sidecar(summary, [PAGE_1]);
   const upload = hold();
   const posted = storesImages(IMAGE_LINK, upload.wait);
   const page = render(<LibraryPage {...pageProps} summary={summary} />);
-  await screen.findByText('Version 1 of the page.');
-  await user.click(option('Edit'));
   const view = await openEditor();
   act(() => view.contentDOM.blur());
   const at = view.state.selection.main.head;
@@ -2757,6 +2734,83 @@ it.each([
     { base_version: 1, body_markdown: PAGE_1.slice(0, at) + `![first](${IMAGE_LINK})` + PAGE_1.slice(at) },
   ]);
   expect(posted).toHaveLength(1);
+});
+
+it.each([
+  ['Archive', pastedThenArchived], ['Send', pastedThenSent],
+] as const)('rechecks the head after %s waits for a pasted image', async (action, summary) => {
+  const user = userEvent.setup();
+  const state = sidecar(summary, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const onMoveToTrash = vi.fn();
+  const show = (head: number) => <LibraryPage {...pageProps} summary={{ ...summary, head_version: head }} onMoveToTrash={onMoveToTrash} />;
+  const page = render(show(1));
+  const view = await openEditor();
+  append(view, 'Mine.\n');
+  pasteImage(view.contentDOM, pngFile('trace.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  let sending!: ReturnType<typeof storeOpenPageEdit>;
+  if (action === 'Archive') {
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  } else {
+    act(() => { sending = storeOpenPageEdit(summary.page_id); });
+  }
+  expect(barSaysSavingImage()).toBe(true);
+  expect(onMoveToTrash).not.toHaveBeenCalled();
+  agentSaves(state, 'From Build.\n');
+  page.rerender(show(2));
+  await screen.findByRole('button', { name: 'Merge' });
+  await upload.release();
+  if (action === 'Archive') await waitFor(() => expect(onMoveToTrash).toHaveBeenCalledTimes(1));
+  else expect(await sending).toMatchObject({ save: 'newer', stored: { version: 2, body: 'From Build.\n' } });
+
+  expect(view.state.sliceDoc()).toContain('![trace](' + IMAGE_LINK + ')');
+  expect(view.state.sliceDoc()).toContain('Mine.');
+  page.unmount();
+  await settledPageSaves(summary.page_id);
+  expect(state.saves).toEqual([]);
+  expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')');
+});
+
+it.each(['before', 'after'])('restores a delayed paste when a read-only file becomes writable %s upload finishes', async when => {
+  const summary = pastedThenReadOnly;
+  const state = sidecar(summary, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const page = render(<LibraryPage {...pageProps} summary={summary} />);
+  const view = await openEditor();
+  append(view, 'Trace: ');
+  act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  state.fileState = 'not_text';
+  page.rerender(<LibraryPage {...pageProps} summary={summary} refreshRead={1} />);
+  expect(await screen.findByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  function makeWritable() {
+    state.fileState = 'ok';
+    page.rerender(<LibraryPage {...pageProps} summary={summary} refreshRead={2} />);
+  }
+  if (when === 'before') {
+    makeWritable();
+    await waitFor(() => expect(screen.queryByText('This file isn’t valid UTF-8 text.')).toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  }
+  await upload.release();
+  await settledPageSaves(summary.page_id);
+  const text = PAGE_1 + `Trace: ![ci-failure](${IMAGE_LINK})`;
+  expect(readPageDraft(summary.page_id)).toMatchObject({ baseVersion: 1, text });
+  expect(state.saves).toEqual([]);
+
+  if (when === 'after') makeWritable();
+  expect((await openEditor()).state.sliceDoc()).toBe(text);
+  expect(await screen.findByText(/Unsaved draft restored/)).toBeInTheDocument();
+  expect(posted).toHaveLength(1);
+  expect(state.saves).toEqual([]);
 });
 
 it.each([
@@ -3097,7 +3151,7 @@ it('refuses a drag of text dropped on a drawn block, which would join the block\
   expect(view.state.sliceDoc()).toBe(PREVIEWED.slice(1));
 });
 
-it('places the caret in a drawn table\'s source on a click on a link in it, opens nothing, and keeps Factory keys away from the link', async () => {
+it('opens a link in a drawn table without changing the text and keeps Factory keys away from the link', async () => {
   const text = '| Source | Runs |\n| --- | --- |\n| [docs](https://example.test/docs) | 3 |\n\nAfter.\n';
   sidecar(previewLinked, [text]);
   const open = vi.spyOn(host, 'openExternal').mockResolvedValue(undefined);
@@ -3124,10 +3178,8 @@ it('places the caret in a drawn table\'s source on a click on a link in it, open
   expect(taken).toBe(false);
 
   fireEvent.click(link);
-  expect(open).not.toHaveBeenCalled();
-  /* The caret goes to the table's start as the user's, which opens its source. */
-  await waitFor(() => expect(view.contentDOM.querySelector('table')).toBeNull());
-  expect(view.state.selection.main.head).toBe(0);
+  expect(open).toHaveBeenCalledExactlyOnceWith('https://example.test/docs');
+  expect(view.contentDOM.querySelector('table')).not.toBeNull();
   expect(view.state.sliceDoc()).toBe(text);
 });
 

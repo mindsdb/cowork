@@ -15,8 +15,9 @@ const comments = (page: Page) => page.getByRole('group', { name: 'Comments and n
 
 async function edit(page: Page, name: string) {
   await page.goto(`/?editor=${name}&tray=1`);
-  await expect(page.locator('.library-reader')).toBeVisible();
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
+  await editorBox(page).focus();
   await expect(editorBox(page)).toBeFocused();
 }
 
@@ -158,16 +159,17 @@ test('a mark follows its words as lines are typed above it, and draws again afte
   expect(Math.abs(number.y - end.top)).toBeLessThan(16);
 });
 
-test('a note on a table’s words made in Read marks the same words on the drawn table in Edit', async ({ page }) => {
-  await page.goto('/?editor=blocks&tray=1');
+test('a note on a read-only table marks the same words when the file becomes writable', async ({ page }) => {
+  await page.goto('/?editor=blocks&tray=1&readonly');
   const cell = page.locator('.library-reader td', { hasText: 'timeout' });
   const at = await wordsBox(cell, 'timeout');
   await page.mouse.dblclick((at.left + at.right) / 2, at.middle);
   await expect(toolbar(page)).toBeVisible();
   await toolbar(page).getByRole('button', { name: /^Highlight/ }).click();
   await expect.poll(() => marked(page)).toEqual(['timeout']);
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editorBox(page)).toBeFocused();
+  await page.evaluate(() => window.makeWritable());
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
   await expect(editorBox(page).locator('.cm-lp-block td', { hasText: 'timeout' })).toBeVisible();
   await expect.poll(() => marked(page)).toEqual(['timeout']);
 });

@@ -99,6 +99,66 @@ test('a copied line pasted into a second page reopens its block', async ({ page 
   await expect(right.locator('[data-line="3"].library-reader-flash')).toContainText('keep their place');
 });
 
+test('writable passage buttons copy on hover or keyboard activation and leave the caret in place', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?long-request&writable');
+  const editor = page.getByRole('textbox', { name: 'Markdown', exact: true });
+  const heading = editor.getByRole('button', { name: 'Copy address to Summary, line 1' });
+  const line = editor.getByRole('button', { name: 'Copy address to line 7', exact: true });
+  const paragraph = editor.locator('.cm-line', { hasText: /^A reader follows/ }).first();
+  await page.mouse.move(5, 5);
+  await expect.poll(() => opacity(heading)).toBe(0);
+  await editor.locator('.cm-line', { hasText: /^Summary$/ }).hover();
+  await expect.poll(() => opacity(heading)).toBe(1);
+  await heading.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('[Summary](library:pg_checks#doc-summary)');
+  await expect(editor).not.toBeFocused();
+
+  await paragraph.click({ position: { x: 20, y: 8 } });
+  await expect(editor).toBeFocused();
+  const caret = () => page.evaluate(() => {
+    const selection = window.getSelection();
+    return [selection?.anchorNode?.textContent, selection?.anchorOffset, selection?.isCollapsed];
+  });
+  const before = await caret();
+  await expect.poll(() => opacity(line)).toBe(1);
+  await line.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('(library:pg_checks#L7)');
+  await expect(editor).toBeFocused();
+  expect(await caret()).toEqual(before);
+
+  await page.mouse.move(5, 5);
+  const stops = editor.locator('[data-passage-controls] button[tabindex="0"]');
+  await expect(stops).toHaveCount(1);
+  await heading.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(stops).toHaveAccessibleName('Copy address to line 3');
+  await expect(stops).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(heading).toBeFocused();
+  await expect.poll(() => opacity(heading)).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('[Summary](library:pg_checks#doc-summary)');
+  await page.getByRole('button', { name: 'View Markdown', exact: true }).click();
+  await expect(editor.locator('[data-passage-controls]')).toHaveCount(0);
+});
+
+test('a long original request leaves room to read and edit the writable page', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.goto('/?long-request&writable');
+  const editor = page.getByRole('textbox', { name: 'Markdown', exact: true });
+  await expect(page.getByText(/^You asked:/)).toBeVisible();
+  await expect(editor).toBeVisible();
+  await expect(editor).not.toBeFocused();
+  const summary = editor.locator('.cm-line', { hasText: 'Summary' });
+  await expect(summary).toBeInViewport();
+  await summary.click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+End');
+  await expect(editor.locator('.cm-line', { hasText: 'Check 100' })).toBeInViewport();
+});
+
 test('the document stays readable below a long original request and the contents follow it', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await page.goto('/?long-request');
@@ -249,7 +309,7 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
 
   test('keeps the contents list at 160 px beside a margin thread, and gives the text and the thread its room', async ({ page }) => {
     await oneMarginThread(page);
-    await page.goto('/?board&dark');
+    await page.goto('/?board&dark&readonly');
     await page.getByRole('button', { name: 'Details', exact: true }).click();
     const card = page.locator('.library-thread-margin .library-send-thread').first();
     await expect(card).toBeVisible();
@@ -269,7 +329,7 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
   });
 
   test('draws a quoted passage with a 2 px bar in the line color', async ({ page }) => {
-    await page.goto('/?board&dark');
+    await page.goto('/?board&dark&readonly');
     const quote = page.locator('.library-reader-column blockquote').first();
     await expect(quote).toContainText('the session store is down');
     const drawn = await quote.evaluate(element => {
@@ -298,8 +358,15 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
     await link.hover();
     expect((await drawn()).line).toBe('underline');
     await page.mouse.move(0, 0);
-    await page.keyboard.press('Tab');
-    while (!await link.evaluate(element => element === document.activeElement)) await page.keyboard.press('Tab');
+    /* Tab indents in CodeMirror. Escape lets the next Tab leave the editor. */
+    const editor = page.getByRole('textbox', { name: 'Markdown', exact: true });
+    await expect(editor).toBeVisible();
+    for (let i = 0; i < 24; i++) {
+      if (await editor.evaluate(element => element === document.activeElement)) await page.keyboard.press('Escape');
+      await page.keyboard.press('Tab');
+      if (await link.evaluate(element => element === document.activeElement)) break;
+    }
+    await expect(link).toBeFocused();
     expect((await drawn()).line).toBe('underline');
   });
 
