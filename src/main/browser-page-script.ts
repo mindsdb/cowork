@@ -1450,14 +1450,18 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     return false;
   };
+  const holdsNode = (el: Element, node: Element): boolean => {
+    for (let at: Element | null = node; at; at = parentOf(at)) if (at === el) return true;
+    return false;
+  };
   const isPointerBlock = (el: Element, box: Box, listed: Listed): boolean => {
     if (roleOf(el) || listed.els.has(el) || !pointer(el) || pointer(drawnParent(el))) return false;
     if (!shown(el, box) || aroundIsListed(el, listed)) return false;
     if (tagOf(el) === 'label' || el.parentElement?.closest('label') || el.querySelector(TICKED_CONTROLS)) return false;
-    if (listed.links.some((link) => el.contains(link))) return false;
+    if (listed.links.some((link) => holdsNode(el, link))) return false;
     let inside = 0;
     for (const { el: other, box: its } of listed.boxes) {
-      if (!el.contains(other)) continue;
+      if (!holdsNode(el, other)) continue;
       const part = overlapOf(box, its);
       inside += Math.max(part.width, 0) * Math.max(part.height, 0);
     }
@@ -1465,7 +1469,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (inView(box) && !clippedAway(el, box)) return !centreHitsListed(box, listed);
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
-    return !listed.boxes.some(({ el: other, box: its }) => !el.contains(other)
+    return !listed.boxes.some(({ el: other, box: its }) => !holdsNode(el, other)
       && cx >= its.x && cx <= its.x + its.width && cy >= its.y && cy <= its.y + its.height);
   };
   const pointerBlocks = (scanned: Element[], listed: Listed): Array<{ el: Element; box: Box; order: number }> => {
@@ -1488,6 +1492,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const FRAGMENT_KEPT_ATTRS = new Set(['role', 'type', 'min', 'max', 'step', 'name']);
   /* Inputs whose value is no text a person typed: a file's path, a button's label. */
   const NO_FRAGMENT_VALUE = new Set(['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'image']);
+  const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
   const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const pathOnly = (href: string): string | null => {
     try {
@@ -1506,6 +1511,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (drawn !== el) return !shown(drawn, boxOf(drawn));
     if (hiddenPart(el) || el.hasAttribute('inert')) return true;
     return Number(win.getComputedStyle(el).opacity || '1') <= 0 && !(tagOf(el) === 'input' && inputType(el) === 'range');
+  };
+  /* A box of no height or width that cuts what overflows it, as a collapsed panel does, hides all inside it. */
+  const collapses = (el: Element): boolean => {
+    if (win.getComputedStyle(el).display === 'contents') return false;
+    const box = boxOf(el);
+    const cuts = cutAxes(el);
+    return (box.height <= 0 && cuts.y) || (box.width <= 0 && cuts.x);
   };
   type Fragment = { html: string; cut: boolean; numbered: Array<{ el: Element; role: string }> };
   const inspectFragment = (target: Element, numberOf: (el: Element) => string, maxChars: number, maxLevels: number) => {
@@ -1553,12 +1565,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (NO_TEXT_TAGS.has(tag) || (tag === 'input' && inputType(el) === 'hidden') || fragmentDrops(el)) {
         return { html: '', cut: false, numbered: [] };
       }
-      if (!fragmentShows(el)) return writeChildren(el, budget);
+      if (!fragmentShows(el)) return collapses(el) ? { html: '', cut: false, numbered: [] } : writeChildren(el, budget);
       const role = numberOf(el);
       const open = `<${tag}${attrsOf(el, role)}>`;
-      const close = `</${tag}>`;
+      const close = VOID_TAGS.has(tag) ? '' : `</${tag}>`;
       if (open.length + close.length > budget) return { html: '', cut: true, numbered: [] };
-      const inside = tag !== 'svg' && tag !== 'textarea' ? writeChildren(el, budget - open.length - close.length) : { html: '', cut: false, numbered: [] };
+      const inside = tag !== 'svg' && tag !== 'textarea' && !VOID_TAGS.has(tag) ? writeChildren(el, budget - open.length - close.length) : { html: '', cut: false, numbered: [] };
       return { html: open + inside.html + close, cut: inside.cut, numbered: [...(role ? [{ el, role }] : []), ...inside.numbered] };
     };
     const writeChildren = (el: Element, budget: number): Fragment => {

@@ -2097,6 +2097,14 @@ describe('hand cursor blocks', () => {
     expect(roles(read())).toEqual(['link']);
   });
 
+  it('leaves out a card whose link sits in its shadow root', () => {
+    document.body.innerHTML = '<div id="tile" style="cursor: pointer"></div>';
+    byId('tile').attachShadow({ mode: 'open' }).innerHTML = '<a id="title" href="/watch">Video</a>';
+    place(byId('tile'), 10, 10, 300, 200);
+    place(byId('tile').shadowRoot!.getElementById('title')!, 10, 180, 100, 20);
+    expect(roles(read())).toEqual(['link']);
+  });
+
   it('leaves out a card under an overlay link, on the screen by the hit test', () => {
     document.body.innerHTML = '<div><div id="card" style="cursor: pointer">Pizza place</div><a id="over" href="/place" aria-label="Pizza place"></a></div>';
     place(byId('card'), 10, 10, 300, 100);
@@ -2355,6 +2363,25 @@ describe('inspect', () => {
     expect(result.truncated).toBe(true);
     expect(result.html.startsWith(`<a n="${deal.id}" href="/deal">`)).toBe(true);
     expect(result.elements.map((e) => e.id)).toEqual([deal.id]);
+  });
+
+  it('writes a void tag with no closing tag', () => {
+    document.body.innerHTML = '<form><input id="q" aria-label="Search"><img alt="Logo"><br></form>';
+    placeAll();
+    const world = freshWorld();
+    const id = snapshot(world).elements.find((e) => e.name === 'Search')!.id;
+    expect(found(inspect(world, { id })).html).toBe(`<form><input n="${id}" aria-label="Search"><img alt="Logo"><br></form>`);
+  });
+
+  it('drops what a collapsed panel hides', () => {
+    document.body.innerHTML = '<div><button id="toggle">Details</button><div id="panel" style="overflow: hidden"><p>Hidden answer</p></div></div>';
+    placeAll();
+    place(document.getElementById('panel')!, 10, 40, 300, 0);
+    const world = freshWorld();
+    const id = snapshot(world).elements.find((e) => e.name === 'Details')!.id;
+    const result = found(inspect(world, { id }));
+    expect(result.html).toContain('Details');
+    expect(result.html).not.toContain('Hidden answer');
   });
 
   it('answers nothing for a point on the page\'s background', () => {
