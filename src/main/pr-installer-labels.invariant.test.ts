@@ -165,6 +165,7 @@ describe('Windows preview signing approval', () => {
   });
 
   it('checks who applied the Windows label only on a new eligible labeling event', () => {
+    expect(gate.outputs.eligible).toBe("${{ steps.platforms.outcome == 'success' }}");
     expect(gate.outputs.macos).toBe('${{ steps.platforms.outputs.macos }}');
     expect(gate.outputs.linux).toBe('${{ steps.platforms.outputs.linux }}');
     expect(authorize.if).toBe("steps.platforms.outcome == 'success' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'");

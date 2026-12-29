@@ -71,7 +71,7 @@ jobs:
                 $marker, "## Installers built · `preview`", "",
                 "| | |", "| :--- | :--- |", $rows[].row, "| Last updated by | \($repo)/actions/runs/\($run) |", "",
                 (if $noWindows then
-                  "Windows installer: none yet. Look in [this branch\u0027s runs](\($repo)/actions/workflows/dev-build-deploy.yml?query=branch%3A\($branch | @uri)) for a `labeled signed-windows-ev` run that is still going: it is building one, or it waits for its reviewer. If there is no such run, someone with write access starts one by removing the `signed-windows-ev` label and adding it again.", ""
+                  "Windows installer: none yet. Open the newest `labeled signed-windows-ev` run in [this branch\u0027s runs](\($repo)/actions/workflows/dev-build-deploy.yml?query=branch%3A\($branch | @uri)). If its `build-windows` jobs are running or wait for their reviewer, an installer is on its way. If not, someone with write access starts a build by removing the `signed-windows-ev` label and adding it again.", ""
                 else empty end),
                 "A Preview updates Cowork\u0027s server and Anton each time it starts. It doesn\u0027t update the app: install a newer one from here."
               end

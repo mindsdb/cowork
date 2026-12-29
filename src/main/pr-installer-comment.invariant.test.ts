@@ -39,13 +39,17 @@ interface CommentRow {
   value: string;
 }
 
-function jobs(file: string): Record<string, WorkflowJob> {
-  const text = readFileSync(new URL(`../../.github/workflows/${file}.yml`, import.meta.url), 'utf8');
-  return (yaml.load(text) as { jobs: Record<string, WorkflowJob> }).jobs;
+interface Workflow {
+  on: { workflow_call: { outputs?: Record<string, unknown> } };
+  jobs: Record<string, WorkflowJob>;
 }
 
-const caller = jobs('pr-installers');
-const comment = jobs('pr-installer-comment').comment;
+function workflow(file: string): Workflow {
+  return yaml.load(readFileSync(new URL(`../../.github/workflows/${file}.yml`, import.meta.url), 'utf8')) as Workflow;
+}
+
+const caller = workflow('pr-installers').jobs;
+const comment = workflow('pr-installer-comment').jobs.comment;
 const isWindows = process.platform === 'win32';
 
 const MAC = 'signed-macos-pkg';
@@ -115,7 +119,7 @@ function updateComment({ labels, comments = [], built = {}, failingRead = '' }: 
       encoding: 'utf8',
       env: {
         PATH: process.env.PATH, RUNNER_TEMP: folder, PR_NUMBER: '7', BUILT: JSON.stringify(built), FAILING_READ: failingRead,
-        GITHUB_REPOSITORY: 'owner/repo', GITHUB_SERVER_URL: 'https://github.com', GITHUB_RUN_ID: '99', GITHUB_HEAD_REF: 'factory-m0',
+        GITHUB_REPOSITORY: 'owner/repo', GITHUB_SERVER_URL: 'https://github.com', GITHUB_RUN_ID: '99', GITHUB_HEAD_REF: 'fix/preview',
       },
     });
     const read = (name: string) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : '');
@@ -201,6 +205,10 @@ describe.skipIf(isWindows)('the installers comment', () => {
     expect(update.writes).toBe(CREATED);
     expect(update.rows).toEqual([LAST_RUN]);
     expect(update.body).toContain(NONE_YET);
+    expect(update.body).toContain(
+      '(https://github.com/owner/repo/actions/workflows/dev-build-deploy.yml?query=branch%3Afix%2Fpreview)',
+    );
+    expect(update.body).toContain('If its `build-windows` jobs are running or wait for their reviewer, an installer is on its way.');
     expect(update.body).toContain('removing the `signed-windows-ev` label and adding it again');
   });
 
@@ -216,6 +224,7 @@ describe.skipIf(isWindows)('the installers comment', () => {
     ["another platform's folder", url.windows('5c942a1').replace('/windows/', '/mac/')],
     ['a folder outside previews', url.windows('5c942a1').replace('/previews/', '/snapshots/')],
     ['a path that climbs', url.windows('5c942a1').replace('/previews/', '/previews/../')],
+    ['a valid address after another host', 'https://example.com/' + url.windows('5c942a1')],
     ['a query string', url.windows('5c942a1') + '?x=1'],
     ['no TLS', url.windows('5c942a1').replace('https:', 'http:')],
     ['Markdown after the link', url.windows('5c942a1') + ')[x](https://example.com'],
@@ -243,6 +252,12 @@ describe.skipIf(isWindows)('the installers comment', () => {
     expect(both.rows).toEqual([row.windows('5c942a1'), LAST_RUN]);
   });
 
+  it("leaves the workflow's other comments on the pull request alone", () => {
+    const environment = { id: 2, author: BOT, body: '<!-- pr-env-access -->\n## No PR environment for this pull request' };
+    expect(updateComment({ labels: [WINDOWS], comments: [environment] }).writes).toBe(CREATED);
+    expect(updateComment({ labels: [WINDOWS], comments: [environment, EVERY_PLATFORM] }).writes).toBe(UPDATED);
+  });
+
   it('keeps the rows of a comment someone edited in the browser, which saves CRLF line ends', () => {
     const edited = { ...EVERY_PLATFORM, body: EVERY_PLATFORM.body.replaceAll('\n', '\r\n') };
     expect(updateComment({ labels: [MAC, WINDOWS], comments: [edited] }).rows)
@@ -266,7 +281,7 @@ describe.skipIf(isWindows)('the installers comment', () => {
 
 describe('the installers comment jobs', () => {
   it('reads and writes the comment in one job that takes turns per pull request', () => {
-    expect(Object.keys(jobs('pr-installer-comment'))).toEqual(['comment']);
+    expect(Object.keys(workflow('pr-installer-comment').jobs)).toEqual(['comment']);
     expect(comment.concurrency).toEqual({
       group: 'pr-installer-comment-${{ github.event.pull_request.number }}', 'cancel-in-progress': false, queue: 'max',
     });
@@ -276,6 +291,16 @@ describe('the installers comment jobs', () => {
       ['comment-labels', './.github/workflows/pr-installer-comment.yml'],
       ['comment-builds', './.github/workflows/pr-installer-comment.yml'],
     ]);
+  });
+
+  // A renamed output would read as a platform with no build, and its row would never come.
+  it('reads every installer that a build reports, by its name', () => {
+    const step = comment.steps![0];
+    expect(step.env).toEqual({
+      GH_TOKEN: '${{ github.token }}', PR_NUMBER: '${{ github.event.pull_request.number }}', BUILT: '${{ inputs.built }}',
+    });
+    const read = [...step.run!.matchAll(/output: "(\w+)"/g)].map(([, name]) => name);
+    expect(read.sort()).toEqual(Object.keys(workflow('build-installers').on.workflow_call.outputs!).sort());
   });
 
   // The first call can't wait for the build: a Windows build stays open until its
