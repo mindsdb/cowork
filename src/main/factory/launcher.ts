@@ -881,8 +881,9 @@ interface HostedTab {
   /* Each armed restore watch's listener, by its id (watchRestore). */
   readonly restores: Map<string, (at: Date, kind: RestoreReportKind) => void>;
   /* The CLI the tab started, claude or codex, and its environment, for the
-     agent-list poll. The environment holds the user's credentials and stays
-     in desktop main's memory until the process exits, when the tab drops it. */
+     agent-list poll, without MindsHub's address and token when the tab runs
+     on MindsHub. The environment holds the user's credentials and stays in
+     desktop main's memory until the process exits, when the tab drops it. */
   readonly cliPath: string;
   env: Readonly<Record<string, string>>;
   /* When the pty host reported claude's pid, in epoch ms. */
@@ -2366,7 +2367,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     // Use the environment passed to this PTY, including MindsHub's profile override on both launch and resume.
     const claudeConfigDir = spawn.info.harness === 'codex_tab' ? null : claudeConfigLocations(spawn.env, homedir()).configDir;
     const processEnv = { ...spawn.env };
-    if (registration.hostedProjectId) delete processEnv.ANTHROPIC_AUTH_TOKEN;
+    if (registration.hostedProjectId) {
+      /* The state check calls no model, so it needs no token. The address
+         goes with the token: Claude Code given an address alone still uses a
+         saved sign-in, and would send it there. */
+      delete processEnv.ANTHROPIC_AUTH_TOKEN;
+      delete processEnv.ANTHROPIC_BASE_URL;
+    }
     const tab: HostedTab = {
       scope, askId: spawn.askId, openedSeq: spawn.openedSeq, info: { ...spawn.info, running: true, exitCode: null }, host, buffer,
       cliExited, launchSeq: spawn.launchSeq, rowState: 'pending', launchEnded: false, visible: spawn.visible,

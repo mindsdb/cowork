@@ -826,6 +826,53 @@ describe('Claude Code on MindsHub', () => {
     expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(profile);
   });
 
+  /* The environment the agent-list poll runs `claude agents --json` with, for
+     the one agent `start` brings up. */
+  async function stateCheckEnv(h: ReturnType<typeof harness>, start: (launcher: FactoryLauncher) => Promise<{ ok: boolean }>) {
+    vi.useFakeTimers();
+    try {
+      const launcher = createFactoryLauncher(h.deps);
+      expect((await start(launcher)).ok).toBe(true);
+      const run = vi.fn<(claudePath: string, env: Readonly<Record<string, string>>) => Promise<AgentListRun>>(async () => ({ ok: true, stdout: '[]' }));
+      const list = createAgentList({
+        processes: () => launcher.claudeProcesses(), running: () => launcher.cliRunning(), run,
+        connect: () => ({ origin: TARGET.origin, headers: {}, current: () => true }),
+        fetch: vi.fn(async () => Response.json({ sessions: [] })), homeDir: '/Users/me',
+      });
+      list.update();
+      await vi.advanceTimersByTimeAsync(5_000);
+      h.hosts[0].post({ type: 'exit', exitCode: 0 });
+      list.update();
+      expect(run).toHaveBeenCalled();
+      return run.mock.calls[0][1];
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it.each([
+    ['a start', (launcher: FactoryLauncher) => launcher.launch('ask_1')],
+    ['a restore', (launcher: FactoryLauncher) => launcher.relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })],
+    ['a resume', (launcher: FactoryLauncher) => launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })],
+  ])("reads the agent's state with neither MindsHub's address nor its token after %s", async (_name, start) => {
+    const { prepare, lease } = hosted();
+    const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+    const h = harness({ answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }), overrides: { prepareHostedClaude: prepare } });
+    const env = await stateCheckEnv(h, start);
+    expect(env).not.toHaveProperty('ANTHROPIC_BASE_URL');
+    expect(env).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN');
+    expect(env.CLAUDE_CONFIG_DIR).toBe(configDir);
+    expect(h.hosts[0].started[0].env).toMatchObject({
+      ANTHROPIC_BASE_URL: lease.baseUrl, ANTHROPIC_AUTH_TOKEN: lease.token, CLAUDE_CONFIG_DIR: configDir,
+    });
+  });
+
+  it("reads a personal sign-in agent's state with the address and token the user's own shell set", async () => {
+    const own = { ANTHROPIC_BASE_URL: 'https://gateway.example.test', ANTHROPIC_AUTH_TOKEN: 'users-own' };
+    const h = harness({ preflight: { ...READY, launch: { ...READY.launch!, tabEnv: { source: 'login_shell', env: { PATH: '/usr/bin', HOME: '/Users/me', ...own } } } } });
+    expect(await stateCheckEnv(h, launcher => launcher.launch('ask_1'))).toMatchObject(own);
+  });
+
   it('settles the previous process before retrying on personal sign-in and sends the explicit one-way choice', async () => {
     const { prepare, lease } = hosted();
     const importHostedTranscript = vi.fn(async () => {});
