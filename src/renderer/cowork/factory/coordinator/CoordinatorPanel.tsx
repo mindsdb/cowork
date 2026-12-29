@@ -37,7 +37,7 @@ import { CirclePlay } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryStartPick, HostedHarness, MemoryLevel,
 } from '../../../../shared/factory-contract';
-import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
+import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type CoordinatorStartedFrom } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type FactoryAgentInfo, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
 import type { ReturnedText, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
@@ -62,7 +62,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks, useFollowPart, type WindowAsks } from '../asks/useFactoryAsks';
 import { useEventsWhileShown } from '../workspace/workspaceViewContext';
-import { dateTitle } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
@@ -200,6 +200,24 @@ export function CoordinatorPanel(props: CoordinatorPanelProps) {
   const view = useCoordinator(props.storeKey, props.projectId);
   const store = useFactoryAsks(props.storeKey);
   return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} windowAsks={store} {...props} />;
+}
+
+/* The first line of a coordinator a Replace started: whose note it started
+   from and when that note was written, with Open note, which opens that
+   note's page in the Library. */
+function StartedFromLine({ from, projectId, onOpenPage }: { from: CoordinatorStartedFrom; projectId: string; onOpenPage?: OpenLibraryTab }) {
+  const { t } = useTranslation('factory');
+  const { t: agents } = useTranslation('factoryAgents');
+  const now = useNow();
+  return <p className="m-0 flex flex-wrap items-baseline gap-x-1.5 text-xs text-ink-3" data-coordinator-started-from="">
+    <span title={dateTitle(from.written_at, currentLocale())}>
+      {t('coordinator.startedFrom', { writer: from.writer_name, time: dayLabel(from.written_at, now, currentLocale()) })}</span>
+    {onOpenPage && <>
+      <span aria-hidden>·</span>
+      <Button variant="link" onClick={() => onOpenPage({ id: from.page_id, projectId, title: agents('resumeNote.note') })}>
+        {t('coordinator.openStartedNote')}</Button>
+    </>}
+  </p>;
 }
 
 export function CoordinatorChat({ view, windowAsks, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true,
@@ -569,6 +587,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
         <p className="m-0 font-medium text-danger">{t('coordinator.loadFailed')}</p>
         <Button type="button" variant="default" size="sm" onClick={retry}>{t('coordinator.retry')}</Button>
       </div>}
+      {session?.started_from && <StartedFromLine from={session.started_from} projectId={projectId} onOpenPage={onOpenPage} />}
       {/* An ended coordinator's lines stay, over the start card. */}
       {session && hosted
         ? <SessionMessages sessionId={session.session_id} harness={hosted} lines={lines} sender={agent} quiet={quiet}
@@ -591,7 +610,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
       {/* Last, under the messages and the cards they led to, where the chat
           opens: what the user decides next. */}
       {lifecycle && <CoordinatorLifecycleCard key={[lifecycle.ask_id, lifecycle.stage, lifecycle.note?.page_id].join('/')}
-        card={lifecycle} replaceReason={replaceReason} storeKey={storeKey} harness={hosted} projectId={projectId} agentName={agent}
+        card={lifecycle} replaceReason={replaceReason} harness={hosted} projectId={projectId} agentName={agent}
         onOpenPage={onOpenPage} disabled={reconnecting} onChanged={view.reload} />}
     </ChatScroller>
     <footer data-start={startable || undefined}

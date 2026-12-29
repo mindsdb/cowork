@@ -50,7 +50,7 @@ describe("the project's coordinator", () => {
   });
 
   it('reads a held Replace, a refused one and the note a Replace started from', () => {
-    const hold = { code: 'checks', go: null, checks: [{ code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.300' } }] };
+    const hold = { code: 'checks', go: null, reason: null, checks: [{ code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.300' } }] };
     const card = { ask_id: 'a', session_id: 's1', kind: 'coordinator_replace', stage: 'held', note: null, stopped_at: null, hold };
     expect(parseCoordinator({ ...running, lifecycle: card }, 'p 1').lifecycle).toEqual(card);
     const restart = { ask_id: 'r', session_id: 's1', kind: 'coordinator_restart', stage: 'offer', note: null,

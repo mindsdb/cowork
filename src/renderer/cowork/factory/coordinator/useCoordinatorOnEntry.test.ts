@@ -153,7 +153,7 @@ describe('entering Factory', () => {
     ['an open Replace card', 'replace_open', () => {
       const stopped = coordinator('stopped');
       reads[ALPHA] = { coordinator: stopped, lifecycle: { session_id: stopped.session_id, ask_id: 'replace-ask', kind: 'coordinator_replace' as const,
-        stage: 'review' as const, stopped_at: null, note: null } };
+        stage: 'starting' as const, stopped_at: null, note: null } };
     }],
     ['a read that failed', 'read_failed', () => { vi.mocked(readCoordinator).mockRejectedValue(new Error('offline')); }],
   ])('brings nothing for %s', async (_label, bring, arrange) => {

@@ -1589,6 +1589,23 @@ describe('the launch IPC', () => {
     expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, { ...choice, action: 'start' })).toBe(false);
     expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, choice)).toBe(true);
     expect(stops.coordinatorLifecycle).toHaveBeenCalledExactlyOnceWith(choice);
+    /* Replace and Accept carry the checks the click showed, Accept always;
+       Cancel and Retry carry none. */
+    const accepted = { acknowledged_warnings: [{ code: 'claude_below_2_1_337', level: 'warning' }], skill_warning_revision: null,
+      codex_checkouts: [{ path: '/work/app', base_ref: 'main', include_copy: false }] };
+    for (const action of ['replace', 'accept']) {
+      expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, { ...choice, action, accepted })).toBe(true);
+      expect(stops.coordinatorLifecycle).toHaveBeenLastCalledWith({ ...choice, action, accepted });
+    }
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, { ...choice, action: 'retry' })).toBe(true);
+    expect(stops.coordinatorLifecycle).toHaveBeenLastCalledWith({ ...choice, action: 'retry' });
+    const calls = vi.mocked(stops.coordinatorLifecycle).mock.calls.length;
+    for (const refused of [{ ...choice, action: 'accept' }, { ...choice, action: 'retry', accepted }, { ...choice, action: 'cancel', accepted },
+      { ...choice, accepted: { ...accepted, acknowledged_warnings: 'all' } }, { ...choice, accepted: { ...accepted, skill_warning_revision: 3 } },
+      { ...choice, accepted: [] }]) {
+      expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, refused)).toBe(false);
+    }
+    expect(stops.coordinatorLifecycle).toHaveBeenCalledTimes(calls);
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(true);
     expect(stops.stop).toHaveBeenCalledWith('s1');
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41)).toBe(true);

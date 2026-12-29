@@ -88,6 +88,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
       ...(harness === undefined ? [] : checkouts === undefined ? [harness] : [harness, checkouts])),
     projectChecks: (context) => ipc.invoke(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, context),
     supportsEngine: () => true,
+    startsReplacements: () => true,
     supportsHostedClaude: () => hostedAgentsRun(process.platform, process.arch),
     readMemory: () => ipc.invoke(IPC.FACTORY_MEMORY_READ),
     readPermission: (request) => ipc.invoke(IPC.FACTORY_PERMISSION_READ, request),

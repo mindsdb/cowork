@@ -1437,23 +1437,41 @@ describe('with a running coordinator', () => {
     });
   });
 
+  it('opens the Chat of a coordinator a Replace started with whose note it started from, and Open note opens that note', async () => {
+    const from = { page_id: 'pg_note', version: 4, writer_name: 'coord-alpha', written_at: '2026-12-04T11:40:00Z' };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: { ...running.coordinator!, started_from: from } });
+    const onOpenPage = vi.fn();
+    render(<CoordinatorPanel {...props} onOpenPage={onOpenPage} />);
+    const line = await screen.findByText(/^Started from coord-alpha’s note, written /);
+    expect(line).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open note' }));
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_note', projectId: 'p1', title: 'Note' });
+  });
+
+  it('draws no Started from line for a coordinator no Replace started', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, replies: [reply] });
+    render(<CoordinatorPanel {...props} onOpenPage={vi.fn()} />);
+    expect(await screen.findByText('Two items wait on review.')).toBeVisible();
+    expect(screen.queryByText(/^Started from /)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open note' })).toBeNull();
+  });
+
   it('shows one card at most of the start card, the restart card and the replace card', async () => {
     const note = { page_id: 'n', version: 1, markdown: 'Next step', written_at: '2026-12-04T11:40:00Z',
       writer_name: 'alpha coordinator', writer_kind: 'session' as const, changed_since_stop: false };
     const stopped = { ...running.coordinator!, state: 'stopped' as const };
-    const cards = () => ['Start a coordinator for alpha?', 'Restart the coordinator from its note?', 'Replace the coordinator?']
+    const cards = () => ['Start a coordinator for alpha?', 'Restart the coordinator from its note?', 'Replace the coordinator?', 'Starting the new coordinator…']
       .filter(title => screen.queryByRole('heading', { name: title }));
     vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped,
       lifecycle: { ask_id: 'a', kind: 'coordinator_restart', stage: 'offer', session_id: stopped.session_id, note, stopped_at: note.written_at } });
     const restart = render(<CoordinatorPanel {...props} />);
     await waitFor(() => expect(cards()).toEqual(['Restart the coordinator from its note?']));
     restart.unmount();
-    /* A note that doesn't say who wrote it is this coordinator's own. */
-    vi.mocked(readCoordinator).mockResolvedValue({ ...running, lifecycle: { ask_id: 'c', kind: 'coordinator_replace',
-      stage: 'review', session_id: running.coordinator!.session_id, note: { ...note, writer_name: null }, stopped_at: null } });
-    const review = render(<CoordinatorPanel {...props} />);
-    expect(await screen.findByText(/^Written by Coordinator/)).toBeVisible();
-    review.unmount();
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped, lifecycle: { ask_id: 'c', kind: 'coordinator_replace',
+      stage: 'starting', session_id: stopped.session_id, note, stopped_at: note.written_at } });
+    const starting = render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(cards()).toEqual(['Starting the new coordinator…']));
+    starting.unmount();
     vi.mocked(readCoordinator).mockResolvedValue({ ...running,
       lifecycle: { ask_id: 'b', kind: 'coordinator_replace', stage: 'offer', session_id: running.coordinator!.session_id, note: null, stopped_at: null } });
     const replace = render(<CoordinatorPanel {...props} />);

@@ -78,10 +78,11 @@ function check(value: unknown): ReplaceCheck {
 
 function hold(value: unknown): ReplaceHold | null {
   if (value === undefined) return null;
-  if (!isRecord(value) || !filled(value.code) || !(value.go === null || filled(value.go)) || !Array.isArray(value.checks)) {
+  if (!isRecord(value) || !filled(value.code) || !(value.go === null || filled(value.go))
+    || !(value.reason == null || filled(value.reason)) || !Array.isArray(value.checks)) {
     throw new CoordinatorAnswerUnreadable();
   }
-  return { code: value.code, go: value.go, checks: value.checks.map(check) };
+  return { code: value.code, go: value.go, reason: value.reason ?? null, checks: value.checks.map(check) };
 }
 
 function lifecycle(value: unknown, coordinator: FactoryCoordinatorSession | null): CoordinatorLifecycle | null {

@@ -689,6 +689,10 @@ export interface FactoryLaunchBridge {
   supportsHostedClaude(): boolean;
   /** Absent on an older preload. */
   supportsEngine?(): boolean;
+  /* Whether desktop main starts the successor of an accepted Replace on
+     its own (coordinator-replacement.ts). Absent on an older shell, whose
+     window must update before a Replace can start one. */
+  startsReplacements?(): boolean;
   readMemory(): Promise<FactoryMemoryReading | null>;
   /* The user's own permission setting for the next-agent ask's harness, read
      from the user's files at each call, or null where hosted agents can't

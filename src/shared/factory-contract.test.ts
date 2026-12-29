@@ -121,7 +121,9 @@ import {
   type FactoryStartReceipt,
   type FactoryProposalAnswer,
   type CoordinatorProposalLink,
+  type CoordinatorStartedFrom,
   type FactoryCoordinator,
+  type ReplaceHold,
   type FactoryCoordinatorSession,
   type FactoryModelMenu,
   type FactoryModelMenuEntry,
@@ -777,8 +779,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expectTypeOf<FactoryCoordinator>().toEqualTypeOf<{
       readonly lifecycle?: {
         readonly ask_id: string; readonly session_id: string; readonly kind: 'coordinator_restart' | 'coordinator_replace';
-        readonly stage: 'offer' | 'writing' | 'review'; readonly note: import('./factory-resume').ResumeNote | null;
-        readonly stopped_at: string | null;
+        readonly stage: 'offer' | 'writing' | 'starting' | 'held'; readonly note: import('./factory-resume').ResumeNote | null;
+        readonly stopped_at: string | null; readonly hold?: ReplaceHold; readonly replace_refused?: 'note_changed' | 'note_invalid';
       } | null;
       readonly project_id: string;
       readonly name: string;
@@ -786,6 +788,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
         readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
         readonly launch_seq: number; readonly harness: 'claude_code' | 'codex_tab';
         readonly launch_mode?: 'own_login' | 'mindshub' | null; readonly left_stopped: boolean;
+        readonly started_from?: CoordinatorStartedFrom;
       } | null;
       readonly replies: readonly {
         readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
@@ -2820,7 +2823,7 @@ describe('the factory launch contract with the sidecar', () => {
       project_id: request.project_id, name: 'coord-alpha',
       coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub',
         left_stopped: true },
-      lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'review', stopped_at: '2026-12-04T12:00:00Z',
+      lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'starting', stopped_at: '2026-12-04T12:00:00Z',
         note: { page_id: 'note-1', version: 1, markdown: 'Build the tests', written_at: '2026-12-04T11:59:00Z',
           writer_kind: 'session', writer_name: 'coord-alpha', changed_since_stop: false } },
       replies: [{ id: 'mail_1', sender: 'coord-alpha', subject: 'Work item 12', body: 'Build waits on your go.', sent_at: '2026-12-04T11:05:00Z' }],

@@ -901,6 +901,7 @@ function replaceHold(value: unknown): void {
   const hold = record(value);
   text(hold.code);
   if (hold.go !== null) text(hold.go);
+  if (hold.reason != null) text(hold.reason);
   if (!Array.isArray(hold.checks)) throw new MalformedBody();
   for (const check of hold.checks) {
     const row = record(check);
@@ -1836,10 +1837,25 @@ export function requestRevision(ask: FactoryAsk): string {
     ask.expires_at, ask.coordinator_writing ?? false, ask.coordinator_starting ?? false, ask.replace_hold ?? null]);
 }
 
-/* How many coordinator requests (isCoordinatorRequest) differ between what a
+/* A request waits on the user, under Needs you, or is a Replace the user
+   already accepted, under In progress while the old coordinator writes its
+   note and desktop main starts the new one. */
+export type RequestStanding = 'needs_you' | 'in_progress';
+
+/* Where a coordinator's request sits, or null when it is no row of the list:
+   a request the count holds (isCoordinatorRequest) waits on the user, and an
+   accepted Replace that waits on nothing of theirs is in progress. */
+export function requestStanding(ask: FactoryAsk, sessions: readonly InboxAgent[]): RequestStanding | null {
+  if (isCoordinatorRequest(ask, sessions)) return 'needs_you';
+  const owned = Boolean(ask.work_item_id) || sessions.some(session => session.session_id === ask.session_id && session.work_item_id);
+  return ask.kind === 'coordinator_replace' && ask.state === 'open' && !owned && (ask.coordinator_writing || ask.coordinator_starting)
+    ? 'in_progress' : null;
+}
+
+/* How many coordinator requests (requestStanding) differ between what a
    held list shows and the latest snapshot: come, gone or changed. */
 export function countRequestUpdates(held: InboxSnapshot, latest: InboxSnapshot): number {
-  const requests = (snapshot: InboxSnapshot) => new Map(snapshot.open_asks.filter(ask => isCoordinatorRequest(ask, snapshot.sessions))
+  const requests = (snapshot: InboxSnapshot) => new Map(snapshot.open_asks.filter(ask => requestStanding(ask, snapshot.sessions) !== null)
     .map(ask => [askProjectionKey(ask), requestRevision(ask)]));
   const before = requests(held);
   let changed = 0;

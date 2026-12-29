@@ -1,14 +1,17 @@
 import { useId, useRef, useState } from 'react';
-import type { CoordinatorLifecycle, HostedHarness } from '../../../../shared/factory-contract';
+import { isOneOf, LAUNCH_FAILED_REASONS, REPLACE_HOLD_CHECKS, type AcceptedChecks, type CoordinatorLifecycle, type HostedHarness,
+  type ReplaceHold } from '../../../../shared/factory-contract';
+import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { isHeldResume, type ContinueResult, type ResumeHold, type ResumeNote, type ResumePreview } from '../../../../shared/factory-resume';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
-import { clearDraft, getDraft, setDraft } from '../../lib/draftStore';
 import Button from '../../components/ui/Button';
 import { MoreMenu } from '../../components/ui/MoreMenu';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import type { ReplaceReason } from '../asks/types';
+import { failedReason } from '../launch/LaunchChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
+import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
 import { dateTitle, dayLabel, type Translate } from '../inbox/inboxLabels';
 import { agentNameOf } from '../agents/agentNames';
@@ -45,15 +48,16 @@ export async function restartCoordinator(id: string, projectId: string, note: Re
   return result?.ok ? 'sent' : 'failed';
 }
 
-export type LifecycleAction = 'restart' | 'replace' | 'cancel';
+export type LifecycleAction = 'restart' | 'cancel' | 'retry';
 
-/* A Restart, Replace or Cancel on one Restart or Replace card. Cancel is
+/* A Restart, a Cancel or a Retry on one Restart or Replace card. Cancel is
    Keep this one on a Replace, and Leave it stopped or Leave it paused on a
-   Restart, and closes the offer. One runs at a time, a click while one runs does nothing, and
-   one that fails sets `error` until the next: `failed`, or why the
-   coordinator's Terminal took nothing. Restart restarts from the note
+   Restart, and closes the offer. Retry tries a held Replace's start again
+   from the same note. One runs at a time, a click while one runs does
+   nothing, and one that fails sets `error` until the next: `failed`, or why
+   the coordinator's Terminal took nothing. Restart restarts from the note
    the card shows: a newer note fails it (matchesNote). Each place that
-   offers Restart or Replace acts through it. */
+   offers these acts through it. Replace acts through useReplaceStart. */
 export function useLifecycleAction(card: CoordinatorLifecycle, projectId: string, disabled: boolean, onChanged: () => void) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -79,6 +83,74 @@ export function useLifecycleAction(card: CoordinatorLifecycle, projectId: string
     }
   }
   return { busy, error, act };
+}
+
+/* The checks a Replace click showed, as the sidecar stores them on the
+   Replace (AcceptedChecks): desktop main starts the successor with exactly
+   these. */
+export function acceptedChecks(shown: ShownChecks, checkouts?: readonly CodexCheckout[]): AcceptedChecks {
+  return {
+    acknowledged_warnings: (shown.acknowledgedWarnings ?? []).map(check => ({ code: check.code, level: check.level,
+      ...('detail' in check && check.detail !== undefined && { detail: check.detail }) })),
+    skill_warning_revision: shown.skillWarningRevision ?? null,
+    codex_checkouts: (checkouts ?? []).map(checkout => ({ path: checkout.path, base_ref: checkout.baseRef, include_copy: checkout.includeCopy })),
+  };
+}
+
+/* Whether a Replace card asks for the click that accepts the checks: its
+   offer, and a start that the launch checks held. */
+function takesReplaceClick(card: CoordinatorLifecycle): boolean {
+  return card.kind === 'coordinator_replace'
+    && (card.stage === 'offer' || (card.stage === 'held' && card.hold?.code === REPLACE_HOLD_CHECKS));
+}
+
+/* Replace on an offer, and Replace anyway on a start a new warning held: the
+   launch checks the successor would meet, read for the coordinator's harness
+   as a start reads them, and one click that sends the checks it showed, on
+   `replace` or `accept`. Desktop main then starts the successor from the
+   note the old coordinator writes, with no other click. A shell that can't
+   start one (`startsReplacements`) runs no checks, and the click stays off. */
+export function useReplaceStart(card: CoordinatorLifecycle, projectId: string, harness: HostedHarness | null, disabled: boolean,
+  onChanged: () => void) {
+  const { t } = useTranslation('factory');
+  const startsReplacements = factoryLaunch.startsReplacements?.() === true;
+  const startable = takesReplaceClick(card) && startsReplacements && harness !== null;
+  const action = card.stage === 'held' ? 'accept' : 'replace';
+  const start = useHostedStart({
+    projectId, flowAgent: 'coordinator', includeCopy: false, pick: { ...DEFAULT_START_PICK, harness: harness ?? 'claude_code' },
+    ready: startable && !disabled, startable, failureMessage: t('coordinator.actionFailed'),
+    onStart: async (_pick, _memory, _signal, _action, shown, checkouts) => {
+      try {
+        const ok = await factoryLaunch.coordinatorLifecycle?.({ project_id: projectId, session_id: card.session_id, ask_id: card.ask_id, action,
+          accepted: acceptedChecks(shown, checkouts) });
+        if (!ok) throw new Error('coordinator_lifecycle_refused');
+        return null;
+      } finally { onChanged(); }
+    },
+  });
+  return { start, startsReplacements, label: t(start.gate === 'warned' ? 'coordinator.replaceAnyway' : 'coordinator.replace') };
+}
+
+/* Why a held Replace started nothing, when the launch checks didn't hold it:
+   a failed launch's reason, when the hold names one this window knows. */
+export function heldReplaceText(t: Translate, hold: ReplaceHold, harness: HostedHarness | null): string {
+  return hold.code === 'launch_failed' && isOneOf(LAUNCH_FAILED_REASONS, hold.reason)
+    ? t('coordinator.heldFailedReason', { reason: failedReason(hold.reason, harness ?? 'claude_code', t) })
+    : t('coordinator.heldFailed');
+}
+
+/* The line of a Replace past its offer: what it does now, and what comes next. */
+export function replaceStageText(t: Translate, card: CoordinatorLifecycle, harness: HostedHarness | null, now: number): { title: string; body: string | null } {
+  if (card.stage === 'writing') return { title: t('coordinator.writingTitle'), body: t('coordinator.writing') };
+  if (card.stage === 'starting') {
+    return { title: t('coordinator.startingTitle'),
+      body: card.note ? t('coordinator.startingBody', { time: dayLabel(card.note.written_at, now, currentLocale()) }) : null };
+  }
+  if (card.stage === 'held' && card.hold && card.hold.code !== REPLACE_HOLD_CHECKS) {
+    return { title: heldReplaceText(t, card.hold, harness), body: t('coordinator.heldFailedBody') };
+  }
+  if (card.stage === 'held') return { title: t('coordinator.heldChecks'), body: null };
+  return { title: t('coordinator.replaceTitle'), body: t('coordinator.replaceBody') };
 }
 
 /* Why Replace is offered, as its ask's proposal names it, or the general
@@ -119,20 +191,20 @@ interface Props {
   replaceReason: ReplaceReason | null;
   agentName: string;
   harness: HostedHarness | null;
-  storeKey: string;
   disabled: boolean;
   onOpenPage?: OpenLibraryTab;
   onChanged: () => void;
 }
 
-export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agentName, harness, storeKey, disabled, onOpenPage, onChanged }: Props) {
+export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agentName, harness, disabled, onOpenPage, onChanged }: Props) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
   const now = useNow();
   const title = useId();
   const { busy, error, act } = useLifecycleAction(card, projectId, disabled, onChanged);
   const restart = card.kind === 'coordinator_restart';
-  const inactive = disabled || busy;
+  const replace = useReplaceStart(card, projectId, harness, disabled || busy, onChanged);
+  const inactive = disabled || busy || replace.start.busy;
   const note = card.note;
   const paused = usePausedAgent(card.session_id);
   /* The Terminal took nothing, so Open Terminal takes Leave it stopped's
@@ -141,19 +213,26 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
   const held = error !== null && error !== 'failed';
   const leave = { label: t(paused ? 'coordinator.leavePaused' : 'coordinator.leaveStopped'), disabled: inactive,
     offReason: t('asks.reconnecting'), onClick: () => { void act('cancel'); } };
+  const stage = replaceStageText(t, card, harness, now);
+  const clicks = takesReplaceClick(card);
+  const openNote = onOpenPage && note && <Button type="button" size="sm" onClick={() => openCoordinatorNote(onOpenPage, note, projectId, agents('resumeNote.note'))}>
+    {t('coordinator.openNote')}</Button>;
   return <section aria-labelledby={title} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
     <span className="text-[11px] font-semibold text-ink-3">{restart ? t(paused ? 'coordinator.afterPaused' : 'coordinator.afterStopped') : replaceReasonText(t, replaceReason)}</span>
-    <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{t(restart ? 'coordinator.restartTitle' : 'coordinator.replaceTitle')}</h3>
+    <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{restart ? t('coordinator.restartTitle') : stage.title}</h3>
     {restart && card.stopped_at
       ? <p className="m-0 text-[12.5px] leading-normal text-ink-2" title={dateTitle(card.stopped_at, currentLocale())}>
         {t(paused ? 'coordinator.restartBodyPaused' : 'coordinator.restartBody', { time: dayLabel(card.stopped_at, now, currentLocale()) })}
       </p>
-      : <p className="m-0 text-[12.5px] leading-normal text-ink-2">{t(card.stage === 'writing' ? 'coordinator.writing' : 'coordinator.replaceBody')}</p>}
+      : !restart && stage.body && <p className="m-0 text-[12.5px] leading-normal text-ink-2">{stage.body}</p>}
     {/* A Restart's note may be older than the stop, or edited since, so the
         card says who wrote it and when before the user restarts from it. */}
     {restart && note && <CoordinatorNoteByline note={note} projectId={projectId} agentName={agentName} />}
-    {card.stage === 'review' && !restart && note && <ReplacementReview card={card} note={note} projectId={projectId}
-      agentName={agentName} harness={harness} storeKey={storeKey} disabled={inactive} onChanged={onChanged} />}
+    {/* The Replace before this Restart started nothing, and why. */}
+    {restart && card.replace_refused && <p role="status" className="m-0 text-xs text-warning-text">
+      {t('coordinator.replaceRefused.' + card.replace_refused)}</p>}
+    {clicks && (replace.startsReplacements ? <HostedStartNotes start={replace.start} agent={agentName} />
+      : <p role="status" className="m-0 text-xs text-warning-text">{t('coordinator.replaceNeedsUpdate')}</p>)}
     {error && <p role="alert" className="m-0 text-sm text-danger">
       {error === 'failed' ? t('coordinator.actionFailed') : agents('resumeNote.held.' + error, { agent: agentName })}</p>}
     <div className="flex items-center justify-end gap-2 empty:hidden">
@@ -167,68 +246,19 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
           onClick: () => openCoordinatorNote(onOpenPage, note, projectId, agents('resumeNote.note')) }]} />
       </>}
       {!restart && card.stage === 'offer' && <>
-        <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('replace'); }}>{t('coordinator.replace')}</Button>
+        <Button type="button" size="sm" variant="primary" disabled={inactive || !replace.start.canStart} aria-busy={replace.start.busy || undefined}
+          onClick={() => { void replace.start.submit(); }}>{replace.label}</Button>
         <Button type="button" size="sm" disabled={inactive} onClick={() => { void act('cancel'); }}>{t('coordinator.keepThisOne')}</Button>
+      </>}
+      {/* A held start offers its note, then the one click that starts it again from that note. */}
+      {!restart && card.stage === 'held' && <>
+        {openNote}
+        {clicks
+          ? <Button type="button" size="sm" variant="primary" disabled={inactive || !replace.start.canStart} aria-busy={replace.start.busy || undefined}
+            onClick={() => { void replace.start.submit(); }}>{replace.label}</Button>
+          : <Button type="button" size="sm" variant="primary" disabled={inactive} aria-busy={busy || undefined}
+            onClick={() => { void act('retry'); }}>{t('coordinator.retry')}</Button>}
       </>}
     </div>
   </section>;
-}
-
-function ReplacementReview({ card, note, projectId, agentName, harness, storeKey, disabled, onChanged }:
-  Omit<Props, 'onOpenPage' | 'replaceReason'> & { note: ResumeNote }) {
-  const { t } = useTranslation('factory');
-  const { t: agents } = useTranslation('factoryAgents');
-  const [markdown, setMarkdown] = useState(note.markdown);
-  const draftKey = JSON.stringify(['coordinator-replacement', storeKey, projectId, card.session_id, card.ask_id, note.page_id]);
-  const [customLine, setCustomLine] = useState<string | null>(() => getDraft(draftKey) || null);
-  const startLine = customLine ?? markdown;
-  const [seenVersion, setSeenVersion] = useState(note.version);
-  const [noteChanged, setNoteChanged] = useState(false);
-  const [submitted, setSubmitted] = useState<{ version: number; markdown: string } | null>(null);
-  if (seenVersion !== note.version) {
-    const ownSave = note.writer_kind === 'user' && submitted?.version === note.version - 1 && submitted.markdown === note.markdown;
-    setSeenVersion(note.version);
-    setMarkdown(note.markdown);
-    setNoteChanged(!ownSave);
-  }
-  const start = useHostedStart({
-    projectId, flowAgent: 'coordinator', includeCopy: false, pick: { ...DEFAULT_START_PICK, harness: harness ?? 'claude_code' },
-    ready: !!harness && !disabled && !!markdown.trim(), startable: !!harness, startLine, failureMessage: t('coordinator.actionFailed'),
-    onStart: async (_pick, _memory, _signal, _action, checks, codexCheckouts) => {
-      setNoteChanged(false);
-      try {
-        const preview = await factoryLaunch.previewStoppedAgent?.(card.session_id);
-        if (!harness || !matchesNote(preview, projectId, card.session_id, note) || preview.agent.harness !== harness) throw new Error();
-        const edits = note.markdown === markdown ? [] : [{ session_id: card.session_id, markdown }];
-        setSubmitted(edits.length ? { version: note.version, markdown } : null);
-        const result = await factoryLaunch.replaceCoordinator?.(card.session_id, preview.revision, edits, {
-          project_id: projectId, ask_id: card.ask_id, start_line: startLine,
-          launch: { harness, ...(checks.acknowledgedWarnings && { acknowledgedWarnings: checks.acknowledgedWarnings }),
-            ...(checks.skillWarningRevision && { skillWarningRevision: checks.skillWarningRevision }),
-            ...(codexCheckouts && { codexCheckouts }) },
-        });
-        if (result?.ok) { clearDraft(draftKey); return null; }
-        if (openManual(result, card.session_id)) return null;
-        if (result?.reason === 'launch_refused') return { ok: false, refusal: result.refusal };
-        throw new Error();
-      } finally { onChanged(); }
-    },
-  });
-  const inactive = disabled || start.busy;
-  return <>
-    <CoordinatorNoteByline note={note} projectId={projectId} agentName={agentName} />
-    {noteChanged && <p role="status" className="m-0 text-xs text-warning-text">{agents('resumeNote.stale')}</p>}
-    <label className="flex flex-col gap-1 text-xs">{agents('resumeNote.note')}
-      <textarea className="resume-note__textarea" value={markdown} rows={4} disabled={inactive}
-        onChange={event => setMarkdown(event.target.value)} /></label>
-    <label className="flex flex-col gap-1 text-xs">{agents('resumeNote.startLine')}
-      <textarea className="resume-note__textarea" value={startLine} rows={3} disabled={inactive}
-        onChange={event => {
-          setCustomLine(event.target.value);
-          setDraft(draftKey, event.target.value);
-        }} /></label>
-    <HostedStartNotes start={start} agent={agentName} />
-    <Button type="button" size="sm" variant="primary" className="self-end" disabled={!start.canStart}
-      onClick={() => { void start.submit(); }}>{start.gate === 'warned' ? t('launch.startAnyway') : agents('resumeNote.start')}</Button>
-  </>;
 }

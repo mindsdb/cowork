@@ -306,7 +306,7 @@ describe('bringCoordinatorForSend', () => {
     expect(host.resumeStopped).not.toHaveBeenCalled();
   });
 
-  it.each(['writing', 'review'] as const)('brings nothing while a Replace card is %s, and answers replacing', async stage => {
+  it.each(['writing', 'starting', 'held'] as const)('brings nothing while a Replace card is %s, and answers replacing', async stage => {
     const replace: CoordinatorLifecycle = { session_id: session.session_id, ask_id: 'replace-ask', kind: 'coordinator_replace', stage,
       stopped_at: null, note: null };
     vi.mocked(readCoordinator).mockResolvedValue(read(session, replace));
@@ -335,7 +335,7 @@ describe('replaceHoldsSends', () => {
     ['no card', null, false],
     ['a Replace card on its offer', card('coordinator_replace', 'offer'), false],
     ['a Replace card writing its note', card('coordinator_replace', 'writing'), true],
-    ['a Replace card in review', card('coordinator_replace', 'review'), true],
+    ['a Replace card that starts', card('coordinator_replace', 'starting'), true],
     ['a Restart card', card('coordinator_restart', 'offer'), false],
   ])('answers for %s', (_label, lifecycle, held) => {
     expect(replaceHoldsSends(lifecycle)).toBe(held);
@@ -344,7 +344,7 @@ describe('replaceHoldsSends', () => {
 
 describe('noClickStep', () => {
   const failed = { ...session, state: 'failed' as const };
-  const replace = (stage: 'offer' | 'writing' | 'review') => ({
+  const replace = (stage: 'offer' | 'writing' | 'starting') => ({
     session_id: session.session_id, ask_id: 'replace-ask', kind: 'coordinator_replace' as const, stage, stopped_at: null, note: null,
   });
   const restart = { ...replace('offer'), kind: 'coordinator_restart' as const };
@@ -354,7 +354,7 @@ describe('noClickStep', () => {
     ['an open Replace card offered', { step: { kind: 'resume', session }, coordinator: session, lifecycle: replace('offer') }, none, 'replace_open'],
     ['an open Replace card writing its note', { step: null, coordinator: { ...session, state: 'working' }, lifecycle: replace('writing') }, none,
       'replace_open'],
-    ['an open Replace card in review', { step: { kind: 'resume', session }, coordinator: session, lifecycle: replace('review') }, none, 'replace_open'],
+    ['an open Replace card that starts', { step: { kind: 'resume', session }, coordinator: session, lifecycle: replace('starting') }, none, 'replace_open'],
     ['a coordinator left stopped', { step: { kind: 'resume', session: { ...session, left_stopped: true } },
       coordinator: { ...session, left_stopped: true }, lifecycle: null }, none, 'left_stopped'],
     ['a failed launch this run resumed already', { step: { kind: 'resume', session: failed }, coordinator: failed, lifecycle: null },

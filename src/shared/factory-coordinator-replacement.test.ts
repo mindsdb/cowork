@@ -24,7 +24,7 @@ const ACCEPTED = {
 const ACTION = {
   project_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', session_id: 'coord-1', ask_id: 'ask-1', action: 'accept', accepted: ACCEPTED,
 } satisfies CoordinatorLifecycleAction;
-const HOLD = { code: REPLACE_HOLD_CHECKS, go: null, checks: [{ code: 'codex_missing', level: 'refusal' }] } satisfies ReplaceHold;
+const HOLD = { code: REPLACE_HOLD_CHECKS, go: null, reason: null, checks: [{ code: 'codex_missing', level: 'refusal' }] } satisfies ReplaceHold;
 const HOLD_REQUEST = { project_id: ACTION.project_id, session_id: 'coord-1', ask_id: 'ask-1', hold: HOLD } satisfies ReplaceHoldRequest;
 
 /* Each list names every field of its desktop type, so the paired sidecar's
@@ -33,7 +33,7 @@ const FIELDS = {
   LaunchCheck: ['code', 'detail', 'level'] as const satisfies readonly (keyof ReplaceCheck)[],
   CodexCheckout: ['base_ref', 'include_copy', 'path'] as const satisfies readonly (keyof ReplaceCheckout)[],
   AcceptedChecks: ['acknowledged_warnings', 'codex_checkouts', 'skill_warning_revision'] as const satisfies readonly (keyof AcceptedChecks)[],
-  ReplaceHold: ['checks', 'code', 'go'] as const satisfies readonly (keyof ReplaceHold)[],
+  ReplaceHold: ['checks', 'code', 'go', 'reason'] as const satisfies readonly (keyof ReplaceHold)[],
   LifecycleAction: ['accepted', 'action', 'ask_id', 'project_id', 'session_id'] as const satisfies readonly (keyof CoordinatorLifecycleAction)[],
   LifecycleCard: ['ask_id', 'hold', 'kind', 'note', 'replace_refused', 'session_id', 'stage', 'stopped_at'] as const satisfies readonly (keyof CoordinatorLifecycle)[],
   ReadyReplacement: ['accepted', 'ask_id', 'harness', 'page_id', 'project_id', 'session_id', 'version'] as const satisfies readonly (keyof ReadyReplacement)[],

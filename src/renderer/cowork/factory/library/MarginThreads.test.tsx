@@ -297,7 +297,7 @@ describe('passage comments and replies in the Library margin', () => {
     const row: LibraryThread = { ...comment, to: 'coordinator' };
     render(reader(tray({ ...actions([row]), coordinatorReplacing: true })));
     expect(screen.getByRole('status')).toHaveTextContent(
-      'The coordinator is being replaced. Finish the replacement on the coordinator’s page, then reply.');
+      'The coordinator is being replaced. Reply once the new coordinator starts.');
     fireEvent.change(reply(), { target: { value: 'Check this' } });
     expect(button('Reply')).toBeDisabled();
   });

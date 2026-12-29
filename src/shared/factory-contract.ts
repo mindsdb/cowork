@@ -5392,21 +5392,35 @@ export interface AcceptedChecks {
 
 /* Mirrored there as ReplaceHold: why desktop main didn't start an accepted
    Replace's successor. `checks` when the launch checks held it, the
-   launcher's refusal code otherwise, and `go` with the go check's refusal. */
+   launcher's refusal code otherwise, `go` with the go check's refusal, and
+   `reason` with a failed launch's. */
 export interface ReplaceHold {
   readonly code: string;
   readonly go: string | null;
+  readonly reason?: string | null;
   readonly checks: readonly ReplaceCheck[];
 }
 export const REPLACE_HOLD_CHECKS = 'checks';
+
+/* Whether `value` has AcceptedChecks' shape. The sidecar checks each value
+   and its bounds (AcceptedChecks in cowork/factory/ask_records.py). */
+export function isAcceptedChecks(value: unknown): value is AcceptedChecks {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const accepted = value as Record<string, unknown>;
+  const records = (list: unknown) => Array.isArray(list) && list.every(row => typeof row === 'object' && row !== null && !Array.isArray(row));
+  return records(accepted.acknowledged_warnings) && records(accepted.codex_checkouts)
+    && (accepted.skill_warning_revision === null || typeof accepted.skill_warning_revision === 'string');
+}
+
+/* `accept` takes the warnings a held start showed, and `retry` tries a held
+   start again. */
+export const COORDINATOR_LIFECYCLE_ACTIONS = ['replace', 'cancel', 'accept', 'retry'] as const;
 
 export interface CoordinatorLifecycleAction {
   readonly project_id: string;
   readonly session_id: string;
   readonly ask_id: string;
-  /* `accept` takes the warnings a held start showed, and `retry` tries a
-     held start again. */
-  readonly action: 'replace' | 'cancel' | 'accept' | 'retry';
+  readonly action: typeof COORDINATOR_LIFECYCLE_ACTIONS[number];
   /* On `replace` and `accept` only, and required on `accept`. */
   readonly accepted?: AcceptedChecks;
 }

@@ -107,8 +107,8 @@ describe('the coordinator replacement starter', () => {
   });
 
   it('names a go refusal and a failed step in the hold', () => {
-    expect(holdFor({ code: 'go_refused', go: 'coordinator_running' })).toEqual({ code: 'go_refused', go: 'coordinator_running', checks: [] });
-    expect(holdFor({ code: 'launch_failed', reason: 'spawn_failed' })).toEqual({ code: 'launch_failed', go: null, checks: [] });
+    expect(holdFor({ code: 'go_refused', go: 'coordinator_running' })).toEqual({ code: 'go_refused', go: 'coordinator_running', reason: null, checks: [] });
+    expect(holdFor({ code: 'launch_failed', reason: 'spawn_failed' })).toEqual({ code: 'launch_failed', go: null, reason: 'spawn_failed', checks: [] });
     expect(holdFor({ code: 'spawn_checks', checks: [{ code: 'codex_missing', level: 'refusal' }] }))
       .toEqual({ code: 'checks', go: null, checks: [{ code: 'codex_missing', level: 'refusal' }] });
     expect(holdFor({ code: 'row_pending', sessionId: 'coord-2' })).toBeNull();

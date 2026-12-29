@@ -28,7 +28,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  ASK_ID_MAX_CHARS, CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, EXTRA_FOLDER_MAX_CHARS, EXTRA_FOLDERS_MAX, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
+  ASK_ID_MAX_CHARS, CLAUDE_TRUST_ANSWERS_MAX, COORDINATOR_LIFECYCLE_ACTIONS, isAcceptedChecks, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, EXTRA_FOLDER_MAX_CHARS, EXTRA_FOLDERS_MAX, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
   parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
@@ -1293,8 +1293,14 @@ export function registerFactoryLaunchHandlers(
   });
   ipcMain.handle(IPC.FACTORY_COORDINATOR_LIFECYCLE, (event, value: unknown) => {
     if (!trusted(event) || !isRecord(value) || !validStopSessionId(value.session_id) || !validStopSessionId(value.ask_id)
-      || !validStopSessionId(value.project_id) || (value.action !== 'replace' && value.action !== 'cancel')) return false;
-    return stops?.coordinatorLifecycle({ project_id: value.project_id, session_id: value.session_id, ask_id: value.ask_id, action: value.action }) ?? false;
+      || !validStopSessionId(value.project_id) || !isOneOf(COORDINATOR_LIFECYCLE_ACTIONS, value.action)) return false;
+    /* Replace and Accept carry the checks the click showed, which the
+       sidecar checks in full (AcceptedChecks there); the others carry none. */
+    const { accepted } = value;
+    const takesChecks = value.action === 'replace' || value.action === 'accept';
+    if (accepted === undefined ? value.action === 'accept' : !takesChecks || !isAcceptedChecks(accepted)) return false;
+    return stops?.coordinatorLifecycle({ project_id: value.project_id, session_id: value.session_id, ask_id: value.ask_id, action: value.action,
+      ...(isAcceptedChecks(accepted) && { accepted }) }) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));

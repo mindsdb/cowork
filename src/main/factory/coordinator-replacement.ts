@@ -44,7 +44,8 @@ export interface ReplacementStarterDeps {
 export function holdFor(refusal: LaunchRefusal): ReplaceHold | null {
   if (isOneOf(PASSING_REFUSALS, refusal.code)) return null;
   if (refusal.code === 'checks' || refusal.code === 'spawn_checks') return { code: REPLACE_HOLD_CHECKS, go: null, checks: refusal.checks };
-  return { code: refusal.code, go: refusal.code === 'go_refused' ? refusal.go : null, checks: [] };
+  return { code: refusal.code, go: refusal.code === 'go_refused' ? refusal.go : null,
+    reason: refusal.code === 'launch_failed' ? refusal.reason : null, checks: [] };
 }
 
 function isReadyReplacement(value: unknown): value is ReadyReplacement {
