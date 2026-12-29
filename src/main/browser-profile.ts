@@ -80,9 +80,9 @@ export function browserViewPreferences(session: Session): WebPreferences {
     devTools: false,
     /* A shared worker's WebSockets have no frame, so they would skip the
        profile's request listener; most sites check for SharedWorker first.
-       Electron answers no passkey request here and shows no prompt, so a
-       sign-in would wait on it forever: without WebAuth a site offers
-       another way in. */
+       Electron answers no passkey request here and shows no prompt. Without
+       WebAuth there is no PublicKeyCredential, so a site that checks for it
+       offers another way in; a direct request still waits. */
     disableBlinkFeatures: 'AutomationControlled,SharedWorker,WebAuth',
     // The agent works in tabs the pane doesn't show.
     backgroundThrottling: false,
