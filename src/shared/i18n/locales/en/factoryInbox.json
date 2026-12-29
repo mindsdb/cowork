@@ -43,6 +43,12 @@
     "dropHelp": "The work item is dropped. You can undo the drop.",
     "closeWaits": "Close waits until Cowork reconnects.",
     "dropWaits": "Drop waits until Cowork reconnects.",
+    "missing": {
+      "lead": "{count, plural, one {The project was deleted, and Cowork can’t find or verify this checkout, so it can’t list unsaved work there. Cowork removes nothing there.} other {The project was deleted, and Cowork can’t find or verify these checkouts, so it can’t list unsaved work there. Cowork removes nothing there.}}",
+      "path": "Last known path: {path}",
+      "noPath": "Cowork has no record of its path.",
+      "folder": "Worktree folder that stays on disk: {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {Keep the unpushed branch?} other {Keep the unpushed branches?}}",
       "closeLead": "{count, plural, one {These commits are only on this computer. Closing keeps the branch and removes its worktree.} other {These commits are only on this computer. Closing keeps the branches and removes their worktrees.}}",

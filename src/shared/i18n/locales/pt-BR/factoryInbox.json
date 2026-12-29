@@ -43,6 +43,12 @@
     "dropHelp": "O item de trabalho é descartado. Você pode desfazer essa ação.",
     "closeWaits": "O fechamento aguarda o Cowork se reconectar.",
     "dropWaits": "O descarte aguarda o Cowork se reconectar.",
+    "missing": {
+      "lead": "{count, plural, one {O projeto foi excluído e o Cowork não consegue encontrar nem verificar esta cópia local do repositório, então não pode listar o trabalho não salvo nela. O Cowork não remove nada dali.} other {O projeto foi excluído e o Cowork não consegue encontrar nem verificar estas cópias locais dos repositórios, então não pode listar o trabalho não salvo nelas. O Cowork não remove nada dali.}}",
+      "path": "Último caminho conhecido: {path}",
+      "noPath": "O Cowork não tem registro do caminho dela.",
+      "folder": "Pasta da árvore de trabalho que permanece no disco: {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {Manter a branch não enviada?} other {Manter as branches não enviadas?}}",
       "closeLead": "{count, plural, one {Estes commits estão só neste computador. Ao fechar, a branch é mantida e a árvore de trabalho dela é removida.} other {Estes commits estão só neste computador. Ao fechar, as branches são mantidas e as árvores de trabalho delas são removidas.}}",

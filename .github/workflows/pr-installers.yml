@@ -9,6 +9,7 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     outputs:
+      eligible: ${{ steps.platforms.outcome == 'success' }}
       macos: ${{ steps.platforms.outputs.macos }}
       linux: ${{ steps.platforms.outputs.linux }}
       windows_signing_sha: ${{ steps.authorize-windows.outputs.sha }}
@@ -19,12 +20,18 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.head_ref != 'staging' && github.head_ref != 'main'
         # The caller runs this workflow when a PR opens, reopens, or gets a push, and
-        # when an installer label changes. Each run replaces any earlier build, so it
-        # rebuilds each macOS or Linux platform whose label the PR carries now.
+        # when an installer label changes. A push or a macOS or Linux label change
+        # replaces the earlier macOS and Linux build, so it rebuilds each of those
+        # platforms whose label the PR carries now. A `signed-windows-ev` change runs
+        # beside that build, so it leaves both platforms to it.
         env:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          EVENT_LABEL: ${{ github.event.label.name }}
         run: |
-          jq -r '"macos=\(index("signed-macos-pkg") != null)", "linux=\(index("build-linux-deb") != null)"' <<< "$LABELS" >> "$GITHUB_OUTPUT"
+          jq -r --arg event "$EVENT_LABEL" '
+            (if $event == "signed-windows-ev" then [] else . end)
+            | "macos=\(index("signed-macos-pkg") != null)", "linux=\(index("build-linux-deb") != null)"
+          ' <<< "$LABELS" >> "$GITHUB_OUTPUT"
 
       - name: Authorize Windows signing for the labeled PR head
         id: authorize-windows
@@ -90,54 +97,22 @@ jobs:
       linux_arm64: ${{ needs.gate.outputs.linux == 'true' }}
     secrets: inherit
 
-  # The installers are the deliverable on a desktop PR, and they used to land in an
-  # S3 bucket whose URL was written only into a job summary. Put them in front of
-  # the reviewer.
-  #
-  # Split in two because a `uses:` job cannot have steps: this composes the link
-  # list (either platform may be absent), the next posts it.
-  compose-installer-links:
-    needs: [build-installers]
-    if: ${{ !cancelled() && needs.build-installers.result == 'success' }}
-    runs-on: ubuntu-latest
-    outputs:
-      links: ${{ steps.compose.outputs.links }}
-    steps:
-      - id: compose
-        env:
-          MAC_URL: ${{ needs.build-installers.outputs.macos_download_url }}
-          WIN_URL: ${{ needs.build-installers.outputs.windows_download_url }}
-          LINUX_AMD64_URL: ${{ needs.build-installers.outputs.linux_amd64_download_url }}
-          LINUX_ARM64_URL: ${{ needs.build-installers.outputs.linux_arm64_download_url }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          # jq builds it, so a file name carrying a quote or a space cannot produce
-          # malformed JSON the comment job would then fail to parse.
-          jq -cn \
-            --arg mac "${MAC_URL:-}" --arg win "${WIN_URL:-}" \
-            --arg linux_amd64 "${LINUX_AMD64_URL:-}" --arg linux_arm64 "${LINUX_ARM64_URL:-}" \
-            --arg run "$RUN_URL" '
-              [ ( if $mac != "" then {label: "macOS installer (.pkg)", url: $mac} else empty end ),
-                ( if $win != "" then {label: "Windows installer (.exe)", url: $win} else empty end ),
-                ( if $linux_amd64 != "" then {label: "Linux installer (.deb, amd64)", url: $linux_amd64} else empty end ),
-                ( if $linux_arm64 != "" then {label: "Linux installer (.deb, arm64)", url: $linux_arm64} else empty end ),
-                {label: "Build run", url: $run} ]
-            ' | tee links.json
-          echo "links=$(cat links.json)" >> "$GITHUB_OUTPUT"
-
-  installer-comment:
-    needs: [compose-installer-links]
+  # The installers are the deliverable on a desktop PR, so one comment puts them in
+  # front of the reviewer. It is written before the build too: a removed label drops
+  # its row at once, and a Windows build that waits for its reviewer shows as "none yet".
+  comment-labels:
+    needs: gate
+    if: needs.gate.outputs.eligible == 'true'
     permissions:
-      contents: read
       pull-requests: write
-    uses: mindsdb/github-actions/.github/workflows/pr-env-comment.yml@main
+    uses: ./.github/workflows/pr-installer-comment.yml
+
+  # A failed build still lists the platforms that did upload.
+  comment-builds:
+    needs: [gate, build-installers]
+    if: ${{ !cancelled() && needs.gate.outputs.eligible == 'true' && needs.build-installers.result != 'skipped' }}
+    permissions:
+      pull-requests: write
+    uses: ./.github/workflows/pr-installer-comment.yml
     with:
-      heading: "Installers built"
-      env-name: preview
-      # Not an environment: no service table, no default-tag note.
-      standard-links: false
-      # Its own marker, so it rolls independently of the environment comment.
-      marker: pr-installer-artifacts
-      links: ${{ needs.compose-installer-links.outputs.links }}
-    secrets: inherit
+      built: ${{ toJSON(needs.build-installers.outputs) }}
