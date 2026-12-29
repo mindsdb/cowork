@@ -43,6 +43,12 @@
     "dropHelp": "工作项将被放弃。你可以撤销此操作。",
     "closeWaits": "Cowork 重新连接后才能关闭。",
     "dropWaits": "Cowork 重新连接后才能放弃。",
+    "missing": {
+      "lead": "{count, plural, other {项目已删除，Cowork 找不到或无法验证仓库的本地副本，因此无法列出其中未保存的工作。Cowork 不会删除其中的任何内容。}}",
+      "path": "最后已知路径：{path}",
+      "noPath": "Cowork 没有记录其路径。",
+      "folder": "保留在磁盘上的工作树文件夹：{folder}"
+    },
     "branches": {
       "title": "{count, plural, other {保留未推送的分支？}}",
       "closeLead": "{count, plural, other {这些提交仅存在于这台计算机上。关闭后会保留分支并移除其工作树。}}",

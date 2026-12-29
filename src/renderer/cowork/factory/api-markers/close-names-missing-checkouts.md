@@ -1,0 +1,1 @@
+A close check gains `missing_checkouts`, a deleted project's repositories whose checkout Cowork can't check, each with its `repo`, `branch`, last known `path` and kept worktree `folder`, the last two null when there is none; one confirmation then finishes the close, where the sidecar answered `unavailable` and only Retry was left.
