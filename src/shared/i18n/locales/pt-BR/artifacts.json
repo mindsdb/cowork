@@ -1103,8 +1103,12 @@
         "notOnMindsHub": "A geração de vídeo precisa do MindsHub como provedor de modelos.",
         "cutOnDesktop": "Quadros e trechos de um vídeo são recortados no app para desktop. Aqui, adicione o vídeo inteiro como referência.",
         "rateLimited": "Clipes demais ao mesmo tempo. Tente novamente em um minuto.",
-        "failed": "Não foi possível gerar o clipe."
-      }
+        "failed": "Não foi possível gerar o clipe.",
+        "projectRequired": "Guardar um clipe exige um projeto. Abra um projeto para guardar clipes.",
+        "notFoundAfterStart": "O clipe não apareceu entre seus clipes recentes. Você pode enviá-lo novamente."
+      },
+      "mayHaveStarted": "A solicitação ficou sem resposta, mas o clipe ainda pode estar sendo gerado. Verificando seus clipes recentes…",
+      "keepNeedsProject": "Abra um projeto para guardar clipes. Você pode assistir a este aqui."
     }
   }
 }

@@ -1103,8 +1103,12 @@
         "notOnMindsHub": "La generación de video necesita MindsHub como proveedor de modelos.",
         "cutOnDesktop": "Los fotogramas y fragmentos de un video se recortan en la app de escritorio. Aquí, añade el video completo como referencia.",
         "rateLimited": "Demasiados clips a la vez. Inténtalo de nuevo en un minuto.",
-        "failed": "No se pudo generar el clip."
-      }
+        "failed": "No se pudo generar el clip.",
+        "projectRequired": "Para guardar un clip se necesita un proyecto. Abre un proyecto para guardar clips.",
+        "notFoundAfterStart": "El clip no aparece entre tus clips recientes. Puedes enviarlo de nuevo."
+      },
+      "mayHaveStarted": "La solicitud no obtuvo respuesta, pero es posible que el clip se siga generando. Revisando tus clips recientes…",
+      "keepNeedsProject": "Abre un proyecto para guardar clips. Puedes ver este aquí."
     }
   }
 }

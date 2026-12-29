@@ -19,7 +19,7 @@
 // With `insert`, a second tab lists the clips already in the project, and a
 // finished clip (kept first) or a chosen one goes back through `insert.onInsert`.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import './videoPreview.css';
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle as BaseToggle } from '@base-ui/react/toggle';
@@ -33,26 +33,47 @@ import {
   normalizeVideoProfile, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_MODERATION, VIDEO_RATIOS,
 } from '../../../lib/settingsTransform';
 import {
-  artifactSource, CLIP_MODES, clipContentUrl, clipRequestBody, MAX_REFERENCES, referenceRole, referencesOverLimit,
-  referenceTags, saveClipArtifact, uploadClipReference,
+  artifactSource, CLIP_MODES, clipContentUrl, clipMediaLink, clipRequestBody, MAX_REFERENCES, REFERENCE_ACCEPT,
+  referenceRole, referencesOverLimit, referenceTags, saveClipArtifact, uploadClipReference,
 } from '../../../lib/videoGenerationApi';
+import { createDraftFileLink } from '../../../lib/artifactWorkspaceApi';
+import { useDraftLinks } from '../../../../lib/draftLinks';
+import { usesDraftLink } from '../htmlPreviewSource';
 import { formatTimeRange, formatVideoTime } from '../../../lib/videoTime';
 import { clipErrorMessage, useClipGeneration } from './useClipGeneration';
-import { useVideoSrc, videoFileUrl } from './useVideoReview';
+import { usePlayheadAcrossLinks, useVideoSrc, videoFileUrl } from './useVideoReview';
 
 const artifactName = (a) => a?.title || (a?.path || '').split('/').pop() || '';
 
 let nextRefId = 0;
 const refId = () => `ref-${(nextRefId += 1)}`;
 
-/** A finished or chosen clip, played in the dialog from `url`. */
-function ClipPlayer({ url, label }) {
-  const { src, failed } = useVideoSrc(url);
+/**
+ * A finished or chosen clip, played in the dialog from `url`, or on the web
+ * from the signed link `mintLink` gives (useVideoSrc), keeping the playhead
+ * when a link is renewed.
+ */
+function ClipPlayer({ url, label, mintLink = null }) {
+  const [errored, setErrored] = useState('');
+  const { src, failed, refresh } = useVideoSrc(url, mintLink);
+  const playhead = usePlayheadAcrossLinks(src, url);
   const { t } = useTranslation('artifacts');
-  if (failed) return <div className="text-sm text-ink-3">{t('video.failed')}</div>;
+  if (failed || (src && errored === src)) return <div className="text-sm text-ink-3">{t('video.failed')}</div>;
   if (!src) return <div className="text-sm text-ink-3"><Spinner /> {t('video.loading')}</div>;
   return (
-    <video className="clip-dialog-player" src={src} controls playsInline preload="metadata" aria-label={label}>
+    <video
+      className="clip-dialog-player"
+      src={src}
+      controls
+      playsInline
+      preload="metadata"
+      aria-label={label}
+      onTimeUpdate={(event) => playhead.note(event.currentTarget)}
+      onPlay={(event) => playhead.note(event.currentTarget)}
+      onPause={(event) => playhead.note(event.currentTarget)}
+      onLoadedMetadata={(event) => playhead.restore(event.currentTarget)}
+      onError={() => { if (!refresh()) setErrored(src); }}
+    >
       <track kind="captions" />
     </video>
   );
@@ -228,6 +249,9 @@ export function ClipDialog({
   const busy = generation.running || saving;
   const result = generation.phase === 'done' ? generation.id : '';
   const chosen = clips.find((a) => artifactSource(a).artifactId === chosenClip) || null;
+  // On the web, clips play from signed links where the deployment has them.
+  const draftLinks = useDraftLinks();
+  const mintResult = useCallback(() => clipMediaLink(result), [result]);
 
   return (
     <Modal open={open} onClose={close} size="lg" labelledBy={titleId} backdropWhenNested closeOnBackdrop={!busy}>
@@ -274,7 +298,13 @@ export function ClipDialog({
                   })}
                 </fieldset>
               )}
-              {chosen && <ClipPlayer url={videoFileUrl(chosen, { orgMode })} label={artifactName(chosen)} />}
+              {chosen && (
+                <ClipPlayer
+                  url={videoFileUrl(chosen, { orgMode })}
+                  label={artifactName(chosen)}
+                  mintLink={orgMode && usesDraftLink(chosen, draftLinks) ? createDraftFileLink : null}
+                />
+              )}
             </div>
           ) : (
             <>
@@ -333,7 +363,7 @@ export function ClipDialog({
                     id={fileId}
                     type="file"
                     multiple
-                    accept="image/*,video/*,audio/*"
+                    accept={REFERENCE_ACCEPT}
                     className="sr-only"
                     tabIndex={-1}
                     aria-hidden="true"
@@ -441,13 +471,22 @@ export function ClipDialog({
                 {busy && (
                   <span className="inline-flex items-center gap-2">
                     <Spinner />
-                    {t('video.generate.generating', { elapsed: formatVideoTime(generation.elapsed) })}
+                    {generation.unsure
+                      ? t('video.generate.mayHaveStarted')
+                      : t('video.generate.generating', { elapsed: formatVideoTime(generation.elapsed) })}
                   </span>
                 )}
                 {generation.phase === 'done' && (kept ? t('video.generate.kept') : t('video.generate.done'))}
               </div>
               {generation.phase === 'failed' && <div role="alert" className="text-sm text-danger">{generation.error}</div>}
-              {result && <ClipPlayer url={clipContentUrl(result)} label={t('video.generate.result')} />}
+              {result && (
+                <ClipPlayer
+                  url={clipContentUrl(result)}
+                  label={t('video.generate.result')}
+                  mintLink={draftLinks ? mintResult : null}
+                />
+              )}
+              {result && !projectId && <div className="text-sm text-ink-3">{t('video.generate.keepNeedsProject')}</div>}
             </>
           )}
           {formError && <div role="alert" className="text-sm text-danger">{formError}</div>}

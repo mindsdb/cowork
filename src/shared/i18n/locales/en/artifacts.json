@@ -1103,8 +1103,12 @@
         "notOnMindsHub": "Video generation needs MindsHub as a model provider.",
         "cutOnDesktop": "Frames and ranges of a video are cut in the desktop app. Here, add the whole video as the reference.",
         "rateLimited": "Too many clips at once. Try again in a minute.",
-        "failed": "The clip could not be generated."
-      }
+        "failed": "The clip could not be generated.",
+        "projectRequired": "Keeping a clip needs a project. Open a project to keep clips.",
+        "notFoundAfterStart": "The clip didn't show up in your recent clips. You can send it again."
+      },
+      "mayHaveStarted": "The request didn't get an answer, but the clip may still be generating. Checking your recent clips…",
+      "keepNeedsProject": "Open a project to keep clips. You can watch this one here."
     }
   }
 }

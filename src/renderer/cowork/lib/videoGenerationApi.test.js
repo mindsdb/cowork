@@ -4,8 +4,9 @@ vi.mock('../api', () => ({ BASE: 'http://api.test/api/v1', authFetch: vi.fn() })
 
 import { authFetch } from '../api';
 import {
-  artifactSource, clipContentUrl, clipRequestBody, createClip, readClip, readVideoAvailability, referenceRole,
-  referencesOverLimit, referenceTags, saveClipArtifact, uploadClipReference,
+  artifactSource, clipContentUrl, clipMayHaveStarted, clipMediaLink, clipRequestBody, createClip, listClips, readClip,
+  readVideoAvailability, REFERENCE_ACCEPT, referenceRole, referencesOverLimit, referenceTags, saveClipArtifact,
+  uploadClipReference,
 } from './videoGenerationApi';
 
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -15,11 +16,19 @@ const json = (body, status = 200) => ({ ok: status < 400, status, json: async ()
 afterEach(() => vi.clearAllMocks());
 
 describe('references', () => {
-  it('knows a file role by type or extension', () => {
-    expect(referenceRole({ type: 'image/png' })).toBe('image');
+  it('knows a file role by the extensions the server takes, and no other', () => {
+    expect(referenceRole({ name: 'still.webp' })).toBe('image');
     expect(referenceRole({ name: 'a.MP4' })).toBe('video');
     expect(referenceRole({ name: 'voice.wav' })).toBe('audio');
     expect(referenceRole({ name: 'notes.txt' })).toBeNull();
+    // A container the server can't check stays out, whatever its media type.
+    expect(referenceRole({ name: 'film.mkv', type: 'video/x-matroska' })).toBeNull();
+    expect(referenceRole({ name: 'pic.gif', type: 'image/gif' })).toBeNull();
+  });
+  it('offers the picker only those extensions', () => {
+    expect(REFERENCE_ACCEPT.split(',')).toEqual([
+      '.png', '.jpg', '.jpeg', '.webp', '.mp4', '.m4v', '.mov', '.webm', '.mp3', '.wav', '.m4a', '.aac', '.ogg',
+    ]);
   });
   it('tags each reference per role, in order', () => {
     expect(referenceTags([{ role: 'image' }, { role: 'video' }, { role: 'image' }, { role: 'audio' }]))
@@ -77,6 +86,27 @@ describe('routes', () => {
   it('reports a refusal with its code', async () => {
     authFetch.mockResolvedValueOnce(json({ detail: { message: 'off', code: 'video_disabled' } }, 403));
     await expect(createClip({})).rejects.toMatchObject({ message: 'off', code: 'video_disabled', status: 403 });
+  });
+  it('says a gateway error or a timeout may have started the clip', () => {
+    expect(clipMayHaveStarted({ status: 502, detail: { mayHaveStarted: true } })).toBe(true);
+    expect(clipMayHaveStarted({ status: 504 })).toBe(true);
+    expect(clipMayHaveStarted(new TypeError('Failed to fetch'))).toBe(true);
+    expect(clipMayHaveStarted({ status: 403, detail: { code: 'video_disabled' } })).toBe(false);
+    expect(clipMayHaveStarted(Object.assign(new Error('x'), { name: 'AbortError' }))).toBe(false);
+  });
+  it('lists recent clips with limit, after and order', async () => {
+    authFetch.mockResolvedValueOnce(json({ data: [{ id: 'vid_2' }], has_more: false }));
+    expect((await listClips({ limit: 5, after: 'vid_1' })).data).toEqual([{ id: 'vid_2' }]);
+    expect(authFetch.mock.calls[0][0]).toBe('http://api.test/api/v1/videos/?limit=5&order=desc&after=vid_1');
+  });
+  it('asks for a clip media link and takes only a draft host /_v/ link', async () => {
+    authFetch.mockResolvedValueOnce(json({ url: 'https://draft.mindshub.co/_v/tok/clip.mp4', expiresAt: 1700000600 }));
+    expect(await clipMediaLink('vid_1')).toEqual({ url: 'https://draft.mindshub.co/_v/tok/clip.mp4', expiresAt: 1700000600 });
+    expect(authFetch.mock.calls[0][0]).toBe('http://api.test/api/v1/videos/vid_1/media-link');
+    authFetch.mockResolvedValueOnce(json({ url: 'https://elsewhere.example/_v/tok/clip.mp4', expiresAt: 1 }));
+    await expect(clipMediaLink('vid_1')).rejects.toThrow();
+    authFetch.mockResolvedValueOnce(json({ detail: { code: 'media_links_unavailable', message: 'no' } }, 404));
+    await expect(clipMediaLink('vid_1')).rejects.toMatchObject({ status: 404, code: 'media_links_unavailable' });
   });
   it('uploads a reference to /files with a purpose', async () => {
     authFetch.mockResolvedValueOnce(json({ id: 'f1', filename: 'a.png' }));

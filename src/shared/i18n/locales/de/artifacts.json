@@ -1103,8 +1103,12 @@
         "notOnMindsHub": "Für die Videogenerierung wird MindsHub als Modellanbieter benötigt.",
         "cutOnDesktop": "Einzelbilder und Ausschnitte eines Videos werden in der Desktop-App geschnitten. Fügen Sie hier das ganze Video als Referenz hinzu.",
         "rateLimited": "Zu viele Clips gleichzeitig. Versuchen Sie es in einer Minute erneut.",
-        "failed": "Der Clip konnte nicht generiert werden."
-      }
+        "failed": "Der Clip konnte nicht generiert werden.",
+        "projectRequired": "Zum Behalten eines Clips ist ein Projekt nötig. Öffnen Sie ein Projekt, um Clips zu behalten.",
+        "notFoundAfterStart": "Der Clip ist nicht unter Ihren letzten Clips aufgetaucht. Sie können ihn erneut senden."
+      },
+      "mayHaveStarted": "Die Anfrage blieb ohne Antwort, aber der Clip wird möglicherweise noch erstellt. Ihre letzten Clips werden geprüft…",
+      "keepNeedsProject": "Öffnen Sie ein Projekt, um Clips zu behalten. Diesen können Sie sich hier ansehen."
     }
   }
 }

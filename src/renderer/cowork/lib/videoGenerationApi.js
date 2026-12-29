@@ -7,7 +7,11 @@
 //   POST /api/v1/videos/               { prompt, model?, duration?, ratio?, resolution?,
 //                                        moderation?, previousVideo?, references } → job
 //   GET  /api/v1/videos/{id}           the job: { id, status, progress?, error?, ... }
+//   GET  /api/v1/videos/               { data: [job], has_more } (`limit`, `after`, `order`)
 //   GET  /api/v1/videos/{id}/content   the MP4 (Range passes through)
+//   POST /api/v1/videos/{id}/media-link  { url, expiresAt }: a 10-minute link to the MP4
+//                                      on the draft host, for a web <video>; 404
+//                                      `media_links_unavailable` where there are none
 //   POST /api/v1/videos/{id}/artifact  { projectId, title, prompt?, duration?, ratio? }
 //                                      → { artifactId, slug, path, sidecar, projectId }
 //   POST /api/v1/files/                multipart `file` + `purpose`: an upload, `{ id, filename }`
@@ -20,10 +24,15 @@
 // Frames and ranges are cut on the desktop only; a multi-tenant server answers
 // 501 and asks for the whole video instead. The prompt names references
 // `@Image1`, `@Video1`, `@Audio1` in the order they were added, per role.
+//
+// A create that fails at a gateway (502/503/504) or times out says
+// `mayHaveStarted`: the job may exist anyway, so the recent clips are read
+// before the person is offered to send it again.
 
 import { authFetch, BASE } from '../api';
 import { artifactIdentity } from './artifactIdentity';
 import { workspaceRequest, workspaceRequestError } from './artifactWorkspaceApi';
+import { draftLinkUrl } from './draftLinkRules';
 import { urlFileName } from './videoSidecar';
 
 export const CLIP_MODES = ['new', 'continue', 'edit'];
@@ -36,14 +45,20 @@ export const MAX_REFERENCES = { image: 20, video: 5, audio: 5 };
 // What an upload for a reference is filed under.
 const UPLOAD_PURPOSE = 'video_reference';
 
-/** The role a file or artifact plays as a reference, by its media type or extension. */
-export function referenceRole({ type = '', name = '' } = {}) {
-  const mime = String(type).toLowerCase();
+// What a reference may be, by extension: the server checks the bytes are that
+// container's (mp4/mov/m4a, webm, mp3, wav, aac, ogg; png, jpeg, webp).
+const REFERENCE_EXTS = {
+  image: ['.png', '.jpg', '.jpeg', '.webp'],
+  video: ['.mp4', '.m4v', '.mov', '.webm'],
+  audio: ['.mp3', '.wav', '.m4a', '.aac', '.ogg'],
+};
+/** The file picker's `accept`: only what the server takes as a reference. */
+export const REFERENCE_ACCEPT = Object.values(REFERENCE_EXTS).flat().join(',');
+
+/** The role a file or artifact plays as a reference, by its extension; null for any other file. */
+export function referenceRole({ name = '' } = {}) {
   const ext = String(name).toLowerCase().replace(/^.*(\.[^.]+)$/, '$1');
-  if (mime.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return 'image';
-  if (mime.startsWith('video/') || ['.mp4', '.webm', '.mov', '.m4v'].includes(ext)) return 'video';
-  if (mime.startsWith('audio/') || ['.mp3', '.wav', '.m4a', '.aac', '.ogg'].includes(ext)) return 'audio';
-  return null;
+  return Object.keys(REFERENCE_EXTS).find((role) => REFERENCE_EXTS[role].includes(ext)) || null;
 }
 
 /** The file of an artifact, as the routes name it: its entry file's name. */
@@ -112,6 +127,26 @@ export function createClip(body) {
 /** The clip's job: `{ id, status, progress?, error? }`. */
 export function readClip(id, { signal } = {}) {
   return workspaceRequest(`/videos/${encodeURIComponent(id)}`, { signal });
+}
+
+/** Whether a failed create may have started the job anyway (a gateway error or a timeout). */
+export function clipMayHaveStarted(error) {
+  if (error?.name === 'AbortError') return false;
+  if (error?.detail?.mayHaveStarted === true) return true;
+  return [502, 503, 504].includes(Number(error?.status)) || (error instanceof TypeError && !error.status);
+}
+
+/** The person's recent clips, newest first unless `order` says otherwise: `{ data, has_more }`. */
+export function listClips({ limit = 20, after = '', order = 'desc', signal } = {}) {
+  const query = new URLSearchParams({ limit: String(limit), order });
+  if (after) query.set('after', after);
+  return workspaceRequest(`/videos/?${query}`, { signal });
+}
+
+/** A 10-minute link to the finished clip on the draft host, for a web <video>: `{ url, expiresAt }`. */
+export async function clipMediaLink(id) {
+  const link = await workspaceRequest(`/videos/${encodeURIComponent(id)}/media-link`, { method: 'POST', body: '{}' });
+  return { url: draftLinkUrl(link, '/_v/'), expiresAt: Number(link?.expiresAt) || 0 };
 }
 
 /** Where the finished clip plays from (Range-capable). */

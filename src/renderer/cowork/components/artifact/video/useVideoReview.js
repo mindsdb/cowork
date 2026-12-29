@@ -6,8 +6,10 @@
 // The desktop's local server streams the file to the <video> element itself
 // (the main process adds the token to the renderer's loopback requests, and
 // the server answers range requests, so seeking needs no download). Anywhere
-// else nothing can put the credential on a media request, so the file is read
-// with the credential and played from a blob, as images are.
+// else nothing can put the credential on a media request: the web asks for a
+// signed link to each file on the draft host (the draft links' route, with
+// the file's path) where the deployment has them, and otherwise reads the
+// file with the credential and plays it from a blob, as images are.
 //
 // The time is kept in a ref at full precision and in state by the second, so
 // labels ("At 0:12") follow playback without the viewer rendering every frame.
@@ -25,6 +27,8 @@ import {
 } from '../../../lib/videoTime';
 import { loadVideoSidecar, siblingFileUrl, urlFileName, videoVersions } from '../../../lib/videoSidecar';
 import { artifactSource } from '../../../lib/videoGenerationApi';
+import { createDraftFileLink } from '../../../lib/artifactWorkspaceApi';
+import { usesDraftLink } from '../htmlPreviewSource';
 import { canFetchDraftWithCredentials, draftNavigationIsAuthorized, withArtifactVersion } from '../artifactPreviewUtils';
 import i18n from '../../../../lib/i18n';
 
@@ -46,16 +50,86 @@ export function videoFileUrl(artifact, { orgMode = false } = {}) {
   return artifactServeUrl(artifact) || draftHref;
 }
 
+// A link is asked for again this long before it expires.
+const LINK_EARLY_MS = 60 * 1000;
+const NO_LINK = { url: '', href: '', expiresAt: 0, state: '' };
+
 /**
- * What a <video> element plays for the file at `url`: the URL itself where the
- * desktop's local server takes the token from the network layer, else a blob
- * read with the credential. `failed` once that read fails.
+ * What a <video> (or its poster) plays for the file at `url`: the URL itself
+ * where the desktop's local server takes the token from the network layer;
+ * on the web a signed link from `mintLink(url)` (`{ url, expiresAt }`), asked
+ * for again before it expires; else, or where the server has no links (404),
+ * a blob read with the credential. `failed` once that fails. `refresh()` asks
+ * for a new link after a playback error, once until the next renewal, and
+ * says whether it did.
  */
-export function useVideoSrc(url) {
+export function useVideoSrc(url, mintLink = null) {
   // Asked only for a file: every artifact runs this hook, a video or not.
   const direct = !!url && draftNavigationIsAuthorized(host.isElectron, host.isLocalApiOrigin());
-  const blob = useBlobImage(!direct && url ? url : null, fetchAuthenticatedBlob);
-  return { src: direct ? url : blob.src, failed: !url || (!direct && blob.failed) };
+  const linked = !!url && !direct && typeof mintLink === 'function';
+  const [link, setLink] = useState(NO_LINK);
+  const [round, setRound] = useState(0);
+  const [retried, setRetried] = useState('');
+
+  useEffect(() => {
+    if (!linked) return undefined;
+    let live = true;
+    mintLink(url)
+      .then((answer) => { if (live) setLink({ url, href: answer.url, expiresAt: answer.expiresAt, state: 'ok' }); })
+      .catch((error) => { if (live) setLink({ ...NO_LINK, url, state: error?.status === 404 ? 'blob' : 'failed' }); });
+    return () => { live = false; };
+  }, [url, linked, mintLink, round]);
+
+  const current = linked && link.url === url ? link : NO_LINK;
+  useEffect(() => {
+    if (current.state !== 'ok' || !current.expiresAt) return undefined;
+    const wait = Math.max(0, current.expiresAt * 1000 - Date.now() - LINK_EARLY_MS);
+    const timer = setTimeout(() => {
+      setRetried('');
+      setRound((value) => value + 1);
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [current.state, current.expiresAt]);
+
+  const blobWanted = !!url && !direct && (!linked || current.state === 'blob');
+  const blob = useBlobImage(blobWanted ? url : null, fetchAuthenticatedBlob);
+  // Once per file until a renewal: a link that fails again isn't expired.
+  const refresh = useCallback(() => {
+    if (current.state !== 'ok' || retried === url) return false;
+    setRetried(url);
+    setRound((value) => value + 1);
+    return true;
+  }, [current.state, url, retried]);
+
+  const src = direct ? url : current.state === 'ok' ? current.href : blobWanted ? blob.src : '';
+  const failed = !url || current.state === 'failed' || (blobWanted && blob.failed);
+  return { src, failed, refresh };
+}
+
+/**
+ * Keeps the playhead when the same file comes back under a new link: the
+ * element reloads from 0, so the time and whether it played are noted as it
+ * plays and put back once the new source has loaded. `key` names the file.
+ */
+export function usePlayheadAcrossLinks(src, key) {
+  const last = useRef({ time: 0, playing: false });
+  const [seen, setSeen] = useState({ src, key });
+  const [resuming, setResuming] = useState(false);
+  if (seen.src !== src || seen.key !== key) {
+    setSeen({ src, key });
+    setResuming(!!seen.src && !!src && seen.key === key);
+  }
+  return {
+    note(video) {
+      if (!resuming && video) last.current = { time: video.currentTime || 0, playing: !video.paused };
+    },
+    restore(video) {
+      if (!resuming || !video) return;
+      setResuming(false);
+      video.currentTime = last.current.time;
+      if (last.current.playing) video.play?.()?.catch?.(() => {});
+    },
+  };
 }
 
 /** The time comments on the version on screen, as the timeline's markers. */
@@ -79,10 +153,12 @@ export function videoMarkers(threads, versionName = '') {
 
 /**
  * @param {object | null} artifact
- * @param {{ enabled: boolean, orgMode?: boolean, contentVersion?: string, threads?: object[] }} options
+ * @param {{ enabled: boolean, orgMode?: boolean, draftLinks?: boolean, contentVersion?: string, threads?: object[] }} options
  */
-export function useVideoReview(artifact, { enabled, orgMode = false, contentVersion = '', threads = [] }) {
+export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks = false, contentVersion = '', threads = [] }) {
   const baseUrl = enabled ? videoFileUrl(artifact, { orgMode }) : '';
+  // Signed links to the draft's files, on the web where the deployment has them.
+  const mintLink = enabled && orgMode && usesDraftLink(artifact, draftLinks) ? createDraftFileLink : null;
   const mainFile = urlFileName(baseUrl);
 
   // The sidecar, per file: `{ url, data }` once read (data null when there is none).
@@ -146,12 +222,13 @@ export function useVideoReview(artifact, { enabled, orgMode = false, contentVers
   }, [onMain, main, own, duration]);
 
   const mediaUrl = enabled && fileUrl ? withArtifactVersion(fileUrl, contentVersion) : '';
-  const media = useVideoSrc(mediaUrl);
+  const media = useVideoSrc(mediaUrl, mintLink);
   const src = media.src;
   const failed = enabled && media.failed;
   // The sidecar's poster, shown before the video plays: the version's own, else the main one's.
   const posterFile = (onMain ? main?.poster : own?.poster || main?.poster) || '';
   const posterUrl = enabled && posterFile ? withArtifactVersion(siblingFileUrl(baseUrl, posterFile), contentVersion) : '';
+  // A small image, read as a blob on the web: img-src names no draft host.
   const poster = useVideoSrc(posterUrl).src || '';
 
   const onTimeChange = useCallback((value) => {
@@ -260,6 +337,9 @@ export function useVideoReview(artifact, { enabled, orgMode = false, contentVers
     clipInsertRequest,
     controllerRef,
     src,
+    // The file on screen, the same across its links; a playback error asks for a new link.
+    sourceKey: mediaUrl,
+    retrySource: media.refresh,
     failed,
     poster,
     sidecar: main,

@@ -54,4 +54,18 @@ describe('useQuickEdit with a time scope', () => {
     const body = streamQuickEdit.mock.calls[0][1];
     expect(body).not.toHaveProperty('anchor');
   });
+  // A version other than the main file on screen: its name goes with the anchor.
+  it('sends the version with the anchor, and shows the server refusing an unknown one', async () => {
+    streamQuickEdit.mockRejectedValueOnce(Object.assign(
+      new Error("Time anchor 'variant' names no version of this video; it has: default, vertical"),
+      { status: 422, detail: "Time anchor 'variant' names no version of this video; it has: default, vertical" },
+    ));
+    const hook = renderHook(() => useQuickEdit(ARTIFACT, { enabled: true, continueInChat: vi.fn() }));
+    await act(async () => {
+      await hook.result.current.send('Slower', { anchor: { ...ANCHOR, variant: 'square' }, scopeLine: 'At 0:12–0:15' });
+    });
+    expect(streamQuickEdit.mock.calls[0][1].anchor).toEqual({ kind: 'time', start: 12, end: 15, variant: 'square' });
+    const reply = hook.result.current.messages.find((m) => m.role === 'assistant');
+    expect(reply).toMatchObject({ state: 'error', error: expect.stringContaining('it has: default, vertical') });
+  });
 });

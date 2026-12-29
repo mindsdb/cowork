@@ -155,3 +155,41 @@ describe('VideoPreview', () => {
     expect(screen.queryByRole('button', { name: /Insert clip/ })).toBeNull();
   });
 });
+
+describe('VideoPreview on a signed link', () => {
+  it('keeps the playhead and playing when the same file comes back under a new link', () => {
+    const { video, rerender, controllerRef } = setup({ src: 'https://draft.example/_t/a/promo.mp4', sourceKey: 'promo' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Play' })[1]);
+    video.currentTime = 12;
+    fireEvent.timeUpdate(video);
+    rerender(<VideoPreview src="https://draft.example/_t/b/promo.mp4" sourceKey="promo" title="Promo" controllerRef={controllerRef} />);
+    const reloaded = document.querySelector('video');
+    paused = true;
+    reloaded.currentTime = 0;
+    fireEvent.timeUpdate(reloaded);
+    act(() => { fireEvent.loadedMetadata(reloaded); });
+    expect(reloaded.currentTime).toBe(12);
+    expect(reloaded.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts another file over', () => {
+    const { video, rerender, controllerRef } = setup({ src: 'https://draft.example/_t/a/promo.mp4', sourceKey: 'promo' });
+    video.currentTime = 12;
+    fireEvent.timeUpdate(video);
+    rerender(<VideoPreview src="https://draft.example/_t/c/promo-9x16.mp4" sourceKey="promo-9x16" title="Promo" controllerRef={controllerRef} />);
+    const other = document.querySelector('video');
+    other.currentTime = 0;
+    act(() => { fireEvent.loadedMetadata(other); });
+    expect(other.currentTime).toBe(0);
+  });
+
+  it('asks for a new link on a playback error before saying it failed', () => {
+    const onSourceError = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    const { video } = setup({ onSourceError });
+    fireEvent.error(video);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.error(video);
+    expect(screen.getByRole('alert')).toHaveTextContent(/./);
+    expect(onSourceError).toHaveBeenCalledTimes(2);
+  });
+});

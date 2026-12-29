@@ -3,6 +3,7 @@ import { iterateSSE } from './responseStreamAdapter';
 import { host } from '../../platform/host';
 import { artifactIdentity } from './artifactIdentity';
 import { trackingSettingsBody } from './trackingSettings';
+import { draftLinkUrl } from './draftLinkRules';
 import i18n from '../../lib/i18n';
 
 const tr = (key, vars) => i18n.t(`messages.artifactWorkspaceApi.${key}`, { ns: 'projects', ...vars });
@@ -208,12 +209,29 @@ export async function requestArtifactExport(draftUrl, format) {
  * The link expires in 30 minutes, so the viewer asks for a new one on every
  * open, reload and "open in a browser tab" and never stores it.
  */
-export function createDraftLink(projectRef, artifactId, { revision } = {}) {
+export function createDraftLink(projectRef, artifactId, { revision, path } = {}) {
   if (!projectRef || !artifactId) return Promise.reject(new Error('Artifact has no full identity'));
+  const body = revision ? { revision } : path ? { path } : {};
   return request(
     `/artifacts/drafts/${encodeURIComponent(projectRef)}/${encodeURIComponent(artifactId)}/link`,
-    { method: 'POST', body: revision ? JSON.stringify({ revision }) : '{}' },
+    { method: 'POST', body: JSON.stringify(body) },
   );
+}
+
+const DRAFT_FILE_RE = /^\/api\/v1\/artifacts\/drafts\/[^/]+\/[^/]+\/(.+)$/;
+
+/*
+ * A signed link to one file of a draft, named by its draft URL: a video, one
+ * of its versions or its poster, for a <video> or <img> on the web, which
+ * can't send the bearer (ENG-6072). Same expiry and checks as the draft's own
+ * link. Resolves to `{ url, expiresAt }`, the url checked by draftLinkUrl.
+ */
+export async function createDraftFileLink(fileUrl) {
+  const { projectRef, artifactId } = draftArtifactRef(fileUrl);
+  const match = DRAFT_FILE_RE.exec(new URL(resolveSameOriginDraftUrl(fileUrl)).pathname);
+  const path = match[1].split('/').map(decodeURIComponent).join('/');
+  const link = await createDraftLink(projectRef, artifactId, { path });
+  return { url: draftLinkUrl(link), expiresAt: Number(link?.expiresAt) || 0 };
 }
 
 export function loadArtifactSource(artifact, path = null) {

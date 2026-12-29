@@ -1103,8 +1103,12 @@
         "notOnMindsHub": "视频生成需要将 MindsHub 设为模型提供商。",
         "cutOnDesktop": "视频的帧和片段需在桌面应用中截取。在这里，请将整个视频添加为参考。",
         "rateLimited": "同时生成的片段过多。请一分钟后重试。",
-        "failed": "无法生成片段。"
-      }
+        "failed": "无法生成片段。",
+        "projectRequired": "保存片段需要项目。请打开一个项目来保存片段。",
+        "notFoundAfterStart": "最近的片段中没有找到它。你可以重新发送。"
+      },
+      "mayHaveStarted": "请求未得到响应，但片段可能仍在生成。正在检查你最近的片段…",
+      "keepNeedsProject": "打开一个项目即可保存片段。你可以在这里观看这个片段。"
     }
   }
 }

@@ -2,9 +2,17 @@
 // until it is done, and count the seconds meanwhile. The provider gives no
 // finer progress than queued / in progress, so the dialog shows "Generating…"
 // with the time spent, never a made-up percentage.
+//
+// A create that fails at a gateway or times out may have started the job
+// anyway (`mayHaveStarted`). Then the dialog says it may still be generating
+// and reads the person's recent clips a few times: a job made since the
+// request is watched as if the create had answered; only when none shows up
+// is the person offered to send it again.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CLIP_DONE, CLIP_POLL_MS, createClip, readClip } from '../../../lib/videoGenerationApi';
+import {
+  CLIP_DONE, CLIP_POLL_MS, clipMayHaveStarted, createClip, listClips, readClip,
+} from '../../../lib/videoGenerationApi';
 import i18n from '../../../../lib/i18n';
 
 const tr = (key, vars) => i18n.t(`video.generate.errors.${key}`, { ns: 'artifacts', ...vars });
@@ -22,6 +30,7 @@ export function clipErrorMessage(error) {
     case 'video_disabled': return tr('disabled');
     case 'not_on_mindshub': return tr('notOnMindsHub');
     case 'rate_limited': return tr('rateLimited');
+    case 'project_required': return tr('projectRequired');
     default: break;
   }
   const status = Number(error?.status);
@@ -31,7 +40,28 @@ export function clipErrorMessage(error) {
   return detail?.message || error?.message || error?.error?.message || tr('failed');
 }
 
-const IDLE = { phase: 'idle', id: '', startedAt: 0, error: '' };
+const IDLE = { phase: 'idle', id: '', startedAt: 0, error: '', unsure: false };
+// How many times the recent clips are read after a create that may have started.
+const STARTED_CHECKS = 3;
+// Inference's clock and this one's may differ by this much.
+const CLOCK_SLACK_SECONDS = 120;
+
+/** A job the person started since `startedAt` (ms), from the recent clips, newest first. */
+async function findStartedClip(startedAt, { signal, live }) {
+  for (let check = 0; check < STARTED_CHECKS; check += 1) {
+    if (check) await new Promise((resolve) => { setTimeout(resolve, CLIP_POLL_MS); });
+    if (!live()) return null;
+    try {
+      const page = await listClips({ limit: 5, order: 'desc', signal });
+      const since = startedAt / 1000 - CLOCK_SLACK_SECONDS;
+      const found = (page?.data || []).find((job) => job?.id && Number(job.created_at) >= since);
+      if (found) return found;
+    } catch (error) {
+      if (error?.name === 'AbortError') return null;
+    }
+  }
+  return null;
+}
 
 export function useClipGeneration() {
   const [state, setState] = useState(IDLE);
@@ -61,9 +91,21 @@ export function useClipGeneration() {
     setState({ ...IDLE, phase: 'starting', startedAt });
     const live = () => runRef.current === controller && !controller.signal.aborted;
     try {
-      let job = await createClip(body);
+      let job;
+      try {
+        job = await createClip(body);
+      } catch (error) {
+        if (!live() || !clipMayHaveStarted(error)) throw error;
+        setState((prev) => ({ ...prev, phase: 'generating', unsure: true }));
+        job = await findStartedClip(startedAt, { signal: controller.signal, live });
+        if (!live()) return;
+        if (!job) {
+          setState((prev) => ({ ...prev, phase: 'failed', unsure: false, error: tr('notFoundAfterStart') }));
+          return;
+        }
+      }
       if (!live()) return;
-      setState((prev) => ({ ...prev, phase: 'generating', id: job.id }));
+      setState((prev) => ({ ...prev, phase: 'generating', unsure: false, id: job.id }));
       while (!CLIP_DONE.has(job.status)) {
         await new Promise((resolve) => { setTimeout(resolve, CLIP_POLL_MS); });
         if (!live()) return;

@@ -1103,8 +1103,12 @@
         "notOnMindsHub": "La génération vidéo nécessite MindsHub comme fournisseur de modèles.",
         "cutOnDesktop": "Les images et les extraits d’une vidéo sont découpés dans l’application de bureau. Ici, ajoutez la vidéo entière comme référence.",
         "rateLimited": "Trop de clips à la fois. Réessayez dans une minute.",
-        "failed": "Impossible de générer le clip."
-      }
+        "failed": "Impossible de générer le clip.",
+        "projectRequired": "Conserver un clip nécessite un projet. Ouvrez un projet pour conserver des clips.",
+        "notFoundAfterStart": "Le clip n’apparaît pas parmi vos clips récents. Vous pouvez le renvoyer."
+      },
+      "mayHaveStarted": "La demande est restée sans réponse, mais le clip est peut-être encore en cours de génération. Vérification de vos clips récents…",
+      "keepNeedsProject": "Ouvrez un projet pour conserver des clips. Vous pouvez regarder celui-ci ici."
     }
   }
 }

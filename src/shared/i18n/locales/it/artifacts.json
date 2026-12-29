@@ -1103,8 +1103,12 @@
         "notOnMindsHub": "La generazione di video richiede MindsHub come provider di modelli.",
         "cutOnDesktop": "Fotogrammi e intervalli di un video vengono ritagliati nell’app desktop. Qui, aggiungi l’intero video come riferimento.",
         "rateLimited": "Troppe clip contemporaneamente. Riprova tra un minuto.",
-        "failed": "Non è stato possibile generare la clip."
-      }
+        "failed": "Non è stato possibile generare la clip.",
+        "projectRequired": "Per conservare un clip serve un progetto. Apri un progetto per conservare i clip.",
+        "notFoundAfterStart": "Il clip non compare tra i tuoi clip recenti. Puoi inviarlo di nuovo."
+      },
+      "mayHaveStarted": "La richiesta non ha ricevuto risposta, ma il clip potrebbe essere ancora in generazione. Controllo dei tuoi clip recenti…",
+      "keepNeedsProject": "Apri un progetto per conservare i clip. Puoi guardare questo qui."
     }
   }
 }

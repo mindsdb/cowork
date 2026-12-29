@@ -11,6 +11,7 @@ vi.mock('../../../api', () => ({
 vi.mock('../../../lib/videoGenerationApi', async (importOriginal) => ({
   ...(await importOriginal()),
   createClip: vi.fn(),
+  listClips: vi.fn(),
   readClip: vi.fn(),
   saveClipArtifact: vi.fn(),
   uploadClipReference: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('../../ui/Modal', () => ({
 }));
 
 import { fetchArtifacts } from '../../../api';
-import { createClip, readClip, saveClipArtifact, uploadClipReference } from '../../../lib/videoGenerationApi';
+import { createClip, listClips, readClip, saveClipArtifact, uploadClipReference } from '../../../lib/videoGenerationApi';
 import { ClipDialog } from './ClipDialog';
 import { clipErrorMessage } from './useClipGeneration';
 
@@ -132,6 +133,40 @@ describe('ClipDialog', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('content policy'));
   });
 
+  it('after a gateway error, says it may still be generating and watches the clip it finds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    createClip.mockRejectedValue(Object.assign(new Error('x'), { status: 504, detail: { code: 'inference_unavailable', mayHaveStarted: true } }));
+    listClips.mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [{ id: 'vid_9', status: 'in_progress', created_at: Math.floor(Date.now() / 1000) }] });
+    readClip.mockResolvedValue({ id: 'vid_9', status: 'completed' });
+    render(<ClipDialog open />);
+    fireEvent.change(promptBox(), { target: { value: 'A wave' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
+    expect(screen.getByRole('status')).toHaveTextContent('may still be generating');
+    expect(listClips).toHaveBeenCalledWith(expect.objectContaining({ limit: 5, order: 'desc' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(screen.getByRole('status')).toHaveTextContent('The clip is ready.');
+    expect(createClip).toHaveBeenCalledTimes(1);
+    // Without a project the clip is watched, not kept.
+    expect(screen.getByText('Open a project to keep clips. You can watch this one here.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Keep in project' })).toBeNull();
+  });
+
+  it('offers to send again only once no clip shows up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    createClip.mockRejectedValue(Object.assign(new TypeError('Failed to fetch')));
+    listClips.mockResolvedValue({ data: [{ id: 'vid_old', status: 'completed', created_at: 1 }] });
+    render(<ClipDialog open />);
+    fireEvent.change(promptBox(), { target: { value: 'A wave' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
+    expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(listClips).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('alert')).toHaveTextContent("didn't show up in your recent clips");
+    expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled();
+    expect(readClip).not.toHaveBeenCalled();
+  });
+
   it('inserts a generated clip: kept first, then handed over as its artifact', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
     createClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
@@ -169,6 +204,8 @@ describe('clipErrorMessage', () => {
     expect(clipErrorMessage({ status: 403, detail: { code: 'zdr_restricted', message: 'x' } })).toMatch(/zero data retention/);
     expect(clipErrorMessage({ status: 403, detail: { code: 'video_disabled' } })).toMatch(/turned off/);
     expect(clipErrorMessage({ status: 501, message: 'cut on desktop' })).toMatch(/desktop app/);
+    expect(clipErrorMessage({ status: 422, detail: { code: 'project_required', message: 'Keeping a clip needs projectId' } }))
+      .toMatch(/Open a project to keep clips/);
     expect(clipErrorMessage({ status: 'failed', error: { message: 'Bad prompt' } })).toBe('Bad prompt');
     expect(clipErrorMessage({})).toBe('The clip could not be generated.');
   });

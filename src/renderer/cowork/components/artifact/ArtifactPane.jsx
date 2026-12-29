@@ -623,6 +623,7 @@ export function ArtifactPane({
   const video = useVideoReview(artifact, {
     enabled: isVideo && hasPreviewSource,
     orgMode,
+    draftLinks,
     contentVersion,
     threads: comments.threads,
   });
@@ -2240,6 +2241,8 @@ export function ArtifactPane({
     // A video's player (ENG-6072): VideoPreview's props.
     video: isVideo && hasPreviewSource ? {
       src: video.src,
+      sourceKey: video.sourceKey,
+      onSourceError: video.retrySource,
       poster: video.poster,
       failed: video.failed,
       title,

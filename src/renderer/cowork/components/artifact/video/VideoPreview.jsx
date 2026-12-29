@@ -18,6 +18,7 @@ import { Spinner, Tooltip } from '../../ui';
 import { currentLocale, useTranslation } from '../../../../lib/i18n';
 import { formatTimeRange, formatVideoTime } from '../../../lib/videoTime';
 import { VideoTimeline } from './VideoTimeline';
+import { usePlayheadAcrossLinks } from './useVideoReview';
 import './videoPreview.css';
 
 const STEP_SECONDS = 5;
@@ -43,6 +44,11 @@ function versionLabel(version) {
 
 export function VideoPreview({
   src,
+  // The file `src` plays, the same across its signed links (useVideoSrc):
+  // a new link keeps the playhead, a new file starts over.
+  sourceKey = '',
+  // A playback error: true when a new link is on its way (an expired one).
+  onSourceError = null,
   failed = false,
   // The sidecar's poster, shown before the video plays.
   poster = '',
@@ -84,11 +90,17 @@ export function VideoPreview({
   // A new file (another version, a reload) starts over: the element loads it
   // and reports its own time and duration.
   const [srcSeen, setSrcSeen] = useState(src);
+  const fileKey = sourceKey || src;
+  const playhead = usePlayheadAcrossLinks(src, fileKey);
+  const [keySeen, setKeySeen] = useState(fileKey);
   if (srcSeen !== src) {
     setSrcSeen(src);
     setMediaError(false);
     setPlaying(false);
-    setMarkIn(null);
+    if (keySeen !== fileKey) {
+      setKeySeen(fileKey);
+      setMarkIn(null);
+    }
   }
 
   // The viewer hears every time the player shows, from the loop below too.
@@ -270,21 +282,31 @@ export function VideoPreview({
                 onDurationChange?.(value);
                 setVolume(event.currentTarget.volume);
                 setMuted(event.currentTarget.muted);
+                playhead.restore(event.currentTarget);
               }}
               onDurationChange={(event) => {
                 const value = Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0;
                 setDuration(value);
                 onDurationChange?.(value);
               }}
-              onTimeUpdate={(event) => report(event.currentTarget.currentTime)}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
+              onTimeUpdate={(event) => {
+                playhead.note(event.currentTarget);
+                report(event.currentTarget.currentTime);
+              }}
+              onPlay={(event) => {
+                playhead.note(event.currentTarget);
+                setPlaying(true);
+              }}
+              onPause={(event) => {
+                playhead.note(event.currentTarget);
+                setPlaying(false);
+              }}
               onEnded={() => setPlaying(false)}
               onVolumeChange={(event) => {
                 setVolume(event.currentTarget.volume);
                 setMuted(event.currentTarget.muted);
               }}
-              onError={() => setMediaError(true)}
+              onError={() => { if (!onSourceError?.()) setMediaError(true); }}
             >
               <track
                 kind="captions"
