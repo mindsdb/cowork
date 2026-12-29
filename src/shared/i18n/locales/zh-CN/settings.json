@@ -325,7 +325,9 @@
       "planningSubtitle": "用于推理、编排和回复。",
       "codingSubtitle": "用于在草稿区生成代码。",
       "image": "图像模型",
-      "imageSubtitle": "用于生成和编辑图像。"
+      "imageSubtitle": "用于生成和编辑图像。",
+      "video": "视频模型",
+      "videoSubtitle": "用于生成视频片段。"
     },
     "providerLabel": "服务商：",
     "modelLabel": "模型：",
@@ -363,7 +365,23 @@
     "modelBudgetReached": "适用的预算已用完，无法运行 {model}。",
     "viewBudgets": "查看预算",
     "imageModelNeedsMindsHub": "图像生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择图像模型。",
-    "imageModelHint": "选择用于生成图像的模型。"
+    "imageModelHint": "选择用于生成图像的模型。",
+    "video": {
+      "modelHint": "选择用于生成视频片段的模型。",
+      "needsProvider": "视频生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择视频模型。",
+      "zdrOff": "视频生成已关闭：你所在组织要求零数据保留，而视频模型无法满足此要求。",
+      "duration": "默认时长（秒）",
+      "ratio": "默认宽高比",
+      "resolution": "分辨率",
+      "moderation": "内容审核",
+      "moderationLevels": {
+        "auto": "自动",
+        "low": "低"
+      },
+      "durationHint": "片段时长为 {min} 到 {max} 秒。",
+      "costNote": "生成按视频秒数计费，且不受零数据保留保护。",
+      "tryIt": "生成片段"
+    }
   },
   "memory": {
     "title": "记忆",

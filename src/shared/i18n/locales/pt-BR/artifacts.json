@@ -160,7 +160,8 @@
       "edit": "Editar",
       "editAriaLabel": "Editar comentário",
       "pinned": "fixado",
-      "pinnedTip": "Fixado em uma parte específica do artefato. Clique no comentário para ir até lá."
+      "pinnedTip": "Fixado em uma parte específica do artefato. Clique no comentário para ir até lá.",
+      "timeTip": "Um momento ou um trecho do vídeo. Clique no comentário para ir até lá."
     },
     "errors": {
       "load": "Falha ao carregar comentários",
@@ -747,7 +748,12 @@
     "comment": {
       "onArtifact": "Resolva este comentário sobre o artefato:",
       "onText": "Resolva este comentário sobre o texto “{quote}”:",
-      "onElement": "Resolva este comentário sobre o elemento `{selector}`:"
+      "onElement": "Resolva este comentário sobre o elemento `{selector}`:",
+      "onTime": "{scope}, resolva este comentário:"
+    },
+    "scope": {
+      "label": "O que alterar",
+      "sentAt": "Sobre {range}:"
     }
   },
   "stats": {
@@ -989,5 +995,108 @@
   },
   "column": {
     "resize": "Redimensionar o artefato"
+  },
+  "video": {
+    "player": "Vídeo",
+    "controls": "Controles do vídeo",
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "mute": "Silenciar",
+    "unmute": "Ativar som",
+    "volume": "Volume",
+    "fullscreen": "Tela cheia",
+    "exitFullscreen": "Sair da tela cheia",
+    "loading": "Carregando o vídeo…",
+    "failed": "Não foi possível carregar o vídeo.",
+    "timeline": "Linha do tempo",
+    "timelineValue": "{time} de {duration}",
+    "timelineValueScene": "{time} de {duration}, cena {scene}",
+    "markers": "Comentários na linha do tempo",
+    "markerLabel": "Comentário {when}: {text}",
+    "sceneLabel": "Cena {label}, {range}",
+    "selection": "Selecionado: {range}",
+    "clearSelection": "Limpar a seleção",
+    "commentAt": "Comentar em {time}",
+    "commentRange": "Comentar sobre {range}",
+    "version": "Versão",
+    "shortcutsHelp": "Espaço ou K reproduz e pausa. As setas para a esquerda e para a direita avançam ou voltam 5 segundos, J e L 10 segundos, vírgula e ponto um quadro. PageUp e PageDown vão para a cena anterior e a próxima. I e O marcam o início e o fim de um trecho, e Esc o limpa. M silencia, F ativa a tela cheia.",
+    "spokenMoment": "em {time}",
+    "spokenRange": "de {start} a {end}",
+    "scopeLine": "Em {range}",
+    "scopeLineScenes": "Em {range} ({count, plural, one {cena} other {cenas}}: {scenes})",
+    "scope": {
+      "whole": "Vídeo inteiro",
+      "at": "Em {time}",
+      "range": "Só {range}"
+    },
+    "insert": {
+      "at": "Inserir clipe em {time}",
+      "over": "Inserir clipe sobre {range}",
+      "title": "Inserir um clipe",
+      "atLabel": "Em {time}",
+      "overLabel": "Sobre {range}",
+      "source": "De onde vem o clipe",
+      "generate": "Gerar um clipe",
+      "existing": "Clipes deste projeto",
+      "loadingClips": "Carregando os clipes do projeto…",
+      "noClips": "Ainda não há clipes de vídeo neste projeto.",
+      "insert": "Inserir",
+      "request": "Insira o clipe “{name}” (artefato {id}) neste ponto e remonte o vídeo em torno dele.",
+      "requestRange": "Substitua esta parte pelo clipe “{name}” (artefato {id}) e remonte o vídeo em torno dele."
+    },
+    "generate": {
+      "title": "Gerar um clipe de vídeo",
+      "mode": "Modo",
+      "modes": {
+        "new": "Novo clipe",
+        "continue": "Continuar",
+        "edit": "Editar"
+      },
+      "modeHints": {
+        "new": "Um clipe a partir da instrução e das referências.",
+        "continue": "Um clipe que continua a partir do fim do vídeo.",
+        "edit": "O vídeo, alterado conforme a instrução."
+      },
+      "prompt": "Instrução",
+      "promptPlaceholder": "Uma panorâmica lenta sobre uma cidade ao anoitecer…",
+      "promptHint": "Cite as referências na instrução pelas tags, como @Image1 ou @Video1.",
+      "references": "Referências",
+      "removeReference": "Remover {tag}, {name}",
+      "upload": "Enviar",
+      "currentFrame": "Quadro em {time}",
+      "frameName": "Quadro em {time}",
+      "selectedRange": "Trecho {range}",
+      "rangeName": "Trecho {range}",
+      "fromArtifacts": "Dos artefatos",
+      "duration": "Duração (segundos)",
+      "ratio": "Proporção",
+      "moderation": "Moderação",
+      "moderationLevels": {
+        "auto": "Automática",
+        "low": "Baixa"
+      },
+      "costNote": "A geração é cobrada por segundo de vídeo e não é coberta pela retenção zero de dados.",
+      "generating": "Gerando… {elapsed} (normalmente de 1 a 4 minutos)",
+      "done": "O clipe está pronto.",
+      "result": "Clipe gerado",
+      "stopWatching": "Parar de esperar",
+      "close": "Fechar",
+      "generate": "Gerar",
+      "again": "Gerar outro",
+      "needsPrompt": "Descreva o clipe primeiro.",
+      "needsVideo": "Continuar e Editar precisam de um vídeo: abra um na prévia ou adicione uma referência de vídeo.",
+      "tooMany": "{kind, select, image {Imagens demais: no máximo {max}.} video {Vídeos demais: no máximo {max}.} other {Arquivos de áudio demais: no máximo {max}.}}",
+      "unsupportedFile": "“{name}” não é uma imagem, um vídeo nem um áudio.",
+      "uploadFailed": "Não foi possível enviar o arquivo.",
+      "unavailable": "A geração de vídeo precisa de um modelo de vídeo. Escolha um em Configurações, em Agente.",
+      "errors": {
+        "policy": "A política de conteúdo do provedor recusou este clipe. Tente outra instrução.",
+        "overloaded": "O serviço de vídeo está ocupado. Tente novamente em um minuto.",
+        "zdr": "Sua organização exige retenção zero de dados, que a geração de vídeo não pode oferecer.",
+        "noModel": "Nenhum modelo de vídeo definido. Escolha um em Configurações.",
+        "rateLimited": "Clipes demais ao mesmo tempo. Tente novamente em um minuto.",
+        "failed": "Não foi possível gerar o clipe."
+      }
+    }
   }
 }

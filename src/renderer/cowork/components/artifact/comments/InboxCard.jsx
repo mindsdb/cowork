@@ -20,6 +20,7 @@ import OverflowMenu from '../../OverflowMenu';
 import { CheckCircleIcon, DotsIcon, InfoIcon } from './icons';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 import { localDate } from '../../../lib/formatTime';
+import { formatTimeRange, parseTimeAnchor, spokenTimeRange } from '../../../lib/videoTime';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'artifacts', ...vars });
 
@@ -314,6 +315,9 @@ export function InboxCard({
   // Pinned to a part of the artifact that is on the page: clicking the card
   // goes there (the layer's focus reveals it first).
   const pinned = !!thread.selector && !unanchored && !hidden;
+  // A time comment on a video (ENG-6072) says when it is: "0:12", "0:12–0:15".
+  // Clicking the card goes to that time.
+  const time = parseTimeAnchor(thread.selector);
   const [editing, setEditing] = useState(false);
   const nReplies = threadReplies(thread).length;
   const repliesTxt = nReplies ? t('comments.card.replies', { count: nReplies }) : '';
@@ -387,10 +391,22 @@ export function InboxCard({
       )}
 
       {/* Foot: reply count and plain-language location context. */}
-      {(repliesTxt || unanchored || hidden || pinned) && (
+      {(repliesTxt || unanchored || hidden || pinned || time) && (
         <div className="flex items-center justify-between min-h-[16px]">
           <span className="text-sm leading-[16px] text-ink-4">{repliesTxt}</span>
-          {hidden ? (
+          {time ? (
+            <Tooltip content={t('comments.card.timeTip')}>
+              <span
+                className="inline-flex items-center gap-1 px-0.5 rounded
+                  bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default tabular-nums"
+                data-testid="comment-time"
+              >
+                {Ico.clock(12)}
+                <span aria-hidden="true">{formatTimeRange(time)}</span>
+                <span className="sr-only">{spokenTimeRange(time)}</span>
+              </span>
+            </Tooltip>
+          ) : hidden ? (
             <Tooltip content={t('comments.card.hiddenTip')}>
               <span className="inline-flex items-center gap-1 px-0.5 rounded
                 bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">

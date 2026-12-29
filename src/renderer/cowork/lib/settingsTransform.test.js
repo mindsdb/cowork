@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  resolveVideoModel, normalizeVideoProfile, VIDEO_PROFILE_DEFAULTS, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_RATIOS,
   decisionModelsOf,
   resolveRoleModel,
   resolveModelPickerValue,
@@ -1640,5 +1641,59 @@ describe('decision models (ENG-5770)', () => {
     // No MindsHub key: an empty list, and no default.
     expect(mergeRecommendedModels(held, { decisionModels: [] })).toMatchObject({ decisionModels: [], decisionModelDefault: '' });
     expect(mergeRecommendedModels(held, { recommendedModels: {} })).toMatchObject(held);
+  });
+});
+
+describe('video model and profile (ENG-6075)', () => {
+  const MUSE = 'aurora-video-1';
+  const REEL = 'reel-video-1';
+
+  it('maps the video settings keys, profile as JSON', () => {
+    expect(diffSettingsForWrite({ videoModel: MUSE }, { videoModel: REEL })).toEqual({ video_model: MUSE });
+    const profile = { duration: 12, ratio: '9:16', resolution: '720p', moderation: 'low' };
+    const written = diffSettingsForWrite({ videoProfile: profile }, { videoProfile: VIDEO_PROFILE_DEFAULTS });
+    expect(Object.keys(written)).toEqual(['video_profile']);
+    expect(transformSettingsRows([{ key: 'video_profile', value: JSON.stringify(profile), is_set: true }]).videoProfile)
+      .toEqual(profile);
+  });
+
+  it('reads an unset video_model as no pick', () => {
+    expect(transformSettingsRows([{ key: 'video_model', value: MUSE, is_set: false }]).videoModel).toBeUndefined();
+    expect(transformSettingsRows([]).videoModels).toEqual([]);
+  });
+
+  it('takes the video list from the server and keeps it out of chat lists', () => {
+    const merged = mergeRecommendedModels({}, {
+      recommendedModels: { 'minds-cloud': ['mindshub_air', MUSE] },
+      videoModels: [MUSE, REEL],
+      videoModelDefault: MUSE,
+    });
+    expect(merged.videoModels).toEqual([MUSE, REEL]);
+    expect(merged.videoModelDefault).toBe(MUSE);
+    expect(merged.recommendedModels['minds-cloud']).toEqual(['mindshub_air']);
+  });
+
+  it('keeps the held video list when MindsHub could not be read, drops it when read empty', () => {
+    const held = { videoModels: [MUSE], videoModelDefault: MUSE };
+    expect(mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': [] }, videoModels: [] }).videoModels).toEqual([MUSE]);
+    const read = mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': ['mindshub_air'] }, videoModels: [] });
+    expect(read.videoModels).toEqual([]);
+    expect(read.videoModelDefault).toBe('');
+  });
+
+  it('resolves the pick: stored, then catalog default, then the first listed, never a compiled one', () => {
+    expect(resolveVideoModel(REEL, { catalogDefault: MUSE, models: [MUSE] })).toBe(REEL);
+    expect(resolveVideoModel('', { catalogDefault: MUSE, models: [REEL] })).toBe(MUSE);
+    expect(resolveVideoModel(undefined, { models: [REEL] })).toBe(REEL);
+    expect(resolveVideoModel(undefined, {})).toBe('');
+  });
+
+  it('normalizes the profile into the limits', () => {
+    expect(normalizeVideoProfile(null)).toEqual(VIDEO_PROFILE_DEFAULTS);
+    expect(normalizeVideoProfile({ duration: 99, ratio: '2:1', resolution: '4k', moderation: 'off' }))
+      .toEqual({ ...VIDEO_PROFILE_DEFAULTS, duration: VIDEO_DURATION_MAX });
+    expect(normalizeVideoProfile({ duration: 1.4, ratio: '21:9', moderation: 'low' }))
+      .toEqual({ duration: VIDEO_DURATION_MIN, ratio: '21:9', resolution: '720p', moderation: 'low' });
+    expect(VIDEO_RATIOS).toEqual(['16:9', '9:16', '4:3', '3:4', '1:1', '21:9']);
   });
 });

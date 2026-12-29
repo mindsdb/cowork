@@ -39,6 +39,7 @@ import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
+import VideoProfileSettings from './VideoProfileSettings';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
@@ -1001,7 +1002,7 @@ export default function SettingsView({
   // Per-role "refetching model list on dropdown open" flag — drives the
   // trigger's spinner so a still-open dropdown showing possibly-stale
   // locked/unlocked state doesn't read as done loading.
-  const [modelRefreshing, setModelRefreshing] = useState({ planning: false, coding: false, router: false, codingAgent: false, image: false });
+  const [modelRefreshing, setModelRefreshing] = useState({ planning: false, coding: false, router: false, codingAgent: false, image: false, video: false });
   // Start by distrusting a persisted provider failure. The mount-time check
   // below decides whether it is still real before failure UI is shown. A deployment
   // with testing disabled keeps the stored result without running connectivity tests.
@@ -2169,6 +2170,34 @@ export default function SettingsView({
                       && RoleRow({ role: 'router', label: t('agent.roles.router') })}
                     {RoleRow({ role: 'coding', label: t('agent.roles.coding') })}
                     {ImageModelRow()}
+                    {/* The model video generation runs on, and a new clip's
+                        defaults (ENG-6075). Personal, as the image model is:
+                        an org member sets their own. */}
+                    <VideoProfileSettings
+                      settings={settings}
+                      setSetting={setSetting}
+                      orgMode={orgMode}
+                      mindsConnected={mindsConnected}
+                      zdr={jevZdrOff && !zdrStateUnknown}
+                      onOpenChange={(isOpen) => refreshModelsOnOpen('video', isOpen)}
+                      loading={modelRefreshing.video}
+                      lockedHint={(model) => {
+                        const modelEnabled = settings.modelEnabled || {};
+                        if (!model || !isModelLocked(modelEnabled, model)) return null;
+                        return (
+                          <UnavailableModelHint
+                            label={displayModelLabel(model, settings.modelLabels || {})}
+                            restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            zdr={isModelZdrRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, model)}
+                            windowLocked={(settings.modelDisabledReasons || {})[model] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
+                            tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, model)}
+                            isBillingOwner={isBillingOwner}
+                            asksAdmin={asksAdmin}
+                          />
+                        );
+                      }}
+                    />
                     {/* The decision model: Jev when signed in to MindsHub for
                         inference, else the organization's own endpoint, for
                         whoever may set it (routing.canSetDecisionModel). */}

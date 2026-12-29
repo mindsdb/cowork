@@ -325,7 +325,9 @@
       "planningSubtitle": "Für Schlussfolgern, Orchestrierung und Antworten.",
       "codingSubtitle": "Für die Codegenerierung im Scratchpad.",
       "image": "Bildmodell",
-      "imageSubtitle": "Zum Erzeugen und Bearbeiten von Bildern."
+      "imageSubtitle": "Zum Erzeugen und Bearbeiten von Bildern.",
+      "video": "Videomodell",
+      "videoSubtitle": "Zum Generieren von Videoclips."
     },
     "providerLabel": "Anbieter:",
     "modelLabel": "Modell:",
@@ -363,7 +365,23 @@
     "modelBudgetReached": "{model} kann nicht ausgeführt werden, weil ein Budget dafür aufgebraucht ist.",
     "viewBudgets": "Budgets anzeigen",
     "imageModelNeedsMindsHub": "Die Bildgenerierung läuft über MindsHub. Füge MindsHub unter LLM-Anbieter hinzu, um ein Bildmodell auszuwählen.",
-    "imageModelHint": "Wähle das Modell, mit dem Bilder erzeugt werden."
+    "imageModelHint": "Wähle das Modell, mit dem Bilder erzeugt werden.",
+    "video": {
+      "modelHint": "Wählen Sie das Modell, mit dem Videoclips generiert werden.",
+      "needsProvider": "Die Videogenerierung läuft über MindsHub. Fügen Sie MindsHub unter „LLM-Anbieter“ hinzu, um ein Videomodell auszuwählen.",
+      "zdrOff": "Die Videogenerierung ist deaktiviert: Ihre Organisation verlangt Zero Data Retention, was Videomodelle nicht bieten.",
+      "duration": "Standarddauer (Sekunden)",
+      "ratio": "Standard-Seitenverhältnis",
+      "resolution": "Auflösung",
+      "moderation": "Moderation",
+      "moderationLevels": {
+        "auto": "Automatisch",
+        "low": "Niedrig"
+      },
+      "durationHint": "Ein Clip dauert {min} bis {max} Sekunden.",
+      "costNote": "Die Generierung wird pro Sekunde Video abgerechnet und ist nicht durch Zero Data Retention abgedeckt.",
+      "tryIt": "Clip generieren"
+    }
   },
   "memory": {
     "title": "Gedächtnis",

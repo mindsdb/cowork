@@ -325,7 +325,9 @@
       "planningSubtitle": "Used for reasoning, orchestration, and responses.",
       "codingSubtitle": "Used for scratchpad code generation.",
       "image": "Image model",
-      "imageSubtitle": "Used to generate and edit images."
+      "imageSubtitle": "Used to generate and edit images.",
+      "video": "Video model",
+      "videoSubtitle": "Used to generate video clips."
     },
     "providerLabel": "Provider:",
     "modelLabel": "Model:",
@@ -363,7 +365,23 @@
     "modelBudgetReached": "{model} can't run because a budget covering it is used up.",
     "viewBudgets": "View budgets",
     "imageModelNeedsMindsHub": "Image generation runs on MindsHub. Add it under LLM Providers to choose an image model.",
-    "imageModelHint": "Pick the model used to generate images."
+    "imageModelHint": "Pick the model used to generate images.",
+    "video": {
+      "modelHint": "Pick the model used to generate video clips.",
+      "needsProvider": "Video generation runs on MindsHub. Add it under LLM Providers to choose a video model.",
+      "zdrOff": "Video generation is off: your organization requires zero data retention, which video models don't offer.",
+      "duration": "Default duration (seconds)",
+      "ratio": "Default ratio",
+      "resolution": "Resolution",
+      "moderation": "Moderation",
+      "moderationLevels": {
+        "auto": "Auto",
+        "low": "Low"
+      },
+      "durationHint": "A clip runs {min} to {max} seconds.",
+      "costNote": "Generation is billed per second of video and isn't covered by zero data retention.",
+      "tryIt": "Generate a clip"
+    }
   },
   "memory": {
     "title": "Memory",

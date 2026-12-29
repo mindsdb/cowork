@@ -160,7 +160,8 @@
       "edit": "편집",
       "editAriaLabel": "댓글 편집",
       "pinned": "고정됨",
-      "pinnedTip": "아티팩트의 특정 부분에 고정된 댓글입니다. 댓글을 클릭하면 해당 위치로 이동합니다."
+      "pinnedTip": "아티팩트의 특정 부분에 고정된 댓글입니다. 댓글을 클릭하면 해당 위치로 이동합니다.",
+      "timeTip": "동영상의 특정 시점 또는 구간입니다. 댓글을 클릭하면 해당 위치로 이동합니다."
     },
     "errors": {
       "load": "댓글을 불러오지 못했습니다",
@@ -747,7 +748,12 @@
     "comment": {
       "onArtifact": "아티팩트에 대한 이 댓글을 처리하세요:",
       "onText": "텍스트 “{quote}”에 대한 이 댓글을 처리하세요:",
-      "onElement": "요소 `{selector}`에 대한 이 댓글을 처리하세요:"
+      "onElement": "요소 `{selector}`에 대한 이 댓글을 처리하세요:",
+      "onTime": "{scope}에 대한 이 댓글을 처리하세요:"
+    },
+    "scope": {
+      "label": "변경할 범위",
+      "sentAt": "{range} 관련:"
     }
   },
   "stats": {
@@ -989,5 +995,108 @@
   },
   "column": {
     "resize": "아티팩트 크기 조정"
+  },
+  "video": {
+    "player": "동영상",
+    "controls": "동영상 컨트롤",
+    "play": "재생",
+    "pause": "일시정지",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "volume": "볼륨",
+    "fullscreen": "전체 화면",
+    "exitFullscreen": "전체 화면 종료",
+    "loading": "동영상을 불러오는 중…",
+    "failed": "동영상을 불러올 수 없습니다.",
+    "timeline": "타임라인",
+    "timelineValue": "{time} / {duration}",
+    "timelineValueScene": "{time} / {duration}, 장면 {scene}",
+    "markers": "타임라인의 댓글",
+    "markerLabel": "{when} 댓글: {text}",
+    "sceneLabel": "장면 {label}, {range}",
+    "selection": "선택됨: {range}",
+    "clearSelection": "선택 해제",
+    "commentAt": "{time}에 댓글 달기",
+    "commentRange": "{range}에 댓글 달기",
+    "version": "버전",
+    "shortcutsHelp": "스페이스 또는 K로 재생하고 일시정지합니다. 왼쪽과 오른쪽 화살표는 5초, J와 L은 10초, 쉼표와 마침표는 한 프레임씩 이동합니다. PageUp과 PageDown은 이전 장면과 다음 장면으로 이동합니다. I와 O로 구간의 시작과 끝을 표시하고 Escape로 해제합니다. M은 음소거, F는 전체 화면입니다.",
+    "spokenMoment": "{time} 시점",
+    "spokenRange": "{start}부터 {end}까지",
+    "scopeLine": "{range} 구간",
+    "scopeLineScenes": "{range} 구간({count, plural, other {장면}}: {scenes})",
+    "scope": {
+      "whole": "전체 동영상",
+      "at": "{time} 시점",
+      "range": "{range}만"
+    },
+    "insert": {
+      "at": "{time}에 클립 삽입",
+      "over": "{range}에 클립 삽입",
+      "title": "클립 삽입",
+      "atLabel": "{time} 시점",
+      "overLabel": "{range} 구간",
+      "source": "클립 가져올 곳",
+      "generate": "클립 생성",
+      "existing": "이 프로젝트의 클립",
+      "loadingClips": "프로젝트의 클립을 불러오는 중…",
+      "noClips": "이 프로젝트에는 아직 동영상 클립이 없습니다.",
+      "insert": "삽입",
+      "request": "이 위치에 클립 “{name}”(아티팩트 {id})을(를) 삽입하고, 그에 맞게 동영상을 다시 편집하세요.",
+      "requestRange": "이 부분을 클립 “{name}”(아티팩트 {id})(으)로 바꾸고, 그에 맞게 동영상을 다시 편집하세요."
+    },
+    "generate": {
+      "title": "동영상 클립 생성",
+      "mode": "모드",
+      "modes": {
+        "new": "새 클립",
+        "continue": "이어서",
+        "edit": "편집"
+      },
+      "modeHints": {
+        "new": "프롬프트와 참조 자료로 클립을 만듭니다.",
+        "continue": "동영상의 끝에서 이어지는 클립을 만듭니다.",
+        "edit": "프롬프트대로 동영상을 변경합니다."
+      },
+      "prompt": "프롬프트",
+      "promptPlaceholder": "해 질 녘 도시를 천천히 가로지르는 패닝 샷…",
+      "promptHint": "프롬프트에서 @Image1이나 @Video1처럼 태그로 참조 자료를 지정하세요.",
+      "references": "참조 자료",
+      "removeReference": "{tag}({name}) 제거",
+      "upload": "업로드",
+      "currentFrame": "{time} 프레임",
+      "frameName": "{time} 프레임",
+      "selectedRange": "구간 {range}",
+      "rangeName": "구간 {range}",
+      "fromArtifacts": "아티팩트에서",
+      "duration": "길이(초)",
+      "ratio": "화면 비율",
+      "moderation": "검토 수준",
+      "moderationLevels": {
+        "auto": "자동",
+        "low": "낮음"
+      },
+      "costNote": "생성 비용은 동영상 초 단위로 청구되며 데이터 무보존이 적용되지 않습니다.",
+      "generating": "생성하는 중… {elapsed}(보통 1~4분 소요)",
+      "done": "클립이 준비되었습니다.",
+      "result": "생성된 클립",
+      "stopWatching": "기다리지 않기",
+      "close": "닫기",
+      "generate": "생성",
+      "again": "하나 더 생성",
+      "needsPrompt": "먼저 클립을 설명하세요.",
+      "needsVideo": "‘이어서’와 ‘편집’에는 동영상이 필요합니다. 동영상을 미리 보거나 동영상 참조 자료를 추가하세요.",
+      "tooMany": "{kind, select, image {이미지가 너무 많습니다. 최대 {max}개까지 가능합니다.} video {동영상이 너무 많습니다. 최대 {max}개까지 가능합니다.} other {오디오 파일이 너무 많습니다. 최대 {max}개까지 가능합니다.}}",
+      "unsupportedFile": "“{name}”은(는) 이미지, 동영상, 오디오가 아닙니다.",
+      "uploadFailed": "파일을 업로드할 수 없습니다.",
+      "unavailable": "동영상을 생성하려면 동영상 모델이 필요합니다. 설정의 에이전트에서 선택하세요.",
+      "errors": {
+        "policy": "공급자의 콘텐츠 정책에 따라 이 클립이 거부되었습니다. 다른 프롬프트를 사용해 보세요.",
+        "overloaded": "동영상 서비스가 혼잡합니다. 잠시 후 다시 시도하세요.",
+        "zdr": "조직에서 데이터 무보존을 요구하지만 동영상 생성은 이를 지원하지 않습니다.",
+        "noModel": "설정된 동영상 모델이 없습니다. 설정에서 선택하세요.",
+        "rateLimited": "한 번에 생성하는 클립이 너무 많습니다. 잠시 후 다시 시도하세요.",
+        "failed": "클립을 생성할 수 없습니다."
+      }
+    }
   }
 }

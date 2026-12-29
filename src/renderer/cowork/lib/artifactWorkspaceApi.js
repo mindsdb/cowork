@@ -483,3 +483,7 @@ export function releaseAgentRepairs(artifact, commentThreadId) {
 }
 
 export { artifactRef };
+
+// The JSON request and its error shape, for the routes beside the workspace's
+// that read the same way (lib/videoGenerationApi).
+export { request as workspaceRequest, failure as workspaceRequestError };

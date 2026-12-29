@@ -176,6 +176,12 @@ describe('shell CSP', () => {
     expect(directive(desktopPage, name)).toEqual(['http://127.0.0.1:*', 'http://localhost:*', 'http://*.localhost:*']);
   });
 
+  // A video artifact plays from the loopback server (desktop) or from a blob read with the credential (both).
+  it('lets the shells play media from their own server and blobs only', () => {
+    expect(directive(desktopPage, 'media-src')).toEqual(["'self'", 'blob:', 'http://127.0.0.1:*']);
+    expect(directive(webTemplate, 'media-src')).toEqual(["'self'", 'blob:']);
+  });
+
   it('lets the desktop shell open the realtime WebSocket to its own server', () => {
     // getApiOrigin() addresses the sidecar as http://127.0.0.1:<port>.
     expect(directive(desktopPage, 'connect-src')).toContain('ws://127.0.0.1:*');

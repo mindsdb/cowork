@@ -325,7 +325,9 @@
       "planningSubtitle": "推論、オーケストレーション、応答に使用されます。",
       "codingSubtitle": "スクラッチパッドでのコード生成に使用されます。",
       "image": "画像モデル",
-      "imageSubtitle": "画像の生成と編集に使用されます。"
+      "imageSubtitle": "画像の生成と編集に使用されます。",
+      "video": "動画モデル",
+      "videoSubtitle": "動画クリップの生成に使用されます。"
     },
     "providerLabel": "プロバイダ：",
     "modelLabel": "モデル：",
@@ -363,7 +365,23 @@
     "modelBudgetReached": "対象の予算を使い切ったため、{model}を実行できません。",
     "viewBudgets": "予算を表示",
     "imageModelNeedsMindsHub": "画像生成は MindsHub で実行されます。画像モデルを選ぶには、LLMプロバイダ で MindsHub を追加してください。",
-    "imageModelHint": "画像の生成に使用するモデルを選択します。"
+    "imageModelHint": "画像の生成に使用するモデルを選択します。",
+    "video": {
+      "modelHint": "動画クリップの生成に使用するモデルを選択します。",
+      "needsProvider": "動画生成は MindsHub で実行されます。動画モデルを選ぶには、LLMプロバイダ で MindsHub を追加してください。",
+      "zdrOff": "動画生成はオフです。組織でデータ保持ゼロが必須になっていますが、動画モデルはこれに対応していません。",
+      "duration": "デフォルトの長さ（秒）",
+      "ratio": "デフォルトのアスペクト比",
+      "resolution": "解像度",
+      "moderation": "モデレーション",
+      "moderationLevels": {
+        "auto": "自動",
+        "low": "低"
+      },
+      "durationHint": "クリップの長さは{min}〜{max}秒です。",
+      "costNote": "生成は動画の秒数単位で課金され、データ保持ゼロの対象外です。",
+      "tryIt": "クリップを生成"
+    }
   },
   "memory": {
     "title": "メモリ",

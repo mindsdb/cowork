@@ -325,7 +325,9 @@
       "planningSubtitle": "Usato per ragionamento, orchestrazione e risposte.",
       "codingSubtitle": "Usato per generare codice nel blocco appunti.",
       "image": "Modello per le immagini",
-      "imageSubtitle": "Usato per generare e modificare immagini."
+      "imageSubtitle": "Usato per generare e modificare immagini.",
+      "video": "Modello per i video",
+      "videoSubtitle": "Usato per generare clip video."
     },
     "providerLabel": "Provider:",
     "modelLabel": "Modello:",
@@ -363,7 +365,23 @@
     "modelBudgetReached": "Impossibile eseguire {model}: un budget che lo copre è esaurito.",
     "viewBudgets": "Visualizza i budget",
     "imageModelNeedsMindsHub": "La generazione di immagini funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per le immagini.",
-    "imageModelHint": "Scegli il modello usato per generare immagini."
+    "imageModelHint": "Scegli il modello usato per generare immagini.",
+    "video": {
+      "modelHint": "Scegli il modello usato per generare clip video.",
+      "needsProvider": "La generazione di video funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per i video.",
+      "zdrOff": "La generazione di video è disattivata: la tua organizzazione richiede la conservazione zero dei dati, che i modelli video non offrono.",
+      "duration": "Durata predefinita (secondi)",
+      "ratio": "Proporzioni predefinite",
+      "resolution": "Risoluzione",
+      "moderation": "Moderazione",
+      "moderationLevels": {
+        "auto": "Automatica",
+        "low": "Bassa"
+      },
+      "durationHint": "Una clip dura da {min} a {max} secondi.",
+      "costNote": "La generazione è addebitata per secondo di video e non è coperta dalla conservazione zero dei dati.",
+      "tryIt": "Genera una clip"
+    }
   },
   "memory": {
     "title": "Memoria",

@@ -1,0 +1,279 @@
+// A video artifact's review state in the viewer (ENG-6072): where the file
+// plays from, its sidecar (scenes, versions), the time on screen, the range
+// selected on the timeline, the time comments as markers, and the scope the
+// "Ask for a change" bar sends with a request.
+//
+// The desktop's local server streams the file to the <video> element itself
+// (the main process adds the token to the renderer's loopback requests, and
+// the server answers range requests, so seeking needs no download). Anywhere
+// else nothing can put the credential on a media request, so the file is read
+// with the credential and played from a blob, as images are.
+//
+// The time is kept in a ref at full precision and in state by the second, so
+// labels ("At 0:12") follow playback without the viewer rendering every frame.
+
+import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState } from 'react';
+import { host } from '../../../../platform/host';
+import { artifactServeUrl } from '../../../api';
+import { fetchAuthenticatedBlob } from '../../../lib/authenticatedResource';
+import { useBlobImage } from '../../../hooks/useBlobImage';
+import { threadText } from '../../../lib/commentsReducer';
+import { parseCommentText } from '../../../lib/commentImages';
+import {
+  anchorForRequest, formatTimeRange, formatVideoTime, makeTimeAnchor, parseTimeAnchor, sceneAt, spokenTimeRange,
+  timeScopeLine,
+} from '../../../lib/videoTime';
+import { loadVideoSidecar, siblingFileUrl, urlFileName, videoVersions } from '../../../lib/videoSidecar';
+import { artifactReference } from '../../../lib/videoGenerationApi';
+import { canFetchDraftWithCredentials, draftNavigationIsAuthorized, withArtifactVersion } from '../artifactPreviewUtils';
+import i18n from '../../../../lib/i18n';
+
+const tr = (key, vars) => i18n.t(`video.${key}`, { ns: 'artifacts', ...vars });
+
+// Scenes from the main file's sidecar fit a version this close to its length.
+const SAME_LENGTH_SECONDS = 0.75;
+const MARKER_TEXT_CHARS = 80;
+
+export const SCOPES = ['whole', 'at', 'range'];
+
+/** Where the video's bytes are read: the draft route in org mode, else the serve route. */
+export function videoFileUrl(artifact, { orgMode = false } = {}) {
+  const apiOrigin = host.getApiOrigin();
+  const draft = artifact?.draftUrl || '';
+  const draftOk = !!draft && canFetchDraftWithCredentials(draft, apiOrigin);
+  const draftHref = draftOk ? new URL(draft, apiOrigin).href : '';
+  if (orgMode && draftHref) return draftHref;
+  return artifactServeUrl(artifact) || draftHref;
+}
+
+/**
+ * What a <video> element plays for the file at `url`: the URL itself where the
+ * desktop's local server takes the token from the network layer, else a blob
+ * read with the credential. `failed` once that read fails.
+ */
+export function useVideoSrc(url) {
+  // Asked only for a file: every artifact runs this hook, a video or not.
+  const direct = !!url && draftNavigationIsAuthorized(host.isElectron, host.isLocalApiOrigin());
+  const blob = useBlobImage(!direct && url ? url : null, fetchAuthenticatedBlob);
+  return { src: direct ? url : blob.src, failed: !url || (!direct && blob.failed) };
+}
+
+/** The time comments on the version on screen, as the timeline's markers. */
+export function videoMarkers(threads, versionName = '') {
+  return (threads || [])
+    .filter((thread) => thread && thread.status !== 'dismissed')
+    .map((thread) => {
+      const anchor = parseTimeAnchor(thread.selector);
+      if (!anchor || (anchor.variant || '') !== versionName) return null;
+      const words = parseCommentText(threadText(thread) || '').body.replace(/\s+/g, ' ').trim();
+      return {
+        id: thread.id,
+        anchor,
+        text: words.length > MARKER_TEXT_CHARS ? `${words.slice(0, MARKER_TEXT_CHARS - 1)}…` : words,
+        resolved: thread.status === 'resolved',
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.anchor.start - b.anchor.start);
+}
+
+/**
+ * @param {object | null} artifact
+ * @param {{ enabled: boolean, orgMode?: boolean, contentVersion?: string, threads?: object[] }} options
+ */
+export function useVideoReview(artifact, { enabled, orgMode = false, contentVersion = '', threads = [] }) {
+  const baseUrl = enabled ? videoFileUrl(artifact, { orgMode }) : '';
+  const mainFile = urlFileName(baseUrl);
+
+  // The sidecar, per file: `{ url, data }` once read (data null when there is none).
+  const [sidecar, setSidecar] = useState({ url: '', data: null });
+  const [versionSidecar, setVersionSidecar] = useState({ url: '', data: null });
+  const [versionFile, setVersionFile] = useState('');
+  const [selection, setSelectionState] = useState(null);
+  const [scope, setScope] = useState('whole');
+  const [second, setSecond] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const timeRef = useRef(0);
+  const controllerRef = useRef(null);
+
+  // Another artifact (or another file of it) starts over.
+  const [baseSeen, setBaseSeen] = useState(baseUrl);
+  if (baseSeen !== baseUrl) {
+    setBaseSeen(baseUrl);
+    setVersionFile('');
+    setSelectionState(null);
+    setScope('whole');
+    setSecond(0);
+    setDuration(0);
+  }
+
+  const sidecarKey = baseUrl ? `${baseUrl}\n${contentVersion}` : '';
+  useEffect(() => {
+    if (!sidecarKey) return undefined;
+    const controller = new AbortController();
+    loadVideoSidecar(baseUrl, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setSidecar({ url: sidecarKey, data }); })
+      .catch(() => { if (!controller.signal.aborted) setSidecar({ url: sidecarKey, data: null }); });
+    return () => controller.abort();
+  }, [baseUrl, sidecarKey]);
+  const main = sidecar.url === sidecarKey ? sidecar.data : null;
+
+  const versions = useMemo(() => videoVersions(main, mainFile), [main, mainFile]);
+  const version = versions.find((v) => v.file === versionFile) || versions[0] || null;
+  const onMain = !version || version.main;
+  const versionName = onMain ? '' : version.name;
+  const fileUrl = onMain ? baseUrl : siblingFileUrl(baseUrl, version.file);
+
+  // A version other than the main file may have a sidecar of its own.
+  const versionKey = !onMain && fileUrl ? `${fileUrl}\n${contentVersion}` : '';
+  useEffect(() => {
+    if (!versionKey) return undefined;
+    const controller = new AbortController();
+    loadVideoSidecar(fileUrl, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setVersionSidecar({ url: versionKey, data }); })
+      .catch(() => { if (!controller.signal.aborted) setVersionSidecar({ url: versionKey, data: null }); });
+    return () => controller.abort();
+  }, [fileUrl, versionKey]);
+  const own = versionKey && versionSidecar.url === versionKey ? versionSidecar.data : null;
+
+  // The main file's scenes on another version only when it runs as long
+  // (a language version); a cut of another length has its own or none.
+  const scenes = useMemo(() => {
+    if (onMain) return main?.scenes || [];
+    if (own?.scenes?.length) return own.scenes;
+    const mainLength = main?.duration || 0;
+    return mainLength && duration && Math.abs(mainLength - duration) <= SAME_LENGTH_SECONDS ? main?.scenes || [] : [];
+  }, [onMain, main, own, duration]);
+
+  const mediaUrl = enabled && fileUrl ? withArtifactVersion(fileUrl, contentVersion) : '';
+  const media = useVideoSrc(mediaUrl);
+  const src = media.src;
+  const failed = enabled && media.failed;
+
+  const onTimeChange = useCallback((value) => {
+    timeRef.current = value;
+    const whole = Math.floor(value);
+    setSecond((prev) => (prev === whole ? prev : whole));
+  }, []);
+
+  // Selecting a range on the timeline points the bar's scope at it; clearing
+  // it takes the scope back to the whole video.
+  const setSelection = useCallback((range) => {
+    const next = range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end - range.start >= 0.2
+      ? { start: range.start, end: range.end }
+      : null;
+    setSelectionState(next);
+    setScope((prev) => (next ? 'range' : prev === 'range' ? 'whole' : prev));
+  }, []);
+
+  const changeVersion = useCallback((next) => {
+    setVersionFile(next?.main ? '' : next?.file || '');
+    setSelectionState(null);
+    setScope((prev) => (prev === 'range' ? 'whole' : prev));
+  }, []);
+
+  const markers = useMemo(() => videoMarkers(threads, versionName), [threads, versionName]);
+
+  const seek = useCallback((seconds) => {
+    controllerRef.current?.seek?.(seconds);
+  }, []);
+
+  const momentAnchor = () => makeTimeAnchor(controllerRef.current?.currentTime?.() ?? timeRef.current, null, versionName);
+  const rangeAnchor = () => (selection ? makeTimeAnchor(selection.start, selection.end, versionName) : null);
+
+  // The bar's scope (Whole video · At 0:12 · 0:12–0:15).
+  const effectiveScope = scope === 'range' && !selection ? 'whole' : scope;
+  const scopeAnchor = () => (effectiveScope === 'at' ? momentAnchor() : effectiveScope === 'range' ? rangeAnchor() : null);
+  const stateRef = useRef(null);
+  useInsertionEffect(() => {
+    stateRef.current = { scopeAnchor, scenes, selection, duration, versionName, momentAnchor };
+  });
+  const scopeOptions = [
+    { value: 'whole', label: tr('scope.whole'), ariaLabel: tr('scope.whole') },
+    { value: 'at', label: tr('scope.at', { time: formatVideoTime(second) }), ariaLabel: tr('scope.at', { time: formatVideoTime(second) }) },
+    ...(selection ? [{
+      value: 'range',
+      label: formatTimeRange(selection),
+      ariaLabel: tr('scope.range', { range: spokenTimeRange(selection) }),
+    }] : []),
+  ];
+  /** What a request sent now is about: `{ anchor, line, label }`, or null for the whole video. */
+  const resolveScope = useCallback(() => {
+    const state = stateRef.current;
+    const anchor = state?.scopeAnchor() || null;
+    if (!anchor) return null;
+    return { anchor: anchorForRequest(anchor), line: timeScopeLine(anchor, state.scenes), label: formatTimeRange(anchor) };
+  }, []);
+
+  /** What a voice call reads of the video: the time, the selection, the scene. */
+  const snapshot = useCallback(() => {
+    const state = stateRef.current;
+    const handle = controllerRef.current;
+    const time = handle?.currentTime?.() ?? timeRef.current;
+    return {
+      time,
+      duration: state?.duration || handle?.duration?.() || 0,
+      paused: handle?.paused?.() ?? true,
+      selection: state?.selection || null,
+      scene: sceneAt(time, state?.scenes)?.label || '',
+      version: state?.versionName || '',
+    };
+  }, []);
+
+  /** A comment's anchor from the player: `{ start, end? }` → the selector and its label. */
+  const commentAnchor = useCallback((range) => {
+    const anchor = makeTimeAnchor(range.start, range.end ?? null, stateRef.current?.versionName || null);
+    return anchor ? { selector: JSON.stringify(anchor), label: formatTimeRange(anchor) } : null;
+  }, []);
+
+  /**
+   * The change request that inserts `clip` (an artifact card) at a moment or
+   * over a range (ENG-6075): `{ message, options }` for the bar's send. Anton
+   * re-cuts the video around it; the anchor and the clip go with it.
+   */
+  const clipInsertRequest = useCallback((range, clip) => {
+    const state = stateRef.current;
+    const anchor = makeTimeAnchor(range.start, range.end ?? null, state?.versionName || null);
+    const ref = artifactReference(clip);
+    if (!anchor || !ref) return null;
+    const name = clip?.title || (clip?.path || '').split('/').pop() || ref.artifactId;
+    const message = Number.isFinite(anchor.end)
+      ? tr('insert.requestRange', { name, id: ref.artifactId })
+      : tr('insert.request', { name, id: ref.artifactId });
+    return {
+      message,
+      options: {
+        anchor: anchorForRequest(anchor),
+        scopeLine: timeScopeLine(anchor, state?.scenes || []),
+        scopeLabel: formatTimeRange(anchor),
+        clip: { ...ref, name },
+      },
+    };
+  }, []);
+
+  return {
+    enabled,
+    clipInsertRequest,
+    controllerRef,
+    src,
+    failed,
+    sidecar: main,
+    scenes,
+    fps: (onMain ? main?.fps : own?.fps || main?.fps) || null,
+    versions,
+    version,
+    changeVersion,
+    markers,
+    selection,
+    setSelection,
+    onTimeChange,
+    onDurationChange: setDuration,
+    seek,
+    scope: effectiveScope,
+    setScope,
+    scopeOptions,
+    resolveScope,
+    snapshot,
+    commentAnchor,
+  };
+}

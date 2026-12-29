@@ -160,7 +160,8 @@
       "edit": "Bearbeiten",
       "editAriaLabel": "Kommentar bearbeiten",
       "pinned": "angeheftet",
-      "pinnedTip": "An eine bestimmte Stelle des Artefakts angeheftet. Klicke auf den Kommentar, um dorthin zu gelangen."
+      "pinnedTip": "An eine bestimmte Stelle des Artefakts angeheftet. Klicke auf den Kommentar, um dorthin zu gelangen.",
+      "timeTip": "Ein Zeitpunkt oder Abschnitt des Videos. Klicken Sie auf den Kommentar, um dorthin zu gelangen."
     },
     "errors": {
       "load": "Kommentare konnten nicht geladen werden",
@@ -747,7 +748,12 @@
     "comment": {
       "onArtifact": "Bearbeite diesen Kommentar zum Artefakt:",
       "onText": "Bearbeite diesen Kommentar zum Text „{quote}“:",
-      "onElement": "Bearbeite diesen Kommentar zum Element `{selector}`:"
+      "onElement": "Bearbeite diesen Kommentar zum Element `{selector}`:",
+      "onTime": "{scope}, bearbeite diesen Kommentar:"
+    },
+    "scope": {
+      "label": "Was geändert werden soll",
+      "sentAt": "Zu {range}:"
     }
   },
   "stats": {
@@ -989,5 +995,108 @@
   },
   "column": {
     "resize": "Artefaktgröße ändern"
+  },
+  "video": {
+    "player": "Video",
+    "controls": "Videosteuerung",
+    "play": "Abspielen",
+    "pause": "Pausieren",
+    "mute": "Stummschalten",
+    "unmute": "Ton einschalten",
+    "volume": "Lautstärke",
+    "fullscreen": "Vollbild",
+    "exitFullscreen": "Vollbild beenden",
+    "loading": "Video wird geladen…",
+    "failed": "Das Video konnte nicht geladen werden.",
+    "timeline": "Zeitleiste",
+    "timelineValue": "{time} von {duration}",
+    "timelineValueScene": "{time} von {duration}, Szene {scene}",
+    "markers": "Kommentare auf der Zeitleiste",
+    "markerLabel": "Kommentar {when}: {text}",
+    "sceneLabel": "Szene {label}, {range}",
+    "selection": "Ausgewählt: {range}",
+    "clearSelection": "Auswahl aufheben",
+    "commentAt": "Bei {time} kommentieren",
+    "commentRange": "{range} kommentieren",
+    "version": "Version",
+    "shortcutsHelp": "Leertaste oder K spielt ab und pausiert. Die Pfeiltasten links und rechts springen 5 Sekunden, J und L 10 Sekunden, Komma und Punkt ein Einzelbild. Bild auf und Bild ab springen zur vorherigen und nächsten Szene. I und O markieren Anfang und Ende eines Abschnitts, Escape hebt ihn auf. M schaltet stumm, F wechselt ins Vollbild.",
+    "spokenMoment": "bei {time}",
+    "spokenRange": "von {start} bis {end}",
+    "scopeLine": "Bei {range}",
+    "scopeLineScenes": "Bei {range} ({count, plural, one {Szene} other {Szenen}}: {scenes})",
+    "scope": {
+      "whole": "Ganzes Video",
+      "at": "Bei {time}",
+      "range": "Nur {range}"
+    },
+    "insert": {
+      "at": "Clip bei {time} einfügen",
+      "over": "Clip über {range} einfügen",
+      "title": "Clip einfügen",
+      "atLabel": "Bei {time}",
+      "overLabel": "Über {range}",
+      "source": "Herkunft des Clips",
+      "generate": "Clip generieren",
+      "existing": "Clips in diesem Projekt",
+      "loadingClips": "Clips des Projekts werden geladen…",
+      "noClips": "In diesem Projekt gibt es noch keine Videoclips.",
+      "insert": "Einfügen",
+      "request": "Füge den Clip „{name}“ (Artefakt {id}) an dieser Stelle ein und schneide das Video darum herum neu.",
+      "requestRange": "Ersetze diesen Teil durch den Clip „{name}“ (Artefakt {id}) und schneide das Video darum herum neu."
+    },
+    "generate": {
+      "title": "Videoclip generieren",
+      "mode": "Modus",
+      "modes": {
+        "new": "Neuer Clip",
+        "continue": "Fortsetzen",
+        "edit": "Bearbeiten"
+      },
+      "modeHints": {
+        "new": "Ein Clip aus dem Prompt und den Referenzen.",
+        "continue": "Ein Clip, der am Ende des Videos anschließt.",
+        "edit": "Das Video, geändert wie im Prompt beschrieben."
+      },
+      "prompt": "Prompt",
+      "promptPlaceholder": "Ein langsamer Schwenk über eine Stadt in der Abenddämmerung…",
+      "promptHint": "Nennen Sie Referenzen im Prompt über ihre Tags, etwa @Image1 oder @Video1.",
+      "references": "Referenzen",
+      "removeReference": "{tag} entfernen, {name}",
+      "upload": "Hochladen",
+      "currentFrame": "Einzelbild bei {time}",
+      "frameName": "Einzelbild bei {time}",
+      "selectedRange": "Abschnitt {range}",
+      "rangeName": "Abschnitt {range}",
+      "fromArtifacts": "Aus Artefakten",
+      "duration": "Dauer (Sekunden)",
+      "ratio": "Seitenverhältnis",
+      "moderation": "Moderation",
+      "moderationLevels": {
+        "auto": "Automatisch",
+        "low": "Niedrig"
+      },
+      "costNote": "Die Generierung wird pro Sekunde Video abgerechnet und ist nicht durch Zero Data Retention abgedeckt.",
+      "generating": "Wird generiert… {elapsed} (meist 1 bis 4 Minuten)",
+      "done": "Der Clip ist fertig.",
+      "result": "Generierter Clip",
+      "stopWatching": "Nicht mehr warten",
+      "close": "Schließen",
+      "generate": "Generieren",
+      "again": "Weiteren generieren",
+      "needsPrompt": "Beschreiben Sie zuerst den Clip.",
+      "needsVideo": "Fortsetzen und Bearbeiten brauchen ein Video: Öffnen Sie eines in der Vorschau oder fügen Sie eine Videoreferenz hinzu.",
+      "tooMany": "{kind, select, image {Zu viele Bilder: höchstens {max}.} video {Zu viele Videos: höchstens {max}.} other {Zu viele Audiodateien: höchstens {max}.}}",
+      "unsupportedFile": "„{name}“ ist weder ein Bild noch ein Video noch eine Audiodatei.",
+      "uploadFailed": "Die Datei konnte nicht hochgeladen werden.",
+      "unavailable": "Für die Videogenerierung ist ein Videomodell nötig. Wählen Sie eines in den Einstellungen unter „Agent“.",
+      "errors": {
+        "policy": "Die Inhaltsrichtlinie des Anbieters hat diesen Clip abgelehnt. Versuchen Sie einen anderen Prompt.",
+        "overloaded": "Der Videodienst ist ausgelastet. Versuchen Sie es in einer Minute erneut.",
+        "zdr": "Ihre Organisation verlangt Zero Data Retention, was die Videogenerierung nicht bieten kann.",
+        "noModel": "Kein Videomodell festgelegt. Wählen Sie eines in den Einstellungen.",
+        "rateLimited": "Zu viele Clips gleichzeitig. Versuchen Sie es in einer Minute erneut.",
+        "failed": "Der Clip konnte nicht generiert werden."
+      }
+    }
   }
 }

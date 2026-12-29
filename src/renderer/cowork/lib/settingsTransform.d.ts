@@ -55,6 +55,8 @@ export const STATIC_SETTINGS: {
   /** Per-provider default models: [planning, coding, router]. */
   recommendedPair: Record<string, string[]>;
   imageModels: string[];
+  videoModels: string[];
+  videoModelDefault: string;
   imageModelDefault: string;
 };
 
@@ -254,3 +256,21 @@ export function clampBudgets<T extends CoworkSettings | null | undefined>(settin
 
 /** The API key setting a provider card type syncs to; null for unknown types. */
 export function providerTypeToKeyField(type: string | null | undefined): string | null;
+
+export interface VideoProfile {
+  duration: number;
+  ratio: string;
+  resolution: string;
+  moderation: string;
+}
+export function resolveVideoModel(
+  stored: string | null | undefined,
+  opts?: { catalogDefault?: string; models?: string[] },
+): string;
+export const VIDEO_DURATION_MIN: number;
+export const VIDEO_DURATION_MAX: number;
+export const VIDEO_RATIOS: string[];
+export const VIDEO_RESOLUTIONS: string[];
+export const VIDEO_MODERATION: string[];
+export const VIDEO_PROFILE_DEFAULTS: Readonly<VideoProfile>;
+export function normalizeVideoProfile(raw: unknown): VideoProfile;

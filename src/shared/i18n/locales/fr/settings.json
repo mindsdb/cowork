@@ -325,7 +325,9 @@
       "planningSubtitle": "Utilisé pour le raisonnement, l’orchestration et les réponses.",
       "codingSubtitle": "Utilisé pour générer du code dans le brouillon.",
       "image": "Modèle d'image",
-      "imageSubtitle": "Utilisé pour générer et modifier des images."
+      "imageSubtitle": "Utilisé pour générer et modifier des images.",
+      "video": "Modèle vidéo",
+      "videoSubtitle": "Utilisé pour générer des clips vidéo."
     },
     "providerLabel": "Fournisseur :",
     "modelLabel": "Modèle :",
@@ -363,7 +365,23 @@
     "modelBudgetReached": "{model} ne peut pas s’exécuter, car un budget qui le couvre est épuisé.",
     "viewBudgets": "Voir les budgets",
     "imageModelNeedsMindsHub": "La génération d'images passe par MindsHub. Ajoutez-le dans Fournisseurs de LLM pour choisir un modèle d'image.",
-    "imageModelHint": "Choisissez le modèle utilisé pour générer des images."
+    "imageModelHint": "Choisissez le modèle utilisé pour générer des images.",
+    "video": {
+      "modelHint": "Choisissez le modèle utilisé pour générer des clips vidéo.",
+      "needsProvider": "La génération vidéo passe par MindsHub. Ajoutez-le dans Fournisseurs de LLM pour choisir un modèle vidéo.",
+      "zdrOff": "La génération vidéo est désactivée : votre organisation exige la conservation zéro des données, que les modèles vidéo ne garantissent pas.",
+      "duration": "Durée par défaut (secondes)",
+      "ratio": "Format par défaut",
+      "resolution": "Résolution",
+      "moderation": "Modération",
+      "moderationLevels": {
+        "auto": "Automatique",
+        "low": "Faible"
+      },
+      "durationHint": "Un clip dure de {min} à {max} secondes.",
+      "costNote": "La génération est facturée à la seconde de vidéo et n’est pas couverte par la conservation zéro des données.",
+      "tryIt": "Générer un clip"
+    }
   },
   "memory": {
     "title": "Mémoire",

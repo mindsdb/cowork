@@ -56,7 +56,7 @@ import { useDraftLinks } from '../../../lib/draftLinks';
 import { trackArtifactStatsOpened } from '../../lib/analytics';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { artifactCommentsKey, artifactIdentity } from '../../lib/artifactIdentity';
-import { isPublishableArtifact, isImageArtifact, isInlineArtifact, isWidgetArtifact, BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
+import { isPublishableArtifact, isImageArtifact, isInlineArtifact, isVideoArtifact, isWidgetArtifact, BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { hasViewerAnalytics } from '../../lib/orgSharing';
 import { useBlobImageSrc } from '../AttachmentThumbnail';
 import { ConfirmModal } from '../ConfirmModal';
@@ -92,6 +92,9 @@ import { useOriginChatAction } from './useOriginChatAction';
 import { OriginChatContext } from '../../lib/originChat';
 import { QuickEditBar } from './quickEdit/QuickEditBar';
 import { useQuickEdit } from './quickEdit/useQuickEdit';
+import { useVideoReview } from './video/useVideoReview';
+import { ClipDialog } from './video/ClipDialog';
+import { formatTimeRange, leadingTimeAnchor, parseTimeAnchor } from '../../lib/videoTime';
 import { useDeckExport } from './export/useDeckExport';
 import { countUserPrompts } from '../../lib/quickEditPrompt';
 import { useChatTranscript, useConversationTranscript, useConversationTranscripts } from '../../lib/chatTranscriptContext';
@@ -609,6 +612,18 @@ export function ArtifactPane({
     revisionId: workspace.currentRevision?.id || null,
     onError: setErr,
   });
+  // The artifact's content version: its mtime and the viewer's reload count.
+  // An image, a video and a Markdown document's images key their reads on it.
+  const contentVersion = `${artifact?.mtime ?? 0}.${reloadNonce}`;
+  // A video artifact (ENG-6072): the viewer's player, its sidecar, the time
+  // on screen and the time comments (useVideoReview).
+  const isVideo = isVideoArtifact(artifact) && !documentType;
+  const video = useVideoReview(artifact, {
+    enabled: isVideo && hasPreviewSource,
+    orgMode,
+    contentVersion,
+    threads: comments.threads,
+  });
   // The comments panel's composer, pinned to an element picked on the page.
   // The page only proposes it; the person writes and posts from the panel.
   const [draftAnchor, setDraftAnchor] = useState(null);
@@ -698,6 +713,27 @@ export function ArtifactPane({
     setLayer('comments', on);
   };
 
+  // "Comment at 0:12" from a video's player (ENG-6072): the inbox opens with
+  // its composer on that moment or range. The person asked for it by name, so
+  // it takes the place of any anchor the composer held.
+  const pinVideoComment = (range) => {
+    if (!canCommentRef.current) return;
+    const anchor = video.commentAnchor(range);
+    if (!anchor) return;
+    if (!(layers.comments && commentsEnabled)) setLayer('comments', true);
+    setSidePanel('comments');
+    setPickIgnored(false);
+    setDraftAnchor(anchor);
+  };
+  // A time comment's card or marker, clicked: the video goes to its time.
+  const focusVideoThread = (id) => {
+    const thread = (comments.threads || []).find((item) => item.id === id);
+    const anchor = parseTimeAnchor(thread?.selector);
+    if (!anchor) return;
+    video.controllerRef.current?.pause?.();
+    video.seek(anchor.start);
+  };
+
   // Stats is the third layer (ENG-4455): on, it turns Live edit and Comments
   // off (comment mode included, so no markers are drawn beside it), asking
   // first about unsaved Live edit text, as Comments does.
@@ -775,9 +811,13 @@ export function ArtifactPane({
       if (quickEdit.runningThreadId === thread.id || quickEdit.queuedThreadIds.includes(thread.id)) return;
       const imageFiles = await threadImageFiles(thread, readCommentImage);
       // Not awaited: the bar shows the run, and the inbox follows it there.
-      void quickEdit.send(commentFixMessage(thread), {
+      // A time comment on a video names its time and scenes, and its anchor
+      // goes with the request so Anton re-cuts only that part (ENG-6072).
+      const timeAnchor = isVideo ? parseTimeAnchor(thread.selector) : null;
+      void quickEdit.send(commentFixMessage(thread, { scenes: video.scenes }), {
         images: imageFiles.map(imageAttachment),
         threadId: thread.id,
+        ...(timeAnchor ? { anchor: timeAnchor } : {}),
       });
       return;
     }
@@ -905,7 +945,7 @@ export function ArtifactPane({
      shows, read when the operator asks. */
   const onScreenRef = useRef(null);
   useInsertionEffect(() => {
-    onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+    onScreenRef.current = { artifact, textPreview, previewDoc, textExt, video: isVideo ? video.snapshot : null };
   });
   // What a change asked for by voice needs (set where the ask bar's
   // controller is made, below): the call asks the way the bar does.
@@ -913,8 +953,14 @@ export function ArtifactPane({
   useEffect(() => {
     if (!artifact) return undefined;
     return showArtifactOnScreen(() => {
-      const { artifact: shown, textPreview: text, previewDoc: doc, textExt: ext } = onScreenRef.current;
+      const { artifact: shown, textPreview: text, previewDoc: doc, textExt: ext, video: videoNow } = onScreenRef.current;
       if (!shown) return null;
+      // A video has no text: the call hears where it is and what is selected,
+      // so "change this part" means the part being watched (ENG-6072).
+      if (videoNow) {
+        const type = shown.type || (ext || artifactExtension(shown.path || '')).replace(/^\./, '');
+        return { title: shown.title || shown.path?.split('/').pop() || '', type, text: '', video: videoNow() };
+      }
       let visible = text?.content || '';
       if (!visible) {
         try { visible = iframeRef.current?.contentDocument?.body?.innerText || ''; } catch { visible = ''; }
@@ -930,7 +976,10 @@ export function ArtifactPane({
       // Unsaved Live edit text: a change would land on top of it, which the
       // bar asks about first. The call can't, so it says so.
       if (change.dirty) throw new Error('This artifact has unsaved edits. Ask the user to save or discard them first.');
-      change.send(request);
+      // On a video, a request that starts with its time ("At 0:12–0:15: …")
+      // carries that part as its anchor, as the bar's scope would.
+      const anchor = onScreenRef.current?.video ? leadingTimeAnchor(request) : null;
+      change.send(request, anchor ? { anchor } : undefined);
       return `Asked for the change to "${change.title}". Tell the user in a few words that it is being made, `
         + 'and they will see it in the preview.';
     });
@@ -1019,8 +1068,8 @@ export function ArtifactPane({
   // since a direct loopback <img src> is blocked). `withArtifactVersion` busts the
   // fetch on a content change or a manual reload, matching the iframe/text
   // cache-busting below. A Markdown document's own images key on the same
-  // version (ArtifactViewerBody), so Reload fetches them again too.
-  const contentVersion = `${artifact?.mtime ?? 0}.${reloadNonce}`;
+  // version (ArtifactViewerBody), so Reload fetches them again too
+  // (`contentVersion`, above).
   // A page with files beside it downloads as a .zip; it also offers the page
   // alone (ENG-5509).
   const multiFile = useArtifactMultiFile(artifact, artifact?.mtime ?? 0);
@@ -1057,7 +1106,7 @@ export function ArtifactPane({
   //     pointed at the artifact's backend port (read lazily from
   //     metadata.json on every request, so a restarted backend on a
   //     new port keeps working).
-  const loadKey = `${artifact?.path}\n${artifact?.mtime}\n${actionPath}\n${hasPreviewSource}\n${disabledReason}\n${draftPreviewUrl}\n${isText}\n${textExt}\n${isImage}\n${liveAppView}\n${showDocumentPreview}\n${reloadNonce}\n${draftLinkEnabled}\n${orgMode}\n${publishedFrameAddress}`;
+  const loadKey = `${artifact?.path}\n${artifact?.mtime}\n${actionPath}\n${hasPreviewSource}\n${disabledReason}\n${draftPreviewUrl}\n${isText}\n${textExt}\n${isImage}\n${isVideo}\n${liveAppView}\n${showDocumentPreview}\n${reloadNonce}\n${draftLinkEnabled}\n${orgMode}\n${publishedFrameAddress}`;
   // What the previous load showed goes as soon as an input changes; the
   // effect below then starts the next one.
   const [loadKeySeen, setLoadKeySeen] = useState('');
@@ -1066,8 +1115,8 @@ export function ArtifactPane({
     setPreviewUrl('');
     setTextPreview(null);
     if (hasPreviewSource) {
-      // An image, a live app and a document load themselves.
-      setLoading(isText || !(isImage || liveAppView || showDocumentPreview));
+      // An image, a video, a live app and a document load themselves.
+      setLoading(isText || !(isImage || isVideo || liveAppView || showDocumentPreview));
       setErr('');
       setPreviewDoc('');
       setPreviewKind('');
@@ -1119,9 +1168,10 @@ export function ArtifactPane({
         .finally(() => { if (!cancelled) setLoading(false); });
       return () => { cancelled = true; };
     }
-    if (isImage) {
-      // The `imageSrc` hook above does its own fetch keyed on `imageUrl`;
-      // nothing to mount server-side for a plain image file.
+    if (isImage || isVideo) {
+      // The `imageSrc` hook above does its own fetch keyed on `imageUrl`, and
+      // the video plays from its own URL (useVideoReview); nothing to mount
+      // server-side for either.
       return () => { cancelled = true; };
     }
     if (liveAppView) {
@@ -1329,7 +1379,7 @@ export function ArtifactPane({
   // and the check must not lose its viewer to its own reload. Live apps,
   // documents, images and text have no diagnostics to report, so a check for
   // them answers "unavailable", and so does a published app (below).
-  const framedPreview = hasPreviewSource && !isImage && !isText && !showDocumentPreview && !liveAppView;
+  const framedPreview = hasPreviewSource && !isImage && !isVideo && !isText && !showDocumentPreview && !liveAppView;
   // A quick edit's reloads (its preview check, the applied edit, its Undo)
   // cover the preview while it reloads instead of flashing it blank
   // (usePreviewReloadTransition). Other reloads stay as they were.
@@ -1573,6 +1623,15 @@ export function ArtifactPane({
       void setCommentStatus(threadId, 'open');
     },
   });
+  // "Insert clip" on a video (ENG-6075): the moment or range it goes at, while
+  // the dialog is open. The insert is a change request with that anchor and
+  // the clip, which Anton applies by re-cutting the video.
+  const [clipRange, setClipRange] = useState(null);
+  const canInsertClip = isVideo && hasPreviewSource && canQuickEdit;
+  const insertClip = (clip) => {
+    const request = clipRange ? video.clipInsertRequest(clipRange, clip) : null;
+    if (request) void quickEdit.send(request.message, request.options);
+  };
   const voiceChangeTitle = artifact?.title || artifact?.path?.split('/').pop() || '';
   const quickEditSend = quickEdit.send;
   const workspaceDirty = !!workspace.dirty;
@@ -1946,7 +2005,7 @@ export function ArtifactPane({
   // cannot ask for a link: these keep the old route. So do text, images and
   // Office and PDF files, whose own previews set their tab rules.
   const draftLinkRef = !isPublished && !liveAppView && draftLinkEnabled
-    && !isText && !isImage && !documentType && !(isBackendArtifact && hasActionPath)
+    && !isText && !isImage && !isVideo && !documentType && !(isBackendArtifact && hasActionPath)
     ? artifactWorkspaceRef(artifact)
     : null;
 
@@ -2165,6 +2224,30 @@ export function ArtifactPane({
     csv: csvPreview,
     onDownload,
     onOpenOS,
+    // A video's player (ENG-6072): VideoPreview's props.
+    video: isVideo && hasPreviewSource ? {
+      src: video.src,
+      failed: video.failed,
+      title,
+      scenes: video.scenes,
+      fps: video.fps,
+      versions: video.versions,
+      version: video.version,
+      onVersionChange: video.changeVersion,
+      markers: commentsOpen && markersShown ? video.markers : [],
+      onMarker: (marker) => {
+        if (!(layers.comments && commentsEnabled)) setLayer('comments', true);
+        setExpandedCommentId(marker.id);
+      },
+      selection: video.selection,
+      onSelectionChange: video.setSelection,
+      onTimeChange: video.onTimeChange,
+      onDurationChange: video.onDurationChange,
+      canComment: commentsEnabled && comments.capabilities?.canComment !== false,
+      onComment: pinVideoComment,
+      onInsertClip: canInsertClip ? setClipRange : null,
+      controllerRef: video.controllerRef,
+    } : null,
     liveApp: liveAppView
       ? { notice: liveAppNotice, state: liveAppRead.state, reloadKey: reloadNonce, onOpen: onOpenLiveApp, onLaunch: onAddressWithAgent ? onLaunchLiveApp : undefined }
       : null,
@@ -2220,6 +2303,10 @@ export function ArtifactPane({
     agentQueuedThreadIds: canQuickEdit ? quickEdit.queuedThreadIds : [],
     textSelection,
     setTextSelection,
+    // A video has no comment layer: a card goes to its comment's time, and
+    // there is no Navigate / Comment switch (comments are made from the player).
+    onFocusThread: isVideo ? focusVideoThread : null,
+    placesInFrame: !isVideo,
   };
 
   // A phone's modal is always full screen (a sheet, ui/Modal): the host passes
@@ -2485,6 +2572,32 @@ export function ArtifactPane({
           // bar asks whether to resolve it (ENG-4560).
           threadStatus={(threadId) => (comments.threads || []).find((item) => item.id === threadId)?.status || null}
           onResolveThread={(threadId) => setCommentStatus(threadId, 'resolved')}
+          // On a video: Whole video · At 0:12 · 0:12–0:15 (ENG-6072).
+          scope={isVideo && hasPreviewSource ? {
+            value: video.scope,
+            options: video.scopeOptions,
+            onChange: video.setScope,
+            resolve: video.resolveScope,
+          } : null}
+        />
+      )}
+
+      {canInsertClip && (
+        <ClipDialog
+          open={!!clipRange}
+          onClose={() => setClipRange(null)}
+          profile={modelPicker?.video?.profile ?? null}
+          canGenerate={!!modelPicker?.video?.available}
+          orgMode={orgMode}
+          projectId={artifact?.projectId || ''}
+          conversationId={conversationId}
+          source={clipRange ? { artifact, time: clipRange.start, selection: Number.isFinite(clipRange.end) ? clipRange : null } : null}
+          insert={clipRange ? {
+            label: Number.isFinite(clipRange.end)
+              ? t('video.insert.overLabel', { range: formatTimeRange(clipRange) })
+              : t('video.insert.atLabel', { time: formatTimeRange(clipRange) }),
+            onInsert: insertClip,
+          } : null}
         />
       )}
 

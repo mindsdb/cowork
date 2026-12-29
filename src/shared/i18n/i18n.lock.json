@@ -11219,6 +11219,40 @@
       "text": "43f3dc12a607"
     }
   },
+  "artifacts:comments.card.timeTip": {
+    "de": {
+      "from": "86bb5c75b058",
+      "text": "ef7e9a5bf6d5"
+    },
+    "es": {
+      "from": "86bb5c75b058",
+      "text": "be9248e7add3"
+    },
+    "fr": {
+      "from": "86bb5c75b058",
+      "text": "fa9d1c03a1c3"
+    },
+    "it": {
+      "from": "86bb5c75b058",
+      "text": "58c264126560"
+    },
+    "ja": {
+      "from": "86bb5c75b058",
+      "text": "17e5b809a95d"
+    },
+    "ko": {
+      "from": "86bb5c75b058",
+      "text": "587e76567182"
+    },
+    "pt-BR": {
+      "from": "86bb5c75b058",
+      "text": "6cd5244374c6"
+    },
+    "zh-CN": {
+      "from": "86bb5c75b058",
+      "text": "76a2a9ade94e"
+    }
+  },
   "artifacts:comments.card.unattachedTip": {
     "de": {
       "from": "9383446b9d17",
@@ -25193,6 +25227,40 @@
       "text": "821ad95e45b8"
     }
   },
+  "artifacts:quickEdit.comment.onTime": {
+    "de": {
+      "from": "d773f43680fe",
+      "text": "178f66edaaf0"
+    },
+    "es": {
+      "from": "d773f43680fe",
+      "text": "d54cbf1c8a46"
+    },
+    "fr": {
+      "from": "d773f43680fe",
+      "text": "eaea0480e848"
+    },
+    "it": {
+      "from": "d773f43680fe",
+      "text": "c19433525b09"
+    },
+    "ja": {
+      "from": "d773f43680fe",
+      "text": "ddbd5f38d6ba"
+    },
+    "ko": {
+      "from": "d773f43680fe",
+      "text": "e8e5e697ebb0"
+    },
+    "pt-BR": {
+      "from": "d773f43680fe",
+      "text": "77f288bac748"
+    },
+    "zh-CN": {
+      "from": "d773f43680fe",
+      "text": "f5180dee867e"
+    }
+  },
   "artifacts:quickEdit.errors.alreadyUndone": {
     "de": {
       "from": "a68a2fb2dc57",
@@ -26211,6 +26279,74 @@
     "zh-CN": {
       "from": "12c7c2675c0a",
       "text": "985511d8c078"
+    }
+  },
+  "artifacts:quickEdit.scope.label": {
+    "de": {
+      "from": "3ec9177dabb3",
+      "text": "005385773b2b"
+    },
+    "es": {
+      "from": "3ec9177dabb3",
+      "text": "0a0ad85d381d"
+    },
+    "fr": {
+      "from": "3ec9177dabb3",
+      "text": "a6f549895caf"
+    },
+    "it": {
+      "from": "3ec9177dabb3",
+      "text": "0640d69acd37"
+    },
+    "ja": {
+      "from": "3ec9177dabb3",
+      "text": "92cae28f43d8"
+    },
+    "ko": {
+      "from": "3ec9177dabb3",
+      "text": "8b05811aed80"
+    },
+    "pt-BR": {
+      "from": "3ec9177dabb3",
+      "text": "f76b988a8bad"
+    },
+    "zh-CN": {
+      "from": "3ec9177dabb3",
+      "text": "4382ef935f0a"
+    }
+  },
+  "artifacts:quickEdit.scope.sentAt": {
+    "de": {
+      "from": "187324ad0946",
+      "text": "91f55f9ebb74"
+    },
+    "es": {
+      "from": "187324ad0946",
+      "text": "838e670cbf15"
+    },
+    "fr": {
+      "from": "187324ad0946",
+      "text": "586fcb341b84"
+    },
+    "it": {
+      "from": "187324ad0946",
+      "text": "4b83494cccea"
+    },
+    "ja": {
+      "from": "187324ad0946",
+      "text": "3f4b49d755aa"
+    },
+    "ko": {
+      "from": "187324ad0946",
+      "text": "a98336937f33"
+    },
+    "pt-BR": {
+      "from": "187324ad0946",
+      "text": "838e670cbf15"
+    },
+    "zh-CN": {
+      "from": "187324ad0946",
+      "text": "fe9bd723dfd2"
     }
   },
   "artifacts:quickEdit.send": {
@@ -32433,6 +32569,2964 @@
     "zh-CN": {
       "from": "dfe40efe921f",
       "text": "e6442ce18f53"
+    }
+  },
+  "artifacts:video.clearSelection": {
+    "de": {
+      "from": "ef8b2814c03b",
+      "text": "f4d1e48c718f"
+    },
+    "es": {
+      "from": "ef8b2814c03b",
+      "text": "1443e8ef67ea"
+    },
+    "fr": {
+      "from": "ef8b2814c03b",
+      "text": "5b6950be027e"
+    },
+    "it": {
+      "from": "ef8b2814c03b",
+      "text": "6df348bfff3a"
+    },
+    "ja": {
+      "from": "ef8b2814c03b",
+      "text": "618a09c130d3"
+    },
+    "ko": {
+      "from": "ef8b2814c03b",
+      "text": "9ac3a0bebb2f"
+    },
+    "pt-BR": {
+      "from": "ef8b2814c03b",
+      "text": "71633bbef53d"
+    },
+    "zh-CN": {
+      "from": "ef8b2814c03b",
+      "text": "5288519d856d"
+    }
+  },
+  "artifacts:video.commentAt": {
+    "de": {
+      "from": "08c60b841804",
+      "text": "9460bc6e4ba4"
+    },
+    "es": {
+      "from": "08c60b841804",
+      "text": "82945155b077"
+    },
+    "fr": {
+      "from": "08c60b841804",
+      "text": "5ce294d3480d"
+    },
+    "it": {
+      "from": "08c60b841804",
+      "text": "dfd47ba31534"
+    },
+    "ja": {
+      "from": "08c60b841804",
+      "text": "d9685c721be4"
+    },
+    "ko": {
+      "from": "08c60b841804",
+      "text": "c8ed8ec4c851"
+    },
+    "pt-BR": {
+      "from": "08c60b841804",
+      "text": "f284781e4561"
+    },
+    "zh-CN": {
+      "from": "08c60b841804",
+      "text": "4a3cd154972f"
+    }
+  },
+  "artifacts:video.commentRange": {
+    "de": {
+      "from": "645b9dc6c044",
+      "text": "06b039dbda41"
+    },
+    "es": {
+      "from": "645b9dc6c044",
+      "text": "409cac41dbc1"
+    },
+    "fr": {
+      "from": "645b9dc6c044",
+      "text": "7f0e68d9ac27"
+    },
+    "it": {
+      "from": "645b9dc6c044",
+      "text": "7820f600f144"
+    },
+    "ja": {
+      "from": "645b9dc6c044",
+      "text": "84249be96a9a"
+    },
+    "ko": {
+      "from": "645b9dc6c044",
+      "text": "24daa35bef2f"
+    },
+    "pt-BR": {
+      "from": "645b9dc6c044",
+      "text": "409cac41dbc1"
+    },
+    "zh-CN": {
+      "from": "645b9dc6c044",
+      "text": "70aff1c195f6"
+    }
+  },
+  "artifacts:video.controls": {
+    "de": {
+      "from": "c1152067b22e",
+      "text": "dc6ed83dc6ba"
+    },
+    "es": {
+      "from": "c1152067b22e",
+      "text": "5746709166db"
+    },
+    "fr": {
+      "from": "c1152067b22e",
+      "text": "a898fe6bd366"
+    },
+    "it": {
+      "from": "c1152067b22e",
+      "text": "91e70b0161dc"
+    },
+    "ja": {
+      "from": "c1152067b22e",
+      "text": "fd1d0b12f8b6"
+    },
+    "ko": {
+      "from": "c1152067b22e",
+      "text": "1cd9530f3fe0"
+    },
+    "pt-BR": {
+      "from": "c1152067b22e",
+      "text": "f82f582125c8"
+    },
+    "zh-CN": {
+      "from": "c1152067b22e",
+      "text": "4eb75f981244"
+    }
+  },
+  "artifacts:video.exitFullscreen": {
+    "de": {
+      "from": "897e0cf78b80",
+      "text": "18df21867378"
+    },
+    "es": {
+      "from": "897e0cf78b80",
+      "text": "2de6e8b7c90f"
+    },
+    "fr": {
+      "from": "897e0cf78b80",
+      "text": "3645da627202"
+    },
+    "it": {
+      "from": "897e0cf78b80",
+      "text": "7dce9a8674a1"
+    },
+    "ja": {
+      "from": "897e0cf78b80",
+      "text": "e14077bbd283"
+    },
+    "ko": {
+      "from": "897e0cf78b80",
+      "text": "4bf9decf87ae"
+    },
+    "pt-BR": {
+      "from": "897e0cf78b80",
+      "text": "cbe5019d4a64"
+    },
+    "zh-CN": {
+      "from": "897e0cf78b80",
+      "text": "0f1505b6ad3f"
+    }
+  },
+  "artifacts:video.failed": {
+    "de": {
+      "from": "a4cc713dc8cb",
+      "text": "d92ab7b3e47d"
+    },
+    "es": {
+      "from": "a4cc713dc8cb",
+      "text": "baeb4b0d45c9"
+    },
+    "fr": {
+      "from": "a4cc713dc8cb",
+      "text": "57e4d9146c3a"
+    },
+    "it": {
+      "from": "a4cc713dc8cb",
+      "text": "8727bcb36fd1"
+    },
+    "ja": {
+      "from": "a4cc713dc8cb",
+      "text": "18e5a4464406"
+    },
+    "ko": {
+      "from": "a4cc713dc8cb",
+      "text": "d06d07621551"
+    },
+    "pt-BR": {
+      "from": "a4cc713dc8cb",
+      "text": "69249d5f13a2"
+    },
+    "zh-CN": {
+      "from": "a4cc713dc8cb",
+      "text": "511b6351c28f"
+    }
+  },
+  "artifacts:video.fullscreen": {
+    "de": {
+      "from": "674fe2acd0d5",
+      "text": "8dc5f1f92eb5"
+    },
+    "es": {
+      "from": "674fe2acd0d5",
+      "text": "93f2f9113746"
+    },
+    "fr": {
+      "from": "674fe2acd0d5",
+      "text": "dee312b0129c"
+    },
+    "it": {
+      "from": "674fe2acd0d5",
+      "text": "dfd986c06545"
+    },
+    "ja": {
+      "from": "674fe2acd0d5",
+      "text": "27a6c3d42592"
+    },
+    "ko": {
+      "from": "674fe2acd0d5",
+      "text": "21bf97b035e0"
+    },
+    "pt-BR": {
+      "from": "674fe2acd0d5",
+      "text": "cdd35dea1ee3"
+    },
+    "zh-CN": {
+      "from": "674fe2acd0d5",
+      "text": "22ea3f47fee8"
+    }
+  },
+  "artifacts:video.generate.again": {
+    "de": {
+      "from": "556f4bba96da",
+      "text": "5d5e44bb259f"
+    },
+    "es": {
+      "from": "556f4bba96da",
+      "text": "e8d9525c16dc"
+    },
+    "fr": {
+      "from": "556f4bba96da",
+      "text": "09c6f2fab6e5"
+    },
+    "it": {
+      "from": "556f4bba96da",
+      "text": "59e205b9843e"
+    },
+    "ja": {
+      "from": "556f4bba96da",
+      "text": "329bb4a930e3"
+    },
+    "ko": {
+      "from": "556f4bba96da",
+      "text": "d27175765465"
+    },
+    "pt-BR": {
+      "from": "556f4bba96da",
+      "text": "11b5001c8da1"
+    },
+    "zh-CN": {
+      "from": "556f4bba96da",
+      "text": "a50f9c75baa1"
+    }
+  },
+  "artifacts:video.generate.close": {
+    "de": {
+      "from": "7d9eb7acb13e",
+      "text": "b808f6e97075"
+    },
+    "es": {
+      "from": "7d9eb7acb13e",
+      "text": "aeccae342e4b"
+    },
+    "fr": {
+      "from": "7d9eb7acb13e",
+      "text": "711e5f2e198d"
+    },
+    "it": {
+      "from": "7d9eb7acb13e",
+      "text": "32d4079b315b"
+    },
+    "ja": {
+      "from": "7d9eb7acb13e",
+      "text": "f6c244f98893"
+    },
+    "ko": {
+      "from": "7d9eb7acb13e",
+      "text": "1e8c10206f5b"
+    },
+    "pt-BR": {
+      "from": "7d9eb7acb13e",
+      "text": "0f2bd88ef0ac"
+    },
+    "zh-CN": {
+      "from": "7d9eb7acb13e",
+      "text": "3fd47edce45b"
+    }
+  },
+  "artifacts:video.generate.costNote": {
+    "de": {
+      "from": "8cddda86e9ec",
+      "text": "38fc5ad9b3aa"
+    },
+    "es": {
+      "from": "8cddda86e9ec",
+      "text": "43ee26499175"
+    },
+    "fr": {
+      "from": "8cddda86e9ec",
+      "text": "86ec1e961627"
+    },
+    "it": {
+      "from": "8cddda86e9ec",
+      "text": "d3c7f843dbf6"
+    },
+    "ja": {
+      "from": "8cddda86e9ec",
+      "text": "01cb2e007da9"
+    },
+    "ko": {
+      "from": "8cddda86e9ec",
+      "text": "e7aa65398fe9"
+    },
+    "pt-BR": {
+      "from": "8cddda86e9ec",
+      "text": "d3ce283a1b4c"
+    },
+    "zh-CN": {
+      "from": "8cddda86e9ec",
+      "text": "f559461d4e3b"
+    }
+  },
+  "artifacts:video.generate.currentFrame": {
+    "de": {
+      "from": "ee1d3b112604",
+      "text": "06f84a1ba58b"
+    },
+    "es": {
+      "from": "ee1d3b112604",
+      "text": "469fa877a541"
+    },
+    "fr": {
+      "from": "ee1d3b112604",
+      "text": "214e76dcd4ed"
+    },
+    "it": {
+      "from": "ee1d3b112604",
+      "text": "21a7b6fe67dd"
+    },
+    "ja": {
+      "from": "ee1d3b112604",
+      "text": "b03cf74a05d5"
+    },
+    "ko": {
+      "from": "ee1d3b112604",
+      "text": "a961ee340f4a"
+    },
+    "pt-BR": {
+      "from": "ee1d3b112604",
+      "text": "2c05225263a6"
+    },
+    "zh-CN": {
+      "from": "ee1d3b112604",
+      "text": "523159654e82"
+    }
+  },
+  "artifacts:video.generate.done": {
+    "de": {
+      "from": "3bcc6e3d662f",
+      "text": "e56046386e30"
+    },
+    "es": {
+      "from": "3bcc6e3d662f",
+      "text": "44e1aa2cda61"
+    },
+    "fr": {
+      "from": "3bcc6e3d662f",
+      "text": "5acb6cc25981"
+    },
+    "it": {
+      "from": "3bcc6e3d662f",
+      "text": "61d0a2431b3f"
+    },
+    "ja": {
+      "from": "3bcc6e3d662f",
+      "text": "07393d0441d2"
+    },
+    "ko": {
+      "from": "3bcc6e3d662f",
+      "text": "732bf7ca55b0"
+    },
+    "pt-BR": {
+      "from": "3bcc6e3d662f",
+      "text": "a4eafec31280"
+    },
+    "zh-CN": {
+      "from": "3bcc6e3d662f",
+      "text": "8f6011be3387"
+    }
+  },
+  "artifacts:video.generate.duration": {
+    "de": {
+      "from": "e4a69a7c7afa",
+      "text": "bec9736f9e47"
+    },
+    "es": {
+      "from": "e4a69a7c7afa",
+      "text": "5acebd8b15a7"
+    },
+    "fr": {
+      "from": "e4a69a7c7afa",
+      "text": "a14c32748219"
+    },
+    "it": {
+      "from": "e4a69a7c7afa",
+      "text": "aa013f809f4b"
+    },
+    "ja": {
+      "from": "e4a69a7c7afa",
+      "text": "4192da89f036"
+    },
+    "ko": {
+      "from": "e4a69a7c7afa",
+      "text": "f279983bb690"
+    },
+    "pt-BR": {
+      "from": "e4a69a7c7afa",
+      "text": "c4d24b325104"
+    },
+    "zh-CN": {
+      "from": "e4a69a7c7afa",
+      "text": "efaa6864377d"
+    }
+  },
+  "artifacts:video.generate.errors.failed": {
+    "de": {
+      "from": "155cc04453ef",
+      "text": "b252d28dc6b4"
+    },
+    "es": {
+      "from": "155cc04453ef",
+      "text": "1533bb331466"
+    },
+    "fr": {
+      "from": "155cc04453ef",
+      "text": "8dea6ff4a536"
+    },
+    "it": {
+      "from": "155cc04453ef",
+      "text": "c496f7ddee06"
+    },
+    "ja": {
+      "from": "155cc04453ef",
+      "text": "32b7d8fe85bc"
+    },
+    "ko": {
+      "from": "155cc04453ef",
+      "text": "b6fec675f7ee"
+    },
+    "pt-BR": {
+      "from": "155cc04453ef",
+      "text": "809417792c75"
+    },
+    "zh-CN": {
+      "from": "155cc04453ef",
+      "text": "c454abb1a084"
+    }
+  },
+  "artifacts:video.generate.errors.noModel": {
+    "de": {
+      "from": "2580fe450229",
+      "text": "e9c2b30c60fb"
+    },
+    "es": {
+      "from": "2580fe450229",
+      "text": "e6121f75973c"
+    },
+    "fr": {
+      "from": "2580fe450229",
+      "text": "318d142182bd"
+    },
+    "it": {
+      "from": "2580fe450229",
+      "text": "7bfc99a91158"
+    },
+    "ja": {
+      "from": "2580fe450229",
+      "text": "e2a9cf410b39"
+    },
+    "ko": {
+      "from": "2580fe450229",
+      "text": "65fac679752c"
+    },
+    "pt-BR": {
+      "from": "2580fe450229",
+      "text": "ef0dccb66e35"
+    },
+    "zh-CN": {
+      "from": "2580fe450229",
+      "text": "ed5e36f0f993"
+    }
+  },
+  "artifacts:video.generate.errors.overloaded": {
+    "de": {
+      "from": "9742bb5f03c4",
+      "text": "0e34c818f533"
+    },
+    "es": {
+      "from": "9742bb5f03c4",
+      "text": "e6d9197331dc"
+    },
+    "fr": {
+      "from": "9742bb5f03c4",
+      "text": "7f4789699c85"
+    },
+    "it": {
+      "from": "9742bb5f03c4",
+      "text": "99bbf03ebb4b"
+    },
+    "ja": {
+      "from": "9742bb5f03c4",
+      "text": "35236e4bb6d5"
+    },
+    "ko": {
+      "from": "9742bb5f03c4",
+      "text": "5bef23ada91d"
+    },
+    "pt-BR": {
+      "from": "9742bb5f03c4",
+      "text": "495e2b310a39"
+    },
+    "zh-CN": {
+      "from": "9742bb5f03c4",
+      "text": "a3254658484e"
+    }
+  },
+  "artifacts:video.generate.errors.policy": {
+    "de": {
+      "from": "634f3358e8a4",
+      "text": "d68a12a92eeb"
+    },
+    "es": {
+      "from": "634f3358e8a4",
+      "text": "95d0dd3e0c63"
+    },
+    "fr": {
+      "from": "634f3358e8a4",
+      "text": "05864d1fd420"
+    },
+    "it": {
+      "from": "634f3358e8a4",
+      "text": "d40889ef32a5"
+    },
+    "ja": {
+      "from": "634f3358e8a4",
+      "text": "63be0e247c3b"
+    },
+    "ko": {
+      "from": "634f3358e8a4",
+      "text": "34d75decf7d9"
+    },
+    "pt-BR": {
+      "from": "634f3358e8a4",
+      "text": "8a1ecb455494"
+    },
+    "zh-CN": {
+      "from": "634f3358e8a4",
+      "text": "edcbb836b6df"
+    }
+  },
+  "artifacts:video.generate.errors.rateLimited": {
+    "de": {
+      "from": "3b6555b33e8c",
+      "text": "89c70b0e8bff"
+    },
+    "es": {
+      "from": "3b6555b33e8c",
+      "text": "e6f860451c56"
+    },
+    "fr": {
+      "from": "3b6555b33e8c",
+      "text": "fecc43822ad8"
+    },
+    "it": {
+      "from": "3b6555b33e8c",
+      "text": "08093f413be8"
+    },
+    "ja": {
+      "from": "3b6555b33e8c",
+      "text": "373d61d8087b"
+    },
+    "ko": {
+      "from": "3b6555b33e8c",
+      "text": "4f1e52ab0400"
+    },
+    "pt-BR": {
+      "from": "3b6555b33e8c",
+      "text": "0f7a714b2e4b"
+    },
+    "zh-CN": {
+      "from": "3b6555b33e8c",
+      "text": "dc473ea7c763"
+    }
+  },
+  "artifacts:video.generate.errors.zdr": {
+    "de": {
+      "from": "2ddb33118b56",
+      "text": "74fe8acad0e4"
+    },
+    "es": {
+      "from": "2ddb33118b56",
+      "text": "8a14b336f28d"
+    },
+    "fr": {
+      "from": "2ddb33118b56",
+      "text": "66c812be2218"
+    },
+    "it": {
+      "from": "2ddb33118b56",
+      "text": "8a05794da638"
+    },
+    "ja": {
+      "from": "2ddb33118b56",
+      "text": "bb8d48139af0"
+    },
+    "ko": {
+      "from": "2ddb33118b56",
+      "text": "834f0c02a92e"
+    },
+    "pt-BR": {
+      "from": "2ddb33118b56",
+      "text": "4c6711716956"
+    },
+    "zh-CN": {
+      "from": "2ddb33118b56",
+      "text": "7601adc99ed4"
+    }
+  },
+  "artifacts:video.generate.frameName": {
+    "de": {
+      "from": "ee1d3b112604",
+      "text": "06f84a1ba58b"
+    },
+    "es": {
+      "from": "ee1d3b112604",
+      "text": "469fa877a541"
+    },
+    "fr": {
+      "from": "ee1d3b112604",
+      "text": "214e76dcd4ed"
+    },
+    "it": {
+      "from": "ee1d3b112604",
+      "text": "21a7b6fe67dd"
+    },
+    "ja": {
+      "from": "ee1d3b112604",
+      "text": "b03cf74a05d5"
+    },
+    "ko": {
+      "from": "ee1d3b112604",
+      "text": "a961ee340f4a"
+    },
+    "pt-BR": {
+      "from": "ee1d3b112604",
+      "text": "2c05225263a6"
+    },
+    "zh-CN": {
+      "from": "ee1d3b112604",
+      "text": "523159654e82"
+    }
+  },
+  "artifacts:video.generate.fromArtifacts": {
+    "de": {
+      "from": "d203fb5306f8",
+      "text": "48549fe8dac5"
+    },
+    "es": {
+      "from": "d203fb5306f8",
+      "text": "d5b3570d57e1"
+    },
+    "fr": {
+      "from": "d203fb5306f8",
+      "text": "ae4a7a84d26d"
+    },
+    "it": {
+      "from": "d203fb5306f8",
+      "text": "dc2cf5c8f23d"
+    },
+    "ja": {
+      "from": "d203fb5306f8",
+      "text": "27123ae3fb2b"
+    },
+    "ko": {
+      "from": "d203fb5306f8",
+      "text": "5c80c2cd349d"
+    },
+    "pt-BR": {
+      "from": "d203fb5306f8",
+      "text": "8db60eb51c67"
+    },
+    "zh-CN": {
+      "from": "d203fb5306f8",
+      "text": "45840c5b5129"
+    }
+  },
+  "artifacts:video.generate.generate": {
+    "de": {
+      "from": "49e49bb4401e",
+      "text": "035e9344622e"
+    },
+    "es": {
+      "from": "49e49bb4401e",
+      "text": "833be4ac1523"
+    },
+    "fr": {
+      "from": "49e49bb4401e",
+      "text": "2605e1691662"
+    },
+    "it": {
+      "from": "49e49bb4401e",
+      "text": "862ea9a2aa06"
+    },
+    "ja": {
+      "from": "49e49bb4401e",
+      "text": "1ad1463fe16f"
+    },
+    "ko": {
+      "from": "49e49bb4401e",
+      "text": "167eff2736c3"
+    },
+    "pt-BR": {
+      "from": "49e49bb4401e",
+      "text": "f28ec1ff572e"
+    },
+    "zh-CN": {
+      "from": "49e49bb4401e",
+      "text": "1ad1463fe16f"
+    }
+  },
+  "artifacts:video.generate.generating": {
+    "de": {
+      "from": "6b6963f2efa0",
+      "text": "3e497068cf12"
+    },
+    "es": {
+      "from": "6b6963f2efa0",
+      "text": "0493283c013e"
+    },
+    "fr": {
+      "from": "6b6963f2efa0",
+      "text": "124a7544f779"
+    },
+    "it": {
+      "from": "6b6963f2efa0",
+      "text": "9dad4e2d13ad"
+    },
+    "ja": {
+      "from": "6b6963f2efa0",
+      "text": "71cdfc8fc26a"
+    },
+    "ko": {
+      "from": "6b6963f2efa0",
+      "text": "b34d3b422e49"
+    },
+    "pt-BR": {
+      "from": "6b6963f2efa0",
+      "text": "461628fcdd6d"
+    },
+    "zh-CN": {
+      "from": "6b6963f2efa0",
+      "text": "db991c1cd8ea"
+    }
+  },
+  "artifacts:video.generate.mode": {
+    "de": {
+      "from": "5e23ec6a300d",
+      "text": "45517c77e57e"
+    },
+    "es": {
+      "from": "5e23ec6a300d",
+      "text": "6efe5e3c0bcc"
+    },
+    "fr": {
+      "from": "5e23ec6a300d",
+      "text": "5e23ec6a300d"
+    },
+    "it": {
+      "from": "5e23ec6a300d",
+      "text": "045e99fc4056"
+    },
+    "ja": {
+      "from": "5e23ec6a300d",
+      "text": "99d01e5c2b5f"
+    },
+    "ko": {
+      "from": "5e23ec6a300d",
+      "text": "a83655ea6881"
+    },
+    "pt-BR": {
+      "from": "5e23ec6a300d",
+      "text": "6efe5e3c0bcc"
+    },
+    "zh-CN": {
+      "from": "5e23ec6a300d",
+      "text": "47a270081ab2"
+    }
+  },
+  "artifacts:video.generate.modeHints.continue": {
+    "de": {
+      "from": "8c7ecbd81835",
+      "text": "11060325fee9"
+    },
+    "es": {
+      "from": "8c7ecbd81835",
+      "text": "548d8e846ac8"
+    },
+    "fr": {
+      "from": "8c7ecbd81835",
+      "text": "51eaeb424c4d"
+    },
+    "it": {
+      "from": "8c7ecbd81835",
+      "text": "642ee08bccc3"
+    },
+    "ja": {
+      "from": "8c7ecbd81835",
+      "text": "be8cd09a9f08"
+    },
+    "ko": {
+      "from": "8c7ecbd81835",
+      "text": "eec23266bc9e"
+    },
+    "pt-BR": {
+      "from": "8c7ecbd81835",
+      "text": "f460b7e0d1ba"
+    },
+    "zh-CN": {
+      "from": "8c7ecbd81835",
+      "text": "68bec55b2e6e"
+    }
+  },
+  "artifacts:video.generate.modeHints.edit": {
+    "de": {
+      "from": "54ca40744904",
+      "text": "2adc0751dff8"
+    },
+    "es": {
+      "from": "54ca40744904",
+      "text": "3e9e8bbc01e4"
+    },
+    "fr": {
+      "from": "54ca40744904",
+      "text": "34b4c2e78afd"
+    },
+    "it": {
+      "from": "54ca40744904",
+      "text": "7cf7fd2e2f0d"
+    },
+    "ja": {
+      "from": "54ca40744904",
+      "text": "dd79c303afc1"
+    },
+    "ko": {
+      "from": "54ca40744904",
+      "text": "a8909ce7efa4"
+    },
+    "pt-BR": {
+      "from": "54ca40744904",
+      "text": "31388bd4b0de"
+    },
+    "zh-CN": {
+      "from": "54ca40744904",
+      "text": "f4c6268ed3f8"
+    }
+  },
+  "artifacts:video.generate.modeHints.new": {
+    "de": {
+      "from": "d5545df954c1",
+      "text": "4482031bedb5"
+    },
+    "es": {
+      "from": "d5545df954c1",
+      "text": "dc19e4734837"
+    },
+    "fr": {
+      "from": "d5545df954c1",
+      "text": "16887ce37318"
+    },
+    "it": {
+      "from": "d5545df954c1",
+      "text": "ffe0a342fe45"
+    },
+    "ja": {
+      "from": "d5545df954c1",
+      "text": "69d69d82721f"
+    },
+    "ko": {
+      "from": "d5545df954c1",
+      "text": "d38be816e184"
+    },
+    "pt-BR": {
+      "from": "d5545df954c1",
+      "text": "01af40bb69e1"
+    },
+    "zh-CN": {
+      "from": "d5545df954c1",
+      "text": "da97052c1fdb"
+    }
+  },
+  "artifacts:video.generate.moderation": {
+    "de": {
+      "from": "126d4415445d",
+      "text": "126d4415445d"
+    },
+    "es": {
+      "from": "126d4415445d",
+      "text": "d1d10024f935"
+    },
+    "fr": {
+      "from": "126d4415445d",
+      "text": "e96d986596a4"
+    },
+    "it": {
+      "from": "126d4415445d",
+      "text": "fdb4d6855110"
+    },
+    "ja": {
+      "from": "126d4415445d",
+      "text": "8e89781ac13b"
+    },
+    "ko": {
+      "from": "126d4415445d",
+      "text": "5e4b5f7643d1"
+    },
+    "pt-BR": {
+      "from": "126d4415445d",
+      "text": "800cb282bb96"
+    },
+    "zh-CN": {
+      "from": "126d4415445d",
+      "text": "2b2a9c236b4b"
+    }
+  },
+  "artifacts:video.generate.moderationLevels.auto": {
+    "de": {
+      "from": "0286249762f7",
+      "text": "4c2a3993c15d"
+    },
+    "es": {
+      "from": "0286249762f7",
+      "text": "e51e19df5b74"
+    },
+    "fr": {
+      "from": "0286249762f7",
+      "text": "89bd8db00289"
+    },
+    "it": {
+      "from": "0286249762f7",
+      "text": "dc7e002452d0"
+    },
+    "ja": {
+      "from": "0286249762f7",
+      "text": "36147b7e34df"
+    },
+    "ko": {
+      "from": "0286249762f7",
+      "text": "ca7eb2ef0a71"
+    },
+    "pt-BR": {
+      "from": "0286249762f7",
+      "text": "e51e19df5b74"
+    },
+    "zh-CN": {
+      "from": "0286249762f7",
+      "text": "7eb336e42cb5"
+    }
+  },
+  "artifacts:video.generate.moderationLevels.low": {
+    "de": {
+      "from": "f793de205ead",
+      "text": "ee12538381b9"
+    },
+    "es": {
+      "from": "f793de205ead",
+      "text": "0b6af7d377da"
+    },
+    "fr": {
+      "from": "f793de205ead",
+      "text": "f72d5287e327"
+    },
+    "it": {
+      "from": "f793de205ead",
+      "text": "39ff0d28c520"
+    },
+    "ja": {
+      "from": "f793de205ead",
+      "text": "aa9e366f68d3"
+    },
+    "ko": {
+      "from": "f793de205ead",
+      "text": "9f07b9bc5fbe"
+    },
+    "pt-BR": {
+      "from": "f793de205ead",
+      "text": "3591fc74b0b7"
+    },
+    "zh-CN": {
+      "from": "f793de205ead",
+      "text": "aa9e366f68d3"
+    }
+  },
+  "artifacts:video.generate.modes.continue": {
+    "de": {
+      "from": "31fbef162594",
+      "text": "76f6db6d9811"
+    },
+    "es": {
+      "from": "31fbef162594",
+      "text": "63e2bbaf1c92"
+    },
+    "fr": {
+      "from": "31fbef162594",
+      "text": "dc943ee62ae4"
+    },
+    "it": {
+      "from": "31fbef162594",
+      "text": "960a6a2f1973"
+    },
+    "ja": {
+      "from": "31fbef162594",
+      "text": "536557f1274b"
+    },
+    "ko": {
+      "from": "31fbef162594",
+      "text": "5c04fc855a7f"
+    },
+    "pt-BR": {
+      "from": "31fbef162594",
+      "text": "63e2bbaf1c92"
+    },
+    "zh-CN": {
+      "from": "31fbef162594",
+      "text": "df6f87a88e95"
+    }
+  },
+  "artifacts:video.generate.modes.edit": {
+    "de": {
+      "from": "464c4ffd019e",
+      "text": "84e45ee73411"
+    },
+    "es": {
+      "from": "464c4ffd019e",
+      "text": "2eba946b2e1e"
+    },
+    "fr": {
+      "from": "464c4ffd019e",
+      "text": "42e37604b638"
+    },
+    "it": {
+      "from": "464c4ffd019e",
+      "text": "49e493ba9d9c"
+    },
+    "ja": {
+      "from": "464c4ffd019e",
+      "text": "11f9049ddab5"
+    },
+    "ko": {
+      "from": "464c4ffd019e",
+      "text": "87b0acef85a7"
+    },
+    "pt-BR": {
+      "from": "464c4ffd019e",
+      "text": "2eba946b2e1e"
+    },
+    "zh-CN": {
+      "from": "464c4ffd019e",
+      "text": "051836569928"
+    }
+  },
+  "artifacts:video.generate.modes.new": {
+    "de": {
+      "from": "87eae8724a68",
+      "text": "7e30e105cc91"
+    },
+    "es": {
+      "from": "87eae8724a68",
+      "text": "2ede92018309"
+    },
+    "fr": {
+      "from": "87eae8724a68",
+      "text": "a1ee4371c547"
+    },
+    "it": {
+      "from": "87eae8724a68",
+      "text": "388558d8a0f8"
+    },
+    "ja": {
+      "from": "87eae8724a68",
+      "text": "abd288df72b0"
+    },
+    "ko": {
+      "from": "87eae8724a68",
+      "text": "0109d35233d5"
+    },
+    "pt-BR": {
+      "from": "87eae8724a68",
+      "text": "581439803d9b"
+    },
+    "zh-CN": {
+      "from": "87eae8724a68",
+      "text": "6ab2dff3cd4d"
+    }
+  },
+  "artifacts:video.generate.needsPrompt": {
+    "de": {
+      "from": "4f92e265c830",
+      "text": "4f746af78283"
+    },
+    "es": {
+      "from": "4f92e265c830",
+      "text": "de6454499147"
+    },
+    "fr": {
+      "from": "4f92e265c830",
+      "text": "7030983d014f"
+    },
+    "it": {
+      "from": "4f92e265c830",
+      "text": "c4c99331999c"
+    },
+    "ja": {
+      "from": "4f92e265c830",
+      "text": "5868900f7a11"
+    },
+    "ko": {
+      "from": "4f92e265c830",
+      "text": "9ebe9cc52f4a"
+    },
+    "pt-BR": {
+      "from": "4f92e265c830",
+      "text": "f77a002990ac"
+    },
+    "zh-CN": {
+      "from": "4f92e265c830",
+      "text": "d9098b1978a9"
+    }
+  },
+  "artifacts:video.generate.needsVideo": {
+    "de": {
+      "from": "6f0a68927020",
+      "text": "ab6945b34b64"
+    },
+    "es": {
+      "from": "6f0a68927020",
+      "text": "596ffdc6420c"
+    },
+    "fr": {
+      "from": "6f0a68927020",
+      "text": "d2df7d00ba8e"
+    },
+    "it": {
+      "from": "6f0a68927020",
+      "text": "a2266357ce30"
+    },
+    "ja": {
+      "from": "6f0a68927020",
+      "text": "7b0cb9adbcde"
+    },
+    "ko": {
+      "from": "6f0a68927020",
+      "text": "30e979d9d9fd"
+    },
+    "pt-BR": {
+      "from": "6f0a68927020",
+      "text": "7040f3702a05"
+    },
+    "zh-CN": {
+      "from": "6f0a68927020",
+      "text": "4314ba0e3648"
+    }
+  },
+  "artifacts:video.generate.prompt": {
+    "de": {
+      "from": "5c39123805ff",
+      "text": "5c39123805ff"
+    },
+    "es": {
+      "from": "5c39123805ff",
+      "text": "07dbe28f35c9"
+    },
+    "fr": {
+      "from": "5c39123805ff",
+      "text": "5c39123805ff"
+    },
+    "it": {
+      "from": "5c39123805ff",
+      "text": "5c39123805ff"
+    },
+    "ja": {
+      "from": "5c39123805ff",
+      "text": "1054ac7a441b"
+    },
+    "ko": {
+      "from": "5c39123805ff",
+      "text": "69db7c2d6809"
+    },
+    "pt-BR": {
+      "from": "5c39123805ff",
+      "text": "324815baa1d7"
+    },
+    "zh-CN": {
+      "from": "5c39123805ff",
+      "text": "4b47dbae97ba"
+    }
+  },
+  "artifacts:video.generate.promptHint": {
+    "de": {
+      "from": "b72337e20b50",
+      "text": "be4e6475721d"
+    },
+    "es": {
+      "from": "b72337e20b50",
+      "text": "a881e67a89dc"
+    },
+    "fr": {
+      "from": "b72337e20b50",
+      "text": "8a3eec8fdcbc"
+    },
+    "it": {
+      "from": "b72337e20b50",
+      "text": "26989d350c0e"
+    },
+    "ja": {
+      "from": "b72337e20b50",
+      "text": "201a7798a9eb"
+    },
+    "ko": {
+      "from": "b72337e20b50",
+      "text": "91d79c4532c3"
+    },
+    "pt-BR": {
+      "from": "b72337e20b50",
+      "text": "d1122d6b5106"
+    },
+    "zh-CN": {
+      "from": "b72337e20b50",
+      "text": "13c0f8aa172d"
+    }
+  },
+  "artifacts:video.generate.promptPlaceholder": {
+    "de": {
+      "from": "1c4cc7f2f7b2",
+      "text": "74c702fed070"
+    },
+    "es": {
+      "from": "1c4cc7f2f7b2",
+      "text": "df97cbbfe5b1"
+    },
+    "fr": {
+      "from": "1c4cc7f2f7b2",
+      "text": "db06d43b04f3"
+    },
+    "it": {
+      "from": "1c4cc7f2f7b2",
+      "text": "a8c47033de4c"
+    },
+    "ja": {
+      "from": "1c4cc7f2f7b2",
+      "text": "738e2d96aa4d"
+    },
+    "ko": {
+      "from": "1c4cc7f2f7b2",
+      "text": "162830fd1896"
+    },
+    "pt-BR": {
+      "from": "1c4cc7f2f7b2",
+      "text": "06109904ae5a"
+    },
+    "zh-CN": {
+      "from": "1c4cc7f2f7b2",
+      "text": "86b4c57c1de3"
+    }
+  },
+  "artifacts:video.generate.rangeName": {
+    "de": {
+      "from": "de3b6b3cf609",
+      "text": "c53c3091263b"
+    },
+    "es": {
+      "from": "de3b6b3cf609",
+      "text": "5dd1745788da"
+    },
+    "fr": {
+      "from": "de3b6b3cf609",
+      "text": "d81483c2faba"
+    },
+    "it": {
+      "from": "de3b6b3cf609",
+      "text": "8126a6c620a2"
+    },
+    "ja": {
+      "from": "de3b6b3cf609",
+      "text": "c78348b1216b"
+    },
+    "ko": {
+      "from": "de3b6b3cf609",
+      "text": "26ba89cc4e61"
+    },
+    "pt-BR": {
+      "from": "de3b6b3cf609",
+      "text": "ab0c51d8ce68"
+    },
+    "zh-CN": {
+      "from": "de3b6b3cf609",
+      "text": "2ddb63ee4802"
+    }
+  },
+  "artifacts:video.generate.ratio": {
+    "de": {
+      "from": "1348beb03ed9",
+      "text": "0e9f31ec4b63"
+    },
+    "es": {
+      "from": "1348beb03ed9",
+      "text": "d29a1a64e4ba"
+    },
+    "fr": {
+      "from": "1348beb03ed9",
+      "text": "2f343666aaa8"
+    },
+    "it": {
+      "from": "1348beb03ed9",
+      "text": "3dece89f41ea"
+    },
+    "ja": {
+      "from": "1348beb03ed9",
+      "text": "526dd2499336"
+    },
+    "ko": {
+      "from": "1348beb03ed9",
+      "text": "51903902d7c3"
+    },
+    "pt-BR": {
+      "from": "1348beb03ed9",
+      "text": "3d237e766d84"
+    },
+    "zh-CN": {
+      "from": "1348beb03ed9",
+      "text": "22aca111bd1d"
+    }
+  },
+  "artifacts:video.generate.references": {
+    "de": {
+      "from": "69824d3b0e70",
+      "text": "d9825991644f"
+    },
+    "es": {
+      "from": "69824d3b0e70",
+      "text": "eba6fcd016a0"
+    },
+    "fr": {
+      "from": "69824d3b0e70",
+      "text": "7014babad0fe"
+    },
+    "it": {
+      "from": "69824d3b0e70",
+      "text": "a39c965baada"
+    },
+    "ja": {
+      "from": "69824d3b0e70",
+      "text": "ab4773c42d54"
+    },
+    "ko": {
+      "from": "69824d3b0e70",
+      "text": "fa213c3641e4"
+    },
+    "pt-BR": {
+      "from": "69824d3b0e70",
+      "text": "7d688deddd40"
+    },
+    "zh-CN": {
+      "from": "69824d3b0e70",
+      "text": "2ce6edaf49f2"
+    }
+  },
+  "artifacts:video.generate.removeReference": {
+    "de": {
+      "from": "ac6edd16eb7e",
+      "text": "fff6809526e8"
+    },
+    "es": {
+      "from": "ac6edd16eb7e",
+      "text": "b1b65bfecc27"
+    },
+    "fr": {
+      "from": "ac6edd16eb7e",
+      "text": "b4aa9d4ca18a"
+    },
+    "it": {
+      "from": "ac6edd16eb7e",
+      "text": "8501b4b92b8b"
+    },
+    "ja": {
+      "from": "ac6edd16eb7e",
+      "text": "a702828bafb1"
+    },
+    "ko": {
+      "from": "ac6edd16eb7e",
+      "text": "18732a1ecd2f"
+    },
+    "pt-BR": {
+      "from": "ac6edd16eb7e",
+      "text": "2424d83e12b5"
+    },
+    "zh-CN": {
+      "from": "ac6edd16eb7e",
+      "text": "41f328462204"
+    }
+  },
+  "artifacts:video.generate.result": {
+    "de": {
+      "from": "585124276771",
+      "text": "53858969dba2"
+    },
+    "es": {
+      "from": "585124276771",
+      "text": "2a33a82fc7b5"
+    },
+    "fr": {
+      "from": "585124276771",
+      "text": "3482e73843f1"
+    },
+    "it": {
+      "from": "585124276771",
+      "text": "04de597ae280"
+    },
+    "ja": {
+      "from": "585124276771",
+      "text": "3d14d3ec005c"
+    },
+    "ko": {
+      "from": "585124276771",
+      "text": "7e81bce3c98a"
+    },
+    "pt-BR": {
+      "from": "585124276771",
+      "text": "abe52ec8844d"
+    },
+    "zh-CN": {
+      "from": "585124276771",
+      "text": "c2cf92faf3c6"
+    }
+  },
+  "artifacts:video.generate.selectedRange": {
+    "de": {
+      "from": "de3b6b3cf609",
+      "text": "c53c3091263b"
+    },
+    "es": {
+      "from": "de3b6b3cf609",
+      "text": "5dd1745788da"
+    },
+    "fr": {
+      "from": "de3b6b3cf609",
+      "text": "d81483c2faba"
+    },
+    "it": {
+      "from": "de3b6b3cf609",
+      "text": "8126a6c620a2"
+    },
+    "ja": {
+      "from": "de3b6b3cf609",
+      "text": "c78348b1216b"
+    },
+    "ko": {
+      "from": "de3b6b3cf609",
+      "text": "26ba89cc4e61"
+    },
+    "pt-BR": {
+      "from": "de3b6b3cf609",
+      "text": "ab0c51d8ce68"
+    },
+    "zh-CN": {
+      "from": "de3b6b3cf609",
+      "text": "2ddb63ee4802"
+    }
+  },
+  "artifacts:video.generate.stopWatching": {
+    "de": {
+      "from": "d4af24be4049",
+      "text": "d5b28d5eb404"
+    },
+    "es": {
+      "from": "d4af24be4049",
+      "text": "b692617075dd"
+    },
+    "fr": {
+      "from": "d4af24be4049",
+      "text": "2f83ccde52ba"
+    },
+    "it": {
+      "from": "d4af24be4049",
+      "text": "02682657f0b5"
+    },
+    "ja": {
+      "from": "d4af24be4049",
+      "text": "82a362c571f4"
+    },
+    "ko": {
+      "from": "d4af24be4049",
+      "text": "f1138f6c1db9"
+    },
+    "pt-BR": {
+      "from": "d4af24be4049",
+      "text": "c8a84aa8fa26"
+    },
+    "zh-CN": {
+      "from": "d4af24be4049",
+      "text": "4622e3526bf5"
+    }
+  },
+  "artifacts:video.generate.title": {
+    "de": {
+      "from": "2ed95edca192",
+      "text": "62234792264c"
+    },
+    "es": {
+      "from": "2ed95edca192",
+      "text": "23aac637f194"
+    },
+    "fr": {
+      "from": "2ed95edca192",
+      "text": "b2e7e5da32ac"
+    },
+    "it": {
+      "from": "2ed95edca192",
+      "text": "928e319801a9"
+    },
+    "ja": {
+      "from": "2ed95edca192",
+      "text": "bddac551ae9c"
+    },
+    "ko": {
+      "from": "2ed95edca192",
+      "text": "7a0cdefacce7"
+    },
+    "pt-BR": {
+      "from": "2ed95edca192",
+      "text": "3eba063d108a"
+    },
+    "zh-CN": {
+      "from": "2ed95edca192",
+      "text": "4221ab512e3e"
+    }
+  },
+  "artifacts:video.generate.tooMany": {
+    "de": {
+      "from": "4f1b141be37f",
+      "text": "322b40b4ec02"
+    },
+    "es": {
+      "from": "4f1b141be37f",
+      "text": "e4da3ee48002"
+    },
+    "fr": {
+      "from": "4f1b141be37f",
+      "text": "b086d69b4854"
+    },
+    "it": {
+      "from": "4f1b141be37f",
+      "text": "eea7b023f502"
+    },
+    "ja": {
+      "from": "4f1b141be37f",
+      "text": "842d2d856373"
+    },
+    "ko": {
+      "from": "4f1b141be37f",
+      "text": "586d1511f3c7"
+    },
+    "pt-BR": {
+      "from": "4f1b141be37f",
+      "text": "9863898dc602"
+    },
+    "zh-CN": {
+      "from": "4f1b141be37f",
+      "text": "39dbf70f3a44"
+    }
+  },
+  "artifacts:video.generate.unavailable": {
+    "de": {
+      "from": "5252514cda7d",
+      "text": "edc650b6a60e"
+    },
+    "es": {
+      "from": "5252514cda7d",
+      "text": "1a568b2cfea4"
+    },
+    "fr": {
+      "from": "5252514cda7d",
+      "text": "2a8727e93cb8"
+    },
+    "it": {
+      "from": "5252514cda7d",
+      "text": "451b658c7b45"
+    },
+    "ja": {
+      "from": "5252514cda7d",
+      "text": "9ac5967f9d5f"
+    },
+    "ko": {
+      "from": "5252514cda7d",
+      "text": "336b8e8b5887"
+    },
+    "pt-BR": {
+      "from": "5252514cda7d",
+      "text": "5ab7c30dc874"
+    },
+    "zh-CN": {
+      "from": "5252514cda7d",
+      "text": "92552c88bea2"
+    }
+  },
+  "artifacts:video.generate.unsupportedFile": {
+    "de": {
+      "from": "f6379ec2422a",
+      "text": "707539c8b0a4"
+    },
+    "es": {
+      "from": "f6379ec2422a",
+      "text": "a3c704fb3a3f"
+    },
+    "fr": {
+      "from": "f6379ec2422a",
+      "text": "9ab1793da33b"
+    },
+    "it": {
+      "from": "f6379ec2422a",
+      "text": "a61a6bd283e3"
+    },
+    "ja": {
+      "from": "f6379ec2422a",
+      "text": "66b44f8e4460"
+    },
+    "ko": {
+      "from": "f6379ec2422a",
+      "text": "82deb3d30c6c"
+    },
+    "pt-BR": {
+      "from": "f6379ec2422a",
+      "text": "b493281d1121"
+    },
+    "zh-CN": {
+      "from": "f6379ec2422a",
+      "text": "2b48ab1bc3fc"
+    }
+  },
+  "artifacts:video.generate.upload": {
+    "de": {
+      "from": "865e89de78d9",
+      "text": "6638ef84fb9e"
+    },
+    "es": {
+      "from": "865e89de78d9",
+      "text": "b3aad4488f3a"
+    },
+    "fr": {
+      "from": "865e89de78d9",
+      "text": "ed2c9cb3830e"
+    },
+    "it": {
+      "from": "865e89de78d9",
+      "text": "8daf8c2295e7"
+    },
+    "ja": {
+      "from": "865e89de78d9",
+      "text": "ad07dc06b67f"
+    },
+    "ko": {
+      "from": "865e89de78d9",
+      "text": "0a1ac7eec7b9"
+    },
+    "pt-BR": {
+      "from": "865e89de78d9",
+      "text": "e1d12d1a29a7"
+    },
+    "zh-CN": {
+      "from": "865e89de78d9",
+      "text": "9e07e3c0532d"
+    }
+  },
+  "artifacts:video.generate.uploadFailed": {
+    "de": {
+      "from": "fdec45e56c06",
+      "text": "eec1ee631783"
+    },
+    "es": {
+      "from": "fdec45e56c06",
+      "text": "bfb4c4fd25b1"
+    },
+    "fr": {
+      "from": "fdec45e56c06",
+      "text": "b7931aad8533"
+    },
+    "it": {
+      "from": "fdec45e56c06",
+      "text": "f9dacda4f816"
+    },
+    "ja": {
+      "from": "fdec45e56c06",
+      "text": "ca68f47895e8"
+    },
+    "ko": {
+      "from": "fdec45e56c06",
+      "text": "7ddd4a9c9a16"
+    },
+    "pt-BR": {
+      "from": "fdec45e56c06",
+      "text": "99c81e2a87f1"
+    },
+    "zh-CN": {
+      "from": "fdec45e56c06",
+      "text": "96ea604a2165"
+    }
+  },
+  "artifacts:video.insert.at": {
+    "de": {
+      "from": "b6eb043ca8cb",
+      "text": "25fc101a4ac6"
+    },
+    "es": {
+      "from": "b6eb043ca8cb",
+      "text": "6fe4ded8b344"
+    },
+    "fr": {
+      "from": "b6eb043ca8cb",
+      "text": "94bf4c7eadd7"
+    },
+    "it": {
+      "from": "b6eb043ca8cb",
+      "text": "0d246a5a03e0"
+    },
+    "ja": {
+      "from": "b6eb043ca8cb",
+      "text": "4d79c84c149d"
+    },
+    "ko": {
+      "from": "b6eb043ca8cb",
+      "text": "de4f28aff6e9"
+    },
+    "pt-BR": {
+      "from": "b6eb043ca8cb",
+      "text": "b3975f8c0c61"
+    },
+    "zh-CN": {
+      "from": "b6eb043ca8cb",
+      "text": "6f7a2b5e20c8"
+    }
+  },
+  "artifacts:video.insert.atLabel": {
+    "de": {
+      "from": "c26d3282decc",
+      "text": "acd4b062c428"
+    },
+    "es": {
+      "from": "c26d3282decc",
+      "text": "a9e3f4453522"
+    },
+    "fr": {
+      "from": "c26d3282decc",
+      "text": "2bdffb18ac17"
+    },
+    "it": {
+      "from": "c26d3282decc",
+      "text": "2d406328439b"
+    },
+    "ja": {
+      "from": "c26d3282decc",
+      "text": "ed807eb6829e"
+    },
+    "ko": {
+      "from": "c26d3282decc",
+      "text": "4dcb1354e628"
+    },
+    "pt-BR": {
+      "from": "c26d3282decc",
+      "text": "99b9f97f28bb"
+    },
+    "zh-CN": {
+      "from": "c26d3282decc",
+      "text": "1a074066b700"
+    }
+  },
+  "artifacts:video.insert.existing": {
+    "de": {
+      "from": "b1aa46c5a433",
+      "text": "d5dae4056015"
+    },
+    "es": {
+      "from": "b1aa46c5a433",
+      "text": "df27186ae5a8"
+    },
+    "fr": {
+      "from": "b1aa46c5a433",
+      "text": "3d081f9d7360"
+    },
+    "it": {
+      "from": "b1aa46c5a433",
+      "text": "7a2351c5c0ae"
+    },
+    "ja": {
+      "from": "b1aa46c5a433",
+      "text": "2df562fcb1ae"
+    },
+    "ko": {
+      "from": "b1aa46c5a433",
+      "text": "2b76422e6ef6"
+    },
+    "pt-BR": {
+      "from": "b1aa46c5a433",
+      "text": "e41e6da5da9e"
+    },
+    "zh-CN": {
+      "from": "b1aa46c5a433",
+      "text": "1b3d7d24afe8"
+    }
+  },
+  "artifacts:video.insert.generate": {
+    "de": {
+      "from": "07d37a8b6912",
+      "text": "0f46a774fb7e"
+    },
+    "es": {
+      "from": "07d37a8b6912",
+      "text": "107d761aaf0e"
+    },
+    "fr": {
+      "from": "07d37a8b6912",
+      "text": "01fb0aae09fd"
+    },
+    "it": {
+      "from": "07d37a8b6912",
+      "text": "7588f56198ef"
+    },
+    "ja": {
+      "from": "07d37a8b6912",
+      "text": "d893b8a17c16"
+    },
+    "ko": {
+      "from": "07d37a8b6912",
+      "text": "7b8987e7319b"
+    },
+    "pt-BR": {
+      "from": "07d37a8b6912",
+      "text": "a602e966b6e4"
+    },
+    "zh-CN": {
+      "from": "07d37a8b6912",
+      "text": "989f81b6b830"
+    }
+  },
+  "artifacts:video.insert.insert": {
+    "de": {
+      "from": "8aa318eb7eaa",
+      "text": "96a07506f7d1"
+    },
+    "es": {
+      "from": "8aa318eb7eaa",
+      "text": "90d65f4b8311"
+    },
+    "fr": {
+      "from": "8aa318eb7eaa",
+      "text": "806f83294636"
+    },
+    "it": {
+      "from": "8aa318eb7eaa",
+      "text": "2ea946cbede3"
+    },
+    "ja": {
+      "from": "8aa318eb7eaa",
+      "text": "fc444af86c69"
+    },
+    "ko": {
+      "from": "8aa318eb7eaa",
+      "text": "0d635eda295a"
+    },
+    "pt-BR": {
+      "from": "8aa318eb7eaa",
+      "text": "f372ce020d08"
+    },
+    "zh-CN": {
+      "from": "8aa318eb7eaa",
+      "text": "4268493cd34f"
+    }
+  },
+  "artifacts:video.insert.loadingClips": {
+    "de": {
+      "from": "49e14de537de",
+      "text": "cc79ccd1afd0"
+    },
+    "es": {
+      "from": "49e14de537de",
+      "text": "d23fc744fdfd"
+    },
+    "fr": {
+      "from": "49e14de537de",
+      "text": "41bf0fc0f068"
+    },
+    "it": {
+      "from": "49e14de537de",
+      "text": "a803565fc13f"
+    },
+    "ja": {
+      "from": "49e14de537de",
+      "text": "cceb5c57dfb6"
+    },
+    "ko": {
+      "from": "49e14de537de",
+      "text": "8b4312a25f22"
+    },
+    "pt-BR": {
+      "from": "49e14de537de",
+      "text": "6f1a11e49a83"
+    },
+    "zh-CN": {
+      "from": "49e14de537de",
+      "text": "5c6df9e1d88f"
+    }
+  },
+  "artifacts:video.insert.noClips": {
+    "de": {
+      "from": "64e07c80d659",
+      "text": "6565c91c0392"
+    },
+    "es": {
+      "from": "64e07c80d659",
+      "text": "b00025d07c6b"
+    },
+    "fr": {
+      "from": "64e07c80d659",
+      "text": "b398542b553f"
+    },
+    "it": {
+      "from": "64e07c80d659",
+      "text": "75b6447b28d5"
+    },
+    "ja": {
+      "from": "64e07c80d659",
+      "text": "70fd255cfd90"
+    },
+    "ko": {
+      "from": "64e07c80d659",
+      "text": "a11177e045f1"
+    },
+    "pt-BR": {
+      "from": "64e07c80d659",
+      "text": "f942d3348203"
+    },
+    "zh-CN": {
+      "from": "64e07c80d659",
+      "text": "9a790e03bf6c"
+    }
+  },
+  "artifacts:video.insert.over": {
+    "de": {
+      "from": "4e17b85d725e",
+      "text": "902ceec2f4ac"
+    },
+    "es": {
+      "from": "4e17b85d725e",
+      "text": "26a50522af3c"
+    },
+    "fr": {
+      "from": "4e17b85d725e",
+      "text": "c445270c820a"
+    },
+    "it": {
+      "from": "4e17b85d725e",
+      "text": "3e620154c13b"
+    },
+    "ja": {
+      "from": "4e17b85d725e",
+      "text": "57d841e0e610"
+    },
+    "ko": {
+      "from": "4e17b85d725e",
+      "text": "6896420f2705"
+    },
+    "pt-BR": {
+      "from": "4e17b85d725e",
+      "text": "0b65576f8f41"
+    },
+    "zh-CN": {
+      "from": "4e17b85d725e",
+      "text": "e0fa13990eb0"
+    }
+  },
+  "artifacts:video.insert.overLabel": {
+    "de": {
+      "from": "d45108510f50",
+      "text": "06855f808d5a"
+    },
+    "es": {
+      "from": "d45108510f50",
+      "text": "414b8a1068d9"
+    },
+    "fr": {
+      "from": "d45108510f50",
+      "text": "a254d93ca1f7"
+    },
+    "it": {
+      "from": "d45108510f50",
+      "text": "58fd575a53cf"
+    },
+    "ja": {
+      "from": "d45108510f50",
+      "text": "30e0ac081003"
+    },
+    "ko": {
+      "from": "d45108510f50",
+      "text": "0ff819f6d1b4"
+    },
+    "pt-BR": {
+      "from": "d45108510f50",
+      "text": "414b8a1068d9"
+    },
+    "zh-CN": {
+      "from": "d45108510f50",
+      "text": "0d98142246fb"
+    }
+  },
+  "artifacts:video.insert.request": {
+    "de": {
+      "from": "6d7c4cb43374",
+      "text": "dd2350f43fd1"
+    },
+    "es": {
+      "from": "6d7c4cb43374",
+      "text": "d37c4f82aae4"
+    },
+    "fr": {
+      "from": "6d7c4cb43374",
+      "text": "1e9cb5bfed77"
+    },
+    "it": {
+      "from": "6d7c4cb43374",
+      "text": "e580a2fb549c"
+    },
+    "ja": {
+      "from": "6d7c4cb43374",
+      "text": "2b6d21900947"
+    },
+    "ko": {
+      "from": "6d7c4cb43374",
+      "text": "f27b2f9cd70d"
+    },
+    "pt-BR": {
+      "from": "6d7c4cb43374",
+      "text": "e1e27124481b"
+    },
+    "zh-CN": {
+      "from": "6d7c4cb43374",
+      "text": "ebf0abbd8eba"
+    }
+  },
+  "artifacts:video.insert.requestRange": {
+    "de": {
+      "from": "29c0d81a034f",
+      "text": "ef2bf85c6d98"
+    },
+    "es": {
+      "from": "29c0d81a034f",
+      "text": "e57a5fceb413"
+    },
+    "fr": {
+      "from": "29c0d81a034f",
+      "text": "ef20b71c8631"
+    },
+    "it": {
+      "from": "29c0d81a034f",
+      "text": "062388527703"
+    },
+    "ja": {
+      "from": "29c0d81a034f",
+      "text": "00bfa27835ca"
+    },
+    "ko": {
+      "from": "29c0d81a034f",
+      "text": "89440c2c7429"
+    },
+    "pt-BR": {
+      "from": "29c0d81a034f",
+      "text": "2ae935671284"
+    },
+    "zh-CN": {
+      "from": "29c0d81a034f",
+      "text": "b00fac5ee1fe"
+    }
+  },
+  "artifacts:video.insert.source": {
+    "de": {
+      "from": "141c1f6388e9",
+      "text": "8ca7ab02e54e"
+    },
+    "es": {
+      "from": "141c1f6388e9",
+      "text": "551ac0090170"
+    },
+    "fr": {
+      "from": "141c1f6388e9",
+      "text": "ae5bd27125c8"
+    },
+    "it": {
+      "from": "141c1f6388e9",
+      "text": "608cc8c04be2"
+    },
+    "ja": {
+      "from": "141c1f6388e9",
+      "text": "4e617693fa96"
+    },
+    "ko": {
+      "from": "141c1f6388e9",
+      "text": "4e1acfaf6a99"
+    },
+    "pt-BR": {
+      "from": "141c1f6388e9",
+      "text": "6f27f8c400fb"
+    },
+    "zh-CN": {
+      "from": "141c1f6388e9",
+      "text": "c66eec70eefe"
+    }
+  },
+  "artifacts:video.insert.title": {
+    "de": {
+      "from": "22ba82fca619",
+      "text": "dce6c93ce50f"
+    },
+    "es": {
+      "from": "22ba82fca619",
+      "text": "809b6deb84ac"
+    },
+    "fr": {
+      "from": "22ba82fca619",
+      "text": "01cac682f9ae"
+    },
+    "it": {
+      "from": "22ba82fca619",
+      "text": "917c89e041b6"
+    },
+    "ja": {
+      "from": "22ba82fca619",
+      "text": "a6c69a6d4ab3"
+    },
+    "ko": {
+      "from": "22ba82fca619",
+      "text": "ed21e1e87906"
+    },
+    "pt-BR": {
+      "from": "22ba82fca619",
+      "text": "7582a1f0df5e"
+    },
+    "zh-CN": {
+      "from": "22ba82fca619",
+      "text": "70c67421f0fc"
+    }
+  },
+  "artifacts:video.loading": {
+    "de": {
+      "from": "1513b9d506b8",
+      "text": "eef2662f45e5"
+    },
+    "es": {
+      "from": "1513b9d506b8",
+      "text": "f00c4a24d72f"
+    },
+    "fr": {
+      "from": "1513b9d506b8",
+      "text": "060cfd94ef23"
+    },
+    "it": {
+      "from": "1513b9d506b8",
+      "text": "50a8faa0fe13"
+    },
+    "ja": {
+      "from": "1513b9d506b8",
+      "text": "2f10f50ee2e8"
+    },
+    "ko": {
+      "from": "1513b9d506b8",
+      "text": "831103d5c64b"
+    },
+    "pt-BR": {
+      "from": "1513b9d506b8",
+      "text": "c40cddaeae27"
+    },
+    "zh-CN": {
+      "from": "1513b9d506b8",
+      "text": "5925013f934a"
+    }
+  },
+  "artifacts:video.markerLabel": {
+    "de": {
+      "from": "cd347aa8c32e",
+      "text": "acb85198a83d"
+    },
+    "es": {
+      "from": "cd347aa8c32e",
+      "text": "0a29cf9f6527"
+    },
+    "fr": {
+      "from": "cd347aa8c32e",
+      "text": "69f39e543901"
+    },
+    "it": {
+      "from": "cd347aa8c32e",
+      "text": "0133fc5435b6"
+    },
+    "ja": {
+      "from": "cd347aa8c32e",
+      "text": "df73737cd5a1"
+    },
+    "ko": {
+      "from": "cd347aa8c32e",
+      "text": "b88979fd58e6"
+    },
+    "pt-BR": {
+      "from": "cd347aa8c32e",
+      "text": "5b9e2a293821"
+    },
+    "zh-CN": {
+      "from": "cd347aa8c32e",
+      "text": "08d51390e18d"
+    }
+  },
+  "artifacts:video.markers": {
+    "de": {
+      "from": "6c8549969fe9",
+      "text": "65d994609f40"
+    },
+    "es": {
+      "from": "6c8549969fe9",
+      "text": "d9662a80261a"
+    },
+    "fr": {
+      "from": "6c8549969fe9",
+      "text": "eadf19f73de7"
+    },
+    "it": {
+      "from": "6c8549969fe9",
+      "text": "5b3a9f20178d"
+    },
+    "ja": {
+      "from": "6c8549969fe9",
+      "text": "7f7a2f032c8e"
+    },
+    "ko": {
+      "from": "6c8549969fe9",
+      "text": "d0379622aca1"
+    },
+    "pt-BR": {
+      "from": "6c8549969fe9",
+      "text": "d320414a3287"
+    },
+    "zh-CN": {
+      "from": "6c8549969fe9",
+      "text": "6da974169872"
+    }
+  },
+  "artifacts:video.mute": {
+    "de": {
+      "from": "8dd6857baf02",
+      "text": "ebe98d7263f0"
+    },
+    "es": {
+      "from": "8dd6857baf02",
+      "text": "8953cc8c3228"
+    },
+    "fr": {
+      "from": "8dd6857baf02",
+      "text": "4bda29ddf960"
+    },
+    "it": {
+      "from": "8dd6857baf02",
+      "text": "7703e65a4d21"
+    },
+    "ja": {
+      "from": "8dd6857baf02",
+      "text": "c7fe7a921e36"
+    },
+    "ko": {
+      "from": "8dd6857baf02",
+      "text": "9b5760f8263d"
+    },
+    "pt-BR": {
+      "from": "8dd6857baf02",
+      "text": "8953cc8c3228"
+    },
+    "zh-CN": {
+      "from": "8dd6857baf02",
+      "text": "7db2e189ecb0"
+    }
+  },
+  "artifacts:video.pause": {
+    "de": {
+      "from": "858e4ba7a29f",
+      "text": "75a303be1317"
+    },
+    "es": {
+      "from": "858e4ba7a29f",
+      "text": "cd25ee5b1db8"
+    },
+    "fr": {
+      "from": "858e4ba7a29f",
+      "text": "858e4ba7a29f"
+    },
+    "it": {
+      "from": "858e4ba7a29f",
+      "text": "9bd4d1e04ad5"
+    },
+    "ja": {
+      "from": "858e4ba7a29f",
+      "text": "b8aaf2c6e030"
+    },
+    "ko": {
+      "from": "858e4ba7a29f",
+      "text": "4f51c0c8ada8"
+    },
+    "pt-BR": {
+      "from": "858e4ba7a29f",
+      "text": "cd25ee5b1db8"
+    },
+    "zh-CN": {
+      "from": "858e4ba7a29f",
+      "text": "8d12fc0d4eb2"
+    }
+  },
+  "artifacts:video.play": {
+    "de": {
+      "from": "436e61016e26",
+      "text": "9551b722d7f8"
+    },
+    "es": {
+      "from": "436e61016e26",
+      "text": "ec6e6405bf90"
+    },
+    "fr": {
+      "from": "436e61016e26",
+      "text": "af845394ff39"
+    },
+    "it": {
+      "from": "436e61016e26",
+      "text": "da1576f2144a"
+    },
+    "ja": {
+      "from": "436e61016e26",
+      "text": "d25e1490afd4"
+    },
+    "ko": {
+      "from": "436e61016e26",
+      "text": "d43a776c5e28"
+    },
+    "pt-BR": {
+      "from": "436e61016e26",
+      "text": "13e746eb73b0"
+    },
+    "zh-CN": {
+      "from": "436e61016e26",
+      "text": "c3396195e91c"
+    }
+  },
+  "artifacts:video.player": {
+    "de": {
+      "from": "d534be829e32",
+      "text": "d534be829e32"
+    },
+    "es": {
+      "from": "d534be829e32",
+      "text": "d534be829e32"
+    },
+    "fr": {
+      "from": "d534be829e32",
+      "text": "ffda1e938e47"
+    },
+    "it": {
+      "from": "d534be829e32",
+      "text": "d534be829e32"
+    },
+    "ja": {
+      "from": "d534be829e32",
+      "text": "02e75b6def98"
+    },
+    "ko": {
+      "from": "d534be829e32",
+      "text": "c11734267e6b"
+    },
+    "pt-BR": {
+      "from": "d534be829e32",
+      "text": "bc10c86c24b5"
+    },
+    "zh-CN": {
+      "from": "d534be829e32",
+      "text": "c20f7618d330"
+    }
+  },
+  "artifacts:video.sceneLabel": {
+    "de": {
+      "from": "a190aaef9288",
+      "text": "fae10079aec9"
+    },
+    "es": {
+      "from": "a190aaef9288",
+      "text": "4367f6dcf418"
+    },
+    "fr": {
+      "from": "a190aaef9288",
+      "text": "8c6dfa693d98"
+    },
+    "it": {
+      "from": "a190aaef9288",
+      "text": "9a0a1ef39706"
+    },
+    "ja": {
+      "from": "a190aaef9288",
+      "text": "07478af2b71f"
+    },
+    "ko": {
+      "from": "a190aaef9288",
+      "text": "d7f53d21aa0c"
+    },
+    "pt-BR": {
+      "from": "a190aaef9288",
+      "text": "5253f92dd543"
+    },
+    "zh-CN": {
+      "from": "a190aaef9288",
+      "text": "b59731854013"
+    }
+  },
+  "artifacts:video.scope.at": {
+    "de": {
+      "from": "c26d3282decc",
+      "text": "acd4b062c428"
+    },
+    "es": {
+      "from": "c26d3282decc",
+      "text": "a9e3f4453522"
+    },
+    "fr": {
+      "from": "c26d3282decc",
+      "text": "2bdffb18ac17"
+    },
+    "it": {
+      "from": "c26d3282decc",
+      "text": "2d406328439b"
+    },
+    "ja": {
+      "from": "c26d3282decc",
+      "text": "ed807eb6829e"
+    },
+    "ko": {
+      "from": "c26d3282decc",
+      "text": "4dcb1354e628"
+    },
+    "pt-BR": {
+      "from": "c26d3282decc",
+      "text": "99b9f97f28bb"
+    },
+    "zh-CN": {
+      "from": "c26d3282decc",
+      "text": "1a074066b700"
+    }
+  },
+  "artifacts:video.scope.range": {
+    "de": {
+      "from": "685bea04513f",
+      "text": "f687ee29b851"
+    },
+    "es": {
+      "from": "685bea04513f",
+      "text": "fe549888badd"
+    },
+    "fr": {
+      "from": "685bea04513f",
+      "text": "2390fd17edfe"
+    },
+    "it": {
+      "from": "685bea04513f",
+      "text": "fe549888badd"
+    },
+    "ja": {
+      "from": "685bea04513f",
+      "text": "47c8a844574a"
+    },
+    "ko": {
+      "from": "685bea04513f",
+      "text": "ff7e73915ec8"
+    },
+    "pt-BR": {
+      "from": "685bea04513f",
+      "text": "1565f034a13a"
+    },
+    "zh-CN": {
+      "from": "685bea04513f",
+      "text": "497f5a084594"
+    }
+  },
+  "artifacts:video.scope.whole": {
+    "de": {
+      "from": "7e677f9ac42d",
+      "text": "490b899b00cd"
+    },
+    "es": {
+      "from": "7e677f9ac42d",
+      "text": "c279e4009604"
+    },
+    "fr": {
+      "from": "7e677f9ac42d",
+      "text": "6242ca792c21"
+    },
+    "it": {
+      "from": "7e677f9ac42d",
+      "text": "b91595933d66"
+    },
+    "ja": {
+      "from": "7e677f9ac42d",
+      "text": "a0edc322c84b"
+    },
+    "ko": {
+      "from": "7e677f9ac42d",
+      "text": "ca9c3b242fec"
+    },
+    "pt-BR": {
+      "from": "7e677f9ac42d",
+      "text": "f69714c43a93"
+    },
+    "zh-CN": {
+      "from": "7e677f9ac42d",
+      "text": "f080cf37961c"
+    }
+  },
+  "artifacts:video.scopeLine": {
+    "de": {
+      "from": "94ad59aec811",
+      "text": "f1c8c011d42a"
+    },
+    "es": {
+      "from": "94ad59aec811",
+      "text": "5bf7157f0bf0"
+    },
+    "fr": {
+      "from": "94ad59aec811",
+      "text": "583500302df7"
+    },
+    "it": {
+      "from": "94ad59aec811",
+      "text": "aa7bc0c540db"
+    },
+    "ja": {
+      "from": "94ad59aec811",
+      "text": "bf4ddf372f2c"
+    },
+    "ko": {
+      "from": "94ad59aec811",
+      "text": "0ff819f6d1b4"
+    },
+    "pt-BR": {
+      "from": "94ad59aec811",
+      "text": "3b4ed9f2e596"
+    },
+    "zh-CN": {
+      "from": "94ad59aec811",
+      "text": "3d41a19d4768"
+    }
+  },
+  "artifacts:video.scopeLineScenes": {
+    "de": {
+      "from": "49b4f266836c",
+      "text": "cb7af0b92198"
+    },
+    "es": {
+      "from": "49b4f266836c",
+      "text": "45f6add388e2"
+    },
+    "fr": {
+      "from": "49b4f266836c",
+      "text": "6dec4ae2af1e"
+    },
+    "it": {
+      "from": "49b4f266836c",
+      "text": "e5ece4dd2c22"
+    },
+    "ja": {
+      "from": "49b4f266836c",
+      "text": "f682b974be41"
+    },
+    "ko": {
+      "from": "49b4f266836c",
+      "text": "356d622d2e92"
+    },
+    "pt-BR": {
+      "from": "49b4f266836c",
+      "text": "ce4838eacaf8"
+    },
+    "zh-CN": {
+      "from": "49b4f266836c",
+      "text": "b2ff0e06fd88"
+    }
+  },
+  "artifacts:video.selection": {
+    "de": {
+      "from": "4e1687fdc168",
+      "text": "650f671aeb39"
+    },
+    "es": {
+      "from": "4e1687fdc168",
+      "text": "0735d7f4e58e"
+    },
+    "fr": {
+      "from": "4e1687fdc168",
+      "text": "ab4f7e5d3cc8"
+    },
+    "it": {
+      "from": "4e1687fdc168",
+      "text": "50b68405c958"
+    },
+    "ja": {
+      "from": "4e1687fdc168",
+      "text": "4e759294fac0"
+    },
+    "ko": {
+      "from": "4e1687fdc168",
+      "text": "dd16e73a8799"
+    },
+    "pt-BR": {
+      "from": "4e1687fdc168",
+      "text": "0c74a84ae8a4"
+    },
+    "zh-CN": {
+      "from": "4e1687fdc168",
+      "text": "1cadc3450bb0"
+    }
+  },
+  "artifacts:video.shortcutsHelp": {
+    "de": {
+      "from": "28f1857d481d",
+      "text": "1c2388396130"
+    },
+    "es": {
+      "from": "28f1857d481d",
+      "text": "d06780b80c70"
+    },
+    "fr": {
+      "from": "28f1857d481d",
+      "text": "a7c0a398d9b4"
+    },
+    "it": {
+      "from": "28f1857d481d",
+      "text": "5fe9aecdf9aa"
+    },
+    "ja": {
+      "from": "28f1857d481d",
+      "text": "df6033bebe79"
+    },
+    "ko": {
+      "from": "28f1857d481d",
+      "text": "00413f971322"
+    },
+    "pt-BR": {
+      "from": "28f1857d481d",
+      "text": "4308230c7e96"
+    },
+    "zh-CN": {
+      "from": "28f1857d481d",
+      "text": "6097b9e68ec9"
+    }
+  },
+  "artifacts:video.spokenMoment": {
+    "de": {
+      "from": "5458c1486d13",
+      "text": "c70c918bd4ee"
+    },
+    "es": {
+      "from": "5458c1486d13",
+      "text": "b1000959746f"
+    },
+    "fr": {
+      "from": "5458c1486d13",
+      "text": "b76e6defba44"
+    },
+    "it": {
+      "from": "5458c1486d13",
+      "text": "18078dd8a55f"
+    },
+    "ja": {
+      "from": "5458c1486d13",
+      "text": "ed807eb6829e"
+    },
+    "ko": {
+      "from": "5458c1486d13",
+      "text": "4dcb1354e628"
+    },
+    "pt-BR": {
+      "from": "5458c1486d13",
+      "text": "7dcb0f65358c"
+    },
+    "zh-CN": {
+      "from": "5458c1486d13",
+      "text": "1a074066b700"
+    }
+  },
+  "artifacts:video.spokenRange": {
+    "de": {
+      "from": "70afbec83419",
+      "text": "39d11fd357e1"
+    },
+    "es": {
+      "from": "70afbec83419",
+      "text": "700df17472c8"
+    },
+    "fr": {
+      "from": "70afbec83419",
+      "text": "37ab1b275843"
+    },
+    "it": {
+      "from": "70afbec83419",
+      "text": "d1bde1387f85"
+    },
+    "ja": {
+      "from": "70afbec83419",
+      "text": "eb8a4e6390e7"
+    },
+    "ko": {
+      "from": "70afbec83419",
+      "text": "72dceb8a070b"
+    },
+    "pt-BR": {
+      "from": "70afbec83419",
+      "text": "700df17472c8"
+    },
+    "zh-CN": {
+      "from": "70afbec83419",
+      "text": "e4b28af65d57"
+    }
+  },
+  "artifacts:video.timeline": {
+    "de": {
+      "from": "9dcff98e275f",
+      "text": "d93bc1ecbf87"
+    },
+    "es": {
+      "from": "9dcff98e275f",
+      "text": "93cdab39116f"
+    },
+    "fr": {
+      "from": "9dcff98e275f",
+      "text": "7e1357015f2f"
+    },
+    "it": {
+      "from": "9dcff98e275f",
+      "text": "9dcff98e275f"
+    },
+    "ja": {
+      "from": "9dcff98e275f",
+      "text": "01da41383c6e"
+    },
+    "ko": {
+      "from": "9dcff98e275f",
+      "text": "085e4066089c"
+    },
+    "pt-BR": {
+      "from": "9dcff98e275f",
+      "text": "2bbefc50bb2f"
+    },
+    "zh-CN": {
+      "from": "9dcff98e275f",
+      "text": "1de9cb58bf0b"
+    }
+  },
+  "artifacts:video.timelineValue": {
+    "de": {
+      "from": "40e4a229f961",
+      "text": "f35781792292"
+    },
+    "es": {
+      "from": "40e4a229f961",
+      "text": "93e6bb7b49df"
+    },
+    "fr": {
+      "from": "40e4a229f961",
+      "text": "2609517b1bf1"
+    },
+    "it": {
+      "from": "40e4a229f961",
+      "text": "f8b678d07830"
+    },
+    "ja": {
+      "from": "40e4a229f961",
+      "text": "30400fb9a923"
+    },
+    "ko": {
+      "from": "40e4a229f961",
+      "text": "30400fb9a923"
+    },
+    "pt-BR": {
+      "from": "40e4a229f961",
+      "text": "93e6bb7b49df"
+    },
+    "zh-CN": {
+      "from": "40e4a229f961",
+      "text": "30400fb9a923"
+    }
+  },
+  "artifacts:video.timelineValueScene": {
+    "de": {
+      "from": "b1ab74b176c3",
+      "text": "3df5c52f00c5"
+    },
+    "es": {
+      "from": "b1ab74b176c3",
+      "text": "89a3e656bd36"
+    },
+    "fr": {
+      "from": "b1ab74b176c3",
+      "text": "4e456b0af20f"
+    },
+    "it": {
+      "from": "b1ab74b176c3",
+      "text": "56c5c418a5e2"
+    },
+    "ja": {
+      "from": "b1ab74b176c3",
+      "text": "b9adaac79927"
+    },
+    "ko": {
+      "from": "b1ab74b176c3",
+      "text": "163245d788f1"
+    },
+    "pt-BR": {
+      "from": "b1ab74b176c3",
+      "text": "14548ff6f93c"
+    },
+    "zh-CN": {
+      "from": "b1ab74b176c3",
+      "text": "68e451814b60"
+    }
+  },
+  "artifacts:video.unmute": {
+    "de": {
+      "from": "ce4ee4efc5e3",
+      "text": "1640e3408353"
+    },
+    "es": {
+      "from": "ce4ee4efc5e3",
+      "text": "be6ba969a39d"
+    },
+    "fr": {
+      "from": "ce4ee4efc5e3",
+      "text": "d52a0aa00ed0"
+    },
+    "it": {
+      "from": "ce4ee4efc5e3",
+      "text": "c08e6ba1c566"
+    },
+    "ja": {
+      "from": "ce4ee4efc5e3",
+      "text": "b2e34e6a5990"
+    },
+    "ko": {
+      "from": "ce4ee4efc5e3",
+      "text": "325e9c351fae"
+    },
+    "pt-BR": {
+      "from": "ce4ee4efc5e3",
+      "text": "7e3d4925b5c5"
+    },
+    "zh-CN": {
+      "from": "ce4ee4efc5e3",
+      "text": "8d01732e7477"
+    }
+  },
+  "artifacts:video.version": {
+    "de": {
+      "from": "dd167905de0d",
+      "text": "dd167905de0d"
+    },
+    "es": {
+      "from": "dd167905de0d",
+      "text": "e8f5f3634326"
+    },
+    "fr": {
+      "from": "dd167905de0d",
+      "text": "dd167905de0d"
+    },
+    "it": {
+      "from": "dd167905de0d",
+      "text": "565388e8cd6c"
+    },
+    "ja": {
+      "from": "dd167905de0d",
+      "text": "0a772e8a01e4"
+    },
+    "ko": {
+      "from": "dd167905de0d",
+      "text": "002f73c32e44"
+    },
+    "pt-BR": {
+      "from": "dd167905de0d",
+      "text": "15116ba37789"
+    },
+    "zh-CN": {
+      "from": "dd167905de0d",
+      "text": "5f76b2bf82dd"
+    }
+  },
+  "artifacts:video.volume": {
+    "de": {
+      "from": "b10fb966d720",
+      "text": "3d1236b60cb9"
+    },
+    "es": {
+      "from": "b10fb966d720",
+      "text": "2b7e443d9918"
+    },
+    "fr": {
+      "from": "b10fb966d720",
+      "text": "b10fb966d720"
+    },
+    "it": {
+      "from": "b10fb966d720",
+      "text": "b10fb966d720"
+    },
+    "ja": {
+      "from": "b10fb966d720",
+      "text": "8bf8b9780d34"
+    },
+    "ko": {
+      "from": "b10fb966d720",
+      "text": "bfdbce6891e7"
+    },
+    "pt-BR": {
+      "from": "b10fb966d720",
+      "text": "b10fb966d720"
+    },
+    "zh-CN": {
+      "from": "b10fb966d720",
+      "text": "8bf8b9780d34"
     }
   },
   "artifacts:viewer.agentCouldNotLaunch": {
@@ -177003,6 +180097,74 @@
       "text": "d23d47b2349c"
     }
   },
+  "settings:agent.roles.video": {
+    "de": {
+      "from": "4a46611bea62",
+      "text": "4b063f0ddc1d"
+    },
+    "es": {
+      "from": "4a46611bea62",
+      "text": "49d74b2462b5"
+    },
+    "fr": {
+      "from": "4a46611bea62",
+      "text": "4e4dd0d8ec89"
+    },
+    "it": {
+      "from": "4a46611bea62",
+      "text": "87d963328e09"
+    },
+    "ja": {
+      "from": "4a46611bea62",
+      "text": "a62ccc88f91b"
+    },
+    "ko": {
+      "from": "4a46611bea62",
+      "text": "51ed5d5ca216"
+    },
+    "pt-BR": {
+      "from": "4a46611bea62",
+      "text": "5ee44b0590ba"
+    },
+    "zh-CN": {
+      "from": "4a46611bea62",
+      "text": "a0afda31af33"
+    }
+  },
+  "settings:agent.roles.videoSubtitle": {
+    "de": {
+      "from": "78bb2c63df4a",
+      "text": "bf3effd0583c"
+    },
+    "es": {
+      "from": "78bb2c63df4a",
+      "text": "be0c2b2b249e"
+    },
+    "fr": {
+      "from": "78bb2c63df4a",
+      "text": "1836744698fd"
+    },
+    "it": {
+      "from": "78bb2c63df4a",
+      "text": "86a0087f20c5"
+    },
+    "ja": {
+      "from": "78bb2c63df4a",
+      "text": "0f8328b30b1e"
+    },
+    "ko": {
+      "from": "78bb2c63df4a",
+      "text": "826f41275ded"
+    },
+    "pt-BR": {
+      "from": "78bb2c63df4a",
+      "text": "2c6a6485f82c"
+    },
+    "zh-CN": {
+      "from": "78bb2c63df4a",
+      "text": "b9c6c619f35f"
+    }
+  },
   "settings:agent.runningInstead": {
     "de": {
       "from": "69737b8d8885",
@@ -177137,6 +180299,414 @@
     "zh-CN": {
       "from": "0501cdedd346",
       "text": "fbab32abe2db"
+    }
+  },
+  "settings:agent.video.costNote": {
+    "de": {
+      "from": "8cddda86e9ec",
+      "text": "38fc5ad9b3aa"
+    },
+    "es": {
+      "from": "8cddda86e9ec",
+      "text": "43ee26499175"
+    },
+    "fr": {
+      "from": "8cddda86e9ec",
+      "text": "86ec1e961627"
+    },
+    "it": {
+      "from": "8cddda86e9ec",
+      "text": "d3c7f843dbf6"
+    },
+    "ja": {
+      "from": "8cddda86e9ec",
+      "text": "01cb2e007da9"
+    },
+    "ko": {
+      "from": "8cddda86e9ec",
+      "text": "e7aa65398fe9"
+    },
+    "pt-BR": {
+      "from": "8cddda86e9ec",
+      "text": "d3ce283a1b4c"
+    },
+    "zh-CN": {
+      "from": "8cddda86e9ec",
+      "text": "f559461d4e3b"
+    }
+  },
+  "settings:agent.video.duration": {
+    "de": {
+      "from": "1e0ee7812a7e",
+      "text": "3e8fcf9a325b"
+    },
+    "es": {
+      "from": "1e0ee7812a7e",
+      "text": "4a72da160fa4"
+    },
+    "fr": {
+      "from": "1e0ee7812a7e",
+      "text": "a8c67579c3e9"
+    },
+    "it": {
+      "from": "1e0ee7812a7e",
+      "text": "c12746cb2ce5"
+    },
+    "ja": {
+      "from": "1e0ee7812a7e",
+      "text": "1620739d28cb"
+    },
+    "ko": {
+      "from": "1e0ee7812a7e",
+      "text": "2369534733f8"
+    },
+    "pt-BR": {
+      "from": "1e0ee7812a7e",
+      "text": "91cdc8f67905"
+    },
+    "zh-CN": {
+      "from": "1e0ee7812a7e",
+      "text": "4b81e4a85e95"
+    }
+  },
+  "settings:agent.video.durationHint": {
+    "de": {
+      "from": "c121029ff5a5",
+      "text": "f3150b70c78b"
+    },
+    "es": {
+      "from": "c121029ff5a5",
+      "text": "e18de3162d59"
+    },
+    "fr": {
+      "from": "c121029ff5a5",
+      "text": "235c88a0f6bb"
+    },
+    "it": {
+      "from": "c121029ff5a5",
+      "text": "084b2e78f520"
+    },
+    "ja": {
+      "from": "c121029ff5a5",
+      "text": "c565a4e43364"
+    },
+    "ko": {
+      "from": "c121029ff5a5",
+      "text": "21cb01df625e"
+    },
+    "pt-BR": {
+      "from": "c121029ff5a5",
+      "text": "204e829fc1e3"
+    },
+    "zh-CN": {
+      "from": "c121029ff5a5",
+      "text": "69d3b025195f"
+    }
+  },
+  "settings:agent.video.modelHint": {
+    "de": {
+      "from": "6b878c501c0f",
+      "text": "5e6d7f4940d8"
+    },
+    "es": {
+      "from": "6b878c501c0f",
+      "text": "67ad93145367"
+    },
+    "fr": {
+      "from": "6b878c501c0f",
+      "text": "7bbe9331b782"
+    },
+    "it": {
+      "from": "6b878c501c0f",
+      "text": "9138ea86faa8"
+    },
+    "ja": {
+      "from": "6b878c501c0f",
+      "text": "6cce2348e790"
+    },
+    "ko": {
+      "from": "6b878c501c0f",
+      "text": "7c05a373791c"
+    },
+    "pt-BR": {
+      "from": "6b878c501c0f",
+      "text": "8b049d78758c"
+    },
+    "zh-CN": {
+      "from": "6b878c501c0f",
+      "text": "ea074e2dbcde"
+    }
+  },
+  "settings:agent.video.moderation": {
+    "de": {
+      "from": "126d4415445d",
+      "text": "126d4415445d"
+    },
+    "es": {
+      "from": "126d4415445d",
+      "text": "d1d10024f935"
+    },
+    "fr": {
+      "from": "126d4415445d",
+      "text": "e96d986596a4"
+    },
+    "it": {
+      "from": "126d4415445d",
+      "text": "fdb4d6855110"
+    },
+    "ja": {
+      "from": "126d4415445d",
+      "text": "8e89781ac13b"
+    },
+    "ko": {
+      "from": "126d4415445d",
+      "text": "5e4b5f7643d1"
+    },
+    "pt-BR": {
+      "from": "126d4415445d",
+      "text": "800cb282bb96"
+    },
+    "zh-CN": {
+      "from": "126d4415445d",
+      "text": "2b2a9c236b4b"
+    }
+  },
+  "settings:agent.video.moderationLevels.auto": {
+    "de": {
+      "from": "0286249762f7",
+      "text": "4c2a3993c15d"
+    },
+    "es": {
+      "from": "0286249762f7",
+      "text": "e51e19df5b74"
+    },
+    "fr": {
+      "from": "0286249762f7",
+      "text": "89bd8db00289"
+    },
+    "it": {
+      "from": "0286249762f7",
+      "text": "dc7e002452d0"
+    },
+    "ja": {
+      "from": "0286249762f7",
+      "text": "36147b7e34df"
+    },
+    "ko": {
+      "from": "0286249762f7",
+      "text": "ca7eb2ef0a71"
+    },
+    "pt-BR": {
+      "from": "0286249762f7",
+      "text": "e51e19df5b74"
+    },
+    "zh-CN": {
+      "from": "0286249762f7",
+      "text": "7eb336e42cb5"
+    }
+  },
+  "settings:agent.video.moderationLevels.low": {
+    "de": {
+      "from": "f793de205ead",
+      "text": "ee12538381b9"
+    },
+    "es": {
+      "from": "f793de205ead",
+      "text": "0b6af7d377da"
+    },
+    "fr": {
+      "from": "f793de205ead",
+      "text": "f72d5287e327"
+    },
+    "it": {
+      "from": "f793de205ead",
+      "text": "39ff0d28c520"
+    },
+    "ja": {
+      "from": "f793de205ead",
+      "text": "aa9e366f68d3"
+    },
+    "ko": {
+      "from": "f793de205ead",
+      "text": "9f07b9bc5fbe"
+    },
+    "pt-BR": {
+      "from": "f793de205ead",
+      "text": "3591fc74b0b7"
+    },
+    "zh-CN": {
+      "from": "f793de205ead",
+      "text": "aa9e366f68d3"
+    }
+  },
+  "settings:agent.video.needsProvider": {
+    "de": {
+      "from": "98850dff930b",
+      "text": "cfd37553e380"
+    },
+    "es": {
+      "from": "98850dff930b",
+      "text": "9931ab5331a5"
+    },
+    "fr": {
+      "from": "98850dff930b",
+      "text": "03382dc8381f"
+    },
+    "it": {
+      "from": "98850dff930b",
+      "text": "b4f114489585"
+    },
+    "ja": {
+      "from": "98850dff930b",
+      "text": "5fb97b78ba15"
+    },
+    "ko": {
+      "from": "98850dff930b",
+      "text": "dfc8083d7a68"
+    },
+    "pt-BR": {
+      "from": "98850dff930b",
+      "text": "84e0feebb7ad"
+    },
+    "zh-CN": {
+      "from": "98850dff930b",
+      "text": "3cdc68c5363b"
+    }
+  },
+  "settings:agent.video.ratio": {
+    "de": {
+      "from": "e8131960008c",
+      "text": "177d69999c5d"
+    },
+    "es": {
+      "from": "e8131960008c",
+      "text": "178050d31a5f"
+    },
+    "fr": {
+      "from": "e8131960008c",
+      "text": "e3cfb3635984"
+    },
+    "it": {
+      "from": "e8131960008c",
+      "text": "abfdbf0a3114"
+    },
+    "ja": {
+      "from": "e8131960008c",
+      "text": "0dab8d0ef368"
+    },
+    "ko": {
+      "from": "e8131960008c",
+      "text": "5a53b2533001"
+    },
+    "pt-BR": {
+      "from": "e8131960008c",
+      "text": "cd4f938d2b4f"
+    },
+    "zh-CN": {
+      "from": "e8131960008c",
+      "text": "d7ac58005651"
+    }
+  },
+  "settings:agent.video.resolution": {
+    "de": {
+      "from": "d4055fafa379",
+      "text": "fbe3690d7b90"
+    },
+    "es": {
+      "from": "d4055fafa379",
+      "text": "c7d72431d939"
+    },
+    "fr": {
+      "from": "d4055fafa379",
+      "text": "28b1f7cb2f0c"
+    },
+    "it": {
+      "from": "d4055fafa379",
+      "text": "baadeb1b74ff"
+    },
+    "ja": {
+      "from": "d4055fafa379",
+      "text": "a364a6adceea"
+    },
+    "ko": {
+      "from": "d4055fafa379",
+      "text": "180a54673a24"
+    },
+    "pt-BR": {
+      "from": "d4055fafa379",
+      "text": "742773f345e2"
+    },
+    "zh-CN": {
+      "from": "d4055fafa379",
+      "text": "b92421822c21"
+    }
+  },
+  "settings:agent.video.tryIt": {
+    "de": {
+      "from": "07d37a8b6912",
+      "text": "0f46a774fb7e"
+    },
+    "es": {
+      "from": "07d37a8b6912",
+      "text": "107d761aaf0e"
+    },
+    "fr": {
+      "from": "07d37a8b6912",
+      "text": "01fb0aae09fd"
+    },
+    "it": {
+      "from": "07d37a8b6912",
+      "text": "7588f56198ef"
+    },
+    "ja": {
+      "from": "07d37a8b6912",
+      "text": "d893b8a17c16"
+    },
+    "ko": {
+      "from": "07d37a8b6912",
+      "text": "7b8987e7319b"
+    },
+    "pt-BR": {
+      "from": "07d37a8b6912",
+      "text": "a602e966b6e4"
+    },
+    "zh-CN": {
+      "from": "07d37a8b6912",
+      "text": "989f81b6b830"
+    }
+  },
+  "settings:agent.video.zdrOff": {
+    "de": {
+      "from": "3c4136fb16f6",
+      "text": "7d65773dd86f"
+    },
+    "es": {
+      "from": "3c4136fb16f6",
+      "text": "10226fd5d1b1"
+    },
+    "fr": {
+      "from": "3c4136fb16f6",
+      "text": "7eeef6a1faa9"
+    },
+    "it": {
+      "from": "3c4136fb16f6",
+      "text": "808b1b710770"
+    },
+    "ja": {
+      "from": "3c4136fb16f6",
+      "text": "cab133df7a43"
+    },
+    "ko": {
+      "from": "3c4136fb16f6",
+      "text": "d09033e43b0b"
+    },
+    "pt-BR": {
+      "from": "3c4136fb16f6",
+      "text": "3996378de4d6"
+    },
+    "zh-CN": {
+      "from": "3c4136fb16f6",
+      "text": "b07c5961918c"
     }
   },
   "settings:agent.viewBudgets": {

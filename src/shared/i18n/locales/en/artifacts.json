@@ -160,7 +160,8 @@
       "edit": "Edit",
       "editAriaLabel": "Edit comment",
       "pinned": "pinned",
-      "pinnedTip": "Pinned to a specific part of the artifact. Click the comment to go there."
+      "pinnedTip": "Pinned to a specific part of the artifact. Click the comment to go there.",
+      "timeTip": "A moment or a range of the video. Click the comment to go there."
     },
     "errors": {
       "load": "Failed to load comments",
@@ -747,7 +748,12 @@
     "comment": {
       "onArtifact": "Address this comment on the artifact:",
       "onText": "Address this comment on the text “{quote}”:",
-      "onElement": "Address this comment on the element `{selector}`:"
+      "onElement": "Address this comment on the element `{selector}`:",
+      "onTime": "{scope}, address this comment:"
+    },
+    "scope": {
+      "label": "What to change",
+      "sentAt": "About {range}:"
     }
   },
   "stats": {
@@ -989,5 +995,108 @@
   },
   "column": {
     "resize": "Resize the artifact"
+  },
+  "video": {
+    "player": "Video",
+    "controls": "Video controls",
+    "play": "Play",
+    "pause": "Pause",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen",
+    "loading": "Loading the video…",
+    "failed": "The video could not be loaded.",
+    "timeline": "Timeline",
+    "timelineValue": "{time} of {duration}",
+    "timelineValueScene": "{time} of {duration}, scene {scene}",
+    "markers": "Comments on the timeline",
+    "markerLabel": "Comment {when}: {text}",
+    "sceneLabel": "Scene {label}, {range}",
+    "selection": "Selected: {range}",
+    "clearSelection": "Clear the selection",
+    "commentAt": "Comment at {time}",
+    "commentRange": "Comment on {range}",
+    "version": "Version",
+    "shortcutsHelp": "Space or K plays and pauses. The left and right arrows move 5 seconds, J and L 10 seconds, comma and period one frame. PageUp and PageDown go to the previous and next scene. I and O mark the start and end of a range, and Escape clears it. M mutes, F goes full screen.",
+    "spokenMoment": "at {time}",
+    "spokenRange": "from {start} to {end}",
+    "scopeLine": "At {range}",
+    "scopeLineScenes": "At {range} ({count, plural, one {scene} other {scenes}}: {scenes})",
+    "scope": {
+      "whole": "Whole video",
+      "at": "At {time}",
+      "range": "Only {range}"
+    },
+    "insert": {
+      "at": "Insert clip at {time}",
+      "over": "Insert clip over {range}",
+      "title": "Insert a clip",
+      "atLabel": "At {time}",
+      "overLabel": "Over {range}",
+      "source": "Where the clip comes from",
+      "generate": "Generate a clip",
+      "existing": "Clips in this project",
+      "loadingClips": "Loading the project's clips…",
+      "noClips": "No video clips in this project yet.",
+      "insert": "Insert",
+      "request": "Insert the clip “{name}” (artifact {id}) at this point, and re-cut the video around it.",
+      "requestRange": "Replace this part with the clip “{name}” (artifact {id}), and re-cut the video around it."
+    },
+    "generate": {
+      "title": "Generate a video clip",
+      "mode": "Mode",
+      "modes": {
+        "new": "New clip",
+        "continue": "Continue",
+        "edit": "Edit"
+      },
+      "modeHints": {
+        "new": "A clip from the prompt and the references.",
+        "continue": "A clip that carries on from the end of the video.",
+        "edit": "The video, changed as the prompt says."
+      },
+      "prompt": "Prompt",
+      "promptPlaceholder": "A slow pan across a city at dusk…",
+      "promptHint": "Name references in the prompt by their tags, such as @Image1 or @Video1.",
+      "references": "References",
+      "removeReference": "Remove {tag}, {name}",
+      "upload": "Upload",
+      "currentFrame": "Frame at {time}",
+      "frameName": "Frame at {time}",
+      "selectedRange": "Range {range}",
+      "rangeName": "Range {range}",
+      "fromArtifacts": "From artifacts",
+      "duration": "Duration (seconds)",
+      "ratio": "Ratio",
+      "moderation": "Moderation",
+      "moderationLevels": {
+        "auto": "Auto",
+        "low": "Low"
+      },
+      "costNote": "Generation is billed per second of video and isn't covered by zero data retention.",
+      "generating": "Generating… {elapsed} (usually 1 to 4 minutes)",
+      "done": "The clip is ready.",
+      "result": "Generated clip",
+      "stopWatching": "Stop waiting",
+      "close": "Close",
+      "generate": "Generate",
+      "again": "Generate another",
+      "needsPrompt": "Describe the clip first.",
+      "needsVideo": "Continue and Edit need a video: preview one, or add a video reference.",
+      "tooMany": "{kind, select, image {Too many images: at most {max}.} video {Too many videos: at most {max}.} other {Too many audio files: at most {max}.}}",
+      "unsupportedFile": "“{name}” isn't an image, a video or audio.",
+      "uploadFailed": "The file could not be uploaded.",
+      "unavailable": "Video generation needs a video model. Choose one in Settings, under Agent.",
+      "errors": {
+        "policy": "The provider's content policy refused this clip. Try another prompt.",
+        "overloaded": "The video service is busy. Try again in a minute.",
+        "zdr": "Your organization requires zero data retention, which video generation can't offer.",
+        "noModel": "No video model is set. Choose one in Settings.",
+        "rateLimited": "Too many clips at once. Try again in a minute.",
+        "failed": "The clip could not be generated."
+      }
+    }
   }
 }

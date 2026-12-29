@@ -160,7 +160,8 @@
       "edit": "编辑",
       "editAriaLabel": "编辑评论",
       "pinned": "已固定",
-      "pinnedTip": "固定在产物的特定位置。点击评论即可跳转到该处。"
+      "pinnedTip": "固定在产物的特定位置。点击评论即可跳转到该处。",
+      "timeTip": "视频中的某个时间点或片段。点击评论即可跳转到该处。"
     },
     "errors": {
       "load": "无法加载评论",
@@ -747,7 +748,12 @@
     "comment": {
       "onArtifact": "处理关于此产物的这条评论：",
       "onText": "处理关于文本“{quote}”的这条评论：",
-      "onElement": "处理关于元素 `{selector}` 的这条评论："
+      "onElement": "处理关于元素 `{selector}` 的这条评论：",
+      "onTime": "{scope}，处理这条评论："
+    },
+    "scope": {
+      "label": "修改范围",
+      "sentAt": "关于 {range}："
     }
   },
   "stats": {
@@ -989,5 +995,108 @@
   },
   "column": {
     "resize": "调整产物大小"
+  },
+  "video": {
+    "player": "视频",
+    "controls": "视频控件",
+    "play": "播放",
+    "pause": "暂停",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "volume": "音量",
+    "fullscreen": "全屏",
+    "exitFullscreen": "退出全屏",
+    "loading": "正在加载视频…",
+    "failed": "无法加载视频。",
+    "timeline": "时间轴",
+    "timelineValue": "{time} / {duration}",
+    "timelineValueScene": "{time} / {duration}，场景 {scene}",
+    "markers": "时间轴上的评论",
+    "markerLabel": "{when}的评论：{text}",
+    "sceneLabel": "场景 {label}，{range}",
+    "selection": "已选择：{range}",
+    "clearSelection": "清除选择",
+    "commentAt": "在 {time} 处评论",
+    "commentRange": "评论 {range}",
+    "version": "版本",
+    "shortcutsHelp": "按空格键或 K 播放和暂停。左右方向键移动 5 秒，J 和 L 移动 10 秒，逗号和句号移动一帧。PageUp 和 PageDown 跳到上一个和下一个场景。I 和 O 标记片段的起点和终点，Escape 清除标记。M 静音，F 全屏。",
+    "spokenMoment": "在 {time} 处",
+    "spokenRange": "从 {start} 到 {end}",
+    "scopeLine": "在 {range} 处",
+    "scopeLineScenes": "在 {range} 处（{count, plural, other {场景}}：{scenes}）",
+    "scope": {
+      "whole": "整个视频",
+      "at": "在 {time} 处",
+      "range": "仅 {range}"
+    },
+    "insert": {
+      "at": "在 {time} 处插入片段",
+      "over": "在 {range} 上插入片段",
+      "title": "插入片段",
+      "atLabel": "在 {time} 处",
+      "overLabel": "覆盖 {range}",
+      "source": "片段来源",
+      "generate": "生成片段",
+      "existing": "此项目中的片段",
+      "loadingClips": "正在加载项目中的片段…",
+      "noClips": "此项目中还没有视频片段。",
+      "insert": "插入",
+      "request": "在此处插入片段“{name}”（产物 {id}），并围绕它重新剪辑视频。",
+      "requestRange": "用片段“{name}”（产物 {id}）替换这一部分，并围绕它重新剪辑视频。"
+    },
+    "generate": {
+      "title": "生成视频片段",
+      "mode": "模式",
+      "modes": {
+        "new": "新片段",
+        "continue": "续写",
+        "edit": "编辑"
+      },
+      "modeHints": {
+        "new": "根据提示词和参考素材生成片段。",
+        "continue": "从视频结尾处继续生成的片段。",
+        "edit": "按提示词修改视频。"
+      },
+      "prompt": "提示词",
+      "promptPlaceholder": "黄昏时分，镜头缓缓扫过城市…",
+      "promptHint": "在提示词中用标签指代参考素材，例如 @Image1 或 @Video1。",
+      "references": "参考素材",
+      "removeReference": "移除 {tag}，{name}",
+      "upload": "上传",
+      "currentFrame": "{time} 处的帧",
+      "frameName": "{time} 处的帧",
+      "selectedRange": "片段 {range}",
+      "rangeName": "片段 {range}",
+      "fromArtifacts": "从产物中选择",
+      "duration": "时长（秒）",
+      "ratio": "宽高比",
+      "moderation": "内容审核",
+      "moderationLevels": {
+        "auto": "自动",
+        "low": "低"
+      },
+      "costNote": "生成按视频秒数计费，且不受零数据保留保护。",
+      "generating": "正在生成… {elapsed}（通常需要 1 到 4 分钟）",
+      "done": "片段已就绪。",
+      "result": "生成的片段",
+      "stopWatching": "停止等待",
+      "close": "关闭",
+      "generate": "生成",
+      "again": "再生成一个",
+      "needsPrompt": "请先描述片段。",
+      "needsVideo": "“续写”和“编辑”需要视频：请预览一个视频，或添加视频参考素材。",
+      "tooMany": "{kind, select, image {图片过多：最多 {max} 张。} video {视频过多：最多 {max} 个。} other {音频文件过多：最多 {max} 个。}}",
+      "unsupportedFile": "“{name}”不是图片、视频或音频。",
+      "uploadFailed": "无法上传文件。",
+      "unavailable": "生成视频需要视频模型。请在“设置”的智能体中选择一个。",
+      "errors": {
+        "policy": "服务商的内容政策拒绝了此片段。请尝试其他提示词。",
+        "overloaded": "视频服务繁忙。请一分钟后重试。",
+        "zdr": "你所在组织要求零数据保留，而视频生成无法满足此要求。",
+        "noModel": "尚未设置视频模型。请在“设置”中选择一个。",
+        "rateLimited": "同时生成的片段过多。请一分钟后重试。",
+        "failed": "无法生成片段。"
+      }
+    }
   }
 }

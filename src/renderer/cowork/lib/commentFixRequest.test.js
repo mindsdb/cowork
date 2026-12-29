@@ -41,4 +41,13 @@ describe('commentFixMessage', () => {
   it('fits the bar request cap', () => {
     expect(commentFixMessage(thread(null, 'x'.repeat(10000))).length).toBe(MAX_REQUEST_CHARS);
   });
+
+  it('names the time a video comment is at, and its scenes (ENG-6072)', () => {
+    const scenes = [{ id: 'a', start: 10, end: 20, label: 'Features' }];
+    const range = JSON.stringify({ kind: 'time', start: 12, end: 15 });
+    expect(commentFixMessage(thread(range, 'Too fast'), { scenes }))
+      .toBe('At 0:12–0:15 (scene: Features), address this comment:\n> Too fast');
+    const moment = JSON.stringify({ kind: 'time', start: 42 });
+    expect(commentFixMessage(thread(moment, 'Typo'), { scenes })).toBe('At 0:42, address this comment:\n> Typo');
+  });
 });

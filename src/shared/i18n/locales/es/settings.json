@@ -325,7 +325,9 @@
       "planningSubtitle": "Se usa para razonar, orquestar y responder.",
       "codingSubtitle": "Se usa para generar código en el scratchpad.",
       "image": "Modelo de imagen",
-      "imageSubtitle": "Se usa para generar y editar imágenes."
+      "imageSubtitle": "Se usa para generar y editar imágenes.",
+      "video": "Modelo de video",
+      "videoSubtitle": "Se usa para generar clips de video."
     },
     "providerLabel": "Proveedor:",
     "modelLabel": "Modelo:",
@@ -363,7 +365,23 @@
     "modelBudgetReached": "{model} no puede ejecutarse porque se agotó un presupuesto que lo cubre.",
     "viewBudgets": "Ver presupuestos",
     "imageModelNeedsMindsHub": "La generación de imágenes funciona con MindsHub. Añádelo en Proveedores de LLM para elegir un modelo de imagen.",
-    "imageModelHint": "Elige el modelo que se usa para generar imágenes."
+    "imageModelHint": "Elige el modelo que se usa para generar imágenes.",
+    "video": {
+      "modelHint": "Elige el modelo que se usa para generar clips de video.",
+      "needsProvider": "La generación de video funciona con MindsHub. Agrégalo en Proveedores de LLM para elegir un modelo de video.",
+      "zdrOff": "La generación de video está desactivada: tu organización exige retención cero de datos, y los modelos de video no la ofrecen.",
+      "duration": "Duración predeterminada (segundos)",
+      "ratio": "Proporción predeterminada",
+      "resolution": "Resolución",
+      "moderation": "Moderación",
+      "moderationLevels": {
+        "auto": "Automática",
+        "low": "Baja"
+      },
+      "durationHint": "Un clip dura de {min} a {max} segundos.",
+      "costNote": "La generación se cobra por segundo de video y no está cubierta por la retención cero de datos.",
+      "tryIt": "Generar un clip"
+    }
   },
   "memory": {
     "title": "Memoria",
