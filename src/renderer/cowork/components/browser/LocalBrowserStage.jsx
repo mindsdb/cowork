@@ -154,7 +154,7 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
         value={draft ?? placeOf(url)}
         readOnly={!editable}
         onFocus={editable ? () => setDraft(url) : undefined}
-        onBlur={() => setDraft(null)}
+        onBlur={() => { setDraft(null); setFailed(false); }}
         onChange={(event) => { setDraft(event.target.value); setFailed(false); }}
         onKeyDown={(event) => { if (event.key === 'Escape') setDraft(url); }}
         spellCheck={false}

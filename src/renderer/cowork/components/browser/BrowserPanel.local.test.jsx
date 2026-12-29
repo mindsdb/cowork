@@ -634,6 +634,19 @@ describe('the desktop browser pane', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('drops the error once the bar shows the page again', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn(async () => { throw new Error('bad url'); })} onSend={vi.fn()} />);
+      emit(state());
+      fireEvent.focus(bar());
+      fireEvent.change(bar(), { target: { value: 'metadata.google.internal' } });
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      fireEvent.blur(bar());
+      expect(bar()).toHaveValue('https://shop.example.test/cart');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('asks the agent to search for text that is not an address, and clears', async () => {
       const onOpenUrl = vi.fn(async () => {});
       const onSend = vi.fn();
