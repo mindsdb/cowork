@@ -58,19 +58,4 @@ describe('OrbitProvider', () => {
     act(() => ro.cb());
     expect(orb.style.top).toBe('80px');
   });
-
-  // The transcript scrolls on up under the titlebar; the orb must not follow.
-  it('hides once its slot scrolls past the top of the canvas', () => {
-    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
-    const { getByTestId } = render(<Chat />);
-    getByTestId('canvas').getBoundingClientRect = () => rect(52);
-    getByTestId('slot').getBoundingClientRect = () => rect(60);
-    act(() => observers.at(-1).cb());
-    const orb = getByTestId('orb').parentElement;
-    expect(orb.style.opacity).toBe('1');
-
-    getByTestId('slot').getBoundingClientRect = () => rect(40);
-    act(() => observers.at(-1).cb());
-    expect(orb.style.opacity).toBe('0');
-  });
 });

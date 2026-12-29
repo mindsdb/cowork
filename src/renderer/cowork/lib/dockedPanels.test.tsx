@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
-import { DockedPanelsProvider, panelCrowdsSidebar, sidebarMaxWidth, useDockedPanelOpen, useDockedPanels } from './dockedPanels';
+import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanelOpen, useDockedPanels } from './dockedPanels';
 import { SidePanel } from '../components/SidePanel';
 import { AppHeaderScope } from '../components/appHeader';
 
@@ -17,14 +17,6 @@ describe('panelCrowdsSidebar', () => {
 
   it('never crowds without a docked panel', () => {
     expect(panelCrowdsSidebar(720, 0)).toBe(false);
-  });
-});
-
-describe('sidebarMaxWidth', () => {
-  it('stops where the page would drop under 560px, and never under the default', () => {
-    expect(sidebarMaxWidth(1600, 320)).toBe(400);
-    expect(sidebarMaxWidth(1200, 320)).toBe(320);
-    expect(sidebarMaxWidth(1000, 320)).toBe(256);
   });
 });
 

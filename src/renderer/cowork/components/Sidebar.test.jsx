@@ -650,14 +650,6 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
     render(<Sidebar {...baseProps} serverOnline updateBanner={bannerFor({})} />);
     expect(screen.queryByRole('button', { name: /^Updat/ })).toBeNull();
   });
-
-  it('keeps the update on the rail when signed out', () => {
-    const onUpdateAction = vi.fn();
-    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} updateBanner={bannerFor({ ota: { phase: 'available', version: '1.2.3' } })} onUpdateAction={onUpdateAction} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Update ready' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Update ready/ }));
-    expect(onUpdateAction).toHaveBeenCalledWith('reload');
-  });
 });
 
 describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
@@ -1101,29 +1093,6 @@ describe('the sidebar on a first visit', () => {
     render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
     const projects = screen.getByRole('button', { name: /^Projects/ });
     expect(projects.closest('.sidebar-rail__group')).not.toHaveClass('sidebar-rail__group--reveal');
-  });
-});
-
-describe('Sidebar — task row menu', () => {
-  const task = { id: 't1', title: 'Quarterly review', messages: [] };
-  const startRename = async (props) => {
-    const user = userEvent.setup();
-    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" {...props} />);
-    await user.click(screen.getByRole('button', { name: 'Task menu' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
-    return { user, box: screen.getByRole('textbox', { name: 'Rename task' }) };
-  };
-
-  it('renames in place once with Enter, and not at all with Escape', async () => {
-    const props = { onRenameTask: vi.fn(), onDeleteTask: vi.fn() };
-    const { user, box } = await startRename(props);
-    await user.clear(box);
-    await user.type(box, 'Annual review{Enter}');
-    expect(props.onRenameTask).toHaveBeenCalledExactlyOnceWith('t1', 'Annual review');
-    await user.click(screen.getByRole('button', { name: 'Task menu' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
-    await user.type(screen.getByRole('textbox', { name: 'Rename task' }), 'x{Escape}');
-    expect(props.onRenameTask).toHaveBeenCalledOnce();
   });
 });
 

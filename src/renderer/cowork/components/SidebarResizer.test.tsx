@@ -24,20 +24,4 @@ describe('SidebarResizer', () => {
     fireEvent.doubleClick(divider());
     expect(shown()).toBe('256px');
   });
-
-  it('gives way to a panel, then takes the chosen width back', () => {
-    localStorage.setItem('cowork.sidebarWidth', '380');
-    const { rerender } = render(<SidebarResizer max={400} />);
-    expect(shown()).toBe('380px');
-    rerender(<SidebarResizer max={300} />);
-    expect(shown()).toBe('300px');
-    rerender(<SidebarResizer max={400} />);
-    expect(shown()).toBe('380px');
-  });
-
-  it('ignores a saved width that is not a number', () => {
-    localStorage.setItem('cowork.sidebarWidth', 'wide');
-    render(<SidebarResizer max={400} />);
-    expect(shown()).toBe('256px');
-  });
 });

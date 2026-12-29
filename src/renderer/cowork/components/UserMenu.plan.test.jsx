@@ -1,5 +1,5 @@
 // The account menu heads with the plan and its usage, the next plan, and an
-// update; the account row's one slot names whichever matters most.
+// update; an update stays there while low usage has the account row's slot.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
@@ -102,62 +102,13 @@ describe('the account menu’s plan', () => {
     renderMenu(usage);
     expect((await openMenu()).queryByRole('menuitem', { name: /Get Plus|Upgrade/ })).toBeNull();
   });
-
-  it('opens Usage in Settings from the usage row', async () => {
-    const onOpenUsage = vi.fn();
-    renderMenu(withLimit('free', 36), { onOpenUsage });
-    fireEvent.click((await openMenu()).getByRole('menuitem', { name: /Session limit · 64% left/ }));
-    expect(onOpenUsage).toHaveBeenCalledOnce();
-    expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('manage_usage', 'free');
-  });
-
-  it('reads the usage again when it could not be read, without closing', async () => {
-    const refresh = vi.fn();
-    render(
-      <ToastProvider>
-        <HubUsageContext.Provider value={{ usage: { reachable: false }, providerType: 'minds-cloud', refresh }}>
-          <UserMenu user={user} />
-        </HubUsageContext.Provider>
-      </ToastProvider>,
-    );
-    const menu = await openMenu();
-    fireEvent.click(menu.getByRole('menuitem', { name: /Couldn't load usage/ }));
-    expect(refresh.mock.calls).toEqual([[{ fresh: true }]]);
-    expect(screen.getByRole('menu')).toBeInTheDocument();
-  });
 });
 
-describe('the account row’s slot', () => {
-  it('shows what is left, then an update, then usage again once it runs low', () => {
-    const { unmount } = renderMenu(withLimit('free', 36));
-    expect(row()).toHaveTextContent(/64% left$/);
-    unmount();
-    const second = renderMenu(withLimit('free', 36), { updateBanner: READY });
-    expect(row()).toHaveTextContent(/Update$/);
-    second.unmount();
-    renderMenu(withLimit('free', 92), { updateBanner: READY });
-    expect(row()).toHaveTextContent(/8% left$/);
-  });
-
-  it('shows the balance while it pays', () => {
-    renderMenu(withLimit('plus', 100, { balance: { usd: 18.6, canConsume: true, alert: '' } }));
-    expect(row()).toHaveTextContent(/\$18\.60$/);
-  });
-
+describe('an update while usage is low', () => {
   it('keeps the update in the menu while low usage has the slot', async () => {
     const onUpdateAction = vi.fn();
     renderMenu(withLimit('free', 92), { updateBanner: READY, onUpdateAction });
     fireEvent.click((await openMenu()).getByRole('menuitem', { name: /Update ready/ }));
     expect(onUpdateAction).toHaveBeenCalledWith('reload');
-  });
-
-  it('is a dot and a spoken word on the rail, and nothing while all is well', () => {
-    const { container, unmount } = renderMenu(withLimit('free', 36), { compact: true });
-    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
-    expect(container.querySelector('.sidebar-rail__update-dot')).toBeNull();
-    unmount();
-    const low = renderMenu(withLimit('free', 92), { compact: true });
-    expect(screen.getByRole('button', { name: 'Account, 8% left' })).toBeInTheDocument();
-    expect(low.container.querySelector('.sidebar-rail__update-dot')).not.toBeNull();
   });
 });

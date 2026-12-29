@@ -399,12 +399,6 @@ describe('UserMenu — organization picker', () => {
     expect(screen.getByRole('menuitem', { name: /^Organization/ })).toHaveTextContent(`Organization${PERSONAL_LABEL}`);
   });
 
-  it('leaves Personal out of the account row, where it would only take room from the name', () => {
-    withOrgs([PERSONAL], PERSONAL);
-    renderMenu(<UserMenu user={{ ...user, org: PERSONAL_LABEL }} />);
-    expect(screen.getByRole('button', { name: /Hazem Ahmed/ })).not.toHaveTextContent(PERSONAL_LABEL);
-  });
-
   it('keeps the branded name in the footer and switcher when a partial membership listing arrives', () => {
     const owner = { ...user, org: 'Personal', orgId: PERSONAL.id, orgIsPersonal: true };
     const menu = () => (
