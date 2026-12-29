@@ -861,6 +861,8 @@ describe('Factory Start', () => {
     ]);
     const build = 'Plan → Build → Review';
     expect(kindChip('Feature')).toHaveAttribute('title', build);
+    expect(kindChip('Small fix')).toHaveAttribute('title', build);
+    expect(kindChip('Security')).toHaveAttribute('title', build);
     expect(kindChip('Debug')).toHaveAttribute('title', 'Plan → Debug → Review');
     expect(kindChip('General')).toHaveAttribute('title', 'Plan → Answer');
     expect(kindChip('PR review')).toHaveAttribute('title', 'PR review');
