@@ -1276,8 +1276,9 @@ export async function fetchProjects() {
 // `path` points the project at a folder the user already has, instead of
 // letting the server allocate one under its projects root. Desktop only: the
 // server refuses it on an org deployment and off loopback.
-export async function createProject(name, path, repositories) {
-  const body = { name, ...(path && { path }), ...(repositories?.length && { repositories }) };
+export async function createProject(name, path, repositories, shareWithOrganization = false) {
+  const body = { name, ...(path && { path }), ...(repositories?.length && { repositories }),
+    ...(shareWithOrganization && { share_with_organization: true }) };
   const project = await req('/projects/', { method: 'POST', body: JSON.stringify(body) });
   window.dispatchEvent(new Event('anton:projects-changed'));
   return project;

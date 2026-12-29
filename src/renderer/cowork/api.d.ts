@@ -51,8 +51,8 @@ export interface RefusalError extends Error {
   body: Record<string, unknown> | null;
 }
 
-/** POST /projects/; `repositories` are rows such as a clone's answer. Rejects with a RefusalError when the server refuses. */
-export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[]): Promise<ProjectRow>;
+/** POST /projects/; `repositories` are rows such as a clone's answer. `shareWithOrganization` starts it shared with everyone at the organization, as editors; without the permission it starts private. Rejects with a RefusalError when the server refuses. */
+export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[], shareWithOrganization?: boolean): Promise<ProjectRow>;
 
 /** A connection muted for one chat or task; a database is named by id, and one shared with the person says so. */
 export type DisabledConnection = { engine: string; name: string; datasource_id?: number; shared?: true };

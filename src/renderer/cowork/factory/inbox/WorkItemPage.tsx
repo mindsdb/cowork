@@ -85,6 +85,7 @@ import { copyText } from '../../lib/clipboard';
 import { cn } from '../../lib/cn';
 import { accountInitials } from '../../lib/accountUser';
 import { useAccountUser } from '../../hooks/useAccountUser';
+import { useOrgMode } from '../../../lib/orgMode';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
@@ -439,10 +440,12 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const cost = useMemo(() => costSummary(entry, costs), [entry, costs]);
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
   const findingsPage = findings.find(page => page.page_id === item.findings_page_id);
-  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }),
-    [entry, findings, description.value, creator, events, sends, comments]);
-  /* A comment's mark is the signed-in user's initials. */
   const account = useAccountUser();
+  /* Until the account loads, no Stop in org mode reads as the user's. */
+  const reader = useOrgMode() ? account?.sub ?? '' : null;
+  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }, reader),
+    [entry, findings, description.value, creator, events, sends, comments, reader]);
+  /* A comment's mark is the signed-in user's initials. */
   const userInitials = account ? accountInitials(account) : '';
   /* The controls (WorkItemControls): Start, sign-off by hand and a Draft's
      Start wait on the stream, and none shows on a closed work item. */

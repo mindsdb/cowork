@@ -831,7 +831,9 @@
     },
     "notes_answered": "{agent} がメモに回答しました",
     "reminder_due": "リマインダーの時刻になりました",
+    "stopped_by": "{agent} は {person} によって停止されました",
     "unnamed": {
+      "stoppedBy": "{agent} はチームメンバーによって停止されました",
       "permission": "{agent} が許可を求めています",
       "reachesPeople": "{agent} が他の人への連絡を求めています",
       "findings": "新しい調査結果",

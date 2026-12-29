@@ -633,6 +633,7 @@
       "agentEnded": "에이전트 종료됨",
       "agentInterrupted": "에이전트 중단됨",
       "agentRelaunched": "에이전트 다시 시작됨",
+      "agentStopped": "에이전트 중지됨",
       "agentFailed": "에이전트 실패",
       "holdLost": "에이전트가 더 이상 기다리지 않습니다",
       "pageSuperseded": "이 페이지에 새 버전이 있습니다",
