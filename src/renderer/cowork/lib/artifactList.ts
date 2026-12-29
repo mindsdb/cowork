@@ -1,7 +1,7 @@
 // App's system-wide artifact list: the pure updates applied to it and the
 // loader that refreshes it from the server.
 
-import { isSameArtifact } from '../components/artifact/artifactSameness';
+import { isSameArtifact, type ViewerArtifact } from '../components/artifact/artifactSameness';
 import { belongsToProject } from './artifactProject';
 
 type Artifact = NonNullable<Parameters<typeof belongsToProject>[0]> & { id?: string; title?: string };
@@ -38,7 +38,7 @@ export const ARTIFACT_PUBLISH_FIELDS = [
 
 /** ``list`` with a noteArtifactChanged change's publish fields merged into its
  *  artifact's cards; the same list when it holds none. */
-export function withArtifactPublishChange(list, change) {
+export function withArtifactPublishChange<T extends ViewerArtifact>(list: T[], change: ViewerArtifact & Record<string, unknown>) {
   if (!list.some((a) => isSameArtifact(a, change))) return list;
   const fields = Object.fromEntries(
     ARTIFACT_PUBLISH_FIELDS.filter((key) => key in change).map((key) => [key, change[key]]),

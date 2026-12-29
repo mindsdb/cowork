@@ -8,7 +8,8 @@ import { useSyncExternalStore } from 'react';
 
 type Lock = { blockIds: Set<string>; at: number };
 type Op =
-  | { op: 'update'; id: string }
+  | { op: 'update' | 'text' | 'split'; id: string }
+  | { op: 'merge'; from: string; to: string }
   | { op: 'delete'; target: string[] }
   | { op: 'replace'; target: string }
   | { op: 'move'; ids: string[] }

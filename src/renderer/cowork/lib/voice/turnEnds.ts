@@ -26,9 +26,10 @@ export function waitForTurnEnd(taskId: string) {
   return { promise, cancel: () => waiters.delete(waiter) };
 }
 
-const listeners = new Set();
+type TurnListener = (ids: string[], end: Pick<TurnEnd, 'content' | 'error'>) => void;
+const listeners = new Set<TurnListener>();
 /** Every turn's end, in any task: `listener(ids, {content, error})`. Returns the unsubscribe. */
-export function onAnyTurnEnd(listener) {
+export function onAnyTurnEnd(listener: TurnListener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -38,7 +39,7 @@ export function reportTurnEnd(
   ids: readonly (string | null | undefined)[],
   { content = '', error = null, finalId = null }: { content?: string; error?: string | null; finalId?: string | null } = {},
 ) {
-  const named = new Set((ids || []).filter(Boolean));
+  const named = new Set((ids || []).filter((id): id is string => Boolean(id)));
   for (const listener of [...listeners]) { try { listener([...named], { content, error }); } catch { /* a listener never stops the others */ } }
   for (const waiter of [...waiters]) {
     if (!named.has(waiter.taskId)) continue;
