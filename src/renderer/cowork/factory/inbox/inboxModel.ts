@@ -896,6 +896,20 @@ function boolean(value: unknown): boolean {
   return value;
 }
 
+/* A held Replace's reason, as ReplaceHold (factory-contract.ts) holds it. */
+function replaceHold(value: unknown): void {
+  const hold = record(value);
+  text(hold.code);
+  if (hold.go !== null) text(hold.go);
+  if (!Array.isArray(hold.checks)) throw new MalformedBody();
+  for (const check of hold.checks) {
+    const row = record(check);
+    text(row.code);
+    if (row.level !== 'refusal' && row.level !== 'wait' && row.level !== 'warning') throw new MalformedBody();
+    if (row.detail !== undefined) record(row.detail);
+  }
+}
+
 /* An option's label, the Codex engine's or Anton's description of it, which
    is null for a Factory MCP question, and Anton's value for it, which only an
    Anton option carries. */
@@ -1142,6 +1156,8 @@ function ask(value: unknown): FactoryAsk {
   stringFields(row, ['summary', 'project_id', 'state']);
   texts(row.answerable_in);
   if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
+  if (row.coordinator_starting !== undefined) boolean(row.coordinator_starting);
+  if (row.replace_hold !== undefined) replaceHold(row.replace_hold);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   optionalText(row.estimate_text);
   optionalText(row.skill_step_id);
@@ -1817,7 +1833,7 @@ export function countUpdates(shown: InboxEntry[], latest: InboxEntry[]): number 
    holds, a change here turns the entry's buttons off. */
 export function requestRevision(ask: FactoryAsk): string {
   return JSON.stringify([ask.state, ask.sent_at, ask.decision, ask.terminal_reason ?? null, ask.answerable_in, ask.queue_blocked,
-    ask.expires_at, ask.coordinator_writing ?? false]);
+    ask.expires_at, ask.coordinator_writing ?? false, ask.coordinator_starting ?? false, ask.replace_hold ?? null]);
 }
 
 /* How many coordinator requests (isCoordinatorRequest) differ between what a

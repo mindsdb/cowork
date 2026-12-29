@@ -49,7 +49,29 @@ describe("the project's coordinator", () => {
     }
   });
 
+  it('reads a held Replace, a refused one and the note a Replace started from', () => {
+    const hold = { code: 'checks', go: null, checks: [{ code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.300' } }] };
+    const card = { ask_id: 'a', session_id: 's1', kind: 'coordinator_replace', stage: 'held', note: null, stopped_at: null, hold };
+    expect(parseCoordinator({ ...running, lifecycle: card }, 'p 1').lifecycle).toEqual(card);
+    const restart = { ask_id: 'r', session_id: 's1', kind: 'coordinator_restart', stage: 'offer', note: null,
+      stopped_at: '2026-12-01T09:40:00Z', replace_refused: 'note_changed' };
+    expect(parseCoordinator({ ...running, lifecycle: restart }, 'p 1').lifecycle).toEqual(restart);
+    const startedFrom = { page_id: 'pg_1', version: 4, writer_name: 'coord-mindsdb', written_at: '2026-12-01T09:29:00Z' };
+    expect(parseCoordinator({ ...running, coordinator: { ...running.coordinator, started_from: startedFrom } }, 'p 1')
+      .coordinator?.started_from).toEqual(startedFrom);
+  });
+
   it.each([
+    ['a held card with no hold', { ...running, lifecycle: { ask_id: 'a', session_id: 's1', kind: 'coordinator_replace',
+      stage: 'held', note: null, stopped_at: null } }],
+    ['a hold on a card still starting', { ...running, lifecycle: { ask_id: 'a', session_id: 's1', kind: 'coordinator_replace',
+      stage: 'starting', note: null, stopped_at: null, hold: { code: 'launch_failed', go: null, checks: [] } } }],
+    ['a refusal the sidecar never names', { ...running, lifecycle: { ask_id: 'r', session_id: 's1', kind: 'coordinator_restart',
+      stage: 'offer', note: null, stopped_at: null, replace_refused: 'too_long' } }],
+    ['a review stage, which no sidecar sends now', { ...running, lifecycle: { ask_id: 'a', session_id: 's1',
+      kind: 'coordinator_replace', stage: 'review', note: null, stopped_at: null } }],
+    ['a start from a note with no version', { ...running, coordinator: { ...running.coordinator,
+      started_from: { page_id: 'pg_1', version: 0, writer_name: 'coord-mindsdb', written_at: '2026-12-01T09:29:00Z' } } }],
     ['another project', { ...running, project_id: 'p2' }],
     ['no name', { ...running, name: '' }],
     ['a session with no id', { ...running, coordinator: { ...running.coordinator, session_id: '' } }],

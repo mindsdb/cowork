@@ -353,6 +353,10 @@ export interface FactoryAsk {
   kind: AskKind;
   skill_step_id?: string | null;
   coordinator_writing?: boolean;
+  /** An accepted Replace whose note is written and whose successor desktop main starts. */
+  coordinator_starting?: boolean;
+  /** An accepted Replace whose successor's start desktop main held, and why. */
+  replace_hold?: import('../../../../shared/factory-contract').ReplaceHold;
   harness?: 'claude_code' | 'codex_tab' | 'codex_engine' | 'anton' | null;
   /** What opened the ask: "mcp" for the Factory MCP tool, "engine" for the coding engine's own broker.
       Null when the sidecar names none, or a value this build doesn't know. */

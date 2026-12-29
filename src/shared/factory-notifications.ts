@@ -16,6 +16,8 @@ export interface NotificationAsk {
   page_id?: string | null;
   secret?: boolean;
   coordinator_writing?: boolean;
+  /* An accepted Replace whose successor desktop main starts. */
+  coordinator_starting?: boolean;
   launch_failure_reason?: string | null;
   /* An Anton agent's ask carries source `anton_stream` and harness `anton`
      (isAntonAsk in the renderer's asks/types.ts), except its Linear ask,
@@ -132,6 +134,7 @@ function isAsk(value: unknown): value is NotificationAsk {
     && (value.opened_at === undefined || typeof value.opened_at === 'string')
     && (value.state === undefined || typeof value.state === 'string')
     && (value.coordinator_writing === undefined || typeof value.coordinator_writing === 'boolean')
+    && (value.coordinator_starting === undefined || typeof value.coordinator_starting === 'boolean')
     && (value.secret === undefined || typeof value.secret === 'boolean')
     && optionalText(value.launch_failure_reason) && optionalText(value.agent_name) && optionalText(value.work_item_id)
     && optionalText(value.session_id) && optionalText(value.page_id)
@@ -194,7 +197,7 @@ const countedKinds = new Set([
   ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
-type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'session_id' | 'coordinator_writing'>;
+type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'session_id' | 'coordinator_writing' | 'coordinator_starting'>;
 
 /** The snapshot's session row as the count reads it: which work item its agent works on. */
 type AskSession = Pick<NotificationSession, 'session_id' | 'work_item_id'>;
@@ -219,7 +222,7 @@ export function lightsCoordinator(ask: CountableAsk): boolean {
 }
 
 function waitsOnUser(ask: CountableAsk): boolean {
-  return (ask.state === undefined || ask.state === 'open') && !ask.coordinator_writing;
+  return (ask.state === undefined || ask.state === 'open') && !ask.coordinator_writing && !ask.coordinator_starting;
 }
 
 /** Whether an open ask is of a kind that posts a banner, which the Dock and

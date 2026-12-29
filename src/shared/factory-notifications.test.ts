@@ -62,6 +62,7 @@ describe("a coordinator's request", () => {
     ["comes from a work item's agent", { session_id: 'build' }],
     ['is answered', { state: 'answered' }],
     ["waits on the coordinator's note", { coordinator_writing: true }],
+    ['waits on its successor\'s start', { coordinator_starting: true }],
   ])('is no ask that %s', (_, fields) => {
     for (const kind of [...counted, 'session_close']) expect(isCoordinatorRequest(request(kind, fields), sessions)).toBe(false);
   });
