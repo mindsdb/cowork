@@ -149,6 +149,7 @@
       "open": "退回给{agent}",
       "note": "给{agent}新一次运行的备注",
       "placeholder": "{agent}应修改什么？",
+      "send": "重新运行{agent}",
       "keepsDraft": "{agent}会开始新一次运行，并按你的备注修改这份草稿。",
       "keepsCommits": "{agent}会在此分支上开始新一次运行。它会保留提交，并在写代码前重新规划。",
       "keepsCommitsThen": "{agent}会在此分支上开始新一次运行。它会保留提交，并在写代码前重新规划。你签核{agent}后，{next}会再次运行。",

@@ -943,7 +943,7 @@ describe("a sign-off's row that says what it leads to", () => {
   const planSignOff = () => ask('plan', {
     kind: 'sign_off', session_id: 'start-1', work_item_id: 'wi_1', opened_seq: 16, agent_name: 'Start work',
     summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
-    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
       then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: NEXT_PICK } },
   });
   const close = vi.fn<LifecycleActions['close']>();
@@ -976,7 +976,9 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(order);
     const handOff = row.querySelector('.factory-ask__buttons')!;
     expect([...handOff.querySelector('.factory-ask__way-forward')!.children]).toEqual([pill, within(row).getByRole('button', { name: 'Start build' })]);
-    expect(within(row).getByRole('button', { name: 'Send back to Plan' })).toHaveClass('subtle');
+    const sendBack = within(row).getByRole('button', { name: 'Send back to Plan' });
+    expect(sendBack).toHaveClass('subtle');
+    expect(sendBack).toHaveAttribute('title', 'Plan starts a new run and revises this draft with your note.');
     expect((await openMore(row)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Stop here', 'Details']);
     expect(within(row).queryByRole('button', { name: 'Review and sign off' })).toBeNull();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
@@ -1029,10 +1031,11 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
   });
 
-  /* happy-dom lays nothing out, so the widths come from here: the other
-     buttons take 248px of `line` once the picks pill gives all of its room. */
+  /* happy-dom lays nothing out, so the widths come from here: once the picks
+     pill gives all of its room, the other buttons leave Send back to Plan's
+     words exactly enough of a 372px `line`. */
   describe('in a row too narrow for Send back to Plan', () => {
-    const WIDTHS: [string, number][] = [['.factory-ask__next-picks', 200], ['.factory-ask__way-forward', 420], ['.btn.icon', 28]];
+    const WIDTHS: [string, number][] = [['.factory-ask__send-back', 124], ['.factory-ask__next-picks', 200], ['.factory-ask__way-forward', 420], ['.btn.icon', 28]];
     let line = 0;
     beforeEach(() => {
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => line);
@@ -1042,7 +1045,7 @@ describe("a sign-off's row that says what it leads to", () => {
     });
 
     it('keeps Send back to Plan in the row where it has room', async () => {
-      line = 296;
+      line = 372;
       render(page([planSignOff()]));
       const row = askRow(/Add retry to the sync job$/);
       await within(row).findByRole('button', { name: /’s picks: / });
@@ -1051,7 +1054,7 @@ describe("a sign-off's row that says what it leads to", () => {
     });
 
     it('puts Send back to Plan first in ⋯, where it opens Details on its note, and there too', async () => {
-      line = 290;
+      line = 371;
       const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
       render(page([planSignOff()], onAnswer));
       const row = askRow(/Add retry to the sync job$/);
@@ -1073,6 +1076,18 @@ describe("a sign-off's row that says what it leads to", () => {
       await userEvent.type(note, 'Name the audience.');
       await pickMore('Run Plan again', foot);
       expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+    });
+
+    it('still names the ⋯ item Send back to Plan once the note box has been open, since it only opens the note', async () => {
+      line = 371;
+      render(page([planSignOff()]));
+      const row = askRow(/Add retry to the sync job$/);
+      await within(row).findByRole('button', { name: /’s picks: / });
+      await pickMore('Send back to Plan', row);
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note for Plan’s new run' })).toHaveFocus());
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect((await openMore(row)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Send back to Plan', 'Stop here', 'Details']);
     });
   });
 
@@ -1122,6 +1137,17 @@ describe("a sign-off's row that says what it leads to", () => {
     const note = within(popover).getByRole('textbox', { name: 'Note for Build’s new run' });
     expect(report.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(note).toHaveAccessibleDescription('Build starts a new run on this branch. It keeps the commits and plans again before it codes.');
+  });
+
+  it("heads Review's report with Review, and names the note and the line for Build, which runs again", async () => {
+    const popover = await sendBackPopover(buildSignOff({ session_id: 'review-1', agent_name: 'Review', summary: 'One gap is left in the fix.',
+      handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true,
+        then: { next_agent: null, goes_on: 'own_work', send_back_to: 'build', next_pick: null } } }));
+    expect(popover.querySelector('.factory-ask__send-back-head')).toHaveTextContent(/^Review’s report · /);
+    expect(within(popover).getByText('One gap is left in the fix.')).toBeVisible();
+    expect(within(popover).getByRole('textbox', { name: 'Note for Build’s new run' })).toHaveAccessibleDescription(
+      'Build starts a new run on this branch. It keeps the commits and plans again before it codes. Review runs again after you sign off Build.');
+    expect(within(popover).getByRole('button', { name: 'Run Build again' })).toBeVisible();
   });
 
   it('shows the note alone for a sign-off that came with no summary', async () => {

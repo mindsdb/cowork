@@ -206,6 +206,18 @@ describe('the choice after a denied draft PR', () => {
     expect(posts('/next-agent')).toEqual([{ flow_agent: 'build', denied_draft_pr: { ...opening, note: 'Fix both failing tests.' } }]);
   });
 
+  it('names Debug, which wrote the denied draft, and sends its note to Debug', async () => {
+    const user = userEvent.setup();
+    page({ ...scene, item: { ...scene.item, work_kind: 'debug', flow_step: 'debug' }, sessions: [startWork, { ...idleBuild, flow_agent: 'debug' }] });
+    const opener = within(overview()).getByRole('button', { name: 'Send back to Debug' });
+    expect(opener).toHaveAttribute('title', 'Debug starts a new run on this branch. It keeps the commits and plans again before it codes.');
+    await user.click(opener);
+    await user.type(screen.getByRole('textbox', { name: 'What should Debug change?' }), 'Fix the failing test.');
+    serve('POST', '/next-agent', 201, { ask_id: 'redo' });
+    await user.click(within(overview()).getByRole('button', { name: 'Run Debug again' }));
+    expect(posts('/next-agent')).toEqual([{ flow_agent: 'debug', denied_draft_pr: { ...opening, note: 'Fix the failing test.' } }]);
+  });
+
   it('cancels without sending and discards the previous note and refusal on a new opening', async () => {
     const user = userEvent.setup();
     const { again } = page(scene);

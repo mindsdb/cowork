@@ -149,6 +149,7 @@
       "open": "Send back to {agent}",
       "note": "Note for {agent}’s new run",
       "placeholder": "What should {agent} change?",
+      "send": "Run {agent} again",
       "keepsDraft": "{agent} starts a new run and revises this draft with your note.",
       "keepsCommits": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes.",
       "keepsCommitsThen": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes. {next} runs again after you sign off {agent}.",

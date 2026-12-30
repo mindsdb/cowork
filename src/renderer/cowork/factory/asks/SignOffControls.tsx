@@ -30,7 +30,7 @@ import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
-import { AskRow, AskRowIcon, RowButton, useFolds } from './AskRow';
+import { AskRow, AskRowIcon, FoldedAnswer, RowButton, useFolds } from './AskRow';
 import { AskText } from './AskText';
 import { ScrollBox } from './ScrollBox';
 import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
@@ -97,7 +97,7 @@ export function sendBackWords(t: Translate, flowAgent: FlowAgent, sendBackTo: Fl
     keeps: sendBackTo === 'start_work' ? t('handoff.sendBackTo.keepsDraft', stage)
       : flowAgent === sendBackTo ? t('handoff.sendBackTo.keepsCommits', stage)
         : t('handoff.sendBackTo.keepsCommitsThen', { ...stage, next: agentName(t, flowAgent) }),
-    send: t('add.again', { ns: 'factoryAgents', agent }),
+    send: t('handoff.sendBackTo.send', stage),
   };
 }
 
@@ -255,15 +255,15 @@ export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
  * of the shared parts board's Button row: Send back, the way forward, then the
  * ⋯ menu with `overflow`: Stop here, and the way to the agent. A row and the
  * stage line draw the same two answers in AskButtons. They keep one line:
- * the pill's words shorten with an ellipsis down to its minimum, then Send
- * back's, and the primary is never cut (ask-cards.css). Where that leaves
- * Send back no room for its words, it goes in the ⋯ menu (useFolds). */
+ * the pill's words shorten with an ellipsis down to its minimum, and neither
+ * Send back nor the primary is cut (ask-cards.css). Where that leaves Send
+ * back no room for all of its words, it goes in the ⋯ menu (useFolds). */
 export function HandOffActions({ handOff, describedBy, className, overflow = [] }: HandOffButtonProps & { className?: string; overflow?: MoreMenuItems }) {
   const sendBack = handOff?.sendBack ?? null;
   const [row, folds] = useFolds(sendBack !== null);
   if (!handOff) return null;
   return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
-    {!folds && <HandOffSendBack handOff={handOff} />}
+    {folds ? <FoldedAnswer><HandOffSendBack handOff={handOff} /></FoldedAnswer> : <HandOffSendBack handOff={handOff} />}
     <HandOffForward handOff={handOff} describedBy={describedBy} />
     <MoreMenu side="top" items={[folds && sendBack, overflow]} />
   </div>;
@@ -293,13 +293,14 @@ function SendBackPopover({ note, describedBy }: { note: SendBackNote; describedB
       <Popover.Trigger render={<Button size="sm" variant="subtle" toggle className="factory-ask__send-back" disabled={!note.canAnswer}
         title={words.keeps} aria-describedby={describedBy}><span className="truncate">{words.open}</span></Button>} />
       <Popover.Portal>
-        {/* A pane with no room for the left edges to meet moves the popover just far enough to fit. */}
-        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} collisionAvoidance={{ align: 'shift' }} style={{ zIndex: 90 }}>
+        {/* A pane with no room for the left edges to meet moves the popover just far enough to fit. A short window
+            opens it over the line or scrolls it, and never puts it beside the button, over the stages. */}
+        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} collisionAvoidance={{ align: 'shift', fallbackAxisSide: 'none' }} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-ask__send-back-popup" aria-label={words.note} initialFocus={field}
             onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
             {report && <>
               <div className="factory-ask__send-back-head">
-                <span><b>{report.heading}</b> · {report.time}</span>
+                <h3><b>{report.heading}</b> · {report.time}</h3>
                 <Button variant="link" onClick={() => { setOpen(false); report.onOpen(); }}>{t('handoff.sendBackTo.openReport')}</Button>
               </div>
               <ScrollBox label={report.heading} text={report.text} className="factory-ask__summary factory-ask__send-back-report"

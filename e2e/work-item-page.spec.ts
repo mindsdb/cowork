@@ -527,6 +527,7 @@ test("opens Send back to Plan's note under Plan's draft in a 460px popover, and 
   expect(Math.abs(panel.y - (trigger.y + trigger.height + 8))).toBeLessThanOrEqual(1);
   /* What goes back: its heading, then its text in six lines that scroll. */
   await expect(popover.locator('.factory-ask__send-back-head')).toHaveText(/^Plan’s draft · 11:00\sAMOpen report$/);
+  await expect(popover.getByRole('heading', { level: 3 })).toHaveText(/^Plan’s draft · /);
   const heading = popover.getByText('Plan’s draft', { exact: true });
   await expect(heading).toHaveCSS('font-size', '12.5px');
   await expect(heading).toHaveCSS('font-weight', '600');
@@ -590,6 +591,21 @@ test("keeps Send back's popover inside the smallest window", async ({ page }) =>
   const send = popover.getByRole('button', { name: 'Run Plan again' });
   await send.scrollIntoViewIfNeeded();
   await expect(send).toBeInViewport({ ratio: 1 });
+});
+
+/* A window with too little room above and below the line for the whole popover
+   keeps it on the button's edge, not beside it over the stage's steps. */
+test("keeps Send back's popover on its button's edge in a short window", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  await page.setViewportSize({ width: 1200, height: 650 });
+  const sendBack = page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Send back to Plan' });
+  await sendBack.click();
+  const popover = page.getByRole('dialog', { name: 'Note for Plan’s new run' });
+  await expect(popover).toBeVisible();
+  const [trigger, panel] = [await box(sendBack), await box(popover)];
+  expect(panel.x).toBeLessThanOrEqual(trigger.x + 1);
+  expect(panel.x + panel.width).toBeGreaterThanOrEqual(trigger.x + trigger.width);
+  expect(panel.y + panel.height <= trigger.y || panel.y >= trigger.y + trigger.height).toBe(true);
 });
 
 /* Under 900px of page, the buttons take one line under the stage and its

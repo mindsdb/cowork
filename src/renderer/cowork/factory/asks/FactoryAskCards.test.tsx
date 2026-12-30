@@ -2687,6 +2687,7 @@ describe('a sign-off that says what it leads to', () => {
     ['build', 'build', 'Build', 'Build starts a new run on this branch. It keeps the commits and plans again before it codes.'],
     ['debug', 'debug', 'Debug', 'Debug starts a new run on this branch. It keeps the commits and plans again before it codes.'],
     ['review', 'build', 'Build', 'Build starts a new run on this branch. It keeps the commits and plans again before it codes. Review runs again after you sign off Build.'],
+    ['review', 'review', 'Review', 'Review starts a new run on this branch. It keeps the commits and plans again before it codes.'],
   ])("names %s's Send back, its note box and the button that sends it for the stage it runs again (%s), and says what the run keeps", async (flowAgent, sendBackTo, agent, keeps) => {
     render(page([signOff(flowAgent, { next_agent: null, goes_on: 'own_work', send_back_to: sendBackTo })]));
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();

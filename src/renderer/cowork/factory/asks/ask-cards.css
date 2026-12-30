@@ -800,24 +800,25 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 /* An ask's buttons (AskButtons, HandOffActions), as the shared parts board's
    Button row draws them: at most two 28px buttons and the ⋯ menu, 6px apart
    on one line at the row's end. A hand-off's picks pill ends its words in an
-   ellipsis down to its minimum width, then Send back does, so the primary beside
-   them stays whole. In a row with no Send back the primary's words do, where the
-   longest ones, such as Italian's for a plan, have no room at 300px. */
+   ellipsis down to its minimum width, and Send back and the primary beside it
+   stay whole: where Send back's words don't fit, it goes in the ⋯ menu
+   (useFolds). In a row with no Send back the primary's words end in one, where
+   the longest ones, such as Italian's for a plan, have no room at 300px. */
 .factory-ask__buttons { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .factory-ask__buttons > .btn { flex: none; }
 .factory-ask__buttons > .btn.primary { flex: 0 1 auto; min-width: 0; }
 .factory-ask__buttons > .factory-ask__send-back ~ .btn.primary { flex: none; }
-.factory-ask__buttons > .btn.factory-ask__send-back { flex: 0 1 auto; min-width: 0; }
+/* Send back while the ⋯ menu holds it (FoldedAnswer): unseen, at its whole width. */
+.factory-ask__folded-answer { position: absolute; width: max-content; visibility: hidden; }
 /* Send back is quiet text in --ink-2. While its note's popover is open
    (SendBackPopover), Button's own `toggle` fills it. */
 .factory-ask__buttons > .btn.subtle.factory-ask__send-back { color: var(--ink-2); }
 .factory-ask__buttons > .btn.subtle.factory-ask__send-back:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
 /* The way forward: the next stage's picks pill joined to the primary in one
-   accent box, with a 45% accent rule between the two. It gives way ten times
-   faster than Send back, down to the pill's floor and the whole primary: a grid's
-   least width holds its tracks' floors, where a flex box's would hold the
-   pill's whole words. */
-.factory-ask__way-forward { --factory-ask-picks-floor: 72px; display: inline-grid; grid-template-columns: minmax(var(--factory-ask-picks-floor), max-content) auto; flex: 0 10 auto; }
+   accent box, with a 45% accent rule between the two. It gives way down to the
+   pill's floor and the whole primary: a grid's least width holds its tracks'
+   floors, where a flex box's would hold the pill's whole words. */
+.factory-ask__way-forward { --factory-ask-picks-floor: 72px; display: inline-grid; grid-template-columns: minmax(var(--factory-ask-picks-floor), max-content) auto; flex: 0 1 auto; }
 .factory-ask__way-forward > .btn.primary {
   white-space: nowrap;
   border-top-left-radius: 0;
@@ -836,8 +837,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask__buttons .btn.primary > kbd { font: inherit; font-size: 11px; font-weight: 500; opacity: 0.85; }
 /* Over the Details row's bordered pill (start-box.css). */
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks {
-  /* Room for about "Clau…": the pill cuts its words, never itself, and
-     Send back keeps some of its own beside the longest primary at 400px. */
+  /* Room for about "Clau…": the pill cuts its words, never itself. */
   min-width: var(--factory-ask-picks-floor);
   height: 28px;
   padding: 0 10px;
@@ -985,7 +985,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 }
 .factory-ask__send-back-popup > * { flex: none; }
 .factory-ask__send-back-head { display: flex; align-items: baseline; gap: 8px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
-.factory-ask__send-back-head > span { min-width: 0; overflow-wrap: anywhere; }
+.factory-ask__send-back-head > h3 { min-width: 0; margin: 0; color: inherit; font: inherit; overflow-wrap: anywhere; }
 .factory-ask__send-back-head b { color: var(--ink); font-weight: 600; }
 .factory-ask__send-back-head > .btn-link { flex: none; margin-inline-start: auto; }
 /* The frame holds the box's border and fill, since the fade at a cut edge

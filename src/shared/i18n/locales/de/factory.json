@@ -128,7 +128,7 @@
     "sentBack": {
       "group": "Ihre Notiz und warum {agent} nicht gestartet ist",
       "noteTitle": "Ihre Notiz für den nächsten Lauf",
-      "sent": "Sie haben die Arbeit an „{agent}“ zurückgegeben · {time}",
+      "sent": "Von Ihnen an „{agent}“ zurückgegeben · {time}",
       "refusedTitle": "Der neue Lauf von {agent} ist nicht gestartet",
       "extraFolder": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden: {folder}. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
       "extraFolderUnnamed": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
@@ -149,6 +149,7 @@
       "open": "An „{agent}“ zurückgeben",
       "note": "Hinweis für den neuen Lauf von „{agent}“",
       "placeholder": "Was soll „{agent}“ ändern?",
+      "send": "„{agent}“ erneut ausführen",
       "keepsDraft": "„{agent}“ startet einen neuen Lauf und überarbeitet diesen Entwurf nach Ihrem Hinweis.",
       "keepsCommits": "„{agent}“ startet einen neuen Lauf auf diesem Branch. Die Commits bleiben erhalten, und vor dem Programmieren wird neu geplant.",
       "keepsCommitsThen": "„{agent}“ startet einen neuen Lauf auf diesem Branch. Die Commits bleiben erhalten, und vor dem Programmieren wird neu geplant. „{next}“ läuft erneut, nachdem Sie „{agent}“ freigegeben haben.",

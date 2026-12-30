@@ -149,6 +149,7 @@
       "open": "Devolver a {agent}",
       "note": "Nota para la nueva ejecución de {agent}",
       "placeholder": "¿Qué debe cambiar {agent}?",
+      "send": "Volver a ejecutar {agent}",
       "keepsDraft": "{agent} inicia una nueva ejecución y corrige este borrador con tu nota.",
       "keepsCommits": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código.",
       "keepsCommitsThen": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código. {next} se ejecuta de nuevo después de que des el visto bueno a {agent}.",

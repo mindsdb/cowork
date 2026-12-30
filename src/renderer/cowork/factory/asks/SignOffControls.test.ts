@@ -9,7 +9,10 @@ import { sendBackWords, stopHereConfirmed } from './SignOffControls';
 describe('sendBackWords', () => {
   const t = sharedTranslator('factory');
   /* Each sign-off beside the stage its Send back runs again, as the sidecar names them (`then.send_back_to`). */
-  const SEND_BACKS: [FlowAgent, FlowAgent][] = [['start_work', 'start_work'], ['build', 'build'], ['debug', 'debug'], ['answer', 'answer'], ['review', 'build'], ['review', 'debug']];
+  const SEND_BACKS: [FlowAgent, FlowAgent][] = [['start_work', 'start_work'], ['build', 'build'], ['debug', 'debug'], ['review', 'review'], ['review', 'build'], ['review', 'debug']];
+  /* German and French quote a stage's name, so it never reads as the common noun. French keeps the quotes on the name's
+     line with U+202F. */
+  const named = (locale: string, name: string) => locale === 'de' ? `„${name}“` : locale === 'fr' ? `«\u202f${name}\u202f»` : name;
   afterEach(async () => { await changeLocale('en'); });
 
   it("says Plan's new run revises the draft, and names every word for Plan", () => {
@@ -38,11 +41,11 @@ describe('sendBackWords', () => {
   it.each(SUPPORTED_LOCALES)('names the stage in every word, and sends with other words than it opens with, in %s', async locale => {
     await changeLocale(locale);
     for (const [flowAgent, sendBackTo] of SEND_BACKS) {
-      const name = t('writers.' + sendBackTo, { ns: 'factoryLibrary' });
+      const name = named(locale, t('writers.' + sendBackTo, { ns: 'factoryLibrary' }));
       const words = sendBackWords(t, flowAgent, sendBackTo);
       for (const text of Object.values(words)) expect(text).toContain(name);
       expect(words.send).not.toBe(words.open);
-      if (flowAgent !== sendBackTo) expect(words.keeps).toContain(t('writers.' + flowAgent, { ns: 'factoryLibrary' }));
+      if (flowAgent !== sendBackTo) expect(words.keeps).toContain(named(locale, t('writers.' + flowAgent, { ns: 'factoryLibrary' })));
     }
   });
 });

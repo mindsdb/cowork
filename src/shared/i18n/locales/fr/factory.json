@@ -128,7 +128,7 @@
     "sentBack": {
       "group": "Votre note et la raison pour laquelle {agent} n’a pas démarré",
       "noteTitle": "Votre note pour la prochaine exécution",
-      "sent": "Vous avez renvoyé le travail à « {agent} » · {time}",
+      "sent": "Vous avez renvoyé le travail à « {agent} » · {time}",
       "refusedTitle": "La nouvelle exécution de {agent} n’a pas démarré",
       "extraFolder": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible : {folder}. Redémarrez {agent} une fois le dossier revenu.",
       "extraFolderUnnamed": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible. Redémarrez {agent} une fois le dossier revenu.",
@@ -146,14 +146,15 @@
     "signOff": "Valider",
     "sendBack": "Renvoyer",
     "sendBackTo": {
-      "open": "Renvoyer à « {agent} »",
-      "note": "Note pour la nouvelle exécution de « {agent} »",
+      "open": "Renvoyer à « {agent} »",
+      "note": "Note pour la nouvelle exécution de « {agent} »",
       "placeholder": "Que doit changer « {agent} » ?",
-      "keepsDraft": "« {agent} » lance une nouvelle exécution et reprend ce brouillon avec votre note.",
-      "keepsCommits": "« {agent} » lance une nouvelle exécution sur cette branche. Les commits sont conservés, et un nouveau plan précède le code.",
-      "keepsCommitsThen": "« {agent} » lance une nouvelle exécution sur cette branche. Les commits sont conservés, et un nouveau plan précède le code. « {next} » s’exécute de nouveau après votre validation de « {agent} ».",
-      "draft": "Brouillon de « {agent} »",
-      "report": "Rapport de « {agent} »",
+      "send": "Relancer « {agent} »",
+      "keepsDraft": "« {agent} » lance une nouvelle exécution et reprend ce brouillon avec votre note.",
+      "keepsCommits": "« {agent} » lance une nouvelle exécution sur cette branche. Les commits sont conservés, et un nouveau plan précède le code.",
+      "keepsCommitsThen": "« {agent} » lance une nouvelle exécution sur cette branche. Les commits sont conservés, et un nouveau plan précède le code. « {next} » s’exécute de nouveau après votre validation de « {agent} ».",
+      "draft": "Brouillon de « {agent} »",
+      "report": "Rapport de « {agent} »",
       "openReport": "Ouvrir le rapport"
     },
     "signOffTo": {
