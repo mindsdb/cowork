@@ -313,9 +313,11 @@ const IN_PLACE_IDLE_MS = 1500;
 export function WorkItemDescription(props: WorkItemDescriptionProps) {
   const { notesPageId, fileRead } = props;
   const { t } = useTranslation('factoryLibrary');
+  const headingId = useId();
   const read = usePage(notesPageId, fileRead);
   if (read.page) return <Description key={notesPageId} {...props} page={read.page} failed={read.failure !== null} retry={read.retry} />;
-  return <section aria-label={t('description')} className="library-in-place">
+  return <section aria-labelledby={headingId} className="library-in-place font-body text-[13px] leading-[1.5] text-ink-2">
+    <h2 id={headingId} className="sr-only">{t('description')}</h2>
     {read.failure ? <LoadError message={t('pageLoadError')} retry={read.retry} /> : <span role="status">{t('loading')}</span>}
   </section>;
 }
