@@ -634,6 +634,16 @@ describe('the desktop browser pane', () => {
       expect(fireEvent.mouseUp(bar())).toBe(true);
     });
 
+    it('keeps the selection for a click that brings the window back to the bar', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state());
+      act(() => bar().focus());
+      // Another app took the window's focus; the bar stayed the active element.
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      fireEvent.mouseDown(bar());
+      expect(fireEvent.mouseUp(bar())).toBe(false);
+    });
+
     it('says an address could not open, and keeps what the person typed', async () => {
       const onOpenUrl = vi.fn(async () => { throw new Error('bad url'); });
       render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={vi.fn()} />);

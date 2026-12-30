@@ -164,7 +164,8 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
         aria-label={t('browser.blank.address')}
         value={draft ?? placeOf(url)}
         readOnly={!editable}
-        onMouseDown={(event) => { focusingClick.current = editable && document.activeElement !== event.currentTarget; }}
+        // A click back into the window focuses the bar too, though it stayed the active element.
+        onMouseDown={(event) => { focusingClick.current = editable && (!document.hasFocus() || document.activeElement !== event.currentTarget); }}
         onMouseUp={(event) => {
           if (!focusingClick.current) return;
           focusingClick.current = false;
