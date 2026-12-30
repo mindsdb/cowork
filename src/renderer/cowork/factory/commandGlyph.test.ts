@@ -18,6 +18,8 @@ const sources = ['factory', 'terminal'].flatMap(folder => readdirSync(join(COWOR
 /* The strings, templates and JSX text that hold ⌘, read from the syntax tree,
    so a comment can still name a key. */
 function commandGlyphs(source: string): string[] {
+  /* Most files name no such key, as itself or as an escape, and parsing them all is slow. */
+  if (!/⌘|2318/.test(source)) return [];
   const found: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isJsxText(node))
@@ -39,6 +41,7 @@ describe('key hints in Factory and its Terminal', () => {
   it('reads the glyph in JSX, strings and templates, and not in a comment', () => {
     expect(commandGlyphs('<kbd>⌘↵</kbd>')).toEqual(['⌘↵']);
     expect(commandGlyphs("const hint = '⌘J'; const other = `${key}⌘${key}`;")).toEqual(['⌘J', '⌘']);
+    expect(commandGlyphs(String.raw`const hint = '\u2318J';`)).toEqual(['⌘J']);
     expect(commandGlyphs('// ⌘↵ starts\n/* ⌘K */ const key = 1;')).toEqual([]);
   });
 });
