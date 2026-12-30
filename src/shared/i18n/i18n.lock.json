@@ -28287,6 +28287,40 @@
       "text": "8e86f9b1d54f"
     }
   },
+  "artifacts:shareDialog.editorsNote": {
+    "de": {
+      "from": "7375e0038a81",
+      "text": "86191db81986"
+    },
+    "es": {
+      "from": "7375e0038a81",
+      "text": "b42eb5cda27b"
+    },
+    "fr": {
+      "from": "7375e0038a81",
+      "text": "914023adac43"
+    },
+    "it": {
+      "from": "7375e0038a81",
+      "text": "e4c517b23380"
+    },
+    "ja": {
+      "from": "7375e0038a81",
+      "text": "462701b280fa"
+    },
+    "ko": {
+      "from": "7375e0038a81",
+      "text": "7ff833b934cc"
+    },
+    "pt-BR": {
+      "from": "7375e0038a81",
+      "text": "4a6c60cdfa52"
+    },
+    "zh-CN": {
+      "from": "7375e0038a81",
+      "text": "3a20e7023a97"
+    }
+  },
   "artifacts:shareDialog.general.link": {
     "de": {
       "from": "5b7f701785be",
