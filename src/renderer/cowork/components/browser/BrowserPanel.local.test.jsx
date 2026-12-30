@@ -620,6 +620,20 @@ describe('the desktop browser pane', () => {
       expect(onSend).not.toHaveBeenCalled();
     });
 
+    it('selects the whole address when it takes focus, and the focusing click keeps it selected', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state({ url: 'https://mail.example.test/inbox?session=s3cret#top' }));
+      const whole = 'https://mail.example.test/inbox?session=s3cret#top';
+      fireEvent.mouseDown(bar());
+      act(() => bar().focus());
+      expect(bar()).toHaveValue(whole);
+      expect([bar().selectionStart, bar().selectionEnd]).toEqual([0, whole.length]);
+      expect(fireEvent.mouseUp(bar())).toBe(false);
+      // A later click in the focused bar places the caret as usual.
+      fireEvent.mouseDown(bar());
+      expect(fireEvent.mouseUp(bar())).toBe(true);
+    });
+
     it('says an address could not open, and keeps what the person typed', async () => {
       const onOpenUrl = vi.fn(async () => { throw new Error('bad url'); });
       render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={vi.fn()} />);

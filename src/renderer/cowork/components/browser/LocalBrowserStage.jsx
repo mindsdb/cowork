@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useInsertionEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { BrowserNote } from './BrowserNote';
 import Ico from '../Icons';
@@ -125,6 +125,16 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
   const [draft, setDraft] = useState(/** @type {string | null} */ (null));
   const [failed, setFailed] = useState(false);
   const editable = Boolean(onSend || onOpenUrl);
+  /* Focus selects the whole address, as browsers do. The select waits for the
+     full address to render, and the click that focused the bar keeps it. */
+  const inputRef = useRef(null);
+  const selectOnRender = useRef(false);
+  const focusingClick = useRef(false);
+  useLayoutEffect(() => {
+    if (!selectOnRender.current || draft === null) return;
+    selectOnRender.current = false;
+    inputRef.current?.select();
+  }, [draft]);
   const submit = (event) => {
     event.preventDefault();
     const text = (draft ?? '').trim();
@@ -147,14 +157,21 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
     <form className="browser-panel__address" onSubmit={submit}>
       <span className="browser-panel__address-icon" aria-hidden="true">{loading ? <Spinner /> : Ico.globe(14)}</span>
       <input
+        ref={inputRef}
         type="text"
         className="browser-panel__address-input"
         placeholder={t('browser.askOrTypeUrl')}
         aria-label={t('browser.blank.address')}
         value={draft ?? placeOf(url)}
         readOnly={!editable}
-        onFocus={editable ? () => setDraft(url) : undefined}
-        onBlur={() => { setDraft(null); setFailed(false); }}
+        onMouseDown={(event) => { focusingClick.current = editable && document.activeElement !== event.currentTarget; }}
+        onMouseUp={(event) => {
+          if (!focusingClick.current) return;
+          focusingClick.current = false;
+          event.preventDefault();
+        }}
+        onFocus={editable ? () => { selectOnRender.current = true; setDraft(url); } : undefined}
+        onBlur={() => { setDraft(null); setFailed(false); focusingClick.current = false; }}
         onChange={(event) => { setDraft(event.target.value); setFailed(false); }}
         onKeyDown={(event) => { if (event.key === 'Escape') setDraft(url); }}
         spellCheck={false}
