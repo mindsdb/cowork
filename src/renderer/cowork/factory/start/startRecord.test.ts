@@ -6,8 +6,8 @@ import type { HeldBranch, LaunchRefusal, LaunchResult } from '../../../../shared
 import type { FactoryAsk } from '../asks/types';
 import { ask } from '../inbox/inboxFixtures';
 import {
-  beginStart, beginUnattendedStart, endStart, followStarts, forgetStartElsewhere, forgetStartRecords, holdUnattendedStart, keptStartPick, readInTime, restoreRefusedStart,
-  START_READS_DEADLINE_MS, startRecordOf, startRuns, startSends, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
+  beginStart, beginUnattendedStart, endStart, followStarts, forgetStartElsewhere, forgetStartRecords, holdUnattendedStart, keepStartElsewhere, keptStartPick, readInTime,
+  restoreRefusedStart, START_READS_DEADLINE_MS, startRecordOf, startRuns, startSends, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
 } from './startRecord';
 
 const WORK_ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
@@ -374,5 +374,34 @@ describe('a refusal desktop main still held after a reload', () => {
     begin().ended({ ok: false, refusal: REFUSAL });
     forgetStartElsewhere('next');
     expect(stateOf()?.kind).toBe('refused');
+  });
+});
+
+describe('a start desktop main runs for a window that reloaded', () => {
+  const RUNS = { kind: 'refused', refusal: { code: 'launch_running' } };
+
+  it('reads as running on the hand-off, and takes the place of no record the ask has', () => {
+    keepStartElsewhere(next());
+    expect(stateOf()).toEqual(RUNS);
+    expect(keptStartPick(next())).toBeNull();
+    forgetStartRecords();
+    begin().held({ by: 'read_failed' });
+    keepStartElsewhere(next());
+    expect(stateOf()).toEqual({ kind: 'held', held: { by: 'read_failed' } });
+  });
+
+  it('is kept for no ask that is no hand-off', () => {
+    keepStartElsewhere(next({ handoff: null }));
+    expect(startRecordOf(next())).toBeNull();
+  });
+
+  it('goes on after its go closed the ask, until it is forgotten', () => {
+    keepStartElsewhere(next());
+    followStarts([next({ state: 'answered', decision: 'start' })]);
+    expect(stateOf()).toEqual(RUNS);
+    followStarts([]);
+    expect(stateOf()).toEqual(RUNS);
+    forgetStartElsewhere('next');
+    expect(stateOf()).toBeNull();
   });
 });

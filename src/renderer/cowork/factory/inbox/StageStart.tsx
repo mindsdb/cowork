@@ -6,11 +6,12 @@ import Meter from '../../components/ui/Meter';
 import { MoreMenu } from '../../components/ui/MoreMenu';
 import { repositoryName } from '../asks/repositoryName';
 import { StateDot } from '../parts';
-import type { BranchProgress, RepositoryProgress } from '../start/branchProgress';
+import { progressBeforeRun, type BranchProgress, type RepositoryProgress } from '../start/branchProgress';
+import { useBranchRunServed } from '../start/branchRun';
 import { startFailed, type HandoffStart } from '../start/handoffStart';
 import { startEndLine } from '../start/startEndWords';
 import { useBranchProgress } from '../start/useBranchProgress';
-import type { InboxEntry } from './inboxModel';
+import type { InboxAgent, InboxEntry } from './inboxModel';
 import { workDot, workWordKey } from './stageState';
 import './stage-start.css';
 
@@ -23,20 +24,31 @@ import './stage-start.css';
 
 export interface StageStart {
   readonly start: HandoffStart;
-  /* How far the branch step has got in each repository, or null before a
-     read says, and for a start that makes no branch. */
+  /* How far the branch step has got in each repository, or null for a start
+     that makes no branch, and where no read can say. */
   readonly progress: BranchProgress | null;
   /* How many repositories get their branch in this start, or null while the
      page has not read the work item's repositories. */
   readonly branches: number | null;
 }
 
+/* What the stage row shows of the next agent's start, and what the cards under
+   it know of it (StageStartContext). */
+export interface StageRowStart {
+  readonly shown: StageStart | null;
+  /* The start whose agent is the work item's current one by now. The ask it
+     answered can stay in the page a moment longer, and its row, which offers
+     that start again, waits hidden until it leaves. Null for an ask that is
+     open again. */
+  readonly joined: HandoffStart | null;
+}
+
 /**
- * The start the stage row shows, or null. `starting` is the agent whose
- * launch answered and that joins with the next read (useStartingAgent), so
- * the row keeps its last start until then.
+ * The start the stage row shows. `starting` is the agent whose launch answered
+ * and that joins with the next read (useStartingAgent), so the row keeps its
+ * last start until then. `agent` is the work item's current one.
  */
-export function useStageStart({ item, start: current }: InboxEntry, starting: FlowAgent | null): StageStart | null {
+export function useStageStart({ item, start: current, asks }: InboxEntry, starting: FlowAgent | null, agent: InboxAgent | undefined): StageRowStart {
   const [last, setLast] = useState<HandoffStart | null>(null);
   if (current && current !== last) setLast(current);
   const start = current ?? (starting !== null && last?.end === null && last.agent === starting ? last : null);
@@ -47,8 +59,12 @@ export function useStageStart({ item, start: current }: InboxEntry, starting: Fl
   const [counted, setCounted] = useState<{ id: string; branches: number } | null>(null);
   if (running && without !== null && counted?.id !== running.id) setCounted({ id: running.id, branches: without });
   const branches = running === null ? 0 : counted?.id === running.id ? counted.branches : without;
-  const progress = useBranchProgress(item.id, branches === 0 ? null : running);
-  return start && { start, progress, branches };
+  const read = useBranchProgress(item.id, branches === 0 ? null : running);
+  /* A sidecar that can't say how far it got leaves no line that never moves. */
+  const served = useBranchRunServed();
+  const progress = read ?? (running && served ? progressBeforeRun(item.repositories ?? []) : null);
+  const joined = !start && last?.end === null && last.agent === agent?.flow_agent && !asks.some(ask => last.answers.includes(ask.ask_id)) ? last : null;
+  return { shown: start && { start, progress, branches }, joined };
 }
 
 /* The first line of a running start: the furthest step any repository has

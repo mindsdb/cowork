@@ -18,6 +18,7 @@ import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import { handoffStarts, NO_HANDOFF_STARTS, type HandoffStarts } from '../start/handoffStart';
 import { useStartRecords } from '../start/startRecord';
+import { useStartsElsewhere } from '../start/useStartsElsewhere';
 import type { WorkItem } from '../workItems';
 import {
   agentPageAsks, buildEntries, countRequestUpdates, heldStops, isOpenSlotChange, withReadParts, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot,
@@ -379,6 +380,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const signedOut = useFactorySignedOut();
   /* The one Auto sender of the window, over the open asks the window holds. */
   const autoStarts = useAutoAnswers(asks, answer, live);
+  useStartsElsewhere(asks);
   /* The window's one asker for the agents the sidecar says to start again. */
   usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
   usePicksRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);

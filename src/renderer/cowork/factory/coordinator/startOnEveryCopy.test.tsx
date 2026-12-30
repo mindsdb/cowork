@@ -49,7 +49,7 @@ vi.mock('../projectSettings/FactoryProjectSettings', async importActual => ({
   ...await importActual<typeof import('../projectSettings/FactoryProjectSettings')>(), useOpenFactoryProjectSettings: () => vi.fn(), useOpenFactorySkillsLibrary: () => vi.fn(),
 }));
 vi.mock('../workItems', async importActual => ({ ...await importActual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
-vi.mock('../start/branchRun', () => ({ readBranchRun: vi.fn() }));
+vi.mock('../start/branchRun', () => ({ readBranchRun: vi.fn(), useBranchRunServed: () => true }));
 vi.mock('../skills/skillDependencies', async importActual => ({
   ...await importActual<typeof import('../skills/skillDependencies')>(), skillDependenciesServed: async () => false,
 }));

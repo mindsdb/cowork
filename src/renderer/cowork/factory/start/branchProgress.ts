@@ -1,4 +1,5 @@
 import type { BranchPhase, BranchRun, BranchRunRepository } from '../../../../shared/factory-branch';
+import type { WorkItemRepository } from '../workItems';
 
 /*
  * What a start's lines show of the branch step, made from each read of the
@@ -39,7 +40,7 @@ function repositoryProgress(entry: BranchRunRepository, step: BranchStep, last: 
 /** The lines for `run`, after the lines `last` that the start's reads before
  * it gave, or null for none. A step never goes back, and once every
  * repository is done the first line stays as it was. */
-export function branchProgress(run: BranchRun, last: BranchProgress | null): BranchProgress {
+export function branchProgress(run: Pick<BranchRun, 'id' | 'repositories'>, last: BranchProgress | null): BranchProgress {
   const before = last?.run_id === run.id ? last : null;
   const phases = run.repositories.map(entry => entry.phase);
   const step = STEPS.filter(name => before?.step === name || phases.includes(name)).at(-1) ?? 'checking';
@@ -50,6 +51,15 @@ export function branchProgress(run: BranchRun, last: BranchProgress | null): Bra
     run_id: run.id, step, count: left || (before?.count ?? phases.length),
     repositories: run.repositories.map(entry => repositoryProgress(entry, step, before?.repositories.find(row => row.resource_id === entry.resource_id))),
   };
+}
+
+/** The lines from a start's click until a read finds its run: each repository
+ * waits, but for one that has its branch already, as on a Retry. Null where
+ * none is left to get one. */
+export function progressBeforeRun(repositories: readonly WorkItemRepository[]): BranchProgress | null {
+  if (repositories.every(({ branch_created_at }) => branch_created_at !== null)) return null;
+  return branchProgress({ id: 0, repositories: repositories.map(({ resource_id, repo, branch_created_at }) => (
+    { resource_id, repo, phase: branch_created_at === null ? 'waiting' : 'done' })) }, null);
 }
 
 /* What one start's reads gave so far: the last run before the start, or null

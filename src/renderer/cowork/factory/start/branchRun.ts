@@ -2,8 +2,14 @@ import { BRANCH_RUN_PATH, parseBranchRunAnswer, WORK_ITEM_BRANCH_RUN_MARKER, typ
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { servesFactoryApiMarker } from '../factoryVersion';
 import { MalformedBody } from '../health/parseHelpers';
-import { readFactoryVersion } from '../useFactoryVersion';
+import { readFactoryVersion, useFactoryVersion } from '../useFactoryVersion';
 import { workItemPath } from '../workItems';
+
+/** Whether the sidecar serves the route readBranchRun reads. False until the
+ * window has read its version. */
+export function useBranchRunServed(): boolean {
+  return servesFactoryApiMarker(useFactoryVersion().result, WORK_ITEM_BRANCH_RUN_MARKER);
+}
 
 /**
  * How far the branch step has got in each of the work item's repositories:

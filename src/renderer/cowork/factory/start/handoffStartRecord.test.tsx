@@ -1,7 +1,7 @@
 /* What a hand-off's card reads of its agent's start, and writes to it
    (startRecord.ts): on each copy of the card, from its first render, and
    after a reload of the window. */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +19,7 @@ import { readLaunchOpening } from './firstStart';
 import { handoffStarts } from './handoffStart';
 import { ProposalStart, type AnswerAsk } from './ProposalStart';
 import { forgetSpawnChecks } from './spawnChecks';
+import { useStartsElsewhere } from './useStartsElsewhere';
 import {
   beginStart, followStarts, forgetStartRecords, START_READS_DEADLINE_MS, startRecordOf, startSends, type HeldBy, type StartOf, type StartRun,
 } from './startRecord';
@@ -541,6 +542,8 @@ describe('after a reload of the window', () => {
     async function startAgain() {
       let end!: (held: unknown) => void;
       host.heldSetup.mockReturnValue(new Promise(resolve => { end = resolve; }));
+      const asks = [next()];
+      renderHook(() => useStartsElsewhere(asks));
       const first = copy(next(), vi.fn<OnAnswer>(async () => RUNS));
       const second = copy();
       await waitFor(() => expect(first.start()).toBeEnabled());

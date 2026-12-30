@@ -1225,6 +1225,7 @@ export function registerFactoryLaunchHandlers(
     const result = await launcher.heldSetup(askId);
     return trusted(event) && documents.get(window) === origin ? result : null;
   });
+  ipcMain.handle(IPC.FACTORY_RUNNING_STARTS, (event) => (trusted(event) ? launcher.runningStarts() : []));
   /* A subframe or another window gets unreachable; a malformed request gets
      WORKTREE_INVALID_REQUEST, so the window stops asking. */
   ipcMain.handle(IPC.FACTORY_WORKTREE_PREVIEW, async (event, raw: unknown) => {

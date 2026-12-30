@@ -1,9 +1,10 @@
+import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WORK_ITEM_BRANCH_RUN_MARKER, type BranchRun } from '../../../../shared/factory-branch';
 import { authFetch } from '../../api';
 import { FACTORY_API_BASELINE_MARKER, FACTORY_API_MARKERS } from '../factoryVersion';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
-import { readBranchRun } from './branchRun';
+import { readBranchRun, useBranchRunServed } from './branchRun';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1', SHORT_REQUEST_TIMEOUT_MS: 1000 }));
 
@@ -49,4 +50,12 @@ it('throws for a work item the route refuses, and for an answer out of shape', a
 
 it('names a contract marker this build lists', () => {
   expect(FACTORY_API_MARKERS).toContain(WORK_ITEM_BRANCH_RUN_MARKER);
+});
+
+it.each([[served, true], [[FACTORY_API_BASELINE_MARKER], false]])('says whether a sidecar that lists %j serves the run', async (markers, serves) => {
+  sidecar(markers, json({ run: null }));
+  const { result } = renderHook(useBranchRunServed);
+  expect(result.current).toBe(false);
+  await waitFor(() => expect(authFetch).toHaveBeenCalledOnce());
+  await waitFor(() => expect(result.current).toBe(serves));
 });

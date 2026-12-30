@@ -308,6 +308,14 @@ export function restoreRefusedStart(ask: FactoryAsk, held: HeldBranch, givesWay?
   return true;
 }
 
+/* Records the start of `ask` that desktop main still runs for a window that
+   reloaded, as a click that meets it does. A record the ask has stays. */
+export function keepStartElsewhere(ask: FactoryAsk): void {
+  if (entries.has(ask.ask_id) || ask.handoff?.kind !== 'next' || !ask.proposal || !hasOpeningSequence(ask.opened_seq)) return;
+  keepEnded({ ask_id: ask.ask_id, opened_seq: ask.opened_seq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id,
+    agent: ask.proposal.flow_agent, pick: proposalPick(ask.proposal), own_pick: false }, { kind: 'refused', refusal: { code: 'launch_running' } });
+}
+
 /* Forgets that a start of the ask ran elsewhere, once it ended with no
    refusal that desktop main holds. */
 export function forgetStartElsewhere(askId: string): void {
@@ -335,7 +343,8 @@ export function followStarts(asks: readonly FactoryAsk[]): void {
     const running = entry.record.state.kind === 'running';
     if (!latest || latest.state !== 'open') {
       if (running) entry.ask = 'over';
-      else drop(askId);
+      /* Its agent launches after the go closed the ask (useStartsElsewhere). */
+      else if (!runsElsewhere(entry.record)) drop(askId);
     } else if (newerThan(latest, entry.record)) {
       const failure = changedRepositories(entry.record, latest) ? failureOn(entry.record, latest) : null;
       if (!carriesPick(entry.record, latest) && !failure) {

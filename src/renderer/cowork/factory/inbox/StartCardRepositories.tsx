@@ -46,6 +46,7 @@ import { useTranslation } from '../../../lib/i18n';
 import type { RepositoryResource } from '../../code/api';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { KEEPS_CLICK_FOCUS } from '../../lib/clickFocus';
 import { repositoryName } from '../asks/repositoryName';
 import type { FactoryAsk } from '../asks/types';
 import { moveFocus, PressOutside } from '../parts/FilterMenu';
@@ -505,11 +506,13 @@ export function StartCardRepositories({ projectId, edits, suggested = NONE_SUGGE
       {asking && <p id={askingId + '-reason'} role="note" className="factory-wi-repos__reason">{asking.reason}</p>}
     </div>
     {listed !== null && <PressOutside onPress={closeList} />}
+    {/* A checked row keeps the focus, so the next Escape closes the list and
+        not the card's Details behind it. */}
     <Popover.Root open={listed !== null} onOpenChange={next => { if (!next) closeList(); }}>
       <Popover.Portal>
         <Popover.Positioner anchor={field} side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-filter-popup factory-wi-repos__menu" aria-label={t('workItemPage.startCard.repositories.others')}
-            onKeyDown={moveFocus} initialFocus={search} finalFocus={addButton}>
+            onKeyDown={moveFocus} initialFocus={search} finalFocus={addButton} {...{ [KEEPS_CLICK_FOCUS]: '' }}>
             {listed !== null && <RepositoryList options={listed} checked={ids} search={search} disabled={disabled}
               onToggle={toggle} onAddRepository={addRepository} />}
           </Popover.Popup>

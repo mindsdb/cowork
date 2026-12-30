@@ -756,10 +756,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   /* More than a minute remains, as after More time moved the deadline. */
   const minuteAhead = seconds !== null && seconds > 60;
   const liveRegion = useRef<HTMLDivElement>(null);
-  /* What the live region last announced for this ask. */
-  const announcement = useRef('');
-  /* Whether this copy's live region holds the minute warning. */
-  const announcedMinute = useRef(false);
+  /* What this copy's live region holds for this ask. */
+  const announced = useRef<ReturnType<typeof claimAnnouncement>>(null);
   const cardElement = useRef<HTMLElement>(null);
   /* The stage row's asked card, in its popover or at the Chat's end, never
      folds on Escape: in the popover, Escape closes the popover. */
@@ -1391,37 +1389,29 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   /* A Send back's redo keeps its own words, and only says why under them. */
   const endedStart = startEnd && !handoff?.sent_back && startEndFailed(startEnd) ? startEnd : null;
   const startedAgent = proposal ? t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) : kind;
-  /* Whose need the ask is: the agent that didn't start, once its start ended. */
-  const needer = endedStart ? startedAgent : agent;
+  /* Whose need the ask is: the agent that didn't start, once its start ended,
+     as the stage row names it. */
+  const needer = startEnd && !handoff?.sent_back ? startedAgent : agent;
   /* The live region gets its words from here, not from state, so an
-     announcement never re-renders the card. A refusal's note shows in place
-     of the announcement. */
+     announcement never re-renders the card. Its words follow the agent the
+     ask waits on, which a start that ended after the opening changes. A
+     refusal's note shows in place of the announcement. */
   useEffect(() => {
     if (!open || !announce) {
-      announcement.current = '';
-      announcedMinute.current = false;
+      announced.current = null;
     } else {
       /* Once More time moves the deadline, the minute warning no longer
          holds: each copy clears its own, whichever copy gave it. */
-      if (minuteAhead && announcedMinute.current) {
-        announcedMinute.current = false;
-        announcement.current = '';
-      }
+      if (minuteAhead && announced.current === 'minute') announced.current = null;
       /* A row announces its ask; its card's body waits hidden until Details opens. */
       const shown = row ? rowElement.current : cardElement.current;
-      if (!shown?.closest('[inert], [hidden], [aria-hidden="true"]')) {
-        const due = claimAnnouncement(ask, minute);
-        if (due === 'minute') {
-          announcement.current = t('asks.minute', { ask: label });
-          announcedMinute.current = true;
-        } else if (due === 'opened') {
-          announcement.current = ask.handoff?.kind === 'final' ? t('notifications.banner.summary', { agent: label, summary })
-            : needer ? t('asks.needsYou', { agent: needer }) : t('asks.needsAnswer');
-        }
-      }
+      if (!shown?.closest('[inert], [hidden], [aria-hidden="true"]')) announced.current = claimAnnouncement(ask, minute) ?? announced.current;
     }
+    const announcement = announced.current === null ? '' : announced.current === 'minute' ? t('asks.minute', { ask: label })
+      : ask.handoff?.kind === 'final' ? t('notifications.banner.summary', { agent: label, summary })
+        : needer ? t('asks.needsYou', { agent: needer }) : t('asks.needsAnswer');
     const region = liveRegion.current;
-    const words = refusalNote || announcement.current;
+    const words = refusalNote || announcement;
     if (region && region.textContent !== words) region.textContent = words;
   }, [announce, open, needer, label, minute, minuteAhead, t, ask, summary, refusalNote, row]);
   useLayoutEffect(() => {

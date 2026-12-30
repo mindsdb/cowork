@@ -728,6 +728,9 @@ export interface FactoryLaunchBridge {
   /* The ask's held setup, or the branch refusal its last start got, so a
      card that remounts still shows it. */
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
+  /* The asks whose start runs now, which a window that reloads reads back.
+     Absent on an older preload. */
+  runningStarts?(): Promise<readonly string[]>;
   /* Whether the work item's branch name is free in each of its repositories,
      asked while the next-agent ask shows. An older shell answers
      `unavailable`. */

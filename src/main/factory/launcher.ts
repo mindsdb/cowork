@@ -579,6 +579,8 @@ export interface FactoryLauncher {
      This callback is never a renderer launch option. */
   launch(askId: string, action?: SetupAction, options?: LaunchOptions, confirmationCurrent?: () => boolean): Promise<LaunchResult>;
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
+  /* The asks whose start runs now in the current scope. */
+  runningStarts(): readonly string[];
   /* Whether the branch name is free, asked by the next-agent ask. */
   checkBranch(target: BranchTarget): Promise<BranchCheckAnswer>;
   previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
@@ -1282,7 +1284,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      installed, the tab's pending row carries the wait through any retries. */
   const opening = new Map<string, string>();
   const queuedRestores = new Map<string, { scope: string; generation: string }>();
-  const launching = new Map<string, Promise<LaunchResult>>();
+  const launching = new Map<string, { readonly scope: string; readonly askId: string; readonly result: Promise<LaunchResult> }>();
   const heldSetups = new Map<string, {
     sessionId: string;
     refusal: HeldSetup;
@@ -4081,8 +4083,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const key = JSON.stringify([scope, askId]);
       // A view can remount before worktree setup finishes. Its read must
       // include the eventual failure of the start already in progress.
-      await launching.get(key);
+      await launching.get(key)?.result;
       return deps.currentScope() === scope ? heldSetups.get(key)?.refusal ?? heldBranches.get(key) ?? null : null;
+    },
+    runningStarts() {
+      const scope = deps.currentScope();
+      return [...launching].filter(([, start]) => start.scope === scope).map(([, start]) => start.askId);
     },
     async launch(askId, action, options = {}, confirmationCurrent = () => true) {
       const scope = deps.currentScope();
@@ -4090,7 +4096,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const key = JSON.stringify([scope, askId]);
       if (launching.has(key)) return { ok: false, refusal: { code: 'launch_running' } };
       const attempt = run(scope, askId, key, action, options, confirmationCurrent);
-      launching.set(key, attempt);
+      launching.set(key, { scope, askId, result: attempt });
       try { return await attempt; } finally { launching.delete(key); }
     },
     async checkBranch(target) {
@@ -4551,7 +4557,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       for (const abort of preparing.values()) abort.abort();
       const closed = [...tabs.values()].map((tab) => ended(tab, null, keepRows ? 'kept' : 'asked'));
       await Promise.allSettled([
-        ...closed, ...stopsUnderway, ...endsUnderway.keys(), ...launching.values(), ...relaunches.values(),
+        ...closed, ...stopsUnderway, ...endsUnderway.keys(), ...[...launching.values()].map((start) => start.result), ...relaunches.values(),
         ...[...heldSetups.values()].map((held) => held.cancel()),
       ]);
       await reconcile();

@@ -363,6 +363,16 @@ describe('any other end', () => {
     expect(row.getAllByRole('status').map(status => status.textContent)).toContain('Build needs you');
   });
 
+  it.each<[string, HeldBy]>([['the start’s own failure', { by: 'read_failed' }], ['a change of the repositories since', { by: 'reopened' }]])(
+    'names that agent from the end on, on a copy that said the last agent needs the person: %s', (_case, held) => {
+      const row = copy({ row: next({ agent_name: 'Plan' }) });
+      const said = () => row.getAllByRole('status').map(status => status.textContent);
+      expect(said()).toContain('Plan needs you');
+      hold(held);
+      expect(said()).toContain('Build needs you');
+      expect(said()).not.toContain('Plan needs you');
+    });
+
   it('leaves an own sign-in that changed to the line that says why Auto waits', () => {
     const held = next();
     const row = copy({ mode: 'auto', row: { ...held, launch_failure_reason: 'own_login_changed', auto_start_hold: 'kind_own_login' } });

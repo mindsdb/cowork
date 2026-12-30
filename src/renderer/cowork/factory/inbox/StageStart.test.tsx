@@ -6,10 +6,11 @@ import { useMemo } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BranchPhase, BranchRun } from '../../../../shared/factory-branch';
 import type { FlowAgent, WorkKind } from '../../../../shared/factory-contract';
-import { FactoryAskCards } from '../asks/FactoryAskCards';
+import type { LaunchResult } from '../../../../shared/factory-launch';
+import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
 import { forgetSignOffStarts, NO_SIGN_OFF_CHECKS, requestSignOffStart, useSignOffStarts } from '../asks/signOffStarts';
 import type { FactoryAsk } from '../asks/types';
-import { readBranchRun } from '../start/branchRun';
+import { readBranchRun, useBranchRunServed } from '../start/branchRun';
 import { handoffStarts } from '../start/handoffStart';
 import { beginStart, forgetStartRecords, useStartRecords, type StartRun } from '../start/startRecord';
 import type { WorkItemRepository } from '../workItems';
@@ -17,7 +18,7 @@ import { agent, ask, NOW, snapshot, workItem, workItemUuid } from './inboxFixtur
 import { buildEntries, type InboxAgent } from './inboxModel';
 import { WorkItemStageRow } from './WorkItemStageRow';
 
-vi.mock('../start/branchRun', () => ({ readBranchRun: vi.fn() }));
+vi.mock('../start/branchRun', () => ({ readBranchRun: vi.fn(), useBranchRunServed: vi.fn() }));
 
 const ID = workItemUuid(12);
 const PICK = { launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } as const;
@@ -38,18 +39,19 @@ interface PageProps {
   repositories?: WorkItemRepository[];
   kind?: WorkKind;
   starting?: FlowAgent | null;
+  recoveries?: FactoryAskCardsProps['recoveries'];
 }
 /* The page's row with its own cards, on the starts this window recorded. */
-function Page({ asks, repositories = THREE, kind = 'feature', starting = null, current = plan }: PageProps) {
+function Page({ asks, repositories = THREE, kind = 'feature', starting = null, current = plan, recoveries }: PageProps) {
   const records = useStartRecords();
   const signOffs = useSignOffStarts();
   const entry = useMemo(() => {
-    const state = snapshot({ work_items: [workItem(12, { flow_step: 'start_work', agent_step: 'sign_off', work_kind: kind, session_ids: ['plan-1'], repositories })],
+    const state = snapshot({ work_items: [workItem(12, { flow_step: current.flow_agent === 'build' ? 'build' : 'start_work', agent_step: current.flow_agent === 'build' ? null : 'sign_off', work_kind: kind, session_ids: ['plan-1', current.session_id], repositories })],
       sessions: [current], open_asks: asks });
     return buildEntries(state, NOW, new Set(), handoffStarts(asks, state.epoch, records, signOffs))[0];
   }, [asks, repositories, kind, current, records, signOffs]);
   return <WorkItemStageRow entry={entry} agent={current} starting={starting} events={[]} live
-    answers={<FactoryAskCards layout="rows" asks={asks} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />} />;
+    answers={<FactoryAskCards layout="rows" asks={asks} recoveries={recoveries} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />} />;
 }
 const region = () => within(screen.getByRole('region', { name: 'Stage' }));
 const words = () => screen.getByRole('region', { name: 'Stage' }).querySelector('.factory-stage-row__words');
@@ -67,6 +69,7 @@ beforeEach(() => {
   forgetStartRecords();
   forgetSignOffStarts();
   vi.mocked(readBranchRun).mockReset().mockResolvedValue(null);
+  vi.mocked(useBranchRunServed).mockReset().mockReturnValue(true);
 });
 
 describe('while the next agent starts', () => {
@@ -81,6 +84,32 @@ describe('while the next agent starts', () => {
     const item = await screen.findByRole('menuitem', { name: /Not now/ });
     expect(item).toHaveAttribute('aria-disabled', 'true');
     expect(item).toHaveTextContent('This is off while Build starts.');
+  });
+
+  it('draws each repository’s line from the click, before a read finds the run', async () => {
+    vi.mocked(readBranchRun).mockReturnValue(new Promise(() => {}));
+    render(<Page asks={[signOff]} />);
+    click();
+    expect(lines()).toEqual(['serverWaiting', 'appWaiting', 'docsWaiting']);
+    expect(region().getByRole('progressbar', { name: 'server: Waiting' })).toHaveAttribute('aria-valuenow', '0');
+    act(() => { forgetSignOffStarts(); });
+    begin();
+    expect(lines()).toHaveLength(3);
+  });
+
+  it('says from the click which repositories a Retry has a branch in already', () => {
+    vi.mocked(readBranchRun).mockReturnValue(new Promise(() => {}));
+    render(<Page asks={[next]} repositories={[repository('server', '2026-12-01T10:00:00Z'), ...THREE.slice(1)]} />);
+    begin();
+    expect(lines()).toEqual(['serverDone', 'appWaiting', 'docsWaiting']);
+  });
+
+  it('draws no line that never moves, where the sidecar can’t say how far it got', () => {
+    vi.mocked(useBranchRunServed).mockReturnValue(false);
+    render(<Page asks={[next]} />);
+    begin();
+    expect(words()).toHaveTextContent('Build·Working·Checking 3 repositories');
+    expect(region().queryByRole('list')).toBeNull();
   });
 
   it('announces the start once, and none of its steps', async () => {
@@ -147,6 +176,24 @@ describe('while the next agent starts', () => {
     expect(words()).toHaveTextContent('Build·Working·Checking 3 repositories');
     view.rerender(<Page asks={[]} />);
     expect(words()).not.toHaveTextContent('Checking');
+  });
+
+  it('keeps the ask it answered hidden once the agent joined, until the page drops it, and shows one that is open again', async () => {
+    const building = agent('build-1', ID, { flow_agent: 'build', name: 'Build', group: 'working', state: 'working', line_code: 'working' });
+    const answered: FactoryAsk = { ...next, state: 'answered', decision: 'start' };
+    const saved = { record: { work_item_id: ID, ask_id: 'next', opened_seq: 12, original_opening: false, state: 'approved', work_kind: 'feature', flow_agent: 'build',
+      start_line: 'Build it.', pick: PICK, session_id: null }, held: null, refresh: vi.fn() } as NonNullable<FactoryAskCardsProps['recoveries']>[number];
+    const view = render(<Page asks={[answered]} recoveries={[saved]} />);
+    const row = () => view.container.querySelector('.factory-ask-row');
+    expect(row()).toBeVisible();
+    const started = begin();
+    expect(row()).not.toBeVisible();
+    act(() => started.ended({ ok: true } as LaunchResult));
+    view.rerender(<Page asks={[answered]} recoveries={[saved]} current={building} />);
+    expect(words()).toHaveTextContent('Build·Working');
+    expect(row()).not.toBeVisible();
+    view.rerender(<Page asks={[next]} current={building} />);
+    expect(row()).toBeVisible();
   });
 
   it('keeps the focus on the row as the button that had it leaves', () => {

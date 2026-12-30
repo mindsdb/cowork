@@ -33,7 +33,7 @@ import type { RepositoryRemoval } from './useRepositoryRemoval';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { startHold } from './startGate';
 import {
-  beginStart, forgetStartElsewhere, readInTime, restoreRefusedStart, runsElsewhere, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
+  beginStart, readInTime, restoreRefusedStart, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
 } from './startRecord';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
@@ -277,12 +277,11 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   });
   useEffect(() => { showRecordedRefusal(recordedRefusal); }, [recordedRefusal]);
   /* A reload of the window empties the record while desktop main still holds
-     the branch refusal. An open hand-off's card takes it back once desktop
-     main's own start ends, which a start here meets as launch_running. */
+     the branch refusal. An open hand-off's card takes it back, once desktop
+     main's own start ended where one runs (useStartsElsewhere). */
   const recordedStart = ({ storeEpoch, ...of }: NonNullable<typeof handoffOpening>, onPick: FactoryStartPick, ownPick: boolean): StartOf => ({
     ...of, store_epoch: storeEpoch, work_item_id: approved?.work_item_id ?? ask?.work_item_id ?? null, agent: proposal.flow_agent, pick: menuPick(onPick),
     own_pick: ownPick });
-  const elsewhere = startRecord !== null && runsElsewhere(startRecord);
   const restoreRefusal = useEffectEvent((refusal: HeldBranch) => {
     const handedOff = routed ? route : ask;
     if (handedOff) restoreRefusedStart(handedOff, refusal);
@@ -292,12 +291,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     if (!lostRefusalOf) return;
     let live = true;
     factoryLaunch.heldSetup(lostRefusalOf).then((refusal) => {
-      if (!live) return;
-      if (refusal?.code === 'branch_refused') restoreRefusal(refusal);
-      forgetStartElsewhere(lostRefusalOf);
+      if (live && refusal?.code === 'branch_refused') restoreRefusal(refusal);
     }, () => undefined);
     return () => { live = false; };
-  }, [lostRefusalOf, elsewhere]);
+  }, [lostRefusalOf]);
   /* The run of this card's Start, which names the answer it sends. */
   const run = useRef<StartRun | null>(null);
   const beginHandoff = handoffOpening ? (finalPick: FactoryStartPick) => {

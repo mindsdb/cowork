@@ -3827,7 +3827,8 @@ describe('a step that fails after the yes', () => {
 describe('one launch per ask at a time', () => {
   it('refuses a second launch of the same ask while the first runs, and allows one after', async () => {
     let release!: () => void;
-    const h = harness();
+    let scope = 'account:org';
+    const h = harness({ overrides: { currentScope: () => scope } });
     const gate = new Promise<void>((resolve) => { release = resolve; });
     h.client.goCheck.mockImplementationOnce(async ({ session_id }: { session_id: string }) => {
       await gate;
@@ -3837,8 +3838,14 @@ describe('one launch per ask at a time', () => {
     const first = launcher.launch('ask_1');
     await vi.waitFor(() => expect(h.client.goCheck).toHaveBeenCalledTimes(1));
     expect(await launcher.launch('ask_1')).toEqual({ ok: false, refusal: { code: 'launch_running' } });
+    /* A window that reloads reads it back, in the signed-in user's store alone. */
+    expect(launcher.runningStarts()).toEqual(['ask_1']);
+    scope = 'another store';
+    expect(launcher.runningStarts()).toEqual([]);
+    scope = 'account:org';
     release();
     expect((await first).ok).toBe(true);
+    expect(launcher.runningStarts()).toEqual([]);
     expect(h.hosts).toHaveLength(1);
     await launcher.launch('ask_1');
     expect(h.client.goCheck).toHaveBeenCalledTimes(2);

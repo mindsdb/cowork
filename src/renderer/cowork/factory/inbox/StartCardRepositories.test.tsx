@@ -15,6 +15,8 @@ vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProj
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
 
 import type { RepositoryResource } from '../../code/api';
+import Modal from '../../components/ui/Modal';
+import { blurButtonsAfterMouseClick } from '../../lib/clickFocus';
 import type { FactoryAsk } from '../asks/types';
 import { patchWorkItem, type WorkItemRepository } from '../workItems';
 import { ask } from './inboxFixtures';
@@ -288,6 +290,24 @@ describe('the Start card’s Repositories row', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(within(row()).getByRole('button', { name: 'Add' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes the list alone on Escape after a click on a row, inside the card’s Details', async () => {
+    const stop = blurButtonsAfterMouseClick();
+    const onClose = vi.fn();
+    try {
+      render(<Modal open onClose={onClose} labelledBy="start-title"><h2 id="start-title">Start Build?</h2><Row repositories={PICKED} /></Modal>);
+      await openList();
+      const option = within(list()).getAllByRole('checkbox')[0];
+      await userEvent.click(option);
+      await act(async () => { await new Promise(resolve => { requestAnimationFrame(resolve); }); });
+      expect(option).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'The project’s other repositories' })).toBeNull());
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
   });
 
   it('closes the list on a press outside it', async () => {

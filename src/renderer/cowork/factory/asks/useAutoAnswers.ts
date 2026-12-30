@@ -81,8 +81,8 @@ import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartCo
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
 import {
-  beginStart, beginUnattendedStart, failedInGit, followStarts, holdUnattendedStart, keptStartPick, readInTime, restoreRefusedStart, startRecordOf, startRuns,
-  type HeldBy, type StartOf, type StartRun,
+  beginStart, beginUnattendedStart, failedInGit, followStarts, holdUnattendedStart, keptStartPick, readInTime, restoreRefusedStart, runsElsewhere, startRecordOf,
+  startRuns, type HeldBy, type StartOf, type StartRun,
 } from '../start/startRecord';
 import {
   readStartChecks, seenWarnings, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks,
@@ -449,7 +449,8 @@ async function refusedBeforeReload(ask: FactoryAsk, clicked: StartRun | null): P
 export async function sendAutoAnswer(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
   const handoff = handoffStart(ask, auto);
   /* A sign-off's click opened the ask, so no start of it came before. */
-  const first = handoff !== null && auto.decision !== 'sign_off_start' && startRecordOf(ask) === null;
+  const last = startRecordOf(ask);
+  const first = handoff !== null && auto.decision !== 'sign_off_start' && (last === null || runsElsewhere(last));
   /* Another start of the ask runs, and what it becomes decides the ask. */
   const elsewhere = handoff !== null && startRuns(handoff.ask_id);
   const clicked = handoff && clickedFor(ask, auto) ? beginStart(handoff) : null;

@@ -11,7 +11,7 @@ import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-w
 import { ask } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
 import { RepositoryNotCloned } from '../start/startRequest';
-import { beginStart, forgetStartRecords, keptStartPick, START_READS_DEADLINE_MS, startRecordOf, startSends, type HeldBy, type StartRun } from '../start/startRecord';
+import { beginStart, forgetStartRecords, keepStartElsewhere, keptStartPick, START_READS_DEADLINE_MS, startRecordOf, startSends, type HeldBy, type StartRun } from '../start/startRecord';
 import { useHostedPreflight } from '../start/useHostedPreflight';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { NO_KEPT_STARTS, type KeptStarts } from './keptStarts';
@@ -1433,6 +1433,21 @@ describe("the start record, as the sender's Starts write it", () => {
     for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
     expect(answer).not.toHaveBeenCalled();
     expect(startRecordOf(row)).toMatchObject({ pick: CHOSEN, own_pick: true, state: { kind: 'refused', refusal: BRANCH_REFUSED } });
+  });
+
+  it("waits for a start that desktop main runs on after a reload, and leaves its refusal to the person", async () => {
+    vi.useFakeTimers();
+    const row = opened(AUTO);
+    keepStartElsewhere(row);
+    let end!: (held: unknown) => void;
+    heldSetup.mockReturnValueOnce(new Promise(resolve => { end = resolve; }));
+    const { answer } = window([row]);
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    end({ code: 'branch_refused', refusal: BRANCH_REFUSED.refusal, openedSeq: 12, pick: CHOSEN });
+    for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
+    expect(answer).not.toHaveBeenCalled();
+    expect(stateOf(row)).toEqual({ kind: 'refused', refusal: BRANCH_REFUSED });
   });
 
   it("goes on with Auto's Start where desktop main holds a refusal of an older opening alone", async () => {

@@ -165,12 +165,13 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   /* The agent the first agent's card names, while the card shows. */
   const [named, setNamed] = useState<FlowAgent | null>(null);
   /* The next agent's start, which the row shows in the current stage's place. */
-  const nextStart = useStageStart(entry, starting);
+  const { shown: nextStart, joined } = useStageStart(entry, starting, agent);
   /* A start that ended leaves the row to the current agent while that one
      works or asks, as after the person wrote to it again. The start's own ask
      says why it ended. */
   const shownStart = nextStart?.start.end && (view?.mode === 'working' || view?.mode === 'asks') ? null : nextStart;
   const startsStage = shownStart?.start ?? null;
+  const cardsStart = startsStage ?? joined;
   const keepsFocus = useKeptFocus(row, startsStage?.id ?? null);
   const lineAsk = (view?.mode === 'handoff' || view?.mode === 'ended') && endsStageLine(view.ask) ? view.ask : null;
   const stageLine: StageLine | null = lineAsk ? { ask: lineAsk, end: lineEnd, under: lineUnder, openDetails } : null;
@@ -182,7 +183,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     const first = starting ?? named ?? waitingFirstAgent(entry);
     const state = starting ? 'working' : 'needs_you';
     const cards = <div className="factory-stage-row__cards">
-      <StageStartContext.Provider value={startsStage}>
+      <StageStartContext.Provider value={cardsStart}>
         <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
       </StageStartContext.Provider>
     </div>;
@@ -312,7 +313,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   const cards = <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
     <StageAnswerContext.Provider value={stageAnswer}>
       <StageLineContext.Provider value={stageLine}>
-        <StageStartContext.Provider value={startsStage}>{answers}</StageStartContext.Provider>
+        <StageStartContext.Provider value={cardsStart}>{answers}</StageStartContext.Provider>
       </StageLineContext.Provider>
     </StageAnswerContext.Provider>
   </div>;
