@@ -254,6 +254,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     ['a Word file a Java tool packed', 'report.docx', zipWith('word/document.xml', [JAR_MARK]), false],
     ['an Excel file a Java tool packed', 'sheet.xlsx', zipWith('xl/workbook.xml', [JAR_MARK]), false],
     ['an Excel file', 'sheet.xlsx', zipWith('xl/_rels/workbook.xml.rels'), false],
+    ['a PowerPoint file a Java tool packed', 'slides.pptx', zipWith('ppt/presentation.xml', [JAR_MARK]), false],
     ['an OpenDocument file', 'report.odt', zipWith('mimetype'), false],
     ['an e-book', 'book.epub', zipWith('mimetype'), false],
     ['an e-book packed with its container file first', 'book.epub', zipWith('META-INF/container.xml'), false],

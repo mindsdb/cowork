@@ -52,6 +52,8 @@ vi.mock('../standards/standardsApi', async importOriginal => ({
   ...await importOriginal<typeof import('../standards/standardsApi')>(),
   readMemoryFolders: vi.fn(), setMemoryFolder: vi.fn(), clearMemoryFolder: vi.fn(),
 }));
+import { installShowSignInTab } from '../../terminal/showSignInTabForTests';
+import { useWaitForSignInTab } from '../../terminal/signInTab';
 import { saveSharedContext, SharedContextError } from './sharedContext';
 import { clearMemoryFolder, readMemoryFolders, setMemoryFolder } from '../standards/standardsApi';
 /* The group's Extra folders row reads its own list; this suite reads none. */
@@ -292,6 +294,31 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(await within(returned).findByText('0 kinds differ from your own.')).toBeVisible();
     expect(within(returned).getByRole('textbox', { name: 'Project name' })).toHaveValue('unsaved');
     expect(codingApi.updateProject).not.toHaveBeenCalled();
+  });
+
+  it('hides Project settings for a sign-in tab, leaves the focus to it, and brings the edits back with a click that does nothing else', async () => {
+    const user = userEvent.setup({ delay: null });
+    const terminal = installShowSignInTab();
+    const onPage = vi.fn();
+    function Window() {
+      return <FactoryProjectSettingsProvider {...sources} suspended={useWaitForSignInTab(false)}>
+        <StubFactoryView /><button type="button" onClick={onPage}>Page</button>
+      </FactoryProjectSettingsProvider>;
+    }
+    try {
+      render(<Window />);
+      await user.click(screen.getByRole('button', { name: 'Project settings' }));
+      const name = within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Project name' });
+      await user.clear(name);
+      await user.type(name, 'unsaved');
+      terminal.show();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(screen.getByRole('button', { name: 'Project settings' })).not.toHaveFocus();
+      await user.click(screen.getByRole('button', { name: 'Page' }));
+      expect(onPage).not.toHaveBeenCalled();
+      expect(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Project name' })).toHaveValue('unsaved');
+    } finally { terminal.restore(); }
   });
 
   it('closes the previous account’s project and ignores its pending count after an account switch', async () => {

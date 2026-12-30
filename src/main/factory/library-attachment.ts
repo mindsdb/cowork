@@ -47,11 +47,13 @@ const PROGRAM_HEADER_BYTES = 64;
    On a desktop xdg-open doesn't know, such as sway, i3 or Hyprland, the type can
    come from the `file` command. It calls a ZIP a Java archive when the first
    entry is the META-INF/ folder or its manifest, or when that entry's extra data
-   starts with 0xCAFE, the mark the jar tool writes. An entry in word/ or xl/
-   makes it a Word or Excel file before that mark is read. An older Android package that starts at its manifest is refused
-   too, though `file` tells most of them apart. Where Wine is installed, an opener
-   that goes by content hands it a Windows program: a file that starts with MZ
-   and has a PE header where the four bytes at 60 say. */
+   starts with 0xCAFE, the mark the jar tool writes. A first entry in word/,
+   xl/, ppt/ or visio/ makes it an Office file before that mark is read. An Office
+   file that a Java tool packed with [Content_Types].xml first is refused, since a
+   jar can start the same way. So is an older Android package that starts at its
+   manifest, though `file` tells most of them apart. Where Wine is installed, an
+   opener that goes by content hands it a Windows program: a file that starts
+   with MZ and has a PE header where the four bytes at 60 say. */
 async function holdsProgramLinuxOpens(file: FileHandle): Promise<boolean> {
   const start = await bytesAt(file, 0, PROGRAM_HEADER_BYTES);
   if (start.length < PROGRAM_HEADER_BYTES) return false;
@@ -63,7 +65,7 @@ async function holdsProgramLinuxOpens(file: FileHandle): Promise<boolean> {
   const entry = await bytesAt(file, 30, nameLength + 2);
   const name = entry.toString('latin1', 0, nameLength);
   if (['META-INF/', 'META-INF/MANIFEST.MF'].includes(name)) return true;
-  if (name.startsWith('word/') || name.startsWith('xl/')) return false;
+  if (/^(word|xl|ppt|visio)\//.test(name)) return false;
   return entry.length === nameLength + 2 && entry.readUInt16LE(nameLength) === 0xcafe;
 }
 

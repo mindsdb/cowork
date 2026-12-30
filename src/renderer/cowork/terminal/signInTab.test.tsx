@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../platform/host', () => ({ host: { userTerminal: null } }));
@@ -54,6 +54,14 @@ it('waits when Settings closed before the tab showed', () => {
   expect(result.current).toBe(true);
 });
 
+it('does not wait under a dialog that stays open and keeps the focus', () => {
+  render(<div role="dialog" aria-modal="true"><button>Add a source</button></div>);
+  act(() => screen.getByRole('button', { name: 'Add a source' }).focus());
+  const { result } = renderHook(() => useWaitForSignInTab(false));
+  terminal.show();
+  expect(result.current).toBe(false);
+});
+
 /* The window's page, its Terminal panel and a menu over it, with a dialog that waits when `held`. */
 function Window({ held, onPage }: { held: boolean; onPage: () => void }) {
   useHeldForSignInTab(held);
@@ -61,6 +69,7 @@ function Window({ held, onPage }: { held: boolean; onPage: () => void }) {
   return <>
     <output>{waits ? 'waits' : 'back'}</output>
     <button onClick={onPage} onPointerDown={onPage}>Page</button>
+    <div className="factory-workspace__terminal-divider"><button>Handle</button></div>
     <section className="user-terminal"><button>Shell</button></section>
     <div data-base-ui-portal=""><button>Menu item</button></div>
   </>;
@@ -82,11 +91,49 @@ describe('leaving the Terminal', () => {
     terminal.show();
     expect(clickThrough('Shell')).toEqual(['waits', 'waits', 'waits']);
     expect(clickThrough('Menu item')).toEqual(['waits', 'waits', 'waits']);
+    expect(clickThrough('Handle')).toEqual(['waits', 'waits', 'waits']);
     /* The dialog returns as the press ends, so no part of it lands there. */
     expect(clickThrough('Page')).toEqual(['waits', 'waits', 'back']);
     expect(onPage).not.toHaveBeenCalled();
     clickThrough('Page');
     expect(onPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('brings it back on a right click too, which opens no menu', () => {
+    const onPage = vi.fn();
+    render(<Window held onPage={onPage} />);
+    terminal.show();
+    const page = screen.getByRole('button', { name: 'Page' });
+    fireEvent.pointerDown(page, { button: 2 });
+    expect(fireEvent.contextMenu(page)).toBe(false);
+    expect(screen.getByRole('status')).toHaveTextContent('waits');
+    fireEvent(page, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 2 }));
+    expect(screen.getByRole('status')).toHaveTextContent('back');
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it('counts a drag from the panel to the page as a press in the panel', () => {
+    render(<Window held onPage={() => {}} />);
+    terminal.show();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Shell' }));
+    fireEvent.click(document.body);
+    expect(screen.getByRole('status')).toHaveTextContent('waits');
+    /* A key's click has no press before it. */
+    fireEvent.click(screen.getByRole('button', { name: 'Page' }));
+    expect(screen.getByRole('status')).toHaveTextContent('back');
+  });
+
+  it('brings it back on the key that leaves the terminal, though the focus goes nowhere', async () => {
+    render(<Window held onPage={() => {}} />);
+    terminal.show();
+    const shell = screen.getByRole('button', { name: 'Shell' });
+    act(() => shell.focus());
+    shell.addEventListener('keydown', () => shell.blur());
+    fireEvent.keyDown(shell, { key: 'Escape' });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve)); });
+    expect(screen.getByRole('status')).toHaveTextContent('waits');
+    fireEvent.keyDown(shell, { key: 'Escape', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('back'));
   });
 
   it('lets a click through when no dialog waits', () => {

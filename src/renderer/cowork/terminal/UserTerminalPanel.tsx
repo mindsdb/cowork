@@ -115,7 +115,7 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
   const { list, failed, retry } = useTerminalList(bridge, available && everShown);
   const { settings } = useTerminalSettings({ enabled: available, bridge });
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [closeCheck, setCloseCheck] = useState<CloseCheck | null>(null);
+  const [askedClose, setCloseCheck] = useState<CloseCheck | null>(null);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
   const wantFocus = useRef(false);
   const focusRef = useRef<(() => void) | null>(null);
@@ -139,6 +139,8 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
   const defaultFolder = project?.path || home;
   const tabs = useMemo(() => list?.tabs ?? [], [list]);
   const active = tabs.find((tab) => tab.id === activeId) ?? tabs[0] ?? null;
+  /* A question about a program that ended meanwhile goes away. */
+  const closeCheck = askedClose && tabs.some(({ id, state }) => id === askedClose.tab.id && (state.kind === 'running' || state.kind === 'opening')) ? askedClose : null;
   const tabsRef = useRef(tabs);
   useLayoutEffect(() => { tabsRef.current = tabs; }, [tabs]);
 

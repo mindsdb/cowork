@@ -11,7 +11,8 @@ import { terminalPanel } from './panelState';
  * on a Mac, and the tab's terminal takes the focus.
  */
 
-/** The attribute of a dialog that closes for a sign-in tab, spread on its popup. */
+/** The attribute of a dialog that gives its focus to a sign-in tab, since it
+ * closes or its owner hides it. Spread on its popup. */
 export const CLOSES_FOR_SIGN_IN_TAB = { 'data-closes-for-sign-in-tab': '' } as const;
 
 /** Whether the sign-in tab's terminal takes the focus. A dialog that stays
@@ -61,7 +62,7 @@ function isInTerminal(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('.user-terminal, .factory-workspace__terminal-divider, [data-base-ui-portal]') !== null;
 }
 
-const PRESSES = ['pointerdown', 'mousedown', 'click', 'contextmenu'] as const;
+const PRESSES = ['pointerdown', 'mousedown', 'contextmenu', 'click', 'auxclick'] as const;
 
 /** Whether Project settings, with its unsaved edits, waits out of sight while
  * a sign-in tab needs the Terminal. The wait ends once that login signs in,
@@ -69,7 +70,8 @@ const PRESSES = ['pointerdown', 'mousedown', 'click', 'contextmenu'] as const;
  * leaves the panel, as the window under macOS's Terminal comes back on a
  * click. A login that fails keeps its tab in view, so the person can read why.
  * With a dialog waiting, the click that leaves only brings it back, as a click
- * behind an open dialog reaches nothing. */
+ * behind an open dialog reaches nothing. No wait starts under a dialog that
+ * stays open and keeps the focus, such as one over Project settings. */
 export function useWaitForSignInTab(settingsOpen: boolean): boolean {
   const [tabId, setTabId] = useState<string | null>(null);
   const [settingsWereOpen, setSettingsWereOpen] = useState(settingsOpen);
@@ -77,19 +79,33 @@ export function useWaitForSignInTab(settingsOpen: boolean): boolean {
     setSettingsWereOpen(settingsOpen);
     if (settingsOpen) setTabId(null);
   }
-  useEffect(() => host.userTerminal?.onShowTab?.(setTabId), []);
+  useEffect(() => host.userTerminal?.onShowTab?.((id) => { if (signInTabTakesFocus()) setTabId(id); }), []);
   useEffect(() => {
     if (tabId === null) return undefined;
     const end = () => setTabId(null);
+    /* A press belongs to where it began: a drag that starts in the panel and
+       ends outside it, such as one that selects a tab's name, ends as a click
+       on the page. */
+    let beganInTerminal: boolean | null = null;
     const onPress = (event: Event) => {
-      if (isInTerminal(event.target)) return;
+      const ends = event.type === 'click' || event.type === 'auxclick';
+      if (event.type === 'pointerdown') beganInTerminal = isInTerminal(event.target);
+      const inTerminal = beganInTerminal ?? isInTerminal(event.target);
+      if (ends) beganInTerminal = null;
+      if (inTerminal) return;
       if (held > 0) {
         event.preventDefault();
         event.stopImmediatePropagation();
         /* The dialog returns only as the press ends, so none of it lands there. */
-        if (event.type !== 'click') return;
+        if (!ends) return;
       }
       end();
+    };
+    /* Ctrl+Shift+Esc leaves the terminal for the element that had the focus,
+       and that went with its dialog. The wait ends once the terminal has let go. */
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && event.ctrlKey && event.shiftKey && isInTerminal(event.target)) leaving = setTimeout(end);
     };
     /* The tab's terminal takes the focus after the tab shows, so a focus
        elsewhere before that is no one leaving it. */
@@ -100,6 +116,7 @@ export function useWaitForSignInTab(settingsOpen: boolean): boolean {
     };
     for (const press of PRESSES) window.addEventListener(press, onPress, true);
     window.addEventListener('focusin', onFocus, true);
+    window.addEventListener('keydown', onKey, true);
     const stopChanged = host.userTerminal?.onChanged(({ tabs }) => {
       const tab = tabs.find(({ id }) => id === tabId);
       if (!tab || signedIn(tab)) end();
@@ -108,6 +125,8 @@ export function useWaitForSignInTab(settingsOpen: boolean): boolean {
     return () => {
       for (const press of PRESSES) window.removeEventListener(press, onPress, true);
       window.removeEventListener('focusin', onFocus, true);
+      window.removeEventListener('keydown', onKey, true);
+      clearTimeout(leaving);
       stopChanged?.();
       stopPanel();
     };

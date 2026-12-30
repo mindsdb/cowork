@@ -258,6 +258,8 @@ export function Modal({
           }}
         />
         <Dialog.Viewport
+          // The second press of that double click takes no focus from the dialog either.
+          onMouseDown={(event) => { if (event.detail >= 2 && event.target === event.currentTarget) event.preventDefault(); }}
           style={{
             position: 'fixed', inset: 0, zIndex: z,
             display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' ? 'flex-end' : 'center',

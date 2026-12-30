@@ -17,7 +17,8 @@ vi.mock('./factory/projectSettings/FactoryProjectSettings', async (importOrigina
   FactoryProjectSettingsProvider: ({ children, suspended }) => {
     const { projectSettingsSuspended } = useContext(UnifiedProjectsContext);
     return <>
-      <output>Project settings {suspended || projectSettingsSuspended ? 'away' : 'back'}</output>
+      <output>Factory {suspended ? 'away' : 'back'}</output>
+      <output>Cowork {projectSettingsSuspended ? 'away' : 'back'}</output>
       <button>Outside the Terminal</button>
       {children}
     </>;
@@ -60,6 +61,9 @@ it.each([['the Settings modal', 1280], ["a narrow window's Settings page", 500]]
   expect(focused).not.toHaveBeenCalled();
 });
 
+/* Each owner of a Project settings dialog hides it, and brings it back. */
+const expectEach = (state) => { for (const owner of ['Factory', 'Cowork']) expect(screen.getByText(`${owner} ${state}`)).toBeInTheDocument(); };
+
 it.each([['hidden', false], ['already open', true]])('keeps Project settings under Settings away from the sign-in tab of a Terminal panel that is %s', async (_name, shown) => {
   host.isWeb = false;
   fetchSettings.mockResolvedValue({});
@@ -73,12 +77,12 @@ it.each([['hidden', false], ['already open', true]])('keeps Project settings und
     await screen.findByRole('button', { name: 'Sign in to Claude' });
     terminal.show();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in to Claude', hidden: true })).toBeNull());
-    expect(screen.getByText('Project settings away')).toBeInTheDocument();
+    expectEach('away');
   };
   await signIn();
   terminal.change({ kind: 'exited', exitCode: 0 });
-  expect(screen.getByText('Project settings back')).toBeInTheDocument();
+  expectEach('back');
   await signIn();
   await user.click(screen.getByRole('button', { name: 'Outside the Terminal' }));
-  expect(screen.getByText('Project settings back')).toBeInTheDocument();
+  expectEach('back');
 });
