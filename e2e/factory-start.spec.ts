@@ -135,7 +135,9 @@ test('the kind menu hangs under its pill, 340px wide and at most 380px tall, and
   /* One line per option: the name, its flow at the right, nothing cut. */
   const feature = page.getByRole('option', { name: /^Feature/ });
   await expect(feature).toContainText('Plan \u2192 Build \u2192 Review');
-  expect(Math.round((await box(feature)).height)).toBe(32);
+  /* Read it once the popup has finished scaling in: a read during the tail of
+     the scale can come out a pixel short. */
+  await expect.poll(async () => Math.round((await box(feature)).height)).toBe(32);
   expect(await cuts(list)).toEqual([]);
   await expect(page.getByRole('option', { name: /^Plan decides/ })).toHaveAttribute('title', /^With no kind picked/);
 

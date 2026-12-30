@@ -853,6 +853,7 @@
   },
   "browser": {
     "close": "ブラウザを閉じる",
+    "resize": "ブラウザのサイズを変更",
     "shared": "ブラウザモード",
     "title": "ブラウザ",
     "unreachable": "ブラウザに接続できません",
@@ -901,6 +902,7 @@
     "done": "完了",
     "takeOver": "引き継ぐ",
     "newTab": "新しいタブ",
+    "closeTab": "{tab}を閉じる",
     "closedTitle": "このタスクのブラウザは閉じています",
     "closedDescription": "必要になると{agent}が再び開きます。",
     "squeezed": "ページを表示するにはウィンドウを大きくしてください",
@@ -949,6 +951,7 @@
       "thisTask": "このタスク",
       "held": "このブラウザはあなたが操作中です。返すとタブが表示されます。",
       "showing": "表示中",
+      "closeTab": "タブを閉じる（後で使えるよう保存）",
       "closeOthers": "{count, plural, other {ほかの#個のタブを閉じる（後で使えるよう保存）}}",
       "noneMine": "このタスクで開いているブラウザはありません。",
       "reopen": "{tab}を再度開く",

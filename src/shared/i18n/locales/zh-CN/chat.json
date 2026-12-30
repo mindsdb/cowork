@@ -853,6 +853,7 @@
   },
   "browser": {
     "close": "关闭浏览器",
+    "resize": "调整浏览器大小",
     "shared": "浏览器模式",
     "title": "浏览器",
     "unreachable": "无法访问浏览器",
@@ -901,6 +902,7 @@
     "done": "完成",
     "takeOver": "接管",
     "newTab": "新标签页",
+    "closeTab": "关闭 {tab}",
     "closedTitle": "此任务的浏览器已关闭",
     "closedDescription": "{agent} 需要时会重新打开它。",
     "squeezed": "放大窗口以查看页面",
@@ -949,6 +951,7 @@
       "thisTask": "此任务",
       "held": "此浏览器由你控制：交还后会显示其标签页。",
       "showing": "显示中",
+      "closeTab": "关闭一个标签页（保存以便稍后使用）",
       "closeOthers": "{count, plural, other {关闭其他 # 个标签页（保存以便稍后使用）}}",
       "noneMine": "此任务没有打开的浏览器。",
       "reopen": "重新打开 {tab}",

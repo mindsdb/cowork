@@ -1,7 +1,7 @@
 // The version history's words and grouping, against a fixed clock (TZ=UTC in tests).
 import { describe, it, expect } from 'vitest';
 import {
-  ago, changedSince, dayLabel, groupByDay, stepFrom, timeLabel, whatChanged, whenPhrase, whenShort, whenTitle,
+  ago, changedSince, dayLabel, groupByDay, stepFrom, timeLabel, whatChanged, whenPhrase, whenShort, whenTitle, whoWrote,
 } from './versionHistory';
 
 const NOW = new Date('2026-10-23T16:05:00Z'); // a Friday
@@ -95,5 +95,24 @@ describe('what restoring would change back', () => {
   it('marks nothing without both docs', () => {
     expect(changedSince(null, doc([])).size).toBe(0);
     expect([...changedSince(doc([{ id: 'b', type: 'divider' }]), null)]).toEqual(['b']);
+  });
+});
+
+describe('who wrote a version', () => {
+  const ann = { id: 'ann', own: true };
+  const bob = { id: 'bob', own: false };
+
+  it('is the person looking, the others by name, and the agent beside them', () => {
+    const names = new Map([['bob', 'Bob Ray']]);
+    expect(whoWrote({ by: 'user', people: [bob, ann] }, names)).toBe('Bob Ray, You');
+    expect(whoWrote({ by: 'user', people: [bob], agent: true }, names)).toBe('Bob Ray, Agent');
+    expect(whoWrote({ by: 'user', people: [ann, bob] })).toBe('You');
+  });
+
+  it('is as before for a version that names nobody', () => {
+    expect(whoWrote({ by: 'user' })).toBe('You');
+    expect(whoWrote({ by: 'user', people: [] })).toBe('You');
+    expect(whoWrote({ by: 'agent', people: [ann] })).toBe('Agent');
+    expect(whoWrote({ by: null })).toBe('');
   });
 });

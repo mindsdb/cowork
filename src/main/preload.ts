@@ -24,6 +24,7 @@ const inAppBrowser: InAppBrowserBridge = {
   forward: (sessionId: string) => ipcRenderer.invoke(IPC.BROWSER_NAVIGATE, sessionId, 'forward'),
   reload: (sessionId: string) => ipcRenderer.invoke(IPC.BROWSER_NAVIGATE, sessionId, 'reload'),
   activateTab: (sessionId: string, tabId: string) => ipcRenderer.invoke(IPC.BROWSER_ACTIVATE_TAB, sessionId, tabId),
+  closeTab: (sessionId: string, tabId: string) => ipcRenderer.invoke(IPC.BROWSER_CLOSE_TAB, sessionId, tabId),
   takeOver: (sessionId: string) => ipcRenderer.invoke(IPC.BROWSER_TAKE_OVER, sessionId),
   handBack: (sessionId: string) => ipcRenderer.invoke(IPC.BROWSER_HAND_BACK, sessionId),
   answerLogin: (sessionId: string, answer: BrowserLoginAnswer | null) => ipcRenderer.invoke(IPC.BROWSER_ANSWER_LOGIN, sessionId, answer),
