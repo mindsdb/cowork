@@ -4369,6 +4369,10 @@ export type InboxNewLineCode = (typeof INBOX_NEW_LINE_CODES)[number];
 export interface InboxNewLineParams {
   readonly agent?: FlowAgent;
   readonly other_agent?: FlowAgent;
+  /* With `agent` or `other_agent` a session, its number on the work item, as
+     in "Session 2". */
+  readonly agent_number?: number;
+  readonly other_agent_number?: number;
   /* A permission's command, path, host or tool, a Reaches other people
      ask's action, the branch a draft PR ask pushes, or the Linear issue a
      sub-issues ask adds to or an update ask changes. */

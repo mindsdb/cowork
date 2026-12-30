@@ -868,11 +868,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
     const params = {
       agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
-      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design', stopped_by: 'u2',
+      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design', stopped_by: 'u2', agent_number: 2, other_agent_number: 3,
     } satisfies InboxNewLineParams;
     const paramKeys = Object.keys({
       agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
-      folder: true, inside: true, step: true, stopped_by: true,
+      folder: true, inside: true, step: true, stopped_by: true, agent_number: true, other_agent_number: true,
     } satisfies Record<keyof InboxNewLineParams, true>);
     const unreadKeys = Object.keys({
       entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,

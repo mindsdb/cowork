@@ -912,10 +912,10 @@ function newLineParams(value: unknown): InboxNewLineParams {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }
-  const prNumber = optionalCount(row.number);
-  if (prNumber !== undefined) params.number = prNumber;
-  const held = optionalCount(row.count);
-  if (held !== undefined) params.count = held;
+  for (const key of ['number', 'count', 'agent_number', 'other_agent_number'] as const) {
+    const amount = optionalCount(row[key]);
+    if (amount !== undefined) params[key] = amount;
+  }
   if (row.checks !== undefined && row.checks !== null) params.checks = texts(row.checks);
   return params;
 }
