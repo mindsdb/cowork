@@ -453,7 +453,16 @@ export class BrowserSessions {
      person may have typed or browsed while it ran. */
   private async agentRead<T>(session: TaskSession, read: () => Promise<T>): Promise<T> {
     const seq = session.control.seq;
-    const result = await read();
+    const tab = this.active(session);
+    let result: T;
+    try {
+      result = await read();
+    } catch (error) {
+      if (session.tabs.includes(tab)) throw error;
+      const closed = new BridgeError('tab_not_found', 'The tab closed itself during the read, as a sign-in popup does once it is done. Another tab of the task is active now.');
+      closed.cause = error;
+      throw closed;
+    }
     if (session.control.seq !== seq) throw new BridgeError('human_in_control', 'The browser passed to the person during the read.');
     return result;
   }
@@ -482,11 +491,18 @@ export class BrowserSessions {
       const current = this.active(session);
       const answer: ActionAnswer = { ok: true, url: current.view.url(), ...(otherStop ? { other_stop: otherStop } : {}) };
       /* The step ran, so it answers 200 even when the browser passed to the
-         person during it or during its read, but without the page. anton then
-         asks for the page, and that call gets 409 while the person holds it. */
+         person during it or during its read, or the tab closed itself during
+         the read, but without the page. anton then asks for the page, and that
+         call gets 409 while the person holds it. */
       if (request.includePage && session.control.holder !== 'human') {
         const seq = session.control.seq;
-        const page = await current.view.read(3000);
+        let page: PageSnapshot;
+        try {
+          page = await current.view.read(3000);
+        } catch (error) {
+          if (session.tabs.includes(current)) throw error;
+          return answer;
+        }
         if (session.control.seq === seq) answer.page = page;
       }
       return answer;

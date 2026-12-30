@@ -674,6 +674,33 @@ describe('the pane', () => {
     expect(sessions.stateOf('t-a')!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', true], ['t2', false]]);
   });
 
+  it('answers a page read of a tab that closed itself during it with tab_not_found', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    await sessions.newTab('t-a', 'https://accounts.test/');
+    const popup = tabs[1];
+    popup.read.mockImplementationOnce(async () => {
+      popup.hooks.pageClosed(popup);
+      throw new TypeError("Cannot read properties of undefined (reading 'getURL')");
+    });
+    await expect(sessions.page('t-a', 1000)).rejects.toMatchObject({ code: 'tab_not_found', status: 404 });
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => t.id)).toEqual(['t1']);
+  });
+
+  it('answers a step 200 without its page when the tab closed itself during the page read', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    await sessions.newTab('t-a', 'https://accounts.test/');
+    const popup = tabs[1];
+    popup.read.mockImplementationOnce(async () => {
+      popup.hooks.pageClosed(popup);
+      throw new TypeError("Cannot read properties of undefined (reading 'getURL')");
+    });
+    const answer = await sessions.action('t-a', step({ action: 'click', element: 1, include_page: true }));
+    expect(answer).toMatchObject({ ok: true, url: 'https://accounts.test/' });
+    expect(answer).not.toHaveProperty('page');
+  });
+
   it('leaves a blank tab when the only tab\'s page closed itself', () => {
     const { sessions, tabs } = harness();
     sessions.open('t-a', 'https://a.test/');
