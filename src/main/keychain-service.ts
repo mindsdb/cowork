@@ -27,6 +27,23 @@ async function getKeytar() {
   return keytarModule;
 }
 
+// A Linux password store that doesn't exist yet, or is locked, asks the user for
+// a password. It answers only the first of several requests that arrive
+// together, and keytar waits for the others forever, each on one of the few
+// threads that all file access shares. So on Linux keytar gets one call at a
+// time. Once a write fails, as when the user cancels, later writes of this run
+// go to the fallback file without asking again.
+const onLinux = process.platform === 'linux';
+let lastCall: Promise<unknown> = Promise.resolve();
+let writesRefused = false;
+
+async function withKeytar<T>(call: (keytar: Awaited<ReturnType<typeof getKeytar>>) => Promise<T>): Promise<T> {
+  if (!onLinux) return call(await getKeytar());
+  const turn = lastCall.then(async () => call(await getKeytar()));
+  lastCall = turn.catch(() => undefined);
+  return turn;
+}
+
 // Namespace the keychain service per channel so build kinds on one machine don't
 // share OAuth refresh tokens. prod keeps the historical 'cowork-oauth' (existing
 // users' entries live there); non-prod kinds get 'cowork-oauth-<kind>', and a
@@ -46,10 +63,13 @@ function accountKey(engine: string, accountEmail: string): string {
 // encrypted file here (see keychain-fallback.ts) covers refresh tokens and
 // the ENG-1241 static credentials/generation marker alike.
 async function getPassword(service: string, account: string): Promise<string | null> {
+  // The fallback holds an entry only while its last write missed the keychain,
+  // so on Linux, where the user can refuse one, it is the newer copy.
+  const missed = onLinux ? getFallbackPassword(service, account) : null;
+  if (missed !== null) return missed;
   let value: string | null;
   try {
-    const keytar = await getKeytar();
-    value = await keytar.getPassword(service, account);
+    value = await withKeytar((keytar) => keytar.getPassword(service, account));
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_getpassword_failed_for_using_file_fallback", `[keychain-service] keytar.getPassword failed for ${service}, using file fallback:`, err);
     return getFallbackPassword(service, account);
@@ -62,8 +82,15 @@ async function getPassword(service: string, account: string): Promise<string | n
 
 async function setPassword(service: string, account: string, value: string): Promise<void> {
   try {
-    const keytar = await getKeytar();
-    await keytar.setPassword(service, account, value);
+    await withKeytar(async (keytar) => {
+      if (writesRefused) throw new Error('The password store refused an earlier write of this run');
+      try {
+        await keytar.setPassword(service, account, value);
+      } catch (err) {
+        writesRefused = onLinux;
+        throw err;
+      }
+    });
     // Real write succeeded - clear any stale fallback copy so a later
     // real-keychain deletion can never be shadowed by an old fallback value.
     deleteFallbackPassword(service, account);
@@ -75,8 +102,7 @@ async function setPassword(service: string, account: string, value: string): Pro
 
 async function deletePassword(service: string, account: string): Promise<void> {
   try {
-    const keytar = await getKeytar();
-    await keytar.deletePassword(service, account);
+    await withKeytar((keytar) => keytar.deletePassword(service, account));
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_deletepassword_failed_for", `[keychain-service] keytar.deletePassword failed for ${service}:`, err);
   }

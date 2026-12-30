@@ -291,3 +291,82 @@ describe('keychain-service — pending sign-outs', () => {
     expect([...entries.keys()].some((account) => account.includes('rt-'))).toBe(false);
   });
 });
+
+describe('keychain-service — a Linux password store that asks the user', () => {
+  const realPlatform = process.platform;
+  const on = (platform: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+  /* The store's own answer to each write, in the order the writes reach it. */
+  let asks: { resolve: () => void; reject: (err: Error) => void }[];
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  beforeEach(() => {
+    asks = [];
+    keytarImport.failuresLeft = 0;
+    keytar.getPassword.mockReset().mockResolvedValue(null);
+    keytar.deletePassword.mockReset().mockResolvedValue(undefined);
+    keytar.setPassword.mockReset().mockImplementation(() => new Promise<void>((resolve, reject) => { asks.push({ resolve, reject }); }));
+    fallback.getFallbackPassword.mockReset().mockReturnValue(null);
+    fallback.setFallbackPassword.mockReset();
+    fallback.deleteFallbackPassword.mockReset();
+  });
+  afterEach(() => {
+    on(realPlatform);
+    keytar.setPassword.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('gives the store one write at a time, and a read waits its turn', async () => {
+    on('linux');
+    const svc = await loadForKind('preview');
+    const writes = ['a', 'b'].map((name) => svc.setRefreshToken('gmail', name, `token-${name}`));
+    const read = svc.getRefreshToken('gmail', 'c');
+    await settled();
+    expect(asks).toHaveLength(1);
+    expect(keytar.getPassword).not.toHaveBeenCalled();
+
+    asks[0].resolve();
+    await settled();
+    expect(asks).toHaveLength(2);
+    asks[1].resolve();
+    await Promise.all([...writes, read]);
+
+    expect(keytar.setPassword.mock.calls.map((call) => call[2])).toEqual(['token-a', 'token-b']);
+    expect(keytar.getPassword).toHaveBeenCalledTimes(1);
+    expect(fallback.setFallbackPassword).not.toHaveBeenCalled();
+  });
+
+  it('asks once: after a cancel, the writes that wait and later ones go to the fallback', async () => {
+    on('linux');
+    const svc = await loadForKind('preview');
+    const writes = ['a', 'b', 'c'].map((name) => svc.setRefreshToken('gmail', name, `token-${name}`));
+    await settled();
+    asks[0].reject(new Error('Cancelled'));
+    await Promise.all(writes);
+    await svc.setRefreshToken('gmail', 'd', 'token-d');
+
+    expect(keytar.setPassword).toHaveBeenCalledTimes(1);
+    expect(fallback.setFallbackPassword.mock.calls.map((call) => call[2])).toEqual(['token-a', 'token-b', 'token-c', 'token-d']);
+  });
+
+  it('reads the fallback before an older value in the store', async () => {
+    on('linux');
+    keytar.getPassword.mockResolvedValue('older');
+    fallback.getFallbackPassword.mockReturnValue('newer');
+    const svc = await loadForKind('preview');
+    await expect(svc.getRefreshToken('gmail', 'a')).resolves.toBe('newer');
+  });
+
+  it.each(['darwin', 'win32'] as const)('leaves %s as it was: calls go together, and each write tries the store', async (platform) => {
+    on(platform);
+    const svc = await loadForKind('preview');
+    const writes = ['a', 'b'].map((name) => svc.setRefreshToken('gmail', name, `token-${name}`));
+    await settled();
+    expect(asks).toHaveLength(2);
+    asks.forEach((ask) => ask.reject(new Error('locked')));
+    await Promise.all(writes);
+    const later = svc.setRefreshToken('gmail', 'c', 'token-c');
+    await settled();
+    expect(asks).toHaveLength(3);
+    asks[2].resolve();
+    await later;
+  });
+});
