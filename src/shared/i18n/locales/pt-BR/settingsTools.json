@@ -214,5 +214,26 @@
     "notSaved": "Não foi possível salvar o modelo de decisão ({error}). Tente de novo.",
     "showMore": "Mostrar mais",
     "showLess": "Mostrar menos"
+  },
+  "webSearch": {
+    "title": "Pesquisa na web",
+    "providerTitle": "Provedor de pesquisa",
+    "subtitle": "Onde as pesquisas na web de {agent} são feitas.",
+    "provider": "Provedor",
+    "url": "URL do endpoint",
+    "key": "Chave de API",
+    "keySaved": "Salva. Digite para substituir.",
+    "test": "Testar",
+    "testing": "Testando…",
+    "passed": "A pesquisa funciona ({ms} ms).",
+    "failed": "A pesquisa falhou: {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa): incluída",
+      "none": "Nenhuma: sem pesquisa antecipada; só a pesquisa do próprio modelo",
+      "exa": "Exa",
+      "exa-compatible": "Compatível com Exa (URL própria)",
+      "brave": "Brave"
+    },
+    "explainer": "A pesquisa antecipada mostra fontes e responde perguntas simples da web em segundos."
   }
 }

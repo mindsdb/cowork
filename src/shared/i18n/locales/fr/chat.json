@@ -470,7 +470,8 @@
     "artifactBadge": "artefact",
     "skillBadge": "compétence",
     "stepFailed": "Échec",
-    "stepRecovered": "Terminé par une erreur"
+    "stepRecovered": "Terminé par une erreur",
+    "sourcesCount": "{count, plural, one {# source} other {# sources}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -548,6 +549,28 @@
     "openStep": "Ouvrir l’étape",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Provenance de {figure}"
+  },
+  "evidence": {
+    "title": "Preuves · {count, plural, one {# source} other {# sources}}",
+    "foundSoFar": "Trouvé jusqu’ici",
+    "cited": "citée",
+    "show": "Afficher les preuves",
+    "hide": "Masquer les preuves",
+    "quote": "« {quote} »",
+    "open": "Ouvrir ↗",
+    "citationLabel": "Source {n} : {site}",
+    "searching": "Recherche sur le web…",
+    "searchingFor": "Recherche sur le web de « {query} »…",
+    "more": "+{count} de plus"
+  },
+  "sources": {
+    "summary": "Sources · {cited} citées · {more} de plus",
+    "summaryCited": "Sources · {cited} citées",
+    "summaryNone": "Sources · {count, plural, one {# source} other {# sources}}",
+    "alsoConsulted": "Également consultées",
+    "show": "Afficher les sources",
+    "hide": "Masquer les sources",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Ce fichier se trouve dans le panneau Artefacts : ouvrez-le ou téléchargez-le depuis ce panneau",

@@ -42,6 +42,9 @@ import { USER_TEXT_TOOL } from '../lib/userText';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
+import { TurnEvidence } from '../components/thinking/EvidencePanel';
+import { SourcesFooter, TurnSourcesProvider } from '../components/thinking/TurnSources';
+import { citesInline } from '../lib/webSources';
 import { stepDisplayLabel } from '../lib/responseStreamAdapter';
 import { OrbitProvider } from '../lib/orbitRegistry';
 import { ChatTranscriptContext, useTaskTranscript } from '../lib/chatTranscriptContext';
@@ -552,6 +555,9 @@ export function TextBlock({
   projectName = null,
   // Settings > Appearance "Show where figures came from"; off renders no marks.
   showFigureSources = true,
+  /* The turn's web search (lib/webSources): on a grounded direct answer, its
+     [n] citations become chips. An agent's answer keeps [n] as written. */
+  webSources = null,
 }) {
   const figures = useMemo(() => {
     if (!showFigureSources) return null;
@@ -602,6 +608,7 @@ export function TextBlock({
       figureSources={figures}
       onOpenFigureStep={openStep}
       onViewFigureFile={viewFile}
+      webSources={citesInline(webSources) ? webSources.sources : null}
     />
   );
 }
@@ -4860,7 +4867,11 @@ export default function ChatView({
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every
                       card and block precedes the text that came after. */}
+                  {m.webSources && (
+                    <TurnEvidence webSources={m.webSources} content={m.content} justFinished={justFinished(m)} />
+                  )}
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
+                  <TurnSourcesProvider webSources={m.webSources} stepSources={m.stepSources}>
                   <TurnSegments
                     steps={m.steps}
                     startedAt={m.startedAt}
@@ -4891,6 +4902,7 @@ export default function ChatView({
                     collapseOnMount={justFinished(m)}
                     imageSource={generatedImageSource}
                   />
+                  </TurnSourcesProvider>
                   <TextBlock
                     text={m.content}
                     id={m.id || `msg-${i}`}
@@ -4903,7 +4915,11 @@ export default function ChatView({
                     projectId={project?.id ?? null}
                     projectName={project?.name ?? null}
                     showFigureSources={showFigureSources}
+                    webSources={m.webSources}
                   />
+                  {(m.webSources || m.stepSources) && (
+                    <SourcesFooter webSources={m.webSources} stepSources={m.stepSources} content={m.content} />
+                  )}
                   {m.artifact && (
                     <ArtifactCard
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
@@ -5020,7 +5036,18 @@ export default function ChatView({
                     With questions, the header is in the live segment (TurnSegments). */}
                 {/* The instant first take; the adapter drops it once Anton
                     writes, asks the user, or the turn ends. */}
+                {/* The web search the answer rests on: up before the first
+                    word of the answer, folded once it is done (ENG-6076). */}
+                {(streamingMsg.webSources || streamingMsg.webSearching) && (
+                  <TurnEvidence
+                    webSources={streamingMsg.webSources}
+                    searching={streamingMsg.webSearching}
+                    content={streamingMsg.content}
+                    live
+                  />
+                )}
                 <FirstTake take={streamingMsg.firstTake} />
+                <TurnSourcesProvider webSources={streamingMsg.webSources} stepSources={streamingMsg.stepSources} live>
                 <TurnSegments
                   steps={streamingMsg.steps}
                   startedAt={streamingMsg.startedAt}
@@ -5040,9 +5067,10 @@ export default function ChatView({
                     slotId: 'header:streaming',
                   }}
                 />
+                </TurnSourcesProvider>
                 {streamingMsg.content && (
                   <div className="relative">
-                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} />
+                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} webSources={streamingMsg.webSources} />
                     <StreamCursor />
                   </div>
                 )}
