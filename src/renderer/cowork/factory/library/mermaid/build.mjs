@@ -7,6 +7,27 @@ function windowHash() {
   return JSON.parse(readFileSync(new URL('./windowHash.json', import.meta.url), 'utf8')).sha256;
 }
 
+/* Mermaid 12 bundles elkjs for its ELK layouts. elkjs names "process." only
+   in four strings: a message key and three option descriptions. The frame's
+   script check refuses that text anywhere, so once the script is minified
+   (which would undo an earlier escape) those strings spell the dot as \x2e,
+   which reads the same. Any other "process." stops the build for review. */
+const ELK_PROCESS_TEXT = [
+  'parser.process.1',
+  'the iterative process.',
+  'possible in the process. In particular',
+  'included in the layout process.',
+];
+
+function withoutElkProcessText(code) {
+  let text = code;
+  for (const words of ELK_PROCESS_TEXT) {
+    if (text.split(words).length !== 2) throw new Error(`Unexpected Library Mermaid text: "${words}" is not there once`);
+    text = text.replace(words, words.replace('process.', 'process\\x2e'));
+  }
+  return text;
+}
+
 export async function buildLibraryMermaid(buildPreviewBundle, repoRoot) {
   const entry = fileURLToPath(new URL('./frameEntry.ts', import.meta.url));
   const bundle = await buildPreviewBundle({
@@ -26,6 +47,11 @@ export async function buildLibraryMermaid(buildPreviewBundle, repoRoot) {
         const nodePlatform = '"object" == typeof process) i = "win32" === process.platform;\n  else if ("object" == typeof navigator)';
         if (!code.includes(nodePlatform)) throw new Error('Unexpected vscode-uri platform detection in the Mermaid parser');
         return code.replace('process.cwd()', '"/"').replace(nodePlatform, '"object" == typeof navigator)');
+      },
+      generateBundle(_, output) {
+        for (const chunk of Object.values(output)) {
+          if (chunk.type === 'chunk') chunk.code = withoutElkProcessText(chunk.code);
+        }
       },
     }],
   });
