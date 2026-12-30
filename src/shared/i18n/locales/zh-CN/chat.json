@@ -422,6 +422,19 @@
       "handedBack": "已交还 — 已继续",
       "stopped": "已停止交接",
       "ended": "交接已结束"
+    },
+    "rows": {
+      "length": "时长",
+      "look": "风格",
+      "shape": "画幅",
+      "sound": "声音",
+      "music": "音乐",
+      "voice": "配音",
+      "pace": "节奏",
+      "language": "语言",
+      "quality": "质量",
+      "several": "{row}（可多选）",
+      "more": "更多选项"
     }
   },
   "codingTerminal": {
@@ -1008,7 +1021,13 @@
     "stopListening": "停止聆听并结束通话",
     "tapForUpdate": "点按即可语音了解进展",
     "activityStep": "正在：{step}",
-    "activityRequest": "处理中：{request}"
+    "activityRequest": "处理中：{request}",
+    "relayFallback": "ElevenLabs 配音无响应，本次通话改用 GPT-Live 配音继续。",
+    "librarySubtitle": "先试听，再选择通话使用的配音。",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "更多配音…",
+    "relayFallbackFunds": "余额不足，本次通话改用 GPT-Live 配音继续。"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",
@@ -1107,5 +1126,26 @@
     "tierAct": "在屏幕上",
     "tierThink": "根据屏幕",
     "tierAgent": "由 {agent} 处理"
+  },
+  "voices": {
+    "playSample": "播放 {name} 的试听",
+    "stopSample": "停止 {name} 的试听",
+    "sampleFailed": "无法播放试听",
+    "libraryTitle": "配音",
+    "librarySubtitle": "先试听再选择，所选配音将成为你的默认配音。",
+    "search": "搜索配音",
+    "language": "语言",
+    "accent": "口音",
+    "gender": "性别",
+    "any": "不限",
+    "loadFailed": "无法加载配音列表，请稍后重试。",
+    "loading": "正在加载配音",
+    "none": "没有匹配的配音。",
+    "cancel": "取消",
+    "use": "使用 {name}",
+    "choose": "选择配音",
+    "more": "更多配音",
+    "answer": "使用配音 {name}（{id}）",
+    "previewUnavailable": "无法预览"
   }
 }

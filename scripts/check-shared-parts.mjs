@@ -103,6 +103,7 @@ export const EXCEPTIONS = [
   { name: 'work-picks-copy-badge', files: [`${COWORK}/factory/workPicks/work-picks.css`], reason: "A copy of Badge: a skill copy's state." },
   { name: 'memory-line__tag', files: [`${COWORK}/views/memory-lines.css`], reason: 'A copy of Badge: "Saved automatically" on a memory line.' },
   { name: 'quick-edit-card-tag', files: [GLOBALS], reason: 'A copy of Badge: "Undone" on a quick edit in the chat.' },
+  { name: 'artifact-quick-edit-scope-tag', files: [ARTIFACTS], reason: 'A copy of Badge: the part of a video a quick edit is about ("0:12–0:15"), beside its message.' },
   { name: 'factory-ask__auto-tag', files: [ASK_CARDS], reason: 'A copy of Badge: "Waits on you" on an ask card.' },
   { name: 'factory-answer__chip', files: [ASK_CARDS], reason: "A copy of Badge: the answer an ask got, in the answer's tone." },
   // Controls and labels the shared parts don't draw.
