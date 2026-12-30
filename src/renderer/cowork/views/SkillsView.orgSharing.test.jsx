@@ -22,7 +22,7 @@ const toast = vi.hoisted(() => ({ add: vi.fn() }));
 
 vi.mock('../api', () => api);
 vi.mock('../components/ui/Toast', () => ({ useToastManager: () => toast }));
-vi.mock('../../platform/host', () => ({ host: { isWeb: true }, getAccessToken: async () => null }));
+vi.mock('../../platform/host', () => ({ host: { isMac: () => false, isWeb: true }, getAccessToken: async () => null }));
 /* The organization's name comes from the app's own organization list
    (useMindsOrgs' active organization), never from the capabilities. */
 const orgs = vi.hoisted(() => ({ activeOrg: null }));
