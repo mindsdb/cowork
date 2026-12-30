@@ -795,6 +795,9 @@ export function transformSettingsRows(rows) {
   for (const row of rows) {
     const clientKey = SETTINGS_KEY_MAP[row.key];
     if (!clientKey) continue;
+    // A setting this deployment can't apply (`available: false`, e.g. one a
+    // hosted server's pods never read); null or missing is available.
+    if (row.available === false) result.unavailableSettings = { ...result.unavailableSettings, [clientKey]: true };
     // The server's default for a budget: the safety limit in force while the
     // limits switch is off, and what a cleared field resets to. Kept apart
     // from the budget itself, which holds the user's saved value. A server

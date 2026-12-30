@@ -6,18 +6,18 @@ import { useState } from 'react';
 vi.mock('../../api', () => ({ testWebSearch: vi.fn() }));
 
 import { testWebSearch } from '../../api';
-import WebSearchSettingsGroup, { webSearchChoice } from './WebSearchSettingsGroup';
-import { SETTINGS_KEY_MAP } from '../../lib/settingsTransform';
+import WebSearchSettingsGroup, { webSearchChoice, webSearchSettingsShown } from './WebSearchSettingsGroup';
+import { SETTINGS_KEY_MAP, transformSettingsRows } from '../../lib/settingsTransform';
 
 /* The Settings form's draft: what the group sets, it reads back. Not on
    MindsHub unless a test says so. */
-function Form({ initial, onSet = () => {}, mindsConnected = false }) {
+function Form({ initial, onSet = () => {}, mindsConnected = false, urlError = null }) {
   const [settings, setSettings] = useState({ planningProvider: 'anthropic', webSearchProvider: 'none', ...initial });
   const setSetting = (key, value) => {
     onSet(key, value);
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
-  return <WebSearchSettingsGroup settings={settings} setSetting={setSetting} agentLabel="Cowork" mindsConnected={mindsConnected} />;
+  return <WebSearchSettingsGroup settings={settings} setSetting={setSetting} agentLabel="Cowork" mindsConnected={mindsConnected} urlError={urlError} />;
 }
 
 describe('webSearchChoice', () => {
@@ -135,4 +135,50 @@ describe('WebSearchSettingsGroup', () => {
     // The field stays (Exa-compatible was the saved choice), and so does the need for a URL.
     expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
   });
+
+  it('shows the server\'s refusal of the URL under its field, until the URL changes', () => {
+    const urlError = { url: 'https://s.example', message: 'A custom web search endpoint needs a newer agent.' };
+    render(<Form initial={{ webSearchProvider: 'exa', webSearchBaseUrl: 'https://s.example', webSearchApiKey: 'k' }} urlError={urlError} />);
+    expect(screen.getByTestId('web-search-url-error')).toHaveTextContent('A custom web search endpoint needs a newer agent.');
+    expect(screen.getByLabelText('Endpoint URL')).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://t.example' } });
+    expect(screen.queryByTestId('web-search-url-error')).not.toBeInTheDocument();
+  });
+
+  it('reads the key as empty, not saved, once the provider or URL changes without a new one', async () => {
+    const user = userEvent.setup();
+    render(<Form initial={{ webSearchProvider: 'exa', webSearchBaseUrl: 'https://s.example', webSearchApiKey: '***' }} />);
+    expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', 'Saved. Type to replace.');
+    fireEvent.change(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://t.example' } });
+    expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', '');
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+    // Back to the saved URL: the saved key is the one again.
+    fireEvent.change(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://s.example' } });
+    expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', 'Saved. Type to replace.');
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    await user.click(await screen.findByRole('option', { name: 'Brave' }));
+    expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', '');
+  });
 });
+
+describe('webSearchSettingsShown', () => {
+  const row = (key, value, extra = {}) => ({ key, value, is_set: false, is_sensitive: false, ...extra });
+
+  it('hides the group where the server marks the settings unavailable; null or missing is available', () => {
+    const rows = (available) => [
+      row('web_search_provider', 'none', { available }),
+      row('web_search_base_url', '', { available }),
+      row('web_search_api_key', null, { is_sensitive: true, available }),
+    ];
+    expect(webSearchSettingsShown(transformSettingsRows(rows(false)))).toBe(false);
+    expect(webSearchSettingsShown(transformSettingsRows(rows(null)))).toBe(true);
+    expect(webSearchSettingsShown(transformSettingsRows(rows(undefined)))).toBe(true);
+    expect(webSearchSettingsShown(transformSettingsRows([]))).toBe(false);
+  });
+
+  it('renders nothing when unavailable', () => {
+    const { container } = render(<Form initial={{ unavailableSettings: { webSearchProvider: true } }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+

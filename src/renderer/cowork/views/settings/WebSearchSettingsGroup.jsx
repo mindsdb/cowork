@@ -24,7 +24,22 @@ import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 
    A server that predates the settings lists no `web_search_provider` (every
    server that has it lists it, 'none' by default) and would refuse to save
-   it, so the group shows nothing there. */
+   it, so the group shows nothing there; nor does a server that marks them
+   unavailable (`available: false`: a hosted deployment whose turns run on
+   pods, where they can't take effect). See webSearchSettingsShown.
+
+   The server clears the stored key when the provider or URL changes without
+   a new one, so after such a change the key field reads empty, not saved.
+   A save the server refuses over the URL (`urlError`, its message) shows
+   under the URL field until the URL is edited. */
+
+/** Whether Settings shows the group: the server has the settings, and hasn't
+ *  marked them unavailable (null or missing reads as available). */
+export function webSearchSettingsShown(settings) {
+  if (settings?.webSearchProvider === undefined) return false;
+  const unavailable = settings?.unavailableSettings || {};
+  return !['webSearchProvider', 'webSearchBaseUrl', 'webSearchApiKey'].some((k) => unavailable[k]);
+}
 
 /* The picker's choices. 'exa-compatible' is the server's 'exa' at a custom URL. */
 const CHOICES = ['none', 'exa', 'exa-compatible', 'brave'];
@@ -37,7 +52,7 @@ export function webSearchChoice(settings) {
   return 'none';
 }
 
-export default function WebSearchSettingsGroup({ settings, setSetting, agentLabel = 'Anton', mindsConnected, readOnly = false }) {
+export default function WebSearchSettingsGroup({ settings, setSetting, agentLabel = 'Anton', mindsConnected, readOnly = false, urlError = null }) {
   const { t } = useTranslation('settingsTools');
   const [test, setTest] = useState({ busy: false, ok: null, note: '' });
   const viaMindsHub = mindsConnected ?? llmViaMindsHub(settings);
@@ -47,8 +62,15 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
   const saved = webSearchChoice(settings);
   const choice = picked === 'exa-compatible' && saved === 'exa' ? 'exa-compatible' : saved;
   const url = (settings.webSearchBaseUrl ?? '').trim();
-  const key = settings.webSearchApiKey ?? '';
+  const storedKey = settings.webSearchApiKey ?? '';
   const provider = choice === 'none' ? 'none' : choice === 'brave' ? 'brave' : 'exa';
+  // The provider and URL the saved key belongs to: taken again whenever the
+  // key the server reports changes (a load, a save).
+  const savedProvider = String(settings.webSearchProvider || 'none');
+  const [keyFor, setKeyFor] = useState({ key: storedKey, provider: savedProvider, url });
+  if (storedKey !== keyFor.key) setKeyFor({ key: storedKey, provider: savedProvider, url });
+  // A saved key for another provider or URL is cleared on save: show none.
+  const key = storedKey === '***' && (savedProvider !== keyFor.provider || url !== keyFor.url) ? '' : storedKey;
 
   const clearTest = () => setTest({ busy: false, ok: null, note: '' });
   const edit = (settingKey, value) => {
@@ -79,7 +101,7 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
     }
   };
 
-  if (settings.webSearchProvider === undefined) return null;
+  if (!webSearchSettingsShown(settings)) return null;
 
   const options = CHOICES.map((value) => ({ value, label: t(`webSearch.providers.${value}`) }));
   const needsUrl = choice === 'exa-compatible';
@@ -108,7 +130,11 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
                 placeholder="https://search.example.com"
                 disabled={readOnly}
                 aria-label={t('webSearch.url')}
+                aria-invalid={urlError && urlError.url === url ? true : undefined}
               />
+              {urlError && urlError.url === url && (
+                <span role="alert" data-testid="web-search-url-error" className="mt-1 block text-sm text-danger">{urlError.message}</span>
+              )}
             </Field>
           )}
           {choice !== 'none' && (
