@@ -60,7 +60,7 @@ async function open(page: Page, width: number, height: number) {
 async function openDetails(page: Page, width: number, height: number) {
   await open(page, width, height);
   await page.getByRole('tab', { name: 'Details', exact: true }).click();
-  await expect(page.locator('.factory-wi-description').getByRole('heading', { name: 'Story' })).toBeVisible();
+  await expect(page.locator('.factory-wi-description').getByRole('heading', { name: 'Story', exact: true })).toBeVisible();
 }
 
 /* A wi- scene on Overview, once its terminal draws, or its chat for a stage
