@@ -45,19 +45,21 @@
     "src/renderer/artifact-widget/artifact-widget.css": 5,
     "src/renderer/computer/computer-widget.css": 3,
     "src/renderer/cowork/code/code.css": 1,
+    "src/renderer/cowork/components/artifact/video/videoPreview.css": 16,
     "src/renderer/cowork/components/browser/browser-panel.css": 2,
     "src/renderer/cowork/components/doc/doc.css": 7,
     "src/renderer/cowork/components/voice-call.css": 2,
-    "src/renderer/cowork/styles/globals.css": 7
+    "src/renderer/cowork/styles/globals.css": 12
   },
   "css-radius-px": {
     "src/renderer/artifact-widget/artifact-widget.css": 6,
     "src/renderer/computer/computer-widget.css": 5,
     "src/renderer/cowork/code/code.css": 1,
-    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 2,
+    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 5,
+    "src/renderer/cowork/components/artifact/video/videoPreview.css": 21,
     "src/renderer/cowork/components/doc/doc.css": 3,
     "src/renderer/cowork/components/voice-call.css": 1,
-    "src/renderer/cowork/styles/globals.css": 2
+    "src/renderer/cowork/styles/globals.css": 5
   },
   "css-spacing-px": {
     "src/renderer/artifact-widget/artifact-widget.css": 11,
@@ -66,12 +68,13 @@
     "src/renderer/cowork/code/files-panel.css": 1,
     "src/renderer/cowork/code/preview-panel.css": 1,
     "src/renderer/cowork/code/task-control.css": 1,
-    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 2,
+    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 5,
+    "src/renderer/cowork/components/artifact/video/videoPreview.css": 38,
     "src/renderer/cowork/components/browser/browser-panel.css": 1,
     "src/renderer/cowork/components/doc/doc.css": 13,
     "src/renderer/cowork/components/doc/docPane.css": 2,
     "src/renderer/cowork/components/voice-call.css": 6,
-    "src/renderer/cowork/styles/globals.css": 23
+    "src/renderer/cowork/styles/globals.css": 24
   },
   "hardcoded-color": {
     "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": 1,
@@ -100,14 +103,20 @@
     "src/renderer/cowork/code/TaskAttentionBar.tsx": 1,
     "src/renderer/cowork/code/TaskBar.tsx": 1,
     "src/renderer/cowork/components/AppTitlebar.jsx": 1,
+    "src/renderer/cowork/components/AskUserCard.jsx": 2,
     "src/renderer/cowork/components/Composer.jsx": 1,
     "src/renderer/cowork/components/PromptBlock.tsx": 1,
     "src/renderer/cowork/components/SidePanel.tsx": 1,
     "src/renderer/cowork/components/Sidebar.jsx": 5,
     "src/renderer/cowork/components/SkillCard.jsx": 1,
     "src/renderer/cowork/components/UserTextCard.tsx": 1,
+    "src/renderer/cowork/components/VoicePicker.jsx": 1,
     "src/renderer/cowork/components/WorkspaceBrand.jsx": 1,
     "src/renderer/cowork/components/artifact/ArtifactPane.jsx": 10,
+    "src/renderer/cowork/components/artifact/video/ClipDialog.jsx": 1,
+    "src/renderer/cowork/components/artifact/video/SoundLanes.jsx": 5,
+    "src/renderer/cowork/components/artifact/video/VideoPreview.jsx": 7,
+    "src/renderer/cowork/components/artifact/video/VideoTimeline.jsx": 2,
     "src/renderer/cowork/components/browser/LocalBrowserStage.jsx": 2,
     "src/renderer/cowork/components/chat/UserTurn.tsx": 1,
     "src/renderer/cowork/components/doc/DocPane.jsx": 2,
@@ -126,6 +135,10 @@
   },
   "raw-input": {
     "src/renderer/artifact-widget/ArtifactWidget.tsx": 1,
+    "src/renderer/cowork/components/artifact/video/ClipDialog.jsx": 1,
     "src/renderer/cowork/components/browser/LocalBrowserStage.jsx": 1
+  },
+  "raw-select": {
+    "src/renderer/cowork/components/artifact/video/VideoPreview.jsx": 1
   }
 }

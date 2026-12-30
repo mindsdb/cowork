@@ -70,6 +70,16 @@ export function isImageArtifact(a) {
   return IMAGE_EXTS.has(_ext(a)) || [...IMAGE_EXTS].some((e) => _path(a).endsWith(e));
 }
 
+// Video files the viewer plays (ENG-6072): Anton's promo videos are H.264
+// MP4s, and Chromium plays the other two as well. Same convention as images.
+const VIDEO_EXTS = new Set(['.mp4', '.m4v', '.webm']);
+
+/** Video artifact: the viewer's player, with time comments (ENG-6072). */
+export function isVideoArtifact(a) {
+  if (!a) return false;
+  return VIDEO_EXTS.has(_ext(a)) || [...VIDEO_EXTS].some((e) => _path(a).endsWith(e));
+}
+
 /**
  * Backend (fullstack) artifact types. For these the artifact's "thing" the
  * user points at is the artifact folder (the slug dir) — the backend,

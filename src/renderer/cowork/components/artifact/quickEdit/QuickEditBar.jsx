@@ -13,6 +13,8 @@
 // to it, the bar asks whether to resolve the comment.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
+import { Toggle as BaseToggle } from '@base-ui/react/toggle';
 import Ico from '../../Icons';
 import { ArrowUpIcon } from '../comments/icons';
 import { Button, Spinner, Tooltip } from '../../ui';
@@ -373,6 +375,11 @@ export function QuickEditBar({
   // resolves it (truthy when it did). Together they let a comment the agent
   // answered in the chat be resolved from here (ENG-4560).
   threadStatus = null, onResolveThread = null,
+  // What a request is about, on a video (ENG-6072): `{ value, options:
+  // [{ value, label, ariaLabel }], onChange, resolve }`. `resolve()` answers
+  // `{ anchor, line, label }` for the part chosen, or null for the whole
+  // video, read as the message is sent. Absent: the bar has no scope control.
+  scope = null,
 }) {
   const { t } = useTranslation('artifacts');
   const {
@@ -522,8 +529,13 @@ export function QuickEditBar({
     attachments.clear();
     setConfirm(null);
     requestAnimationFrame(grow);
-    void send(message, { ...options, images });
-  }, [attachments, grow, send, text]);
+    const scoped = scope?.resolve?.() || null;
+    void send(message, {
+      ...options,
+      images,
+      ...(scoped ? { anchor: scoped.anchor, scopeLine: scoped.line, scopeLabel: scoped.label } : {}),
+    });
+  }, [attachments, grow, scope, send, text]);
 
   const submit = useCallback(() => {
     if (!canSend) return;
@@ -621,7 +633,15 @@ export function QuickEditBar({
               key={m.id}
               className={`artifact-quick-edit-msg is-user${entryClass(m.id)}`}
               onAnimationEnd={() => entered(m.id)}
-            >{m.text}<SentImages images={m.images} /></div>
+            >
+              {m.scopeLabel && (
+                <span className="artifact-quick-edit-scope-tag">
+                  <span aria-hidden="true">{m.scopeLabel}</span>
+                  <span className="sr-only">{t('quickEdit.scope.sentAt', { range: m.scopeLabel })}</span>
+                </span>
+              )}
+              {m.text}<SentImages images={m.images} />
+            </div>
           ) : (
             // The bubble takes the row's width; Undo or "Ask the agent instead"
             // sits beside it, centred on it, never shrinking or wrapping.
@@ -715,6 +735,31 @@ export function QuickEditBar({
           Images dropped anywhere on it attach, as in the main composer. */}
       <div className="artifact-quick-edit-input relative shrink-0 flex flex-col" {...attachments.dropHandlers}>
         <AttachmentStrip attachments={attachments.images} onRemove={removeImage} imageRefs={imageRefs} className="artifact-image-strip" />
+        {/* On a video: the whole video, the moment on screen, or the range
+            selected on the timeline (ENG-6072). */}
+        {scope?.options?.length > 0 && (
+          <BaseToggleGroup
+            value={[scope.value]}
+            onValueChange={(next) => {
+              // Single-select: clicking the chosen one keeps it.
+              const pick = next.find((v) => v !== scope.value);
+              if (pick) scope.onChange?.(pick);
+            }}
+            aria-label={t('quickEdit.scope.label')}
+            className="artifact-quick-edit-scope"
+          >
+            {scope.options.map((option) => (
+              <BaseToggle
+                key={option.value}
+                value={option.value}
+                aria-label={option.ariaLabel || option.label}
+                className="artifact-quick-edit-scope-option"
+              >
+                {option.label}
+              </BaseToggle>
+            ))}
+          </BaseToggleGroup>
+        )}
         {/* One row on a wide screen; narrow, the text gets its own line and
             the model and Send go on the line under it (artifactWorkspace.css). */}
         <div className="artifact-quick-edit-inputrow flex items-end gap-0.5 py-2 pl-2 pr-1">

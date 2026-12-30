@@ -74,4 +74,15 @@ describe('changes asked for by voice', () => {
     await expect(changeArtifactOnScreen('bigger')).rejects.toThrow('unsaved edits');
     close();
   });
+
+  it('says where a video is, its scene and selection, and how to scope a change (ENG-6072)', () => {
+    const lines = describeArtifacts([{
+      title: 'Promo', changeable: true,
+      video: { time: 12.3, duration: 46, paused: true, scene: 'Features', selection: { start: 12, end: 15 } },
+    }]);
+    expect(lines[0]).toBe('Open artifact: "Promo" (video), paused at 0:12 of 0:46, in the scene "Features". The person selected 0:12–0:15 on its timeline.');
+    expect(lines[1]).toContain('"At 0:12–0:15:"');
+    const playing = describeArtifacts([{ title: 'Promo', video: { time: 3, duration: 46, paused: false, scene: null, selection: null } }]);
+    expect(playing).toEqual(['Open artifact: "Promo" (video), playing at 0:03 of 0:46.']);
+  });
 });

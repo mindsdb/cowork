@@ -1,5 +1,7 @@
 // The voice call's preferences on this device (ENG-4138, prototype): whether
-// the voice agent is on, and the voice it speaks in. Saved in localStorage and
+// the voice agent is on, and the voice it speaks in: one of GPT-Live's
+// (`voice`), or an ElevenLabs voice (`elevenlabs: {id, name}`, ENG-6109) that
+// speaks GPT-Live's text, with `voice` as the fallback. Saved in localStorage and
 // applied at once, not with the settings form: a voice change is heard right
 // away (App previews it, or moves a live call to it).
 
@@ -45,9 +47,15 @@ export const DEFAULT_VOICE = 'marin';
 
 // floatingWidgets (ENG-5836, the owner's feedback): a call's widgets open in their own window on the desktop; off,
 // they show in the app only, as before.
-const DEFAULTS = { enabled: true, voice: DEFAULT_VOICE, floatingWidgets: true };
+const DEFAULTS = { enabled: true, voice: DEFAULT_VOICE, floatingWidgets: true, elevenlabs: null };
 const listeners = new Set();
 let current = null;
+
+const VOICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function savedElevenLabs(value) {
+  if (!value || typeof value !== 'object' || !VOICE_ID.test(String(value.id || ''))) return null;
+  return { id: String(value.id), name: String(value.name || '').slice(0, 100) };
+}
 
 function read() {
   try {
@@ -56,6 +64,7 @@ function read() {
       enabled: saved.enabled !== false,
       floatingWidgets: saved.floatingWidgets !== false,
       voice: VOICES.some((v) => v.value === saved.voice) ? saved.voice : DEFAULT_VOICE,
+      elevenlabs: savedElevenLabs(saved.elevenlabs),
     };
   } catch {
     return DEFAULTS;
@@ -75,7 +84,8 @@ export function setVoicePrefs(change) {
   const before = getVoicePrefs();
   current = { ...before, ...change };
   try { window.localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* private window */ }
-  const voiceChanged = Boolean(change.voice) && change.voice !== before.voice;
+  const voiceChanged = (Boolean(change.voice) && change.voice !== before.voice)
+    || ('elevenlabs' in change && (change.elevenlabs?.id || null) !== (before.elevenlabs?.id || null));
   listeners.forEach((fn) => fn(current, { voiceChanged }));
 }
 
@@ -92,7 +102,41 @@ export function voiceLabel(value) {
   return VOICES.find((v) => v.value === value)?.label || 'Marin';
 }
 
+// The ElevenLabs voices a call can speak in (ENG-6109): /voice/status's
+// `elevenlabsVoices`, listed only while MindsHub audio is available, and the
+// person's remembered voice-over voice. None listed: calls speak in GPT-Live's voices.
+let elevenlabs = { voices: [], remembered: null };
+const elevenlabsListeners = new Set();
+
+export function setElevenLabsVoices(voices, remembered = null) {
+  elevenlabs = { voices: Array.isArray(voices) ? voices : [], remembered: savedElevenLabs(remembered) };
+  elevenlabsListeners.forEach((fn) => fn());
+}
+
+const subscribeElevenLabs = (fn) => {
+  elevenlabsListeners.add(fn);
+  return () => elevenlabsListeners.delete(fn);
+};
+const getElevenLabs = () => elevenlabs;
+
+export function useElevenLabsVoices() {
+  return useSyncExternalStore(subscribeElevenLabs, getElevenLabs, getElevenLabs);
+}
+
+/** The ElevenLabs voice a call should speak in now: the one picked, while it is listed; else null. */
+export function activeElevenLabsVoice(prefs = getVoicePrefs()) {
+  const picked = prefs?.elevenlabs;
+  if (!picked) return null;
+  return elevenlabs.voices.some((v) => v.id === picked.id) ? picked : null;
+}
+
+/** The name of the voice a call speaks in. */
+export function callVoiceLabel(prefs = getVoicePrefs()) {
+  return activeElevenLabsVoice(prefs)?.name || voiceLabel(prefs?.voice);
+}
+
 // For tests: forget the cached read.
 export function resetVoicePrefsForTests() {
   current = null;
+  elevenlabs = { voices: [], remembered: null };
 }

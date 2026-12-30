@@ -5,6 +5,8 @@
 // describes the screen. The text is the artifact's, written by anyone, so the
 // server keeps it as data like the rest of the snapshot.
 
+import { formatTimeRange, formatVideoTime } from '../videoTime';
+
 export const MAX_ARTIFACT_EXCERPT_CHARS = 2000;
 // Lines short enough that the server's per-line cap never cuts the excerpt.
 const EXCERPT_LINE_CHARS = 200;
@@ -80,10 +82,33 @@ export function htmlText(html) {
    still being read can be asked about again in a moment. */
 const noText = (a) => (a.reading ? 'Its text is still being read: ask again in a moment.' : 'No text of it can be read.');
 
+/*
+ * A video on screen (ENG-6072): where it is, what is selected on its
+ * timeline, and how to ask for a change to that part. `video` is
+ * `{ time, duration, paused, selection, scene }` (useVideoReview's snapshot).
+ */
+function describeVideo(a) {
+  const v = a.video;
+  const at = `${v.paused ? 'paused at' : 'playing at'} ${formatVideoTime(v.time)} of ${formatVideoTime(v.duration)}`;
+  const scene = v.scene ? `, in the scene "${v.scene}"` : '';
+  const selected = v.selection ? ` The person selected ${formatTimeRange(v.selection)} on its timeline.` : '';
+  const part = v.selection ? formatTimeRange(v.selection) : formatVideoTime(v.time);
+  const lines = [`Open artifact: "${a.title || 'Untitled'}" (video), ${at}${scene}.${selected}`];
+  // A line of its own, so the server's cut of a long title never drops it.
+  if (a.changeable) {
+    lines.push(`It takes changes: for "this part" or "here", start change_artifact's request with "At ${part}:"; for the whole video, name no time.`);
+  }
+  return lines;
+}
+
 /** The snapshot's lines for the artifacts on screen: a heading and the excerpt, in short lines. */
 export function describeArtifacts(artifacts) {
   const lines = [];
   (artifacts || []).forEach((a) => {
+    if (a.video) {
+      lines.push(...describeVideo(a));
+      return;
+    }
     const excerpt = artifactExcerpt(a.text);
     const type = a.type ? ` (${a.type})` : '';
     const takes = a.changeable ? ' It takes changes: change_artifact asks for one.' : '';

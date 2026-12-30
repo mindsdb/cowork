@@ -15,6 +15,7 @@ import { LiveAppPreview } from './LiveAppPreview';
 import { liveAppPreviewOrigin } from '../../lib/liveAppPreview';
 import { launchLiveAppLabel } from '../../lib/liveAppState';
 import { DocumentPreview } from '../../preview/DocumentPreview';
+import { VideoPreview } from './video/VideoPreview';
 import { csvPreviewNotice } from './artifactPreviewUtils';
 import { ViewerSidePanel } from './ViewerSidePanel';
 import { useTranslation } from '../../../lib/i18n';
@@ -99,6 +100,8 @@ export function ArtifactViewerBody({
     draftUrl: draftPreviewUrl,
     contentVersion,
     document: documentPreview,
+    // A video's player (ENG-6072), or null.
+    video: videoPreview = null,
     revisionDocument,
     error: err,
     setError: setErr,
@@ -223,6 +226,8 @@ export function ArtifactViewerBody({
     <LiveAppPanel {...liveApp} />
   ) : documentPreview ? (
     <DocumentPreview {...documentPreview} />
+  ) : videoPreview ? (
+    <VideoPreview {...videoPreview} />
   ) : isText ? (
     loading || !textPreview ? (
       <PreviewPlaceholder />
@@ -334,7 +339,7 @@ export function ArtifactViewerBody({
       <div className="artifact-viewer-body">
         {/* With Comments' pill the page ends above a margin, and the pill
             sits on the edge between them, as Live edit's does. */}
-        <div className={`artifact-review-stage${commentsOpen && commentsEnabled ? ' has-mode-pill' : ''}`}>
+        <div className={`artifact-review-stage${commentsOpen && commentsEnabled && review.placesInFrame !== false ? ' has-mode-pill' : ''}`}>
           <div className="artifact-viewer-canvas" style={{ overflow: isText ? 'auto' : 'hidden' }}>
             {/* A framed preview sits in its surface from the first render. The
                 workspace source loads separately and, on a slow connection,
@@ -358,7 +363,7 @@ export function ArtifactViewerBody({
               code, with no comment layer to place a pin, so Comment would do
               nothing; its comments are left in the inbox's composer. Nor for
               a viewer, who reads comments but places none (ENG-5283). */}
-          {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
+          {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && review.placesInFrame !== false && (
             <CommentsToolbar
               mode={layer.mode}
               onChangeMode={(on) => layer.setPlacing?.(on)}
@@ -412,7 +417,7 @@ export function ArtifactViewerBody({
               loadImage={review.loadCommentImage}
               onHoverThread={layer.hlOn}
               onLeaveThread={layer.hlOff}
-              onFocusThread={layer.focus}
+              onFocusThread={review.onFocusThread || layer.focus}
               onClose={toggleComments}
             />
           ) : (
