@@ -1846,6 +1846,10 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
   opacity: 0.9;
 }
 
+/* Off a Mac, a row with no room for "Ctrl+↵" beside its whole words leaves
+   the hint out before it cuts or wraps any of them (useKeysGiveWay). */
+[data-keys-out] .btn kbd { display: none; }
+
 /* ─── Type scale (per guideline) ─────────────────────────────────────── */
 /* Tracking loosened off the old Josefin-tuned values (was -0.025/-0.02/-0.015/-0.01):
    Inter's variable opsz axis already tightens large sizes, so the inherited

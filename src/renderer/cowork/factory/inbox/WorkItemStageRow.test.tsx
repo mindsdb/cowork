@@ -3,7 +3,7 @@ import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatfo
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { HostedAgentInfo, ResumeResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { focusAsk } from '../asks/focusAsk';
@@ -849,6 +849,22 @@ describe('the stage row', () => {
     expect(resumeAgent).not.toHaveBeenCalled();
     fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', ...platform.chord });
     await vi.waitFor(() => expect(resumeAgent).toHaveBeenCalledExactlyOnceWith('build'));
+  });
+
+  it.each(CHORD_PLATFORMS)("leaves out Resume's hint only off a Mac where it cuts the stage's words, on $name", async platform => {
+    runOn(platform);
+    /* The words have room beside a Mac's hint, and none beside a wider one. */
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      const hint = this.closest('.factory-stage-row__line')?.querySelector('kbd');
+      return this.matches('.factory-stage-row__words') && hint?.textContent === 'Ctrl+↵' ? 1 : 0;
+    });
+    onTestFinished(() => { width.mockRestore(); });
+    const exited = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([{ sessionId: 'build', running: false, exitCode: 137, resumable: true } as HostedAgentInfo]);
+    show({ entry: entryOf(exited), agent: exited });
+    const resume = await screen.findByRole('button', { name: 'Resume' });
+    expect(resume.closest('[data-keys-out]') !== null).toBe(platform.name === 'Linux');
+    expect(resume).toHaveAttribute('aria-keyshortcuts', platform.aria);
   });
 
   /* WI-Linear-a5-Rerun: a stage whose agent ended without a hand-off reads

@@ -113,7 +113,7 @@ export function CoordinatorChangeCard({ ask, onAnswer, titleOf, entries, coordin
       <ActionBar
         secondary={{ label: t('changes.dismiss'), outlined: true, disabled: !ready, busy: sent === 'dismiss',
           onClick: () => { void send(false); } }}
-        primary={{ label: <>{t('changes.apply')}<span className="factory-change-card__keys" aria-hidden="true">{shortcut('↵')}</span></>,
+        primary={{ label: <>{t('changes.apply')}<kbd className="factory-change-card__keys" aria-hidden="true">{shortcut('↵')}</kbd></>,
           shortcut: shortcutAria('Enter'), disabled: !canApply, busy: sent === 'apply',
           onClick: () => { void send(true); } }} />
     </section>

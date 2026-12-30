@@ -19,20 +19,20 @@ export function modifierCap(modifier: 'mod' | 'shift' | 'control'): string {
 export function holdsCommand(event: { readonly metaKey: boolean; readonly ctrlKey: boolean }): boolean {
   return usesMacShortcuts() ? event.metaKey : event.ctrlKey;
 }
-/** The hint for Cmd plus a key as a Mac shows it, "⌘N", which a row off a Mac
- *  measures its own wider hint against. */
-export function macShortcut(key: string): string {
-  return '⌘' + key;
-}
 /** The hint for Cmd/Ctrl plus a key, as the side bars show it: "⌘N" or "Ctrl+N".
  *  It reads the platform when called, so importing this module, as the key
  *  checks that share it do, reads nothing. */
 export function shortcut(key: string): string {
-  return usesMacShortcuts() ? macShortcut(key) : 'Ctrl+' + key;
+  return usesMacShortcuts() ? '⌘' + key : 'Ctrl+' + key;
 }
 /** The hint for Cmd/Ctrl and Shift plus a key: "⌘⇧H" or "Ctrl+Shift+H". */
 export function shiftShortcut(key: string): string {
   return shortcut(`${usesMacShortcuts() ? '⇧' : 'Shift+'}${key}`);
+}
+/** A hint written off a Mac, such as "Ctrl+Shift+H", as a Mac shows it: "⌘⇧H".
+ *  A row off a Mac measures its own wider hint against it. */
+export function macHint(hint: string): string {
+  return hint.replace('Ctrl+', '⌘').replace('Shift+', '⇧');
 }
 /** Cmd/Ctrl plus a key as an `aria-keyshortcuts` value: "Meta+Enter" or "Control+Enter". */
 export function shortcutAria(key: string): string {

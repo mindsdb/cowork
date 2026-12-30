@@ -65,6 +65,7 @@ import type { FactoryNotificationTarget } from '../../../../shared/factory-notif
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
+import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { agentExit } from '../agent/agentExit';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
@@ -421,18 +422,21 @@ function ResumeAction({ agent, name, live, onResumeChange }: {
     onResumeChange(agent.session_id);
     return () => onResumeChange(null);
   }, [canResume, onResumeChange, agent.session_id]);
+  /* Off a Mac the hint gives way before it cuts the stage's words. */
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(row);
   const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcut('↵')}</kbd>;
   const label = <>{t('agent.resume')}{hint}</>;
-  if (note) {
-    if (!live) return <Button size="sm" variant="primary" disabled>{label}</Button>;
-    return <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={shortcutAria('Enter')} />;
-  }
-  if (!resumable) return null;
-  return <>
-    {resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
-    <Button size="sm" variant="primary" aria-keyshortcuts={shortcutAria('Enter')} disabled={!live || resume.pending}
-      onClick={() => void resume.relaunch()}>{label}</Button>
-  </>;
+  if (!note && !resumable) return null;
+  const button = note && live
+    ? <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={shortcutAria('Enter')} />
+    : note ? <Button size="sm" variant="primary" disabled>{label}</Button>
+      : <Button size="sm" variant="primary" aria-keyshortcuts={shortcutAria('Enter')} disabled={!live || resume.pending}
+        onClick={() => void resume.relaunch()}>{label}</Button>;
+  return <span ref={setRow} className="contents" data-keys-out={keysOut ? '' : undefined}>
+    {!note && resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
+    {button}
+  </span>;
 }
 
 /* A steps line: each step's chip with an arrow between, and two or more
