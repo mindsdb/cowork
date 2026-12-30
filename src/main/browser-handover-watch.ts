@@ -15,6 +15,10 @@
  *
  * An element that is gone because the page moved on counts as done: the
  * person ticked the box and went on themselves.
+ *
+ * {page: 'changes_untouched'} turns the second rule around: it hands back
+ * once the page changed and settled while the person never used the browser
+ * since the hand-over. Their first use ends the watch, and only Done remains.
  */
 
 import type { PageSnapshot, WaitFor } from '../shared/browser-contract';
@@ -74,19 +78,25 @@ export interface HandOverWatch {
   lastKey: string | null;
 }
 
+/** Hand back now, keep watching, or end the watch and leave the hand-over to Done. */
+export type WatchVerdict = 'hand_back' | 'wait' | 'stop';
+
 /**
- * One tick's verdict: whether to hand back now. Updates the watch's
- * baseline and last key.
+ * One tick's verdict. Updates the watch's baseline and last key.
  */
-export function watchTick(watch: HandOverWatch, page: PageSnapshot, { now, lastPersonInputAt }: { now: number; lastPersonInputAt: number }): boolean {
+export function watchTick(watch: HandOverWatch, page: PageSnapshot, { now, lastPersonInputAt }: { now: number; lastPersonInputAt: number }): WatchVerdict {
+  const untouched = 'page' in watch.waitFor && watch.waitFor.page === 'changes_untouched';
+  const acted = lastPersonInputAt > watch.handedAt;
+  if (untouched && acted) return 'stop';
   const key = pageKey(page);
   const settled = watch.lastKey === key;
   watch.lastKey = key;
   if (watch.before === null) {
     watch.before = page;
-    return false;
+    return 'wait';
   }
-  if (!settled) return false;
-  if (lastPersonInputAt <= watch.handedAt || now - lastPersonInputAt < WATCH_IDLE_MS) return false;
-  return waitForMet(watch.waitFor, watch.before, page);
+  if (!settled) return 'wait';
+  if (untouched) return pageChanged(watch.before, page) ? 'hand_back' : 'wait';
+  if (!acted || now - lastPersonInputAt < WATCH_IDLE_MS) return 'wait';
+  return waitForMet(watch.waitFor, watch.before, page) ? 'hand_back' : 'wait';
 }

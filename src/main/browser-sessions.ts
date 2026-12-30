@@ -507,8 +507,14 @@ export class BrowserSessions {
       return;
     }
     if (session.watch !== watch || session.control.seq !== watch.seq || !this.sessions.has(session.id)) return;
-    if (watchTick(watch, page, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt })) {
-      this.setControl(session, 'agent', '', 'person');
+    const verdict = watchTick(watch, page, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt });
+    if (verdict === 'hand_back') {
+      const untouched = 'page' in watch.waitFor && watch.waitFor.page === 'changes_untouched';
+      this.setControl(session, 'agent', '', 'person', undefined, untouched);
+    } else if (verdict === 'stop') {
+      session.watch = null;
+      this.syncWatchClock();
+      this.emitState(session);
     }
   }
 
@@ -529,8 +535,10 @@ export class BrowserSessions {
 
   /* Control changes before any tab is told, so a tab that fails to stop its
      step or watch its secret fields never leaves the browser with the agent. */
-  private setControl(session: TaskSession, holder: Control['holder'], reason: string, by: Control['by'], waitFor?: WaitFor): Control {
-    session.control = { holder, reason, since: this.now(), seq: session.control.seq + 1, by };
+  private setControl(
+    session: TaskSession, holder: Control['holder'], reason: string, by: Control['by'], waitFor?: WaitFor, untouched = false,
+  ): Control {
+    session.control = { holder, reason, since: this.now(), seq: session.control.seq + 1, by, ...(untouched ? { untouched: true } : {}) };
     // Any change of hands ends a watch; only an agent's hand-over that waits for something starts one.
     session.watch = holder === 'human' && waitFor
       ? { waitFor, seq: session.control.seq, handedAt: this.now(), before: null, lastKey: null }
@@ -731,7 +739,10 @@ export class BrowserSessions {
 
   personActivateTab(id: string, tabId: string): void {
     const session = this.person(id);
-    if (session && session.tabs.some((t) => t.id === tabId)) this.activate(session, tabId);
+    if (!session || !session.tabs.some((t) => t.id === tabId)) return;
+    // A tab switch is acting: a watch for an untouched page must not take the browser mid sign-in.
+    session.lastPersonInputAt = this.now();
+    this.activate(session, tabId);
   }
 
   /** The person closes a tab whoever holds the browser. It waits for a running

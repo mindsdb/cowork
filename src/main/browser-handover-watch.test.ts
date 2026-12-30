@@ -3,6 +3,7 @@ import type { PageElement, PageSnapshot } from '../shared/browser-contract';
 import { parseControlRequest } from '../shared/browser-contract';
 import { BrowserSessions, type TabHooks, type TabView } from './browser-sessions';
 import { pageChanged, pageKey, WATCH_IDLE_MS, WATCH_TICK_MS, waitForMet } from './browser-handover-watch';
+import { problems, sessionInfoShape } from '../../tests/browser-contract-shapes';
 
 const page = (elements: PageElement[], url = 'https://united.test/minor'): PageSnapshot => ({
   url, title: 'T', scroll: { y: 0, height: 100, viewport: 100 }, elements, text: '', truncated: false, challenges: [],
@@ -15,6 +16,8 @@ describe('wait_for in POST /sessions/{id}/control', () => {
       .toEqual({ ok: true, value: { holder: 'human', reason: 'r', waitFor: { element: 12, state: 'checked' } } });
     expect(parseControlRequest({ holder: 'human', reason: 'r', wait_for: { page: 'changes' } }))
       .toEqual({ ok: true, value: { holder: 'human', reason: 'r', waitFor: { page: 'changes' } } });
+    expect(parseControlRequest({ holder: 'human', reason: 'r', wait_for: { page: 'changes_untouched' } }))
+      .toEqual({ ok: true, value: { holder: 'human', reason: 'r', waitFor: { page: 'changes_untouched' } } });
     expect(parseControlRequest({ holder: 'human', reason: 'r', wait_for: null })).toEqual({ ok: true, value: { holder: 'human', reason: 'r' } });
     for (const bad of [{ element: -1, state: 'checked' }, { element: 1.5, state: 'filled' }, { element: 3, state: 'clicked' }, { page: 'loads' }, { page: 'changes', element: 3 }, 'checked']) {
       expect(parseControlRequest({ holder: 'human', reason: 'r', wait_for: bad })).toMatchObject({ ok: false });
@@ -130,6 +133,47 @@ describe('a hand-over that comes back by itself', () => {
     w.advance(WATCH_TICK_MS);
     await w.sessions.tickWatches();
     expect(w.sessions.info('t-a').control.holder).toBe('agent');
+  });
+
+  it('a page that changes while the person does nothing hands back, marked untouched', async () => {
+    const w = watched();
+    w.sessions.control('t-a', { holder: 'human', reason: 'Sign in', waitFor: { page: 'changes_untouched' } });
+    await w.sessions.tickWatches();
+    // A mouse move or a wheel never reaches personInput, so it holds nothing off.
+    w.set(page([{ id: 1, role: 'textbox', name: 'Email' }], 'https://united.test/signin'));
+    w.advance(WATCH_TICK_MS);
+    await w.sessions.tickWatches();
+    expect(w.sessions.info('t-a').control.holder).toBe('human');
+    w.advance(WATCH_TICK_MS);
+    await w.sessions.tickWatches();
+    expect(w.sessions.info('t-a').control).toMatchObject({ holder: 'agent', by: 'person', seq: 2, untouched: true });
+    expect(problems(sessionInfoShape, w.sessions.info('t-a'))).toEqual([]);
+    expect(w.stopped()).toBe(1);
+    // The next change of hands drops the mark.
+    w.sessions.control('t-a', { holder: 'human', reason: 'Sign in' });
+    expect(w.sessions.info('t-a').control).not.toHaveProperty('untouched');
+  });
+
+  it.each([
+    ['a key or a mouse press', (w: ReturnType<typeof watched>) => w.input()],
+    ['a tab switch', (w: ReturnType<typeof watched>) => w.sessions.personActivateTab('t-a', 't1')],
+  ])('%s after the hand-over ends an untouched watch: only Done hands back', async (_name, act) => {
+    const w = watched();
+    w.sessions.control('t-a', { holder: 'human', reason: 'Sign in', waitFor: { page: 'changes_untouched' } });
+    await w.sessions.tickWatches();
+    w.advance(500);
+    act(w);
+    w.set(page([{ id: 1, role: 'button', name: 'Continue' }], 'https://united.test/seats'));
+    for (let i = 0; i < 6; i += 1) {
+      w.advance(WATCH_TICK_MS);
+      await w.sessions.tickWatches();
+    }
+    expect(w.sessions.info('t-a').control.holder).toBe('human');
+    expect(w.sessions.stateOf('t-a')?.watching).toBe(false);
+    expect(w.stopped()).toBe(1);
+    w.sessions.handBack('t-a');
+    expect(w.sessions.info('t-a').control).toMatchObject({ holder: 'agent', by: 'person' });
+    expect(w.sessions.info('t-a').control).not.toHaveProperty('untouched');
   });
 
   it("Done first ends the watch, and a hand-over with nothing to wait for isn't watched", async () => {
