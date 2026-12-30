@@ -8,13 +8,20 @@ public sealed record ElementItem(
     int X, int Y, int W, int H, string Path = "")
 {
     public int N { get; set; }
+    /// <summary>The element with the keyboard focus: sent only when true, as main reads it (the Mac helper's parity).</summary>
+    public bool Focused { get; init; }
 
-    public Dictionary<string, object?> Json() => new()
+    public Dictionary<string, object?> Json()
     {
-        ["n"] = N, ["role"] = Role, ["name"] = Name, ["value"] = Value, ["enabled"] = Enabled,
-        ["layer"] = Layer, ["dialog"] = Dialog,
-        ["x"] = X, ["y"] = Y, ["w"] = W, ["h"] = H, ["secure"] = false, ["path"] = Path,
-    };
+        var json = new Dictionary<string, object?>
+        {
+            ["n"] = N, ["role"] = Role, ["name"] = Name, ["value"] = Value, ["enabled"] = Enabled,
+            ["layer"] = Layer, ["dialog"] = Dialog,
+            ["x"] = X, ["y"] = Y, ["w"] = W, ["h"] = H, ["secure"] = false, ["path"] = Path,
+        };
+        if (Focused) json["focused"] = true;
+        return json;
+    }
 }
 
 /// <summary>What the helper remembers about a listed element and reads again right before acting on it.</summary>

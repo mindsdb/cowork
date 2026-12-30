@@ -31,7 +31,7 @@ import {
   matchesIndex,
   mergeArtifactIndex,
 } from './artifactLiveness';
-import { withArtifactTitle } from './artifactList';
+import { ARTIFACT_PUBLISH_FIELDS, withArtifactTitle } from './artifactList';
 
 const GLOBAL_SCOPE_KEY = 'g:';
 
@@ -248,13 +248,6 @@ export function onArtifactRenamed(listener) {
   return () => _renameListeners.delete(listener);
 }
 
-/** The fields a publish or access change writes onto a card. Lists that hold
- *  their own rows merge these only: a chat card can name another file than the
- *  listed card (a fullstack entry under static/) or carry a legacy short id. */
-export const ARTIFACT_PUBLISH_FIELDS = [
-  'publishedUrl', 'accessMode', 'accessProtected', 'accessEmails', 'orgAllowed', 'ownerOnly',
-  'allowedTeamIds', 'allowedUserIds', 'roles', 'artifactKey', 'reportId', 'modified', 'mtime',
-];
 const CHANGE_MATCH_FIELDS = ['id', 'stableId', 'path'];
 
 /** A surface changed an artifact's publish state. No refetch. */

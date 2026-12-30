@@ -2,6 +2,7 @@
 // Ported from mdb-ai/src/components/Message/utils.js.
 
 import i18n from '../../../lib/i18n';
+import { cssHex } from '../doc/docTheme';
 
 export const CHART_TYPES = ['bar', 'line', 'pie', 'scatter'];
 
@@ -214,6 +215,13 @@ export function validateMermaidSource(text, { maxNodes = MERMAID_LIMITS.maxNodes
 
 const SERIES_TOKENS = ['--accent', '--sage-500', '--warn', '--ink-4', '--danger'];
 
+// The docs' chart colours (globals.css), and the tones a diagram's colour names take.
+const DOC_SERIES = ['#2A78D6', '#EB6834', '#1BAF7A', '#EDA100', '#E87BA4', '#008300', '#4A3AA7', '#E34948'];
+const TONES = {
+  green: ['#E1F3E6', '#1C6236'], red: ['#FBE5E2', '#922B20'], yellow: ['#FBF0D5', '#6E5010'],
+  blue: ['#E3EEFB', '#1C5296'], purple: ['#EEE7FA', '#553789'], gray: ['#EEEFF0', '#4A4F55'],
+};
+
 const SRGB = /^color\(srgb ([\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)(?: \/ ([\d.e+-]+))?\)$/;
 
 /**
@@ -227,10 +235,36 @@ export function plainColor(color) {
   return m[4] === undefined ? `rgb(${rgb})` : `rgba(${rgb}, ${m[4]})`;
 }
 
-function resolveToken(probe, name, fallback) {
+function resolveColor(probe, css, fallback) {
   probe.style.color = '';
-  probe.style.color = `var(${name}, ${fallback})`;
+  probe.style.color = css;
   return plainColor(getComputedStyle(probe).color) || fallback;
+}
+
+const resolveToken = (probe, name, fallback) => resolveColor(probe, `var(${name}, ${fallback})`, fallback);
+
+/**
+ * The colours of Mermaid's palettes: the chart colours in full, and mixed into
+ * the surface for text to sit on. 60% keeps --ink at 4.5:1 or better on them in
+ * the built-in doc themes, 40% the fainter --ink-2. The exception is a
+ * timeline's events in dark: Mermaid brightens them.
+ */
+function readPalette(probe) {
+  const mixed = (share) => DOC_SERIES.map((fallback, i) => (
+    resolveColor(probe, `color-mix(in srgb, var(--series-${i + 1}) ${share}%, var(--surface))`, fallback)));
+  // Mermaid splits some values at commas, so no rgb() there.
+  const hex = (name, fallback) => {
+    const color = resolveToken(probe, name, fallback);
+    return cssHex(color) ?? color;
+  };
+  return {
+    full: DOC_SERIES.map((fallback, i) => hex(`--series-${i + 1}`, fallback)),
+    box: mixed(60),
+    soft: mixed(40),
+    names: Object.fromEntries(Object.entries(TONES).map(([name, [fill, ink]]) => [name, [
+      hex(`--tone-${name}-bg`, fill), hex(`--tone-${name}-ink`, ink),
+    ]])),
+  };
 }
 
 /**
@@ -243,6 +277,7 @@ export function readChartTheme(root = typeof document === 'undefined' ? null : d
     ink: '#0E0F10', ink2: '#3A3D40', ink3: '#6B6F73', line: '#E4E4E1', surface: '#FFFFFF',
     surface2: '#F4F4F4', accent: '#187988', fontBody: 'sans-serif', fontMono: 'monospace',
     series: ['#187988', '#5D9287', '#B45309', '#7D95A1', '#B91C1C'],
+    palette: { full: DOC_SERIES, box: DOC_SERIES, soft: DOC_SERIES, names: TONES },
     dark: false,
   };
   if (!root) return fallback;
@@ -263,6 +298,7 @@ export function readChartTheme(root = typeof document === 'undefined' ? null : d
       fontBody: font('--font-body', fallback.fontBody),
       fontMono: font('--font-mono', fallback.fontMono),
       series: SERIES_TOKENS.map((name, i) => resolveToken(probe, name, fallback.series[i])),
+      palette: readPalette(probe),
       dark: (root.closest('[data-scheme]')?.dataset.scheme ?? document.body.dataset.theme) === 'dark',
     };
   } finally {
@@ -339,6 +375,9 @@ export function mermaidThemeVariables(theme) {
     textColor: theme.ink2,
     mainBkg: theme.surface,
     nodeBorder: theme.accent,
+    // Mermaid turns this off once `nodeBorder` is set, and a mind map's plain nodes
+    // then get a line under them.
+    useGradient: 'true',
     clusterBkg: theme.surface2,
     clusterBorder: theme.line,
     edgeLabelBackground: theme.surface2,

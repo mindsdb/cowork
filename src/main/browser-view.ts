@@ -29,7 +29,9 @@
 
 import { type BrowserWindow, type Certificate, type HandlerDetails, type Input, nativeImage, type Session, type WebContents, WebContentsView, type WindowOpenHandlerResponse } from 'electron';
 import { diagnostic } from '../shared/diagnostics';
-import { BridgeError, type PageSnapshot, STEP_TIMEOUT_MS, type StepRequest } from '../shared/browser-contract';
+import {
+  BridgeError, FRAGMENT_CHARS, FRAGMENT_LEVELS, type InspectAnswer, type InspectRequest, type PageSnapshot, type SliderStop, STEP_TIMEOUT_MS, type StepRequest,
+} from '../shared/browser-contract';
 import { type AgentInput, type Pacing, type Point, realPacing, runStep, type StepHost, withAgentInput } from './browser-input';
 import {
   challengesFrom,
@@ -37,6 +39,7 @@ import {
   type FieldMark,
   type FocusFieldResult,
   type FocusResult,
+  type InspectResult,
   type LocateResult,
   PAGE_READ_TIMEOUT_MS,
   PAGE_WORLD_ID,
@@ -55,7 +58,7 @@ import {
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
 import type { PageRequests } from './browser-requests';
-import { CLOSE_UP_SCROLL_QUIET_MS, closeUpTarget, renderCloseUp, renderScreenshot, type Screenshot } from './browser-screenshot';
+import { CLOSE_UP_SCROLL_QUIET_MS, closeUpTarget, renderCloseUp, renderScreenshot, type Screenshot, screenshotScale } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
 
 /* A navigation the agent asks for answers once the page loads, or after this
@@ -96,6 +99,7 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const tookOver = () => new BridgeError('human_in_control', 'The person took over the browser.');
+const pageClosedItself = () => new BridgeError('tab_not_found', 'The tab closed itself during the step, as a sign-in popup does once it is done. Another tab of the task is active now.');
 
 /* The main frame's navigations since a step began: how many new documents
    started, and whether the latest one is over: it reached dom-ready, or the
@@ -218,6 +222,7 @@ export class ElectronTab implements TabView {
   /* The post-step wait in flight, which abortInput ends. */
   private settling: AbortController | null = null;
   private closed = false;
+  private closedByPage = false;
   /* The current main-frame document: past dom-ready, and whether its loading was stopped (unheld). */
   private documentState = { ready: false, stopped: false };
 
@@ -234,6 +239,16 @@ export class ElectronTab implements TabView {
     contents.on('did-navigate-in-page', changed);
     contents.on('page-title-updated', changed);
     contents.on('render-process-gone', changed);
+    // The page closed itself (window.close()), and the view no longer holds it.
+    contents.once('destroyed', () => {
+      if (this.closed) return;
+      this.closed = true;
+      this.closedByPage = true;
+      this.step?.abort();
+      this.settling?.abort();
+      ctx.window()?.contentView.removeChildView(this.view);
+      hooks.pageClosed(this);
+    });
     contents.on('did-navigate', () => {
       this.documentState = { ready: false, stopped: false };
     });
@@ -467,18 +482,20 @@ export class ElectronTab implements TabView {
     };
   }
 
-  async act(request: StepRequest): Promise<void> {
+  async act(request: StepRequest): Promise<SliderStop | void> {
     const step = new AbortController();
     this.step = step;
     this.stepWatch = new StepWatch();
     const waitMs = request.step.action === 'wait' ? request.step.ms : 0;
     try {
-      await withTimeout(runStep(this.stepHost(step.signal), request), STEP_TIMEOUT_MS + waitMs, () => {
+      return await withTimeout(runStep(this.stepHost(step.signal), request), STEP_TIMEOUT_MS + waitMs, () => {
         this.abortInput();
         return new BridgeError('page_blocked', 'the page stopped answering during the step; a dialog may be open for the person to close');
       });
     } catch (error) {
-      if (step.signal.aborted && !(error instanceof BridgeError && error.code === 'page_blocked')) throw tookOver();
+      if (step.signal.aborted && !(error instanceof BridgeError && error.code === 'page_blocked')) {
+        throw this.closedByPage ? pageClosedItself() : tookOver();
+      }
       throw error;
     } finally {
       if (this.step === step) this.step = null;
@@ -576,6 +593,27 @@ export class ElectronTab implements TabView {
     const viewport = raw?.viewport ?? await this.inWorld<{ width: number; height: number }>({ kind: 'viewport' });
     const image = await this.contents.capturePage(undefined, { stayHidden: true });
     return renderScreenshot(image, viewport.width, raw?.boxes ?? null, quality, (data, size) => nativeImage.createFromBitmap(data, size));
+  }
+
+  async inspect(request: InspectRequest): Promise<InspectAnswer> {
+    let target: { id: number } | { x: number; y: number };
+    if ('element' in request.target) {
+      target = { id: request.target.element };
+    } else {
+      const viewport = await this.inWorld<{ width: number; height: number }>({ kind: 'viewport' });
+      const scale = request.coords === 'screenshot' ? screenshotScale(viewport.width) : 1;
+      const { x, y } = request.target;
+      target = { x: x * scale, y: y * scale };
+      if (target.x >= viewport.width || target.y >= viewport.height) {
+        throw new BridgeError('bad_request', `the point (${x}, ${y}) is outside the page's view`);
+      }
+    }
+    const result = await this.inWorld<InspectResult>({ kind: 'inspect', target, maxChars: FRAGMENT_CHARS, maxLevels: FRAGMENT_LEVELS });
+    if (!result.ok) {
+      if ('element' in request.target) throw new BridgeError('stale_element', `element ${request.target.element} is no longer on the page`);
+      throw new BridgeError('bad_request', 'nothing on the page is at that point');
+    }
+    return { url: result.url, html: result.html, elements: result.elements, truncated: result.truncated };
   }
 
   async load(url: string): Promise<void> {

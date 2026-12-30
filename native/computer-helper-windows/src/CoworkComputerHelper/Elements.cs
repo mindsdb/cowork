@@ -164,7 +164,7 @@ static class ElementReader
                     // A window's own title-bar buttons: `window_button`, so a plan uses the window.* kinds (ENG-5836).
                     var item = new ElementItem(RoleMap.ShownRole(role, inTitleBar), name, value, snap.Enabled, layer,
                         dialog.Length == 0 ? null : ElementNaming.Capped(dialog),
-                        r.X + r.W / 2, r.Y + r.H / 2, r.W, r.H, ElementNaming.Path(above));
+                        r.X + r.W / 2, r.Y + r.H / 2, r.W, r.H, ElementNaming.Path(above)) { Focused = n.Focused };
                     var snapshot = isTab ? snap with { Role = "tab" } : snap;
                     output.Add(new ElementEntry<Uia.Node>(item, RoleMap.Actionable.Contains(role), snapshot, n));
                 }

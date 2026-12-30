@@ -137,6 +137,8 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   // Each one's role by principal key (ENG-5283): MindsHub mode's access route
   // answers them; a card and Desktop have none (null).
   const [roles, setRoles] = useState(seed.roles ?? null);
+  // Whether it can have editors, which only the access route says.
+  const [editorOffered, setEditorOffered] = useState(false);
   // Have we synced the *real* access list from the server (or a publish
   // response) for this artifact yet? Seeded from the prop's own knowledge:
   // grid/rail objects carry `accessMode` from the listing (so the list they
@@ -184,13 +186,13 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const [pendingDatasources, setPendingDatasources] = useState([]);
   const pendingRequestRef = useRef(0);
   // Names the artifact on screen: its path on desktop, project and id in org
-  // mode. The ref is written during render so a switch is seen before any
-  // refresh() response from the previous artifact lands.
+  // mode. Publish the committed identity before layout effects run, so a
+  // discarded render cannot invalidate the visible artifact's requests.
   const identityKey = orgMode
     ? `${artifact?.projectId || ''}/${artifact?.id || ''}`
     : targetPath;
   const identityKeyRef = useRef(identityKey);
-  identityKeyRef.current = identityKey;
+  useInsertionEffect(() => { identityKeyRef.current = identityKey; }, [identityKey]);
 
   // Applied only while it is the latest request for the artifact on screen, so
   // a slow answer for the previous artifact never fills this one's list.
@@ -238,6 +240,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       setTeamIds(audience.teamIds);
       setUserIds(audience.userIds);
       setRoles(audience.roles ?? null);
+      setEditorOffered(false);
     } else if (!publishedUrl && artifact?.publishedUrl) {
       // Published from outside this hook (autopublish): the audience read while
       // it was a draft is the route's default, not who it reaches now.
@@ -514,6 +517,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       setUserIds(nextUsers);
       setOwnerOnly(nextOwnerOnly);
       setRoles(audience.roles);
+      setEditorOffered(a.editorOffered === true);
       setAccessPassword(a.accessPassword || '');
       if (a.artifactKey) setArtifactKey(a.artifactKey);
       const nextReportId = answeredReportId(a, artifact);
@@ -700,7 +704,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
 
   return {
     publishedUrl, accessMode, accessPassword, accessEmails, orgAllowed, ownerOnly, artifactKey, modified,
-    allowedTeamIds: teamIds, allowedUserIds: userIds, roles, orgSharing, orgAudience,
+    allowedTeamIds: teamIds, allowedUserIds: userIds, roles, editorOffered, orgSharing, orgAudience,
     accessLoaded, accessLoadFailed,
     phase, busy, error, setError, notice, linkOwnerRecorded, lastNotified,
     pendingDatasources,

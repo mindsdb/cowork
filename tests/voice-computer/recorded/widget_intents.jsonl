@@ -1,0 +1,10 @@
+{"id": "tf_35", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "move the widget to the desktop", "want": {"op": "move", "to": "here"}}
+{"id": "tf_36", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "close the Acme revenue widget", "want": {"op": "close", "title": "Acme revenue"}}
+{"id": "tf_37", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "open the widget about this quarter's signups again", "want": {"op": "show", "title": "this quarter's signups"}}
+{"id": "tf_38", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "bring back the chart", "want": {"op": "show"}}
+{"id": "tf_39", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "close all the widgets", "want": {"op": "close", "all": true}}
+{"id": "tf_40", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "move that chart to desktop 2", "want": {"op": "move", "to": "desktop", "desktop": 2}}
+{"id": "tf_41", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "put the Acme weekly panel on all desktops", "want": {"op": "move", "title": "Acme weekly", "to": "all"}}
+{"id": "tf_42", "kind": "widget", "title": "a widget on screen is the app's widget tools", "say": "make the Acme revenue chart blue", "want": {"op": "change", "title": "Acme revenue"}}
+{"id": "tf_43", "kind": "widget", "title": "not a widget on screen", "say": "build me a widget of the weekly signups", "want": null}
+{"id": "tf_44", "kind": "widget", "title": "not a widget on screen", "say": "what does the chart say", "want": null}

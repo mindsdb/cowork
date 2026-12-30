@@ -262,6 +262,8 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  *   signing in again fixes it.
  * @property {string} [provider_label] The model provider's display name.
  * @property {string} [model] The model the failed turn asked for.
+ * @property {boolean} [woke] The reader ended itself because the page came
+ *   back to a connection silent for too long (watchForWake): recover at once.
  */
 
 /**
@@ -410,6 +412,8 @@ function _hydrateAssistantEvents(messages) {
         : {}),
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
       ...(state.servedModels ? { servedModels: state.servedModels } : {}),
+      ...(state.webSources ? { webSources: state.webSources } : {}),
+      ...(state.stepSources ? { stepSources: state.stepSources } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every
@@ -802,7 +806,56 @@ export function allocateConversationId() {
 // a dead connection open) aborts rather than hangs forever. Shared with
 // tailInFlight; timed against producer frames, not raw keepalive bytes.
 const STREAM_IDLE_TIMEOUT_MS = 300_000;
+// Features this client renders, sent on every /responses request so the
+// server can tailor the stream (ENG-6076). `web_sources`: the evidence panel
+// for response.web_sources and the answer's [n] citations.
+const CLIENT_FEATURES = Object.freeze(['web_sources']);
 const STALLED_STREAM_MESSAGE = 'The connection stalled. The answer may still be running. Wait for it to finish before sending again.';
+
+// A stream the page left behind (ENG-6107). A phone that left the app, or a
+// tab in the background, can lose the connection without an error, and the
+// reader would then wait out the whole idle window with the turn frozen on
+// screen. When the page comes back after being hidden a while, is restored
+// from the back-forward cache, or the network comes back, a reader that has
+// heard nothing for WAKE_STALE_MS ends as a dropped connection, which the app
+// recovers at once and quietly (reattach, or load the finished turn).
+const WAKE_STALE_MS = 15_000;
+const WAKE_HIDDEN_MS = 10_000;
+const WOKE_STALE_MESSAGE = 'The connection was lost while the app was in the background.';
+
+function watchForWake(onStale) {
+  const noop = { frame() {}, stop() {} };
+  if (typeof window === 'undefined' || typeof document === 'undefined') return noop;
+  let lastFrameAt = Date.now();
+  let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+  const check = (cameBack) => {
+    if (cameBack && Date.now() - lastFrameAt >= WAKE_STALE_MS) onStale();
+  };
+  const onBack = () => {
+    if (document.visibilityState === 'hidden') {
+      if (!hiddenAt) hiddenAt = Date.now();
+      return;
+    }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    check(away >= WAKE_HIDDEN_MS);
+  };
+  const onOnline = () => check(true);
+  const onPageShow = (event) => check(!!event?.persisted);
+  document.addEventListener('visibilitychange', onBack);
+  window.addEventListener('focus', onBack);
+  window.addEventListener('online', onOnline);
+  window.addEventListener('pageshow', onPageShow);
+  return {
+    frame() { lastFrameAt = Date.now(); },
+    stop() {
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('focus', onBack);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onPageShow);
+    },
+  };
+}
 
 // Server-side ask_user deadline, for a frame that doesn't state its own.
 const ASK_USER_DEFAULT_TIMEOUT_S = 300;
@@ -869,9 +922,12 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   // proxy connection had none before this.
   let idleTimer = null;
   let idledOut = false;
+  let wokeStale = false;
+  const wake = watchForWake(() => { wokeStale = true; ctrl.abort(); });
   const bumpIdle = (ms = idleTimeoutMs) => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { idledOut = true; ctrl.abort(); }, ms);
+    wake.frame();
   };
   // MODEL_ROUTER_ID never leaves the renderer — it's how the
   // composer represents "let this account's Settings decide"
@@ -937,6 +993,11 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // A request a voice call handed to Anton (ENG-5766): the server keeps
           // it on the user message, and the chat doesn't show it as typed.
           ...(origin === 'voice' ? { origin } : {}),
+          // What this client can show beyond the answer text (ENG-6076):
+          // web_sources is the evidence panel and its [n] citations. A server
+          // only cites sources inline and sends response.web_sources to a
+          // client that says so; an older server ignores the field.
+          client_features: CLIENT_FEATURES,
         }),
         signal: ctrl.signal,
       });
@@ -1042,12 +1103,15 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
            so it cannot safely cancel the turn this reader remembers. The
            server's idle watchdog ends a producer that stays stuck. */
         reportError(STALLED_STREAM_MESSAGE, { code: 'stalled' });
+      } else if (wokeStale) {
+        reportError(WOKE_STALE_MESSAGE, { code: 'stream_error', woke: true });
       } else if (err.name !== 'AbortError') {
         // Distinct code from tailInFlight's reconnect_error: this is a dropped
         // connection on the initial send, not a reconnect attempt.
         reportError(err.message, { code: 'stream_error' });
       }
     } finally {
+      wake.stop();
       if (idleTimer) clearTimeout(idleTimer);
     }
   })();
@@ -1117,9 +1181,12 @@ export function tailInFlight(conversationId, {
   // finished tail leaves no dangling timer.
   let idleTimer = null;
   let idledOut = false;
+  let wokeStale = false;
+  const wake = watchForWake(() => { wokeStale = true; ctrl.abort(); });
   const bumpIdle = (ms = idleTimeoutMs) => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { idledOut = true; ctrl.abort(); }, ms);
+    wake.frame();
   };
   (async () => {
     try {
@@ -1218,10 +1285,13 @@ export function tailInFlight(conversationId, {
            a cancel would stop it for everyone. The server's idle watchdog
            ends a turn that stays stuck. */
         reportError(STALLED_STREAM_MESSAGE, { code: 'stalled' });
+      } else if (wokeStale) {
+        reportError(WOKE_STALE_MESSAGE, { code: 'reconnect_error', woke: true });
       } else if (err.name !== 'AbortError') {
         reportError(err.message, { code: 'reconnect_error' });
       }
     } finally {
+      wake.stop();
       if (idleTimer) clearTimeout(idleTimer);
     }
   })();
@@ -2347,6 +2417,19 @@ export async function testDecisionModel({ url, apiKey, model } = {}) {
   });
 }
 
+/** Runs one search through the web search provider in the fields (ENG-6076),
+    or the stored one where they are unchanged: a key of '***' is the stored
+    key, which the server sends only to the stored provider and endpoint.
+    Answers `{ ok, error, ms }`. */
+export async function testWebSearch({ provider, baseUrl, apiKey } = {}) {
+  return req('/settings/test-web-search', {
+    method: 'POST',
+    // baseUrl '' asks for the provider's own endpoint; null (left out) for the stored one.
+    body: JSON.stringify({ provider: provider || null, baseUrl: typeof baseUrl === 'string' ? baseUrl : null, apiKey: apiKey || null }),
+    timeoutMs: 20_000,
+  });
+}
+
 /** Saves the decisions model every decision uses (ENG-5770): one of the
     recommended-models answer's `decisionModels`. */
 export async function saveDecisionModel(id) {
@@ -2803,6 +2886,25 @@ export async function fetchNotionPage(name, page, { signal } = {}) {
     body: JSON.stringify({ name, page }),
     signal,
   });
+}
+
+// The MCP tools each of the person's connections would send with this chat's
+// next message, with estimated sizes, leaving out `disabledConnections`, the
+// chat's turned-off ones. Org mode lists none (its turns run in a pod), so it
+// makes no request and resolves to null. The desktop goes through main, which
+// holds the app secret the route requires; the web, and a shell without the
+// bridge, call the route. Rejects with the route's or main's refusal.
+export async function fetchConnectionToolContext(disabledConnections = []) {
+  if (getOrgMode()) return null;
+  const path = '/connectors/connections/tool-context';
+  const list = (disabledConnections || []).map(({ engine, name, datasource_id: id }) => (
+    id == null ? { engine, name } : { engine, name, datasource_id: id }
+  ));
+  const viaMain = host.isElectron ? await host.connectionToolContext(list) : null;
+  const data = viaMain
+    ? (await mainBridgeResult(viaMain, path)).data
+    : await req(path, { method: 'POST', body: JSON.stringify({ disabled_connections: list }) });
+  return Array.isArray(data?.connections) ? data.connections : [];
 }
 
 // Modify-flow read: returns the saved connection as
@@ -3707,8 +3809,10 @@ async function zdrNoted(request) {
    arguments}]}) out, with `route`: how the server routed it (its
    X-Operator-Route; "decision" when the decisions model chose the calls and
    no words come with them). The app runs the calls (lib/voice/operator.js). */
-/** What this client does itself, for /voice/operate's `client_caps`. */
+/** What this client does itself, for /voice/operate's `client_caps`; `voice_loop` too where the step loop runs
+ * (the desktop with Computer control on and usable): the person's own words are its operate_computer goal. */
 const VOICE_CLIENT_CAPS = ['silent_after_task'];
+const VOICE_LOOP_CAP = 'voice_loop';
 
 export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
   // The actions on this computer the operator may offer (ENG-5766): only the
@@ -3724,16 +3828,19 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
-      // What this client does itself (cowork-server #1449): a computer task's narrator says its start and
-      // result, so the operator answers operate_computer's results with no words. Older servers ignore it.
-      client_caps: VOICE_CLIENT_CAPS,
-      // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
+      // What this client does itself (cowork-server #1449): the computer run says its own result, so the operator
+      // answers operate_computer's results with no words; the step loop takes the person's words as the goal.
+      // Older servers ignore it.
+      client_caps: host.computerScreenReady?.() === true ? [...VOICE_CLIENT_CAPS, VOICE_LOOP_CAP] : VOICE_CLIENT_CAPS,
+      // The running computer task, compact, when the caller gives one.
       ...(taskState ? { task_state: taskState } : {}),
       // With Computer control on: the frontmost app that isn't this one
       // (`screen`, lib/voice/screenContext.js) and what Anton is doing here (`work`).
       ...(extra?.screen ? { screen: extra.screen } : {}),
       ...(extra?.work ? { work: extra.work } : {}),
       ...(extra?.installed_apps?.length ? { installed_apps: extra.installed_apps } : {}),
+      // Cowork's own side (smoke test 5): the person's connections ({name, kind, connected}) and whether widgets float.
+      ...(extra?.cowork ? { cowork: extra.cowork } : {}),
       timezone: localTimeZone() || undefined,
     }),
     onHeaders: (headers) => {
@@ -3744,35 +3851,10 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
   return answer && typeof answer === 'object' ? { ...answer, route } : answer;
 }
 
-/* The stuck ladder's consult (ENG-5770, cowork-server POST /voice/consult):
-   {mode: "plan" | "help", objective, app, last_steps, observe (elements
-   only), images (help: the window now, and at the last look), stuck (why,
-   and what else is on screen)} in, {plan: [step], next, act?, confident,
-   where?} out: `act` is `next`'s /act body over the observe sent, run as a
-   decided step's is (a server without it: `next` alone, run only when it
-   needs no table). A server without it (404) answers
-   {unavailable: true}: the ladder then asks the person. */
-export async function voiceConsult(body) {
-  try {
-    return await req('/voice/consult', {
-      method: 'POST',
-      timeoutMs: 30_000,
-      headers: await hubHeaders(),
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (err?.status === 404 || err?.status === 405) return { unavailable: true };
-    throw err;
-  }
-}
-
-/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind its own
-   voice_v2_enabled flag): resolve | plan | queue | route | recall | anchor | form | method, each
-   {say, given, task, queue, items, single, answer} in and {by, ms, actions | ask | cannot |
-   escalate, op?, route?, picked?, form?, method?} out. A server without it, or with it off (404),
-   one that refuses it (403: ZDR, or Computer control off), or any failure answers
-   {unavailable: true}: the call goes the v1 way. */
-export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next', 'turn', 'think'];
+/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}): plan (Anton's desktop requests, a round
+   of actions over the planner's view) and confirm (the quick check of words said after a yes). A server without it
+   (404), one that refuses it (403: ZDR, or Computer control off), or any failure answers {unavailable: true}. */
+export const VOICE_V2_JOBS = ['plan', 'confirm'];
 /* ENG-5836: a voice stop or a new epoch, for Anton's desktop tool (cowork-server POST /voice/anton/epoch):
    its pending requests end now. 404 (the tool off, or an older server): nothing to do. Never throws. */
 export async function voiceAntonEpoch(body) {
@@ -3784,6 +3866,23 @@ export async function voiceAntonEpoch(body) {
   }
 }
 
+/* The voice step loop (ENG-5836 computer-api.1, POST /voice/next): the goal, the world map and every step so far in,
+   one tool call out. Never throws: any failure answers {unavailable: true}; a server without the route (404: one older
+   than the step loop on by default) adds `missing`, so the call says it needs a server update. */
+export async function voiceNext(body) {
+  try {
+    const answer = await req('/voice/next', { method: 'POST', timeoutMs: 30_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    const ok = answer && typeof answer === 'object' && answer.call && typeof answer.call.tool === 'string';
+    return ok ? answer : { unavailable: true };
+  } catch (err) {
+    // A run's map sent by its digest that the server no longer holds (409 map_resend): the loop sends it whole.
+    const code = err?.code || err?.body?.detail?.code;
+    if (err?.status === 409 && code === 'map_resend') return { unavailable: true, resend: true };
+    if (err?.status === 404) return { unavailable: true, missing: true };
+    return { unavailable: true };
+  }
+}
+
 export async function voiceV2(job, body) {
   if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
   try {
@@ -3792,94 +3891,6 @@ export async function voiceV2(job, body) {
   } catch {
     return { unavailable: true };
   }
-}
-
-/* A read's values for a task that acts on them (ENG-5770, POST /voice/extract):
-   `goal` (what the person asked), `read` ({app, lines}: what the read app's
-   window says) and the call's `recent` words in; {found: {name: value},
-   missing: [name], note} out. Never throws: a server without it (404), one
-   that refuses it (403: ZDR, or Computer control off), a body it won't take
-   (422), no model (`note: "unavailable"`) or any other failure answers
-   {found: {}, missing: [], note: "unavailable"}, and the task asks the person
-   for the values instead. */
-export const EXTRACT_LIMITS = { goal: 2000, app: 200, lines: 400, line: 1000, recent: 12, said: 1000 };
-const UNAVAILABLE = () => ({ found: {}, missing: [], note: 'unavailable' });
-
-/** The extract body, clipped to what the server takes: the last lines and the latest words are the ones kept. */
-export function extractBody({ goal, read, recent = [] }) {
-  const L = EXTRACT_LIMITS;
-  const clip = (v, most) => String(v ?? '').slice(0, most);
-  const lines = (Array.isArray(read?.lines) ? read.lines : []).slice(-L.lines).map((l) => clip(l, L.line));
-  return {
-    goal: clip(goal, L.goal),
-    read: { app: clip(read?.app, L.app), lines },
-    recent: (Array.isArray(recent) ? recent : []).slice(-L.recent).map((r) => clip(r, L.said)),
-  };
-}
-
-export async function voiceExtract(body) {
-  let answer;
-  try {
-    answer = await req('/voice/extract', {
-      method: 'POST',
-      timeoutMs: 30_000,
-      headers: await hubHeaders(),
-      body: JSON.stringify(extractBody(body || {})),
-    });
-  } catch {
-    return UNAVAILABLE();
-  }
-  const found = {};
-  if (answer?.found && typeof answer.found === 'object') {
-    Object.entries(answer.found).forEach(([k, v]) => { if (typeof v === 'string' || typeof v === 'number') found[k] = String(v); });
-  }
-  return {
-    found,
-    missing: Array.isArray(answer?.missing) ? answer.missing.map(String) : [],
-    note: typeof answer?.note === 'string' ? answer.note : '',
-  };
-}
-
-/* Whether a consult's plan worked (POST /voice/consult/outcome): one that
-   did is a lesson the server may keep. Never throws. */
-export async function voiceConsultOutcome(id, worked) {
-  try {
-    await req('/voice/consult/outcome', { method: 'POST', timeoutMs: 10_000, headers: await hubHeaders(), body: JSON.stringify({ id, worked: Boolean(worked) }) });
-  } catch { /* a lesson missed: nothing for the person to know */ }
-}
-
-/* The tool router (ENG-5770, cowork-server POST /decide): a `purpose` whose
-   tools the server holds ("voice_intent", "voice_step") or your own `tools`
-   (OpenAI tool schemas), never both, and `state` in; the decision model's pick out as
-   {tool_calls: [{id, name, arguments, p}], ms, model, fast_path}. No call
-   means nothing cleared the threshold: the caller decides what then.
-   `images`: data URLs, a step's window frame (phase 2); the server sends
-   them only to a model that takes images. */
-export async function decide({ tools, state, images, model, threshold, purpose, signal } = {}) {
-  const answer = await req('/decide', {
-    method: 'POST',
-    timeoutMs: 15_000,
-    signal,
-    headers: await hubHeaders(),
-    body: JSON.stringify({
-      tools, state, ...(images?.length ? { images } : {}), ...(model ? { model } : {}),
-      ...(typeof threshold === 'number' ? { threshold } : {}), ...(purpose ? { purpose } : {}),
-    }),
-  });
-  return { ...answer, tool_calls: toolCallsOf(answer) };
-}
-
-/* A decide answer's calls as {id, name, arguments: object, p}, from the flat
-   form or OpenAI's ({function: {name, arguments: "<json>"}}). */
-export function toolCallsOf(answer) {
-  return (answer?.tool_calls || []).map((call) => {
-    const fn = call?.function || {};
-    let args = call?.arguments ?? fn.arguments ?? {};
-    if (typeof args === 'string') {
-      try { args = JSON.parse(args); } catch { args = {}; }
-    }
-    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0) };
-  }).filter((call) => call.name);
 }
 
 /* How an operator round was routed (`llm` or the quick router's choice), which

@@ -79,6 +79,11 @@ describe('previewThemeVars', () => {
       bg: '#fafafa', surface: '#fff', text: '#111', muted: '#777', border: '#ddd', accent: '#d43f1e', radius: '12px', font: 'Inter, sans-serif',
     });
     expect(previewThemeVars({ getPropertyValue: (name) => (name === '--accent' ? '#123456' : '') })).toEqual({ accent: '#123456' });
+    // The controls' tokens (a widget's buttons and toggles drawn as the app's).
+    const controls = { '--accent-solid': '#0aa', '--accent-solid-ink': '#000', '--surface-2': '#131D31', '--line-2': '#334', '--ring': '0 0 0 1px cyan', '--ghost-hover': 'rgba(255,255,255,.08)', '--toggle-track-bg': 'rgba(255,255,255,.05)', '--toggle-selected-bg': 'rgba(255,255,255,.09)' };
+    expect(previewThemeVars({ getPropertyValue: (name) => controls[name] ?? '' })).toEqual({
+      accentSolid: '#0aa', accentInk: '#000', control: '#131D31', borderStrong: '#334', ring: '0 0 0 1px cyan', hover: 'rgba(255,255,255,.08)', track: 'rgba(255,255,255,.05)', selected: 'rgba(255,255,255,.09)',
+    });
     expect(previewThemeVars(null)).toEqual({});
   });
 });
@@ -258,6 +263,18 @@ describe('ArtifactInlinePreview', () => {
     expect(onView).toHaveBeenLastCalledWith(expect.objectContaining({
       hash: '#slide-3', scrollY: 40, inputs: [{ type: 'key', key: 'ArrowRight', shiftKey: false }],
     }));
+  });
+
+  it('retries a failed preview when the same artifact returns to view', async () => {
+    loadHtmlPreview.mockRejectedValueOnce(new Error('Could not load the draft.'));
+    render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+    setInView(true);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the draft.');
+    setInView(false);
+    setInView(true);
+    await frameShown();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(loadHtmlPreview).toHaveBeenCalledTimes(2);
   });
 
   it('says why when the page cannot be loaded', async () => {

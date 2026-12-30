@@ -76,10 +76,14 @@
     "disclosureScreen": "화면과 손쉬운 사용 텍스트는 사용 중인 모델 제공자({provider})로 전송됩니다.",
     "disclosureMasked": "요청이 실행되는 동안에만: 비밀번호 입력란을 가린 화면 이미지와 앞에 있는 앱의 텍스트.",
     "disclosureVoice": "음성은 통화 중에만 텍스트로 바꾸기 위해 MindsHub로 전송됩니다.",
-    "disclosureSafety": "안전 확인에 사용하는 것: {decider, select, own {조직의 결정 모델} mindshub {MindsHub의 Jev} other {모델 없음}}. 기본적으로 삭제할 때만 먼저 확인합니다. 더 많은 항목은 '실행 전에 묻기'에서 선택하세요.",
+    "disclosureSafety": "안전 확인에 사용하는 것: {decider, select, own {조직의 결정 모델} mindshub {MindsHub의 Jev} other {모델 없음}}. 기본적으로 삭제와 보내기, 게시, 통화 전에 먼저 확인합니다. '실행 전에 묻기'에서 바꿀 수 있습니다.",
     "yourProvider": "사용 중인 제공자",
     "askBeforeTitle": "실행 전에 묻기",
     "askBeforeHelp": "{agent}은(는) 묻지 않고 클릭하고 입력합니다. 여기서 켠 항목만 화면과 음성으로 한 번 묻습니다.",
+    "showOrbTitle": "작업 중 오브 표시",
+    "showOrbHelp": "{agent}이(가) 음성으로 컴퓨터를 사용하는 동안 작은 오브가 클릭하거나 입력할 곳으로 날아가 그곳에서 하는 일을 보여 줍니다.",
+    "askAntonScreenTitle": "{agent}이(가) 화면을 사용하기 전에 묻기",
+    "askAntonScreenHelp": "{agent}이(가) 자체 작업에 화면이 필요할 때는 입력을 멈출 때까지 기다린 후 진행합니다. 켜면 먼저 물어봅니다.",
     "askDelete": "무언가 삭제",
     "askBuy": "구매 또는 결제",
     "askSend": "보내기, 게시 또는 전화",
@@ -139,6 +143,26 @@
     "ask": "이것에 대해 묻기",
     "askSend": "묻기",
     "open": "Cowork에서 열기",
-    "close": "닫기"
+    "close": "닫기",
+    "askPlaceholder": "무엇이든 물어보세요…",
+    "generating": "위젯을 만드는 중",
+    "waiting": "첫 업데이트를 기다리는 중…",
+    "failed": "위젯을 만들 수 없습니다.",
+    "dismiss": "닫기",
+    "updateFailed": "위젯을 변경하지 못했습니다. 그대로 유지됩니다.",
+    "minimize": "최소화"
+  },
+  "dock": {
+    "label": "{count, plural, other {최소화된 위젯 #개}}",
+    "title": "최소화됨 · {count}",
+    "untitled": "제목 없는 위젯",
+    "restore": "{title} 복원 ({status})",
+    "close": "{title} 닫기",
+    "status": {
+      "compiling": "생성 중",
+      "updating": "업데이트 중",
+      "ready": "준비됨",
+      "failed": "실패"
+    }
   }
 }

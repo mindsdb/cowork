@@ -19,6 +19,15 @@ public class WindowOpsTests
     }
 
     [Fact]
+    public void AWindowIsCentredOrSizedAboutItsCentreAndStaysOnItsMonitor()
+    {
+        Assert.Equal(new Box(560, 220, 800, 600), WindowOps.Frame("tile", Now, Work, null, null, null, null, "center"));
+        Assert.Equal(new Box(0, 25, 1000, 750), WindowOps.Frame("tile", Now, Work, null, null, null, null, "bigger"));
+        Assert.Equal(new Box(180, 160, 640, 480), WindowOps.Frame("tile", Now, Work, null, null, null, null, "smaller"));
+        Assert.Equal(Work, WindowOps.Frame("tile", new Box(0, 0, 1900, 1000), Work, null, null, null, null, "bigger"));
+    }
+
+    [Fact]
     public void ABadAskHasNoFrame()
     {
         Assert.Null(WindowOps.Frame("tile", Now, Work, null, null, null, null, "middle"));

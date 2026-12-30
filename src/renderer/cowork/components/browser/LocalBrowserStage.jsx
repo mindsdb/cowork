@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useInsertionEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { BrowserNote } from './BrowserNote';
 import Ico from '../Icons';
@@ -9,7 +9,8 @@ import Spinner from '../ui/Spinner';
 import { host } from '../../../platform/host';
 import { useNativeOverlayOpen } from '../../lib/nativeOverlay';
 import { BrowserFrame } from './BrowserFrame';
-import { BlankStartOver } from './BlankBrowserPanel';
+import { BlankStartOver, browserRequestFor } from './BlankBrowserPanel';
+import { typedUrl } from '../../lib/browserSession';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 /* The desktop pane: the app's own browser, a native view the app's main
@@ -103,6 +104,93 @@ function siteOf(url) {
   }
 }
 
+/* The address bar's text while it has no focus: an http(s) page's origin and
+   path, with no query or fragment, so the host always leads; else siteOf. */
+function placeOf(url) {
+  try {
+    const { protocol, origin, pathname } = new URL(url);
+    if (protocol === 'http:' || protocol === 'https:') return `${origin}${pathname}`;
+  } catch {
+    return '';
+  }
+  return siteOf(url);
+}
+
+/* The always-visible address bar. Focused, it shows the whole address and
+   follows the page until the person edits it, then keeps what they type.
+   Enter opens an address in the current tab, and any other text asks the
+   agent to search. */
+function AddressBar({ url, loading, onSend, onOpenUrl }) {
+  const { t } = useTranslation('chat');
+  // What the person typed, or null until they edit: the bar then shows the page.
+  const [draft, setDraft] = useState(/** @type {string | null} */ (null));
+  const [focused, setFocused] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const editable = Boolean(onSend || onOpenUrl);
+  /* Focus selects the whole address, as browsers do. The select waits for the
+     full address to render, and the click that focused the bar keeps it. */
+  const inputRef = useRef(null);
+  const selectOnRender = useRef(false);
+  const focusingClick = useRef(false);
+  useLayoutEffect(() => {
+    if (!selectOnRender.current || !focused) return;
+    selectOnRender.current = false;
+    inputRef.current?.select();
+  }, [focused]);
+  const submit = (event) => {
+    event.preventDefault();
+    const text = (draft ?? '').trim();
+    if (!text) return;
+    const address = typedUrl(text);
+    if (address && onOpenUrl) {
+      // The typed text stays until the page opens, so a refused address can be fixed.
+      const input = event.currentTarget.querySelector('input');
+      setFailed(false);
+      const opening = Promise.resolve().then(() => onOpenUrl(address));
+      report(opening);
+      opening.then(() => input?.blur(), () => setFailed(true));
+    } else if (onSend) {
+      onSend(browserRequestFor(text));
+      setDraft('');
+    }
+  };
+  return (
+    <>
+    <form className="browser-panel__address" onSubmit={submit}>
+      <span className="browser-panel__address-icon" aria-hidden="true">{loading ? <Spinner /> : Ico.globe(14)}</span>
+      <input
+        ref={inputRef}
+        type="text"
+        className="browser-panel__address-input"
+        placeholder={t('browser.askOrTypeUrl')}
+        aria-label={t('browser.blank.address')}
+        value={draft ?? (focused ? url : placeOf(url))}
+        readOnly={!editable}
+        // A click back into the window focuses the bar too, though it stayed the active element.
+        onMouseDown={(event) => { focusingClick.current = editable && (!document.hasFocus() || document.activeElement !== event.currentTarget); }}
+        onMouseUp={(event) => {
+          if (!focusingClick.current) return;
+          focusingClick.current = false;
+          event.preventDefault();
+        }}
+        onFocus={editable ? () => { selectOnRender.current = true; setFocused(true); } : undefined}
+        onBlur={() => { setFocused(false); setDraft(null); setFailed(false); focusingClick.current = false; }}
+        onChange={(event) => { setDraft(event.target.value); setFailed(false); }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          setDraft(null);
+          setFailed(false);
+        }}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+      />
+    </form>
+    {failed && <p className="browser-panel__blank-error browser-panel__address-error" role="alert">{t('browser.blank.couldNotOpen')}</p>}
+    </>
+  );
+}
+
 function SignInForm({ site, onAnswer }) {
   const { t } = useTranslation('chat');
   const [username, setUsername] = useState('');
@@ -150,10 +238,12 @@ export function downloadLine(download) {
 
 export function LocalBrowserStage({
   sessionId, agentLabel = 'Anton', onClose, floating = false, extraActions = null, dock = null,
-  taskKey = '', onSend, onOpenUrl, onPageUrl = null, onControl = null, footer = null,
+  taskKey = '', onSend, onOpenUrl, onPageUrl = null, onControl = null, footer = null, resizer = null,
 }) {
   const { t } = useTranslation('chat');
   const browser = host.inAppBrowser;
+  // An older shell, which a newer renderer can run on, has no tab close.
+  const canCloseTab = typeof browser.closeTab === 'function';
   const stageRef = useRef(null);
   /** @type {[BrowserViewState | null, (s: BrowserViewState | null) => void]} */
   const [state, setState] = useState(null);
@@ -326,24 +416,39 @@ export function LocalBrowserStage({
      pane at its narrowest. */
   const below = state && !closed && (
     <>
+    {/* Read only while a sign-in form covers the page, as the tab X hides then. */}
+    <AddressBar url={state.url} loading={state.loading} onSend={signIn ? undefined : onSend} onOpenUrl={signIn ? undefined : onOpenUrl} />
     <BrowserNote agentLabel={agentLabel}>{note}</BrowserNote>
+    {(tabs.length > 1 || (latestDownload && !waitingId)) && (
     <div className="browser-panel__status" role="status">
-      {state.loading && <Spinner />}
-      <span className="browser-panel__site">{site || t('browser.newTab')}</span>
       {tabs.length > 1 && (
         <span className="browser-panel__tabs">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`browser-panel__tab${tab.active ? ' is-active' : ''}`}
-              aria-pressed={tab.active}
-              title={tab.url}
-              onClick={() => report(browser.activateTab(sessionId, tab.id))}
-            >
-              {tab.title || hostOf(tab.url) || t('browser.newTab')}
-            </button>
-          ))}
+          {tabs.map((tab) => {
+            const label = tab.title || hostOf(tab.url) || t('browser.newTab');
+            return (
+              <span key={tab.id} className={`browser-panel__tab-item${tab.active ? ' is-active' : ''}`}>
+                <button
+                  type="button"
+                  className={`browser-panel__tab${tab.active ? ' is-active' : ''}`}
+                  aria-pressed={tab.active}
+                  title={tab.url}
+                  onClick={() => report(browser.activateTab(sessionId, tab.id))}
+                >
+                  {label}
+                </button>
+                {canCloseTab && !signIn && (
+                  <button
+                    type="button"
+                    className="browser-panel__tab-close"
+                    aria-label={t('browser.closeTab', { tab: label })}
+                    onClick={() => report(browser.closeTab(sessionId, tab.id))}
+                  >
+                    {Ico.close(12)}
+                  </button>
+                )}
+              </span>
+            );
+          })}
         </span>
       )}
       {latestDownload && !waitingId && (
@@ -353,6 +458,7 @@ export function LocalBrowserStage({
         </span>
       )}
     </div>
+    )}
     {waitingId && (
       <div className="browser-panel__download-prompt" role="status">
         {Ico.download(12)}
@@ -365,7 +471,7 @@ export function LocalBrowserStage({
   );
 
   return (
-    <BrowserFrame hint={hint} actions={actions} below={below} stageRef={stageRef} onClose={onClose} floating={floating} extraActions={extraActions} dock={dock} footer={footer}>
+    <BrowserFrame hint={hint} actions={actions} below={below} stageRef={stageRef} onClose={onClose} floating={floating} extraActions={extraActions} dock={dock} footer={footer} resizer={resizer}>
       {closed ? (
         <EmptyState
           size="sm"

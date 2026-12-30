@@ -39,6 +39,7 @@ import { canUseSharedResource, canWriteProjectFiles } from '../../lib/sharedReso
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
 import { ChatFoldersOffer } from './ChatFoldersOffer';
+import { ActiveConnectionsSection } from './ActiveConnectionsSection';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
 import { PROJECT_FILES_CHANGED } from '../sharepoint/SharePointImportModal';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -316,6 +317,9 @@ const RAIL_HEADER_ACTION = 'h-5 w-5 -mr-[5px] justify-center rounded hover:bg-su
 export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoogleDriveFiles, onAddSharePointFiles, onFetchGoogleDriveFiles, onRemoveGoogleDriveFile,
   onAddNotionPages, onFetchNotionPages, onRemoveNotionPage,
   projects = [],
+  // A chat's connections and its turned-off list: passed only by a chat, so a
+  // project page shows no connection switches.
+  connections, disabledConnections, onToggleConnection, onManageTools,
 }) {
   const { t } = useTranslation('shell');
   const [sections, setSections] = useState([]);
@@ -646,6 +650,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   const totalMemoryFiles = useMemo(() => ordered.reduce((n, s) => n + s.files.length, 0), [ordered]);
   const totalProjectFiles = projectFiles.length + driveFiles.length + notionPages.length;
   const hasAnyProjectFiles = totalProjectFiles > 0;
+  const hasConnections = Array.isArray(connections) && connections.length > 0;
 
   // Suppress the whole card only when there's truly nothing to act
   // on AND no project to upload into. Inside a project we always
@@ -654,6 +659,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   const blockGlobalEmpty = !project?.name
     && totalMemoryFiles === 0
     && !hasAnyProjectFiles
+    && !hasConnections
     && !sessionRelevant;
 
   // A viewer of a shared project reads its files and adds, changes or
@@ -1029,6 +1035,16 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         <ChatFoldersSection key={conversationId} conversationId={conversationId} refreshKey={refreshKey} />
       )}
       {sessionRelevant && !canUseWorkingFolders && desktopOfferAvailable() && <ChatFoldersOffer />}
+
+      {hasConnections && (
+        <ActiveConnectionsSection
+          key={conversationId}
+          connections={connections}
+          disabledConnections={disabledConnections}
+          onToggleConnection={onToggleConnection}
+          onManageTools={onManageTools}
+        />
+      )}
 
       {ordered.map((section) => {
         const max = showAll ? section.files.length : 4;

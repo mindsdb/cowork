@@ -18,7 +18,7 @@ import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitToRetry, reconnectDelayMs, retryAt,
+  waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
@@ -171,7 +171,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract, voiceAntonEpoch} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, voiceV2, voiceAntonEpoch, voiceNext} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -185,8 +185,8 @@ import {
   persistTurnState,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
-import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
-import { createLatestLoader, withArtifactChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
+import { noteArtifactsFromSteps, onArtifactChanged, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
+import { createLatestLoader, withArtifactChange, withArtifactPublishChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
 import { resolveRepairConversation } from './lib/artifactRepairChat';
 import { OriginChatContext, checkOriginChat } from './lib/originChat';
 import { originConversationId } from './lib/artifactIdentity';
@@ -226,25 +226,30 @@ import VoiceCallWindow from './components/VoiceCallWindow';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
+import { browserGridColumns } from './components/doc/docLayout';
+import { Resizer } from './components/layout/SideColumn';
+import { useBrowserPaneShare } from './lib/browserPaneWidth';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapshot';
+import { callSnapshot, lookingTask } from './lib/voice/callSnapshot';
 import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { answerAntonRequest } from './lib/voice/antonRequests';
-import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteHeard, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
-import { floatWorkWidget } from './lib/voice/widgetCards';
+import { floatWorkWidget, generatingTitle, makesWidget, progressLines, updatingTitle, widgetTaskCandidates, widgetsForOperator } from './lib/voice/widgetCards';
 import { useVoiceFeed } from './lib/voice/useVoiceFeed';
 import VoiceFeed from './components/VoiceFeed';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
-import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
-import { getAskBefore } from './lib/voice/computerAskPrefs';
+import { createComputerTasks } from './lib/voice/computerTasks';
+import { SEND_ASK, createStepLoop } from './lib/voice/stepLoop';
+import { sayLine } from './lib/voice/speechArbiter';
+import { createAimThinking } from './lib/voice/aimThinking';
 import {
   callNeedActions, createCallNeeds, openNeeds,
 } from './lib/voice/callNeeds';
@@ -259,10 +264,14 @@ import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
-import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { onAnyTurnEnd, reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { stopEverything, voiceWorkPending } from './lib/voice/stopKeys';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+// The action orb thinks while the step picker, Jev, a consult or a compose works (one count for the whole window).
+const aimThinking = createAimThinking((stage) => (host.computerCapabilities().includes('open_app') ? host.computerNav('aim_stage', { stage }) : null));
 
 // Dev: the speech log's rows that go to the text log only (voice-text.jsonl), not to voice-turns.jsonl.
 const DEV_TEXT_ONLY = new Set(['speech_submit', 'said', 'agent_audio', 'mic', 'call_start']);
@@ -813,12 +822,28 @@ function AppCore() {
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
-  // ENG-5836: main has voice v2 on (v2_state); off, or an older main: everything as before.
-  const voiceV2Ref = useRef(false);
+  // The page beside the browser opened from Home or Projects, and that pane's width.
+  const offTaskAreaRef = useRef(null);
+  const offTaskBrowserPane = useBrowserPaneShare();
   // When the call that runs started (ms): the feed and the planner's context are that call's.
   const callStartRef = useRef(0);
+  const callActionsRef = useRef(null);
   // The widgets this window floated already (card ids): a piece of work never floats the same one twice.
   const floatedWidgetsRef = useRef(new Set());
+  // W4: the tasks whose widget is being made in a generating window, and the progress keys each has sent.
+  const generatingRef = useRef(new Map());
+  // A change to a widget on screen: the tasks whose floating widget shows the update HUD now.
+  const updatingWidgetRef = useRef(new Set());
+  // A widget's change sent (by voice or its ask row): the update HUD over it at once; its task's turn end brings the new version.
+  const startWidgetUpdateRef = useRef(() => {});
+  // Cowork to the front, unless a widget window shows for the call's work (W4: never over the widget).
+  const showCoworkRef = useRef(() => host.runComputerAction('show_cowork', {}));
+  // What the operator knows of Cowork's own side (smoke test 5): the person's connections, and whether widgets float.
+  const coworkContextRef = useRef(async () => null);
+  const refreshFloatingWidgetsRef = useRef(async () => {});
+  /* "Open the widget (about X) again" when main has shown none this run: the widget a task made, floated again; the
+     call's task and its work first, then a task whose title has the words (the owner's 03:50: "about this performance"). */
+  const reopenWorkWidgetRef = useRef(async () => null);
   const callContextRef = useRef(null);
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   // Read with the rest of the app's data (refreshData): at start, and again
@@ -895,7 +920,7 @@ function AppCore() {
   const callNeedsSeenRef = useRef({});
   const noteCallNeedsRef = useRef(null);
   // The call's computer task (ENG-5770, lib/voice/computerTasks.js): the
-  // executor, its narrator and the intent router over one TaskState.
+  // step loop and the quick moves said plainly.
   const computerTasksRef = useRef(null);
   // What is on the person's screen, for the operator (ENG-5770, lib/voice/screenContext.js).
   const screenContextRef = useRef(null);
@@ -921,7 +946,7 @@ function AppCore() {
   const [callDetail, setCallDetail] = useState('');
   // Whether the detail is what a read found (shown a little longer, then gone: it was said).
   const [callDetailRead, setCallDetailRead] = useState(false);
-  // ENG-5836: the voice feed (main's, v2 on), shown on the call's card and, with no call up, on its own.
+  // ENG-5836: the voice feed (main's, on the desktop), shown on the call's card and, with no call up, on its own.
   const voiceFeed = useVoiceFeed();
   const callFeed = voiceFeed.cards.filter((c) => typeof c?.t === 'number' && c.t >= callStartRef.current);
   const callDetailRef = useRef('');
@@ -939,11 +964,14 @@ function AppCore() {
     context: () => callContextRef.current?.() || '',
     recap: () => computerRecapRef.current,
     // What the person heard, every line, for the operator: "what did you just say?", and no repeats.
-    onSaid: (line) => noteSpoken(voiceHistoryRef.current, line),
+    onSaid: (line) => { noteSpoken(voiceHistoryRef.current, line); },
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
-    // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.
-    keepListening: () => computerTasksRef.current?.state() != null,
+    // The computer run waits on its question: nothing it asks about was done, so a claim of it is unbacked.
+    waitingOnYes: () => computerTasksRef.current?.waitingOnYes?.() === true,
+    // The call works on the screen (its claim rule, hand-overs and quiet rules) only where it can: a desktop with
+    // Computer control on. With it off, as in the browser (ENG-6038).
+    screenWork: () => host.computerScreenReady(),
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
@@ -953,10 +981,12 @@ function AppCore() {
     onUtterance: (said) => {
       // Where they were looking: the timeline runs a moment more, then stops (main's attention).
       if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'stop' })).catch(() => {});
+      // Every line said, for the operator's history: what was asked even when the voice handed nothing over.
+      noteHeard(voiceHistoryRef.current, said);
       const routed = computerTasksRef.current?.heard(said);
       // Dev (the voice test harness): what was heard, and what the intent router made of it.
       if (import.meta.env?.DEV) {
-        sendDevText(host.computerNav, 'heard', { text: said, task: computerTasksRef.current?.state()?.status || null });
+        sendDevText(host.computerNav, 'heard', { text: said, task: null });
         void Promise.resolve(routed).then((verdict) => sendDevText(host.computerNav, 'route', { said, tool: verdict?.tool || null })).catch(() => {});
       }
     },
@@ -975,7 +1005,10 @@ function AppCore() {
     },
     // The speech arbiter's starts, cuts (by whom) and drops (dev: the console, and voice-turns.jsonl).
     // Dev also: every item with its words, and what the call said and heard (voice-text.jsonl, the voice test harness).
-    onSpeechLog: import.meta.env?.DEV ? (speech) => {
+    onSpeechLog: import.meta.env?.DEV ? (said) => {
+      // The run's question after typing: how long from the keys in to its line starting (the owner's target: 500 ms).
+      const typedAt = said.event === 'speech_start' && said.said === SEND_ASK ? computerTasksRef.current?.typedAt?.() || 0 : 0;
+      const speech = typedAt ? { ...said, typed_to_speech_ms: Date.now() - typedAt } : said;
       sendDevText(host.computerNav, speech.event, speech);
       if (DEV_TEXT_ONLY.has(speech.event)) return;
       console.debug('[voice] speech', speech);
@@ -983,57 +1016,46 @@ function AppCore() {
     } : undefined,
   });
   if (!computerTasksRef.current) {
-    // ENG-5836 P2: main's fast path, when main has v2 on (an older main has no v2_state: off).
-    let fastPathOn = false;
-    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; voiceV2Ref.current = fastPathOn; }).catch(() => {});
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
-      fastPath: () => fastPathOn,
-      // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), with v2 on.
+      // ENG-5836: main's runtime runs the call's screen work here (the desktop with Computer control on; never the web or an older shell).
+      desktopRuntime: () => host.voiceRuntimeHere(),
+      // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), on the desktop.
       plan: (body) => voiceV2('plan', body),
-      // Single step first: a one-command ask is resolved, never planned, unless it fails (ENG-5836).
-      routeV2: (body) => voiceV2('route', body),
-      resolveV2: (body) => voiceV2('resolve', body),
-      nextV2: (body) => voiceV2('next', body),
-      turnV2: (body) => voiceV2('turn', body),
-      // draft.12: the think tier (the person's LLM answers from the screen).
-      thinkV2: (body) => voiceV2('think', body),
       // When this call started: the planner's context and the feed are this call's only.
       callSince: () => callStartRef.current,
+      // "Open the widget again" when main has shown none this run: the widget the call's work made, floated again.
+      reopenWidget: (name = '') => reopenWorkWidgetRef.current(name),
       // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
       onStop: () => { void voiceAntonEpoch({ stop: true }); },
-      decide: decideTool,
+      /* The step loop: each request is a goal the server decides one step at a time (POST /voice/next, over the
+         computer map and API), each step run in front and checked. A step's own `say` is spoken as it runs, through the
+         arbiter as a line it owes (never dropped as progress). */
+      stepLoop: createStepLoop({
+        nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext),
+        // `background`: a report the run makes on its own (a watched send's reply): it waits for the floor and drops once
+        // a newer request is made (useVoiceCall's tell); `stale`: the run let it go.
+        // `asks`: the run's question said again in other words (its send can't be confirmed): asked, never dropped as
+        // acknowledged after the line it corrects.
+        say: (line, { background = false, stale = null, asks = false } = {}) => callNeedsSeenRef.current.voiceCall?.tell(sayLine(line, { asks }), asks
+          ? { source: 'step-loop', priority: 1, question: true, said: line, line, event: `step-loop:${Date.now()}` }
+          : { source: 'step-loop', priority: 2, said: line, line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}`, ...(background ? { background: true } : {}), ...(stale ? { stale } : {}) }),
+        log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
+        // A yes's grace: "OK, sending it." said, the words heard while it plays read, before the step runs.
+        grace: (asked) => computerTasksRef.current?.confirmGrace(asked) ?? { choice: 'failed' },
+      }),
+      // The person's words answered the run's question: the call never asks it again (the owner's 05:50 call).
+      onAnswered: () => callNeedsSeenRef.current.voiceCall?.answered?.(),
+      // When the voice last spoke, and the quick check of words said after a yes (POST /voice/v2/confirm).
+      spokeAt: () => callNeedsSeenRef.current.voiceCall?.spokeAt?.() ?? 0,
+      classifyConfirm: (body) => voiceV2('confirm', body),
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
       resolveApp: (name) => host.computerNav('resolve_app', { name }),
       // Through the call's speech arbiter: the narrator's item says how much it matters.
       tell: (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item),
-      endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
-      // Settings › Agent › Computer control › Ask before, read at each step.
-      askBefore: getAskBefore,
       // This app's own window to the front: "open Cowork", and a task's result.
-      showApp: () => host.runComputerAction('show_cowork', {}),
-      // What a finished task did, in the call's history for the server to remember.
-      onFinished: (result, id) => {
-        // Dev (the voice test harness): how each task ended.
-        if (import.meta.env.DEV) sendDevText(host.computerNav, 'task_end', { id, status: result?.status || null, app: result?.app || null, objective: result?.objective || null, outcome: result?.outcome || null });
-        noteComputerResult(voiceHistoryRef.current, result, id);
-        // Kept by main for the next calls (30 minutes, this account's only).
-        void Promise.resolve(host.computerNav?.('remember_result', { result })).catch(() => {});
-        // A read's latest items (who, the gist) show whole in the answer card; the summary is said.
-        if (result.items?.length) {
-          setCallDetail(itemLines(result.items));
-          setCallDetailRead(true);
-        }
-      },
-      // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
-      consult: voiceConsult,
-      consultOutcome: voiceConsultOutcome,
-      // Look, then act: the values a read found (POST /voice/extract).
-      extract: voiceExtract,
-      // Dev only: each step for evals/voice_agent, written by main when
-      // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
-      record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
+      showApp: () => showCoworkRef.current(),
       log: import.meta.env.DEV ? (line) => {
         console.debug('[computer-task]', line);
         sendDevText(host.computerNav, line && typeof line === 'object' && 'intent' in line ? 'route_log' : 'task_log', line && typeof line === 'object' ? line : { line: String(line) });
@@ -1083,8 +1105,9 @@ function AppCore() {
   // A computer task lasts as long as its call.
   const callUp = voiceCallRunning(voiceCall.phase);
   useEffect(() => { if (callUp) callStartRef.current = Date.now(); }, [callUp]);
+  // Ended at the call's end and again at its start: a new call never takes up a run from the one before.
   useEffect(() => {
-    if (!callUp) computerTasksRef.current?.end();
+    computerTasksRef.current?.end();
   }, [callUp]);
   // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
   const voiceZdrOff = jevOffForZdr(settings.routing);
@@ -1252,6 +1275,11 @@ function AppCore() {
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     if (withArtifactTitle(artifactsRef.current, id, title) === artifactsRef.current) return;
     artifactsLoader.change(() => setArtifacts((prev) => withArtifactTitle(prev, id, title)));
+  }), [artifactsLoader]);
+  // A change made in a chat's column, or saved as a viewer closed.
+  useEffect(() => onArtifactChanged((change) => {
+    if (withArtifactPublishChange(artifactsRef.current, change) === artifactsRef.current) return;
+    artifactsLoader.change(() => setArtifacts((prev) => withArtifactPublishChange(prev, change)));
   }), [artifactsLoader]);
   // Publish state changes made on the artifacts page.
   const handleArtifactChanged = useCallback((updated) => {
@@ -2017,6 +2045,11 @@ function AppCore() {
     noteArtifactsFromSteps(steps);
     taskIds.forEach((tid) => {
       if (tid) liveStepsRef.current[tid] = steps;
+      // W4: a widget being made for this task: its generating window streams the task's own steps.
+      const sent = tid ? generatingRef.current.get(String(tid)) : null;
+      const entries = sent ? progressLines(steps, sent) : [];
+      // `lines` for a shell older than entries (one line each); a newer one takes the entries alone.
+      if (entries.length) void host.computerNav?.('widget_progress', { goal_id: String(tid), entries, lines: entries.map((e) => `${e.text.slice(0, 160)}${e.status === 'failed' ? ' — failed' : e.status === 'done' ? ' — done' : ''}`) })?.catch?.(() => {});
     });
     void approveCardsForPerson({
       taskIds, steps, seen: autoApprovedRef.current, isWeb: host.isWeb, submit: submitAnswer, readAsks: readApproveStepsHere,
@@ -2462,8 +2495,10 @@ function AppCore() {
     if (isAntonConfigError(message, event)) {
       fetchHealth().then((h) => setHealth(h));
     }
-    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid);
-  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim]);
+    // A turn that finished while the page was away: its artifacts too.
+    if (recovered && reportsFailure) reloadArtifactsAfterTurn();
+    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid, { immediate: event?.woke === true });
+  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim, reloadArtifactsAfterTurn]);
 
   // Per-task streaming state is derived inside ChatView (it has the
   // task object via props). Don't compute it here — `activeTaskId` is
@@ -2583,7 +2618,7 @@ function AppCore() {
       clearTimeout(recheck);
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
-  const { isMobile, isNarrow } = useBreakpoint();
+  const { isMobile, isNarrow, paneFloats } = useBreakpoint();
   const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -2657,6 +2692,8 @@ function AppCore() {
   const [comingSoonOffer, setComingSoonOffer] = useState(null);
   const [comingSoonConnectorId, setComingSoonConnectorId] = useState(null);
   const [customConnectors, setCustomConnectors] = useState([]);
+  // The connection whose settings Connect Apps and Data opens next; cleared once it has.
+  const [connectionToOpen, setConnectionToOpen] = useState(null);
   const composerConnectors = useMemo(
     () => composerConnectorList(connectors, datasourceConnectors, customConnectors),
     [connectors, datasourceConnectors, customConnectors],
@@ -3419,6 +3456,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -3507,6 +3547,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -3558,13 +3600,16 @@ function AppCore() {
    * until it is back, then take the error away. A turn still running is
    * reattached (its stream replays from the start); one that finished
    * meanwhile has its answer, or its saved failure, loaded in place of the
-   * error: what opening the app again would show. It keeps trying while the
-   * error is on screen, a few seconds apart and then every half minute, with
-   * the error counting down to the next try, and tries at once when the app
-   * comes back (a phone unlocked). The error stays, without the countdown,
+   * error: what opening the app again would show. The first tries are quiet
+   * (ENG-6107): the chat says it is getting the latest updates, and only once
+   * QUIET_RECONNECT_TRIES have missed does the error show, counting down to
+   * the next try. It keeps trying, a few seconds apart and then every half
+   * minute, tries at once when the app comes back (a phone unlocked, the
+   * window focused) and, for a page that came back to a dead connection
+   * (`immediate`), right away. The error stays, without the countdown,
    * once the turn is gone without an ending or another turn takes over.
    */
-  const recoverDroppedTurn = useCallback(async (cid) => {
+  const recoverDroppedTurn = useCallback(async (cid, { immediate = false } = {}) => {
     if (!cid || droppedRecoveryRef.current.has(cid)) return;
     droppedRecoveryRef.current.add(cid);
     // Gone once the App unmounts, which ends the loop at its next check.
@@ -3572,18 +3617,28 @@ function AppCore() {
     const settle = (update) => setTasks((prev) => prev.map((t) => (
       t.id === cid && droppedError(t) ? update(t) : t
     )));
+    // Another path reattached to the turn while this one waited (opening
+    // the task, the in-flight poll): it is reached, so the drop's rows go,
+    // unless a newer question took the conversation over.
+    const reachedElsewhere = () => {
+      if (!liveStreamsRef.current.has(cid)) return;
+      settle((t) => (droppedTurnTakenOver(t.messages, droppedError(t))
+        ? t
+        : { ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
+    };
     try {
       for (let attempt = 0; ; attempt += 1) {
-        const delay = reconnectDelayMs(attempt);
-        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay) }));
+        // A page that came back to a dead connection tries at once.
+        const delay = immediate && attempt === 0 ? 0 : reconnectDelayMs(attempt);
+        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay, attempt) }));
         await waitToRetry(delay);
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
         } catch { continue; } // Still offline.
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (status?.in_flight) {
           if (await reconnectInFlight(cid).catch(() => false)) {
             settle((t) => ({ ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
@@ -3595,7 +3650,7 @@ function AppCore() {
         try {
           loaded = await loadSessionMessagesWithRetry(cid, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, unmountedRef });
         } catch { continue; }
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (!loaded) continue;
         const knownIds = knownIdsOf(cid);
         settle((t) => {
@@ -3609,13 +3664,15 @@ function AppCore() {
             ...reconcilePaginationState(t, loaded),
           };
         });
+        // The turn finished while the connection was down: its artifacts too.
+        reloadArtifactsAfterTurn();
         return;
       }
     } finally {
       droppedRecoveryRef.current.delete(cid);
       settle((t) => ({ ...t, messages: stopReconnecting(t.messages) }));
     }
-  }, [hasLiveTurnHere, reconnectInFlight]);
+  }, [hasLiveTurnHere, reconnectInFlight, reloadArtifactsAfterTurn]);
   recoverDroppedTurnRef.current = recoverDroppedTurn;
 
   // Navigation intent only: flipping route + activeTaskId drives the URL to
@@ -3646,12 +3703,14 @@ function AppCore() {
   /* A floating widget's header (ENG-5836, the owner's feedback): "Open in Cowork" shows its task (main brought the
      window up); "Ask about this" goes to the call when one is up, with the widget as context, else into its task. */
   const widgetAskRef = useRef(null);
-  widgetAskRef.current = ({ card, text = '', open = false } = {}) => {
+  widgetAskRef.current = ({ card, text = '', open = false, task: toTask = false } = {}) => {
     const taskId = card?.goal_id ? String(card.goal_id) : '';
     const task = taskId ? tasksRef.current.find((t) => t.id === taskId) : null;
     if (open) { if (task) selectTaskRef.current(task.id, 'widget'); return; }
     const words = String(text || '').trim();
     if (!words) return;
+    // A change said by voice and typed into the widget's ask row (W3): its task makes it, never the call again.
+    if (toTask) { if (task) { startWidgetUpdateRef.current(task.id, words); void handleSendInTask(words, null, { targetTask: task, origin: 'voice' }); } return; }
     const about = `About the widget "${String(card?.title || 'widget').slice(0, 120)}"${task ? ` (in the task "${task.title}")` : ''}: ${words}`;
     if (voiceCall.isOn()) {
       void Promise.resolve(operateFromCallRef.current?.(about)).then((answer) => {
@@ -3660,9 +3719,12 @@ function AppCore() {
       }).catch(() => {});
       return;
     }
-    if (task) void handleSendInTask(words, null, { targetTask: task });
+    if (task) { startWidgetUpdateRef.current(task.id, words); void handleSendInTask(words, null, { targetTask: task }); }
   };
   useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
+  // A floating widget follows its task: at each turn's end there, the task's latest widget version replaces it in place
+  // (once per new version: floatWidget skips one already floated), and a change that brought none says so over the old.
+  useEffect(() => onAnyTurnEnd((ids, { error }) => { void refreshFloatingWidgetsRef.current(ids, error); }), []);
   // A preview's Open chat (lib/originChat): shows a chat, the previewed doc or
   // artifact docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
@@ -4552,6 +4614,11 @@ function AppCore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Opens Connect Apps and Data with one connection's settings open (the side panel's Manage tools). */
+  const openConnectionSettings = (connection) => {
+    setConnectionToOpen({ engine: connection.engine, name: connection.name });
+    navigate('customize');
+  };
   const navigate = (key) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     // Compatibility for any stale internal entry point while the dedicated
@@ -5056,6 +5123,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -5214,6 +5284,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -5667,6 +5739,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -5774,6 +5849,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -5871,23 +5948,37 @@ function AppCore() {
   /* Work the voice call gave Anton finished: said on the call while it is up,
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
-  // v2 only (main shows nothing otherwise), and each widget once.
+  // On the desktop only (main's runtime shows them), and each widget once.
   // Settings > Voice, "Show widgets as floating windows" off: the widget stays in the app only, as before.
-  const floatWidget = (work) => (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
-    listed: tasksRef.current.find((t) => t.id === work.taskId),
+  // Each version once: its path and version (the message it came in, its mtime). `fresh`: read the session, not the
+  // list. `onNew(card)` hears only of a version not floated before.
+  const floatWidget = (work, { fresh = false, onNew = null } = {}) => (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
+    listed: fresh ? null : tasksRef.current.find((t) => t.id === work.taskId),
     read: fetchSession,
     show: (card) => {
-      const key = card?.artifact?.path ? `${card.artifact.path}@${card.artifact.mtime ?? ''}` : card?.card_id;
+      const key = card?.artifact?.path ? `${card.artifact.path}@${card.version ?? card.artifact.mtime ?? ''}` : card?.card_id;
       if (!key || floatedWidgetsRef.current.has(key)) return null;
       floatedWidgetsRef.current.add(key);
+      onNew?.(card);
       return host.computerNav?.('widget_show', { card });
     },
   }));
   const reportCallWork = (work, { content = '', error = '' }) => {
+    // Its feed card (a compound request's agent part): how it ended.
+    if (work.feedId) void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, status: error ? 'failed' : 'done' })?.catch?.(() => {});
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
-    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on). A task
+    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main's runtime shows it). A task
     // the call made may not have its messages in the list yet when its turn ends: then its session is read.
-    if (!error) void floatWidget(work);
+    // W4: its generating window swaps in place to the widget, or shows why there is none.
+    const generating = work.taskId && generatingRef.current.has(String(work.taskId));
+    if (generating) generatingRef.current.delete(String(work.taskId));
+    if (!error) {
+      void floatWidget(work).then((card) => {
+        if (generating && !card) void host.computerNav?.('widget_progress', { goal_id: String(work.taskId), status: 'failed', reason: 'It finished without a widget.' })?.catch?.(() => {});
+      });
+    } else if (generating) {
+      void host.computerNav?.('widget_progress', { goal_id: String(work.taskId), status: 'failed', reason: error === TURN_STOPPED ? 'Stopped before it finished.' : String(error).slice(0, 300) })?.catch?.(() => {});
+    }
     const where = title ? ` in "${title}"` : '';
     const news = error === TURN_STOPPED
       ? `${agentLabel}'s work on "${work.request}"${where} was stopped before it finished.`
@@ -5966,14 +6057,89 @@ function AppCore() {
     callBackRef.current = false;
     setCallBackPending(false);
   };
+  /* A widget tool's answer: main's line, or why not; "show" with none shown this run looks in the call's work. */
+  reopenWorkWidgetRef.current = async (name = '') => {
+    if (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return null;
+    const ids = widgetTaskCandidates({ name, callTaskId: callTaskIdRef.current, workTaskIds: callWorkRef.current.all().map((w) => w.taskId), tasks: tasksRef.current });
+    for (const taskId of ids) {
+      const card = await floatWorkWidget({ taskId, request: '' }, { listed: tasksRef.current.find((t) => t.id === taskId), read: fetchSession, show: (c) => host.computerNav?.('widget_show', { card: c }) }).catch(() => null);
+      if (card) return card;
+    }
+    return null;
+  };
+  const widgetTool = async (tool, args) => {
+    const r = await Promise.resolve(host.computerNav?.('widget_op', { tool, ...args })).catch(() => null);
+    if (r?.handled) return r.error ? String(r.error) : String(r.line || 'Done.');
+    if (r?.reopen) {
+      const card = await reopenWorkWidgetRef.current(r.reopen.name || '').catch(() => null);
+      return card ? "The widget's back on screen." : 'No widget from this call to show again.';
+    }
+    return "The floating widgets aren't available here.";
+  };
+  showCoworkRef.current = async () => {
+    const goals = [...new Set([...callWorkRef.current.all().map((w) => w.taskId), callTaskIdRef.current, ...generatingRef.current.keys()].filter(Boolean))];
+    for (const goalId of goals) {
+      const r = await Promise.resolve(host.computerNav?.('widget_shows_for', { goal_id: String(goalId) })).catch(() => null);
+      if (r?.shows) return 'The widget is on screen for that work, so Cowork stays behind it.';
+    }
+    return host.runComputerAction('show_cowork', {});
+  };
+  // The person's connections (names and kinds; connected or not) and whether widgets float, for the operator.
+  // The open widgets by title (main's widget_list), never waited on long: unread, they're unknown.
+  coworkContextRef.current = async () => {
+    const floating = Boolean(host.voiceRuntimeHere() && getVoicePrefs().floatingWidgets);
+    const listed = floating ? await Promise.race([
+      Promise.resolve(host.computerNav?.('widget_list', {})).catch(() => null),
+      new Promise((done) => { setTimeout(() => done(null), 150); }),
+    ]) : null;
+    return {
+      connectors: composerConnectors.slice(0, 80).map((c) => ({ name: String(c.name || ''), kind: String(c.engine || ''), connected: !c.status || c.status === 'connected' })),
+      ...widgetsForOperator({ floating, listed: listed?.widgets }),
+    };
+  };
+  startWidgetUpdateRef.current = (taskId, change) => {
+    if (!taskId || !host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return;
+    updatingWidgetRef.current.add(String(taskId));
+    generatingRef.current.set(String(taskId), new Map());
+    void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: updatingTitle(change) })).catch(() => {});
+  };
+  refreshFloatingWidgetsRef.current = async (ids, error) => {
+    if (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return;
+    for (const id of new Set((ids || []).map(String))) {
+      const updating = updatingWidgetRef.current.has(id);
+      // Call work has its own end (reportCallWork); a task with no floating widget has nothing to follow.
+      if (!updating && (callWorkRef.current.inTask(id).length || generatingRef.current.has(id))) continue;
+      if (!updating) {
+        const shows = await Promise.resolve(host.computerNav?.('widget_shows_for', { goal_id: id })).catch(() => null);
+        if (!shows?.shows) continue;
+      }
+      updatingWidgetRef.current.delete(id);
+      generatingRef.current.delete(id);
+      const failed = (reason) => void host.computerNav?.('widget_progress', { goal_id: id, status: 'failed', reason })?.catch?.(() => {});
+      if (error) { if (updating) failed(error === TURN_STOPPED ? 'Stopped before it finished.' : String(error).slice(0, 300)); continue; }
+      // Read fresh: the list may not have the turn's messages yet.
+      let fresh = null;
+      await floatWidget({ taskId: id, request: '' }, { fresh: true, onNew: (card) => { fresh = card; } }).catch(() => null);
+      if (updating && !fresh) failed('It finished without a new version; the widget stays as it was.');
+    }
+  };
+  /* W4: a request that will make a widget opens its window now, a generating HUD streaming the task's progress. */
+  const startGenerating = (taskId, request, produces) => {
+    if (!taskId || !host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets || !makesWidget(request, produces)) return;
+    generatingRef.current.set(String(taskId), new Map());
+    void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: generatingTitle(request, produces) })).catch(() => {});
+  };
   const callActions = {
-    ask_anton: async ({ request, task_id: askedTask, project, separate }) => {
+    ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }, { produces = null } = {}) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
-      // v2 off (or an older main): "new" is a new task, as before.
-      const target = voiceV2Ref.current
-        ? callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn })
-        : { taskId: askedTask && askedTask !== 'new' ? askedTask : null, queue: false };
+      // On the web (and the desktop with Computer control off), the same rule over the task open on screen
+      // (ENG-6038): "new" goes on in it unless they asked for a new or separate task; on Home it is a new task.
+      const { route: screenRoute, currentTask: onScreen } = callScreenRef.current;
+      const target = callTaskFor({
+        taskId: askedTask, project, separate, tasks: tasksRef.current, busyIn: callBusyIn,
+        callTaskId: host.voiceRuntimeHere() ? callTaskIdRef.current : (screenRoute === 'task' && onScreen?.id) || null,
+      });
       if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
       const taskId = target.taskId;
       const existing = taskId ? callTask(taskId) : null;
@@ -5990,6 +6156,14 @@ function AppCore() {
         selectTask(existing.id);
       }
       const work = callWorkRef.current.add({ request: String(request || ''), taskId: existing?.id || null });
+      // The feed card this work is (a compound request's agent part joins the computer part's card as one group):
+      // computerTasks names it; the server's srv-1 hand-over (its data from the screen) follows the last goal.
+      const fromScreen = !feedId && /\n\nData read from the screen \(/.test(String(request || ''));
+      work.feedId = feedId || (fromScreen ? `anton-${Date.now().toString(36)}` : '');
+      if (fromScreen) {
+        void host.computerNav?.('store_write', { kind: 'goal', by: 'conversation', text: String(request).split('\n\n')[0].slice(0, 300), goal_id: work.feedId })?.catch?.(() => {});
+        void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, tier: 'agent' })?.catch?.(() => {});
+      }
       let sent;
       try {
         sent = await sendFromCall(work.request, { taskId: existing?.id, newTask: !existing, project: inProject });
@@ -5999,6 +6173,7 @@ function AppCore() {
       }
       // The call doesn't wait for the answer: it hears it when it comes, or is called back with it.
       work.taskId = sent.taskId;
+      startGenerating(sent.taskId, work.request, produces);
       sent.finished.then(
         (content) => { if (work.settle()) reportCallWork(work, { content }); },
         (err) => {
@@ -6015,7 +6190,7 @@ function AppCore() {
     // A change to the artifact open on screen, asked the way its "Ask for a
     // change" box asks: the viewer's own bar runs it, and the preview shows it.
     change_artifact: async ({ request }) => changeArtifactOnScreen(request),
-    queue_for_anton: async ({ request, task_id: taskId }) => {
+    queue_for_anton: async ({ request, task_id: taskId }, { produces = null } = {}) => {
       // The call's latest work: this one runs, and is said, after it.
       const ahead = callWorkRef.current.last();
       const task = taskId && taskId !== 'new' ? callTask(taskId) : (ahead?.taskId && callTask(ahead.taskId));
@@ -6031,6 +6206,7 @@ function AppCore() {
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
+      startGenerating(task.id, text, produces);
       voiceCall.armAway();
       void (async () => {
         const { content, error, timedOut } = await turn;
@@ -6159,8 +6335,23 @@ function AppCore() {
       // Its window the person used last, raised on whatever desktop it is, and it stays (computerTasks.openApp).
       return computerTasksRef.current.openApp(String(name || ''));
     },
-    // "Open Cowork", "show me what you did": this app's own window to the front (main).
-    show_cowork: () => host.runComputerAction('show_cowork', {}),
+    // "Open Cowork", "show me what you did": this app's own window to the front (main), never over the widget a
+    // window shows for the call's work (W4).
+    show_cowork: () => showCoworkRef.current(),
+    // W1: the floating widgets (draft.14's widget tools): main's widget commands, never the planner or a task.
+    widget_show: ({ title = '' } = {}) => widgetTool('widget_show', { title }),
+    widget_close: ({ title = '', all = false } = {}) => widgetTool('widget_close', { title, all: all === true }),
+    // The owner's 05:29 call: minimize folds a widget into the orb (never closes it); restore flies it back out.
+    widget_minimize: ({ title = '' } = {}) => widgetTool('widget_minimize', { title }),
+    widget_restore: ({ title = '' } = {}) => widgetTool('widget_restore', { title }),
+    widget_move: ({ title = '', to = 'all', desktop } = {}) => widgetTool('widget_move', { title, to, ...(typeof desktop === 'number' ? { desktop } : {}) }),
+    // W3: a change goes through the widget's own ask box, into its task (the widget updates when its new version lands).
+    widget_change: ({ title = '', change = '', send } = {}) => widgetTool('widget_change', { title, change, ...(send === false ? { send: false } : {}) }),
+    // Inside the widget's own page (W5): a control set to a value ("move the slider to 3"), a press, a scroll; each said
+    // from what the page reads back, never a "Done" with nothing run.
+    widget_set: ({ title = '', label = '', value = '' } = {}) => widgetTool('widget_set', { title, label, value }),
+    widget_click: ({ title = '', label = '' } = {}) => widgetTool('widget_click', { title, label }),
+    widget_scroll: ({ title = '', dir = 'down', amount = 'page' } = {}) => widgetTool('widget_scroll', { title, dir, amount }),
     // A window as a picture for the operator (Computer control on): by
     // default the frontmost one on the active display that isn't this app's;
     // `display` or `app` picks another (this app's name: its own window).
@@ -6196,17 +6387,31 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
+  // ENG-5836 draft.13: a compound request's agent part (computerTasks hands it over) and the server's srv-1 both go
+  // through ask_anton; callActionsRef lets computerTasks, made once, reach this render's actions.
+  callActionsRef.current = callActions;
   operateFromCallRef.current = (request, { filler = '', say = null, noFast = false } = {}) => {
     // A short command main already ran from the transcript ("scroll down"): its outcome is the answer, never
     // the operator's own guess at a tool (ENG-5836: look_at_screen, then "I can't scroll the page from here").
     const quick = noFast ? null : computerTasksRef.current?.fastAnswer?.(request);
     if (quick) return quick.then((line) => line ?? operateFromCallRef.current(request, { filler, say, noFast: true }));
     askedAtRef.current = Date.now();
+    // The person's request, kept a few minutes as the objective words that only steer toward it keep (simple mode).
+    computerTasksRef.current?.noteRequest?.(request);
     let serverDetail = '';
     return runOperator({
     request,
     filler,
     say,
+    // Words for the computer run open now go to it, never to a tool the model picks (smoke test 4).
+    owns: (words) => computerTasksRef.current?.owns?.(words) === true,
+    // The computer run's own line comes back said as it is: no operator round to compose it again.
+    asIs: (name, result) => name === 'operate_computer' && computerTasksRef.current?.spokenAsIs?.(result) === true,
+    // The computer can be used now (desktop, Computer control on and allowed), so the step loop runs: only then is an
+    // unbacked screen claim handed to it; otherwise the operator's words are said as they are.
+    canOperate: () => host.computerScreenReady() === true,
+    // Anton has an open question: only then may a bare yes go to it.
+    antonAsking: () => tasksRef.current.some((t) => openNeeds(liveStepsRef.current[t.id]).length > 0),
     history: voiceHistoryRef.current,
     snapshot: () => describeScreen({
       ...callScreenRef.current, tasks: tasksRef.current, callTaskId: callTaskIdRef.current, working: callWorkRef.current.all(),
@@ -6217,8 +6422,6 @@ function AppCore() {
         .filter((w) => w.needs.length),
     }),
     widgets: widgetsOnScreen,
-    // The running computer task, for the operator's context (ENG-5770).
-    taskState: () => computerTasksRef.current.state(),
     // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
     // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
     context: host.computerCapabilities().includes('open_app') ? async () => {
@@ -6240,6 +6443,7 @@ function AppCore() {
       return {
         ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),
         installed_apps: await appListRef.current.get(),
+        cowork: await coworkContextRef.current(),
       };
     } : null,
     actions: callActions,
@@ -6276,6 +6480,17 @@ function AppCore() {
   const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
+    // The frame floats below paneFloats' width too, where a divider has no edge to move.
+    resizer: offTaskPaneFloats || paneFloats ? null : (
+      <Resizer
+        areaRef={offTaskAreaRef}
+        label={i18n.t('browser.resize', { ns: 'chat' })}
+        share={offTaskBrowserPane.share}
+        resizing={offTaskBrowserPane.resizing}
+        onResizing={offTaskBrowserPane.setResizing}
+        onShare={offTaskBrowserPane.setShare}
+      />
+    ),
     taskKey: route,
     agentLabel,
     onClose: closeOffTaskBrowser,
@@ -6299,7 +6514,11 @@ function AppCore() {
   // The same elements with the pane or without, so the page (and what is
   // typed in its composer) stays as it is when the pane opens beside it.
   const besideOffTask = (view) => (
-    <div className={`flex-1 min-h-0 ${dockOffTask ? 'grid grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : 'flex flex-col'}`}>
+    <div
+      ref={offTaskAreaRef}
+      className={`flex-1 min-h-0 ${dockOffTask ? 'grid' : 'flex flex-col'}`}
+      style={dockOffTask ? { gridTemplateColumns: browserGridColumns(offTaskBrowserPane.share) } : undefined}
+    >
       <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
       {dockOffTask && offTaskPane}
     </div>
@@ -6416,11 +6635,10 @@ function AppCore() {
     const off = host.computerControl.onStatus(take);
     return () => { live = false; off?.(); };
   }, []);
-  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest. v2 only.
+  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest.
   useEffect(() => {
     if (!host.supportsComputerControl || !host.computerControl.onAntonRequest) return undefined;
     return host.computerControl.onAntonRequest((request, answer) => {
-      if (!voiceV2Ref.current) { answer({ ok: false, error: { code: 'computer_off', message: 'Voice v2 is off on this desktop.' } }); return; }
       const tell = (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item);
       void answerAntonRequest(request, { tell, tasks: computerTasksRef.current })
         .then(answer, () => answer({ ok: false, error: { code: 'no_desktop', message: 'The desktop failed to answer.' } }));
@@ -6434,6 +6652,24 @@ function AppCore() {
       const running = voiceCallRunning(call.phase);
       if (action === 'stop_task') {
         computerTasksRef.current?.stop();
+        return;
+      }
+      // Esc, maybe the first of a pair (main sends it only while Esc twice is armed): the call's log has it.
+      if (action === 'stop_key') { sendDevText(host.computerNav, 'stop_key', { press: 1, call: running }); return; }
+      // Esc twice: everything voice runs stops, and the call ends.
+      if (action === 'stop_all') {
+        callHandsFreeRef.current = false;
+        const widgetGoals = [...generatingRef.current.keys(), ...updatingWidgetRef.current];
+        generatingRef.current.clear();
+        updatingWidgetRef.current.clear();
+        stopEverything({
+          tasks: computerTasksRef.current,
+          widgetGoals,
+          failWidget: (goal, reason) => { void Promise.resolve(host.computerNav?.('widget_progress', { goal_id: goal, status: 'failed', reason })).catch(() => {}); },
+          callRunning: running,
+          endCall: () => { void call.hangUp(); },
+          log: (event, fields) => sendDevText(host.computerNav, event, fields),
+        });
         return;
       }
       // The widget's Mute: the call stays, its microphone off or back on.
@@ -6471,13 +6707,19 @@ function AppCore() {
     if (!callLive) callComputerRef.current = false;
     if (!host.supportsComputerControl) return undefined;
     // The computer task's status and what it is doing: the widget's legend.
+    const pending = () => voiceWorkPending({ tasks: computerTasksRef.current, generating: generatingRef.current, updating: updatingWidgetRef.current, callWork: callWorkRef.current });
     const report = () => host.computerControl.reportCallState(callSnapshot(
       voiceCallRef.current, callHandsFreeRef.current,
-      lookingRef.current ? lookingTask(lookingRef.current) : taskSnapshot(computerTasksRef.current?.current()?.get()),
-      agentLabelRef.current, callDetailRef.current,
+      lookingRef.current ? lookingTask(lookingRef.current) : null,
+      agentLabelRef.current, callDetailRef.current, pending(),
     ));
     report();
-    if (!callLive) return undefined;
+    if (!callLive) {
+      // With no call, only whether voice work is pending (it arms Esc twice): sent when it changes.
+      let was = pending();
+      const watch = setInterval(() => { const now = pending(); if (now !== was) { was = now; report(); } }, 500);
+      return () => clearInterval(watch);
+    }
     const timer = setInterval(report, 100);
     return () => clearInterval(timer);
   }, [callLive, voiceCall.phase, voiceCall.micOn, voiceCall.agentSpeaking, voiceCall.working, voiceCall.notice, voiceCall.captions]);
@@ -6525,8 +6767,9 @@ function AppCore() {
   // Folded to its icon rail, the sidebar holds the call's button above the
   // account avatar (ENG-4923), and the card floats just past the rail.
   const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
-  // On a phone, in a task, the card sits at the top of the chat, above the
-  // browser (ChatView's phone dock).
+  // On a phone, in a task, the card is Home's, pinned under the top bar
+  // (ENG-6038); ChatView's phone dock holds it so it hides while the browser
+  // is expanded.
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
 
   const drainNextQueuedMessage = (preferredTaskId) => {
@@ -6858,6 +7101,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -7000,6 +7246,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -8652,7 +8900,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -8669,6 +8917,7 @@ function AppCore() {
             onStop={() => handleStopStream({ taskId: currentTask?.id })}
             onSubmitDataVaultForm={handleSubmitDataVaultForm}
             onNavigateToConnectors={() => navigate('customize')}
+            onManageConnectionTools={openConnectionSettings}
             onConnectCustomConnector={(connector) => { void handleConnectorPicked(connector); }}
             onDismissConnectForm={handleConnectFormDismiss}
             onCancelModify={handleCancelModify}
@@ -8948,6 +9197,8 @@ function AppCore() {
             highlight={connectorsHighlight}
             onHighlightDone={clearConnectorsHighlight}
             agentLabel={agentLabel}
+            openConnection={connectionToOpen}
+            onConnectionOpened={() => setConnectionToOpen(null)}
           />
         )}
 

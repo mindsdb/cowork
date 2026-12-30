@@ -38,7 +38,8 @@ public sealed record ObservedInput(ObservedInput.InputKind Kind, double Time, us
 
 /// <summary>
 /// What the person's input means for a running task (the contract's stop rules).
-/// Our own events are ignored. Esc twice within 1 s while busy: escape. While
+/// Our own events are ignored. Esc twice within 1 s while busy or armed (a voice call is live, or voice work is
+/// pending: main says so): escape; the pair counts when either Esc came while busy or armed. While
 /// busy, a key down, a mouse down, a scroll, a changed modifier state, or 3
 /// mouse moves within 0.25 s: user input.
 /// </summary>
@@ -51,8 +52,9 @@ public sealed class InputArbiter
     public double MoveWindow { get; set; } = 0.25;
     List<double> moves = [];
     public ulong LastFlags { get; private set; }
+    bool firstCounted;
 
-    public Decision Observe(ObservedInput e, bool busy)
+    public Decision Observe(ObservedInput e, bool busy, bool armed = false)
     {
         if (e.IsOurs) return Decision.Ignore;
         if (e.Kind == ObservedInput.InputKind.FlagsChanged && e.Flags is { } f)
@@ -63,9 +65,15 @@ public sealed class InputArbiter
         }
         if (e.Kind == ObservedInput.InputKind.KeyDown && e.KeyCode == Keys.EscapeVk)
         {
-            var twice = KillSwitch.OnEscape(e.Time);
-            if (!busy) return Decision.Ignore;
-            return twice ? Decision.Escape : Decision.UserInput;
+            var live = busy || armed;
+            if (KillSwitch.OnEscape(e.Time))
+            {
+                var counted = live || firstCounted;
+                firstCounted = false;
+                return counted ? Decision.Escape : Decision.Ignore;
+            }
+            firstCounted = live;
+            return busy ? Decision.UserInput : Decision.Ignore;
         }
         if (!busy) return Decision.Ignore;
         switch (e.Kind)
@@ -103,12 +111,13 @@ public sealed class StopLatch
 {
     public StopState? Pending { get; private set; }
 
-    /// <summary>Records a stop. Returns true when there was none pending.</summary>
+    /// <summary>Records a stop. Returns true when it is news: none was pending, or Esc twice takes over a takeover
+    /// or a /stop (the first Esc of a pair is a takeover while busy; the pair must still be heard).</summary>
     public bool Set(StopState s)
     {
-        var fresh = Pending is null;
+        var news = Pending is null || (s == StopState.Escape && Pending != StopState.Escape);
         if (Pending is null || s == StopState.Escape) Pending = s;
-        return fresh;
+        return news;
     }
 
     /// <summary>The pending stop, cleared.</summary>

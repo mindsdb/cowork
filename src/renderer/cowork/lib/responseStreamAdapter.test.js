@@ -1148,6 +1148,15 @@ describe('response.browser_session_opened', () => {
     expect(browser[0].data).toEqual({ sessionId: 't-abc' });
   });
 
+  it("counts the event's show on the session's step", () => {
+    const state = reduceAll([
+      { type: 'response.created', response: { id: 'r' } },
+      { type: 'response.browser_session_opened', session_id: 't-abc', at_ms: 5 },
+      { type: 'response.browser_session_opened', session_id: 't-abc', show: true, at_ms: 6 },
+    ]);
+    expect(state.steps.filter((s) => s.badge === 'Browser').map((s) => s.data)).toEqual([{ sessionId: 't-abc', showSeq: 1 }]);
+  });
+
   it('keeps no viewer link a stored event still carries', () => {
     const state = reduceAll([{
       type: 'response.browser_session_opened',
