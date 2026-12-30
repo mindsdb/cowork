@@ -65,6 +65,11 @@ describe('the start', () => {
   });
 });
 
+it("carries Git's own error when Git couldn't read the branch", async () => {
+  answer({ reason: 'folder_unavailable', git: 'fatal: not a git repository' }, 409);
+  await expect(readSubSessionOpening('s1', signal)).rejects.toMatchObject({ reason: 'folder_unavailable', git: 'fatal: not a git repository' });
+});
+
 describe('Report to {agent}', () => {
   it.each([
     [{ kind: 'typed', id: 'r', agentName: 'a', state: 'typed' }, { kind: 'asked' }],

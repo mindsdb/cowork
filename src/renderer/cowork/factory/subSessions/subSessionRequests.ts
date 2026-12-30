@@ -21,16 +21,19 @@ import { MalformedBody, count, oneOf, record, text } from '../health/parseHelper
 import { SUB_SESSION_ROOTS, type InboxAgent } from '../inbox/inboxModel';
 
 /* The sidecar refused: nothing started. `reason` is one the popover words,
-   `unknown_session` when the agent is gone, or null for any other. */
+   `unknown_session` when the agent is gone, or null for any other. `git`:
+   Git's own error behind a `folder_unavailable`, when Git gave one. */
 export class SubSessionRefused extends Error {
-  constructor(readonly status: number, readonly reason: SubSessionRefusal | 'unknown_session' | null) {
+  constructor(readonly status: number, readonly reason: SubSessionRefusal | 'unknown_session' | null, readonly git: string | null = null) {
     super(`Sub-session request returned HTTP ${status}`);
   }
 }
 
 async function refused(response: Response): Promise<SubSessionRefused> {
-  const reason = readRefusalObject(await response.text())?.reason;
-  return new SubSessionRefused(response.status, reason === 'unknown_session' || isOneOf(SUB_SESSION_REFUSALS, reason) ? reason : null);
+  const body = readRefusalObject(await response.text());
+  const reason = body?.reason;
+  return new SubSessionRefused(response.status, reason === 'unknown_session' || isOneOf(SUB_SESSION_REFUSALS, reason) ? reason : null,
+    typeof body?.git === 'string' ? body.git : null);
 }
 
 function flag(value: unknown): boolean {

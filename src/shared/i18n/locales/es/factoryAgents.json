@@ -336,6 +336,45 @@
       "now": "Finalizar ahora sin informe",
       "sendThenEnd": "Enviar informe y finalizar",
       "withoutReport": "Finalizar sin informe"
+    },
+    "start": {
+      "new": "Nueva sesión",
+      "start": "Iniciar sesión de trabajo",
+      "starting": "Iniciando…",
+      "retry": "Reintentar",
+      "what": "¿Qué debe hacer?",
+      "toolbar": "Texto seleccionado",
+      "copying": "Copiando la rama",
+      "with": {
+        "copyWithBranch": "Empieza con la conversación de {agent} y su propia copia del último commit de la rama. {agent} sigue trabajando.",
+        "copy": "Empieza con la conversación de {agent}. {agent} sigue trabajando.",
+        "selection": "Empieza con tu selección y los hallazgos de {agent}, sin la conversación de {agent}.",
+        "findings": "Empieza con los hallazgos de {agent}, sin la conversación de {agent}."
+      },
+      "sameFolder": "Trabaja en la misma carpeta que {agent}.",
+      "readOnly": "Puede leer archivos, pero no cambiarlos.",
+      "asksFirst": "Lee archivos. Te pregunta antes de cambiar uno.",
+      "didNotStart": "{session} no se inició",
+      "gitFailed": "Git no pudo copiar la rama. Corrige el problema de abajo y vuelve a intentarlo.",
+      "noteTooLong": "Acorta el texto a {max, number} caracteres o menos.",
+      "passageTooLong": "La selección es demasiado larga. Selecciona menos texto.",
+      "started": {
+        "copy": "{session} empezó con la conversación de {agent}.",
+        "selection": "{session} empezó con tu selección y los hallazgos de {agent}, sin la conversación de {agent}.",
+        "findings": "{session} empezó con los hallazgos de {agent}, sin la conversación de {agent}."
+      },
+      "refused": {
+        "too_deep": "Las sesiones llegan a diez niveles, así que esta no puede iniciar otra.",
+        "work_item_closed": "Este elemento de trabajo está cerrado.",
+        "work_item_not_started": "Este elemento de trabajo aún no ha empezado.",
+        "coordinator": "El coordinador no puede iniciar una sesión.",
+        "opening_changed": "{agent} cambió desde que abriste esto. Revisa con qué empieza la sesión y luego iníciala.",
+        "folder_unavailable": "Git no pudo copiar la rama. Inténtalo de nuevo.",
+        "start_request_conflict": "No se pudo iniciar la sesión. Inténtalo de nuevo.",
+        "unsupported_pick": "El entorno de {agent} no admite este modelo o esfuerzo. Elige otro.",
+        "unknown_session": "{agent} ya no está aquí.",
+        "failed": "No se pudo iniciar la sesión. Inténtalo de nuevo."
+      }
     }
   }
 }

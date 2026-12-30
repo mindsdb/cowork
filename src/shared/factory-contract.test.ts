@@ -411,6 +411,7 @@ import {
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { newLineText } from '../renderer/cowork/factory/inbox/inboxLabels';
+import { sessionStartText } from '../renderer/cowork/factory/subSessions/sessionStart';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseSkillPreview, stepsReasonKey } from '../renderer/cowork/factory/skills/skillDependencies';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
@@ -5280,6 +5281,22 @@ describe('the sub-session contract with the sidecar', () => {
       [FACTORY_SUB_SESSIONS_PATH, SESSION_SUB_SESSION_PATH, SESSION_SUB_SESSION_REPORT_PATH], SUB_SESSION_PASSAGE_MAX_CHARS,
       [...SUB_SESSION_PASSAGE_SOURCES], [...SUB_SESSION_REFUSALS], [...PARENT_FOLDERS], [...SIDECAR_LINE_BOXES], [...SUB_SESSION_ROOTS].sort(), SUB_SESSION_MAX_DEPTH,
     ]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('reads the passage and the note back out of the first message the sidecar writes', () => {
+    const cases = [['It fails.\n```\nMy note: no\n```', 'Why?\n\nSince when?'], ['It fails.', null], [null, 'Why?'], [null, null]] as const;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from types import SimpleNamespace as Row',
+      'from cowork.factory import sub_sessions as subs',
+      'link = Row(title="Session 1", fork_of=None, may_write=True)',
+      'parent = Row(row=Row(name="build-3f9a1c2e", harness="codex_engine"), item=Row(id="3f9a1c2e-0000-4000-8000-000000000001", findings_page_id=None), title="Build", link=link)',
+      'def message(passage, note):',
+      '    request = Row(note=note, passage=passage and Row(text=passage, source="chat"))',
+      '    return subs.first_prompt(parent=parent, request=request, commits={"r": "abc"}, folders="worktrees", names={}, setup=["npm ci"], parent_paths=[]).text',
+      'print(json.dumps([message(*case) for case in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(cases), encoding: 'utf8', timeout: 25_000 });
+    expect((JSON.parse(output) as string[]).map(sessionStartText)).toEqual(cases.map(([passage, note]) => ({ passage, note })));
   }, 30_000);
 });
 

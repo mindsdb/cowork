@@ -69,6 +69,8 @@ export interface ChatCoworkLine extends ChatItemBase {
   readonly line: CoworkLineKind;
   /* The prompt text under the line; null when the line shows none. */
   readonly text: string | null;
+  /* What the user selected for a session's start, quoted in its start line. */
+  readonly passage?: string;
 }
 
 export interface ChatStep extends ChatItemBase {
@@ -444,7 +446,9 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
         if (command === 'compact') break;
         const promptNotes: ChatNote[] = cut(event, 'prompt') ? ['prompt_cut'] : [];
         if (opener === 'start_line') {
-          items.push({ ...base, kind: 'cowork_line', line: 'start_line', text: typedText(prompt, spans), notes: promptNotes });
+          const quoted = spans.find(span => span.origin === 'tray_fence');
+          items.push({ ...base, kind: 'cowork_line', line: 'start_line', text: typedText(prompt, spans), notes: promptNotes,
+            ...(prompt !== null && quoted && { passage: prompt.slice(quoted.start, quoted.end) }) });
           outline.push({ seq: event.seq, kind: 'start_line', line: '', at: event.at });
         } else if (opener === 'wrap_up') {
           items.push({ ...base, kind: 'cowork_line', line: 'wrap_up', text: null, notes: [] });

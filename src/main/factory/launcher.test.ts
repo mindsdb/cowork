@@ -3753,6 +3753,12 @@ describe('a step that fails after the yes', () => {
     expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'revokeTokens', 'launchFailed']);
   });
 
+  it("passes Git's own error on when Git couldn't make the worktree", async () => {
+    const git = 'fatal: could not create work tree dir: No space left on device';
+    const h = harness({ prepared: { ok: false, status: 422, error: 'checkout_failed', git, detail: null } });
+    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'launch_failed', reason: 'worktree_failed', git });
+  });
+
   it('revokes and releases when the folder write fails, and leaves its cleanup to the writer', async () => {
     const h = harness({ overrides: {
       writeFolder: vi.fn(async () => ({ ok: false as const, reason: 'folder_exists' as const, detail: 'exists' })),

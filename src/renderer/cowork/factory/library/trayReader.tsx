@@ -28,6 +28,7 @@ import { anchorFromRange, resolveAnchor, type TextRange } from './anchorResolver
 import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
 import { placeNote, placeSent, type TrayPlacement, type TrayPlacements } from './trayModel';
 import { SELECTION_ACTIONS, SELECTION_KEYS, SelectionToolbar, type SelectionAction, type SelectionBox } from './SelectionToolbar';
+import { useNewSessionItem, type NewSession } from '../subSessions/newSession';
 import { rangeBox, type DraftSave, type HeldWords, type SelectedWords, type SurfaceFormats, type TraySurface } from './traySurface';
 import { SendThreads, type PlacedThread } from './SendThreads';
 import { ThreadDrafts } from './threadDrafts';
@@ -61,6 +62,9 @@ export interface ReaderTray {
   onHighlight: (anchor: TrayAnchor) => Promise<boolean>;
   /* Resolves true once the note is saved. */
   onNote: (anchor: TrayAnchor, note: string) => Promise<boolean>;
+  /* Starts a session from the selected words; null on a page that is no work
+     item's findings. */
+  newSession?: NewSession | null;
   onToggle: () => void;
   /* Cmd+Enter. The tray decides whether a send can start. */
   onSend: () => void;
@@ -444,21 +448,39 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     if (ok && selection.isCurrent()) surface.clearSelection();
   }
 
+  function selectedText(words: SelectedWords | null): string | null {
+    const now = words && surface.text();
+    if (!words || !now) return null;
+    return (words.kind === 'draft' ? words.quote : now.rendered.text.slice(words.offsets.start, words.offsets.end)).trim() || null;
+  }
+
   /* Opens Capture on the selected words, all of them, with the page and the
      line the selection starts on. Capture names the page under the quote.
      Words only the draft holds have no line yet, and a to-do saves nothing. */
   function openTodo(): boolean {
     const words = surface.selection()?.words();
     const now = words && surface.text();
-    if (!words || !now) return false;
+    const quote = selectedText(words ?? null);
+    if (!words || !now || !quote) return false;
     const stored = words.kind === 'stored' ? words.offsets : null;
-    const quote = words.kind === 'draft' ? words.quote.trim() : now.rendered.text.slice(words.offsets.start, words.offsets.end).trim();
-    if (!quote) return false;
     const line = stored ? anchorFromRange(now.rendered, stored, { page_id: pageId, version: now.version }).block_line : 0;
     setToolbar(null);
     openCapture({ quote, origin: { page_id: pageId, session_id: null, url: null, line: line >= 1 ? line : null } });
     return true;
   }
+
+  /* The words, trimmed, and where they show in the window. */
+  const newSession = useNewSessionItem(tray?.newSession ?? null, () => {
+    const selection = surface.selection();
+    const text = selection && selectedText(selection.words());
+    if (!text) return;
+    const scroller = surface.scroller();
+    const view = scroller?.getBoundingClientRect();
+    const { box, range } = selection;
+    setToolbar(null);
+    tray?.newSession?.open(range?.getBoundingClientRect() ?? new DOMRect((view?.left ?? 0) + box.left, (view?.top ?? 0) + box.top - (scroller?.scrollTop ?? 0),
+      0, box.bottom - box.top), { text, source: 'findings' }, { ...(range && { range: range.cloneRange() }) });
+  });
 
   function closeNote() {
     setNoteBox(null);
@@ -525,7 +547,7 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
         ...toolbar.formats, onFormat: format => surface.draft?.format(format), onStyle: style => surface.draft?.style(style),
       } : undefined}
       onHighlight={highlight} onNote={() => openNote()}
-      onComment={rows && canPlace ? () => openNote('comment') : undefined} onTodo={openTodo}
+      onComment={rows && canPlace ? () => openNote('comment') : undefined} onTodo={openTodo} newSession={newSession}
       onLeave={() => surface.focus()} alert={refusal && t('tray.draft.' + refusal)}
       picking={pickingText} saving={picking?.saving} failed={picking?.failed}
       onAttach={attachHere} onCancel={() => pickText(null)} />}

@@ -16,7 +16,8 @@ import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { acceptedAntonTrayTurns } from './antonTrayTurns';
 import { startLineNote } from './chatModel';
-import { CoworkLine } from './CoworkLine';
+import { sessionStartText } from '../subSessions/sessionStart';
+import { SessionStartLine } from '../subSessions/SessionStartLine';
 import {
   composerTextChanged, holdsReopenDraft, reopenSendFailure, sendTrayReopenDraft, trayReopenDraft, unbindTrayReopenDraft, useTrayReopenDraft,
   useTrayReopenReleased,
@@ -301,7 +302,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     </Alert>}
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId}
-      renderStartLine={line => <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />} />}
+      renderStartLine={line => <SessionStartLine sessionId={sessionId} agentName={name} start={sessionStartText(line)} text={startLineNote(line)} />} />}
     {writing && !ended && <div className="chat-column">
       <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />
     </div>}

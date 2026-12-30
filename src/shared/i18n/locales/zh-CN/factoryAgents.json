@@ -336,6 +336,45 @@
       "now": "立即结束，不发送报告",
       "sendThenEnd": "发送报告后结束",
       "withoutReport": "结束，不发送报告"
+    },
+    "start": {
+      "new": "新建会话",
+      "start": "启动会话",
+      "starting": "正在启动…",
+      "retry": "重试",
+      "what": "它应该做什么？",
+      "toolbar": "选中的文本",
+      "copying": "正在复制分支",
+      "with": {
+        "copyWithBranch": "从{agent}的对话开始，并使用分支最新提交的独立副本。{agent}会继续工作。",
+        "copy": "从{agent}的对话开始。{agent}会继续工作。",
+        "selection": "从你选中的内容和{agent}的发现开始，不包含{agent}的对话。",
+        "findings": "从{agent}的发现开始，不包含{agent}的对话。"
+      },
+      "sameFolder": "它与{agent}在同一文件夹中工作。",
+      "readOnly": "它可以读取文件，但不能更改文件。",
+      "asksFirst": "它会读取文件。更改文件前会先询问你。",
+      "didNotStart": "{session}未启动",
+      "gitFailed": "Git 无法复制分支。请解决下面的问题，然后重试。",
+      "noteTooLong": "请缩短到 {max, number} 个字符以内。",
+      "passageTooLong": "选中的内容太长。请少选一些文本。",
+      "started": {
+        "copy": "{session}已从{agent}的对话开始。",
+        "selection": "{session}已从你选中的内容和{agent}的发现开始，不包含{agent}的对话。",
+        "findings": "{session}已从{agent}的发现开始，不包含{agent}的对话。"
+      },
+      "refused": {
+        "too_deep": "会话最多十层，因此无法从这个会话再启动新会话。",
+        "work_item_closed": "此工作项已关闭。",
+        "work_item_not_started": "此工作项尚未开始。",
+        "coordinator": "协调者无法启动会话。",
+        "opening_changed": "你打开此框后，{agent}发生了变化。请确认会话从什么内容开始，然后再启动。",
+        "folder_unavailable": "Git 无法复制分支。请重试。",
+        "start_request_conflict": "无法启动会话。请重试。",
+        "unsupported_pick": "{agent}的运行环境不支持此模型或推理强度。请另选一个。",
+        "unknown_session": "{agent}已不存在。",
+        "failed": "无法启动会话。请重试。"
+      }
     }
   }
 }

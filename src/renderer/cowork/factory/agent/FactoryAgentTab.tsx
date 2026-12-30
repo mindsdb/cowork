@@ -11,6 +11,8 @@ import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { agentChip, agentChipKey, agentDot, type AgentChipState } from '../inbox/agentControl';
 import { agentPlace, agentWork, workTone } from '../inbox/stageState';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
+import { ChatSelection } from '../subSessions/ChatSelection';
+import { NewSessionMenu } from '../subSessions/NewSessionMenu';
 import { SendReportButton } from '../subSessions/SendReportButton';
 import { sessionAndParent } from '../subSessions/sessionReport';
 import { agentTitle } from '../agents/agentsLabels';
@@ -362,6 +364,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
         {live && session && parentTitle !== null && <SendReportButton agent={session.agent} parentTitle={parentTitle} />}
         <EndAgentAction sessionId={sessionId} name={title} handle={handle} coordinator={flowAgent === 'coordinator'}
           offered={live} onEnded={readAgain} />
+        {!terminalAlone && <NewSessionMenu sessionId={sessionId} />}
       </div>
     </header>
     {!terminalAlone && harness === 'anton' && <p className="factory-agent-tab__note">{t('agent.antonNoTerminal')}</p>}
@@ -397,6 +400,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
       {row && <ContinueCard agent={row} name={title} step={currentStep} takesTicket={item?.takes_linear_ticket === true} signOff={signOff}
         running={Boolean(engine) || running} mayWrite={mayWrite} />}
       {!terminalAlone && <TabPanel value="chat" keepMounted={Boolean(engine || hostedChat) || harness === 'anton'} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
+        <ChatSelection sessionId={sessionId} agentName={title} active={active && view === 'chat'}>
         {/* A deleted engine agent's Code task went with its records, so its Chat says so in place of the chat. */}
         {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />
           : engine ? <EngineAgentChat agent={engine} revealedAsk={stepAsk} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
@@ -426,6 +430,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
               : <p className="factory-agent-tab__empty">{harness === 'anton' ? t('loading', { ns: 'factoryLibrary' })
                 : t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>}
           </>}
+        </ChatSelection>
       </TabPanel>}
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
         {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} row={row} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} keyboard={keyboard}

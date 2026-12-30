@@ -189,8 +189,10 @@ export type LaunchRefusal =
      sidecar takes, so it reopens the ask. The window asks the user to update
      Cowork's service. */
   | { readonly code: 'sidecar_outdated' }
-  /* A step after the go check's yes failed; the ask stays open with this. */
-  | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason }
+  /* A step after the go check's yes failed; the ask stays open with this.
+     Only the window hears `git`, what stopped the agent's worktree: Git's
+     own error, or the sidecar's when it stopped before Git ran. */
+  | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason; readonly git?: string }
   /* The spawn's own read of the user's Codex config refused these checks
      after the go check's yes, as a folder Codex doesn't trust: nothing
      started, the sidecar reopened the ask, and Start makes a new go. */

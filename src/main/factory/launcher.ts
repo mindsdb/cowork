@@ -1127,9 +1127,22 @@ function staleLaunch(result: CallResult): boolean {
 }
 
 class LaunchStepFailed extends Error {
-  constructor(readonly reason: LaunchFailedReason) {
+  /* `git`: what stopped the agent's worktree, as folderProblem reads it. */
+  constructor(readonly reason: LaunchFailedReason, readonly git: string | null = null) {
     super(reason);
   }
+}
+
+/* What stopped a folder from being made, for the refusals that are about the
+   branch or its checkout. Another refusal's text names something else, such
+   as a port. */
+function folderProblem(result: PrepareResult): string | null {
+  if (result.ok || !('git' in result)) return null;
+  return result.error === 'checkout_failed' || result.error === 'base_branch_missing' || result.error === 'branch_taken' ? result.git : null;
+}
+
+function launchFailed(reason: LaunchFailedReason, git: string | null = null): LaunchRefusal {
+  return { code: 'launch_failed', reason, ...(git && { git }) };
 }
 
 /* A check the spawn's own config read refused, after the go: nothing
@@ -2753,7 +2766,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           if (!result.ok) {
             releaseNeeded ||= result.status === 0 || result.status >= 500 || result.error === 'unexpected_answer';
             const reason = isWorktreesFolderUnavailable(result.error) || result.error === 'agent_writes_code' ? result.error : 'worktree_failed';
-            throw new LaunchStepFailed(reason);
+            throw new LaunchStepFailed(reason, folderProblem(result));
           }
           releaseNeeded = true;
           prepared = result;
@@ -2923,7 +2936,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           return await fail(error.reason, { code: 'library_folder_overlaps_config', overlap: error.overlap });
         }
         if (error instanceof MindsHubLaunchError) return await fail('tokens_failed', { code: 'mindshub_unavailable', reason: error.message });
-        const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
+        const failed = error instanceof LaunchStepFailed
+          ? await fail(error.reason, launchFailed(error.reason, error.git)) : await fail('spawn_failed');
         /* The sidecar reopened the ask, so its next Start makes a new go. */
         return error instanceof SpawnChecksRefused && !failed.ok && failed.refusal.code === 'launch_failed'
           ? { ok: false, refusal: { code: 'spawn_checks', checks: error.checks } } : failed;
@@ -3035,7 +3049,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             }
           }
           const reason = active() && !prepared.ok && isWorktreesFolderUnavailable(prepared.error) ? prepared.error : 'worktree_failed';
-          return { ok: false, refusal: { code: 'launch_failed', reason } };
+          return { ok: false, refusal: launchFailed(reason, folderProblem(prepared)) };
         }
         const setup = prepared.answer.setup;
         if (setup && !setup.ok && action !== 'start_anyway') {
