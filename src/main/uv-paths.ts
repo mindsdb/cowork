@@ -8,11 +8,11 @@ import * as path from 'path';
 import { parseInstalledVersion } from './update-logic';
 import { coworkHome, buildKind } from './cowork-home';
 
-// PyO3 (used by pywinpty on Windows) doesn't support 3.14 yet.
-// Keep in sync with cowork-server requires-python. PYTHON_RANGE and the
-// interpreter check below are derived from the same bounds so they can't drift.
+// Desktop uses the same Python minor as CI and the cloud runtime. This is
+// narrower than cowork-server's package compatibility range. Keep patch updates
+// available, and derive install requests and migration checks from one policy.
 export const PYTHON_MIN: readonly [number, number] = [3, 12];
-export const PYTHON_MAX_EXCL: readonly [number, number] = [3, 14];
+export const PYTHON_MAX_EXCL: readonly [number, number] = [3, 13];
 export const PYTHON_RANGE = `>=${PYTHON_MIN[0]}.${PYTHON_MIN[1]},<${PYTHON_MAX_EXCL[0]}.${PYTHON_MAX_EXCL[1]}`;
 
 /** True when a `major.minor` interpreter satisfies PYTHON_RANGE. */

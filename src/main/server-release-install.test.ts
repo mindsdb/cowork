@@ -9,7 +9,7 @@ const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-user-data-'));
 afterAll(() => fs.rmSync(userData, { recursive: true, force: true }));
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => userData } }));
 vi.mock('tls', () => ({ rootCertificates: ['public root'], getCACertificates: vi.fn(() => ['managed root']) }));
-vi.mock('./uv-paths', () => ({ PYTHON_RANGE: '>=3.12,<3.14' }));
+vi.mock('./uv-paths', () => ({ PYTHON_RANGE: '>=3.12,<3.13' }));
 import { app } from 'electron';
 import { lockedServerInstallArgs } from './server-release-install';
 
@@ -29,11 +29,11 @@ afterEach(() => {
 describe('release contract command', () => {
   it('runs the real consumer with managed Python and preserves install and rollback arguments', () => {
     Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
-    const install = ['tool', 'install', '--force', 'cowork-server==1.2.3', '--python', '>=3.12,<3.14'];
+    const install = ['tool', 'install', '--force', 'cowork-server==1.2.3', '--python', '>=3.12,<3.13'];
     const args = lockedServerInstallArgs('/tools/uv', install);
     const script = path.join(process.cwd(), 'scripts', 'install_release_server.py');
     expect(fs.existsSync(script)).toBe(true);
-    expect(args).toEqual(['run', '--no-project', '--no-config', '--python', '>=3.12,<3.14', script, '--uv', '/tools/uv', '--', ...install]);
+    expect(args).toEqual(['run', '--no-project', '--no-config', '--python', '>=3.12,<3.13', script, '--uv', '/tools/uv', '--', ...install]);
   });
 
   it('supplies only the bundled public roots on Windows and leaves other development runs alone', () => {
