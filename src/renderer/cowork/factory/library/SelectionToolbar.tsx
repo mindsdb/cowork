@@ -19,6 +19,7 @@ import Kbd from '../../components/ui/Kbd';
 import Menu from '../../components/ui/Menu';
 import { MoreMenu } from '../../components/ui/MoreMenu';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { useElementWidthOf } from '../../hooks/useElementWidth';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { visibleBand } from '../../lib/visibleBand';
 
@@ -90,6 +91,11 @@ export function placeAtSelection(at: SelectionBox, size: { width: number; height
   };
 }
 
+/* Under this width the toolbar takes the smaller buttons, so it keeps one row
+   in a card of a 1,440px window. library-page.css drops its key hints and
+   its gaps at the same width. */
+const NARROW_COLUMN = 600;
+
 /* The part of the container that shows, in the coordinates it scrolls. A
    height of 0 says the container isn't laid out, or nothing clips it. */
 function viewOf(container: HTMLElement | null): { top: number; height: number; width: number } {
@@ -120,6 +126,8 @@ export function SelectionToolbar({
   const { t: docs } = useTranslation('docs');
   const toolbar = useRef<HTMLDivElement>(null);
   const [stop, setStop] = useState(0);
+  const width = useElementWidthOf(container);
+  const size = width > 0 && width < NARROW_COLUMN ? 'xs' : 'sm';
   useLayoutEffect(() => {
     const box = toolbar.current;
     if (!box) return;
@@ -151,7 +159,7 @@ export function SelectionToolbar({
   const styleName = (style: TextStyle | 'bulletedList' | null) =>
     style === 'text' || style === null ? t('tray.toolbar.text')
       : style === 'taskList' ? t('tray.toolbar.checklist') : docs(`format.${style}`);
-  const action = (name: SelectionAction, run: () => void) => <Button variant="subtle" size="sm" onClick={run}
+  const action = (name: SelectionAction, run: () => void) => <Button variant="subtle" size={size} onClick={run}
     aria-keyshortcuts={shiftShortcutAria(SELECTION_KEYS[name])}>
     {t(`tray.toolbar.${name}`)}<Kbd aria-hidden="true">{shiftShortcut(SELECTION_KEYS[name])}</Kbd>
   </Button>;
@@ -159,8 +167,8 @@ export function SelectionToolbar({
   return <div ref={toolbar} role="toolbar" aria-label={t('tray.toolbar.label')} aria-orientation="horizontal"
     className="library-tray-toolbar" tabIndex={-1} onMouseDown={keepSelection} onKeyDown={move}>
     {picking ? <>
-      <Button variant="subtle" size="sm" disabled={saving} onClick={onAttach}>{library('margin.attach')}</Button>
-      <Button variant="subtle" size="sm" disabled={saving} onClick={onCancel}>{library('history.cancel')}</Button>
+      <Button variant="subtle" size={size} disabled={saving} onClick={onAttach}>{library('margin.attach')}</Button>
+      <Button variant="subtle" size={size} disabled={saving} onClick={onCancel}>{library('history.cancel')}</Button>
       {failed && <span role="alert">{library('margin.failed')}</span>}
       {alert && <p role="alert" className="library-tray-toolbar__alert">{alert}</p>}
     </> : <>
@@ -169,7 +177,7 @@ export function SelectionToolbar({
           onLeave();
           return false;
         }} trigger={
-          <Button variant="subtle" size="sm" aria-label={`${t('tray.toolbar.style')}: ${styleName(formats.style)}`}>
+          <Button variant="subtle" size={size} aria-label={`${t('tray.toolbar.style')}: ${styleName(formats.style)}`}>
             <Icon of={Type} size={12} />{styleName(formats.style)}<Icon of={ChevronDown} size={12} />
           </Button>}
           items={TEXT_STYLES.map(style => ({
@@ -181,7 +189,7 @@ export function SelectionToolbar({
           const name = docs(`format.${format}`);
           const key = FORMAT_KEYS[format]?.toUpperCase();
           return <Tooltip key={format} content={<FormatHint name={name} shortcutKey={key} />}>
-            <Button variant="subtle" size="sm" icon toggle={format !== 'link'} aria-label={name}
+            <Button variant="subtle" size={size} icon toggle={format !== 'link'} aria-label={name}
               aria-pressed={format === 'link' ? undefined : formats.pressed.has(format)}
               aria-keyshortcuts={key ? `${usesMacShortcuts() ? 'Meta' : 'Control'}+${key}` : undefined}
               onClick={() => formats.onFormat(format)}>
@@ -193,8 +201,8 @@ export function SelectionToolbar({
       </>}
       {action('highlight', onHighlight)}
       {action('note', onNote)}
-      {onComment && <Button variant="subtle" size="sm" onClick={onComment}>{library('margin.comment')}</Button>}
-      <MoreMenu quiet items={[{
+      {onComment && <Button variant="subtle" size={size} onClick={onComment}>{library('margin.comment')}</Button>}
+      <MoreMenu quiet size={size} items={[{
         id: 'todo', label: t('tray.toolbar.todo'), hint: shiftShortcut(SELECTION_KEYS.todo), onClick: onTodo,
         aria: { 'aria-keyshortcuts': shiftShortcutAria(SELECTION_KEYS.todo) },
       }]} />
