@@ -334,7 +334,13 @@
       "planningSubtitle": "Usado para raciocinar, orquestrar e responder.",
       "codingSubtitle": "Usado para gerar código no scratchpad.",
       "image": "Modelo de imagem",
-      "imageSubtitle": "Usado para gerar e editar imagens."
+      "imageSubtitle": "Usado para gerar e editar imagens.",
+      "video": "Modelo de vídeo",
+      "videoSubtitle": "Usado para gerar clipes de vídeo.",
+      "music": "Modelo de música",
+      "musicSubtitle": "Usado para a música gerada nos vídeos.",
+      "voiceover": "Voz da narração",
+      "voiceoverSubtitle": "A voz padrão para narrações de vídeo."
     },
     "providerLabel": "Provedor:",
     "modelLabel": "Modelo:",
@@ -372,7 +378,32 @@
     "modelBudgetReached": "{model} não pode ser executado porque um orçamento que o cobre acabou.",
     "viewBudgets": "Ver orçamentos",
     "imageModelNeedsMindsHub": "A geração de imagens funciona com o MindsHub. Adicione-o em Provedores de LLM para escolher um modelo de imagem.",
-    "imageModelHint": "Escolha o modelo usado para gerar imagens."
+    "imageModelHint": "Escolha o modelo usado para gerar imagens.",
+    "video": {
+      "modelHint": "Escolha o modelo usado para gerar clipes de vídeo.",
+      "enabled": "Geração de vídeo",
+      "reasons": {
+        "video_disabled": "A geração de vídeo está desativada para sua organização.",
+        "not_on_mindshub": "A geração de vídeo funciona com o MindsHub. Adicione-o em Provedores de LLM para escolher um modelo de vídeo.",
+        "no_video_model": "Ainda não há nenhum modelo de vídeo disponível. Ele aparecerá aqui quando o MindsHub o oferecer.",
+        "zdr_restricted": "A geração de vídeo está desativada: sua organização exige retenção zero de dados, que os modelos de vídeo não oferecem.",
+        "zdr_unknown": "A geração de vídeo está indisponível agora: não foi possível verificar a retenção zero de dados. Tente novamente em breve."
+      },
+      "costNote": "A geração é cobrada por segundo de vídeo e não é coberta pela retenção zero de dados.",
+      "tryIt": "Gerar um clipe"
+    },
+    "showMore": "Mostrar mais",
+    "showLess": "Mostrar menos",
+    "zdrGenerationOff": "A geração de imagens, vídeo, música e narração está desativada porque sua organização usa retenção zero de dados.",
+    "music": {
+      "enabled": "Geração de música",
+      "unavailable": "A música gerada precisa do MindsHub e não está disponível para esta conta.",
+      "modelHint": "O modelo que gera a música"
+    },
+    "voiceover": {
+      "automatic": "Escolhida para cada vídeo",
+      "change": "Trocar"
+    }
   },
   "memory": {
     "title": "Memória",
@@ -581,7 +612,13 @@
     "voiceHelp": "Escolha uma para ouvi-la. {agent} diz uma frase curta em cada voz nova.",
     "zdrSubtitle": "Desativado enquanto a retenção zero de dados estiver ativada.",
     "floatingTitle": "Mostrar widgets como janelas flutuantes",
-    "floatingHelp": "Os widgets de uma chamada abrem em uma janela própria na área de trabalho. Desativado, eles aparecem só no app."
+    "floatingHelp": "Os widgets de uma chamada abrem em uma janela própria na área de trabalho. Desativado, eles aparecem só no app.",
+    "change": "Trocar",
+    "librarySubtitle": "Ouça uma amostra e escolha a voz das chamadas.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "factoryWork": {
     "title": "Trabalho",

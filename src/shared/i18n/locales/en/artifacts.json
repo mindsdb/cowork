@@ -160,7 +160,8 @@
       "edit": "Edit",
       "editAriaLabel": "Edit comment",
       "pinned": "pinned",
-      "pinnedTip": "Pinned to a specific part of the artifact. Click the comment to go there."
+      "pinnedTip": "Pinned to a specific part of the artifact. Click the comment to go there.",
+      "timeTip": "A moment or a range of the video. Click the comment to go there."
     },
     "errors": {
       "load": "Failed to load comments",
@@ -747,7 +748,13 @@
     "comment": {
       "onArtifact": "Address this comment on the artifact:",
       "onText": "Address this comment on the text “{quote}”:",
-      "onElement": "Address this comment on the element `{selector}`:"
+      "onElement": "Address this comment on the element `{selector}`:",
+      "onTime": "{scope}, address this comment:",
+      "onScope": "Address this comment:"
+    },
+    "scope": {
+      "label": "What to change",
+      "sentAt": "About {range}:"
     }
   },
   "stats": {
@@ -990,5 +997,186 @@
   },
   "column": {
     "resize": "Resize the artifact"
+  },
+  "video": {
+    "player": "Video",
+    "controls": "Video controls",
+    "play": "Play",
+    "pause": "Pause",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen",
+    "loading": "Loading the video…",
+    "failed": "The video could not be loaded.",
+    "timeline": "Timeline",
+    "timelineValue": "{time} of {duration}",
+    "timelineValueScene": "{time} of {duration}, scene {scene}",
+    "markers": "Comments on the timeline",
+    "markerLabel": "Comment {when}: {text}",
+    "sceneLabel": "Scene {label}, {range}",
+    "selection": "Selected: {range}",
+    "clearSelection": "Clear the selection",
+    "commentAt": "Comment at {time}",
+    "commentRange": "Comment on {range}",
+    "version": "Version",
+    "shortcutsHelp": "Space or K plays and pauses. The left and right arrows move 5 seconds, J and L 10 seconds, comma and period one frame. PageUp and PageDown go to the previous and next scene. I and O mark the start and end of a range, and Escape clears it. M mutes, F goes full screen.",
+    "spokenMoment": "at {time}",
+    "spokenRange": "from {start} to {end}",
+    "scopeLine": "At {range}",
+    "scopeLineScenes": "At {range} ({count, plural, one {scene} other {scenes}}: {scenes})",
+    "scope": {
+      "whole": "Whole video",
+      "at": "At {time}",
+      "range": "Only {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "whole"
+    },
+    "insert": {
+      "at": "Insert clip at {time}",
+      "over": "Insert clip over {range}",
+      "title": "Insert a clip",
+      "atLabel": "At {time}",
+      "overLabel": "Over {range}",
+      "source": "Where the clip comes from",
+      "generate": "Generate a clip",
+      "existing": "Clips in this project",
+      "loadingClips": "Loading the project's clips…",
+      "noClips": "No video clips in this project yet.",
+      "insert": "Insert",
+      "request": "Insert the clip {path} at {time}"
+    },
+    "generate": {
+      "title": "Generate a video clip",
+      "mode": "Mode",
+      "modes": {
+        "new": "New clip",
+        "continue": "Continue",
+        "edit": "Edit"
+      },
+      "modeHints": {
+        "new": "A clip from the prompt and the references.",
+        "continue": "A clip that carries on from the end of the video.",
+        "edit": "The video, changed as the prompt says."
+      },
+      "prompt": "Prompt",
+      "promptPlaceholder": "A slow pan across a city at dusk…",
+      "promptHint": "Name references in the prompt by their tags, such as @Image1 or @Video1.",
+      "references": "References",
+      "removeReference": "Remove {tag}, {name}",
+      "upload": "Upload",
+      "currentFrame": "Frame at {time}",
+      "frameName": "Frame at {time}",
+      "selectedRange": "Range {range}",
+      "wholeVideo": "The whole video",
+      "rangeName": "Range {range}",
+      "fromArtifacts": "From artifacts",
+      "duration": "Duration (seconds)",
+      "ratio": "Ratio",
+      "moderation": "Moderation",
+      "moderationLevels": {
+        "auto": "Auto",
+        "low": "Low"
+      },
+      "costNote": "Generation is billed per second of video and isn't covered by zero data retention.",
+      "generating": "Generating… {elapsed} (usually 1 to 4 minutes)",
+      "done": "The clip is ready.",
+      "kept": "The clip is kept in the project.",
+      "result": "Generated clip",
+      "stopWatching": "Stop waiting",
+      "close": "Close",
+      "generate": "Generate",
+      "again": "Generate another",
+      "keep": "Keep in project",
+      "needsPrompt": "Describe the clip first.",
+      "needsVideo": "Continue and Edit need a video: preview one, or add a video reference.",
+      "tooMany": "{kind, select, image {Too many images: at most {max}.} video {Too many videos: at most {max}.} other {Too many audio files: at most {max}.}}",
+      "unsupportedFile": "“{name}” can't be a reference. Use PNG, JPEG or WebP images, MP4, MOV or M4V video, or MP3, WAV, M4A or Ogg audio.",
+      "uploadFailed": "The file could not be uploaded.",
+      "unavailable": "Video generation needs a video model. Choose one in Settings, under Agent.",
+      "errors": {
+        "policy": "The provider's content policy refused this clip. Try another prompt.",
+        "overloaded": "The video service is busy. Try again in a minute.",
+        "zdr": "Your organization requires zero data retention, which video generation can't offer.",
+        "zdrUnknown": "Video generation is unavailable right now: zero data retention could not be checked. Try again shortly.",
+        "noModel": "No video model is set. Choose one in Settings.",
+        "disabled": "Video generation is turned off for your organization.",
+        "notOnMindsHub": "Video generation needs MindsHub as a model provider.",
+        "cutOnDesktop": "Frames and ranges of a video are cut in the desktop app. Here, add the whole video as the reference.",
+        "rateLimited": "Too many clips at once. Try again in a minute.",
+        "failed": "The clip could not be generated.",
+        "projectRequired": "Keeping a clip needs a project. Open a project to keep clips.",
+        "notFoundAfterStart": "The clip didn't show up in your recent clips. You can send it again.",
+        "referencesTooLarge": "The references add up to more than 45 MB, the most one clip can take. Remove some, or use shorter or smaller files.",
+        "needsConform": "This video has to be 24 fps at the clip's size and 4 to 30 seconds long to continue or edit it here. Ask Anton to re-export it that way, or do it in the desktop app.",
+        "referenceTooLong": "That video is longer than 30 seconds, the most a clip can continue or edit. Select a shorter range, or use a shorter video.",
+        "referenceTooShort": "That video is shorter than 4 seconds, the least a clip can continue or edit. Select a longer range, or use a longer video."
+      },
+      "mayHaveStarted": "The request didn't get an answer, but the clip may still be generating. Checking your recent clips…",
+      "keepNeedsProject": "Open a project to keep clips. You can watch this one here.",
+      "referencesTooLarge": "“{name}” would take the references over {mb} MB in all, the most one clip can take.",
+      "referencesLimit": "Up to {mb} MB of references in all.",
+      "needsConformHint": "Continue and Edit need this video at 24 fps at the clip's size, 4 to 30 seconds long. Ask Anton to re-export it that way, or use the desktop app."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {scene} other {scenes}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, whole video",
+    "sound": {
+      "scopeWhole": "{track} · whole",
+      "volume": "Volume",
+      "percent": "{percent}%",
+      "newTrack": "New track…",
+      "useSimple": "Use the simple tune",
+      "useGenerated": "Use generated music",
+      "changeVoice": "Change voice…",
+      "speed": "Speed",
+      "speedValue": "{speed}×",
+      "lanes": "Sound tracks",
+      "pick": "Ask about the {track} track only",
+      "unpick": "Ask about the whole video",
+      "lineLabel": "Voice-over {when}: {text}",
+      "inMix": "{track} in the preview",
+      "options": "{track} options",
+      "apply": "Apply",
+      "moodLabel": "What should the new track feel like?",
+      "moodPlaceholder": "Calmer, with a slow build",
+      "cancel": "Cancel",
+      "makeTrack": "Make the track",
+      "lineTitle": "Voice-over line, {range}",
+      "respeak": "Re-speak",
+      "trackNames": {
+        "music": "Music",
+        "voice": "Voice",
+        "sfx": "Effects"
+      },
+      "trackLong": {
+        "music": "Music",
+        "voice": "Voice-over",
+        "sfx": "Sound effects"
+      },
+      "phrase": {
+        "off": "{track} off",
+        "on": "{track} on",
+        "volume": "{track} at {percent}% volume",
+        "speed": "{track} at {speed}× speed"
+      },
+      "request": {
+        "apply": "Remix only the sound, keeping the picture: {changes}.",
+        "newMusic": "Make a new music track for this video.",
+        "newMusicMood": "Make a new music track for this video: {mood}",
+        "musicGenerated": "Use generated music for this video.",
+        "musicSimple": "Use the simple built-in tune for this video's music.",
+        "voice": "Change the voice-over voice to {name} (voice id {id}).",
+        "line": "Re-speak this voice-over line as: \"{text}\"",
+        "addMusic": "Add music to this video.",
+        "addVoice": "Add a voice-over to this video."
+      },
+      "add": {
+        "music": "Music",
+        "voice": "Voice-over"
+      },
+      "stemsUnavailable": "A sound track didn't load, so the preview plays the video's own mix. Changes you apply still remix it."
+    }
   }
 }
