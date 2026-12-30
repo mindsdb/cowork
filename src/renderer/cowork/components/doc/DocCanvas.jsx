@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import PageHead from './PageHead';
 import TextBlock from './TextBlock';
+import Cursors from './Cursors';
 import BlockGutter, { LockedGutter, blockMenuItems } from './BlockGutter';
 import ChartBlock from './ChartBlock';
 import TableBlock from './TableBlock';
@@ -179,6 +180,7 @@ export default function DocCanvas({
   };
   const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
   const tabId = tab?.id;
+  const tabBlocks = tab?.blocks;
   useEffect(() => shared?.add({
     moved: (change) => {
       const { leaf, range } = selectionSpan(blocksRoot.current);
@@ -186,7 +188,20 @@ export default function DocCanvas({
       const to = followCaret(change, tabId, { id: leaf.dataset.block, offset: caretOffset(leaf) ?? 0 });
       if (to) focusBlock(to.id, to.offset);
     },
-  }), [shared, tabId, focusBlock]);
+    // The caret can't stay in a block that closes: it would slip into the next one, and the keys with it.
+    closing: (ids) => {
+      const root = blocksRoot.current;
+      // A chart's data is its table's: its cells close with that.
+      const charts = (tabBlocks || []).filter((b) => ids.includes(b.source?.table)).map((b) => b.id);
+      const held = [...ids, ...charts].map((id) => root?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)).filter(Boolean);
+      const within = (node) => held.some((el) => el.contains(node));
+      const sel = window.getSelection();
+      if (!within(sel?.focusNode) && !within(sel?.anchorNode) && !within(document.activeElement)) return;
+      // A cell's field saves what it holds as it loses the focus.
+      if (root.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
+      sel?.removeAllRanges();
+    },
+  }), [shared, tabId, tabBlocks, focusBlock]);
   /** "Copy as Markdown" over the selection the bar was raised for; the live one when it is still in the page. */
   const copySelection = () => {
     const range = selectionPick(blocksRoot.current)?.range ?? toolbar.range;
@@ -599,6 +614,7 @@ export default function DocCanvas({
           ); })}
         </div>
       </EditRootContext.Provider>
+      {shared?.presence && <Cursors rootRef={blocksRoot} blocks={blocks} presence={shared.presence} />}
 
       {editable && (
         <div className="cursor-text" style={{ minHeight: 120 }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">
