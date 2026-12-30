@@ -22,15 +22,16 @@ import { useTranslation } from '../../../lib/i18n';
 /** @typedef {import('../../lib/webSources').WebSources} WebSources */
 /** @typedef {import('../../lib/webSources').StepSources} StepSources */
 
-/* Whether the Sources footer is open: '1' open, '0' closed, nothing before
-   the person's first choice. The key keeps the name it had when the evidence
-   panel held this choice, so a saved choice carries over. */
-export const SOURCES_FOOTER_OPEN_KEY = 'cowork.evidence.open';
+/* The localStorage entry holding whether the Sources footer is open: '1'
+   open, '0' closed, nothing before the person's first choice. A storage
+   name, not a secret. It keeps the name it had when the evidence panel held
+   this choice, so a saved choice carries over. */
+export const SOURCES_FOOTER_OPEN_STORAGE_NAME = 'cowork.evidence.open';
 
 /** The saved choice: true (open), false (closed), or null before any. */
 export function readSourcesFooterOpen(storage = globalThis.localStorage) {
   try {
-    const saved = storage?.getItem(SOURCES_FOOTER_OPEN_KEY);
+    const saved = storage?.getItem(SOURCES_FOOTER_OPEN_STORAGE_NAME);
     return saved === '1' ? true : saved === '0' ? false : null;
   } catch {
     return null;
@@ -39,7 +40,7 @@ export function readSourcesFooterOpen(storage = globalThis.localStorage) {
 
 export function writeSourcesFooterOpen(open, storage = globalThis.localStorage) {
   try {
-    storage?.setItem(SOURCES_FOOTER_OPEN_KEY, open ? '1' : '0');
+    storage?.setItem(SOURCES_FOOTER_OPEN_STORAGE_NAME, open ? '1' : '0');
   } catch {
     // Storage blocked: the choice lasts this visit.
   }

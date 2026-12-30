@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 vi.mock('../../../platform/host', () => ({ host: { isWeb: false, openExternal: vi.fn(async () => {}) } }));
 
 import { EVIDENCE_FOLD_DELAY_MS, EvidencePanel, FLY_STAGGER_MS, flyCardsToFooter } from './EvidencePanel';
-import { SOURCES_FOOTER_OPEN_KEY, SourcesFooter } from './TurnSources';
+import { SOURCES_FOOTER_OPEN_STORAGE_NAME, SourcesFooter } from './TurnSources';
 import { parseWebSources } from '../../lib/webSources';
 
 const EVENT = {
@@ -49,7 +49,7 @@ const copies = () => document.querySelectorAll('[data-evidence-flight]');
 
 describe('flyCardsToFooter', () => {
   it("flies each card into its footer row, one after another, and the row fades in as it lands", () => {
-    localStorage.setItem(SOURCES_FOOTER_OPEN_KEY, '1');
+    localStorage.setItem(SOURCES_FOOTER_OPEN_STORAGE_NAME, '1');
     const { container } = render(<Turn webSources={parseWebSources(EVENT)} leaving={false} />);
     const panel = container.querySelector('[data-testid="evidence-panel"]');
     const flight = flyCardsToFooter(panel);

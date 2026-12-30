@@ -41,7 +41,7 @@ const CASES = [
   { id: 'mindshub', label: 'On MindsHub: MindsHub (Exa) selected, included, no key.', settings: { planningProvider: 'minds-cloud', webSearchProvider: 'mindshub' }, minds: true },
   { id: 'none', label: 'None selected: no early search, the model keeps its own.', settings: { planningProvider: 'anthropic', webSearchProvider: 'none' }, minds: false },
   { id: 'exa-compatible', label: 'Exa-compatible endpoint at a custom URL, key saved.', settings: { planningProvider: 'openai-compatible', webSearchProvider: 'exa', webSearchBaseUrl: 'https://search.internal.example.com', webSearchApiKey: '***' }, minds: false },
-  { id: 'brave', label: 'Brave, with a key the provider refuses.', settings: { planningProvider: 'openai-compatible', webSearchProvider: 'brave', webSearchApiKey: 'BSA-wrong-key' }, minds: false },
+  { id: 'brave', label: 'Brave, with a saved key the provider refuses.', settings: { planningProvider: 'openai-compatible', webSearchProvider: 'brave', webSearchApiKey: '***' }, minds: false },
 ];
 
 function Case({ id, label, settings: initial, minds }) {
