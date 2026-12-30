@@ -437,7 +437,7 @@ export function LocalBrowserStage({
                     aria-label={t('browser.closeTab', { tab: label })}
                     onClick={() => report(browser.closeTab(sessionId, tab.id))}
                   >
-                    {Ico.close(10)}
+                    {Ico.close(12)}
                   </button>
                 )}
               </span>
