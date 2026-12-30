@@ -1,5 +1,5 @@
 {
-  "commit": "9e651d9da",
+  "commit": "ce59fb37f",
   "cells": {
     "no warning": {
       "sent": [
@@ -673,7 +673,7 @@
     "Retry, with a warning that came up after the click": {
       "sent": [],
       "agent": "waits",
-      "shows": "Error Build didn’t start docs Failed ERROR: Repository not found. | Refused Cowork couldn’t make the branch in docs Build didn’t start. Fix what Git says, or remove the repository that failed, then click Retry. docs Failed ERROR: Repository not found. | Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal.",
+      "shows": "Error Build didn’t start docs Failed ERROR: Repository not found. | Refused Cowork couldn’t make the branch in docs Build didn’t start. Fix what Git says, or remove the repository that failed, then try again. docs Failed ERROR: Repository not found. | Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal.",
       "takesOff": [
         "server",
         "app",
@@ -753,6 +753,17 @@
       ],
       "agent": "waits",
       "shows": "Build · Needs you · Cowork's service didn't answer, so Build didn't start. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a go that the sidecar recorded and then refused": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Error Build didn’t start Cowork couldn't install its MCP helper. Check the account folder permissions and retry.",
       "takesOff": [],
       "clicks": [
         "Retry"

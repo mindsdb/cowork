@@ -748,6 +748,17 @@
         "Retry"
       ]
     },
+    "a go that the sidecar recorded and then refused": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Answered",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
     "a start that never reaches Cowork’s service": {
       "sent": [
         "claude_code claude-opus-5-5 high",

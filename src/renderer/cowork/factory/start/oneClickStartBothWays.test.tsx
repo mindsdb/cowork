@@ -67,7 +67,7 @@ import { CELLS, WHY, WORLD, type Cell, type Change, type Step, type World } from
 import { forgetSpawnChecks } from './spawnChecks';
 
 /* The names of the two columns. */
-const HEAD = '9e651d9da';
+const HEAD = 'ce59fb37f';
 const BASE = '354e77b43';
 const CAPTURE = process.env.ONE_CLICK_START_CAPTURE;
 const fixture = (name: string) => join(__dirname, 'fixtures', `one-click-start-both-ways-${name}.json`);
@@ -585,8 +585,8 @@ describe('the one-click start, both ways', () => {
     });
 
     it('counts what each build does', () => {
-      expect(counts(base)).toEqual({ caught: '68 of 70', says: '65 of 68', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 84 });
-      expect(counts(head)).toEqual({ caught: '70 of 70', says: '68 of 68', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 90 });
+      expect(counts(base)).toEqual({ caught: '69 of 71', says: '65 of 69', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 85 });
+      expect(counts(head)).toEqual({ caught: '71 of 71', says: '69 of 69', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 91 });
     });
   });
 
