@@ -524,6 +524,24 @@ describe('UserTerminalDock', () => {
     expect(bridge.close).not.toHaveBeenCalled();
   });
 
+  it('leaves the focus to a dialog that comes back as the tab closes', async () => {
+    const user = userEvent.setup();
+    const { bridge } = renderDock([tab({ id: 't1' }), tab({ id: 't2' })]);
+    render(<input aria-label="Project name" />);
+    bridge.foreground.mockResolvedValue({ kind: 'program', name: 'claude' });
+    const close = bridge.close.getMockImplementation()!;
+    bridge.close.mockImplementation(async (id) => {
+      const closed = await close(id);
+      screen.getByLabelText('Project name').focus();
+      return closed;
+    });
+    await user.click((await screen.findAllByRole('button', { name: 'Close zsh · cowork' }))[0]);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close the tab' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByLabelText('Project name')).toHaveFocus();
+  });
+
   it('asks before closing when the host cannot tell whether a program runs, or the check fails', async () => {
     const user = userEvent.setup();
     const { bridge } = renderDock([tab({ id: 't1' })]);

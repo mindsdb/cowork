@@ -116,6 +116,7 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
   const { settings } = useTerminalSettings({ enabled: available, bridge });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [askedClose, setCloseCheck] = useState<CloseCheck | null>(null);
+  const closeConfirmed = useRef(false);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
   const wantFocus = useRef(false);
   const focusRef = useRef<(() => void) | null>(null);
@@ -320,6 +321,7 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
         const unknown: UserTerminalForeground = { kind: 'unknown' };
         const foreground = await bridge.foreground(tab.id).catch(() => unknown);
         if (foreground.kind !== 'idle') {
+          closeConfirmed.current = false;
           setCloseCheck({ tab, program: foreground.kind === 'program' ? foreground.name : null });
           return;
         }
@@ -440,13 +442,14 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
         destructive
         onConfirm={() => {
           const tab = closeCheck?.tab;
+          closeConfirmed.current = true;
           setCloseCheck(null);
           if (tab) void close(tab, true);
         }}
         onClose={() => setCloseCheck(null)}
-        /* The tab in front keeps the focus in the panel, its terminal once it has one. */
-        finalFocus={() => sectionRef.current?.querySelector<HTMLElement>('.user-terminal__screen textarea')
-          ?? (active && tabButton(sectionRef.current, active.id)) ?? true}
+        /* A tab that stays keeps the focus in the panel, its terminal once it has one. */
+        finalFocus={() => closeConfirmed.current || (sectionRef.current?.querySelector<HTMLElement>('.user-terminal__screen textarea')
+          ?? (active && tabButton(sectionRef.current, active.id)) ?? true)}
       />
     </section>
   );
