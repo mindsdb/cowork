@@ -60,7 +60,7 @@ export function shownComposerPick(kept: ComposerPick, opening: ResolvedStartPref
   if (kept.own) return resolveClaudeAlias(kept.pick, catalog);
   if (!opening || opening.prefill.harness !== (kept.pick.harness ?? 'claude_code')) return kept.pick;
   const { model, effort, ultracode } = opening.prefill;
-  const opened = { ...kept.pick, model, effort, ultracode };
+  const opened = { ...kept.pick, model: opening.model_alias ?? model, effort, ultracode };
   return opening.prefill_source === 'recommended' ? offeredPick(opened, catalog, codexModels) : resolveClaudeAlias(opened, catalog);
 }
 
@@ -76,7 +76,8 @@ export function changedComposerPick(kept: ComposerPick, shown: FactoryStartPick,
   if ((next.harness ?? 'claude_code') !== (shown.harness ?? 'claude_code')) {
     return kept.own && !samePick(next, path) ? { pick: next, own: true } : { pick: path, own: false };
   }
-  const pick = keepClaudeAlias(kept.own ? kept.pick : opening?.prefill, shown, next);
+  const initial = opening?.model_alias ? { ...opening.prefill, model: opening.model_alias } : opening?.prefill;
+  const pick = keepClaudeAlias(kept.own ? kept.pick : initial, shown, next);
   const samePath = (next.launch_mode ?? 'own_login') === (shown.launch_mode ?? 'own_login');
   const picksChanged = next.model !== shown.model || next.effort !== shown.effort || next.ultracode !== shown.ultracode;
   const own = kept.own || (samePath && picksChanged);

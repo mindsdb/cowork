@@ -1,1 +1,3 @@
 Claude Code uses `fable`, `opus`, `sonnet` and `haiku` on your sign-in. The window sends the MindsHub catalog for Claude Code in the model menu. A next-agent opening can name `previous_launch` as its prefill source. When Settings shows a release for a Claude family, the kind row also returns `model_alias` so an edit to effort can keep following the family.
+
+A Start opening, next-agent proposal or sign-off preview can also carry `model_alias` beside its displayed release. A proposal with `unavailable_suggested_model` needs a new Start if the signed suggestion can no longer run as shown. Engine proposals retain inherited `none` and `minimal` effort levels in `recommended_effort`.

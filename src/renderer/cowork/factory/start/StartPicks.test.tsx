@@ -319,6 +319,20 @@ describe('StartPicks', () => {
 describe('a running agent’s picks (harnessLocked)', () => {
   const running = { ...composerProps, agent: 'Build', harnessLocked: true, models: hubModels, modelMeta: hubMeta };
 
+  it('keeps a running MindsHub pin visible and disables its empty model menu until releases arrive', async () => {
+    const pick = { harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-4', effort: 'high', ultracode: false } as const;
+    const view = render(<StartPicks {...running} pick={pick} models={[]} />);
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent('Opus 5.4');
+    expect(model).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Effort' })).toBeEnabled();
+    view.rerender(<StartPicks {...running} pick={pick} />);
+    expect(model).toBeEnabled();
+    await userEvent.click(model);
+    expect(screen.getByRole('option', { name: 'Opus 5.5' })).toBeVisible();
+    expect(screen.queryByRole('option', { name: 'Opus 5.4' })).toBeNull();
+  });
+
   it('shows the harness as the agent’s own pill, which opens no menu, then the model and the effort', async () => {
     const { container } = render(<StartPicks {...running}
       pick={{ harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
@@ -698,7 +712,8 @@ describe('the Suggested tag', () => {
   it('holds a suggestion only on its harness, model, effort and Ultracode', () => {
     expect(holdsSuggestion(start, suggested)).toBe(true);
     expect(holdsSuggestion(start, undefined)).toBe(false);
-    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, effort: null })).toBe(false);
+    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, effort: null })).toBe(true);
+    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, harness: null, effort: null })).toBe(false);
     expect(holdsSuggestion({ ...start, harness: 'codex_engine' }, suggested)).toBe(false);
     expect(holdsSuggestion({ ...start, model: null }, suggested)).toBe(false);
     expect(holdsSuggestion({ ...start, ultracode: true }, suggested)).toBe(false);
@@ -706,6 +721,13 @@ describe('the Suggested tag', () => {
     expect(holdsSuggestion({ ...start, harness: 'codex_tab', effort: 'ultra', model: null },
       { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false })).toBe(true);
     expect(holdsSuggestion(start, { ...suggested, harness: 'anton' })).toBe(false);
+  });
+
+  it.each(['none', 'minimal'])('marks a recommendation that keeps the engine’s %s effort', effort => {
+    const pick = { harness: 'codex_engine', model: 'gpt-sol-6-1', effort, ultracode: false } as const;
+    render(<StartPicks {...composerProps} engineSupported pick={pick} suggested={pick}
+      modelMeta={{ modelEfforts: { 'gpt-sol-6-1': { efforts: ['none', 'minimal', 'low'] } } }} />);
+    expect(effortPill()).toHaveTextContent('Suggested');
   });
 
   it('shows no tag without a suggestion', () => {

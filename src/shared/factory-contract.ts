@@ -4861,6 +4861,8 @@ export interface StartPrefill {
     readonly mode: 'manual' | 'auto';
   };
   readonly prefill_source: PrefillSource;
+  /** The family behind a release displayed on MindsHub. Absent on pins. */
+  readonly model_alias?: string | null;
 }
 
 export type KindPickFields = StartPrefill['prefill'];

@@ -235,7 +235,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const rowPick: FactoryStartPick | null = useOpeningPick(row ? {
     ...(row.prefill.harness !== 'claude_code' && { harness: row.prefill.harness }),
     ...(row.prefill.harness === 'claude_code' && claudeMode === 'mindshub' && { launch_mode: 'mindshub' as const }),
-    model: row.prefill.model, effort: row.prefill.effort, ultracode: row.prefill.ultracode,
+    model: row.model_alias ?? row.prefill.model, effort: row.prefill.effort, ultracode: row.prefill.ultracode,
   } : null, row?.prefill_source, { models, modelMeta });
   /* The row, the suggestion over it, then the picks the user made in the
      Start box or here: a harness of the user's own takes the user's whole
@@ -247,7 +247,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
     selectedPick = userPick && own.harness && (userPick.harness ?? 'claude_code') !== (rowPick.harness ?? 'claude_code')
       ? userPick : layeredPick(rowPick, suggestion, userPick && heldPicks(rowPick, own, userPick), userPick, levelsFor);
   }
-  const pick = selectedPick && resolveClaudeAlias(selectedPick, { models, modelMeta });
+  const pick = selectedPick && resolveClaudeAlias(selectedPick, { models, modelMeta }, row?.prefill.model);
   /* The permission line for the picked harness, which says how the work
      item's Mode starts the agent. It shows while the card knows the Mode, or
      while a settings file stops Start. */

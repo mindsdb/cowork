@@ -20,15 +20,15 @@ import './info-line-picks.css';
 /* The menus' values for a null model and a null effort. */
 const DEFAULT = 'default';
 
-function PickMenu({ label, name, shown, wide = false, picks, agentName, children }: {
+function PickMenu({ label, name, shown, wide = false, disabled = false, picks, agentName, children }: {
   /* The menu's title, and the control's name with the pick it shows. */
-  label: string; name: string; shown: string; wide?: boolean; picks: RunningPicks; agentName: string; children: ReactNode;
+  label: string; name: string; shown: string; wide?: boolean; disabled?: boolean; picks: RunningPicks; agentName: string; children: ReactNode;
 }) {
   const { t } = useTranslation('factory');
   const failure = picks.failure ? t('agent.chatView.composer.' + PICKS_FAILURE_LINES[picks.failure], { agent: agentName })
     : picks.restartFailed ? t('agent.picks.restartFailed', { agent: agentName }) : null;
   return <Popover.Root>
-    <Popover.Trigger className="factory-line-picks__control" aria-label={name}>
+    <Popover.Trigger className="factory-line-picks__control" aria-label={name} disabled={disabled}>
       {shown}<ChevronDown size={11} aria-hidden />
     </Popover.Trigger>
     <Popover.Portal>
@@ -76,7 +76,7 @@ export function InfoLinePicks({ agentName, picks, models = [], modelMeta }: Star
   const mayUltracode = pick.ultracode || levels.includes('xhigh') && (picks.flexibleUltracode || pick.effort === 'xhigh');
   return <>
     <PickMenu label={t('agent.picks.model', { agent: agentName })} name={t('agent.picks.modelNow', { agent: agentName, value: modelShown })}
-      shown={modelShown} picks={picks} agentName={agentName}>
+      shown={modelShown} picks={picks} agentName={agentName} disabled={modelIds.length === 0}>
       <RadioGroup className="factory-line-picks__models" aria-label={t('startBox.model')} value={pick.model ?? DEFAULT} disabled={saving}
         onValueChange={value => change({ ...pick, model: value === DEFAULT ? null : value })}>
         {modelIds.map(id => <Radio key={id} value={id} indicator="check" className="factory-line-picks__model">

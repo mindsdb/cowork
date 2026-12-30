@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { WORK_KINDS, type KindPickRow, type StartHarness } from '../../../../shared/factory-contract';
 import type { ResolvedStartPrefill } from '../start/firstStart';
-import { useModelMenuSync } from '../start/modelMenuSync';
+import * as modelMenu from '../start/modelMenuSync';
 import { readStartPrefill } from '../start/startRequest';
 import { FactoryKindsPane } from './FactoryKindsPane';
 import { FactoryDefaultsPane } from './FactoryDefaultsPane';
@@ -120,6 +120,23 @@ it('saves the family unchanged on an effort edit and keeps a version the user pi
   expect(model).toHaveTextContent('Opus 5.5');
 });
 
+it('keeps one menu subscription across row changes and refreshes once per notification', async () => {
+  const subscribe = vi.spyOn(modelMenu, 'subscribeStoredModelMenu');
+  try {
+    const view = render(<FactoryKindsPane {...kindsProps} />);
+    await screen.findByRole('rowheader', { name: 'Refactor' });
+    view.rerender(<FactoryKindsPane {...kindsProps} models={[...models]} />);
+    authFetch.mockResolvedValue({ ok: true, status: 204 });
+    const sync = renderHook((streamOpens: number) => modelMenu.useModelMenuSync({ enabled: true, models, streamOpens }), { initialProps: 1 });
+    await waitFor(() => expect(api.listKindPicks).toHaveBeenCalledTimes(2));
+    sync.rerender(2);
+    await waitFor(() => expect(api.listKindPicks).toHaveBeenCalledTimes(3));
+    expect(subscribe).toHaveBeenCalledOnce();
+  } finally {
+    subscribe.mockRestore();
+  }
+});
+
 it('refreshes a mounted kind after a new menu and keeps an edit that finishes during a refresh', async () => {
   const user = userEvent.setup();
   const hub = { ...shipped, launch_mode: 'mindshub' as const };
@@ -132,7 +149,7 @@ it('refreshes a mounted kind after a new menu and keeps an edit that finishes du
   const model = row.getByRole('combobox', { name: 'Model' });
   expect(model).toHaveTextContent('Opus 5.5');
   authFetch.mockResolvedValue({ ok: true, status: 204 });
-  const sync = renderHook((streamOpens: number) => useModelMenuSync({ enabled: true, models: catalog, streamOpens }), { initialProps: 1 });
+  const sync = renderHook((streamOpens: number) => modelMenu.useModelMenuSync({ enabled: true, models: catalog, streamOpens }), { initialProps: 1 });
   await waitFor(() => expect(model).toHaveTextContent('Opus 5.7'));
   let finish!: (rows: KindPickRow[]) => void;
   vi.mocked(api.listKindPicks).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
@@ -162,7 +179,7 @@ it('sends the stored family when an effort edit beats the refresh for a newer Mi
   const row = kindRow('Refactor');
   const model = row.getByRole('combobox', { name: 'Model' });
   authFetch.mockResolvedValue({ ok: true, status: 204 });
-  renderHook(() => useModelMenuSync({ enabled: true, models: catalog, streamOpens: 1 }));
+  renderHook(() => modelMenu.useModelMenuSync({ enabled: true, models: catalog, streamOpens: 1 }));
   await waitFor(() => expect(api.listKindPicks).toHaveBeenCalledTimes(2));
   expect(model).toHaveTextContent('Opus 5.5');
   await user.click(row.getByRole('button', { name: 'Effort' }));

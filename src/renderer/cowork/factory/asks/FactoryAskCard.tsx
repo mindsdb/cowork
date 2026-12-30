@@ -724,8 +724,15 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      would propose (`then.next_pick`). Null where the sidecar sent none, and
      the sidecar then decides the pick. */
   const chosenNextPick = useChosenNextPick(ask);
-  const selectedNextPick = nextAgent ? chosenNextPick ?? signOffThen?.next_pick ?? null : null;
-  const shownNextPick = selectedNextPick && resolveClaudeAlias(selectedNextPick, { models, modelMeta });
+  const nextPick = signOffThen?.next_pick;
+  /* Keep the family while the user edits effort or changes sign-in. The
+     version that came with it is only a fallback while the menu loads. */
+  const preview = nextPick && {
+    harness: nextPick.harness, launch_mode: nextPick.launch_mode, model: nextPick.model_alias ?? nextPick.model,
+    effort: nextPick.effort, ultracode: nextPick.ultracode,
+  };
+  const selectedNextPick = nextAgent ? chosenNextPick ?? preview ?? null : null;
+  const shownNextPick = selectedNextPick && resolveClaudeAlias(selectedNextPick, { models, modelMeta }, nextPick?.model);
   /* The checks before the next agent starts, which the picks menu shows, and
      a settings file that reads as unknown, which keeps the primary off
      (SignOffBefore). */
@@ -966,8 +973,16 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   async function signOff(body: AskAnswer) {
     if (!sendable()) return;
     const { work_item_id: workItemId, session_id: sessionId } = ask;
+    /* Changing only effort leaves the suggested model in place. If the
+       sidecar drops it on Sign off, that model still needs confirmation. */
+    const changedTarget = chosenNextPick && preview && (chosenNextPick.model !== preview.model
+      || (chosenNextPick.harness ?? 'claude_code') !== preview.harness
+      || (chosenNextPick.launch_mode ?? 'own_login') !== (preview.launch_mode ?? 'own_login'));
+    const pick = shownNextPick && selectedNextPick?.model && selectedNextPick.model !== shownNextPick.model
+      ? { ...shownNextPick, model_alias: selectedNextPick.model } : shownNextPick;
     const start: SignOffStartRequest | null = nextAgent !== null && workItemId !== null && sessionId !== null
-      ? { ask_id: ask.ask_id, project_id: ask.project_id, work_item_id: workItemId, session_id: sessionId, next_agent: nextAgent, pick: shownNextPick, shown: nextStart.shown }
+      ? { ask_id: ask.ask_id, project_id: ask.project_id, work_item_id: workItemId, session_id: sessionId, next_agent: nextAgent,
+        pick, shown: nextStart.shown, ...(changedTarget && { changed_target: true }) }
       : null;
     if (start) requestSignOffStart({ ...start, ...(list !== undefined && { list }) });
     if (!await send(body, 'sign_off') && start) dropSignOffStart(start.ask_id);
@@ -1118,9 +1133,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      pick is the suggestion in full, as a next-agent proposal's recommended_*
      fields hold it. `handoff.suggested` itself names only the fields the
      agent named, and a field it left out must still match for the tag. */
-  const nextPick = handoff?.then?.next_pick;
-  const signedOffSuggestion = handoff?.kind === 'sign_off' && handoff.suggested && nextPick
-    ? { by: handoff.flow_agent, pick: { harness: nextPick.harness, model: nextPick.model, effort: nextPick.effort, ultracode: nextPick.ultracode } }
+  const signedOffSuggestion = handoff?.kind === 'sign_off' && handoff.suggested && nextPick && preview
+    ? { by: handoff.flow_agent, pick: { ...preview, model: resolveClaudeAlias(preview, { models, modelMeta }, nextPick.model).model } }
     : null;
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
     onPick={pick => chooseNextPick(ask, shownNextPick ? keepClaudeAlias(selectedNextPick, shownNextPick, pick) : pick)}

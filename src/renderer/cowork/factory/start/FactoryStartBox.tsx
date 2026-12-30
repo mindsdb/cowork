@@ -78,7 +78,8 @@ interface StartDraft {
 /* The pick an opening's row puts in the box, on the Claude path the user
    picked when the row runs Claude Code. */
 function openingPick(opening: ResolvedStartPrefill, claudeMode: StartDraft['selectedClaudeMode']): FactoryStartPick {
-  const { harness, launch_mode, model, effort, ultracode } = opening.prefill;
+  const { harness, launch_mode, effort, ultracode } = opening.prefill;
+  const model = opening.model_alias ?? opening.prefill.model;
   const hosted = harness === 'claude_code' && (claudeMode ?? launch_mode) === 'mindshub';
   return { ...(harness !== 'claude_code' && { harness }), ...(hosted && { launch_mode: 'mindshub' as const }), model, effort, ultracode };
 }
@@ -447,7 +448,7 @@ function StartDraftForm({
   else {
     if (manualOpening) shownPick = startBoxPick(draft.pick);
     else if (rowPick) shownPick = layered(rowPick);
-    shownPick = resolveClaudeAlias(shownPick, { models, modelMeta });
+    shownPick = resolveClaudeAlias(shownPick, { models, modelMeta }, draftOpening?.prefill.model);
   }
   /* No terminal starts here, so the menus offer every pick, and the first
      agent's card fits it to this computer's Claude Code. While the model
@@ -489,7 +490,8 @@ function StartDraftForm({
     if (changes.text !== undefined && changes.text !== before.text) images.edited(before.text, changes.text);
     const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
     const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
-    const selectedPick = manualOpening || ownPicks.model ? before.pick : draftOpening?.prefill;
+    const selectedPick = manualOpening || ownPicks.model ? before.pick
+      : draftOpening && openingPick(draftOpening, before.selectedClaudeMode);
     if (projectChanged) {
       save(onProject({ ...before, ...changes }, changes.projectId ?? null));
       /* A project the user picks in the chip becomes Factory's project,

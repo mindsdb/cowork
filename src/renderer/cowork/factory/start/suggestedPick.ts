@@ -12,10 +12,10 @@ export interface SuggestedPick {
   readonly ultracode: boolean | null;
 }
 
-/* A hand-off can suggest a harness on its own. Otherwise the effort pill
-   marks a suggestion only while the whole pick still matches. */
+/* With no effort to tag, mark the recommended harness while the whole
+   pick matches, including any model the agent suggested with it. */
 export function holdsSuggestion(pick: FactoryStartPick, suggested: SuggestedPick | undefined): boolean {
-  if (!suggested || (!suggested.effort && (suggested.model || !suggested.harness))) return false;
+  if (!suggested || (!suggested.effort && !suggested.harness)) return false;
   return pick.effort === suggested.effort && (pick.harness ?? 'claude_code') === suggested.harness
     && pick.model === suggested.model && pick.ultracode === (suggested.ultracode ?? false);
 }

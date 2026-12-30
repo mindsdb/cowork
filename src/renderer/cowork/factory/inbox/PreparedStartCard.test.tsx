@@ -760,6 +760,20 @@ describe('Plan’s card on a prepared work item', () => {
     expect(answer.mock.calls[0][1].pick).toEqual({ model: 'sonnet', effort: 'medium', ultracode: false });
   });
 
+  it.each([true, false])('sends the original choice after a warm MindsHub opening (family %s)', async family => {
+    const opening = row('claude-sonnet-5-5', 'medium');
+    vi.mocked(readStartPrefill).mockResolvedValue({ ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' },
+      ...(family && { model_alias: 'sonnet' }) });
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: family ? 'sonnet' : 'claude-sonnet-5-5', effort: 'medium', ultracode: false });
+  });
+
   it('uses the original family on a personal sign-in when a cold MindsHub opening held an alias', async () => {
     const opening = row('sonnet', 'medium');
     vi.mocked(readStartPrefill).mockResolvedValue({ ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' } });

@@ -179,9 +179,11 @@ export function hasClaudeAlias(pick: FactoryStartPick): boolean {
 
 /* A change of Claude path can put an alias from the personal opening on
    MindsHub. Keep the alias until the catalog names a model of that family. */
-export function resolveClaudeAlias(pick: FactoryStartPick, { models = [], modelMeta }: StartCatalog): FactoryStartPick {
+export function resolveClaudeAlias(pick: FactoryStartPick, { models = [], modelMeta }: StartCatalog, fallbackModel?: string | null): FactoryStartPick {
   if (pick.launch_mode !== 'mindshub' || !hasClaudeAlias(pick)) return pick;
-  const model = [...claudeCodeModels(models, modelMeta).keys()].find(id => id.startsWith('claude-' + pick.model + '-'));
+  const prefix = 'claude-' + pick.model + '-';
+  const model = [...claudeCodeModels(models, modelMeta).keys()].find(id => id.startsWith(prefix))
+    ?? (fallbackModel?.startsWith(prefix) ? fallbackModel : null);
   return model ? { ...pick, model } : pick;
 }
 
@@ -578,7 +580,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
     className={inComposer ? 'meta-pill' : compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
     trailing={modelTagged ? <SuggestedTag tip={coordinatorTags?.tip} /> : undefined}
     aria-describedby={modelTagged ? modelDescription : undefined}
-    value={unlisted ?? pick.model ?? DEFAULT} disabled={modelEffortDisabled}
+    value={unlisted ?? pick.model ?? DEFAULT}
+    disabled={modelEffortDisabled || (running && !settings && Boolean(unlisted) && modelOptions.length === 0)}
     onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
     // A running agent's composer can cut the model's name while its menu is off.
     title={harnessLocked ? unlisted ?? modelOptions.find(({ value }) => value === pick.model)?.label : undefined}

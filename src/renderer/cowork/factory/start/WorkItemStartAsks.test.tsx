@@ -1420,8 +1420,8 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(host.launch).not.toHaveBeenCalled();
 });
 
-it('marks a suggested harness without supplying a model or effort and clears the tag on a switch', async () => {
-  const suggested = { harness: 'claude_code', model: null, effort: null, ultracode: false } as const;
+it.each([null, 'sonnet'])('marks a suggested harness with model %s and no effort until the pick changes', async model => {
+  const suggested = { harness: 'claude_code', model, effort: null, ultracode: false } as const;
   const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
     summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
     proposal: { ...suggested, flow_agent: 'build', launch_mode: 'own_login',
@@ -1433,8 +1433,17 @@ it('marks a suggested harness without supplying a model or effort and clears the
   checksTab();
   const harness = screen.getByRole('button', { name: /^Agents Claude/ });
   expect(harness).toHaveTextContent('Suggested');
-  expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
+  const menu = screen.getByRole('combobox', { name: 'Model' });
+  expect(menu).toHaveTextContent(model ? /^Sonnet$/ : /^Model$/);
   expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
+  if (model) {
+    await user.click(menu);
+    await user.click(await screen.findByRole('option', { name: 'Opus' }));
+    expect(harness).not.toHaveTextContent('Suggested');
+    await user.click(menu);
+    await user.click(await screen.findByRole('option', { name: 'Sonnet' }));
+    expect(harness).toHaveTextContent('Suggested');
+  }
   await user.click(harness);
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
   expect(screen.getByRole('button', { name: /^Agents Codex/ })).not.toHaveTextContent('Suggested');

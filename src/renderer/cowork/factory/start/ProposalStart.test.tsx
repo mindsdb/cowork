@@ -99,6 +99,20 @@ describe("a next agent's proposal", () => {
     }, { checkContext: { projectId: 'demo', flowAgent: 'pr_review' } }, undefined));
   });
 
+  it.each([true, false])('sends a resolved proposal after switching to personal Claude (family %s)', async family => {
+    const ask = proposed('pr_review', { model: 'claude-sonnet-5-5', effort: 'high', launch_mode: 'mindshub',
+      ...(family && { model_alias: 'sonnet' }) });
+    render(<FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}
+      models={[{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }]} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1].pick).toEqual({ model: family ? 'sonnet' : 'claude-sonnet-5-5', effort: 'high', ultracode: false });
+  });
+
   it('starts a personal Claude alias while the MindsHub catalog is loading', async () => {
     const pick = { model: 'opus', effort: 'high', ultracode: false } as const;
     render(<FactoryAskCards asks={[proposed('pr_review', pick)]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} modelMeta={{ modelsLoading: true }} />);

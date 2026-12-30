@@ -109,7 +109,13 @@ describe("a running Claude Code agent's info line", () => {
   });
 
   it('offers only served versions on a running MindsHub agent even with an older pin', async () => {
-    render(line({ row: row({ pick: { ...OPUS_HIGH, launch_mode: 'mindshub', model: 'claude-opus-5-4' } }) }));
+    const agentRow = row({ pick: { ...OPUS_HIGH, launch_mode: 'mindshub', model: 'claude-opus-5-4' } });
+    const view = render(line({ row: agentRow, models: [] }));
+    expect(model()).toHaveAccessibleName('Build’s model: Opus 5.4');
+    expect(model()).toBeDisabled();
+    expect(effort()).toBeEnabled();
+    view.rerender(line({ row: agentRow }));
+    expect(model()).toBeEnabled();
     expect(model()).toHaveAccessibleName('Build’s model: Opus 5.4');
     await userEvent.click(model());
     expect(screen.getAllByRole('radio').map(item => item.textContent)).toEqual(['Opus 5.5', 'Sonnet 5.5']);

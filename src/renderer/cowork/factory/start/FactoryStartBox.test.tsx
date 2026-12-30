@@ -1112,6 +1112,32 @@ describe('A Create with no kind', () => {
 
     beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(recommended); });
 
+    it.each([true, false])('switches a loaded MindsHub release to personal Claude only for a family (family %s)', async family => {
+      const opening: ResolvedStartPrefill = {
+        prefill: { ...recommended.prefill, launch_mode: 'mindshub' }, prefill_source: 'kind_of_work_table',
+        ...(family && { model_alias: 'opus' }),
+      };
+      vi.mocked(readStartPrefill).mockResolvedValue(opening);
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+      expect(await sent()).toEqual({ pick: { model: family ? 'opus' : 'claude-opus-5-5', effort: 'high', ultracode: false }, opening });
+    });
+
+    it('follows a new MindsHub release after an effort edit on a resolved row', async () => {
+      const opening: ResolvedStartPrefill = { prefill: { ...recommended.prefill, launch_mode: 'mindshub' },
+        prefill_source: 'kind_of_work_table', model_alias: 'opus' };
+      vi.mocked(readStartPrefill).mockResolvedValue(opening);
+      const view = render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+      view.rerender(<FactoryStartBox {...props} {...catalog('opus-5-7')} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.7', 'Low']));
+      expect((await sent()).pick).toMatchObject({ model: 'claude-opus-5-7', effort: 'low', launch_mode: 'mindshub' });
+    });
+
     it('keeps the recommended family at High without a kind and sends a personally chosen family as an alias', async () => {
       const opening = { ...recommended, prefill: { ...recommended.prefill, model: 'opus' } };
       vi.mocked(readStartPrefill).mockResolvedValue(opening);
