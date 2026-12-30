@@ -137,3 +137,27 @@ describe('ToggleGroup — selection pill', () => {
     }
   });
 });
+
+// Several at once (ENG-6108): `values` presses each option on its own fill,
+// and the last one pressed stays pressed. `wrap` drops the dividers.
+describe('ToggleGroup with several options at once', () => {
+  it('toggles options and keeps at least one pressed', async () => {
+    const user = userEvent.setup();
+    const onValuesChange = vi.fn();
+    const { rerender } = render(<ToggleGroup values={['anton']} onValuesChange={onValuesChange} options={OPTIONS} aria-label="Agents" />);
+    expect(screen.getByRole('button', { name: 'Anton' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Other' }));
+    expect(onValuesChange).toHaveBeenLastCalledWith(['anton', 'other']);
+    onValuesChange.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Anton' }));
+    expect(onValuesChange).not.toHaveBeenCalled();
+    rerender(<ToggleGroup values={['anton', 'other']} onValuesChange={onValuesChange} options={OPTIONS} aria-label="Agents" />);
+    expect(screen.getByRole('button', { name: 'Other' })).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelector('[data-toggle-pill]')).toBeNull();
+  });
+
+  it('wraps without dividers', () => {
+    const { container } = render(<ToggleGroup wrap value="anton" onValueChange={vi.fn()} options={OPTIONS} />);
+    expect(dividers(container)).toHaveLength(0);
+  });
+});

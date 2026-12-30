@@ -12,7 +12,7 @@
  * The extension resolves the way the viewer resolves it for text previews: the
  * declared `ext` wins, then the canonical path.
  */
-import { isBackendArtifact } from '../lib/artifactKinds';
+import { isBackendArtifact, isVideoArtifact } from '../lib/artifactKinds';
 import { artifactExtension } from '../components/artifact/artifactPreviewUtils';
 
 /** @typedef {import('./contract').DocumentPreviewType} DocumentPreviewType */
@@ -61,10 +61,23 @@ export function documentPreviewKinds(rendererKeys) {
    * @returns {boolean}
    */
   function canPreviewDocument(a, host) {
+    if (canPreviewVideo(a)) return true;
     return !!a?.draftUrl && !isBackendArtifact(a) && documentPreviewType(a) !== null && host.supportsDocumentPreview;
   }
 
   return { documentPreviewType, canPreviewDocument };
+}
+
+/**
+ * A video the viewer plays from its draft or serve URL (ENG-6072). It needs no
+ * renderer and no document frame: the viewer's own player shows it, so every
+ * click surface that asks canPreviewDocument opens the viewer on it too.
+ *
+ * @param {ArtifactViewerArtifact | null | undefined} a
+ * @returns {boolean}
+ */
+export function canPreviewVideo(a) {
+  return !!(a?.draftUrl || a?.serveUrl) && !isBackendArtifact(a) && isVideoArtifact(a);
 }
 
 export const { documentPreviewType, canPreviewDocument } = documentPreviewKinds(
