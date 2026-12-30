@@ -11,9 +11,12 @@ import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { agentChip, agentChipKey, agentDot, type AgentChipState } from '../inbox/agentControl';
 import { agentPlace, agentWork, workTone } from '../inbox/stageState';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
+import { SendReportButton } from '../subSessions/SendReportButton';
+import { sessionAndParent } from '../subSessions/sessionReport';
 import { agentTitle } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
-import { restartingLine } from './agentPage';
+import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
+import { openFactoryAgentPage, restartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
 import { shownStep, stepsFor } from '../agentSteps';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -256,6 +259,8 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
   </div>;
   if (!ready && accessNotice) return accessNotice;
   if (!ready) return <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>;
+  const session = sessionAndParent(load.snapshot, sessionId);
+  const parentTitle = session?.parent ? agentTitle(t, session.parent) : null;
   const sequence = item?.work_kind ? flowFor(item.work_kind) : [];
   const planned = sequence.findIndex(value => value === flowAgent);
   const position = planned >= 0 ? planned : item?.session_ids.indexOf(sessionId) ?? -1;
@@ -338,7 +343,11 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
     <header className="factory-agent-tab__header">
       {!terminalAlone && <h1 className="factory-agent-tab__title">{title}</h1>}
       {!terminalAlone && harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
-      {!terminalAlone && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
+      {!terminalAlone && session?.parent && <span className="factory-agent-tab__position">
+        {withTextSlot(t('session.startedFrom', { ns: 'factoryAgents', agent: TEXT_SLOT }),
+          <Button variant="link" onClick={() => session.parent && openFactoryAgentPage(session.parent.session_id)}>{parentTitle}</Button>)}
+      </span>}
+      {!terminalAlone && flowAgent !== 'sub_session' && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
       {!terminalAlone && <span role="status" title={restarting ?? undefined}>
         {restarting !== null ? <StatusDot tone="accent">{t('agent.restarting')}</StatusDot> : <AgentStateWord chip={chip} row={row} />}
         {exitCode !== null && <span className="factory-agent-tab__exit">{t('agent.exited', { code: exitCode })}</span>}
@@ -350,6 +359,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
         {noteResume && !terminalAlone && <NoteResumeButton agent={row} name={title} variant="subtle" icon={Ico.refresh(12)} />}
+        {live && session && parentTitle !== null && <SendReportButton agent={session.agent} parentTitle={parentTitle} />}
         <EndAgentAction sessionId={sessionId} name={title} handle={handle} coordinator={flowAgent === 'coordinator'}
           offered={live} onEnded={readAgain} />
       </div>

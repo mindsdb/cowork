@@ -1,0 +1,35 @@
+/* The connector of a row nested under another (NestLines). The list sets, on
+   its nested rows:
+   --nest-step   how far each level sits past the one before it
+   --nest-left   the first level's line, from the row's left edge
+   --nest-dot    the row's middle, from its top, where the elbow ends
+   --nest-reach  how far the elbow reaches up into the row it nests under */
+.factory-nest {
+  position: relative;
+}
+.factory-nest__line,
+.factory-nest__elbow {
+  position: absolute;
+  box-sizing: border-box;
+  left: calc(var(--nest-left) + (var(--nest-level) - 1) * var(--nest-step));
+  border-left: 1px solid var(--line-2);
+  pointer-events: none;
+}
+.factory-nest__line {
+  top: -1px;
+  bottom: 0;
+}
+.factory-nest__line--on {
+  top: var(--nest-dot);
+}
+.factory-nest__elbow {
+  --nest-from: 1px;
+  top: calc(-1 * var(--nest-from));
+  width: 13px;
+  height: calc(var(--nest-dot) + 1px + var(--nest-from));
+  border-bottom: 1px solid var(--line-2);
+  border-bottom-left-radius: 6px;
+}
+.factory-nest__elbow[data-first] {
+  --nest-from: var(--nest-reach);
+}

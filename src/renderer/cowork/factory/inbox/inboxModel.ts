@@ -398,13 +398,35 @@ export function isOpenSlotChange(ask: FactoryAsk): ask is FactoryAsk & { memory_
    other than `needs_you` itself. */
 export const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval']);
 
+/* A session of a work item, with its own open asks of the kinds in
+   BLOCKING_ASK_KINDS, oldest first. */
+export interface EntrySession {
+  agent: InboxAgent;
+  asks: FactoryAsk[];
+}
+
+/* Whether the session needs the user now: an ask of its own, or a prompt in
+   its terminal. */
+export function sessionAsks({ agent, asks }: EntrySession): boolean {
+  return asks.length > 0 || agent.group === 'needs_you';
+}
+
+/* Every open blocking ask on the work item, its sessions' included. */
+export function everyAsk(entry: Pick<InboxEntry, 'asks' | 'sessions'>): FactoryAsk[] {
+  return [...entry.asks, ...entry.sessions.flatMap(session => session.asks)];
+}
+
 export interface InboxEntry {
   item: InboxWorkItem;
   standing: EntryStanding;
-  /* Its open asks of the kinds in BLOCKING_ASK_KINDS, oldest first. */
+  /* Its open asks of the kinds in BLOCKING_ASK_KINDS, oldest first, less its
+     sessions' own (`sessions`): a session runs beside the stages, so its ask
+     never moves the work item or shows on its stage row. */
   asks: FactoryAsk[];
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
+  /* The sessions people started from its agents' work, in the same order. */
+  sessions: EntrySession[];
   /* While it is done or dropped, its agents that still run and keep it
      under In progress (retainedAgents), less any the window is stopping. */
   retained: InboxAgent[];
@@ -1662,7 +1684,8 @@ export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<InboxW
  * agent belongs to no work item, such as a Code mode task's, makes no entry.
  * A work item stands in Needs you while it has an open blocking ask, or an
  * agent in the needs-you group, such as one at a trust prompt in its
- * terminal, even while another of its agents works.
+ * terminal, even while another of its agents works. A session's own ask or
+ * wait doesn't count (InboxEntry.sessions), and its work item stays In progress.
  *
  * ⌘K search's Needs you filter keeps the same rule as SQL, in `_work_items`
  * in cowork-server's cowork/factory/search.py. Change both together.
@@ -1701,10 +1724,14 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     else asksByItem.set(itemId, [open]);
   }
   return snapshot.work_items.map(item => {
-    const asks = (asksByItem.get(item.id) ?? []).sort(compareAsks);
     const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
+    const open = (asksByItem.get(item.id) ?? []).sort(compareAsks);
+    const sessions = agents.filter(agent => agent.flow_agent === 'sub_session')
+      .map((agent): EntrySession => ({ agent, asks: open.filter(ask => ask.session_id === agent.session_id) }));
+    const ofSessions = new Set(sessions.flatMap(session => session.asks));
+    const asks = open.filter(ask => !ofSessions.has(ask));
     /* An agent in the needs-you group is busy (agentBusy); a stopped one never waits. */
-    const waiting = agents.filter(a => a.group === 'needs_you');
+    const waiting = agents.filter(a => a.group === 'needs_you' && a.flow_agent !== 'sub_session');
     const retained = retainedAgents({ item, agents }).filter(agent => !stopping.has(stopKey(agent.session_id, agent.launch_seq)));
     const standing = retained.length
       ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentBusy) || item.handoff_under_way);
@@ -1718,7 +1745,7 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     const prompt = standing === 'needs_you' && asks.length === 0
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
-      item, standing, asks, agents, retained, since: sinceOf(standing, item, agents, wait), wait, prompt,
+      item, standing, asks, agents, sessions, retained, since: sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf({ item, asks, agents }), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
@@ -1813,7 +1840,7 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
   return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.retained.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
-    item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
+    item.work_kind, item.changed_seq, entry.sessions.map(({ agent, asks }) => [agent.session_id, agent.group, asks.length]), entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
 }
 
 /* Held rows keep their place, group and time, and take each work item's

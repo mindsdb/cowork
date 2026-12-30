@@ -18,6 +18,7 @@ import {
   type InboxSnapshot, type SessionCost, type TodayTotals,
 } from '../inbox/inboxModel';
 import { stopApproved, wasSentBack } from '../inbox/stageState';
+import { MAX_INDENT, nestPlaces, sessionsByParent, sessionsUnder, type NestPlace } from '../subSessions/sessionTree';
 
 /* The harness filter's choices and the saved view's harness are
    SessionRow.harness's values. */
@@ -186,6 +187,15 @@ export interface AgentsRow {
   /* An ended agent in the All view, whose row has no harness label, no button
      and no Open Terminal. */
   quiet: boolean;
+  /* An ended agent the view leaves out, which keeps a muted row because a
+     session started from its work is in the view. The view's count leaves it out. */
+  kept?: boolean;
+  /* A session's place under the row it nests under (NestLines). */
+  place?: NestPlace;
+  /* The agent a session was started from, and whether its row must name it:
+     past the last indent, or with no row of that agent over it. */
+  parent?: InboxAgent;
+  namesParent?: boolean;
 }
 
 export interface WorkItemGroup {
@@ -247,7 +257,9 @@ function firstLaunched(a: InboxAgent, b: InboxAgent): number {
    and is never an attempt, nor the head that holds them: parts run side by
    side, so a finished part replaced nothing. A step's rows keep the order
    they joined in. The agents outside the flow follow, in the order they
-   joined. */
+   joined. A session nests under the agent it was started from (withSessions).
+   An ended agent with a session in the view keeps a row of its own over it,
+   an earlier attempt too, whether or not the view holds the agent. */
 function entryRows(entry: InboxEntry, agents: readonly InboxAgent[], passes: (agent: InboxAgent) => boolean,
   inView: (agent: InboxAgent) => boolean, quiet: (agent: InboxAgent) => boolean): AgentsRow[] {
   const place = new Map(entry.agents.map((agent, index) => [agent.session_id, index]));
@@ -255,28 +267,71 @@ function entryRows(entry: InboxEntry, agents: readonly InboxAgent[], passes: (ag
     (place.get(a.session_id) ?? Number.POSITIVE_INFINITY) - (place.get(b.session_id) ?? Number.POSITIVE_INFINITY) || firstLaunched(a, b));
   const parts = new Set(entry.item.parts.flatMap(part => part.session_id ?? []));
   const flow = flowOf(entry);
+  const holds = agentsWithSessions(joined, agent => passes(agent) && inView(agent), passes);
+  const kept = (agent: InboxAgent) => holds.has(agent.session_id) && !inView(agent);
+  const rowOf = (agent: InboxAgent, step: RowStep, attempts: AgentsAttempt[] = []): AgentsRow => ({
+    agent, step, attempts, quiet: quiet(agent) || kept(agent), ...(kept(agent) && { kept: true }),
+  });
   const rows: AgentsRow[] = [];
   for (const flowAgent of flow) {
     const every = joined.filter(agent => agent.flow_agent === flowAgent && !parts.has(agent.session_id));
     const sessions = every.filter(passes);
     const head = sessions.filter(inView).at(-1);
     const stepRows: AgentsRow[] = joined
-      .filter(agent => agent.flow_agent === flowAgent && parts.has(agent.session_id) && passes(agent) && inView(agent))
-      .map(agent => ({ agent, step: rowStep(entry, flow, agent), attempts: [], quiet: quiet(agent) }));
+      .filter(agent => agent.flow_agent === flowAgent && parts.has(agent.session_id) && passes(agent) && (inView(agent) || kept(agent)))
+      .map(agent => rowOf(agent, rowStep(entry, flow, agent)));
+    for (const agent of sessions) {
+      if (agent !== head && (holds.has(agent.session_id) || agent.group !== 'ended' && inView(agent))) stepRows.push(rowOf(agent, rowStep(entry, flow, agent)));
+    }
     if (head) {
-      for (const agent of sessions) {
-        if (agent !== head && agent.group !== 'ended' && inView(agent)) stepRows.push({ agent, step: rowStep(entry, flow, agent), attempts: [], quiet: quiet(agent) });
-      }
-      const attempts = sessions.filter(agent => agent !== head && agent.group === 'ended')
+      const attempts = sessions.filter(agent => agent !== head && agent.group === 'ended' && !holds.has(agent.session_id))
         .map((agent): AgentsAttempt => ({ agent, number: every.indexOf(agent) + 1 })).reverse();
-      stepRows.push({ agent: head, step: rowStep(entry, flow, head), attempts, quiet: quiet(head) });
+      stepRows.push(rowOf(head, rowStep(entry, flow, head), attempts));
     }
     rows.push(...stepRows.sort((a, b) => joined.indexOf(a.agent) - joined.indexOf(b.agent)));
   }
   for (const agent of joined) {
-    if (!flow.includes(agent.flow_agent) && passes(agent) && inView(agent)) rows.push({ agent, step: null, attempts: [], quiet: quiet(agent) });
+    if (!flow.includes(agent.flow_agent) && !agent.sub_session && passes(agent) && (inView(agent) || kept(agent))) rows.push(rowOf(agent, null));
   }
-  return rows;
+  return withSessions(rows, joined, agent => passes(agent) && inView(agent) || holds.has(agent.session_id), agent => rowOf(agent, null));
+}
+
+/* The ended agents with a session in the view under them, however deep: the
+   ones over each such session, up to the first that hasn't ended or that the
+   filters leave out. */
+function agentsWithSessions(agents: readonly InboxAgent[], shown: (agent: InboxAgent) => boolean, passes: (agent: InboxAgent) => boolean): ReadonlySet<string> {
+  const byId = new Map(agents.map(agent => [agent.session_id, agent]));
+  const holds = new Set<string>();
+  for (const agent of agents) {
+    if (!agent.sub_session || !shown(agent)) continue;
+    let over = byId.get(agent.sub_session.parent_session_id);
+    while (over && over.group === 'ended' && passes(over) && !holds.has(over.session_id)) {
+      holds.add(over.session_id);
+      over = over.sub_session && byId.get(over.sub_session.parent_session_id);
+    }
+  }
+  return holds;
+}
+
+/* The rows with each session under the agent it was started from. A session
+   whose agent has no row follows the others, and names that agent. */
+function withSessions(rows: readonly AgentsRow[], agents: readonly InboxAgent[], shown: (agent: InboxAgent) => boolean,
+  rowOf: (agent: InboxAgent) => AgentsRow): AgentsRow[] {
+  const sessions = agents.filter(agent => agent.sub_session && shown(agent));
+  if (sessions.length === 0) return [...rows];
+  const children = sessionsByParent(sessions);
+  const listed = new Set([...rows.map(row => row.agent.session_id), ...sessions.map(agent => agent.session_id)]);
+  const alone = sessions.filter(agent => agent.sub_session && !listed.has(agent.sub_session.parent_session_id)).map((agent): AgentsRow => {
+    const parent = agents.find(other => other.session_id === agent.sub_session?.parent_session_id);
+    return { ...rowOf(agent), ...(parent && { parent, namesParent: true }) };
+  });
+  return [...rows, ...alone].flatMap(row => {
+    const nested = sessionsUnder(row.agent, children);
+    const places = nestPlaces(nested.map(({ depth }) => depth));
+    return [row, ...nested.map(({ agent, parent, depth }, index): AgentsRow => ({
+      ...rowOf(agent), place: places[index], parent, namesParent: depth > MAX_INDENT,
+    }))];
+  });
 }
 
 /* Most recently changed first, then by ID. */
@@ -291,8 +346,9 @@ function compareChanged(a: InboxEntry, b: InboxEntry): number {
  * To-dos), then the ones the side bar leaves out, reminded or closed, most
  * recently changed first, then the ones the snapshot doesn't list, by ID. An
  * agent passes the filters as in agentsList, and `revealId` passes whatever
- * they say. A coordinator is in no group. A row here plus an attempt whose
- * agent the view holds is one agent of the view's count (viewCounts).
+ * they say. A coordinator is in no group. A row here, but a kept one, plus an
+ * attempt whose agent the view holds is one agent of the view's count
+ * (viewCounts).
  */
 export function workItemGroups(rows: readonly InboxAgent[], entries: readonly InboxEntry[], filters: AgentsFilters, view: AgentsView,
   revealId?: string): WorkItemGroup[] {

@@ -314,5 +314,28 @@
   },
   "terminalImage": {
     "pathRefused": "이미지는 저장되었지만 폴더 경로에 입력할 수 없는 문자가 있어 추가되지 않았습니다."
+  },
+  "session": {
+    "startedFrom": "{agent}에서 시작됨",
+    "noReportYet": "{agent}에 아직 보고서를 보내지 않음",
+    "reported": "{agent}에 보고서를 보냄",
+    "reportInFindings": "보고서를 발견한 내용에 추가함",
+    "waitingForReport": "보고서를 기다리는 중",
+    "sendReport": "{agent}에 보고서 보내기",
+    "askFailed": "보고서를 요청하지 못했습니다. 다시 시도하세요.",
+    "cannotReport": {
+      "stopped": "실행 중이 아니어서 보고서를 보낼 수 없습니다.",
+      "asks": "답변을 기다리고 있어 보고서를 보낼 수 없습니다."
+    },
+    "end": {
+      "noReport": "{agent}에 아직 보고서를 보내지 않았습니다. 어느 쪽이든 {agent} 작업은 계속됩니다.",
+      "reported": "보고서를 보냈습니다. {agent} 작업은 계속됩니다.",
+      "filesLost": "{count, plural, other {커밋되지 않은 파일 #개가 사라집니다.}}",
+      "moreFiles": "{count, plural, other {외 #개}}",
+      "endsWhen": "{agent}에 보고서가 도착하면 종료됩니다.",
+      "now": "보고서 없이 지금 종료",
+      "sendThenEnd": "보고서를 보낸 뒤 종료",
+      "withoutReport": "보고서 없이 종료"
+    }
   }
 }

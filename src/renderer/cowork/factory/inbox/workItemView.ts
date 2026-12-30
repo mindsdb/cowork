@@ -21,9 +21,10 @@ import { agentPart, buildsAPart } from '../../../../shared/factory-worktree';
 import type { DotState } from '../parts/StateDot';
 import type { PartTimeKind } from '../parts/PartTime';
 import {
-  BLOCKING_ASK_KINDS, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry,
+  BLOCKING_ASK_KINDS, everyAsk, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry,
   type InboxSnapshot, type SessionCost,
 } from './inboxModel';
+import { sessionsByParent, sessionsUnder } from '../subSessions/sessionTree';
 import type { PartsCount } from './progress';
 import { openedHandoff } from './handoffEvents';
 import { agentChip, agentDot, type AgentChipState } from './agentControl';
@@ -77,6 +78,17 @@ export interface AgentRowView {
   /* The agents that build the parts of its split, nested under its row,
      in their parts' order; empty on every other row. */
   parts: PartRowView[];
+  /* The sessions started from its work, and from theirs, nested under its row
+     after its parts. */
+  sessions: SessionRowView[];
+}
+
+/* A session, as a row nested under the agent it was started from. */
+export interface SessionRowView extends Omit<AgentRowView, 'parts' | 'sessions'> {
+  /* 1 for a session started from the agent or the part whose row leads it. */
+  depth: number;
+  /* The agent it was started from. */
+  parent: InboxAgent;
 }
 
 /* A part's agent, as a row nested under the agent that split the work
@@ -160,7 +172,7 @@ export function partParents(entry: Pick<InboxEntry, 'item' | 'agents'>): Map<str
    or paused agent whose Send back's redo waits on the user's Start reads
    Sent back. */
 function agentRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
-  events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
+  events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts' | 'sessions'> {
   const asks = snapshot?.open_asks ?? [];
   const work = agentWork(agent, place, asks);
   const chip = agentChip(agent, work);
@@ -182,7 +194,7 @@ function agentRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot 
    Paused included, so the row says why the part stopped and offers Run
    again; once Run again starts the agent, the row reads the agent's own state again. */
 function partRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
-  events: readonly WorkItemEvent[] | null): PartRowView {
+  events: readonly WorkItemEvent[] | null): Omit<PartRowView, 'sessions'> {
   const row = agentRow(place, agent, snapshot, events);
   const part = agentPart(place.item, agent);
   const failed = part?.state === 'failed' && (row.group === 'done' || row.state.kind === 'paused');
@@ -207,20 +219,28 @@ function byLabel(a: PartRowView, b: PartRowView): number {
    it (GROUP_ORDER), so Done lists the latest end first. A part's agent never
    fills a group: its row nests under the agent that split the work
    (partParents), in that agent's group. The agents' pages show once, in the
-   Findings card (workItemFindings), never under an agent. `events` is the
-   work item's history, or null before it has loaded. */
+   Findings card (workItemFindings), never under an agent. A session nests the
+   same way under the agent it was started from, whatever its own state, and
+   stands on its own only when that agent isn't on the work item. `events` is
+   the work item's history, or null before it has loaded. */
 export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): AgentGroupView[] {
   const parents = partParents(entry);
+  const children = sessionsByParent(entry.agents);
+  const listed = new Set(entry.agents.map(agent => agent.session_id));
+  const sessionRows = (root: InboxAgent): SessionRowView[] => sessionsUnder(root, children)
+    .map(({ agent, parent, depth }) => ({ ...agentRow(entry, agent, snapshot, events), parent, depth }));
   const nested = new Map<string, PartRowView[]>();
   for (const agent of entry.agents) {
     const parent = parents.get(agent.session_id);
     if (!parent) continue;
-    nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], partRow(entry, agent, snapshot, events)]);
+    nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], { ...partRow(entry, agent, snapshot, events), sessions: sessionRows(agent) }]);
   }
-  const rows = entry.agents.filter(agent => !parents.has(agent.session_id)).map((agent): AgentRowView => ({
+  const nests = (agent: InboxAgent) => parents.has(agent.session_id) || agent.sub_session !== undefined && listed.has(agent.sub_session.parent_session_id);
+  const rows = entry.agents.filter(agent => !nests(agent)).map((agent): AgentRowView => ({
     ...agentRow(entry, agent, snapshot, events),
     parts: [...nested.get(agent.session_id) ?? []].sort(byLabel),
+    sessions: sessionRows(agent),
   }));
   return AGENT_ROW_GROUPS.flatMap(group => {
     const shown = rows.filter(row => row.group === group).sort((a, b) => GROUP_ORDER[ROW_ORDER[group]](a.agent, b.agent));
@@ -308,7 +328,7 @@ export function wholeCents(amounts: readonly number[]): number[] {
    has no row of its own: its time and cost count in the row of the agent it
    nests under (partParents), which shows no cost only when none of them has
    one. */
-export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, costs: readonly SessionCost[]): CostSummary {
+export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks' | 'sessions'>, costs: readonly SessionCost[]): CostSummary {
   const bySession = new Map(costs.map(cost => [cost.session_id, cost]));
   const parents = partParents(entry);
   const rows = new Map<string, { agent: InboxAgent; usd: number | null; workSeconds: number }>();
@@ -326,11 +346,12 @@ export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>,
   const priced = [...rows.values()].sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
   const amounts = wholeCents(priced.map(row => row.usd ?? 0));
   const usd = amounts.reduce((sum, amount) => sum + amount, 0);
+  const asks = everyAsk(entry);
   const shares = wholeShares(amounts);
   return {
     workSeconds: priced.reduce((sum, row) => sum + row.workSeconds, 0),
     usd,
-    rows: priced.map((row, index) => ({ agent: row.agent, work: agentWork(row.agent, entry, entry.asks), usd: row.usd === null ? null : amounts[index],
+    rows: priced.map((row, index) => ({ agent: row.agent, work: agentWork(row.agent, entry, asks), usd: row.usd === null ? null : amounts[index],
       share: row.usd === null || usd <= 0 ? null : shares[index], workSeconds: row.workSeconds })),
   };
 }
@@ -546,7 +567,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
    from the snapshot, and so does the end without a hand-off of an agent
    whose ended card is open, whatever its state, at the card's opening.
    Entries at the same time keep that order. */
-export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, findings: readonly PageSummary[],
+export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks' | 'sessions'>, findings: readonly PageSummary[],
   description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
   const past = historyEntries(history, agents, pageId => commentPage(entry.item, findings, pageId));
@@ -556,9 +577,10 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
      when the session ends (agent_ended in cowork-server's
      cowork/factory/handoffs.py), whatever the agent's row says, and a
      Failed or Interrupted row stays so at that end (session_state.py). */
-  const endedCards = new Map(entry.asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
+  const asks = everyAsk(entry);
+  const endedCards = new Map(asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
   const entries: ActivityEntry[] = [
-    ...entry.asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,
+    ...asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,
       at: ask.opened_at, ask, agent: ask.session_id ? agents.get(ask.session_id) : undefined })),
     ...entry.agents.flatMap((agent): ActivityEntry[] => {
       const card = endedCards.get(agent.session_id);

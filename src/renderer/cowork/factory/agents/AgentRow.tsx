@@ -40,13 +40,14 @@
  * leaves every agent unwatched: Pause and Stop are in its menu, and its button
  * shows Answer, Stop while it pauses, or Resume.
  */
-import { useId, useState, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useId, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
 import { displayTitle } from '../../components/artifacts/ArtifactIcon';
 import Button from '../../components/ui/Button';
 import { MoreMenu, type MoreMenuItem } from '../../components/ui/MoreMenu';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { cn } from '../../lib/cn';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
 import { ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
@@ -58,6 +59,10 @@ import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentLatestPage, ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import type { FactoryAsk } from '../asks/types';
+import { NestLines } from '../subSessions/NestLines';
+import { reportBlock, reportOnItsWay } from '../subSessions/sessionReport';
+import type { NestPlace } from '../subSessions/sessionTree';
+import { useAskForReport } from '../subSessions/useAskForReport';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { agentWork, workDot, type AgentWork } from '../inbox/stageState';
 import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
@@ -343,6 +348,13 @@ export interface AgentRowProps {
   /* An ended agent in the All view, with no harness label and no button
      (workItemGroups). */
   quiet?: boolean;
+  /* An ended agent kept over its sessions, whose name is muted. */
+  kept?: boolean;
+  /* A session's place under the row it nests under, the agent it was started
+     from, and whether its line names that agent (workItemGroups). */
+  place?: NestPlace;
+  parent?: InboxAgent;
+  namesParent?: boolean;
   /* Whether the attempts show under the row. */
   attemptsOpen: boolean;
   onToggleAttempts: () => void;
@@ -371,7 +383,7 @@ export interface AgentRowProps {
 }
 
 export function AgentRow({
-  rowRef, agent, work, mindsHubAccess, step, attempts, quiet = false, attemptsOpen, onToggleAttempts, listId, cost, showCost, ask, now, models,
+  rowRef, agent, work, mindsHubAccess, step, attempts, quiet = false, kept = false, place, parent, namesParent = false, attemptsOpen, onToggleAttempts, listId, cost, showCost, ask, now, models,
   artifacts, onEnd, onDeleteRecords, onOpenAgent, onOpenWorkItem, onOpenPage, onOpenArtifact,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
@@ -390,7 +402,8 @@ export function AgentRow({
      agent wrote last. */
   const page = readingSince || state.chip === 'needs_you' ? null : writtenPage(agent);
   const line = readingSince ? t('line.trayWorking', { time: duration(inbox, readingSince, now) })
-    : rowLine(t, inbox, agent, { chip: state.chip, ask, step, now, locale: i18n.language });
+    : rowLine(t, inbox, agent, { chip: state.chip, ask, step, now, locale: i18n.language,
+      ...(parent && { parent: { title: agentTitle(t, parent), named: namesParent } }) });
   const cell: CostCell = showCost ? costCell(agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
   const tools = toolsLine(t, agent);
@@ -412,6 +425,7 @@ export function AgentRow({
     else open();
   }
 
+  const report = useAskForReport(agent);
   const fromNote = resumesFromNote(agent);
   const resume = useAgentResume();
   const exitResume = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'resumeAgent');
@@ -426,7 +440,7 @@ export function AgentRow({
   const picks = harnessModel(t, agent, models);
   const hover = pickHover(t, agent);
   const lineWords = page ? t('line.wrotePage', { title: page.title }) : line;
-  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || tools || artifacts.length > 0 || resumeFailed
+  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || tools || artifacts.length > 0 || resumeFailed || report.state === 'failed'
     || costNotesShow(cell) || requests.state === 'failed' || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   const detail = second ? <>
     {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
@@ -437,6 +451,7 @@ export function AgentRow({
     {resumeFailed && (exitResume.dependency ? <SkillRefusal {...exitResume.dependency} agent={title} />
       : <span className="factory-agents__note text-danger" role="alert">{resumeFailedLine(exitResume, factoryT)}</span>)}
     <CostNotes cell={cell} />
+    {report.state === 'failed' && <span className="factory-agents__note text-danger" role="alert">{t('session.askFailed')}</span>}
     {requests.state === 'failed' && <StopNowResult state={requests.state} verb={requests.verb} className="factory-agents__note text-danger" />}
     <AgentMailBadge agent={agent} inRow />
     <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
@@ -444,11 +459,12 @@ export function AgentRow({
 
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
-    className="factory-agents__row"
+    className={cn('factory-agents__row', kept && 'factory-agents__kept', place && 'factory-nest factory-agents__nested')}
+    style={place && { '--nest-level': place.level } as CSSProperties}
     data-session-id={agent.session_id}
     onClick={event => { if (!fromControl(event)) open(); }}
-    name={<button type="button" data-item-activator className="factory-agents__name" onClick={open} title={title}
-      aria-label={rowLabel({ title, state, step: stepWords, line: lineWords, picks: quiet ? null : [picks, hover].filter(Boolean).join(' · ') })}>{title}</button>}
+    name={<>{place && <NestLines place={place} />}<button type="button" data-item-activator className="factory-agents__name" onClick={open} title={title}
+      aria-label={rowLabel({ title, state, step: stepWords, line: lineWords, picks: quiet ? null : [picks, hover].filter(Boolean).join(' · ') })}>{title}</button></>}
     context={<>
       <StateCell state={state} step={stepWords} />
       <span className="factory-agents__context">
@@ -469,6 +485,8 @@ export function AgentRow({
         items={[
           { id: 'open', label: t('row.open'), onClick: open },
           ...(!quiet && hasTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
+          ...(parent && agent.group !== 'ended' ? [{ id: 'send-report', label: t('session.sendReport', { agent: agentTitle(t, parent) }),
+            disabled: reportBlock(agent) !== null || reportOnItsWay(agent) || report.state === 'asking', offReason: undefined, onClick: () => { void report.ask(); } }] : []),
         ]}
         onEnd={onEnd} onDeleteRecords={onDeleteRecords} />
     </>}

@@ -314,5 +314,28 @@
   },
   "terminalImage": {
     "pathRefused": "La imagen se guardó, pero la ruta de su carpeta contiene un carácter que no se puede escribir, así que no se añadió."
+  },
+  "session": {
+    "startedFrom": "Iniciada desde {agent}",
+    "noReportYet": "Aún no ha enviado un informe a {agent}",
+    "reported": "Informe enviado a {agent}",
+    "reportInFindings": "Informe añadido a los hallazgos",
+    "waitingForReport": "Esperando su informe",
+    "sendReport": "Enviar informe a {agent}",
+    "askFailed": "No se pudo pedir su informe. Inténtalo de nuevo.",
+    "cannotReport": {
+      "stopped": "No está en ejecución, así que no puede enviar un informe.",
+      "asks": "Espera tu respuesta, así que no puede enviar un informe."
+    },
+    "end": {
+      "noReport": "Aún no ha enviado un informe a {agent}. {agent} sigue trabajando en cualquier caso.",
+      "reported": "Ya envió su informe. {agent} sigue trabajando.",
+      "filesLost": "{count, plural, one {Se perderá # archivo sin commit.} other {Se perderán # archivos sin commit.}}",
+      "moreFiles": "{count, plural, one {y # más} other {y # más}}",
+      "endsWhen": "Finaliza cuando {agent} lo reciba.",
+      "now": "Finalizar ahora sin informe",
+      "sendThenEnd": "Enviar informe y finalizar",
+      "withoutReport": "Finalizar sin informe"
+    }
   }
 }

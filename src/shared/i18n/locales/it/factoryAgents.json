@@ -314,5 +314,28 @@
   },
   "terminalImage": {
     "pathRefused": "L’immagine è stata salvata, ma il percorso della sua cartella contiene un carattere che non si può digitare, quindi non è stata aggiunta."
+  },
+  "session": {
+    "startedFrom": "Avviata da {agent}",
+    "noReportYet": "Non ha ancora inviato un rapporto a {agent}",
+    "reported": "Rapporto inviato a {agent}",
+    "reportInFindings": "Rapporto aggiunto ai risultati",
+    "waitingForReport": "In attesa del suo rapporto",
+    "sendReport": "Invia rapporto a {agent}",
+    "askFailed": "Impossibile chiedere il suo rapporto. Riprova.",
+    "cannotReport": {
+      "stopped": "Non è in esecuzione, quindi non può inviare un rapporto.",
+      "asks": "Attende la tua risposta, quindi non può inviare un rapporto."
+    },
+    "end": {
+      "noReport": "Non ha ancora inviato un rapporto a {agent}. {agent} continua a lavorare in ogni caso.",
+      "reported": "Ha inviato il suo rapporto. {agent} continua a lavorare.",
+      "filesLost": "{count, plural, one {# file senza commit andrà perso.} other {# file senza commit andranno persi.}}",
+      "moreFiles": "{count, plural, one {e # altro} other {e altri #}}",
+      "endsWhen": "Termina quando {agent} lo riceve.",
+      "now": "Termina ora senza rapporto",
+      "sendThenEnd": "Invia rapporto, poi termina",
+      "withoutReport": "Termina senza rapporto"
+    }
   }
 }

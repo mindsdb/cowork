@@ -1,0 +1,128 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EndAgentConfirm } from '../agents/EndAgentConfirm';
+import type { CloseCheck } from '../agents/agentsRequests';
+import { agent, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import type { InboxAgent } from '../inbox/inboxModel';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { forgetReportThenEnd, useReportThenEnd } from './reportThenEnd';
+import { SendReportButton } from './SendReportButton';
+import { sessionOf } from './sessionFixtures';
+
+const calls = vi.hoisted(() => ({ ask: vi.fn(), check: vi.fn(), end: vi.fn() }));
+vi.mock('./subSessionRequests', () => ({ askForReport: calls.ask }));
+vi.mock('../agents/agentsRequests', async importOriginal => ({
+  ...await importOriginal<typeof import('../agents/agentsRequests')>(), readCloseCheck: calls.check, endAgent: calls.end,
+}));
+
+const ID = workItemUuid(1);
+const ASKED = '2026-12-29T19:00:00Z', ARRIVED = '2026-12-29T19:01:00Z';
+const build = agent('build', ID, { group: 'working', state: 'working' });
+const row = (fields: Partial<InboxAgent> = {}) => sessionOf('build', ID, [1], { group: 'idle', state: 'idle', ...fields });
+const checked: CloseCheck = {
+  session_id: 's1', name: 'session-3f9a1c2e-1', open_asks: [], running_turn: false, background_tasks: 0, recurring_crons: 0, pending_wakeups: 0,
+  closes_question: false, uncommitted_files: ['tests/restart.spec.ts', 'scripts/replay.ts'], uncommitted_count: 2,
+};
+const onClose = vi.fn(), onEnded = vi.fn();
+
+function Window({ session }: { session: InboxAgent }) {
+  useReportThenEnd([build, session], true);
+  return <InboxSnapshotProvider value={snapshot({ sessions: [build, session] })}>
+    <EndAgentConfirm sessionId="s1" name="Session 1" handle="session-3f9a1c2e-1" onClose={onClose} onEnded={onEnded} />
+  </InboxSnapshotProvider>;
+}
+async function open(session = row()) {
+  const view = render(<Window session={session} />);
+  await screen.findByText(/uncommitted file/);
+  return { show: (next: InboxAgent) => act(async () => { view.rerender(<Window session={next} />); }) };
+}
+const button = (name: string) => screen.getByRole('button', { name });
+
+beforeEach(() => {
+  calls.ask.mockResolvedValue({ kind: 'asked' });
+  calls.check.mockResolvedValue(checked);
+  calls.end.mockResolvedValue({ ok: true });
+});
+afterEach(() => { act(() => forgetReportThenEnd('s1')); vi.resetAllMocks(); });
+
+describe('End agent on a session', () => {
+  it('offers its report first and names the files the end loses', async () => {
+    await open();
+    expect(screen.getByRole('dialog', { name: 'End Session 1?' })).toBeInTheDocument();
+    expect(screen.getByText('It hasn’t sent Build a report yet. Build keeps working either way.')).toBeInTheDocument();
+    expect(screen.getByText('2 uncommitted files will be lost.')).toBeInTheDocument();
+    expect(screen.getByText('scripts/replay.ts')).toBeInTheDocument();
+    await userEvent.click(button('End without report'));
+    expect(calls.ask).not.toHaveBeenCalled();
+    expect(calls.end).toHaveBeenCalledWith('s1', []);
+    expect(onEnded).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the report, then ends', async () => {
+    const view = await open();
+    await userEvent.click(button('Send report, then end'));
+    expect(screen.getByText('Waiting for its report')).toBeInTheDocument();
+    expect(screen.getByText('It ends when Build gets it.')).toBeInTheDocument();
+    expect(button('End now without report')).toBeEnabled();
+    expect(calls.end).not.toHaveBeenCalled();
+    await view.show(row({ sub_session_report: { asked_at: ASKED, to: 'parent', arrived_at: ARRIVED } }));
+    expect(calls.end).toHaveBeenCalledWith('s1', []);
+    await view.show(row({ group: 'ended', state: 'done' }));
+    expect(onEnded).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the session when the person cancels the wait', async () => {
+    const view = await open();
+    await userEvent.click(button('Send report, then end'));
+    await userEvent.click(button('Cancel'));
+    expect(onClose).toHaveBeenCalledOnce();
+    await view.show(row({ sub_session_report: { asked_at: ASKED, to: 'parent', arrived_at: ARRIVED } }));
+    expect(calls.end).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<InboxAgent>, string]>([
+    ['is stopped', { group: 'stopped', state: 'stopped' }, 'It isn’t running, so it can’t send a report.'],
+    ['waits for an answer', { group: 'needs_you', state: 'needs_you' }, 'It’s waiting for your answer, so it can’t send a report.'],
+  ])('offers only the end when the session %s', async (_, fields, why) => {
+    await open(row(fields));
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send report, then end' })).toBeNull();
+    expect(button('End without report')).toBeEnabled();
+  });
+
+  it('ends as any agent does once it reported', async () => {
+    await open(row({ sub_session_report: { asked_at: ASKED, to: 'parent', arrived_at: ARRIVED } }));
+    expect(screen.queryByRole('button', { name: 'Send report, then end' })).toBeNull();
+    expect(button('End agent')).toBeEnabled();
+  });
+
+  it('says so when the report could not be asked for', async () => {
+    calls.ask.mockResolvedValue({ kind: 'failed' });
+    await open();
+    await userEvent.click(button('Send report, then end'));
+    expect(screen.getByText('Couldn’t ask for its report. Try again.')).toBeInTheDocument();
+    expect(calls.end).not.toHaveBeenCalled();
+  });
+});
+
+describe('Send report to Build', () => {
+  it('asks once, waits while the session writes it, and can ask a session at rest again', async () => {
+    const { rerender } = render(<SendReportButton agent={row()} parentTitle="Build" />);
+    await userEvent.click(button('Send report to Build'));
+    expect(calls.ask).toHaveBeenCalledOnce();
+    const asked = { sub_session_report: { asked_at: ASKED, to: 'parent' as const, arrived_at: null } };
+    rerender(<SendReportButton agent={row({ ...asked, group: 'working', state: 'working' })} parentTitle="Build" />);
+    await userEvent.click(button('Waiting for its report'));
+    expect(calls.ask).toHaveBeenCalledOnce();
+    rerender(<SendReportButton agent={row(asked)} parentTitle="Build" />);
+    expect(button('Send report to Build')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('is off while the session waits for an answer', async () => {
+    render(<SendReportButton agent={row({ group: 'needs_you', state: 'needs_you' })} parentTitle="Build" />);
+    await userEvent.click(button('Send report to Build'));
+    expect(calls.ask).not.toHaveBeenCalled();
+  });
+});

@@ -30,6 +30,15 @@ export function shortWorkItemId(workItemId: string): string {
   return workItemId.slice(0, SHORT_WORK_ITEM_ID_CHARS);
 }
 
+/* A session's number on its work item, 2 for Session 2: its place in the tree
+   when the row carries it, else its launch name, `session-3f9a1c2e-2`, as
+   cowork.factory.sub_sessions.sub_session_name builds it. Null for a name of
+   another shape. */
+export function sessionNumber(agent: { readonly name: string; readonly sub_session?: { readonly numbers: readonly number[] } }): number | null {
+  const number = agent.sub_session?.numbers.at(-1) ?? /^session-[0-9a-f]{8}-(\d+)(?:-\d+)?$/.exec(agent.name)?.[1];
+  return number === undefined ? null : Number(number);
+}
+
 /* The most changed files the preview lists per repository. Mirrors
    cowork.factory.branch_worktrees.UNCOMMITTED_LIMIT. */
 export const UNCOMMITTED_LIMIT = 20;
