@@ -314,18 +314,20 @@ function trustPendingLine(params: InboxNewLineParams): { key: string; target: st
    a line that lacks its value.
    An agent reads as its flow agent's label, or "An agent" when the event
    named none. The failing checks read as the locale's list. A skill's stop
-   reads by the label the skill gives it, when the sidecar sends one. */
-export function newLineText(t: Translate, line: NewLine): string | null {
+   reads by the label the skill gives it, when the sidecar sends one.
+   `person` is the name of who stopped the agent, null until MindsHub gives
+   it, when the line says a teammate did. */
+export function newLineText(t: Translate, line: NewLine, person: string | null = null): string | null {
   const { code, params } = line;
   const required = code === null ? undefined : REQUIRED[code];
   if (code === null || (required && params[required] === undefined)) return null;
   const unnamed = UNNAMED[code];
   const trust = code === 'trust_pending' ? trustPendingLine(params) : null;
   const namesStop = code === 'ask.skill_stop' && names(params, 'step');
-  const key = trust ? trust.key : namesStop ? 'skillStopStep' : unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
+  const key = trust ? trust.key : namesStop ? 'skillStopStep' : code === 'stopped_by' && !person ? 'unnamed.stoppedBy' : unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
   const agentName = (agent: FlowAgent | undefined) => (agent ? t('agents.' + agent) : t('workItemPage.activity.anAgent'));
   return t('newLine.' + key, {
-    ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent),
+    ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent), person,
     checks: params.checks && formatList(params.checks), ...(trust && { target: trust.target }),
   });
 }

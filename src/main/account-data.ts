@@ -779,6 +779,7 @@ export function orgStoreEnv(accountRoot: string, orgId: string | null): Record<s
     COWORK_MEMORY_DIR: path.join(root, 'memory'),
     COWORK_STREAMS_DIR: path.join(root, 'streams'),
     COWORK_CODING_DIR: path.join(root, 'coding'),
+    COWORK_SITE_LESSONS_DIR: path.join(root, 'site_lessons'),
     ANTON_SKILLS_ROOT_DIR: path.join(root, 'anton', 'skills'),
     // The directory, not the file: publish.py appends state.json itself.
     ANTON_COWORK_STATE_DIR: root,

@@ -107,7 +107,7 @@
       "notAcquired": "Questo agente non detiene più la cartella del suo branch.",
       "unavailable": "La cartella di questo branch non è disponibile. L’attività potrebbe essere chiusa o l’agente terminato.",
       "checkout": "Cowork non è riuscito a preparare la cartella di questo branch. Controlla il repository, poi riapri la richiesta.",
-      "noRepository": "Seleziona prima un repository per questa attività.",
+      "noRepository": "Seleziona prima un repository per questo elemento di lavoro.",
       "noRemote": "Build, Debug e Review richiedono un repository con un remoto. Le cartelle di questo progetto non ne hanno.",
       "other": "Cowork non può usare la cartella di questo branch."
     }
@@ -574,6 +574,7 @@
       "agentEnded": "L’agente ha terminato",
       "agentInterrupted": "Agente interrotto",
       "agentRelaunched": "Agente riavviato",
+      "agentStopped": "Agente fermato",
       "agentFailed": "L’agente non è riuscito",
       "holdLost": "L’agente non è più in attesa",
       "pageSuperseded": "È disponibile una versione più recente della pagina",
@@ -1925,15 +1926,55 @@
     "checkedOut": "Prima sposta {repo} su un branch diverso da {branch}: Correggi la mia PR lavora su quel branch in una cartella propria.",
     "diverged": "Il tuo {branch} ha commit che la PR non ha. Fai push o rimuovili prima.",
     "invalid": "Git non può usare questo come nome di branch. Modificalo per attivare Avvia.",
-    "gitFailed": "Cowork non è riuscito a creare il branch in {repo}. Correggi ciò che segnala Git, poi fai di nuovo clic su Avvia.",
-    "gitFailedAnywhere": "Cowork non è riuscito a creare il branch. Correggi ciò che segnala Git, poi fai di nuovo clic su Avvia.",
-    "unanswered": "Cowork non è riuscito a creare il branch. Fai di nuovo clic su Avvia.",
+    "unanswered": "Cowork non è riuscito a creare il branch. Fai clic su Riprova.",
     "uncheckable": "Cowork non è riuscito a controllare il nome. Avvia lo controlla di nuovo.",
     "noRepository": {
       "title": "Aggiungi un repository a questo progetto",
       "body": "{agent} scrive codice e questo progetto non ha repository. Avvia resta disattivato finché non ne ha uno.",
       "noRemoteBody": "{agent} scrive codice e le cartelle di questo progetto non hanno un remoto. Avvia resta disattivato finché il progetto non ha un repository con un remoto.",
       "settings": "Impostazioni del progetto"
+    }
+  },
+  "agentStart": {
+    "offWhile": "Non disponibile mentre {agent} si avvia.",
+    "repositories": "L’avvio di {agent} in ogni repository",
+    "checking": "{count, plural, one {Controllo di # repository} other {Controllo di # repository}}",
+    "fetching": "{count, plural, one {Recupero di # repository} other {Recupero di # repository}}",
+    "making": "{count, plural, one {Creazione del branch in # repository} other {Creazione del branch in # repository}}",
+    "phase": {
+      "waiting": "In attesa",
+      "checking": "Controllo del remoto",
+      "fetching": "Recupero di {branch}",
+      "fetchingBase": "Recupero del branch di base",
+      "making": "Creazione del branch",
+      "done": "Fatto",
+      "failed": "Non riuscito"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "Cowork non è riuscito a creare il branch in {repo}.",
+      "line": "{count, plural, one {Cowork non è riuscito a creare il branch in # repository.} other {Cowork non è riuscito a creare il branch in # repository.}}",
+      "titleOne": "Cowork non è riuscito a creare il branch in {repo}",
+      "title": "{count, plural, one {Cowork non è riuscito a creare il branch in # repository} other {Cowork non è riuscito a creare il branch in # repository}}",
+      "group": "Errore in {repo}",
+      "remove": "Rimuovi da questo elemento di lavoro",
+      "removeNamed": "Rimuovi {repo} da questo elemento di lavoro",
+      "fix": "{agent} non è partito. Correggi ciò che segnala Git, poi fai clic su Riprova.",
+      "fixOrRemove": "{count, plural, one {{agent} non è partito. Correggi ciò che segnala Git, o rimuovi il repository con l’errore, poi fai clic su Riprova.} other {{agent} non è partito. Correggi ciò che segnala Git, o rimuovi i repository con l’errore, poi fai clic su Riprova.}}"
+    },
+    "held": {
+      "shell": "Questa versione di Cowork non può avviare {agent} in questo ambiente.",
+      "skillsRefused": "Una competenza usata da {agent} ne impedisce l’avvio. Apri Dettagli per correggerla.",
+      "skillsWarned": "Una competenza usata da {agent} ha un avviso. Apri Dettagli per controllarlo.",
+      "readFailed": "Cowork non è riuscito a leggere ciò che serve a {agent} per avviarsi. Riprova.",
+      "reopened": "I repository di questo elemento di lavoro sono cambiati. Fai clic su Avvia per avviare {agent} con questi.",
+      "removed": "I repository di questo elemento di lavoro sono cambiati. Fai clic su Riprova per avviare {agent} con questi.",
+      "notOnThem": "I repository di questo elemento di lavoro sono cambiati. {agent} non è ancora stato avviato con questi."
+    },
+    "blocked": {
+      "taken": "{repo} ha già un branch che occupa questo nome. Modifica il nome in Dettagli.",
+      "checkedOut": "{repo} è sul branch della PR. Prima passa a un altro branch.",
+      "diverged": "Il tuo branch in {repo} ha commit che la PR non ha. Fai push o rimuovili prima."
     }
   },
   "records": {

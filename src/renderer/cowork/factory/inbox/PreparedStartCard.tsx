@@ -60,7 +60,7 @@ import {
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { settingsStopStart } from '../../../../shared/factory-permission';
-import type { BranchTarget } from '../../../../shared/factory-branch';
+import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -85,6 +85,7 @@ import {
 import type { AnswerAsk } from '../start/ProposalStart';
 import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, useOpeningPick, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
+import { branchRefusalRetries } from '../start/startEndWords';
 import { useBranchLine } from '../start/useBranchLine';
 import { startTodo, useTodoStartPhase } from '../start/todoStart';
 import { useStartPrefill } from '../start/useStartPrefill';
@@ -265,7 +266,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const permissionShown = settingsStop || workItemMode !== undefined;
   const autoClick = pick !== null && needsAutoClick(pick, ask ?? undefined);
   const goPick = pick && permissionPick(pick, ask?.permission);
-  const repositories = useStartCardRepositories({ item, ask, agent, fixed, onAwaitReopen });
+  const repositories = useStartCardRepositories({ item, ask, agent, fixed, needsBranch: makesBranch(flowAgent, kind), onAwaitReopen });
   /* The to-do's Start, which this card or an earlier one of the to-do began. */
   const starting = useTodoStartPhase(item.id) !== null;
   /* Fix my PR's Review takes the PR's branch. No other first agent makes one. */
@@ -471,7 +472,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       </div>
       {!repositories.unread && <>
         <span className="factory-wi-prepared__label" aria-hidden>{t('workItemPage.startCard.repositories.label')}</span>
-        <StartCardRepositories projectId={item.project_id} edits={repositories} suggested={suggestedRepositories} fixed={fixed} disabled={busy} />
+        <StartCardRepositories projectId={item.project_id} edits={repositories} suggested={suggestedRepositories} disabled={busy} />
       </>}
       <span className="factory-wi-prepared__label">{factory('startBox.runsOn')}</span>
       <div className="factory-wi-prepared__picks">
@@ -502,7 +503,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       {tag && <AutoTag kind={tag} />}
       <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts={shortcutAria('Enter')}
         onClick={() => { void start.submit(); }}>
-        {start.gate === 'warned' ? factory('launch.startAnyway') : factory('startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">{shortcut('↵')}</kbd>
+        {factory(branchRefusalRetries(branch.refusal) ? 'asks.rows.retry' : start.gate === 'warned' ? 'launch.startAnyway' : 'startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">{shortcut('↵')}</kbd>
       </Button>
     </div>
   </section></div>;

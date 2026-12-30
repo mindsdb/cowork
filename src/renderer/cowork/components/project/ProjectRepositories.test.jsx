@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { baseBranchPicker, pickBaseBranch } from '../../code/baseBranchTestSupport';
 
 const { codingApi } = vi.hoisted(() => ({
   codingApi: {
+    resourceBranches: vi.fn(),
     project: vi.fn(),
     computers: vi.fn(),
     updateProject: vi.fn(),
@@ -115,6 +117,7 @@ beforeEach(() => {
   codingApi.cloneResource.mockReset().mockImplementation(async (body) => cloned(body));
   codingApi.stopClone.mockReset().mockResolvedValue({ stopped: true });
   codingApi.resolveLocalResource.mockReset();
+  codingApi.resourceBranches.mockReset().mockResolvedValue({ items: [] });
   vi.mocked(host.pickCodeFolder).mockReset().mockResolvedValue({ ok: true, path: PICKED });
   codingApi.project.mockReset().mockImplementation(async () => ({ id: 'p1', resources: stored }));
   codingApi.updateProject.mockReset().mockImplementation(async (_id, body) => {
@@ -142,9 +145,7 @@ async function openRow(user, dialog, rowName) {
 
 async function setBranch(user, dialog, rowName, branch) {
   await openRow(user, dialog, rowName);
-  const field = within(dialog).getByRole('textbox', { name: 'Base branch' });
-  await user.clear(field);
-  await user.type(field, branch);
+  await pickBaseBranch(user, dialog, branch);
 }
 
 // The open dialog marks the page behind it hidden, so the card is found
@@ -319,10 +320,8 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Project settings changed');
     expect(codingApi.updateProject.mock.calls[0][1].expected_settings_revision).toBe('old');
     await user.click(within(dialog).getByRole('button', { name: 'Refresh' }));
-    const branch = await within(dialog).findByRole('textbox', { name: 'Base branch' });
-    expect(branch).toHaveValue('main');
-    await user.clear(branch);
-    await user.type(branch, 'staging');
+    await waitFor(() => expect(baseBranchPicker(dialog)).toHaveTextContent('main'));
+    await pickBaseBranch(user, dialog, 'staging');
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(codingApi.updateProject.mock.calls[1][1]).toMatchObject({
       resources: [{ connector_name: 'work', default_branch: 'staging' }], expected_settings_revision: 'new',
@@ -524,9 +523,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     expect(within(dialog).queryByText(/Set a base branch/)).toBeNull();
     await openRow(user, dialog, 'Hello-World');
     expect(within(dialog).getByText(`${PICKED}/Hello-World`)).toBeVisible();
-    const branch = within(dialog).getByRole('textbox', { name: 'Base branch' });
-    expect(branch).toHaveValue('master');
-    expect(branch).toHaveAttribute('placeholder', 'Branch, such as main');
+    expect(baseBranchPicker(dialog)).toHaveTextContent('master');
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
