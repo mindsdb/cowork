@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { factoryWorkspace } from '../../platform/host';
+import { factoryWorkspace, host } from '../../platform/host';
 import { factoryChordKey, terminalOwnsCtrlKeys, terminalOwnsLetterChord } from '../factory/keys/factoryKeys';
 import { usesMacShortcuts } from '../lib/shortcutLabel';
 
@@ -15,7 +15,9 @@ import { usesMacShortcuts } from '../lib/shortcutLabel';
  * lone AltGr or a dead key, nor one pressed while focus is in the list it
  * draws for a screen reader. The window cancels every letter chord a terminal
  * owns, once the terminal has seen it. Zoom keeps its keys, as on a Mac, and
- * so does the browser's copy of text selected in the list, on Ctrl+C.
+ * so does the browser's copy of text selected in the list, on Ctrl+C. F10,
+ * which opens the menu on Linux, stays the terminal's too: xterm leaves it
+ * alone for a screen reader.
  */
 export function useTerminalKeys() {
   useEffect(() => {
@@ -29,6 +31,11 @@ export function useTerminalKeys() {
     };
     const followFocus = (event: FocusEvent) => follow(event.type === 'focusout' ? event.relatedTarget : event.target);
     const keepFromMenu = (event: KeyboardEvent) => {
+      if (event.key === 'F10' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey
+        && host.hasWindowButtonOverlay() && terminalOwnsCtrlKeys(event.target)) {
+        event.preventDefault();
+        return;
+      }
       if (!terminalOwnsLetterChord(event)) return;
       const inList = event.target instanceof Element && event.target.closest('.xterm-accessibility') !== null;
       if (inList && factoryChordKey(event) === 'c') return;

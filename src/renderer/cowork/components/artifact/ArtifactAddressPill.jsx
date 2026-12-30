@@ -15,6 +15,7 @@ import { Tooltip } from '../ui';
 import { copyText } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 import { COPY_WARNING_CHOICE, OwnerOnlyCopyWarning } from './publish/OwnerOnlyCopyWarning';
+import { popupPadding } from '../ui/popupPadding';
 
 /** `text` cut in the middle to at most `max` characters, keeping its end. */
 export function middleEllipsis(text, max = 56) {
@@ -116,7 +117,7 @@ export function ArtifactAddressPill({
             )}
           />
           <Popover.Portal>
-            <Popover.Positioner side="bottom" align="center" sideOffset={8} style={{ zIndex: 90 }}>
+            <Popover.Positioner side="bottom" align="center" sideOffset={8} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
               <Popover.Popup style={{
                 width: 'min(340px, 92vw)', background: 'var(--surface)', borderRadius: 14,
                 boxShadow: 'var(--sh-popup)', outline: 'none',

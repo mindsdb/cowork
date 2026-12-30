@@ -25,6 +25,7 @@ import { msg, noticeText } from '../lib/noticeText';
 import { relativeAge } from '../lib/formatTime';
 import { useTranslation } from '../../lib/i18n';
 import { badgeText } from '../lib/badgeText';
+import { popupPadding } from './ui/popupPadding';
 
 const UNREAD_DOT = <span className="inline-block w-[6px] h-[6px] rounded-full bg-accent" aria-hidden="true" />;
 // Read rows keep the dot's width so the lines stay aligned.
@@ -213,7 +214,7 @@ export default function NoticeBell({
         />
       </Tooltip>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={8} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
           <Popover.Popup
             className="flex flex-col bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body [-webkit-app-region:no-drag]"
             style={{ width: 'min(400px, 92vw)', maxHeight: 'min(560px, var(--available-height, 560px))' }}

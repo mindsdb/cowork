@@ -16,6 +16,11 @@ describe('reportTitleRow', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(64);
     reportTitleRow();
     expect(report).toHaveBeenLastCalledWith({ theme: 'light', height: 64 });
+    /* The phone layout, which a zoomed window gets, has a bar of its own. */
+    document.body.innerHTML = '<header class="mshell__top"></header>';
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(56);
+    reportTitleRow();
+    expect(report).toHaveBeenLastCalledWith({ theme: 'light', height: 56 });
   });
 
   it('reports nothing where the window buttons are not drawn over the page', () => {

@@ -257,6 +257,7 @@ export class ElectronTab implements TabView {
     });
     contents.on('did-navigate', () => {
       this.documentState = { ready: false, stopped: false };
+      this.keepClicks();
     });
     contents.on('dom-ready', () => {
       this.documentState.ready = true;

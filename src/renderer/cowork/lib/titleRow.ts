@@ -10,6 +10,6 @@ export function reportTitleRow(): void {
   if (!host.hasWindowButtonOverlay()) return;
   host.reportTitleRow({
     theme: document.body.dataset.theme === 'light' ? 'light' : 'dark',
-    height: document.querySelector<HTMLElement>('.app-titlebar')?.offsetHeight || BARE_ROW,
+    height: document.querySelector<HTMLElement>('.app-titlebar, .mshell__top')?.offsetHeight || BARE_ROW,
   });
 }

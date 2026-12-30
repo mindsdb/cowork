@@ -82,6 +82,8 @@
   --window-controls-start:  env(titlebar-area-x, 0px);
   --window-controls-end:    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   --window-controls-height: env(titlebar-area-height, 0px);
+  /* That height again, but only while the buttons are on the left. */
+  --window-controls-start-height: min(var(--window-controls-height), 9 * var(--window-controls-start));
   --sidebar-w:    clamp(268px, 24vw, 344px);
 
   /* Stone */
@@ -690,11 +692,12 @@ input, textarea { font-family: inherit; }
 }
 @keyframes side-panel-enter { from { opacity: .6; transform: translateX(18px); } }
 .side-panel-scrim { position: fixed; z-index: 50; inset: 0; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
-/* Web only (the desktop window is at least 720px wide): a phone-width panel
-   fills the screen, clear of the status bar and home bar. */
+/* A phone-width panel fills the screen, clear of the status bar and home bar.
+   A desktop window gets here zoomed in, and the panel then stays below the
+   window buttons drawn over the page. */
 @media (max-width: 700px) {
   .side-panel.is-floating {
-    top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0;
+    top: var(--window-controls-height); right: 0; bottom: 0; width: 100vw; border-radius: 0;
     padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
   }
 }
@@ -2182,8 +2185,10 @@ body.custom-bg-active .app-sidebar::before {
    behind it just muddied the wash-on-wash. The 3% cyan --sidebar-bg
    tint keeps the panel in the family. (The 8-bit skin draws its own
    fainter halo — self-contained in skin-8bit.css.) */
-/* Collapsed to the rail, it is still as wide as window buttons on its side. */
+/* Collapsed to the rail, it is still as wide as window buttons on its side.
+   Expanded, it holds them and its head row's own controls (190px). */
 .app-sidebar { position: relative; min-width: var(--window-controls-start); }
+.app-sidebar:not(.collapsed) { min-width: calc(var(--window-controls-start) + min(190px, 9 * var(--window-controls-start))); }
 .app-sidebar > * { position: relative; z-index: 1; }
 
 /* Onboarding "Get to know Cowork" card.
@@ -2362,8 +2367,9 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   gap: var(--space-0-5);
   height: 100%;
   min-height: 0;
-  /* Below window buttons on its side, as the traffic lights' strip is. */
-  padding: calc(var(--space-2-5) + min(40px, var(--window-controls-start))) 0 var(--space-3);
+  /* Below window buttons on its side, outside the part that scrolls. */
+  margin-top: var(--window-controls-start-height);
+  padding: var(--space-2-5) 0 var(--space-3);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
@@ -3097,8 +3103,8 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 var(--space-2);
-  padding-inline-end: var(--space-3);
+  /* A desktop window zoomed in gets this bar too, with its buttons over it. */
+  padding: 0 calc(var(--space-3) + var(--window-controls-end)) 0 calc(var(--space-2) + var(--window-controls-start));
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   position: relative;
@@ -3174,6 +3180,9 @@ body[data-skin="8bit"] .mshell__header-action { border-radius: 0; }
     env(safe-area-inset-bottom, 0px)
     env(safe-area-inset-left, 0px);
 }
+/* A desktop window zoomed in shows these sheets too, below its buttons. A header
+   that already makes room for them stays at the top. */
+:is(.modal-sheet, .phone-sheet):not(:has([data-corner='window-buttons'])) { padding-top: max(env(safe-area-inset-top, 0px), var(--window-controls-height)); }
 .phone-sheet {
   position: fixed;
   left: 0;
@@ -3298,7 +3307,7 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
   z-index: 51;
   display: flex;
   flex-direction: column;
-  padding-top: env(safe-area-inset-top, 0);
+  padding-top: max(env(safe-area-inset-top, 0px), var(--window-controls-start-height));
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
 .mshell__drawer.is-open { transform: translateX(0); }

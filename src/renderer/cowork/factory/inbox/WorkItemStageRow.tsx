@@ -100,6 +100,7 @@ import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
 import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 export interface WorkItemStageRowProps {
   /* The work item. */
@@ -397,7 +398,7 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
       <Popover.Trigger render={trigger} />
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
-        <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} style={{ zIndex: 79 }}>
+        <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} collisionPadding={popupPadding()} style={{ zIndex: 79 }}>
           <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}
             finalFocus={finalFocus} {...CLOSES_FOR_SIGN_IN_TAB}>{children}</Popover.Popup>
         </Popover.Positioner>

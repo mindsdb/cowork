@@ -98,6 +98,16 @@ describe('off a Mac', () => {
     expect(reachesMenu(search(), { ...letter('w'), ctrlKey: true })).toBe(true);
   });
 
+  it.each([[true, false], [false, true]])('with the window buttons over the page: %s, F10 in a terminal reaches the menu: %s', (overlay, reaches) => {
+    vi.spyOn(host, 'hasWindowButtonOverlay').mockReturnValue(overlay);
+    render(<Window />);
+    const f10 = { key: 'F10', code: 'F10', keyCode: 121 };
+    expect(reachesMenu(shell(), f10)).toBe(reaches);
+    expect(reachesMenu(screen.getByRole('listitem'), f10)).toBe(reaches);
+    expect(reachesMenu(search(), f10)).toBe(true);
+    expect(reachesMenu(shell(), { ...f10, shiftKey: true })).toBe(true);
+  });
+
   it('still keeps the chords from the menu in a shell that takes no focus reports', () => {
     bridge.terminalFocused = undefined;
     render(<Window />);

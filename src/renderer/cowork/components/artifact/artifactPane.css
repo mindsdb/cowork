@@ -11,8 +11,10 @@
 }
 /* Filling the window on a Mac or on Linux, the header is the window's title bar: its bare
    stretches drag the window, as a doc's do. */
-.artifact-pane--side .artifact-viewer-topbar:is([data-corner='window'], [data-corner='window-buttons']) { -webkit-app-region: drag; }
-.artifact-pane--side .artifact-viewer-topbar:is([data-corner='window'], [data-corner='window-buttons']) :is(button, a, input, .artifact-address-pill) { -webkit-app-region: no-drag; }
+.artifact-pane--side .artifact-viewer-topbar[data-corner='window'],
+.artifact-viewer-topbar[data-corner='window-buttons'] { -webkit-app-region: drag; }
+.artifact-pane--side .artifact-viewer-topbar[data-corner='window'] :is(button, a, input, .artifact-address-pill),
+.artifact-viewer-topbar[data-corner='window-buttons'] :is(button, a, input, .artifact-address-pill) { -webkit-app-region: no-drag; }
 
 /* Twins of every width media query in artifactWorkspace.css, by the column's
    width. A narrow-window rule added there needs its twin here. */

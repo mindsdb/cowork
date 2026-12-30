@@ -63,6 +63,7 @@ import { cn } from '../../lib/cn';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { useTranslation } from '../../../lib/i18n';
 import Spinner from './Spinner';
+import { popupPadding } from './popupPadding';
 
 // Exported for Combobox, which renders a popup-based trigger that
 // must look identical to a Select trigger (same tokens, same variants).
@@ -431,6 +432,7 @@ export function Select({
           className="box-border outline-none"
           sideOffset={6}
           alignItemWithTrigger={false}
+          collisionPadding={popupPadding()}
           {...(menuAlign && { align: menuAlign })}
           {...(menuKeepSide && { collisionAvoidance: { side: 'none', fallbackAxisSide: 'none' } })}
           style={{ zIndex }}

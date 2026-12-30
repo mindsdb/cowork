@@ -8879,8 +8879,8 @@ function AppCore() {
 
   // Where the sidebar's head row starts. macOS Electron draws the traffic
   // lights inside the window (hiddenInset), so it starts past them;
-  // Windows/Linux keep the native frame above the window and web has no
-  // controls.
+  // Windows keeps the native frame above the window, Linux's own buttons get
+  // their room from CSS (--window-controls-start), and web has no controls.
   const titlebarLightsInset = !host.isWeb && host.isMac() ? 86 : 18;
   // The brand row heading the sidebar.
   const sidebarBrand = {
@@ -9413,7 +9413,7 @@ function AppCore() {
         >
         {route === 'home' && isMobile && galleryColumn && (
           <div className="fixed inset-0 z-40 flex flex-col justify-end bg-[rgba(4,8,16,0.6)]">
-            <div className="h-[92%] rounded-t-2xl overflow-hidden border-t border-line">{galleryColumn}</div>
+            <div className="h-[92%] max-h-[calc(100%-var(--window-controls-height))] rounded-t-2xl overflow-hidden border-t border-line">{galleryColumn}</div>
           </div>
         )}
         {route === 'home' && besideOffTask(besideGallery(

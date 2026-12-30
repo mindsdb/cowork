@@ -68,9 +68,11 @@ const SIZES = {
 
 // How tall a dialog can be and stay clear of the window buttons that Linux
 // draws over the page's top end. Elsewhere the variable is 0 (globals.css) and
-// no dialog is this tall. A dialog at the left or the top doesn't reach them.
+// no dialog is this tall: 100vh, because 100dvh shrinks with a phone browser's
+// toolbar. A dialog at the top starts below them instead.
 const CLEAR_OF_WINDOW_BUTTONS: Partial<Record<NonNullable<ModalProps['placement']>, string>> = {
-  center: 'calc(100dvh - 2 * var(--window-controls-height, 0px))',
+  center: 'calc(100vh - 2 * var(--window-controls-height, 0px))',
+  left: 'calc(100dvh - 16px - var(--window-controls-height, 0px))',
   right: 'calc(100dvh - 16px - var(--window-controls-height, 0px))',
 };
 
@@ -273,13 +275,14 @@ export function Modal({
           onMouseDown={(event) => { if (event.detail >= 2 && event.target === event.currentTarget) event.preventDefault(); }}
           style={{
             position: 'fixed', inset: 0, zIndex: z,
-            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' || placement === 'right' ? 'flex-end' : 'center',
+            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' || placement === 'left' || placement === 'right' ? 'flex-end' : 'center',
             justifyContent: placement === 'left' ? 'flex-start' : placement === 'right' ? 'flex-end' : 'center',
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
-            ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
+            ...(placement === 'top' ? { paddingTop: 'max(min(14vh, 120px), calc(var(--window-controls-height, 0px) + 8px))' } : {}),
             ...(placement === 'right' ? { paddingRight: 8, paddingBottom: 8 } : {}),
             ...slotStyles?.viewport,
             ...(placement === 'left' ? {
+              paddingBottom: 8,
               paddingLeft: `max(8px, min(${leftOffset}px, calc(100vw - ${typeof width === 'number' ? `${width}px` : width || sz.width} - 8px)))`,
             } : {}),
             WebkitAppRegion: 'no-drag',

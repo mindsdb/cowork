@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
+import { popupPadding } from './ui/popupPadding';
 
 /* The collapsed rail's conversations button with a peek at the latest ones:
    hovering it opens a list of the most recent tasks, with View all at the
@@ -101,7 +102,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
     <Popover.Root open={open} onOpenChange={(next) => { if (!next) setOpen(false); }}>
       <Popover.Trigger render={button} />
       <Popover.Portal>
-        <Popover.Positioner side="right" align="start" sideOffset={10} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="right" align="start" sideOffset={10} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
           <Popover.Popup
             className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
             style={{ width: 'min(360px, 92vw)' }}

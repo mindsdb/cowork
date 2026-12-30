@@ -16,6 +16,7 @@ import { claudeCodeModels, claudeEffortLevels, claudeMenuModelIds, supportedStar
 import { modelName } from './agentPage';
 import { PICKS_FAILURE_LINES, type RunningPicks } from './useRunningPicks';
 import './info-line-picks.css';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 /* The menus' values for a null model and a null effort. */
 const DEFAULT = 'default';
@@ -32,7 +33,7 @@ function PickMenu({ label, name, shown, wide = false, picks, agentName, children
       {shown}<ChevronDown size={11} aria-hidden />
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Positioner side="bottom" align="start" sideOffset={6} alignOffset={-2} collisionPadding={12} style={{ zIndex: 90 }}>
+      <Popover.Positioner side="bottom" align="start" sideOffset={6} alignOffset={-2} collisionPadding={popupPadding(12)} style={{ zIndex: 90 }}>
         <Popover.Popup className={'factory-line-picks__menu' + (wide ? ' is-wide' : '')} aria-label={label}>
           <span className="factory-line-picks__title" aria-hidden>{label}</span>
           {children}

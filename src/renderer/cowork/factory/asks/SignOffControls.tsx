@@ -35,6 +35,7 @@ import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import type { SuggestedPick } from '../start/suggestedPick';
 import type { FactoryAsk, SignOffThen } from './types';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 /* The agents whose sign-off offers Stop here: Plan, and the writer after it.
    Review's sign-off ends the flow's stages, so it has none to skip. */
@@ -144,7 +145,7 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
       <span className="factory-ask__next-picks-text">{text}</span><ChevronDown size={12} aria-hidden />
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
+      <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={popupPadding(12)} style={{ zIndex: 90 }}>
         <Popover.Popup className="factory-ask__next-picks-popup" data-before={before ? '' : undefined} finalFocus={finalFocus} {...CLOSES_FOR_SIGN_IN_TAB}
           aria-label={t('handoff.nextPicksTitle', { agent: name })}>
           {pick && <StartPicks layout="panel" agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
@@ -253,7 +254,7 @@ function RevisePopover({ label, note, describedBy }: { label: string; note: Revi
       <Popover.Trigger render={<Button size="sm" variant="subtle" toggle className="factory-ask__revise" disabled={!note.canAnswer}
         title={label} aria-describedby={describedBy}><span className="truncate">{label}</span></Button>} />
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={popupPadding(12)} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-ask__revise-popup" aria-label={note.label} initialFocus={field}
             onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
             <label htmlFor={fieldId} className="factory-ask__revise-label">{note.label}</label>

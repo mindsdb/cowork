@@ -34,6 +34,7 @@ import { WorkItemKind } from './WorkItemKind';
 import { PriorityMark } from './PriorityMark';
 import { dateTitle, dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
 import { useNow } from './useNow';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 type Patch = { priority: WorkItem['priority'] } | { due: string | null } | { mode: WorkItem['mode'] };
 
@@ -159,7 +160,7 @@ export function DueEditor({ editor, className, label, ariaLabel, icon = true }: 
           {icon && <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />}{label}
         </button>} />
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
           <Popover.Popup aria-label={t('fields.due')} initialFocus={calendarDay}
             className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body [-webkit-app-region:no-drag]">
             <DueCalendar value={item.due} now={now} dayRef={calendarDay}

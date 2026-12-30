@@ -223,6 +223,9 @@ describe('ElectronTab', () => {
       const { contents } = setup();
       contents.listeners['dom-ready'][0]();
       expect(contents.insertCSS).toHaveBeenCalledTimes(times);
+      // From the moment a new page is on screen, not only once it is parsed.
+      contents.listeners['did-navigate'].forEach((navigated: (...args: unknown[]) => void) => navigated());
+      expect(contents.insertCSS).toHaveBeenCalledTimes(2 * times);
       if (times) expect(contents.insertCSS).toHaveBeenCalledWith(expect.stringContaining('no-drag !important'), { cssOrigin: 'user' });
     } finally { Object.defineProperty(process, 'platform', { value: real }); }
   });

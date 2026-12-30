@@ -15,6 +15,7 @@ import { tokenDelay } from '../ui/Tooltip';
 import { SourceAnchor, SourceFavicon } from '../thinking/EvidencePanel';
 import { isSafeExternalHref } from './markdownLinks';
 import { useTranslation } from '../../../lib/i18n';
+import { popupPadding } from '../ui/popupPadding';
 
 /* How long the popover stays after the pointer leaves the chip, so the
    pointer can cross onto the popover (and its link) without it closing. */
@@ -79,7 +80,7 @@ export function CitationChip({ source }) {
               side="top"
               align="center"
               sideOffset={6}
-              collisionPadding={12}
+              collisionPadding={popupPadding(12)}
               style={{ zIndex: 90 }}
             >
               <Popover.Popup

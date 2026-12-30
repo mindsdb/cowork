@@ -37,6 +37,7 @@ import {
 import { useKnownPeople, useMindsHubTeams } from '../hooks/useOrgSharing';
 import { isSharedSkill } from '../lib/skillSharing';
 import { formatList, useTranslation } from '../../lib/i18n';
+import { popupPadding } from './ui/popupPadding';
 
 const NO_IDS = [];
 // How many names the compact audience spells out before "+N".
@@ -98,7 +99,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
         <span aria-hidden="true" className="inline-flex shrink-0 text-ink-4">{Ico.chevDown(12)}</span>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
           <Popover.Popup
             aria-label={sharedWithLabel}
             className="flex max-h-[min(360px,70vh)] flex-col overflow-hidden rounded-xl bg-surface font-body outline-none"
