@@ -1296,7 +1296,7 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
       terminal = flakyTerminal('asks');
       break;
     /* Plan at its sign-off, before Build starts, as WI-A5-HandOff draws it:
-       the sign-off leads to Build, its Revise runs Plan again, and Plan
+       the sign-off leads to Build, its Send back runs Plan again, and Plan
        suggested Build's effort, which the picks panel tags. On
        wi-handoff-warning something also holds Build's start, which the
        bridge's launch checks name (factory-work-items-bridge.ts). */
@@ -1429,8 +1429,9 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
       ].map(row => ({ ...row, work_item_id: flaky.id }))];
       terminal = flakyTerminal('handoff');
       break;
-    /* Review at its sign-off, as R10-Close-States-eng5781 draws it behind the
-       Close dialog: the dialog lists Review alone, once. */
+    /* Review at its sign-off, whose Send back runs Build again, as
+       R10-Close-States-eng5781 draws it behind the Close dialog: the dialog
+       lists Review alone, once. */
     case 'wi-review-sign-off': {
       const review = agent(REVIEW_ID, flaky.id, { name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
         pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: tue(10, 50), state_since: tue(11, 0),
@@ -1439,7 +1440,9 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
       agents = [review, { ...flakyBuild, group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(10, 48) }, flakyPlan];
       asks = [ask('review-sign-off', {
         kind: 'sign_off', source: 'sidecar', session_id: REVIEW_ID, work_item_id: flaky.id, agent_name: 'Review',
-        handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 17,
+        handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true,
+          then: { next_agent: null, goes_on: 'own_work', send_back_to: 'build', next_pick: null } },
+        answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 17,
         summary: 'Review is done: it closed one gap in the fix.',
       })];
       events = [...events, { ...launching(16, tue(10, 50), REVIEW_ID, 'Review', 'review', 'claude-opus-5-5', 'high'), work_item_id: flaky.id }];

@@ -800,24 +800,25 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 /* An ask's buttons (AskButtons, HandOffActions), as the shared parts board's
    Button row draws them: at most two 28px buttons and the ⋯ menu, 6px apart
    on one line at the row's end. A hand-off's picks pill ends its words in an
-   ellipsis down to its minimum width, then Revise does, so the primary beside
-   them stays whole. In a row with no Revise the primary's words do, where the
-   longest ones, such as Italian's for a plan, have no room at 300px. */
+   ellipsis down to its minimum width, and Send back and the primary beside it
+   stay whole: where Send back's words don't fit, it goes in the ⋯ menu
+   (useFolds). In a row with no Send back the primary's words end in one, where
+   the longest ones, such as Italian's for a plan, have no room at 300px. */
 .factory-ask__buttons { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .factory-ask__buttons > .btn { flex: none; }
 .factory-ask__buttons > .btn.primary { flex: 0 1 auto; min-width: 0; }
-.factory-ask__buttons > .factory-ask__revise ~ .btn.primary { flex: none; }
-.factory-ask__buttons > .btn.factory-ask__revise { flex: 0 1 auto; min-width: 0; }
-/* Revise is quiet text in --ink-2. While its note's popover is open
-   (RevisePopover), Button's own `toggle` fills it. */
-.factory-ask__buttons > .btn.subtle.factory-ask__revise { color: var(--ink-2); }
-.factory-ask__buttons > .btn.subtle.factory-ask__revise:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
+.factory-ask__buttons > .factory-ask__send-back ~ .btn.primary { flex: none; }
+/* Send back while the ⋯ menu holds it (FoldedAnswer): unseen, at its whole width. */
+.factory-ask__folded-answer { position: absolute; width: max-content; visibility: hidden; }
+/* Send back is quiet text in --ink-2. While its note's popover is open
+   (SendBackPopover), Button's own `toggle` fills it. */
+.factory-ask__buttons > .btn.subtle.factory-ask__send-back { color: var(--ink-2); }
+.factory-ask__buttons > .btn.subtle.factory-ask__send-back:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
 /* The way forward: the next stage's picks pill joined to the primary in one
-   accent box, with a 45% accent rule between the two. It gives way ten times
-   faster than Revise, down to the pill's floor and the whole primary: a grid's
-   least width holds its tracks' floors, where a flex box's would hold the
-   pill's whole words. */
-.factory-ask__way-forward { --factory-ask-picks-floor: 72px; display: inline-grid; grid-template-columns: minmax(var(--factory-ask-picks-floor), max-content) auto; flex: 0 10 auto; }
+   accent box, with a 45% accent rule between the two. It gives way down to the
+   pill's floor and the whole primary: a grid's least width holds its tracks'
+   floors, where a flex box's would hold the pill's whole words. */
+.factory-ask__way-forward { --factory-ask-picks-floor: 72px; display: inline-grid; grid-template-columns: minmax(var(--factory-ask-picks-floor), max-content) auto; flex: 0 1 auto; }
 .factory-ask__way-forward > .btn.primary {
   white-space: nowrap;
   border-top-left-radius: 0;
@@ -836,8 +837,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask__buttons .btn.primary > kbd { font: inherit; font-size: 11px; font-weight: 500; opacity: 0.85; }
 /* Over the Details row's bordered pill (start-box.css). */
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks {
-  /* Room for about "Clau…": the pill cuts its words, never itself, and
-     Revise keeps some of its own beside the longest primary at 400px. */
+  /* Room for about "Clau…": the pill cuts its words, never itself. */
   min-width: var(--factory-ask-picks-floor);
   height: 28px;
   padding: 0 10px;
@@ -852,7 +852,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font-weight: 500;
   white-space: nowrap;
 }
-/* With Revise in the ⋯ menu (useFolds), the pill takes only the room that the
+/* With Send back in the ⋯ menu (useFolds), the pill takes only the room that the
    primary leaves, down to 44px, and then the primary's words end in an
    ellipsis, as Italian's longest do at 300px. */
 .factory-ask__buttons[data-folded] > .factory-ask__way-forward { display: inline-flex; min-width: 0; }
@@ -964,21 +964,55 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask__sent-back-refused p { margin: 4px 0 8px; color: var(--ink-2); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .factory-ask__sent-back-refused code { color: var(--ink); font: 400 12px/1.5 var(--font-mono, ui-monospace, monospace); }
 .factory-ask__sent-back-actions { display: flex; gap: 8px; }
-/* Revise's note popover (RevisePopover), as WI-Pick-A-Revise draws it: 380px
-   wide under Revise, right edges in line, 12px in, the label "Note for
-   Plan" in 11.5px 600 --ink-3, a four-line note 110px tall with no grip,
-   7px 10px in, 13px words on the page's fill and a --line-2 border, then the primary
-   Revise at the right. The box is Factory's popover (.factory-popup). */
-.factory-popup.factory-ask__revise-popup {
+/* Send back's popover (SendBackPopover), as WI-SendBack-Plan draws it: 460px
+   wide under Send back, 12px in. What goes back comes first: its heading at
+   12.5px, 600 in --ink with the time in --ink-3 and Open report at the right,
+   then its text at 13px in the note's box, six lines tall before it scrolls.
+   The note keeps its label in 11.5px 600 --ink-3 and its four lines, 110px
+   tall with no grip, 7px 10px in, on the page's fill and a --line-2 border
+   that takes the accent while it has focus.
+   The line that says what the new run keeps is 12px --ink-3, and the primary
+   sits at the right. The box is Factory's popover (.factory-popup), and it
+   scrolls where the window has no room for it. */
+.factory-popup.factory-ask__send-back-popup {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 380px;
+  width: 460px;
   max-width: calc(100vw - 24px);
+  max-height: var(--available-height);
   padding: 12px;
+  overflow-y: auto;
 }
-.factory-ask__revise-label { color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.5; }
-.factory-ask__revise-popup .factory-ask__revise-input {
+.factory-ask__send-back-popup > * { flex: none; }
+.factory-ask__send-back-head { display: flex; align-items: baseline; gap: 8px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
+.factory-ask__send-back-head > h3 { min-width: 0; margin: 0; color: inherit; font: inherit; overflow-wrap: anywhere; }
+.factory-ask__send-back-head b { color: var(--ink); font-weight: 600; }
+.factory-ask__send-back-head > .btn-link { flex: none; margin-inline-start: auto; }
+/* The frame holds the box's border and fill, since the fade at a cut edge
+   (ScrollBox) masks all of the box inside it. */
+.factory-ask__send-back-frame { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.factory-ask__send-back-popup .factory-ask__send-back-report {
+  box-sizing: border-box;
+  max-height: 133px;
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.factory-ask__send-back-report :is(.markdown-content, p, li, h1, h2, h3, h4, h5, h6) { font-size: 13px; line-height: 1.5; }
+.factory-ask__send-back-report :is(p, ol, ul, li) { margin: 0; }
+.factory-ask__send-back-report :is(ol, ul) { padding-left: 20px; }
+.factory-ask__send-back-report :is(h1, h2, h3, h4, h5, h6) { margin: 0; color: var(--ink); font-weight: 600; }
+/* 4px between blocks and none between a list's items, over the gaps that
+   MarkdownContent's own classes set. */
+.factory-ask__send-back-popup .factory-ask__send-back-report .markdown-content > * + *:not([hidden]) { margin-top: 4px; }
+.factory-ask__send-back-popup .factory-ask__send-back-report li + li:not([hidden]) { margin-top: 0; }
+.factory-ask__send-back-report strong { color: var(--ink); font-weight: 600; }
+.factory-ask__send-back-label { margin-top: 4px; color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.5; }
+.factory-ask__send-back-popup .factory-ask__send-back-input {
   min-height: 110px;
   padding: 7px 10px;
   border-color: var(--line-2);
@@ -988,9 +1022,11 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   line-height: 1.5;
   resize: none;
 }
-.factory-ask__revise-popup .factory-ask__revise-input::placeholder { color: var(--ink-3); }
-.factory-ask__revise-limit { margin: 0; color: var(--danger-text); font-size: 12px; }
-.factory-ask__revise-foot { display: flex; justify-content: flex-end; }
+.factory-ask__send-back-popup .factory-ask__send-back-input:focus { border-color: var(--accent); }
+.factory-ask__send-back-popup .factory-ask__send-back-input::placeholder { color: var(--ink-3); }
+.factory-ask__send-back-limit { margin: 0; color: var(--danger-text); font-size: 12px; }
+.factory-ask__send-back-keeps { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.factory-ask__send-back-foot { display: flex; justify-content: flex-end; }
 
 /* A sign-off's buttons at the end of the work item page's stage line
    (StageLine): its row's note and buttons on one line at the line's end,
@@ -1245,7 +1281,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-details__text p { margin: 0 0 6px; }
 .factory-ask-details__text :is(ol, ul) { margin: 0 0 6px; padding-left: 22px; }
 .factory-ask-details__text li { margin: 0 0 3px; }
-.factory-ask-details__text :not(pre) > code {
+/* Send back's popover draws the same text, so its code reads the same. */
+:is(.factory-ask-details__text, .factory-ask__send-back-report) :not(pre) > code {
   padding: 0 4px;
   border-radius: 4px;
   background: var(--surface-3);

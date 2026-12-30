@@ -45,14 +45,14 @@ type FactorySkillFields = {
 
 /** Server verdicts on one skill. A missing key is not a grant: hosted Cowork
  *  refuses the mutation, desktop keeps its historical local-owner behaviour
- *  (see lib/sharedResourceAccess.js). */
+ *  (see lib/sharedResourceAccess.ts). */
 export type SkillCapabilities = {
   canEdit?: boolean;
   canDelete?: boolean;
   canDisable?: boolean;
   /** Whether the caller may share this, their own skill, with everyone or
    *  stop sharing it. Unlike the keys above, a missing key is false
-   *  everywhere, desktop included (lib/skillSharing.js). */
+   *  everywhere, desktop included (lib/skillSharing.ts). */
   canShare?: boolean;
 };
 

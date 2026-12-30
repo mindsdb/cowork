@@ -183,14 +183,7 @@
     "sentBack": {
       "group": "메모와 {agent}이(가) 시작되지 않은 이유",
       "noteTitle": "다음 실행을 위한 메모",
-      "revised": {
-        "start_work": "인수인계에서 계획을 수정했습니다 · {time}",
-        "build": "인수인계에서 빌드를 수정했습니다 · {time}",
-        "review": "인수인계에서 리뷰를 수정했습니다 · {time}",
-        "debug": "인수인계에서 디버그를 수정했습니다 · {time}",
-        "answer": "인수인계에서 답변을 수정했습니다 · {time}",
-        "pr_review": "인수인계에서 PR 리뷰를 수정했습니다 · {time}"
-      },
+      "sent": "{agent}(으)로 반려했습니다 · {time}",
       "refusedTitle": "{agent}의 새 실행이 시작되지 않았습니다",
       "extraFolder": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다: {folder}. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
       "extraFolderUnnamed": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
@@ -207,6 +200,18 @@
     "notNow": "나중에",
     "signOff": "최종 승인",
     "sendBack": "반려",
+    "sendBackTo": {
+      "open": "{agent}(으)로 반려",
+      "note": "{agent}의 새 실행에 전달할 메모",
+      "placeholder": "{agent}이(가) 무엇을 바꿔야 하나요?",
+      "send": "{agent} 다시 실행",
+      "keepsDraft": "{agent}이(가) 새 실행을 시작해 메모에 따라 이 초안을 수정합니다.",
+      "keepsCommits": "{agent}이(가) 이 브랜치에서 새 실행을 시작합니다. 커밋은 유지되며, 코드를 작성하기 전에 계획을 다시 세웁니다.",
+      "keepsCommitsThen": "{agent}이(가) 이 브랜치에서 새 실행을 시작합니다. 커밋은 유지되며, 코드를 작성하기 전에 계획을 다시 세웁니다. {agent}을(를) 최종 승인하면 {next}이(가) 다시 실행됩니다.",
+      "draft": "{agent}의 초안",
+      "report": "{agent}의 보고서",
+      "openReport": "보고서 열기"
+    },
     "signOffTo": {
       "start": {
         "start_work": "기획 시작",
@@ -221,16 +226,6 @@
       "postReview": "검토 게시"
     },
     "signOffStarts": "{agent} 최종 승인 후 {next} 시작",
-    "revise": {
-      "start_work": "기획 수정",
-      "build": "구현 수정",
-      "review": "검토 수정",
-      "debug": "디버그 수정",
-      "answer": "답변 수정",
-      "pr_review": "PR 검토 수정"
-    },
-    "reviseNote": "{agent}에 전달할 메모",
-    "revisePlaceholder": "{agent}이(가) 무엇을 바꿔야 하나요?",
     "nextPicks": "{agent} 선택: {picks}",
     "nextPicksTitle": "{agent} 선택",
     "stopHere": {

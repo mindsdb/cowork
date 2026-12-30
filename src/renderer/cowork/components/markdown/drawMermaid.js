@@ -12,6 +12,17 @@ import { MERMAID_LIMITS, mermaidThemeVariables, svgDataUrl } from './utils';
 // it loops up to while drawing, which would freeze the window.
 const SECURE = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'THEME_COLOR_LIMIT'];
 
+// Mermaid 12 changed its defaults. The look, layouts and widths here are the
+// earlier ones, so a diagram keeps the shape its author saw.
+const SHAPE = {
+  look: 'classic',
+  flowchart: { htmlLabels: false, layout: 'dagre', minNodeWidth: 0, wrappingWidth: 200 },
+  state: { layout: 'dagre', minNodeWidth: 0, wrappingWidth: 200 },
+  class: { layout: 'dagre' },
+  er: { layout: 'dagre' },
+  requirement: { layout: 'dagre' },
+};
+
 // A doc's page draws with the same settings (cowork-server,
 // cowork/docs/diagram.py): __fixtures__/docs-diagram/contract.json pins both.
 const DOC_CONFIG = {
@@ -59,7 +70,7 @@ export function drawMermaid(source, { theme, forDoc = false, signal }) {
         },
         fontFamily: theme.fontBody,
         htmlLabels: false,
-        flowchart: { htmlLabels: false },
+        ...SHAPE,
         maxTextSize: MERMAID_LIMITS.maxBytes,
         suppressErrorRendering: true,
         secure: SECURE,

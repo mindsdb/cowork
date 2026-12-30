@@ -6,10 +6,12 @@
 // A doc open twice in the tab (beside the chat and in the preview over it) is
 // one session: a connection has one subscription a doc, for one client.
 import { newId } from '../docModel';
+import { lockedBlocks, ownLocked, setLockedElsewhere, subscribeLocks } from '../agentLocks';
 import { createDocQueue } from './docQueue';
 import { asEdits } from './editorOps';
 import { createHttpTransport } from './httpTransport';
 import { createLiveTransport } from './liveTransport';
+import { createPresence } from './presence';
 
 /** @typedef {import('../docModel').Doc} Doc */
 /** @typedef {import('../docModel').DocOp} DocOp */
@@ -27,6 +29,8 @@ const RETRY_MS = [1000, 2000, 4000, 8000, 16_000, 30_000];
 const MAX_FRAME_BYTES = 512 * 1024;
 // Others count as here for this long after they changed something.
 export const TOGETHER_MS = 60_000;
+// The server takes no more in one doc.lock.
+const MAX_LOCKED = 500;
 
 const TRY_LATER = new Set(['busy', 'failed', 'rate_limited']);
 const NEW_TOKEN = new Set(['expired', 'token']);
@@ -40,11 +44,11 @@ const NEW_TOKEN = new Set(['expired', 'token']);
  * of what is typed and not sent yet: it is called before anyone else's change is
  * applied, which would otherwise be written over the typing.
  */
-function createFields({ together, waiting }) {
+function createFields({ together, waiting, presence, composed }) {
   const fields = new Set();
   let composing = /** @type {Element | null} */ (null);
   return {
-    /** @param {{ commit?: () => void, settle?: () => void, moved?: (change: Change) => void }} field */
+    /** @param {{ commit?: () => void, settle?: () => void, moved?: (change: Change) => void, closing?: (blockIds: string[]) => void }} field */
     add(field) {
       fields.add(field);
       return () => { fields.delete(field); };
@@ -52,17 +56,23 @@ function createFields({ together, waiting }) {
     commit: () => fields.forEach((f) => f.commit?.()),
     /** Others split or joined blocks: whoever holds the caret takes it where its words went. */
     moved: (change) => fields.forEach((f) => f.moved?.(change)),
+    /** These blocks are about to close for typing: whoever has the caret in one lets go of it. */
+    closing: (blockIds) => fields.forEach((f) => f.closing?.(blockIds)),
     /** Whether an input method is composing: its field may not be written then. Once the field is gone nothing says it ended. */
     composing: () => !!composing?.isConnected,
     /** @param {Element | null} field where one composes now, null once it is done */
     setComposing(field) {
       composing = field;
-      if (!field) fields.forEach((f) => f.settle?.());
+      if (field) return;
+      fields.forEach((f) => f.settle?.());
+      composed();
     },
     /** Whether someone else has changed the doc lately: typing is sent sooner then. */
     together,
     /** Whether an edit is on its way: the next one would only wait. */
     waiting,
+    /** Where the others' carets are, and this page's for them. */
+    presence,
   };
 }
 
@@ -115,10 +125,51 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
     onMismatch: () => console.warn('doc_client_mismatch', { artifactId, ...queue.state() }),
   });
 
-  const fields = createFields({
-    together: () => Date.now() - othersAt < TOGETHER_MS,
-    waiting: () => queue.busy(),
+  const presence = createPresence({
+    doc: () => queue.base(),
+    rev: () => queue.state().rev,
+    send: (type, what) => subscribed && live.show(type, what),
   });
+  const fields = createFields({
+    together: () => Date.now() - othersAt < TOGETHER_MS || presence.people().some((p) => p.cursor),
+    waiting: () => queue.busy(),
+    presence,
+    composed: () => closeTheirs(),
+  });
+
+  let locked = '';
+  /** Tell the others which blocks this tab's agent has in hand. */
+  function tellLocks() {
+    const blocks = ownLocked(artifactId).slice(0, MAX_LOCKED);
+    if (String(blocks) !== locked && subscribed && live.show('doc.lock', { blocks })) locked = String(blocks);
+    if (finished()) shut();
+  }
+  const stopLocks = subscribeLocks(tellLocks);
+
+  let theirs = /** @type {string[]} */ ([]); // the blocks others' agents have in hand, as last told
+  /** Close them here. What is typed in them goes out first: once they are closed it would be refused. */
+  function closeTheirs() {
+    if (fields.composing()) return; // the input method's field may not be closed under it: once it is done
+    const closing = theirs.filter((id) => !lockedBlocks(artifactId).has(id));
+    if (closing.length) {
+      fields.commit();
+      fields.closing(closing);
+    }
+    setLockedElsewhere(artifactId, theirs);
+  }
+  function hearPeople(people) {
+    presence.hear(people);
+    theirs = people.flatMap((p) => p.locked);
+    closeTheirs();
+  }
+  /** Off the connection, nobody is heard of. */
+  function alone() {
+    subscribed = false;
+    locked = '';
+    presence.left();
+    theirs = [];
+    setLockedElsewhere(artifactId, []);
+  }
 
   const look = () => ({
     doc: queue.view(), saving: queue.busy(), canEdit, lost, offline: unreachable && queue.busy(),
@@ -134,10 +185,11 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
   function changed({ atOnce = false } = {}) {
     snapshot = look();
     tell('changed', { atOnce });
+    presence.settled();
     if (queue.busy()) return;
     idle.splice(0).forEach((done) => done());
     if (ending) finish();
-    else if (left) shut();
+    else if (finished()) shut();
   }
 
   // ── Sending ──
@@ -190,7 +242,10 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
         readAgain();
         return;
       }
-      if (done === 'applied') noteOthers(batch.edits, steps);
+      if (done === 'applied') {
+        noteOthers(batch.edits, steps);
+        presence.step();
+      }
     }
     if (!queue.out()) cancel('answer');
     if (Object.keys(steps).length) fields.moved({ before, after: queue.view(), steps, own });
@@ -231,7 +286,11 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
       ready = true;
       after('renew', Math.max(1000, (answer.expiresIn ?? 300) * 1000 - RENEW_BEFORE_MS), join);
       answered(answer);
+      presence.entered();
+      locked = ''; // it may be another subscription, which knows of none
+      tellLocks();
     },
+    people: hearPeople,
     batches(batches) {
       failures = 0;
       apply(batches);
@@ -251,8 +310,8 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
     reload: () => { readAgain(); },
     published: () => tell('published'),
     closed(reason) {
+      alone();
       if (ending) return; // the rest goes by requests, whatever becomes of the connection
-      subscribed = false;
       ready = false;
       cancel('answer');
       cancel('renew');
@@ -298,7 +357,7 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
     if (via !== next) {
       via = next;
       ready = false;
-      subscribed = false;
+      alone();
       cancel('answer');
       cancel('renew');
       http?.close();
@@ -400,11 +459,16 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
     else finish();
   }
 
+  /** No page shows the doc and nothing is left to do for it. An agent at work still keeps its blocks closed for the others. */
+  const finished = () => left && !queue.busy() && !ownLocked(artifactId).length;
+
   function shut() {
     if (over) return;
     over = true;
     for (const name of Object.keys(timers)) cancel(name);
     stopStatus();
+    stopLocks();
+    alone();
     live.close();
     http?.close();
     sessions.delete(artifactId);
@@ -425,7 +489,7 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
     if (ending) return;
     if (status === 'open') enter('live');
     else {
-      subscribed = false;
+      alone();
       if (via === 'live') ready = false;
       cancel('answer');
       cancel('renew');
@@ -446,7 +510,7 @@ export function createDocSession({ projectRef, artifactId, read, token = null, c
       return () => {
         listeners.delete(listener);
         left = !listeners.size;
-        if (left && !queue.busy()) shut();
+        if (finished()) shut();
       };
     },
     /** Resolves the server's `{ doc, undo }`, or null when the edit was nothing or was given up. */
